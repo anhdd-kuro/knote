@@ -12,9 +12,9 @@ Eine Datenbank kann beliebig viele Ansichten haben, jede mit eigener Darstellung
 
 ![Die Datenbank „Projects“ in der Kalenderansicht: oben die Reiter Table, Board, Calendar, Timeline, Gallery, darunter der November 2026 mit Einträgen](/screenshots/calendar.webp "Eine Datenbank in der Kalenderansicht, mit den Reitern der anderen Ansichten.")
 
-Neue Ansicht: **+** neben den Ansichtsreitern, dann eine der {{facts.views|word}} Darstellungen anklicken. **Ansicht und Eigenschaften** öffnet **Ansicht konfigurieren** als Seitenfenster neben der Ansicht. {since=0.15.1}
+Neue Ansicht: **+** neben den Ansichtsreitern, dann eine der {{facts.views|word}} Darstellungen anklicken. {since=0.15.1} **Ansichtseinstellungen** (Regler-Symbol) öffnen rechts ein Panel: **Layout** wechselt die Darstellung, **Sichtbarkeit der Eigenschaften** trennt **Angezeigt** und **Ausgeblendet**, dazu **Filter**, **Sortieren**, **Gruppieren** und **Weitere Einstellungen**; **Esc** geht zurück. Die Leiste zeigt Filter, Sortieren, Automationen, Suche und Einstellungen als Symbole; **Filter** zeigt unter den Reitern eine Chip-Zeile, **+ Filter** fügt eine Bedingung hinzu. **Exportieren** und **Importieren** stehen im **…**-Menü, **Neu** hat einen Pfeil mit den Vorlagen. Smartphone: Dialog **Ansicht und Eigenschaften**.
 
-Ein **Rechtsklick** oder Klick auf den gezeigten Ansichtsreiter öffnet sein Menü: **Umbenennen**, **Duplizieren**, **Einstellungen …**, **Als Standardansicht festlegen**, **Nach links**, **Nach rechts** und **Ansicht löschen** (Einträge bleiben erhalten; die letzte Ansicht bleibt). Per Ziehen umsortieren, Doppelklick benennt um. Auf Touchscreens öffnet langes Drücken das Menü.
+Ein **Rechtsklick** oder Klick auf den gezeigten Ansichtsreiter öffnet sein Menü: **Umbenennen**, **Einstellungen …**, **Link zur Ansicht kopieren**, **Ansicht zur Seitenleiste hinzufügen**, **Als Standardansicht festlegen**, **Nach links**, **Nach rechts**, **Duplizieren** und **Ansicht löschen** (Einträge bleiben erhalten; die letzte Ansicht bleibt). Per Ziehen umsortieren, Doppelklick benennt um. Auf Touchscreens öffnet langes Drücken das Menü.
 
 **Standardansicht:** Die Ansicht, die beim Öffnen der Datenbank zuerst erscheint – etwa das Board statt der Tabelle. Ohne Einstellung ist es die erste Ansicht. Ein Stern im Reiter markiert sie; einstellbar auch in den Einstellungen der Ansicht.
 
@@ -22,7 +22,7 @@ Ein **Rechtsklick** oder Klick auf den gezeigten Ansichtsreiter öffnet sein Men
 
 In Tabelle, Liste, Feed, Board und Galerie lassen sich Einträge am **Griff** (⋮⋮) an eine andere Stelle ziehen; Karten im Board und in der Galerie auch mit der Maus an der ganzen Karte.
 
-- **Maus:** Erst nach ein paar Pixeln Bewegung beginnt das Ziehen – ein einfacher Klick öffnet weiterhin den Eintrag bzw. am Griff den Dialog **Eintrag verschieben**. Eine angehobene Kopie folgt dem Zeiger, eine blaue Linie zeigt das Ziel. Über einer Gruppenüberschrift landet er am Ende dieser Gruppe.
+- **Maus:** Erst nach ein paar Pixeln Bewegung beginnt das Ziehen – ein Klick öffnet weiter den Eintrag, am Griff **Eintrag verschieben**. Eine angehobene Kopie folgt dem Zeiger, eine blaue Linie zeigt das Ziel. Über einer Gruppenüberschrift landet er am Ende dieser Gruppe.
 - **Am Rand scrollen:** Nahe am Rand scrollt die Ansicht mit.
 - **Abbrechen:** <kbd>Esc</kbd> während des Ziehens legt alles zurück, nichts wird geändert.
 - **Touchscreens:** Den Griff kurz halten (etwa 0,3 Sekunden), bis sich der Eintrag abhebt, dann ziehen. Ein kurzes Tippen öffnet **Eintrag verschieben**. Im Board ziehen Griff und Spaltengriff sofort.
@@ -34,22 +34,22 @@ In Tabelle, Liste, Feed, Board und Galerie lassen sich Einträge am **Griff** (�
 - Zellen direkt bearbeiten, Einträge über den Titel als Seite öffnen.
 - Spalten an ihrer Überschrift auf eine andere Spalte ziehen – sie landen davor (blaue Linie) –, an den Rändern in der Breite ändern. Auf Touchscreens die Überschrift erst kurz halten. Ein Klick öffnet [ihr Menü](/properties-and-formulas#menue-der-spaltenueberschrift).
 - **Fußzeile** {since=0.15.0}: **Neue Zeile** legt eine Zeile zum Tippen an (**Öffnen** öffnet den Eintrag, **+** links einer Zeile fügt darunter ein), dann Anzahl und Berechnungen; ein Klick öffnet die Auswahl. {since=0.15.1}
-- **Gruppieren:** Chip **Gruppieren** → **Gruppieren nach** (voreingestellt **Keine Gruppierung**) gruppiert die Tabelle, **Untergruppen nach** fügt eine Ebene hinzu und **Weitere Ebenen …** bis zu fünf. Gruppen lassen sich einklappen und zeigen Zusammenfassungen.
+- **Gruppieren:** **Ansichtseinstellungen → Gruppieren** → **Gruppieren nach** (voreingestellt **Keine Gruppierung**) gruppiert die Tabelle, **Untergruppen nach** fügt eine Ebene hinzu und **Weitere Ebenen …** bis zu fünf. Gruppen lassen sich einklappen und zeigen Zusammenfassungen.
 - **Spalten fixieren** {since=0.15.0}: Die Titelspalte bleibt beim seitlichen Scrollen stehen. **Spalte fixieren** im [Spaltenmenü](/properties-and-formulas#menue-der-spaltenueberschrift) hält weitere links fest, **Fixierung lösen** gibt sie frei; ihre Zellen bleiben bearbeitbar. Auf dem Smartphone bleibt nur die erste (höchstens 40 % breit).
-- **Seiten** {since=0.15.0} unter **Ansicht konfigurieren**: 20 bis 200 Einträge pro Seite statt Nachladen beim Scrollen, Blättern in der Fußzeile („1–50 von 65.904“). Neue Suche, Filter und Sortierung beginnen auf Seite 1.
+- **Seiten** {since=0.15.0} unter **Weitere Einstellungen**: 20 bis 200 Einträge pro Seite statt Nachladen beim Scrollen, Blättern in der Fußzeile („1–50 von 65.904“). Neue Suche, Filter und Sortierung beginnen auf Seite 1.
 - Beim Scrollen nach unten bleibt die Kopfzeile mit den Spaltennamen oben stehen – auch in Dokumenten, geöffneten Einträgen und der geteilten Ansicht. Sie scrollt seitlich mit den Zeilen mit. {since=0.9.7}
-- **Zellen umbrechen** unter **Ansicht konfigurieren** zeigt den ganzen Inhalt jeder Zelle: Text bricht um, Mehrfachauswahlen, Relationen und Personen stehen auf mehreren Zeilen, und jede Zeile wird so hoch wie ihre höchste Zelle – höchstens zehn Zeilen je Zelle, danach folgt „…“. Die Einstellung gehört zur Ansicht und gilt für alle, auch in verknüpften Datenbanken und veröffentlichten Tabellen. {since=0.12.3}
-- **Zeilen abwechselnd hinterlegen** {since=0.15.1} unter **Ansicht konfigurieren** hinterlegt jede zweite Zeile dezent (pro Ansicht, anfangs aus).
+- **Zellen umbrechen** unter **Weitere Einstellungen** zeigt den ganzen Inhalt jeder Zelle: Text bricht um, Mehrfachauswahlen, Relationen und Personen stehen auf mehreren Zeilen, höchstens zehn Zeilen je Zelle, danach „…“. Gilt für alle, auch in verknüpften Datenbanken und veröffentlichten Tabellen. {since=0.12.3}
+- **Zeilen abwechselnd hinterlegen** {since=0.15.1} unter **Weitere Einstellungen** hinterlegt jede zweite Zeile dezent (pro Ansicht, anfangs aus).
 
 ## Board
 
 Die Kanban-Ansicht gruppiert Karten in Spalten, etwa nach Status, Auswahl, Person oder Relation.
 
 - Karten per Drag and Drop verschieben – in eine andere Spalte ändert das die gruppierende Eigenschaft; die Zielspalte öffnet der Karte eine Lücke.
-- **Neu** am Fuß einer Spalte, eine umrandete Zeile in der Farbe der Spalte, legt einen Eintrag direkt in dieser Gruppe an.
-- Die Überschrift zeigt Namen und Anzahl; **…** klappt die Spalte ein, verschiebt oder blendet sie aus. „Ohne Gruppe“ sammelt Einträge ohne Wert und erscheint nur, wenn es solche gibt – oder beim Ziehen einer Karte, um ihre Gruppe zu entfernen. {since=0.11.6}
-- **Spalten und Swimlanes:** Der Chip **Gruppieren** in der Werkzeugleiste öffnet **Gruppieren nach**: **Automatisch** – die Voreinstellung – nimmt die erste Auswahl-Eigenschaft, oder du wählst eine beliebige Eigenschaft. Ist eine Eigenschaft gewählt, teilt **Swimlanes nach** das Board nach einer zweiten in Zeilen (**Keine Swimlanes** entfernt sie); darunter folgen **Leere Gruppen ausblenden**, **Gruppen sortieren** und **Spalten einfärben**. {since=0.15.1}
-- **Gruppen** in diesem Popover: ▲▼ sortiert um, das Auge blendet eine Spalte aus (die Einträge bleiben), **Alle ausblenden** alle, **Neue Gruppe** legt einen eigenen Status als neue Option und Spalte an. {since=0.15.1}
+- **Neu** am Fuß einer Spalte legt einen Eintrag direkt in dieser Gruppe an.
+- Die Überschrift zeigt Namen und Anzahl; **…** klappt die Spalte ein, verschiebt oder blendet sie aus. „Ohne Gruppe“ sammelt Einträge ohne Wert und erscheint nur, wenn es solche gibt oder eine Karte gezogen wird. {since=0.11.6}
+- **Spalten und Swimlanes:** **Ansichtseinstellungen → Gruppieren** öffnet **Gruppieren nach**: **Automatisch** – die Voreinstellung – nimmt die erste Auswahl-Eigenschaft, oder du wählst eine beliebige Eigenschaft. Ist eine Eigenschaft gewählt, teilt **Swimlanes nach** das Board nach einer zweiten in Zeilen (**Keine Swimlanes** entfernt sie); darunter folgen **Leere Gruppen ausblenden**, **Gruppen sortieren** und **Spalten einfärben**. {since=0.15.1}
+- **Gruppen** darunter: ▲▼ sortiert um, das Auge blendet eine Spalte aus (die Einträge bleiben), **Alle ausblenden** alle, **Neue Gruppe** legt einen eigenen Status als neue Option und Spalte an. {since=0.15.1}
 - Ohne Auswahl-Eigenschaft bietet das Board **Gruppe hinzufügen**: Es legt eine Eigenschaft „Status“ mit deiner Gruppe als erster Option an und gruppiert das Board danach; die Einträge bleiben in „Ohne Gruppe“. {since=0.13.3}
 - {since=0.14.1} Karten zeigen jede angehakte Eigenschaft mit Wert, auf festen Zeilen: Titel, Relationen (grau mit Symbol oder Punkt), Personen, Datum, Rest, danach die Zahl der Kommentare. **Spalten einfärben** (voreingestellt an) tönt jede Spalte und ihre Karten in der Farbe ihrer Option.
 - Bei Mehrfachauswahl und Relationen kann eine Karte in mehreren Spalten erscheinen; Verschieben ersetzt nur die jeweilige Zuordnung.
@@ -81,9 +81,9 @@ Im selben Dialog richtet **Zugang einrichten** eine Synchronisation für Apple K
 - **Apple**: **In Apple Kalender einrichten** (in der App, in Safari oder auf dem Mac) lädt ein Konfigurationsprofil mit dem Account – installieren unter Einstellungen → **Profil geladen**. Mehrere Kalender auf einmal: **Einstellungen → Kalender & Issues → Kalender auf iPhone, iPad und Mac**. Von Hand: Account hinzufügen → Andere → CalDAV-Account, Typ „Manuell“.
 - **Thunderbird und DAVx⁵**: Sie nehmen die Kalender-Adresse direkt.
 - **Mehrere Geräte**: Jedes Profil bekommt einen eigenen Zugang, ein auf dem Mac eingerichteter Kalender läuft also weiter, wenn du das Profil auf dem iPhone installierst. **Zugang beenden** oder **Neues Passwort erzeugen** beendet alle Zugänge zu diesem Kalender, auch die der Profile.
-- **Rechte**: Es gelten deine Rechte – wer die Datenbank nur lesen darf, kann im Kalender nichts ändern. Workflow und Automationen gelten wie bei jeder Änderung.
+- **Rechte**: Es gelten deine Rechte – wer die Datenbank nur lesen darf, kann im Kalender nichts ändern.
 
-Google Kalender kennt keine CalDAV-Konten; dafür gibt es den Kalender-Sync unten.
+Google Kalender: siehe Kalender-Sync unten.
 
 ### Kontakte als Adressbuch (CardDAV)
 
@@ -161,7 +161,7 @@ Aufgaben groß abhaken, gruppiert: [Checkliste](/databases-on-phones#checkliste)
 - **Datenreihen** teilen jede Gruppe nach einer weiteren Eigenschaft auf, nebeneinander oder gestapelt.
 - **Weitere Werte** stellen bis zu vier zusätzliche Berechnungen neben den Hauptwert, etwa „Summe von Kosten“ neben „Summe von Umsatz“ je Monat. Jeder Wert wird eine eigene Reihe mit Legende; beides zusammen – Datenreihen und weitere Werte – geht nicht.
 
-**Sankey-Diagramm (Flüsse)** ist eine weitere Diagrammart: Jeder Eintrag fließt vom Wert seiner **Quelle** zum Wert seines **Ziels** – zwei Eigenschaften, etwa *Von* und *Nach* – mit einem Eintrag je Fluss (Anzahl) oder der Summe einer Zahl-Eigenschaft als Betrag; optional mit **Einheit** wie `€`. Gleiche Werte in Quelle und Ziel sind ein Knoten, so lassen sich Flüsse über mehrere Stufen verketten. Die Wertetabelle listet jeden Fluss („Lohn → Budget“), ein Klick zeigt seine Einträge. Flüsse, die einen Kreis schließen, oder negative Beträge fehlen im Bild (ein Hinweis sagt, wie viele), stehen aber in Tabelle und CSV. Als Block im Dokument gibt es Flussdiagramme auch, siehe [Flussdiagramme](/math-and-code#formeln-diagramme-und-code).
+**Sankey-Diagramm (Flüsse)** ist eine weitere Diagrammart: Jeder Eintrag fließt vom Wert seiner **Quelle** zum Wert seines **Ziels** – zwei Eigenschaften, etwa *Von* und *Nach* – mit einem Eintrag je Fluss (Anzahl) oder der Summe einer Zahl-Eigenschaft als Betrag; optional mit **Einheit** wie `€`. Gleiche Werte in Quelle und Ziel sind ein Knoten, so lassen sich Flüsse über mehrere Stufen verketten. Flüsse, die einen Kreis schließen, oder negative Beträge fehlen im Bild (ein Hinweis sagt, wie viele), stehen aber in Tabelle und CSV. Als Block im Dokument gibt es Flussdiagramme auch, siehe [Flussdiagramme](/math-and-code#formeln-diagramme-und-code).
 
 ## Formular
 
