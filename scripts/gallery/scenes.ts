@@ -4992,6 +4992,7 @@ const databaseScenes: Scene[] = [
       id: `database-${id}`,
       group: "Databases",
       title: `View: ${name}`,
+      ...(id === "checklist" && { covers: ["modules/screens/ui/database-checklist.tsx"] }),
       path: dbPath,
       steps: async (page) => {
         await openView(page, name);

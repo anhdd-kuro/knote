@@ -8653,6 +8653,7 @@ function DatabaseViewBody({
           editable={editable}
           act={act}
           onOpen={setRowId}
+          listKey={longFor}
         />
       )}
       {/* A Flowlet's frame over the view (#1318): it asks the server itself,
@@ -8711,6 +8712,9 @@ function DatabaseViewBody({
           onAddDoneProperty={editable && allowFieldChanges && !page.locked ? () => addDoneProperty().catch(reportError) : undefined}
           orderHandle={(r, key) => (editable ? orderHandle(r, key) : null)}
           rowEvents={(r, key) => ({ className: dropClass(r, key) })}
+          listKey={longFor}
+          keep={[selected?.id, keyLift?.rowId]}
+          lifted={!!keyLift}
         />
       )}
       {view.type === "feed" && (

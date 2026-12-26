@@ -1,0 +1,362 @@
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { z } from "zod";
+import type { JsonMembers } from "../../modules/shared/json-value";
+import { nextFrame } from "./frame-signals";
+import { menuLevel, searchPageMenu } from "./page-top-bar";
+
+const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+const COUNT = 1200;
+const BOUND = 200;
+const name = (n: number) => `Zeile ${String(n).padStart(4, "0")}`;
+const AREAS = ["Nord", "Süd", "West"];
+
+const created = z.object({ id: z.string() });
+const stored = z.object({
+  database: z.object({ version: z.number(), views: z.array(z.object({ id: z.string(), rowOrder: z.array(z.string()).optional() })) }),
+  rows: z.array(z.object({ id: z.string(), cells: z.object({ title: z.string() }).catchall(z.unknown()) })),
+});
+async function start(page: Page) {
+  await page.request.post("/api/auth/demo", { headers: { origin } });
+  const command = async (data: JsonMembers) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data, timeout: 60_000 });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  await command({ action: "profile.onboarded" });
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("flowplan-app-promo", "1");
+    } catch {}
+  });
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const read = async (id: string) => stored.parse(await (await page.request.get(`/api/pages/${id}`)).json());
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const database = async (title: string, view: JsonMembers, { count = COUNT, done = () => false, long = () => false }: { count?: number; done?: (n: number) => boolean; long?: (n: number) => boolean } = {}) => {
+    const { id } = created.parse(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "database", title: `${title} ${Date.now()}` }));
+    await command({
+      action: "database.update",
+      pageId: id,
+      version: (await read(id)).database.version,
+      fields: [
+        { id: "title", name: "Name", type: "text" },
+        { id: "done", name: "Erledigt", type: "checkbox" },
+        { id: "area", name: "Bereich", type: "select", options: AREAS },
+        { id: "qty", name: "Menge", type: "text" },
+      ],
+      views: [{ id: "view", name: "Ansicht", filters: [], sorts: [], ...view }],
+    });
+    await command({
+      action: "rows.import",
+      pageId: id,
+      rows: Array.from({ length: count }, (_, i) => ({
+        title: name(i + 1) + (long(i + 1) ? " mit einem Titel, der auf dem Handy und in der schmalen Spalte über mehrere Zeilen geht".repeat(2) : ""),
+        done: done(i + 1),
+        area: AREAS[Math.floor((i * AREAS.length) / count)],
+        qty: i % 4 ? "" : `${i} Stück`,
+      })),
+    });
+    return id;
+  };
+  return { command, read, database, errors };
+}
+type App = Awaited<ReturnType<typeof start>>;
+
+const CHECK = ".checklist-item";
+const SPRINT = ".sprint-rows li:not(.virtual-spacer)";
+const frames = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const numberOf = async (row: Locator) => Number((await row.textContent())!.match(/Zeile (\d{4})/)![1]);
+const row = (page: Page, rows: string, n: number) => page.locator(rows).filter({ hasText: name(n) });
+async function open(page: Page, id: string, rows: string) {
+  await page.goto(`/#page=${id}`);
+  await expect(page.locator(rows).first()).toBeVisible({ timeout: 30_000 });
+}
+const scrollPane = (page: Page, to: "start" | "end") =>
+  page.locator(".main-scroll").evaluate((el, where) => {
+    el.scrollTop = where === "end" ? el.scrollHeight : 0;
+  }, to);
+async function scrollToRow(page: Page, rows: string, n: number) {
+  await expect(async () => {
+    await page.evaluate(
+      ({ rows, n }) => {
+        const main = document.querySelector<HTMLElement>(".main-scroll")!;
+        const pane = main.getBoundingClientRect();
+        const drawn = [...document.querySelectorAll<HTMLElement>(rows)].map((el) => ({ n: Number(el.textContent!.match(/Zeile (\d{4})/)?.[1]), box: el.getBoundingClientRect() }));
+        const there = drawn.find((r) => r.n === n);
+        const near = there ?? drawn.reduce((a, b) => (Math.abs(b.n - n) < Math.abs(a.n - n) ? b : a));
+        main.scrollTop += near.box.top + (n - near.n) * near.box.height - (pane.top + pane.height / 2);
+      },
+      { rows, n },
+    );
+    await frames(page);
+    await expect(row(page, rows, n)).toBeInViewport({ timeout: 300 });
+  }).toPass({ timeout: 20_000 });
+}
+async function reachEnd(page: Page, last: Locator) {
+  await expect(async () => {
+    await scrollPane(page, "end");
+    await expect(last).toBeInViewport({ timeout: 300 });
+  }).toPass({ timeout: 20_000 });
+}
+
+test("a long grouped checklist: few lines drawn, all of them reached, ticked and added to", async ({ page }) => {
+  const app = await start(page);
+  const id = await app.database("Lang", { type: "checklist", groupBy: "area", checklist: { meta: ["qty"] } }, { long: (n) => n % 3 === 0 });
+  await open(page, id, CHECK);
+  const list = page.getByRole("region", { name: "Checkliste" });
+  await expect(list.getByText("1200 offen · 0 erledigt")).toBeVisible();
+  await expect(list.locator(".checklist-group-header")).toHaveCount(3);
+  await expect(list.locator(".checklist-group-count")).toHaveText(["400", "400", "400"]);
+  await expect(list.locator(".checklist-add")).toHaveCount(3);
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  await expect(row(page, CHECK, 2)).toHaveAttribute("aria-posinset", "2");
+  await expect(row(page, CHECK, 2)).toHaveAttribute("aria-setsize", "400");
+
+  const add = list.getByRole("textbox", { name: "Eintrag zu Süd hinzufügen" });
+  await add.fill("Noch nicht fertig");
+  await scrollPane(page, "start");
+  await expect(row(page, CHECK, 1)).toBeInViewport();
+  await reachEnd(page, list.getByRole("textbox", { name: "Eintrag zu West hinzufügen" }));
+  await expect(row(page, CHECK, COUNT)).toBeInViewport();
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  await expect(add).toHaveValue("Noch nicht fertig");
+  await add.press("Enter");
+  await expect(add).toHaveValue("");
+  await expect(list.locator(".checklist-group-count")).toHaveText(["400", "401", "400"]);
+
+  await scrollToRow(page, CHECK, 605);
+  await list.getByRole("checkbox", { name: `${name(605)} abhaken`, exact: true }).click();
+  const done = list.getByRole("button", { name: "Erledigt (1)" });
+  await expect(done).toHaveCount(1);
+  await expect(row(page, CHECK, 605)).toHaveCount(0);
+  await expect(row(page, CHECK, 604)).toBeInViewport();
+  await done.click();
+  await list.getByRole("checkbox", { name: `${name(605)} wieder öffnen`, exact: true }).click();
+  await expect(done).toHaveCount(0);
+  await scrollToRow(page, CHECK, 605);
+  await expect.poll(async () => (await app.read(id)).rows.find((r) => r.cells.title.startsWith(name(605)))?.cells.done).toBe(false);
+
+  const off = await page.evaluate(async (rows) => {
+    const main = document.querySelector<HTMLElement>(".main-scroll")!;
+    const next = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    let worst = 0;
+    for (let step = 0; step < 30; step++) {
+      const top = main.getBoundingClientRect().top + 60;
+      const seen = [...document.querySelectorAll<HTMLElement>(rows)].find((r) => r.getBoundingClientRect().top > top)!;
+      const was = seen.getBoundingClientRect().top;
+      main.scrollTop -= 200;
+      await next();
+      worst = Math.max(worst, Math.abs(seen.getBoundingClientRect().top - was - 200));
+    }
+    return worst;
+  }, CHECK);
+  expect(off).toBeLessThan(3);
+  expect(app.errors).toEqual([]);
+});
+
+test("the bulk action of a long checklist covers the lines that are not drawn", async ({ page }) => {
+  const app = await start(page);
+  const id = await app.database("Fertig", { type: "checklist", checklist: { completed: "end" } }, { done: (n) => n > 100 });
+  await open(page, id, CHECK);
+  await expect(page.locator(CHECK)).toHaveCount(100);
+  await expect(page.locator(".virtual-spacer")).toHaveCount(0);
+  const list = page.getByRole("region", { name: "Checkliste" });
+  await list.getByRole("button", { name: "Erledigt (1100)" }).click();
+  await expect(page.locator(".virtual-spacer").first()).toBeAttached();
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  await reachEnd(page, row(page, CHECK, COUNT));
+  await list.getByRole("button", { name: "Alle wieder öffnen" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Wieder öffnen" }).click();
+  await expect(list.getByText("1200 offen · 0 erledigt")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await app.read(id)).rows.filter((r) => r.cells.done).length, { timeout: 30_000 }).toBe(0);
+  expect(app.errors).toEqual([]);
+});
+
+async function lift(page: Page, handle: Locator, touchDevice: boolean) {
+  const box = (await handle.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const cdp = touchDevice ? await page.context().newCDPSession(page) : null;
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", point?: { x: number; y: number }) => cdp!.send("Input.dispatchTouchEvent", { type, touchPoints: point ? [point] : [] });
+  let at = from;
+  if (cdp) {
+    await touch("touchStart", from);
+    await expect(page.locator(".pointer-drag-preview")).toHaveCount(1);
+  } else {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+  }
+  const move = async (to: { x: number; y: number }, steps = 8) => {
+    if (!cdp) await page.mouse.move(to.x, to.y, { steps });
+    else
+      for (let i = 1; i <= steps; i++) {
+        await touch("touchMove", { x: at.x + ((to.x - at.x) * i) / steps, y: at.y + ((to.y - at.y) * i) / steps });
+        await nextFrame(page);
+      }
+    at = to;
+  };
+  await move({ x: from.x, y: from.y + 20 });
+  await expect(page.locator(".pointer-drag-preview")).toHaveCount(1);
+  return { from, move, drop: () => (cdp ? touch("touchEnd") : page.mouse.up()) };
+}
+
+test("a line dragged far beyond the drawn ones lands where it is dropped", async ({ page }, info) => {
+  const app = await start(page);
+  const id = await app.database("Ziehen", { type: "checklist" });
+  await open(page, id, CHECK);
+  const handle = row(page, CHECK, 3).locator(".row-order-handle");
+  await handle.scrollIntoViewIfNeeded();
+  const drag = await lift(page, handle, info.project.name === "mobile");
+  const pane = (await page.locator(".main-scroll").boundingBox())!;
+  await drag.move({ x: drag.from.x, y: Math.min(pane.y + pane.height, page.viewportSize()!.height) - 8 });
+  await expect.poll(() => page.locator(".main-scroll").evaluate((el) => el.scrollTop), { timeout: 60_000 }).toBeGreaterThan(5000);
+  await expect(page.locator(`${CHECK}[data-drag-source]`)).toHaveCount(1);
+  await drag.move({ x: drag.from.x, y: pane.y + pane.height / 2 });
+  const hint = page.locator(`${CHECK}.order-drop-before, ${CHECK}.order-drop-after`);
+  await expect(hint).toHaveCount(1);
+  await frames(page);
+  const target = await numberOf(hint);
+  const before = (await hint.getAttribute("class"))!.includes("order-drop-before");
+  expect(target).toBeGreaterThan(40);
+  await drag.drop();
+  await expect(page.locator(".pointer-drag-preview")).toHaveCount(0);
+  const near = () => page.locator(CHECK).evaluateAll((rows) => rows.map((r) => Number(r.textContent!.match(/Zeile (\d{4})/)![1])));
+  await expect.poll(async () => near().then((list) => list.indexOf(3) - list.indexOf(target))).toBe(before ? -1 : 1);
+  await page.reload();
+  await expect(page.locator(CHECK).nth(2)).toContainText(name(4), { timeout: 30_000 });
+  await scrollToRow(page, CHECK, target);
+  await expect.poll(async () => near().then((list) => list.indexOf(3) - list.indexOf(target))).toBe(before ? -1 : 1);
+  expect(app.errors).toEqual([]);
+});
+
+test("a docked record's arrows walk over the groups of a long checklist", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Phones have no room for a docked record.");
+  const app = await start(page);
+  const id = await app.database("Angedockt", { type: "checklist", groupBy: "area", recordOpen: "side", sidePanel: "beside" });
+  await open(page, id, CHECK);
+  await scrollToRow(page, CHECK, 399);
+  await row(page, CHECK, 399).locator(".checklist-title").click();
+  const panel = (n: number) => page.getByRole("complementary", { name: `Eintrag „${name(n)}“` });
+  await expect(panel(399)).toBeVisible();
+  for (const n of [400, 401, 402]) {
+    await scrollPane(page, "start");
+    await expect(row(page, CHECK, 1)).toBeInViewport();
+    await page.locator(".side-panel-heading").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(panel(n)).toBeVisible();
+    await expect(row(page, CHECK, n)).toBeInViewport();
+  }
+  expect(app.errors).toEqual([]);
+});
+
+async function sprints(app: App, title: string, count = COUNT) {
+  const id = await app.database(title, { type: "sprint" }, { count });
+  await app.command({ action: "sprint.setup", pageId: id });
+  return id;
+}
+const sprintOf = async (app: App, id: string, n: number) => {
+  const { sprint } = z.object({ sprint: z.string().nullish() }).parse({ sprint: Object.entries((await app.read(id)).rows.find((r) => r.cells.title === name(n))!.cells).find(([key]) => !["title", "done", "area", "qty"].includes(key))?.[1] });
+  return !!sprint;
+};
+
+test("a long backlog: few records drawn, planned by the choice and the keyboard, in place after closing", async ({ page }, info) => {
+  const app = await start(page);
+  const id = await sprints(app, "Backlog");
+  await open(page, id, SPRINT);
+  const backlog = page.getByRole("region", { name: "Backlog" });
+  const sprint = page.getByRole("region", { name: "Sprint 1" });
+  await expect(backlog.getByText("1200 Einträge")).toBeVisible();
+  expect(await page.locator(SPRINT).count()).toBeLessThan(BOUND);
+  const gaps = await backlog.locator(SPRINT).evaluateAll((rows) => rows.slice(0, 5).map((r, i) => Math.round(r.getBoundingClientRect().top - (i ? rows[i - 1].getBoundingClientRect().bottom : r.parentElement!.getBoundingClientRect().top))));
+  expect(gaps).toEqual([0, 4, 4, 4, 4]);
+  await reachEnd(page, row(page, SPRINT, COUNT));
+  expect(await backlog.locator(SPRINT).last().evaluate((r) => Math.round(r.parentElement!.getBoundingClientRect().bottom - r.getBoundingClientRect().bottom))).toBe(0);
+  expect(await page.locator(SPRINT).count()).toBeLessThan(BOUND);
+
+  await expect(page.locator(".sprints [data-row-id]")).toHaveCount(0);
+
+  await scrollToRow(page, SPRINT, 600);
+  await row(page, SPRINT, 600).getByLabel("Verschieben nach").selectOption({ label: "Sprint 1" });
+  await expect(backlog.getByText("1199 Einträge")).toBeAttached();
+  await scrollPane(page, "start");
+  await expect(sprint.locator(SPRINT)).toHaveText([new RegExp(name(600))]);
+  await expect.poll(() => sprintOf(app, id, 600)).toBe(true);
+
+  await scrollToRow(page, SPRINT, 700);
+  await page.getByRole("button", { name: `${name(700)} verschieben`, exact: true }).focus();
+  await page.keyboard.press("Space");
+  await scrollPane(page, "start");
+  await expect(row(page, SPRINT, 1)).toBeAttached();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(sprint.locator(SPRINT)).toHaveCount(2);
+  await expect.poll(() => sprintOf(app, id, 700)).toBe(true);
+
+  if (info.project.name === "desktop") {
+    await scrollToRow(page, SPRINT, 800);
+    const top = async () => (await row(page, SPRINT, 800).boundingBox())!.y;
+    const was = await top();
+    await row(page, SPRINT, 800).locator(".sprint-row-title").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(Math.abs((await top()) - was)).toBeLessThan(3);
+  }
+  expect(app.errors).toEqual([]);
+});
+
+test("a record dragged from deep in the backlog into the sprint above is saved", async ({ page }, info) => {
+  const app = await start(page);
+  const id = await sprints(app, "Planen");
+  await open(page, id, SPRINT);
+  const sprint = page.getByRole("region", { name: "Sprint 1" });
+  await scrollToRow(page, SPRINT, 90);
+  const drag = await lift(page, row(page, SPRINT, 90).locator(".sprint-row-handle"), info.project.name === "mobile");
+  const pane = (await page.locator(".main-scroll").boundingBox())!;
+  await drag.move({ x: drag.from.x, y: pane.y + 8 });
+  await expect(sprint.locator("header")).toBeInViewport({ timeout: 60_000 });
+  await expect(page.locator(`${SPRINT}[data-drag-source]`)).toContainText(name(90));
+  await expect(async () => {
+    const to = (await sprint.locator("header").boundingBox())!;
+    await drag.move({ x: to.x + to.width / 2, y: to.y + to.height / 2 });
+    await expect(sprint).toHaveClass(/ drop/, { timeout: 300 });
+  }).toPass({ timeout: 20_000 });
+  await drag.drop();
+  await expect(sprint.locator(SPRINT)).toHaveText([new RegExp(name(90))]);
+  await expect.poll(() => sprintOf(app, id, 90)).toBe(true);
+  await reachEnd(page, row(page, SPRINT, COUNT));
+  await expect(row(page, SPRINT, 89)).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});
+
+for (const [what, rows] of [["checklist", CHECK], ["backlog", SPRINT]])
+  test(`a long ${what} is printed with its first 1,000 records and a note`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Print menu of the desktop.");
+    const app = await start(page);
+    const id = what === "checklist" ? await app.database("Drucken", { type: "checklist" }) : await sprints(app, "Drucken");
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await open(page, id, rows);
+    await page.getByRole("button", { name: "Seitenaktionen" }).click();
+    await searchPageMenu(page, "Drucken / PDF");
+    await menuLevel(page);
+    await page.getByRole("menuitem", { name: "Drucken / PDF" }).click();
+    await page.getByRole("dialog", { name: "Drucken / PDF" }).getByRole("button", { name: "Drucken", exact: true }).click();
+    const copy = page.frameLocator("iframe.print-frame");
+    await expect(copy.locator(rows).filter({ hasText: "Zeile" })).toHaveCount(1000, { timeout: 60_000 });
+    await expect(copy.locator(rows).filter({ hasText: "Zeile" }).last()).toContainText(name(1000));
+    await expect(copy.locator("body")).toContainText("200 weitere Einträge sind nicht mitgedruckt.");
+    await expect.poll(() => page.locator(rows).count()).toBeLessThan(BOUND);
+    expect(app.errors).toEqual([]);
+  });
+
+test("999 lines are all drawn as ever", async ({ page }) => {
+  const app = await start(page);
+  await open(page, await app.database("Darunter", { type: "checklist", groupBy: "area" }, { count: 999 }), CHECK);
+  await expect(page.locator(CHECK)).toHaveCount(999);
+  await expect(page.locator(".virtual-spacer")).toHaveCount(0);
+  await open(page, await sprints(app, "Darunter", 999), SPRINT);
+  await expect(page.locator(SPRINT)).toHaveCount(999);
+  await expect(page.locator(".virtual-spacer")).toHaveCount(0);
+  expect(app.errors).toEqual([]);
+});

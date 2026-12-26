@@ -4,7 +4,9 @@ import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { chartTextWidth } from "@/modules/ui/chart-text";
 import { personIds } from "@/modules/database-model/person-values";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useSubscription } from "@/modules/ui/ui/effects";
+import { VirtualRows, holdRow, useLongList } from "@/modules/ui/ui/virtual-rows";
 import { Flag, Play, CheckCircle, PencilSimple, Trash, Plus, ChartLine, DotsSixVertical } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -33,6 +35,7 @@ type Charts = {
   total: number;
   velocity: { name: string; completed: number; committed: number }[];
 };
+const ROW_GAP = 4;
 // Sprint planning: the running sprint, planned sprints and the backlog.
 // Records move between them by dragging (pointer events, modules/ui/ui/
 // pointer-drag.ts: the mouse on the record, by touch a long press on its
@@ -46,6 +49,7 @@ export function DatabaseSprints<Result>({
   editable,
   act,
   onOpen,
+  listKey = "",
 }: {
   pageId: string;
   database: Database;
@@ -54,6 +58,7 @@ export function DatabaseSprints<Result>({
   editable: boolean;
   act: (b: SprintCommand) => Promise<Result>;
   onOpen: (rowId: string) => void;
+  listKey?: string;
 }) {
   const t = useT();
   const settings = database.settings || {};
@@ -71,8 +76,20 @@ export function DatabaseSprints<Result>({
   const [lifted, setLifted] = useState<{ id: string; at: number } | null>(null);
   const [status, setStatus] = useState("");
   const startDrag = usePointerDrag();
+  const holding = useRef(false);
+  const release = () => {
+    if (holding.current) holdRow(null);
+    holding.current = false;
+  };
+  useSubscription(() => release, []);
   const { busy, run: perform } = useDatabaseAction();
   const run = (body: SprintCommand) => perform(async () => editable && await act(body));
+  const sprintOf = (r: Row) => String((field && r.cells[field.id]) || "");
+  const open = sprints.filter((s) => s.state !== "closed");
+  const closedIds = new Set(sprints.filter((s) => s.state === "closed").map((s) => s.id));
+  const backlog = rows.filter((r) => !sprintOf(r) || (closedIds.has(sprintOf(r)) && !isDone(rule, r.cells)));
+  const lists = open.map((s) => ({ sprint: s, items: rows.filter((r) => sprintOf(r) === s.id) }));
+  const long = useLongList(field ? lists.reduce((n, l) => n + l.items.length, backlog.length) : 0, listKey, !!lifted);
   if (!field)
     return (
       <div className="sprint-setup">
@@ -91,15 +108,11 @@ export function DatabaseSprints<Result>({
         )}
       </div>
     );
-  const sprintOf = (r: Row) => String(r.cells[field.id] || "");
   const pts = (r: Row) => {
     if (!pointsField) return 1;
     const v = Number(r.cells[pointsField.id]);
     return Number.isFinite(v) && v > 0 ? v : 0;
   };
-  const open = sprints.filter((s) => s.state !== "closed");
-  const closedIds = new Set(sprints.filter((s) => s.state === "closed").map((s) => s.id));
-  const backlog = rows.filter((r) => !sprintOf(r) || (closedIds.has(sprintOf(r)) && !isDone(rule, r.cells)));
   const move = async (row: Row, target: string) => {
     if (!editable || row.role === "viewer" || target === sprintOf(row)) return;
     return await run({ action: "row.update", rowId: row.id, version: row.version, cells: { [field.id]: target } });
@@ -114,18 +127,27 @@ export function DatabaseSprints<Result>({
     if (!editable || row.role === "viewer" || busy) return;
     if (e.target instanceof Element && e.target.closest("select")) return;
     const item = e.currentTarget.closest("li");
+    release();
     startDrag(e, {
       touch,
       preview: item,
       source: item,
-      onStart: () => setLifted(null),
+      onStart: () => {
+        setLifted(null);
+        holding.current = true;
+        holdRow(row.id);
+      },
       onMove: (point) => setOver(zoneAt(point)),
       onDrop: (point) => {
+        release();
         setOver(null);
         const key = zoneAt(point);
         if (key) move(row, key === "backlog" ? "" : key).catch(reportDatabaseError);
       },
-      onCancel: () => setOver(null),
+      onCancel: () => {
+        release();
+        setOver(null);
+      },
     });
   }
   function liftKey(e: React.KeyboardEvent<HTMLElement>, row: Row) {
@@ -160,65 +182,85 @@ export function DatabaseSprints<Result>({
       if (saved) setStatus(t(`${name} nach „${zones[lifted.at].name}“ verschoben.`, `${name} moved to “${zones[lifted.at].name}”.`));
     }).catch(reportDatabaseError);
   }
+  const item = (r: Row, place?: { "aria-posinset": number; "aria-setsize": number }) => (
+    <li
+      key={r.id}
+      data-virtual-row={r.id}
+      {...place}
+      data-done={isDone(rule, r.cells)}
+      data-lifted={lifted?.id === r.id ? "" : undefined}
+      onPointerDown={(e) => {
+        if (e.pointerType !== "touch") beginDrag(e, r, "none");
+      }}
+    >
+      {editable && r.role !== "viewer" && (
+        <button
+          type="button"
+          className="sprint-row-handle"
+          aria-label={t(`${cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")} verschieben`, `Move ${cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")}`)}
+          title={t("Ziehen (auf Touchscreens kurz halten) · Leertaste hebt an, Pfeiltasten wählen den Abschnitt", "Drag (on touch screens hold briefly) · Space lifts, arrow keys choose the section")}
+          aria-keyshortcuts="Space"
+          aria-pressed={lifted?.id === r.id ? true : undefined}
+          disabled={busy}
+          data-no-edge-swipe=""
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            beginDrag(e, r, "hold");
+          }}
+          onKeyDown={(e) => liftKey(e, r)}
+          onKeyUp={(e) => {
+            if (e.key === " ") e.preventDefault();
+          }}
+          onBlur={() => {
+            if (lifted?.id === r.id) {
+              setLifted(null);
+              setOver(null);
+            }
+          }}
+        >
+          <DotsSixVertical size={16} aria-hidden="true" />
+        </button>
+      )}
+      {idField && <span className="sprint-row-id">{ticketId(idField, r.number)}</span>}
+      <button type="button" className="sprint-row-title" onClick={() => onOpen(r.id)}>
+        {cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")}
+      </button>
+      {rule && <span className="sprint-row-status">{cellText(r.cells[rule.field.id])}</span>}
+      {person && <span className="muted sprint-row-person">{personIds(r.cells[person.id]).map((id) => members.find((m) => m.id === id)?.name).filter(Boolean).join(", ")}</span>}
+      {pointsField && <span className="sprint-row-points">{pts(r) || "–"}</span>}
+      {editable && r.role !== "viewer" && (
+        <Select disabled={busy} aria-label={t("Verschieben nach", "Move to")} className="sprint-row-move" value={closedIds.has(sprintOf(r)) ? "" : sprintOf(r)} onChange={(e) => move(r, e.target.value)}>
+          <option value="">{t("Backlog", "Backlog")}</option>
+          {open.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+      )}
+    </li>
+  );
+  const drawn = { records: 0 };
+  const longItems = (items: Row[]) => {
+    const before = drawn.records;
+    drawn.records += items.length;
+    return (
+      <VirtualRows
+        as="li"
+        attribute="data-virtual-row"
+        gap={ROW_GAP}
+        first={Math.max(0, 40 - before)}
+        keys={items.map((r) => r.id)}
+        render={(i) => item(items[i], { "aria-posinset": i + 1, "aria-setsize": items.length })}
+        keep={[lifted?.id]}
+        notPrinted={(n) => <li key="not-printed">{t(`${n} weitere Einträge sind nicht mitgedruckt.`, `${n} more records are not printed.`)}</li>}
+      />
+    );
+  };
   const list = (items: Row[]) =>
     items.length ? (
-      <ul className="sprint-rows">
-        {items.map((r) => (
-          <li
-            key={r.id}
-            data-done={isDone(rule, r.cells)}
-            data-lifted={lifted?.id === r.id ? "" : undefined}
-            onPointerDown={(e) => {
-              if (e.pointerType !== "touch") beginDrag(e, r, "none");
-            }}
-          >
-            {editable && r.role !== "viewer" && (
-              <button
-                type="button"
-                className="sprint-row-handle"
-                aria-label={t(`${cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")} verschieben`, `Move ${cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")}`)}
-                title={t("Ziehen (auf Touchscreens kurz halten) · Leertaste hebt an, Pfeiltasten wählen den Abschnitt", "Drag (on touch screens hold briefly) · Space lifts, arrow keys choose the section")}
-                aria-keyshortcuts="Space"
-                aria-pressed={lifted?.id === r.id ? true : undefined}
-                disabled={busy}
-                data-no-edge-swipe=""
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  beginDrag(e, r, "hold");
-                }}
-                onKeyDown={(e) => liftKey(e, r)}
-                onKeyUp={(e) => {
-                  if (e.key === " ") e.preventDefault();
-                }}
-                onBlur={() => {
-                  if (lifted?.id === r.id) {
-                    setLifted(null);
-                    setOver(null);
-                  }
-                }}
-              >
-                <DotsSixVertical size={16} aria-hidden="true" />
-              </button>
-            )}
-            {idField && <span className="sprint-row-id">{ticketId(idField, r.number)}</span>}
-            <button type="button" className="sprint-row-title" onClick={() => onOpen(r.id)}>
-              {cellText(r.cells[fields[0].id]) || t("Ohne Titel", "Untitled")}
-            </button>
-            {rule && <span className="sprint-row-status">{cellText(r.cells[rule.field.id])}</span>}
-            {person && <span className="muted sprint-row-person">{personIds(r.cells[person.id]).map((id) => members.find((m) => m.id === id)?.name).filter(Boolean).join(", ")}</span>}
-            {pointsField && <span className="sprint-row-points">{pts(r) || "–"}</span>}
-            {editable && r.role !== "viewer" && (
-              <Select disabled={busy} aria-label={t("Verschieben nach", "Move to")} className="sprint-row-move" value={closedIds.has(sprintOf(r)) ? "" : sprintOf(r)} onChange={(e) => move(r, e.target.value)}>
-                <option value="">{t("Backlog", "Backlog")}</option>
-                {open.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </li>
-        ))}
+      <ul className="sprint-rows" style={long ? { display: "flex", flexDirection: "column", gap: ROW_GAP } : undefined}>
+        {long ? longItems(items) : items.map((r) => item(r))}
       </ul>
     ) : (
       <p className="muted sprint-empty">{editable ? t("Einträge hierher ziehen.", "Drag records here.") : t("Keine Einträge.", "No records.")}</p>
@@ -249,8 +291,7 @@ export function DatabaseSprints<Result>({
           </button>
         )}
       </div>
-      {open.map((s) => {
-        const items = rows.filter((r) => sprintOf(r) === s.id);
+      {lists.map(({ sprint: s, items }) => {
         const finished = items.filter((r) => isDone(rule, r.cells));
         return (
           <section key={s.id} className={`sprint-section sprint-${s.state}${over === s.id ? " drop" : ""}`} aria-label={s.name} {...dropZone(s.id)}>

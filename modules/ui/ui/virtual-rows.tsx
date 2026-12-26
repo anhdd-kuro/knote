@@ -20,7 +20,7 @@
 // these changes; it rests while the list draws, or both would scroll. For
 // the same reason the average height of the rows not
 // measured yet is taken once, from the first ones, and then stays.
-import { useEffectEvent, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
@@ -49,8 +49,11 @@ type Instance = {
   /** The element of a row, drawn if it is not. */
   element: (index: number) => HTMLElement | null;
   update: () => void;
+  records: boolean;
 };
 const instances = new Set<Instance>();
+type RowAttribute = "data-row-id" | "data-virtual-row";
+const keyOf = (el: Element, attribute: RowAttribute) => (el instanceof HTMLElement && el.getAttribute(attribute)) || "";
 // The lists inside `root`, in the order of the page.
 function listsIn(root: Element) {
   return [...instances]
@@ -60,6 +63,7 @@ function listsIn(root: Element) {
     })
     .sort((a, b) => (a.anchor()!.compareDocumentPosition(b.anchor()!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
+const recordLists = (root: Element) => listsIn(root).filter((i) => i.records);
 // The row being dragged: gone from the page, a finger's touch would end with it.
 let held: string | null = null;
 /** Keeps a row drawn wherever the list scrolls (null: no longer). */
@@ -85,15 +89,24 @@ export function withAllRows<T>(root: Element, copy: () => T): T {
   }
 }
 
+export function useLongList(count: number, key: string, busy = false) {
+  const [now, setNow] = useState<{ key: string | null; long: boolean }>({ key: null, long: false });
+  const long = count >= VIRTUAL_MIN;
+  const next =
+    now.key !== key ? { key: count ? key : null, long } : long && !now.long && !busy && !held && count >= VIRTUAL_MIN + 100 ? { key, long } : now;
+  if (next.key !== now.key || next.long !== now.long) setNow(next);
+  return next.long;
+}
+
 /** Draws the row with this key (scrolled to it) when a list inside `root` has it but does not draw it. */
 export function revealRow(root: Element | null | undefined, key: string) {
   if (!root) return;
-  for (const i of listsIn(root)) if (i.reveal(key)) return;
+  for (const i of recordLists(root)) if (i.reveal(key)) return;
 }
 
 /** The rows' keys of the lists inside `root` in the order of the page, drawn or not (null: no such list). */
 export function virtualKeys(root: Element | null | undefined): string[] | null {
-  const lists = root ? listsIn(root) : [];
+  const lists = root ? recordLists(root) : [];
   return lists.length ? lists.flatMap((i) => i.keys()) : null;
 }
 
@@ -102,7 +115,7 @@ export function virtualKeys(root: Element | null | undefined): string[] | null {
  * if it is not: null at either end, undefined when no list draws `row`.
  */
 export function rowBeside(root: Element | null | undefined, row: HTMLElement, step: 1 | -1): HTMLElement | null | undefined {
-  const lists = root ? listsIn(root) : [];
+  const lists = root ? recordLists(root) : [];
   let at = lists.findIndex((i) => i.has(row));
   if (at < 0) return undefined;
   let index = lists[at].keys().indexOf(row.dataset.rowId || "") + step;
@@ -164,9 +177,21 @@ type Sizes = { heights: ReadonlyMap<string, number>; average: number };
 // What a drawing was made from: any change of it draws, and is measured.
 type Drawing = { render: (index: number) => ReactNode; keys: string[]; count: number; range: Window; all: number; sizes: Sizes };
 
-function Spacer({ height, colSpan, ref, loading = false }: { height: number; colSpan: number; ref?: Ref<HTMLTableRowElement>; loading?: boolean }) {
+type SpacerElement = HTMLTableRowElement & HTMLLIElement;
+type SpacerItem = { gap: number; side: "top" | "bottom" };
+function Spacer({ height, colSpan, ref, loading = false, item }: { height: number; colSpan?: number; ref?: RefObject<SpacerElement | null>; loading?: boolean; item?: SpacerItem }) {
+  const className = `virtual-spacer${loading ? " virtual-spacer-loading" : ""}`;
+  if (item)
+    return (
+      <li
+        ref={ref}
+        className={className}
+        aria-hidden="true"
+        style={{ height, padding: 0, border: 0, background: "none", [item.side === "top" ? "marginBottom" : "marginTop"]: -item.gap }}
+      />
+    );
   return (
-    <tr ref={ref} className={`virtual-spacer${loading ? " virtual-spacer-loading" : ""}`} aria-hidden="true">
+    <tr ref={ref} className={className} aria-hidden="true">
       <td colSpan={colSpan} style={{ height, padding: 0, border: 0 }} />
     </tr>
   );
@@ -181,13 +206,16 @@ export function VirtualRows({
   onNeed,
   first = FIRST,
   notPrinted,
+  as = "tr",
+  attribute = "data-row-id",
+  gap = 0,
 }: {
   // The rows' keys (record ids), in order; only these can be drawn.
   keys: string[];
   // How many rows the list stands for (more than `keys` while a window loads).
   total?: number;
   render: (index: number) => ReactNode;
-  colSpan: number;
+  colSpan?: number;
   keep?: (string | null | undefined)[];
   onNeed?: (count: number) => void;
   // How many rows to draw before anything is measured (fewer for a group
@@ -195,9 +223,12 @@ export function VirtualRows({
   first?: number;
   // The line after the last printed row when there are more than are printed.
   notPrinted?: (count: number) => ReactNode;
+  as?: "tr" | "li";
+  attribute?: RowAttribute;
+  gap?: number;
 }) {
-  const top = useRef<HTMLTableRowElement>(null);
-  const bottom = useRef<HTMLTableRowElement>(null);
+  const top = useRef<SpacerElement>(null);
+  const bottom = useRef<SpacerElement>(null);
   const [sizes, setSizes] = useState<Sizes>(() => ({ heights: new Map(), average: 0 }));
   const [range, setRange] = useState<Window>(() => ({ start: 0, end: Math.min(total, first), held: "" }));
   const [all, setAll] = useState(0);
@@ -221,7 +252,7 @@ export function VirtualRows({
   const drawnRows = () => {
     const list: HTMLElement[] = [];
     for (let el = top.current?.nextElementSibling; el && el !== bottom.current; el = el.nextElementSibling)
-      if (el instanceof HTMLElement && el.dataset.rowId) list.push(el);
+      if (el instanceof HTMLElement && keyOf(el, attribute)) list.push(el);
     return list;
   };
   const scrollTop = () => (clip.current && scroller(clip.current)?.scrollTop) ?? window.scrollY;
@@ -266,8 +297,8 @@ export function VirtualRows({
     }
     // The focused row of this list stays drawn (an open editor, a lifted
     // handle), a dragged one too.
-    const focused = document.activeElement?.closest<HTMLElement>("[data-row-id]");
-    const beside = [focused && focused.parentElement === anchor.parentElement ? focused.dataset.rowId : null, held, wanted.current];
+    const focused = document.activeElement?.closest<HTMLElement>(`[${attribute}]`);
+    const beside = [focused && focused.parentElement === anchor.parentElement ? keyOf(focused, attribute) : null, held, wanted.current];
     const now = beside.filter((k) => k && index.has(k)).join(" ");
     if (range.start === next.start && range.end === next.end && range.held === now) return;
     note();
@@ -286,10 +317,11 @@ export function VirtualRows({
     }
     const measured = new Map<string, number>();
     for (const el of drawnRows()) {
-      const key = el.dataset.rowId || "";
+      const key = keyOf(el, attribute);
       // A drag renders the view on its way: only rows not measured yet.
       if (held && sizes.heights.has(key)) continue;
-      const h = el.getBoundingClientRect().height;
+      const own = el.getBoundingClientRect().height;
+      const h = own && own + gap;
       if (h > 0 && Math.abs((sizes.heights.get(key) ?? -1) - h) > 0.5) measured.set(key, h);
     }
     for (let el: Element | null = top.current; el; el = el === bottom.current ? null : el.nextElementSibling)
@@ -332,7 +364,7 @@ export function VirtualRows({
     if (bottom.current) gaps?.observe(bottom.current);
     const drawnRow = (key: string) => {
       for (let el = top.current?.nextElementSibling; el && el !== bottom.current; el = el.nextElementSibling)
-        if (el instanceof HTMLElement && el.dataset.rowId === key) return el;
+        if (el instanceof HTMLElement && keyOf(el, attribute) === key) return el;
       return null;
     };
     const instance: Instance = {
@@ -340,7 +372,8 @@ export function VirtualRows({
       anchor: () => top.current,
       keys: () => live.current?.keys ?? [],
       update: schedule,
-      has: (row) => !!row.parentElement && row.parentElement === top.current?.parentElement && row instanceof HTMLElement && drawnRow(row.dataset.rowId || "") === row,
+      records: attribute === "data-row-id",
+      has: (row) => !!row.parentElement && row.parentElement === top.current?.parentElement && row instanceof HTMLElement && drawnRow(keyOf(row, attribute)) === row,
       element: (i) => {
         const key = live.current?.keys[i];
         if (key === undefined) return null;
@@ -376,15 +409,16 @@ export function VirtualRows({
       document.removeEventListener("focusin", schedule);
       instances.delete(instance);
     };
-  }, [live]);
+  }, [live, attribute]);
 
+  const item = (side: SpacerItem["side"]) => (as === "li" ? { gap, side } : undefined);
   if (all)
     return (
       <>
-        <Spacer key="virtual-top" ref={top} height={0} colSpan={colSpan} />
+        <Spacer key="virtual-top" ref={top} height={0} colSpan={colSpan} item={item("top")} />
         {keys.slice(0, all).map((_, i) => render(i))}
         {count > Math.min(all, keys.length) && notPrinted?.(count - Math.min(all, keys.length))}
-        <Spacer key="virtual-bottom" ref={bottom} height={0} colSpan={colSpan} />
+        <Spacer key="virtual-bottom" ref={bottom} height={0} colSpan={colSpan} item={item("bottom")} />
       </>
     );
   const kept = [...keep, ...range.held.split(" ")].flatMap((k) => {
@@ -393,12 +427,12 @@ export function VirtualRows({
   });
   // Only loaded rows are drawn; the others are in the spacer below.
   const runs = rowRuns(range.start, Math.min(range.end, keys.length), kept, keys.length);
-  const out: ReactNode[] = [<Spacer key="virtual-top" ref={top} height={runs.length ? offsets[runs[0][0]] : 0} colSpan={colSpan} />];
+  const out: ReactNode[] = [<Spacer key="virtual-top" ref={top} height={runs.length ? offsets[runs[0][0]] : 0} colSpan={colSpan} item={item("top")} />];
   runs.forEach(([from, to], n) => {
-    if (n > 0) out.push(<Spacer key={`virtual-gap-${from}`} height={offsets[from] - offsets[runs[n - 1][1]]} colSpan={colSpan} />);
+    if (n > 0) out.push(<Spacer key={`virtual-gap-${from}`} height={offsets[from] - offsets[runs[n - 1][1]]} colSpan={colSpan} item={item("top")} />);
     for (let i = from; i < to; i++) out.push(render(i));
   });
   const last = runs.at(-1)?.[1] ?? 0;
-  out.push(<Spacer key="virtual-bottom" ref={bottom} height={offsets[count] - offsets[last]} colSpan={colSpan} loading={total > keys.length && last === keys.length} />);
+  out.push(<Spacer key="virtual-bottom" ref={bottom} height={offsets[count] - offsets[last]} colSpan={colSpan} loading={total > keys.length && last === keys.length} item={item("bottom")} />);
   return <>{out}</>;
 }
