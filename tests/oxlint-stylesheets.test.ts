@@ -43,7 +43,7 @@ test("Oxlint accepts only exact selector names from imported stylesheets until t
   writeFileSync(sheet, ".unfinished {");
   writeFileSync(join(cwd, "plain.ts"), "export const value = 1;");
   execFileSync(process.execPath, ["node_modules/oxlint/bin/oxlint", "plain.ts"], { cwd });
-  const result = spawnSync(process.execPath, ["node_modules/oxlint/bin/oxlint", route], { cwd, encoding: "utf8" });
+  const result = spawnSync(process.execPath, ["node_modules/oxlint/bin/oxlint", "--format=default", route], { cwd, encoding: "utf8" });
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /Unclosed block/);
 });
