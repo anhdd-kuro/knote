@@ -85,8 +85,8 @@ export type Listener = { user: Identity; workspaceId: string; send: (event: stri
 // What changed since the last delivery: workspaces whose tree changed ("*":
 // all), people whose notifications changed, people whose own settings
 // changed, changed pages, the instance's notices.
-type Changes = { trees: Set<string>; people: Set<string>; profiles: Set<string>; pages: Set<string>; chats: Set<string>; notices: boolean; calls: Set<string>; rings: CallRing[]; typing: TypingSignal[] };
-type BusMessage = { trees: string[]; people: string[]; profiles?: string[]; pages: string[]; chats?: string[]; versions?: Record<string, string>; notices?: boolean; calls?: string[]; rings?: CallRing[]; typing?: TypingSignal[] };
+type Changes = { trees: Set<string>; contents: Set<string>; people: Set<string>; profiles: Set<string>; pages: Set<string>; chats: Set<string>; notices: boolean; calls: Set<string>; rings: CallRing[]; typing: TypingSignal[] };
+type BusMessage = { trees: string[]; contents?: string[]; people: string[]; profiles?: string[]; pages: string[]; chats?: string[]; versions?: Record<string, string>; notices?: boolean; calls?: string[]; rings?: CallRing[]; typing?: TypingSignal[] };
 
 const TICK_MS = 250;
 const hub: typeof globalThis & {
@@ -108,7 +108,7 @@ const hub: typeof globalThis & {
   flowplanLiveChat?: ChatModules;
   flowplanNotificationHook?: (userId: string) => void;
 } = globalThis;
-const empty = (): Changes => ({ trees: new Set(), people: new Set(), profiles: new Set(), pages: new Set(), chats: new Set(), notices: false, calls: new Set(), rings: [], typing: [] });
+const empty = (): Changes => ({ trees: new Set(), contents: new Set(), people: new Set(), profiles: new Set(), pages: new Set(), chats: new Set(), notices: false, calls: new Set(), rings: [], typing: [] });
 export const state = (hub.flowplanWorkspaceLive ??= {
   listeners: new Set(),
   local: empty(),
@@ -248,13 +248,15 @@ hub.flowplanNotificationHook = (userId) => notificationsChanged([userId]);
 const remoteItems = z.array(z.unknown()).default([]).catch([]);
 const remoteIds = z.array(z.string().nullable().catch(null)).default([]).catch([]);
 const remoteChanges = z.object({
-  trees: remoteIds, people: remoteIds, profiles: remoteIds, pages: remoteIds, chats: remoteIds, calls: remoteIds,
+  trees: remoteIds, contents: remoteIds, people: remoteIds, profiles: remoteIds, pages: remoteIds, chats: remoteIds, calls: remoteIds,
   notices: z.boolean().optional().catch(false), rings: remoteItems, typing: remoteItems, versions: z.record(z.string(), z.string()).optional().catch(undefined),
 });
 function received(payload: Parameters<typeof remoteChanges.safeParse>[0]) {
   const message = remoteChanges.safeParse(payload).data;
   if (!message) return;
-  for (const part of ["trees", "people", "profiles", "pages", "chats", "calls"] as const)
+  const contents = new Set(message.contents);
+  for (const id of message.trees) if (id !== null) state.remote[contents.has(id) ? "contents" : "trees"].add(id);
+  for (const part of ["people", "profiles", "pages", "chats", "calls"] as const)
     for (const id of message[part]) if (id !== null) state.remote[part].add(id);
   if (message.notices) state.remote.notices = true;
   for (const item of message.rings) {
@@ -282,13 +284,16 @@ async function versionChanges(changes: Changes): Promise<Record<string, string> 
   state.versions = now;
   if (!before) return undefined;
   const moved: Record<string, string> = {};
+  const edited: string[] = [];
   for (const [name, version] of now) {
     if (before.get(name) === version) continue;
     moved[name] = version;
-    if (name.startsWith("pages:")) changes.trees.add(name.slice(6));
+    if (name.startsWith("tree:")) changes.trees.add(name.slice(5));
+    else if (name.startsWith("pages:")) edited.push(name.slice(6));
     // Permissions or people anywhere: every workspace looks again.
     else if (name === "roles" || name === "people") changes.trees.add("*");
   }
+  for (const workspaceId of edited) if (!changes.trees.has(workspaceId)) changes.contents.add(workspaceId);
   return Object.keys(moved).length ? moved : undefined;
 }
 
@@ -323,7 +328,8 @@ async function round() {
     state.remote = empty();
     if (hasPeers() && (local.trees.size || local.people.size || local.profiles.size || local.pages.size || local.chats.size || versions || local.notices || local.calls.size || local.rings.length || local.typing.length))
       publish("workspace", {
-        trees: [...local.trees],
+        trees: [...new Set([...local.trees, ...local.contents])],
+        ...(!!local.contents.size && { contents: [...local.contents] }),
         people: [...local.people],
         ...(!!local.profiles.size && { profiles: [...local.profiles] }),
         pages: [...local.pages],
@@ -336,6 +342,7 @@ async function round() {
       } satisfies BusMessage);
     const merged: Changes = {
       trees: new Set([...local.trees, ...remote.trees]),
+      contents: new Set([...local.contents, ...remote.contents]),
       people: new Set([...local.people, ...remote.people]),
       profiles: new Set([...local.profiles, ...remote.profiles]),
       pages: new Set([...local.pages, ...remote.pages]),
@@ -347,6 +354,7 @@ async function round() {
     };
     if (
       merged.trees.size ||
+      merged.contents.size ||
       merged.people.size ||
       merged.profiles.size ||
       merged.pages.size ||
@@ -402,7 +410,7 @@ async function deliver(changes: Changes) {
     if (changes.profiles.has(listener.user.id)) parts.push("profile");
     const mine = pages.filter((p) => p.workspace_id === listener.workspaceId);
     const readable = mine.length ? await readablePages(listener.user, mine) : [];
-    if (readable.length) parts.push("pages");
+    if (readable.length || (changes.contents.has(listener.workspaceId) && !parts.includes("tree"))) parts.push("pages");
     const readableHere = readableChats ? await withReadMemo(async () => await readableChats(listener.user, listener.workspaceId, asked)) : [];
     const chats = readableHere.filter((c) => changes.chats.has(c));
     if (chats.length) parts.push("chat");

@@ -106094,6 +106094,73 @@
         "modules/calls/recording.ts"
       ],
       "note": "Drizzle: the updates of call_recordings use the query builder; error texts through errorMessage."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "migrate",
+        "migrateTreeVersions"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Fork: migrateTreeVersions() is the last step of migrate(): triggers cache_tree_* move \"tree:<workspace>\" in cache_versions with everything about a page but updated_at. Keep it after every upstream step that adds a column to pages; the trigger is made anew by itself, and scripts/db-pg-schema.mjs writes it for PostgreSQL. No schema number of its own, so upstream's next number stays free."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "Changes",
+        "BusMessage",
+        "empty",
+        "remoteChanges",
+        "received",
+        "versionChanges",
+        "round",
+        "deliver"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "Fork: \"tree\" is signalled for \"tree:<workspace>\", not \"pages:<workspace>\"; a workspace of which only \"pages:\" moved goes into `contents` and is signalled as \"pages\" without ids. On the bus it is named under `trees` as well, for instances without `contents`. A new upstream source of the bootstrap that only touches pages.updated_at calls treeChanged()."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "setPageTags",
+        "syncMetaFromFrontmatter"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Fork: changed tags of a page call tagsChanged() (modules/databases/tag-fields-sync.ts), because touching the page no longer signals \"tree\"."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "resolveTag"
+      ],
+      "to": [
+        "modules/databases/tag-resolve.ts"
+      ],
+      "note": "Fork: a new tag calls tagsChanged()."
+    },
+    {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "rewriteTagValues"
+      ],
+      "to": [
+        "modules/databases/tag-fields-sync.ts"
+      ],
+      "note": "Fork: a renamed, merged or deleted tag calls tagsChanged()."
+    },
+    {
+      "from": "tests/db-driver.test.ts",
+      "names": [],
+      "to": [
+        "tests/db-driver.test.ts"
+      ],
+      "note": "The schema 93 test drops the fork's trigger cache_tree_pages_update before it drops pages.seq, which the trigger names; the migration makes it anew."
     }
   ]
 }

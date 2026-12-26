@@ -66,7 +66,7 @@ import {
   foldName,
 } from "@/modules/shared/fold-name";
 import type { Identity, Page, Space } from "@/modules/shared/types";
-import { rewriteTagValues, syncTagFieldOptions, syncTagFieldOptionsAsync, taggedRecords } from "@/modules/databases/tag-fields-sync";
+import { rewriteTagValues, syncTagFieldOptions, syncTagFieldOptionsAsync, taggedRecords, tagsChanged } from "@/modules/databases/tag-fields-sync";
 // Finding and creating tags live in modules/databases/tag-resolve.ts (the tag-backed properties need them).
 import { clashMessage, nextPosition, pageTagNames, resolveTag, scopeClash, scopeOf, tagCount, type MetaScope, type MetaTable, type TagLook } from "@/modules/databases/tag-resolve";
 export { clashMessage, nextPosition, pageTagNames, resolveTag, scopeClash, scopeOf, type MetaScope, type MetaTable, type TagLook };
@@ -246,7 +246,8 @@ async function setPageTags(user: Identity | null, page: Pick<Page, "id" | "works
     if (tagId && !ids.includes(tagId)) ids.push(tagId);
   }
   if (ids.length > MAX_TAGS_PER_PAGE) throw new HttpError(400, "Höchstens 50 Tags je Seite.");
-  const had = new Set((await orm.select({ tag_id: tl.tag_id }).from(tl).where(eq(tl.page_id, page.id))).map((t) => t.tag_id));
+  const before = (await orm.select({ tag_id: tl.tag_id }).from(tl).where(eq(tl.page_id, page.id)).orderBy(asc(tl.position))).map((t) => t.tag_id);
+  const had = new Set(before);
   // At most MAX_TAGS_PER_PAGE ids: bound one by one.
   await orm.delete(tl).where(and(eq(tl.page_id, page.id), notInArray(tl.tag_id, ids)));
   await forEachAsync(ids, async (tagId, i) =>
@@ -259,6 +260,7 @@ async function setPageTags(user: Identity | null, page: Pick<Page, "id" | "works
   const added = ids.filter((tagId) => !had.has(tagId));
   if (added.length)
     await pageTaggedEvent(page.id, user?.id ?? null, await orm.select({ id: tg.id, name: tg.name }).from(tg).where(inArray(tg.id, added)));
+  if (before.join() !== ids.join()) tagsChanged(page.workspace_id);
   return ids;
 }
 // Values by property id or name, of the definitions of the page's context
@@ -1045,7 +1047,10 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
   await orm.delete(pv).where(eq(pv.page_id, page.id));
   await applyPortableMeta(user, page, meta);
   const changed = before !== JSON.stringify(await portableMeta(page.id) ?? {});
-  if (changed) await touch(page.id);
+  if (changed) {
+    await touch(page.id);
+    tagsChanged(page.workspace_id);
+  }
   return changed;
 }
 

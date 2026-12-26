@@ -1641,8 +1641,6 @@ function migrate(d: DatabaseSync) {
   migrateNotebookAttachments(d);
   // Schema 117 – the AI model per person, group and role (modules/ai/model-policy.ts).
   migrateAiModelRules(d);
-  // Schema 118 – a change of a space (order, name, icon) moves its
-  // workspace's "pages:" version: the live signal tells the other tabs.
   migrateSpaceVersions(d);
   // Schema 119 – a pending change of the e-mail address (#405,
   // modules/auth/email-change.ts): the new address on its links in auth_tokens.
@@ -2244,6 +2242,7 @@ function migrate(d: DatabaseSync) {
   // modules/mcp/mcp-upload-links.ts): they live ten minutes and go with the API token
   // that made them. An older version ignores the table, so no new number.
   migrateMcpUploadLinks(d);
+  migrateTreeVersions(d);
   // A database from a newer version keeps its number.
   if (Number(d.prepare("PRAGMA user_version").get()!.user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
@@ -3738,13 +3737,6 @@ function migrateEmailChange(d: DatabaseSync) {
   if (!pragmaColumnNames(d, "PRAGMA table_info(auth_tokens)").includes("email"))
     d.exec("ALTER TABLE auth_tokens ADD COLUMN email TEXT");
 }
-// Schema 118 – what the sidebar shows of a space (its place in the order,
-// name, icon, colour, …) moves "pages:<workspace>" (modules/platform/cache-versions.ts)
-// like a page does: the workspace's live signal (modules/workspaces/workspace-live.ts) then
-// tells the other members' tabs to fetch the sidebar again. Before, a space
-// moved or renamed by someone else showed up only with the minute's safety
-// refresh. An older version does not move the version (the others then wait
-// for that refresh), hence the number.
 function migrateSpaceVersions(d: DatabaseSync) {
   const pages = (workspace: string) =>
     `INSERT INTO cache_versions(name,version) SELECT 'pages:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='pages:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='pages:'||COALESCE(${workspace},'');`;
@@ -3891,6 +3883,20 @@ function migrateCacheVersions(d: DatabaseSync) {
     CREATE TRIGGER IF NOT EXISTS cache_users_update AFTER UPDATE OF name,email,avatar,disabled ON users
       WHEN NEW.name IS NOT OLD.name OR NEW.email IS NOT OLD.email OR NEW.avatar IS NOT OLD.avatar OR NEW.disabled IS NOT OLD.disabled BEGIN ${bump("'people'")} END;
     CREATE TRIGGER IF NOT EXISTS cache_users_delete AFTER DELETE ON users BEGIN ${bump("'people'")} END;`);
+}
+function migrateTreeVersions(d: DatabaseSync) {
+  const tree = (workspace: string) =>
+    `INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(${workspace},'');`;
+  d.exec(`CREATE TRIGGER IF NOT EXISTS cache_tree_pages_insert AFTER INSERT ON pages BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_pages_delete AFTER DELETE ON pages BEGIN ${tree("OLD.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_pages_moved AFTER UPDATE OF workspace_id ON pages WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN ${tree("OLD.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_insert AFTER INSERT ON spaces BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_update AFTER UPDATE ON spaces BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_delete AFTER DELETE ON spaces BEGIN ${tree("OLD.workspace_id")} END;`);
+  const columns = pragmaColumnNames(d, "PRAGMA table_info(pages)").filter((c) => c !== "updated_at").sort();
+  const update = `CREATE TRIGGER cache_tree_pages_update AFTER UPDATE OF ${columns.join(",")} ON pages WHEN ${columns.map((c) => `NEW.${c} IS NOT OLD.${c}`).join(" OR ")} BEGIN ${tree("NEW.workspace_id")} END`;
+  if (d.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='cache_tree_pages_update'").get()?.sql !== update)
+    d.exec(`DROP TRIGGER IF EXISTS cache_tree_pages_update; ${update};`);
 }
 // Schema 110 – row_previews: a record's preview (modules/document-model/document-preview.ts)
 // as JSON, with the format it was made in; row_preview_dirty the records

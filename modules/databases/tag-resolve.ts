@@ -19,7 +19,7 @@ import { tagNamesOf } from "@/modules/document-model/page-meta-search-text";
 import { cleanTagName, inScope, MAX_TAGS, PAGE_TAG_COLORS, type PageTagColor } from "@/modules/document-model/page-properties";
 import { cleanTagIcon, newTagColor } from "@/modules/document-model/tag-look";
 import type { Identity, Page } from "@/modules/shared/types";
-import { syncTagFieldOptions } from "./tag-fields-sync";
+import { syncTagFieldOptions, tagsChanged } from "./tag-fields-sync";
 
 // The SQL dialect of this instance (modules/platform/db-driver/dialect.ts).
 const d = () => db.dialect;
@@ -129,6 +129,7 @@ export async function resolveTag(user: Identity | null, scope: MetaScope, ref: s
   });
   // Tag-backed database properties offer it at once (modules/databases/tag-fields.ts).
   await syncTagFieldOptions(workspaceId);
+  tagsChanged(workspaceId);
   return tagId;
 }
 // New tags take the colours in turn, so neighbours differ.
