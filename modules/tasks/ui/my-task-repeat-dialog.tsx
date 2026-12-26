@@ -40,7 +40,7 @@ export function MyTaskRepeatDialog({
   rule: TaskRepeat | null;
   due: string | null;
   onClose: () => void;
-  // The new rule (null: none); true once saved.
+  // The new rule (null: none); true: the dialog closes.
   onSave: (rule: TaskRepeat | null) => Promise<boolean>;
 }) {
   const t = useT();

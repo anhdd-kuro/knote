@@ -6,7 +6,7 @@
 import { util } from "zod";
 import { errorText } from "@/modules/platform/error-message";
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { api } from "@/modules/ui/ui/ui";
+import { api, ApiError } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/modules/ui/motion";
 import { isClosedStatus, type TaskStatus } from "@/modules/document-model/task-status";
@@ -21,6 +21,9 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { recordKey, sameRecord, sameTask, taskKey, today, type Others, type Task } from "./my-tasks-data";
 import type { RecordsResult, TaskRecord } from "./my-records";
 
+// Changed by someone else meanwhile: the row keeps its old version until the
+// list loads again, and every further try would be refused as well.
+const isConflict = (cause: unknown) => cause instanceof ApiError && cause.status === 409;
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function useTaskActions({
@@ -86,7 +89,8 @@ export function useTaskActions({
   };
   const putRecord = (record: TaskRecord, value: Partial<TaskRecord>) =>
     setRecords((r) => r && { ...r, records: r.records.map((x) => (sameRecord(x, record) ? { ...x, ...value } : x)) });
-  // One change of a row: shown at once, sent, then the list loads again.
+  // One change of a row: shown at once, sent, then the list loads again
+  // (after a conflict too, so the next try has the row as it is now).
   // `leaving`: ticked off while completed ones are hidden – it folds away first.
   // `sent`: once the server has taken it; `reminders`: the bells and "Meine
   // Erinnerungen" show a done task's reminder paused (#1025), after the reload.
@@ -95,6 +99,7 @@ export function useTaskActions({
     step: { apply: () => void; undo: () => void; commit: () => Promise<Result>; reload: () => Promise<void>; leaving?: boolean; sent?: () => void; reminders?: boolean },
   ) => {
     const leaving = !!step.leaving;
+    let conflict = false;
     setBusy(key);
     if (leaving) settle(key, true);
     const sent = await optimistic({
@@ -105,7 +110,10 @@ export function useTaskActions({
         step.undo();
         if (leaving) settle(key, false);
       },
-      onError: (e) => onError(errorText(e)),
+      onError: (e) => {
+        conflict = isConflict(e);
+        onError(errorText(e));
+      },
     });
     if (sent) step.sent?.();
     try {
@@ -114,7 +122,7 @@ export function useTaskActions({
         await step.reload();
         onChanged();
         if (step.reminders) window.dispatchEvent(new Event(PAGE_REMINDERS_CHANGED));
-      }
+      } else if (conflict) await step.reload();
     } finally {
       setBusy("");
       if (leaving) settle(key, false);
@@ -285,7 +293,9 @@ export function useTaskActions({
   // without a date gets its first one), a record's through row.repeat on
   // the date property its rule moves (else its due date property), with
   // its version – the same checks as in the editor and the record view.
-  // Resolves whether it was saved (the dialog stays open otherwise).
+  // Resolves whether the dialog closes: once saved, and after a conflict –
+  // it holds the row from when it opened, which would be refused every time;
+  // opened again it has the present one.
   const saved = async <Result>(key: string, commit: () => Promise<Result>, reload: () => Promise<void>) => {
     setBusy(key);
     try {
@@ -295,7 +305,9 @@ export function useTaskActions({
       return true;
     } catch (e) {
       onError(errorText(e));
-      return false;
+      if (!isConflict(e)) return false;
+      await reload();
+      return true;
     } finally {
       setBusy("");
     }

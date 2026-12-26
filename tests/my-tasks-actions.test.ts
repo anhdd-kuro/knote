@@ -114,6 +114,9 @@ test("a refused tick rolls back, retry offers undo and undo reloads the original
   assert.equal(tick().checked, false);
   assert.deepEqual(errors, ["Conflict"]);
   assert.equal(currentToast(), null);
+  // The refusal says that the document changed: the list loads again.
+  await answer("/api/tasks", { tasks: [task] });
+  assert.equal(changes(), 0);
   await act(async () => tick().click());
   await answer("task.update", { ok: true });
   assert.equal(changes(), 0);
