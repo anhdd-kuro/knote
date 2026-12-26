@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { autosaveWrites } from "./document-saves";
 async function navigation(page: Page, mobile: boolean) {
   if (
     mobile &&
@@ -179,17 +180,13 @@ test("create and edit searchable space icons, persist color, and duplicate saved
     });
     await page.route("**/api/command", async (route) => {
       const data = route.request().postDataJSON();
-      if (
-        data.action === "document.sync" &&
-        data.html?.includes("Pending copy content")
-      )
-        await gate;
+      if (autosaveWrites(data, "Pending copy content")) await gate;
       await route.continue();
     });
     const pending = page.waitForRequest(
       (req) =>
         req.url().endsWith("/api/command") &&
-        req.postDataJSON()?.html?.includes("Pending copy content"),
+        autosaveWrites(req.postDataJSON(), "Pending copy content"),
     );
     await page.getByLabel("Dokumentinhalt", { exact: true }).click();
     await page.keyboard.insertText("Pending copy content");

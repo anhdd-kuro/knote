@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core"
 import { randomUUID } from "node:crypto"
 import { expect, test, type Page } from "@playwright/test"
+import { autosaveWrites } from "./document-saves"
 import { recordMenuItem } from "./phone-record"
 
 test.use({ screenshot: "off" })
@@ -30,7 +31,7 @@ test("record conversion includes an edit whose ordinary autosave is still in fli
   const resume = Promise.withResolvers<void>()
   await page.route("**/api/command", async route => {
     const body = route.request().postDataJSON()
-    if (body.action === "row.document.sync" && body.rowId === row.id && body.html?.includes(text)) {
+    if (body.action === "row.document.sync" && body.rowId === row.id && autosaveWrites(body, text)) {
       pending.resolve()
       await resume.promise
     }

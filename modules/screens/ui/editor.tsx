@@ -1921,7 +1921,6 @@ function TiptapSession({
             movedComments,
             vector: bytesTo64(Y.encodeStateVector(doc)),
             client: liveId,
-            html: currentHtml.current(),
             ...(!!ride && { presence: ride.presence }),
           }, accountHeaders(userId));
           commentMoves.acknowledge(movedComments);
