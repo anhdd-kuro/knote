@@ -11,27 +11,27 @@ const crossDevice = () => {
   throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
 };
 
-test("moves within a file system with rename", () => {
+test("moves within a file system with rename", async () => {
   const dir = mkdtempSync(join(tmpdir(), "move-file-"));
   writeFileSync(join(dir, "a"), "eins");
-  moveFile(join(dir, "a"), join(dir, "b"));
+  await moveFile(join(dir, "a"), join(dir, "b"));
   assert.equal(readFileSync(join(dir, "b"), "utf8"), "eins");
   assert.ok(!existsSync(join(dir, "a")));
 });
 
-test("onto another file system it copies, renames next to the target and removes the source", () => {
+test("onto another file system it copies, renames next to the target and removes the source", async () => {
   const from = mkdtempSync(join(tmpdir(), "move-file-from-"));
   const to = mkdtempSync(join(tmpdir(), "move-file-to-"));
   writeFileSync(join(from, "backup.sqlite"), "daten");
-  moveFile(join(from, "backup.sqlite"), join(to, "flowplan-2026-11-06-23-59.sqlite"), crossDevice);
+  await moveFile(join(from, "backup.sqlite"), join(to, "flowplan-2026-11-06-23-59.sqlite"), crossDevice);
   assert.equal(readFileSync(join(to, "flowplan-2026-11-06-23-59.sqlite"), "utf8"), "daten");
   assert.ok(!existsSync(join(from, "backup.sqlite")));
   assert.deepEqual(readdirSync(to), ["flowplan-2026-11-06-23-59.sqlite"], "no .part file left");
 });
 
-test("other errors still fail, and a failed copy leaves no partial file", () => {
+test("other errors still fail, and a failed copy leaves no partial file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "move-file-"));
-  assert.throws(() => moveFile(join(dir, "missing"), join(dir, "b")), /ENOENT/);
-  assert.throws(() => moveFile(join(dir, "missing"), join(dir, "b"), crossDevice), /ENOENT/);
+  await assert.rejects(moveFile(join(dir, "missing"), join(dir, "b")), /ENOENT/);
+  await assert.rejects(moveFile(join(dir, "missing"), join(dir, "b"), crossDevice), /ENOENT/);
   assert.deepEqual(readdirSync(dir), []);
 });

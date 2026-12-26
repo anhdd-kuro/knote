@@ -66,7 +66,7 @@ export function sweepCopies(owner: CopyOwner, now = Date.now()) {
   for (const name of names) {
     const path = resolve(tmpDir(), name);
     try {
-      const mine = name.startsWith(`backup-${owner}-`) && /\.sqlite(\.enc)?$/.test(name);
+      const mine = name.startsWith(`backup-${owner}-`) && /\.sqlite(\.enc|-journal)?$/.test(name);
       const legacy = LEGACY_COPY.test(name) && now - statSync(path).mtimeMs > LEGACY_AGE_MS;
       if (!mine && !legacy) continue;
       rmSync(path, { force: true });
@@ -106,7 +106,8 @@ function freeBytes(): number | null {
 }
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(1).replace(".", ",")} GB`;
 // A consistent copy of the database, encrypted when a key is set.
-export async function databaseCopy(now: number, copy: string) {
+// `snapshot`: how the SQLite copy is made.
+export async function databaseCopy(now: number, copy: string, snapshot = snapshotDatabase) {
   // Fails before anything is written when the key is wrong.
   const encrypted = encryptionEnabled();
   const format = await backupFormat();
@@ -115,7 +116,7 @@ export async function databaseCopy(now: number, copy: string) {
   if (!roomForCopy(size, encrypted, free))
     throw new Error(`Zu wenig Speicherplatz für die Kopie: ${gb(free!)} frei, nötig sind etwa ${gb(size! * (encrypted ? 2 : 1) + MARGIN)}.`);
   if (format === "pg_dump") await dumpDatabase(copy);
-  else await snapshotDatabase(copy);
+  else await snapshot(copy);
   // Sealed as a stream (#1054): the copy is the whole database – read
   // into memory and sealed there it took twice its size for a moment.
   if (encrypted) {

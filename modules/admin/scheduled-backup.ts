@@ -13,14 +13,15 @@
 // while one is going on is refused (409), the worker skips its round.
 import { errorMessage } from "@/modules/platform/error-message";
 import { z } from "zod";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { moveFile } from "./move-file";
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyIntoPlace, moveFile } from "./move-file";
 import { resolve } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { CONTENT_IN_USE, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { instanceStateTable } from "@/modules/platform/db-schema/instance-state";
 import { storageQueueTable } from "@/modules/platform/db-schema/storage-queue";
+import { snapshotInThread } from "@/modules/platform/snapshot-thread";
 import { instanceSettings } from "@/modules/instance/instance-settings";
 import { bucketFetch, putObject, storageConfig } from "@/modules/platform/storage";
 import { lastMarkdownExport } from "./scheduled-markdown-export";
@@ -31,7 +32,7 @@ import { sendToSftp, sftpBackupActive, sftpBackupStatus } from "./sftp-backup";
 import { firstAccount } from "@/modules/auth/local-auth";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
 import { workersPaused } from "@/modules/instance/instance-read-only";
-import { acquireRun, isStale, type RunBase, RunBusyError } from "./run-lock";
+import { acquireRun, isStale, type RunBase, RunBusyError, STALE_MS } from "./run-lock";
 
 const dataDir = () => resolve(/*turbopackIgnore: true*/ process.env.FLOWPLAN_DATA_DIR || "./data");
 const DAY_MS = 86400_000;
@@ -39,6 +40,25 @@ const HOUR_MS = 3600_000;
 // Plain and encrypted copies count alike when old ones are removed, SQLite
 // copies and pg_dump archives as well (they sort by time all the same).
 const BACKUP_NAME = /flowplan-[\d-]+\.(sqlite|dump)(\.enc)?$/;
+// The half copies of runs that were killed while they wrote into the folder
+// (./move-file.ts). Called while holding the run, before the space for a new
+// copy is checked: each is as big as the database. One written to within
+// STALE_MS stays – a run that lost its lock may still be at it. One entry
+// that cannot be removed does not keep the others.
+const HALF_COPY = /^flowplan-[\d-]+\.(sqlite|dump)(\.enc)?\.\d+\.part$/;
+function sweepHalfCopies() {
+  const folder = resolve(dataDir(), "backups");
+  if (!existsSync(folder)) return;
+  for (const name of readdirSync(folder).filter((f) => HALF_COPY.test(f))) {
+    const path = resolve(folder, name);
+    try {
+      const file = lstatSync(path);
+      if (file.isFile() && Date.now() - file.mtimeMs > STALE_MS) rmSync(path, { force: true });
+    } catch (error) {
+      console.warn("Backups: a half copy could not be removed:", errorMessage(error));
+    }
+  }
+}
 
 // ms: how long the run took (#1390; runs before that have none).
 export type BackupRun = { at: number; target: "s3" | "local"; name: string; bytes: number; error: string | null; ms?: number };
@@ -141,12 +161,14 @@ async function backupOnce(now: number): Promise<BackupRun> {
   let name = backupName(now, false);
   // This run holds the lock: what an earlier, killed run left goes first.
   sweepCopies("scheduled");
-  const copy = copyPath("scheduled");
   const config = storageConfig();
+  // With a bucket the folder is not used, and may be a share that no longer answers.
+  if (!config) sweepHalfCopies();
+  const copy = copyPath("scheduled");
   let result: BackupRun;
   let made: Awaited<ReturnType<typeof databaseCopy>> | null = null;
   try {
-    made = await databaseCopy(now, copy);
+    made = await databaseCopy(now, copy, snapshotInThread);
     name = made.name;
     const { encrypted, bytes } = made;
     if (config) {
@@ -173,7 +195,7 @@ async function backupOnce(now: number): Promise<BackupRun> {
       mkdirSync(folder, { recursive: true });
       // A copy, not a move, when the SFTP target below still sends this one.
       // A move that also works onto a mounted share (#161).
-      ((await sftpBackupActive()) ? copyFileSync : moveFile)(copy, resolve(folder, name));
+      await ((await sftpBackupActive()) ? copyIntoPlace : moveFile)(copy, resolve(folder, name));
       for (const file of beyondKeep(readdirSync(folder).filter((f) => BACKUP_NAME.test(f)), keep)) rmSync(resolve(folder, file));
       result = { at: now, target: "local", name, bytes, error: null, ms: Date.now() - started };
     }

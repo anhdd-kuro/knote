@@ -876,6 +876,16 @@ since a worker would not see its uncommitted writes. Before each job the
 worker counts an unknown write, so nothing remembered from an earlier job
 (read memo, kept answers) is used.
 
+The scheduled backup's `VACUUM INTO` has a thread of its own, outside the
+pool (`snapshotInThread()` in `modules/platform/snapshot-thread.ts`): a
+read-only connection, no time limit, no queue. It first asks the main
+connection for the file's path, which waits for a transaction that is open
+there. The copy runs on the main thread only when the thread cannot start
+or with `FLOWPLAN_WORKERS=0`. The instance download, the instance move and
+"Back up now" of the SFTP target alone keep `snapshotDatabase()` on the main
+thread: the first two read files or freeze the instance around the copy and
+rely on nothing changing meanwhile.
+
 ## 8. What Redis/cluster mode needs from this layer
 
 (Written before phase 3a; what was built: §14.)

@@ -302,7 +302,7 @@ export async function completeFile(open: OpenLink, visit: VisitRow, fileId: File
     sweepIncoming(uploadsDir());
     mkdirSync(incomingDir(uploadsDir()), { recursive: true });
     incoming = resolve(incomingDir(uploadsDir()), `collect-${randomBytes(12).toString("hex")}`);
-    moveFile(taken.file.path, incoming);
+    await moveFile(taken.file.path, incoming);
     const mime = uploadMime(taken.file.type, file.name, taken.file.head);
     if (await stripLocationFile(incoming, mime)) taken.file.size = statSync(incoming).size;
     const size = taken.file.size,

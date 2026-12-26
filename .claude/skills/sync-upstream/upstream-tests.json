@@ -6219,7 +6219,7 @@
     },
     "tests/collect-links.test.ts": {
       "upstream": "dc00917c958d00122e1c3efc26c67f8aa7f0afc8",
-      "fork": "2d1b0157b870f2875bf7f446f7418b63a6287912"
+      "fork": "7f8a5f8d7327d08aff4ec1d0f96738c137af710d"
     },
     "tests/collect-page.test.ts": {
       "upstream": "7bf5743a467b6d7c19ec3418b48cc5ad6b1d0ff7",
@@ -8095,7 +8095,7 @@
     },
     "tests/move-file.test.ts": {
       "upstream": "ec9a59ace6f9b2b229bd747adc1d563d54483e6f",
-      "fork": "8543ec2f1ff1d9c4c0ddcdd8c4d1defa0218a297"
+      "fork": "6086283f9391ad284350e284e09e2ab30bf7a98a"
     },
     "tests/move-page-dialog-record.test.ts": {
       "upstream": "26458fa76237910e8e7ffaf6e085882c23600268",

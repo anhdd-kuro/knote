@@ -8599,12 +8599,13 @@
         "lastRun",
         "backupRuns",
         "remember",
-        "purgeDeleted"
+        "purgeDeleted",
+        "backupOnce"
       ],
       "to": [
         "modules/admin/scheduled-backup.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
+      "note": "backupOnce: the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts), the copy into the backups folder is asynchronous and a killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
     },
     {
       "from": "modules/admin/instance-move.ts",
@@ -69555,7 +69556,7 @@
       "to": [
         "modules/admin/move-file.ts"
       ],
-      "note": "Check the thrown code structurally and retain the copy and cleanup fallback only for EXDEV."
+      "note": "Asynchronous: every caller awaits it, also a new one an upstream sync brings. Check the thrown code structurally and retain the copy and cleanup fallback only for EXDEV. The copy (copyIntoPlace, new, also used for the copy beside an SFTP target) does not hold the event loop."
     },
     {
       "from": "modules/admin/run-lock.ts",
@@ -73788,7 +73789,7 @@
       "to": [
         "tests/move-file.test.ts"
       ],
-      "note": "Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void."
+      "note": "moveFile is asynchronous: its calls are awaited and its errors are rejections. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void."
     },
     {
       "from": "tests/node-web-storage.test.ts",
@@ -102773,7 +102774,7 @@
       "to": [
         "modules/collect/collect-visits.ts"
       ],
-      "note": "Sync f8bbb720: Drizzle queries or typed parsing; checks, limits and answers are upstream's."
+      "note": "Sync f8bbb720: Drizzle queries or typed parsing; checks, limits and answers are upstream's. completeFile awaits moveFile, which is asynchronous in the fork (modules/admin/move-file.ts)."
     },
     {
       "from": "modules/collect/ui/collect-client.tsx",
@@ -104392,7 +104393,7 @@
       "to": [
         "tests/collect-links.test.ts"
       ],
-      "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts; upstream's assertions stay."
+      "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts; upstream's assertions stay. Added: a visitor's file with the uploads on a volume of their own (EXDEV)."
     },
     {
       "from": "tests/collect-page.test.ts",
