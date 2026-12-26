@@ -20675,6 +20675,7 @@
     "– In Woche und Tag verschiebt Alt ↑/↓ um 15 Minuten.",
     "– Kopfzeile: links der Monat, rechts Abonnieren und ‹ Heute ›. Die Kalenderoptionen halten Ansicht (Monat, Woche, Tag), Datumseigenschaft, Öffnen als, Wochenenden, Symbole, Titel umbrechen, Wochenbeginn, Gehe zu Datum, Zeitzone und Meeting planen. {since=0.15.1}",
     "– Neue Einträge: + eines Monatstags (beim Darüberfahren oder per Tastatur), eine Stunde oder Ganztägig +. Mehrtägige Einträge sind ein Balken je Woche; ein Rechtsklick öffnet ihr Menü mit Termin bearbeiten …. {since=0.15.1}",
+    "– Einträge ohne Datum stehen unter dem Kalender in Schritten von 100; Weitere … anzeigen holt die nächsten. {since=0.17.0}",
     "– Auf dem Smartphone {since=0.11.0}: Der Monat zeigt alle sieben Tage mit den Titeln als kurze Balken. Ein Tipp auf einen Tag listet seine Einträge darunter – mit Griff ⋮⋮ zum Verschieben, dem Kalendersymbol für den Termin und + Neu. Die Woche zeigt drei Tage auf einmal und lässt sich seitlich wischen."
    ]
   },
@@ -42973,6 +42974,7 @@
     "– In week and day, Alt ↑/↓ moves by 15 minutes.",
     "– Header: the month at the left, Subscribe and ‹ Today › at the right. The Calendar options hold the view (month, week, day), date property, open as, weekends, icons, Wrap titles, week start, Go to date, time zone and Plan a meeting. {since=0.15.1}",
     "– New records: a month day's + (on hover or by keyboard), an hour or All day +. Records over several days are one bar per week; right-clicking opens their menu with Edit date …. {since=0.15.1}",
+    "– Records without a date are listed below the calendar in steps of 100; Show … more brings the next ones. {since=0.17.0}",
     "– On a phone {since=0.11.0}: the month shows all seven days with the titles as short bars. A tap on a day lists its records below – with the ⋮⋮ handle to move, the calendar icon for the date and + New. The week shows three days at a time and swipes sideways."
    ]
   },
