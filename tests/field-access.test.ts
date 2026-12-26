@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Field, Identity, Row } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
+import { sameHiddenFiles } from "./helpers/same-hidden-files";
 import { tokenResult } from "./helpers/token-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-field-access-"));
 const { id, run, one } = await import("../modules/platform/db");
@@ -171,6 +172,27 @@ test("schema changes keep hidden properties; only owners set rules", async () =>
   await fails(async () => await schema(ana, [{ ...stored[0], access: { read: "owners" } }, ...stored.slice(1)]), 400);
   await fails(async () => await schema(ana, stored.map((f) => (f.id === "role" ? { ...f, access: { read: { groups: [id()] } } } : f))), 400);
   await schema(ana, stored.map((f) => (f.id === "role" ? { ...f, name: "Rolle" } : f)));
+});
+
+test("a file of a hidden property is served only to who may read the property", async () => {
+  const { readableFile } = await import("../modules/files/file-access");
+  const db = createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Akten", kind: "database" })).id;
+  const defs: Field[] = [
+    { id: "title", name: "Name", type: "text" },
+    { id: "contract", name: "Vertrag", type: "files", access: { read: { groups: [hr] }, write: { groups: [hr] } } },
+    { id: "photo", name: "Foto", type: "files" },
+  ];
+  await command(ana, { action: "database.update", pageId: db, version: (await database(db)).version, fields: defs, views: (await database(db)).views });
+  const [contract, photo] = [id(), id()];
+  for (const fid of [contract, photo]) await run("INSERT INTO files(id,page_id,name,mime,size,created_by) VALUES(?,?,?,?,?,?)", fid, db, "f.txt", "text/plain", 1, ana.id);
+  await command(ana, { action: "row.create", pageId: db, cells: { title: "Erika", contract: [`/api/files/${contract}`], photo: [`/api/files/${photo}`] } });
+  await command(ben, { action: "row.create", pageId: db, cells: { title: "Köder", photo: [`/api/files/${contract}`] } });
+  for (const who of [ben, cara]) {
+    await fails(() => readableFile(who, contract), 404);
+    assert.equal((await readableFile(who, photo)).id, photo);
+  }
+  for (const who of [ana, dora]) assert.equal((await readableFile(who, contract)).id, contract);
+  await sameHiddenFiles([ana, ben, cara, dora], db);
 });
 
 test("formulas reading a hidden property are hidden as well", async () => {

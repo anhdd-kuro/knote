@@ -19,6 +19,7 @@ registerFileContainers({
   storeChatUpload: async (user, channel, file) => (await import("@/modules/chat/chat-files")).storeChatUpload(user, channel, file),
   hiddenFileIds: async (user, page) => (await import("@/modules/databases/row-files")).hiddenFileIds(user, page),
   hiddenRowFileIds: async (user, page) => (await import("@/modules/databases/row-files")).hiddenRowFileIds(user, page),
+  rowFileHidden: async (user, page, fileId) => (await import("@/modules/databases/row-files")).rowFileHidden(user, page, fileId),
   nameInFolder: async (pageId, name, except) => (await import("@/modules/folders/folders")).nameInFolder(pageId, name, except),
   folderEdited: async (user, pageId) => (await import("@/modules/folders/folders")).folderEdited(user, pageId),
   versionBlocked: async (user, fileId) => !!(await (await import("@/modules/file-versions/file-versions")).versionChange(user, fileId)).blocked,

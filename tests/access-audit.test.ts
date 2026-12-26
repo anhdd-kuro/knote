@@ -10,6 +10,7 @@ import { createHmac } from "node:crypto";
 import * as Y from "yjs";
 import type { Field, Identity, View } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
+import { sameHiddenFiles } from "./helpers/same-hidden-files";
 const dir = mkdtempSync(join(tmpdir(), "flowplan-access-audit-"));
 process.env.FLOWPLAN_DATA_DIR = dir;
 const { run, id, one } = await import("../modules/platform/db");
@@ -240,6 +241,7 @@ test("attachments of a trashed private record stay hidden", async () => {
   assert.equal(await one("SELECT 1 FROM rows WHERE id=?", row), undefined);
   assert.ok((await hiddenFileIds(viewer, await requirePage(viewer, dbId))).has(trashedFile));
   assert.ok(!(await hiddenFileIds(owner, await requirePage(owner, dbId))).has(trashedFile));
+  await sameHiddenFiles([owner, editor, viewer], dbId);
 });
 
 // #476: kept meeting audio of a private record is a file of the database
@@ -276,10 +278,13 @@ test("kept meeting audio of a private record is hidden", async () => {
   await assert.rejects(() => readableFile(viewer, secret.audio));
   assert.equal((await readableFile(viewer, open.audio)).id, open.audio);
   assert.equal((await readableFile(owner, secret.audio)).id, secret.audio);
+  await sameHiddenFiles([owner, editor, viewer], dbId);
   // In the trash it stays hidden.
   await command(owner, { action: "row.delete", pageId: dbId, rowId: secret.row });
   assert.ok((await hiddenFileIds(viewer, await requirePage(viewer, dbId))).has(secret.audio));
   assert.ok(!(await hiddenFileIds(owner, await requirePage(owner, dbId))).has(secret.audio));
+  await assert.rejects(() => readableFile(viewer, secret.audio));
+  await sameHiddenFiles([owner, editor, viewer], dbId);
 });
 
 // Password accounts are deleted only after the password check.

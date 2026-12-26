@@ -1,6 +1,7 @@
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import { all, one, sql } from "@/modules/platform/db";
-import { hiddenRowIds } from "@/modules/record-access/row-access";
+import { hiddenRowIds, rowRoleResolver } from "@/modules/record-access/row-access";
+import { pageRole } from "@/modules/workspaces/permissions";
 import { trashedRole, type Payload } from "./trashed-role";
 import { trashedFileIds } from "@/modules/files/file-containers";
 import { isCellText } from "@/modules/database-model/empty-value";
@@ -50,6 +51,18 @@ export async function hiddenFileIds(user: Identity, page: FilePage): Promise<Set
 type HiddenUse = { users: Set<string>; groups: Set<string>; always: boolean };
 const ids = (text: string) => [...text.matchAll(/\/api\/files\/([\w-]+)/g)].map((m) => m[1]);
 
+function audioRefs(stored: string): string {
+  let audio: { fileId?: unknown }[];
+  try {
+    audio = JSON.parse(stored);
+  } catch {
+    return "";
+  }
+  return (Array.isArray(audio) ? audio : [])
+    .map((a) => (isCellText(a?.fileId) ? ` /api/files/${a.fileId}` : ""))
+    .join("");
+}
+
 // Only the files of records hidden from the person (trashed files not included).
 //
 // A reference in a visible record does not by itself open a file a hidden
@@ -83,15 +96,7 @@ export async function hiddenRowFileIds(user: Identity, page: FilePage): Promise<
     "SELECT row_id,audio FROM meetings WHERE page_id=? AND row_id IS NOT NULL AND audio<>'[]'",
     page.id,
   )) {
-    let audio: { fileId?: unknown }[];
-    try {
-      audio = JSON.parse(m.audio);
-    } catch {
-      continue;
-    }
-    const refs = (Array.isArray(audio) ? audio : [])
-      .map((a) => (isCellText(a?.fileId) ? ` /api/files/${a.fileId}` : ""))
-      .join("");
+    const refs = audioRefs(m.audio);
     if (refs) meetingFiles.set(m.row_id, `${meetingFiles.get(m.row_id) || ""}${refs}`);
   }
   // Records in the trash keep their permissions too.
@@ -154,6 +159,81 @@ export async function hiddenRowFileIds(user: Identity, page: FilePage): Promise<
     else if (await uploadedForHidden(user, page.id, id, entry, hiddenRowsOf.get(id) || [])) result.add(id);
   }
   return result;
+}
+
+type FileUse = { source: "cells" | "text" | "audio"; row_id: string; access: string | null; created_by: string | null; t: string; payload: string | null };
+const PRIVATE_ROWS = "r.page_id=? AND r.access<>'inherit' AND r.access='private'";
+async function fileUses(pageId: string, fileId: string, scope: "hidden" | "open" | "all", everyCell = false): Promise<FileUse[]> {
+  const rows = { hidden: PRIVATE_ROWS, open: "r.page_id=? AND r.access<>'private'", all: "r.page_id=?" }[scope];
+  const has = (column: string) => `${sql.instr(column, "?")}>0`;
+  const live = (source: FileUse["source"], text: string, join = "") => `SELECT '${source}' source,r.id row_id,r.access,r.created_by,${text} t,NULL payload FROM rows r${join}`;
+  const uses: [string, ...string[]][] = [
+    [`${live("cells", "r.cells")} WHERE ${everyCell ? "r.page_id=?" : rows} AND ${has("r.cells")}`, pageId, fileId],
+    [
+      `${live("text", "COALESCE(r.icon,'')||' '||COALESCE(r.cover,'')||' '||COALESCE(r.content,'')")} WHERE ${rows} AND (${has("r.icon")} OR ${has("r.cover")} OR ${has("r.content")})`,
+      pageId, fileId, fileId, fileId,
+    ],
+    [`${live("text", "d.html", " JOIN row_documents d ON d.row_id=r.id")} WHERE ${rows} AND ${has("d.html")}`, pageId, fileId],
+    [`${live("text", "c.rich_body", " JOIN comments c ON c.page_id=r.page_id AND c.row_id=r.id")} WHERE ${rows} AND ${has("c.rich_body")}`, pageId, fileId],
+    [
+      `${live("text", "m.rich_body", " JOIN inline_threads h ON h.page_id=r.page_id AND h.row_id=r.id JOIN inline_messages m ON m.thread_id=h.id")} WHERE ${rows} AND ${has("m.rich_body")}`,
+      pageId, fileId,
+    ],
+    [`${live("audio", "a.audio", " JOIN meetings a ON a.page_id=r.page_id AND a.row_id=r.id")} WHERE ${rows} AND ${has("a.audio")}`, pageId, fileId],
+  ];
+  if (scope === "hidden") {
+    const trashed = (source: FileUse["source"], text: string) => `SELECT '${source}',t.id,NULL,NULL,${text},t.payload FROM row_trash t`;
+    uses.push(
+      [`${trashed("text", "t.payload")} WHERE t.page_id=? AND ${has("t.payload")}`, pageId, fileId],
+      [`${trashed("audio", "a.audio")} JOIN meetings a ON a.page_id=t.page_id AND a.row_id=t.id WHERE t.page_id=? AND ${has("a.audio")}`, pageId, fileId],
+    );
+  }
+  return await all<FileUse>(uses.map(([q]) => q).join(" UNION ALL ") + (scope === "open" ? " LIMIT 1" : ""), ...uses.flatMap(([, ...params]) => params));
+}
+
+export async function rowFileHidden(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
+  if (page.kind !== "database") return false;
+  const database = permissionPage(page);
+  const hiddenFields = await hiddenFieldsFor(user, database);
+  if (!hiddenFields.size && (await pageRole(user, database)) === "owner") return false;
+  const uses = await fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
+  if (!uses.length) return false;
+  const resolve = await rowRoleResolver(user, database);
+  const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
+  const namesFile = (text: string) => ids(text).includes(fileId);
+  const shows = (use: FileUse) => {
+    if (use.source === "audio") return namesFile(audioRefs(use.t));
+    return namesFile(use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/") ? stripCells(use.t, hiddenFields) : use.t);
+  };
+  const entry: HiddenUse = { users: new Set(), groups: new Set(), always: false };
+  const hiddenRows: string[] = [];
+  let hidden = false;
+  for (const use of uses) {
+    if (use.payload !== null) {
+      if (!shows(use)) continue;
+      const payload: Payload = JSON.parse(use.payload);
+      if (await trashedRole(user, database, payload)) continue;
+      hidden = true;
+      if (payload.row?.created_by) entry.users.add(String(payload.row.created_by));
+      for (const grant of payload.grants || []) {
+        if (grant.user_id) entry.users.add(grant.user_id);
+        if (grant.group_id) entry.groups.add(grant.group_id);
+      }
+      continue;
+    }
+    if (use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/")) {
+      const parsed: Row["cells"] = JSON.parse(use.t);
+      for (const key of hiddenFields) if (namesFile(JSON.stringify(parsed[key] ?? ""))) hidden = entry.always = true;
+    }
+    if (!hiddenRow(use) || !shows(use)) continue;
+    hidden = true;
+    if (use.created_by) entry.users.add(use.created_by);
+    hiddenRows.push(use.row_id);
+  }
+  if (!hidden) return false;
+  if (await uploadedForHidden(user, page.id, fileId, entry, hiddenRows)) return true;
+  const visible = (found: FileUse[]) => found.some((use) => !hiddenRow(use) && shows(use));
+  return !visible(await fileUses(page.id, fileId, "open")) && !visible(await fileUses(page.id, fileId, "all"));
 }
 
 // Whether a file used by hidden records and by visible ones belongs to the

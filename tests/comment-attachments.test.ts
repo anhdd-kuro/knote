@@ -12,6 +12,7 @@ import { z } from "zod";
 import type { CommentNode } from "../modules/shared/comment-content-types";
 import type { Identity, Page } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
+import { sameHiddenFiles } from "./helpers/same-hidden-files";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-comment-attachments-"));
 const { one, all, run, id } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -113,6 +114,13 @@ test("attachment files are fetched only by readers of the page, and of a private
   await command(owner, { action: "row.access", pageId: db, rowId: row, access: "private", grants: [] });
   await assert.rejects(() => readableFile(reader, rowFile), /fehlt/);
   assert.equal((await readableFile(owner, rowFile)).id, rowFile);
+  const messageFile = await upload(owner, db, "note.pdf", "application/pdf", 10),
+    thread = id();
+  await run("INSERT INTO inline_threads(id,page_id,row_id,author_id,anchor) VALUES(?,?,?,?,?)", thread, db, row, owner.id, "{}");
+  await run("INSERT INTO inline_messages(id,thread_id,author_id,author_name,body,rich_body) VALUES(?,?,?,?,?,?)", id(), thread, owner.id, owner.name, "", JSON.stringify(doc("text", { attachments: files(messageFile) })));
+  await assert.rejects(() => readableFile(reader, messageFile), /fehlt/);
+  assert.equal((await readableFile(owner, messageFile)).id, messageFile);
+  await sameHiddenFiles([owner, reader], db);
   assert.equal((await commentsOf(reader, db)).filter((c) => c.row_id === row).length, 0);
   await run("UPDATE members SET role='viewer' WHERE workspace_id=? AND user_id=?", wid, reader.id);
 });
