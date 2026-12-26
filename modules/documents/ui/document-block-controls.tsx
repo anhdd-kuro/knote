@@ -277,8 +277,9 @@ type Measured = { node: object; parent: object | null; width: number; height: nu
 // A handle's key: its block's node. ProseMirror keeps the node objects of
 // the blocks a change did not touch, so typing in one block keeps the
 // handles of all others (keyed by position, every later block's handle was
-// mounted again per keystroke); a block that was added, moved or edited
-// gets its own. The same node twice (a duplicate) counts on.
+// mounted again per keystroke), and the block typed in hands its key on to
+// its new node; a block that was added, moved or changed otherwise gets its
+// own. The same node twice (a duplicate) counts on.
 const nodeKeys = new WeakMap<object, number>();
 let nextNodeKey = 0;
 function blockKeys(blocks: { node: object }[]) {
@@ -712,6 +713,11 @@ export function DocumentBlockControls({
           geometry.current = geometry.current.flatMap((b) => {
             const pos = tr.mapping.map(b.pos),
               node = tr.doc.nodeAt(pos);
+            // The same block with new text: its handle stays, too. Not after a
+            // change the handles were not measured for yet (Enter, then a
+            // letter at once): another block stands at this position.
+            const key = tr.before.nodeAt(b.pos) === b.node ? nodeKeys.get(b.node) : undefined;
+            if (node && key !== undefined && !nodeKeys.has(node)) nodeKeys.set(node, key);
             return node ? [{ ...b, pos, node, end: tr.mapping.map(b.end), parentPos: b.parentPos < 0 ? -1 : tr.mapping.map(b.parentPos) }] : [];
           });
           setBlocks(geometry.current);

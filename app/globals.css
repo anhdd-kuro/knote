@@ -4729,7 +4729,7 @@ tr:hover .row-open,
 .date-input:has(.date-time) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
 }
-.date-input:has(.date-time) > :not(.date-part) {
+.date-input[data-timed] > :not(.date-part) {
   grid-column: 1 / -1;
 }
 /* "Jetzt", "Datum entfernen" and "+ Uhrzeit" / "Uhrzeit entfernen" in one row. */
@@ -8453,7 +8453,7 @@ button.record-value:focus-visible {
 .row-property:has(> * > .date-input) {
   align-items: start;
 }
-.row-property:has(> * > .date-input) > span:first-child {
+.row-property:has(> * > .date-input) > span.row-property-name {
   display: flex;
   align-items: center;
   min-height: calc(1.5em + 22px);
@@ -18595,7 +18595,7 @@ th[data-field-drop] {
   min-width: 0;
   grid-column: span 1;
 }
-.journal-memory:not(:has(img)) span {
+.journal-memory > span:first-child {
   grid-column: 1 / -1;
 }
 .journal-memory small {
@@ -19129,16 +19129,20 @@ label.task-due {
   margin: 0;
   vertical-align: 0;
 }
-.document-editor li:has(> div > .task-meta) > div > :first-child {
+/* Asked of the line itself, not of the <li>: `li:has(…) > div > :first-child`
+   restyled every element of the document whenever a node came or went
+   (tests/stylesheet.test.ts). The box stands right after the line, ahead of
+   the carets of others (modules/editor-kit/task-due-plugin.ts). */
+.document-editor li > div > :first-child:has(+ span.task-meta) {
   padding-right: 96px;
 }
-.document-editor li:has(> div > .task-meta > .task-people) > div > :first-child {
+.document-editor li > div > :first-child:has(+ span.task-meta > .task-people) {
   padding-right: 122px;
 }
-.document-editor li:has(> div > .task-meta > .task-people:not([data-count="1"])) > div > :first-child {
+.document-editor li > div > :first-child:has(+ span.task-meta > .task-people:not([data-count="1"])) {
   padding-right: 150px;
 }
-.document-editor li:has(> div > .task-meta > .task-people):not(:has(> div > .task-meta > .task-due)) > div > :first-child {
+.document-editor li > div > :first-child:has(+ span.task-meta > .task-people):not(:has(+ span.task-meta > .task-due)) {
   padding-right: 64px;
 }
 /* Avatars of the people a task is given to (#998): like a database's
@@ -27301,8 +27305,13 @@ td.ai-filled {
   .sidebar .page-nav:is(:hover, :focus-visible, :has(:focus-visible)) > :is(button.tree-toggle, .nav-more, .nav-add) {
     opacity: 1;
   }
-  .sidebar .page-nav:is(:hover, :focus-visible, :has(:focus-visible)) > button.tree-toggle ~ .page-nav-title > :first-child {
-    opacity: 0;
+  /* The arrow takes the icon's place. Handed down as a property: the icon
+     has no class of its own to name behind :has() (tests/stylesheet.test.ts). */
+  .sidebar .page-nav:is(:hover, :focus-visible, :has(:focus-visible)) {
+    --page-nav-icon-opacity: 0;
+  }
+  .sidebar .page-nav > button.tree-toggle ~ .page-nav-title > :first-child {
+    opacity: var(--page-nav-icon-opacity, 1);
   }
 }
 @media (hover: none), (pointer: coarse) {
@@ -29141,10 +29150,13 @@ html.hide-keyboard-fab-shown .modal {
    offsets, not transforms: menus fixed inside the bar keep the screen as
    their containing block. Below dialogs and menus, above the text. */
 /* iPads and tablets only: on phones the bar keeps scrolling away with the
-   page, which leaves the text its room. */
+   page, which leaves the text its room. The row of frames is the last child
+   of .main and the pane the last one of its frame, so "everything above" is
+   "everything else"; `:has(~ …)` asked every element of the page about all
+   its following siblings, on each keystroke in a long document. */
 @media (min-width: 768px) {
-  html.keyboard-docked .app-shell.keyboard-open .main > :has(~ .split-row),
-  html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll) {
+  html.keyboard-docked .app-shell.keyboard-open .main > :not(.split-row),
+  html.keyboard-docked .app-shell.keyboard-open .split-row > :where(.split-primary) > :not(.main-scroll) {
     position: relative;
     top: var(--keyboard-visible-top, 0px);
     z-index: 25;
@@ -36034,7 +36046,7 @@ a.favorite-nav.selected {
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
 }
-.setting-text:has(> .level-dot) > :not(.level-dot) {
+.setting-text > .level-dot ~ :is(label, .setting-label, small) {
   grid-column: 2;
 }
 .setting-text > .level-dot {
@@ -36059,7 +36071,7 @@ a.favorite-nav.selected {
   grid-row: 1;
   grid-column: 2;
 }
-.settings-detail-head > div:has(> h1 + .level-dot) > p {
+.settings-detail-head > div > h1 + .level-dot + p {
   grid-column: 1 / -1;
 }
 /* A card whose settings the level all leaves out disappears. */

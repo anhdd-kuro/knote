@@ -9453,6 +9453,10 @@
       "upstream": "fd94265398c71aa2aa4ec859b70eb01ccbaf2d37",
       "fork": "aa97ff54937374fd546d2c7e6f0352d4eb14d2e1"
     },
+    "tests/stylesheet.test.ts": {
+      "upstream": "d4bef7a7e981ba6e7896eb7d781bbf2a4ef9e2a9",
+      "fork": "5e605b9cdad0aca1c82fe73c3e93e310e39a4615"
+    },
     "tests/stylus.test.ts": {
       "upstream": "876d210306f427790afaea69f7470245b0d61cae",
       "fork": "a0668aac01e18a013372ab37c93694cbb7c72a54"

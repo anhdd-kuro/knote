@@ -198,7 +198,10 @@ export const TaskDue = Extension.create<TaskDueOptions>({
                     return meta;
                   },
                   {
-                    side: -1,
+                    // Right after the line, ahead of the carets of others
+                    // (CARET_SIDE, collaboration-cursors.ts): the line makes
+                    // room for its next sibling only (app/globals.css).
+                    side: -101,
                     ignoreSelection: true,
                     key: `due-${pos}-${node.attrs.due}-${node.attrs.repeat}-${node.attrs.assignees}-${node.attrs.checked}-${editable()}`,
                   },
