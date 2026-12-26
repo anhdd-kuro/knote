@@ -24,7 +24,7 @@
 // A word-based `tsvector` cannot do this (it finds neither parts of words
 // nor words of scripts without spaces), so the decision of #127 to use one
 // gave way to trigrams; see the design document.
-import { all, inTransaction, one, run, sql } from "@/modules/platform/db";
+import { all, inTransaction, one, run, sql, transaction } from "@/modules/platform/db";
 import { db } from "@/modules/platform/db-driver";
 import { foldChar } from "@/modules/shared/diacritics";
 import { createTableSql, columnDdl, quoteIdent } from "@/modules/platform/db-driver/pg-ddl.mjs";
@@ -162,10 +162,17 @@ export async function removePages(pageIds: string[]) {
 }
 // Every entry of these databases in the search of their records
 // (modules/databases/cell-search.ts): deleted, no longer a database, encrypted.
+// On PostgreSQL its state first, as the update of single records does: the two
+// wait for each other there instead of in a deadlock, and the second DELETE
+// sees what that update has written.
 export async function removeCellSearch(pageIds: string[]) {
   for (const pageId of pageIds)
     if (sql.name === "sqlite") await run("DELETE FROM cell_search WHERE rowid IN (SELECT id FROM cell_search_content WHERE c0=?)", pageId); // sqlite-only
-    else await run("DELETE FROM cell_search WHERE page_id=?", pageId);
+    else
+      await transaction(async () => {
+        await run("DELETE FROM cell_search WHERE page_id=? AND row_id=''", pageId);
+        await run("DELETE FROM cell_search WHERE page_id=?", pageId);
+      });
 }
 
 // ---- Matching and ranking ----

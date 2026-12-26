@@ -36,7 +36,8 @@
 // a key per property (what its text depends on: type, formatted, prefix,
 // formula and the keys of what it reads). Before a search the records
 // changed since (row_changes) are written anew – all of them when a key
-// changed; the first search of a database builds its entries (the search
+// changed, none of them for a new property nobody has filled in (keepsEntries());
+// the first search of a database builds its entries (the search
 // worker builds those of large databases ahead, keepCellSearch()).
 import { z } from "zod";
 import { all, inTransaction, one, run, sql, transaction } from "@/modules/platform/db";
@@ -46,7 +47,9 @@ import { isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
 import { formulaReferences, hasClockFormulas } from "@/modules/shared/formula";
 import { ticketId } from "@/modules/database-model/ticket-ids";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
+import { isTypedField } from "./record-index-fields";
 import { recordPreviews } from "./record-previews";
+import { holdsValues } from "./removed-field-values";
 import { readerThread } from "@/modules/platform/db-driver/context";
 import { removeCellSearch } from "@/modules/platform/search-store";
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
@@ -175,13 +178,15 @@ const clean = (text: string) => text.replaceAll(NUL, STAND_IN).replaceAll(SEP, S
 type Entry = [pageId: string, rowId: string, fields: string, text: string];
 const entryOf = (pageId: string, rowId: string, cells: [string, string][]): Entry => [pageId, rowId, JSON.stringify(cells.map(([id]) => id)), cells.map(([, text]) => clean(text)).join(SEP)];
 
-async function readState(pageId: string): Promise<State | null> {
+// The state as it is stored next to what it says.
+async function readState(pageId: string): Promise<(State & { text: string }) | null> {
   const row = sqlite()
     ? await one<{ text: string }>("SELECT c3 AS text FROM cell_search_content WHERE c0=? AND c1=''", pageId) // sqlite-only
     : await one<{ text: string }>("SELECT text FROM cell_search WHERE page_id=? AND row_id=''", pageId);
   if (!row) return null;
   try {
-    return storedState.safeParse(JSON.parse(row.text)).data ?? null;
+    const state = storedState.safeParse(JSON.parse(row.text)).data;
+    return state ? { ...state, text: row.text } : null;
   } catch {
     return null;
   }
@@ -189,6 +194,16 @@ async function readState(pageId: string): Promise<State | null> {
 async function writeState(pageId: string, state: State) {
   await removeRows(pageId, [""]);
   await insertEntries([[pageId, "", "", JSON.stringify(state)]]);
+}
+// Puts `next` in the place of the state that was read, unless another process
+// changed or removed it since. An update, not a new row: on PostgreSQL a
+// process that starts to write the entries anew waits for it and removes it.
+async function replaceState(pageId: string, read: string, next: State) {
+  const text = JSON.stringify(next);
+  const { changes } = sqlite()
+    ? await run("UPDATE cell_search SET text=? WHERE rowid IN (SELECT id FROM cell_search_content WHERE c0=? AND c1='' AND c3=?)", text, pageId, read) // sqlite-only
+    : await run("UPDATE cell_search SET text=? WHERE page_id=? AND row_id='' AND text=?", text, pageId, read);
+  return changes > 0;
 }
 async function insertEntries(entries: Entry[]) {
   for (let i = 0; i < entries.length; i += INSERT_ROWS) {
@@ -240,6 +255,14 @@ export function syncCellSearch(pageId: string): Promise<FieldKeys | null> {
   running.set(pageId, next);
   return next;
 }
+// Whether the entries hold as they are for the new keys: every property they
+// were written with is there unchanged, and no record they are current for
+// has a value of a new one (one changed since is written anew below).
+async function keepsEntries(pageId: string, state: State, fields: Field[], keys: FieldKeys) {
+  if (Object.keys(state.fields).some((id) => keys[id] !== state.fields[id])) return false;
+  const added = fields.filter((f) => !Object.hasOwn(state.fields, f.id));
+  return added.every(isTypedField) && !(await holdsValues(pageId, added.map((f) => f.id), state.seq));
+}
 async function sync(pageId: string): Promise<FieldKeys | null> {
   const page = await one<Page>("SELECT * FROM pages WHERE id=?", pageId);
   const stored = page?.kind === "database" ? await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", pageId) : null;
@@ -251,33 +274,36 @@ async function sync(pageId: string): Promise<FieldKeys | null> {
   }
   const fields = storedFieldsSchema.parse(JSON.parse(stored.fields || "[]"));
   const keys = fieldKeys(fields);
-  // Read before the records: a change after it is written again next time.
-  const seq = Number((await one<{ seq: number }>("SELECT seq FROM row_seq WHERE page_id=?", pageId))?.seq || 0);
   const state = await readState(pageId);
-  // A changed property (type, formula, prefix …), a new or a removed one (its
-  // cells then count as cells of no property): every record anew.
+  // A changed property (type, formula, prefix …), a new one that may have a
+  // text already or a removed one (its cells then count as cells of no
+  // property): every record anew.
   const changedFields = !!state && [...new Set([...Object.keys(keys), ...Object.keys(state.fields)])].some((id) => keys[id] !== state.fields[id]);
-  if (!state || state.seq > seq || changedFields) {
+  const kept = !!state && (!changedFields || (await keepsEntries(pageId, state, fields, keys)));
+  // Read before the records: a change after it is written again next time.
+  // And after keepsEntries(): a record it left to the changes is among them.
+  const seq = Number((await one<{ seq: number }>("SELECT seq FROM row_seq WHERE page_id=?", pageId))?.seq || 0);
+  if (!kept || state.seq > seq) {
     // Built from the start, a batch of records per transaction.
     await removeCellSearch([pageId]);
     await eachBatch(pageId, (rows) => transaction(() => insertEntries(entriesOf(rows, fields, keys))));
     await transaction(() => writeState(pageId, { seq, fields: keys }));
     return keys;
   }
-  if (state.seq === seq) return keys;
-  await transaction(async () => {
-    if (state.seq < seq) {
-      const changed = (await all<{ row_id: string }>("SELECT row_id FROM row_changes WHERE page_id=? AND seq>?", pageId, state.seq)).map((r) => r.row_id);
-      for (let i = 0; i < changed.length; i += BATCH) {
-        const ids = changed.slice(i, i + BATCH);
-        await removeRows(pageId, ids);
-        const rows = await all<StoredRow>(`SELECT ${ROW_COLUMNS} FROM rows WHERE page_id=? AND id IN ${sql.jsonValues()}`, pageId, JSON.stringify(ids));
-        await insertEntries(entriesOf(rows, fields, keys));
-      }
+  if (state.seq === seq && !changedFields) return keys;
+  const current = await transaction(async () => {
+    if (!(await replaceState(pageId, state.text, { seq, fields: keys }))) return false;
+    const changed = (await all<{ row_id: string }>("SELECT row_id FROM row_changes WHERE page_id=? AND seq>?", pageId, state.seq)).map((r) => r.row_id);
+    for (let i = 0; i < changed.length; i += BATCH) {
+      const ids = changed.slice(i, i + BATCH);
+      await removeRows(pageId, ids);
+      const rows = await all<StoredRow>(`SELECT ${ROW_COLUMNS} FROM rows WHERE page_id=? AND id IN ${sql.jsonValues()}`, pageId, JSON.stringify(ids));
+      await insertEntries(entriesOf(rows, fields, keys));
     }
-    await writeState(pageId, { seq, fields: keys });
+    return true;
   });
-  return keys;
+  // Another process was faster or writes the entries anew: decided again.
+  return current ? keys : await sync(pageId);
 }
 
 // The keys of a database whose entries are current, without writing.

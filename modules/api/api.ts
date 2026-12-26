@@ -306,6 +306,7 @@ import {
 import { MAX_TEMPLATE_PAYLOAD, spaceRefsMessage } from "@/modules/shared/template-rules";
 import { formSettings, saveFormSubmission } from "@/modules/forms/forms";
 import { dropCells, holdsValues, restoreRemovedValues } from "@/modules/databases/removed-field-values";
+import { recordTextsChanged } from "@/modules/databases/record-index-fields";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { cleanFormConfigTexts } from "@/modules/forms/form-text";
 import {
@@ -3500,20 +3501,20 @@ async function runCommand(
           }
         }
         await validateViewRowOrders(pid(), views);
+        // The database's entry for the AI names its properties.
+        await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Changed read rules change what search may index, so does "In
-        // Suche einbeziehen" (#1170).
-        if (
-          JSON.stringify(d.fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true])) !==
-          JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]))
-        ) {
+        // Suche einbeziehen" (#1170). A new property nobody has filled in
+        // changes no record's text (modules/databases/record-index-fields.ts).
+        const addedFields = fields.filter((f) => !d.fields.some((o) => o.id === f.id)).map((f) => f.id);
+        if (recordTextsChanged(d.fields, fields) || b.restoreValues === true || (await holdsValues(pid(), addedFields))) {
           // INSERT … SELECT: raw.
           await run(
             "INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
             pid(),
           );
           await run(
-            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? UNION ALL SELECT ?,'' WHERE true ON CONFLICT DO NOTHING",
-            pid(),
+            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
             pid(),
           );
         }

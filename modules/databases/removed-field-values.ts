@@ -49,10 +49,18 @@ const prefiltered = (ids: string[]) => ids.length > 0 && ids.length <= 50 && ids
 const likeAny = (ids: string[]) => (prefiltered(ids) ? ` AND (${ids.map(() => "cells LIKE ?").join(" OR ")})` : "");
 const likeParams = (ids: string[]) => (prefiltered(ids) ? ids.map((id) => `%"${id}":%`) : []);
 
-// Whether a record of the database holds a value of one of these properties.
-export async function holdsValues(pageId: string, ids: string[]) {
+// Whether a record of the database holds a value of one of these properties;
+// with `unchangedSince`, only among the records not written after that state
+// of the change counter (row_seq, ./row-delta.ts).
+export async function holdsValues(pageId: string, ids: string[], unchangedSince?: number) {
   if (!ids.length) return false;
-  for (const r of await all<{ cells: string }>(`SELECT cells FROM rows WHERE page_id=?${likeAny(ids)}`, pageId, ...likeParams(ids))) {
+  const kept = unchangedSince === undefined ? "" : " AND NOT EXISTS(SELECT 1 FROM row_changes c WHERE c.page_id=rows.page_id AND c.row_id=rows.id AND c.seq>?)";
+  for (const r of await all<{ cells: string }>(
+    `SELECT cells FROM rows WHERE page_id=?${likeAny(ids)}${kept}`,
+    pageId,
+    ...likeParams(ids),
+    ...(unchangedSince === undefined ? [] : [unchangedSince]),
+  )) {
     const cells = cellsOf(r.cells);
     if (cells && ids.some((id) => Object.hasOwn(cells, id))) return true;
   }
