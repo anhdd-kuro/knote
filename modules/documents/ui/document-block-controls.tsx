@@ -544,6 +544,8 @@ export function DocumentBlockControls({
       idleSince = 0;
     // Per element: what is read again only when its block changed.
     let measured = new WeakMap<HTMLElement, Measured>();
+    // The document the handles' positions belong to.
+    let placed: PMNode | null = null;
     const now = () => {
       clearTimeout(idle);
       idle = idleSince = 0;
@@ -675,6 +677,7 @@ export function DocumentBlockControls({
         ];
       });
       geometry.current = next;
+      placed = doc;
       // During a glide the handles must start in this very frame.
       if (gliding.size) flushSync(() => setBlocks(next));
       else setBlocks(next);
@@ -708,18 +711,20 @@ export function DocumentBlockControls({
         selected.current = positions;
         setSelectionPositions(positions);
         // Typing: the handles' blocks follow the change at once (their
-        // positions; the layout is read once typing pauses, #1415).
-        if (typingOnly(tr) && !dragging.current) {
+        // positions; the layout is read once typing pauses, #1415). Not after a
+        // change they were not measured for yet (Enter or an input rule, then a
+        // letter at once): their positions are of an older document, at another
+        // block or past the end of this one. That measurement is due anyway.
+        if (typingOnly(tr) && !dragging.current && tr.before === placed) {
           geometry.current = geometry.current.flatMap((b) => {
             const pos = tr.mapping.map(b.pos),
               node = tr.doc.nodeAt(pos);
-            // The same block with new text: its handle stays, too. Not after a
-            // change the handles were not measured for yet (Enter, then a
-            // letter at once): another block stands at this position.
-            const key = tr.before.nodeAt(b.pos) === b.node ? nodeKeys.get(b.node) : undefined;
+            // The same block with new text: its handle stays, too.
+            const key = nodeKeys.get(b.node);
             if (node && key !== undefined && !nodeKeys.has(node)) nodeKeys.set(node, key);
             return node ? [{ ...b, pos, node, end: tr.mapping.map(b.end), parentPos: b.parentPos < 0 ? -1 : tr.mapping.map(b.parentPos) }] : [];
           });
+          placed = tr.doc;
           setBlocks(geometry.current);
           return typed();
         }

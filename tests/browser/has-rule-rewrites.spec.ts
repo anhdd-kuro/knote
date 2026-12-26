@@ -89,7 +89,11 @@ test("the docked keyboard moves the banner, the top bar and the main tab bar, in
   expect(await moved()).toEqual(expected);
 
   // The second page beside the first: its own tab bar stays.
-  await page.locator('.frame-tabs[data-tab-frame="0"]').getByRole("tab").filter({ hasText: `Haupt ${stamp}` }).click();
+  const first = page.locator('.frame-tabs[data-tab-frame="0"]').getByRole("tab").filter({ hasText: `Haupt ${stamp}` });
+  await first.click();
+  // The page changes in a view transition, which takes the mouse while it
+  // runs: it has begun once the tab is the chosen one, then its end counts.
+  await expect(first).toHaveAttribute("aria-selected", "true");
   await page.waitForFunction(() => !document.documentElement.dataset.viewTransition);
   const from = (await tab.boundingBox())!;
   const room = (await page.locator('.split-row [data-split-frame="0"]').boundingBox())!;
@@ -173,23 +177,64 @@ test("a letter right after Enter leaves the next block its handle", async ({ pag
   const handle = (text: string) => page.getByRole("button", { name: `Blockaktionen: Absatz · ${text}`, exact: true });
   for (const text of ["Annas", "Berta", "Clara"]) await expect(handle(text)).toBeAttached();
   for (const text of ["Berta", "Clara"]) await handle(text).evaluate((el, mark) => (el.dataset.marked = mark), text);
-  // In every frame until the new block has its id (which draws its handle
-  // anew): a marked handle stands at its own block, or is gone.
-  const seen = await editorOf(page).evaluate(async (dom: HTMLElement & { editor: Editor }) => {
+  // Each different picture of the handles, frame by frame: the position of
+  // each and the block that starts there, with the mark of the two above.
+  const { before, seen } = await editorOf(page).evaluate(async (dom: HTMLElement & { editor: Editor }) => {
     const { editor } = dom;
+    const handles = () => [...document.querySelectorAll<HTMLElement>(".document-block-handle")];
+    const positions = () => handles().map((el) => el.dataset.blockPos).join();
+    const before = positions();
     editor.commands.splitBlock();
     editor.view.dispatch(editor.state.tr.insertText("X"));
-    const places = new Set<string>();
+    const seen: { positions: string; blocks: string[] }[] = [];
     for (let frame = 0; frame < 60; frame++) {
       await new Promise((done) => requestAnimationFrame(done));
-      for (const el of document.querySelectorAll<HTMLElement>(".document-block-handle[data-marked]"))
-        places.add(`${el.dataset.marked} at ${editor.state.doc.nodeAt(Number(el.dataset.blockPos))?.textContent}`);
+      const now = positions();
+      const blocks = handles().map((el) => {
+        const node = editor.state.doc.nodeAt(Number(el.dataset.blockPos));
+        return `${el.dataset.marked ?? "-"} at ${node?.isBlock ? node.textContent : "no block"}`;
+      });
+      const last = seen.at(-1);
+      if (last?.positions !== now || last.blocks.join() !== blocks.join()) seen.push({ positions: now, blocks });
     }
-    return [...places];
+    return { before, seen };
   });
-  expect(seen.filter((place) => !["Berta at Berta", "Clara at Clara"].includes(place))).toEqual([]);
+  // The frame of the change itself can still show the handles as they were
+  // (they are measured in it and drawn after it). Any other picture is right.
+  const drawn = seen.filter((picture, i) => i > 0 || picture.positions !== before);
+  expect(drawn.length).toBeGreaterThan(0);
+  for (const { blocks } of drawn) expect(blocks).toEqual(["- at Annas", "- at X", "Berta at Berta", "Clara at Clara"]);
   await expect(lines).toHaveText(["Annas", "X", "Berta", "Clara"]);
   for (const text of ["Annas", "X", "Berta", "Clara"]) await expect(handle(text)).toBeAttached();
+});
+
+// An input rule makes the document shorter; the letter after it came with the
+// handles' old positions, the last one past the end: "outside of fragment".
+test("a letter right after a change that shortens the document throws nothing", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "The same handles on touch screens.");
+  const { create } = await setup(page);
+  await page.goto(`/#page=${await create(`Kürzer ${Date.now()}`, "<p>Ein **fetter*</p><p></p>")}`);
+  const lines = editorOf(page).locator(":scope > p");
+  await expect(lines).toHaveCount(2, { timeout: 30_000 });
+  await lines.first().click();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("button", { name: "Blockaktionen: Absatz · Ein **fetter*", exact: true })).toBeAttached();
+  // What the rule of "**" does, and a space in the same moment.
+  const thrown = await editorOf(page).evaluate((dom: HTMLElement & { editor: Editor }) => {
+    const { view } = dom.editor;
+    const { from } = view.state.selection;
+    const tr = view.state.tr.delete(from - 1, from).delete(from - 9, from - 7);
+    view.dispatch(tr.addMark(from - 9, from - 3, view.state.schema.marks.bold.create()));
+    try {
+      view.dispatch(view.state.tr.insertText(" "));
+      return "";
+    } catch (error) {
+      return String(error);
+    }
+  });
+  expect(thrown).toBe("");
+  await expect(lines.first()).toHaveText("Ein fetter ");
+  await expect(page.getByRole("button", { name: "Blockaktionen: Absatz · Ein fetter", exact: true })).toBeAttached();
 });
 
 test("a date edited in a record lines its name up with the field, and with a time the rest goes below", async ({ page }, info) => {

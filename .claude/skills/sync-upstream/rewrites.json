@@ -1083,7 +1083,7 @@
       "to": [
         "tests/browser/layers-labels.spec.ts"
       ],
-      "note": "Japanese default (627db4d93): the languages checked are the offered ja and en instead of pl, pt, ru and zh. Use the white and graphite canvas colours of the default theme. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the Filter dialog rendered by ChipPopover as an HTML element for its offset width. Infer the expected labels from their literal. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). The filter panel test checks the filter chip row and one chip's panel, as the toolbar's Filter icon no longer opens a 640 px panel. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout). Settings pills (theme, animations, text size) are dropdowns now: select the option on the combobox instead of clicking a radio. Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones."
+      "note": "Japanese default (627db4d93): the languages checked are the offered ja and en instead of pl, pt, ru and zh. Use the white and graphite canvas colours of the default theme. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the Filter dialog rendered by ChipPopover as an HTML element for its offset width. Infer the expected labels from their literal. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). The filter panel test checks the filter chip row and one chip's panel, as the toolbar's Filter icon no longer opens a 640 px panel. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout). Settings pills (theme, animations, text size) are dropdowns now: select the option on the combobox instead of clicking a radio. Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. The labels drawn by the style sheets are polled: the editor replaces its blocks right after they first show, and an element read in between is out of the page."
     },
     {
       "from": "tests/browser/subspaces.spec.ts",
@@ -106130,7 +106130,7 @@
       "to": [
         "modules/documents/ui/document-block-controls.tsx"
       ],
-      "note": "While typing, the typed block's new node takes over the handle key of the old one, so its handle is not mounted again on each key; only when the block still stood where it was measured."
+      "note": "While typing, the typed block's new node takes over the handle key of the old one, so its handle is not mounted again on each key; positions and keys follow a key only when they belong to the document it changes (`placed`), else the handles are measured in the next frame."
     },
     {
       "from": "modules/ui/ui/date-input.tsx",

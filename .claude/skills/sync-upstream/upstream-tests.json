@@ -3991,7 +3991,7 @@
     },
     "tests/browser/layers-labels.spec.ts": {
       "upstream": "4cfca18b8cb625216269bbd11abf149368c49e03",
-      "fork": "ffcaba15e746a777a5e794fb70e78239d7b0d7c6"
+      "fork": "d75c4c182568edc5aebe31d1f571f0d2e74bb419"
     },
     "tests/browser/layout-first-paint.spec.ts": {
       "upstream": "40b8d2fa2f80c555fd5d6ddeb1d5d32f1d6df1c9",
