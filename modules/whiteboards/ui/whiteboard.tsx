@@ -239,6 +239,7 @@ import { presentationSlides } from "@/modules/whiteboards/whiteboard-frames";
 import { boardSignal, useFacilitation, type FacilitationOptions, type ToolPanel } from "./facilitation";
 import { useBreakoutFollow } from "./breakout-follow";
 import { sharedUpdate } from "@/modules/whiteboards/whiteboard-private-mode";
+import { applyPushedChange } from "@/modules/whiteboards/whiteboard-push";
 // Rack planning: racks, devices, ports and cables (#90).
 import { applyRackLayout, cableTypeFor, deviceOf, isCable, portAt, rackOf, remapRack, snapDevice, RACK_HEADER, RACK_U, RACK_FOOTER, RACK_MAX_U } from "@/modules/whiteboards/whiteboard-rack";
 import { DeviceCard, useDeviceCard } from "./rack-card";
@@ -784,9 +785,6 @@ export default function Whiteboard({
     dirty = useRef(false),
     lastVector = useRef<Uint8Array | null>(null),
     inflight = useRef(false),
-    // The board's live channel (the cursors' event stream) is open: changes
-    // of the others arrive as a "changed" signal, the board asks the server
-    // only then (and after own changes), not every second.
     boardLive = useRef(false),
     signaled = useRef(false),
     lastExchange = useRef(0),
@@ -1059,6 +1057,9 @@ export default function Whiteboard({
     if (inflight.current) signaled.current = true;
     else sync().catch(reportError);
   });
+  const takeChange = useEffectEvent((signal: { update?: unknown; generation?: unknown }) => {
+    if (!applyPushedChange(doc, generation, signal) || dirty.current) syncNow();
+  });
   useSubscription(() => {
     const timer = setInterval(() => {
       if (dirty.current || signaled.current || !boardLive.current || Date.now() - lastExchange.current > 20_000) sync().catch(reportError);
@@ -1206,7 +1207,7 @@ export default function Whiteboard({
         boardLive.current = true;
         const data = JSON.parse(event.data);
         if (data.type === "changed") {
-          if (data.from !== syncClient.current) syncNow();
+          if (data.from !== syncClient.current) takeChange(data);
           return;
         }
         if (data.type === "audience") {

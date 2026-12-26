@@ -1326,7 +1326,10 @@ the other instances deliver what they receive to their listeners:
 `modules/document-model/document-live.ts` (Yjs updates, encrypted updates, members' cursors
 with every accepted presence update, presence, "check"),
 `modules/document-model/text-presence.ts` (cursors between members and guests, lease renewals
-included), `modules/whiteboards/whiteboard-presence.ts` (cursors, leaves, board signals),
+included), `modules/whiteboards/whiteboard-presence.ts` (cursors, leaves, board signals;
+a saved change of up to 64 KB travels in the signal, members' boards apply it,
+and a board that missed one asks: at once when a later change builds on it,
+otherwise with its check every 20 s),
 `modules/platform/live-audience.ts` (which ids each instance has in a document's or
 board's room – join, leave and every 20 s, forgotten after a minute; an
 instance answers a newcomer with its own ids at once) and the gathers of

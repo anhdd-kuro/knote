@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { z } from "zod";
 import { and, eq, gt, ne, sql } from "drizzle-orm";
-import { id, nowText } from "@/modules/platform/db";
+import { id, nowText, onTransactionRollback } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { documentsTable } from "@/modules/platform/db-schema/documents";
 import { notificationsTable } from "@/modules/platform/db-schema/notifications";
@@ -23,8 +23,9 @@ import { applyRackLayout } from "./whiteboard-rack";
 import type { Identity, Page } from "@/modules/shared/types";
 // Private mode: private writers' changes stay out of the shared board.
 import { assertNoPrivateGap, withoutPrivateChanges } from "./whiteboard-private-guard";
-import { afterTransaction } from "@/modules/platform/db-driver/context";
+import { afterTransaction, currentTx } from "@/modules/platform/db-driver/context";
 import { signalBoard } from "./whiteboard-presence";
+import { PUSH_LIMIT } from "./whiteboard-push";
 
 // Whiteboards: the board is a Yjs document (see whiteboard-model.ts) that
 // clients exchange like documents. The texts on the board are kept as a
@@ -34,8 +35,11 @@ type Stored = { state: Uint8Array; generation: string };
 // modules/publishing/share-canvas.ts for guests) instead of asking every second. Once the
 // write has committed – asked before, they would read the old state. `from`
 // names the browser that wrote, which needs no signal.
-export function boardChanged(pageId: string, from?: string) {
-  afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }) }));
+export function boardChanged(pageId: string, from?: string, change?: { update: Uint8Array; generation: string }) {
+  const update = change && currentTx()?.depth === 0 ? Buffer.from(change.update).toString("base64") : "";
+  let pushed = change && update && update.length <= PUSH_LIMIT ? { update, generation: change.generation } : null;
+  if (pushed) onTransactionRollback(() => (pushed = null));
+  afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }), ...pushed }));
 }
 // What a client is missing: with its state vector only the difference
 // (and the delete set), without one – older clients – the whole state.
@@ -223,13 +227,13 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
       if (page.locked) throw new HttpError(409, "Diese Seite ist gesperrt.");
       const update = await withoutPrivateChanges(page.id, Buffer.from(b.update, "base64"));
       // Yjs reports an update only when something in it is new.
-      let changed = false;
-      const note = () => (changed = true);
+      const changes: Uint8Array[] = [];
+      const note = (change: Uint8Array) => changes.push(change);
       doc.on("update", note);
       Y.applyUpdate(doc, update);
       doc.off("update", note);
       await assertNoPrivateGap(page.id, doc);
-      if (changed) {
+      if (changes.length) {
         onChange?.();
         const items = whiteboardItems(doc);
         if (items.length > 5000)
@@ -242,7 +246,7 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
         if (summary.includes("data-mention=")) await notifyBoardMentions(user, page, previous, summary);
         await orm.update(documentsTable).set({ html: summary, updated_at: nowText() }).where(eq(documentsTable.page_id, page.id));
         await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, page.id));
-        boardChanged(page.id, b.client);
+        boardChanged(page.id, b.client, { update: Y.mergeUpdates(changes), generation: s.generation });
       }
     }
     if (b.cursor !== undefined)
