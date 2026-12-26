@@ -41,7 +41,7 @@ for (let i = 0; i < args.length; i++) {
     continue;
   }
   flags.push(arg);
-  if (valueOptions.has(arg)) {
+  if (valueOptions.has(arg.replaceAll("_", "-"))) {
     const value = args[++i];
     if (value === undefined) {
       console.error(`test: missing value for ${arg}`);
@@ -71,7 +71,9 @@ function run(loader, files) {
 
 // Sharding and shared test processes depend on how the runner groups
 // bundled and unbundled files. Keep those groups for both options.
-const grouped = flags.some((flag) => /^--(test-shard|(?:experimental-)?test-isolation)(=|$)/.test(flag.replaceAll("_", "-")));
+const groupingOption = /^--(test-shard|(?:experimental-)?test-isolation)(=|$)/;
+const nodeOptions = (process.env.NODE_OPTIONS ?? "").replaceAll('"', "").split(/\s+/);
+const grouped = [...flags, ...nodeOptions].some((flag) => groupingOption.test(flag.replaceAll("_", "-")));
 if (tests.length < BUNDLE_FROM || (named.length && tests.length <= FOCUSED_LIMIT && !grouped)) process.exit(run(TSX, tests));
 
 let bundle;
