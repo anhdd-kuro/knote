@@ -25,12 +25,12 @@ async function setup(page: Page) {
     ],
     views: schema.views,
   });
-  await command({ action: "row.create", pageId: db, cells: { title, status: "Offen", who: boot.user.id } });
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title, status: "Offen", who: boot.user.id } })).id;
   const asked = { times: 0 };
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/records") asked.times++;
   });
-  return { boot, command, title, asked };
+  return { boot, command, title, asked, db, row };
 }
 
 test("My tasks whose first request was lost asks again only on \"Try again\"", async ({ page }) => {
@@ -74,4 +74,22 @@ test("the start page's My tasks widget left open does not ask for its records ag
   asked.times = 0;
   await page.waitForTimeout(2000);
   expect(asked.times).toBe(0);
+});
+
+test("My tasks left open shows a record changed elsewhere, also after the connection was lost", async ({ page, context }) => {
+  const { boot, command, title, asked, db, row } = await setup(page);
+  await page.goto("/#tasks");
+  const rows = page.locator(".my-tasks-group li");
+  await expect(rows.filter({ hasText: title })).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  asked.times = 0;
+  await command({ action: "row.update", pageId: db, rowId: row, version: 1, cells: { title: `Umbenannt ${title}` } });
+  await expect(rows.filter({ hasText: `Umbenannt ${title}` })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(asked.times).toBe(1);
+  await context.setOffline(true);
+  await page.waitForTimeout(500);
+  await command({ action: "row.create", pageId: db, cells: { title: `Offline ${title}`, status: "Offen", who: boot.user.id } });
+  await context.setOffline(false);
+  await expect(rows.filter({ hasText: `Offline ${title}` })).toBeVisible({ timeout: 15_000 });
 });

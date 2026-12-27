@@ -181,10 +181,10 @@ export function useMyTasksData({
   // Only the answer to the latest filter is shown (typing in the search
   // sends several).
   const recordsTurn = useRef(0);
-  const loadRecords = useCallback(async (signal?: AbortSignal) => {
+  const loadRecords = useCallback(async (signal?: AbortSignal, live = false) => {
     if (!ready || !wantRecords) return;
     const turn = ++recordsTurn.current;
-    if (signal) behindRef.current.records = true;
+    if (signal && !live) behindRef.current.records = true;
     try {
       // The same address as myRecordsUrl builds (recordsFilter puts the day
       // last), so the sidebar's request asked for ahead is found.
@@ -200,7 +200,7 @@ export function useMyTasksData({
     } catch (e) {
       if (signal?.aborted || turn !== recordsTurn.current) return;
       if (everywhereNowRef.current === false) answered("records", false);
-      onError(errorText(e));
+      if (!live) onError(errorText(e));
     }
   }, [ready, workspaceId, wantRecords, recordFilter, onError, answered, everywhereNowRef]);
   // "Alle Arbeitsbereiche" (#564): tasks and records of every chosen
@@ -252,6 +252,10 @@ export function useMyTasksData({
     const latest = latestRef.current;
     await (latest?.everywhere ? latest.loadAll() : latest?.loadRecords());
   }, [latestRef]);
+  const refreshRecords = useCallback(async (signal: AbortSignal) => {
+    const latest = latestRef.current;
+    if (!latest?.everywhere) await latest?.loadRecords(signal, true);
+  }, [latestRef]);
   const reloadBoth = useCallback(async () => {
     await reloadTasks();
     if (!latestRef.current?.everywhere) await reloadRecords();
@@ -281,6 +285,7 @@ export function useMyTasksData({
     clear,
     reloadTasks,
     reloadRecords,
+    refreshRecords,
     reloadBoth,
   };
 }

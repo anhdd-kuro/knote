@@ -228,6 +228,7 @@ import { TaskBell, useBellChoices, type BellTarget } from "./task-bell";
 import { personalPageName, recordKey, searchTexts, taskKey, taskSourceIcon, today, useMyTasksData, type Entry, type Mover, type Task, type WorkspaceChoice } from "./my-tasks-data";
 import { useDeviceChoices, type Scope } from "./my-tasks-prefs";
 import { useTaskActions } from "./my-tasks-actions";
+import { useLiveRecords } from "./use-live-records";
 import { MyTasksAdd, intoTarget, targetLinkName, targetName, type AddResult } from "./my-tasks-add";
 import { useTaskSearch } from "./my-tasks-search";
 import { MyTasksFilterRow, MyTasksWidgetFilter } from "./my-tasks-filters";
@@ -249,6 +250,8 @@ const MyTasksBoard = dynamic(() => loadView(() => import("./my-tasks-board").the
   ssr: false,
   loading: () => <ListSkeleton rows={4} />,
 });
+
+const neverChanges = () => () => {};
 
 // Phones: the compact filter row and the sheets.
 function usePhoneLayout(): boolean {
@@ -559,7 +562,8 @@ export function MyTasks({
       <TaskPropertyChips fields={shownFields.get(record.pageId)!} values={record.properties} onOpen={(pageId, rowId) => onOpen(pageId, rowId)} card={card} />
     ) : null;
   // The tasks from documents are filtered here, records by the server.
-  const day = today();
+  const day = useSyncExternalStore(neverChanges, today, today);
+  useLiveRecords(data.refreshRecords, !!editing || !!busy || !!dragging || batchBusy || propsBusy, day);
   const shown = (task: Task) => docTaskShown(task, filters, day);
   // "In Seite verschieben …" (#969): the task or record went elsewhere;
   // "Rückgängig" puts it back exactly (task.move.undo).

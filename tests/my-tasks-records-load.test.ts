@@ -54,7 +54,7 @@ type Held = { tick?: PromiseWithResolvers<void>; add?: PromiseWithResolvers<void
 async function mount(t: TestContext, { records = [record], ...props }: { records?: ServerRecord[]; workspaces?: { id: string; name: string }[] } = {}) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const asked: { databases: string[]; query: string; mine: boolean; open: boolean; due: string }[] = [];
+  const asked: { databases: string[]; query: string; mine: boolean; open: boolean; due: string; today: string }[] = [];
   const paths: string[] = [];
   const held: Held = {};
   const lost = new Set<string>();
@@ -431,4 +431,117 @@ test("a record added in all workspaces shows after going back to this one before
   list.held.add.resolve();
   await list.settle();
   assert.equal(rowsOf(list.host), 2);
+});
+
+const changedElsewhere = () => act(async () => {
+  window.dispatchEvent(new CustomEvent("flowplan:workspace-changed", { detail: ["db"] }));
+});
+const show = (state: "hidden" | "visible") => act(async () => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+});
+
+for (const [view, widget] of [["page", undefined], ["widget", FILTERS]] as const)
+  test(`a colleague's change shows in the open list of the ${view}, with one request`, async (t) => {
+    const list = await mount(t);
+    await list.render(widget);
+    list.requests();
+    list.server.records = [{ ...record, title: "Gates", version: 2 }];
+    await changedElsewhere();
+    await list.settle();
+    assert.match(list.host.textContent, /Gates/);
+    assert.equal(list.requests(), 1);
+  });
+
+test("a colleague who writes without a pause costs one request, and one more after the gap", { timeout: 30_000 }, async (t) => {
+  const list = await mount(t);
+  await list.render();
+  list.requests();
+  for (let i = 0; i < 5; i++) {
+    await changedElsewhere();
+    await list.settle();
+  }
+  assert.equal(list.requests(), 1);
+  const before = list.asked.length;
+  while (list.asked.length === before) await list.settle();
+  assert.equal(list.requests(), 1);
+  await list.settle();
+  assert.equal(list.requests(), 0);
+});
+
+test("a list whose device was offline asks when the connection is back", async (t) => {
+  const list = await mount(t);
+  await list.render();
+  list.requests();
+  list.server.records = [];
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  assert.equal(rowsOf(list.host), 0);
+});
+
+test("a hidden tab asks when it is shown again", async (t) => {
+  t.after(() => Reflect.deleteProperty(document, "visibilityState"));
+  const list = await mount(t);
+  await list.render();
+  list.requests();
+  await show("hidden");
+  list.server.records = [];
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  await show("visible");
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  assert.equal(rowsOf(list.host), 0);
+});
+
+test("a title being edited is not overwritten: the list waits, and the save meets the colleague's version", async (t) => {
+  const list = await mount(t);
+  await list.render();
+  list.requests();
+  list.held.records = Promise.withResolvers<void>();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  await choose(list, "Edit title");
+  list.server.records = [{ ...record, title: "Gates", version: 2 }];
+  list.held.records.resolve();
+  await list.settle();
+  const field = list.host.querySelector<HTMLTextAreaElement>("textarea.my-task-title-edit");
+  await type(field, "Walls");
+  await act(async () => {
+    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await list.settle();
+  assert.deepEqual(list.errors.splice(0), ["Changed meanwhile"]);
+  assert.equal(list.server.records[0].title, "Gates");
+  assert.match(list.host.textContent, /Gates/);
+});
+
+test("a reload after a colleague's change that fails says nothing and keeps the list", async (t) => {
+  const list = await mount(t);
+  await list.render();
+  list.lost.add("/api/records");
+  list.requests();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  assert.equal(rowsOf(list.host), 1);
+  assert.doesNotMatch(list.host.textContent, new RegExp(failure));
+});
+
+test("after midnight the records of the new day are asked for once", async (t) => {
+  localStorage.setItem("flowplan.myTasks.filters", JSON.stringify({ ...FILTERS, range: "today" }));
+  const list = await mount(t);
+  await list.render();
+  const before = list.asked.at(-1)?.today;
+  list.requests();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 86_400_000 });
+  await list.render();
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  assert.notEqual(list.asked.at(-1)?.today, before);
+  await list.render();
+  assert.equal(list.requests(), 0);
 });
