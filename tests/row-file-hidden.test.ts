@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Field, Identity } from "../modules/shared/types";
+import { onPostgres } from "./helpers/backend";
 import { createdResult } from "./helpers/created-result";
 import { sameHiddenFiles } from "./helpers/same-hidden-files";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-row-file-hidden-"));
@@ -198,6 +199,27 @@ for (const [name, fields] of [["without", plain], ["with", restricted]] as const
     const { hidden, shown } = await sameHiddenFiles(readers, pageId);
     assert.ok(hidden > 20 && shown > 20, `both answers occur: ${hidden} hidden, ${shown} shown`);
   });
+
+test("a file used by more private records than a statement takes parameters is answered", async () => {
+  const pageId = await newDatabase("Many", plain);
+  const only = await upload(pageId, helper),
+    granted = await upload(pageId, helper),
+    shown = await upload(pageId, helper);
+  const cells = JSON.stringify({ title: "R", att: [url(only), url(granted), url(shown)] });
+  await run(
+    `INSERT INTO rows(id,page_id,cells,position,created_by,access)
+     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<${onPostgres ? 1000 : 33000})
+     SELECT 'many-'||i,?,?,i,?,'private' FROM n`,
+    pageId, cells, owner.id,
+  );
+  for (const fid of [granted, shown]) await record(pageId, editor, "inherit", [["cells", fid]]);
+  assert.equal(await hiddenFor(viewer, pageId, only), true, "no visible record uses it");
+  assert.equal(await hiddenFor(viewer, pageId, shown), false, "its uploader has no grant");
+  await sameHiddenFiles([viewer], pageId);
+  await record(pageId, owner, "private", [["cells", granted]], [{ user: helper }]);
+  assert.equal(await hiddenFor(viewer, pageId, granted), true, "its uploader has a grant on one of them");
+  await sameHiddenFiles([viewer], pageId);
+});
 
 test("a file moved between the places of a private record meanwhile is never shown", async () => {
   const pageId = await newDatabase("Moving", plain);

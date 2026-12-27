@@ -150,7 +150,9 @@ export async function hiddenRowFileIds(user: Identity, page: FilePage): Promise<
     for (const id of found) {
       const entry = use(id);
       if (row.created_by) entry.users.add(row.created_by);
-      hiddenRowsOf.set(id, [...(hiddenRowsOf.get(id) || []), row.id]);
+      const rows = hiddenRowsOf.get(id);
+      if (rows) rows.push(row.id);
+      else hiddenRowsOf.set(id, [row.id]);
     }
   }
   const result = new Set<string>();
@@ -258,8 +260,8 @@ async function uploadedForHidden(user: Identity, pageId: string, fileId: string,
   if (entry.always || !uploader || entry.users.has(uploader)) return true;
   if (hiddenRows.length) {
     const grants = await all<{ user_id: string | null; group_id: string | null }>(
-      `SELECT user_id,group_id FROM row_grants WHERE row_id IN (${hiddenRows.map(() => "?").join(",")})`,
-      ...hiddenRows,
+      `SELECT user_id,group_id FROM row_grants WHERE row_id IN ${sql.jsonValues()}`,
+      JSON.stringify(hiddenRows),
     );
     for (const grant of grants) {
       if (grant.user_id) entry.users.add(grant.user_id);
