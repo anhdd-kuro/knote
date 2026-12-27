@@ -26,9 +26,12 @@ async function setup(page: Page) {
     views: schema.views,
   });
   const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title, status: "Offen", who: boot.user.id } })).id;
-  const asked = { times: 0 };
+  const asked = { times: 0, ever: 0 };
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/records") asked.times++;
+    if (new URL(request.url()).pathname === "/api/records") {
+      asked.times++;
+      asked.ever++;
+    }
   });
   const rested = async () => {
     await expect(async () => {
@@ -40,13 +43,14 @@ async function setup(page: Page) {
   return { boot, command, title, asked, rested, db, row };
 }
 
-test("My tasks whose first request was lost asks again only on \"Try again\"", async ({ page }) => {
+test("My tasks whose first request was lost tries at most twice more, then rests until \"Try again\"", async ({ page }) => {
   const { title, asked, rested } = await setup(page);
   await page.route("**/api/records?**", (route) => route.abort());
   await page.goto("/#tasks");
   const again = page.locator(".my-tasks").getByRole("button", { name: "Erneut versuchen" });
   await expect(again).toBeVisible({ timeout: 30_000 });
   await rested();
+  expect(asked.ever).toBeLessThanOrEqual(3);
   await page.unroute("**/api/records?**");
   await again.click();
   await expect(page.locator(".my-tasks-group li", { hasText: title })).toBeVisible();
