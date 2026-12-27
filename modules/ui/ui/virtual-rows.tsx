@@ -321,7 +321,8 @@ export function VirtualRows({
     // The focused row of this list stays drawn (an open editor, a lifted
     // handle), a dragged one too.
     const focused = document.activeElement?.closest<HTMLElement>(`[${attribute}]`);
-    const beside = [focused && focused.parentElement === anchor.parentElement ? keyOf(focused, attribute) : null, held, wanted.current];
+    const at = focused && focused.parentElement === anchor.parentElement ? index.get(keyOf(focused, attribute)) : undefined;
+    const beside = [...(at === undefined ? [] : [keys[at - 1], keys[at], keys[at + 1]]), held, wanted.current];
     const now = beside.filter((k) => k && index.has(k)).join(" ");
     if (range.start === next.start && range.end === next.end && range.held === now) return;
     note();

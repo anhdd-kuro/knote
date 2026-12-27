@@ -481,6 +481,35 @@ test("Tab and Shift+Tab walk through the lines beyond the drawn ones, none left 
   expect(app.errors).toEqual([]);
 });
 
+const TABLE = ".data-table tbody tr[data-row-id]";
+for (const [what, rows, stop] of [
+  ["checklist", CHECK, "input[type=checkbox]"],
+  ["backlog", SPRINT, ".sprint-row-title"],
+  ["table", TABLE, ".row-title-link"],
+])
+  test(`Tab goes on to the neighbour in a long ${what}, also after scrolling far away`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+    const app = await start(page);
+    const id = what === "backlog" ? await sprints(app, "Nachbar") : await app.database("Nachbar", { type: what });
+    await open(page, id, rows);
+    await scrollToRow(page, rows, 11);
+    await row(page, rows, 11).locator(stop).focus();
+    const at = () => page.evaluate((line) => Number(document.activeElement?.closest(line)?.textContent?.match(/Zeile (\d{4})/)?.[1]), rows);
+    let last = 11;
+    for (const [key, next] of [["Tab", 12], ["Tab", 13], ["Shift+Tab", 12], ["Shift+Tab", 11], ["Shift+Tab", 10]] as const) {
+      for (let press = 0; press < 12 && (await at()) === last; press++) {
+        await scrollToRow(page, rows, 600);
+        expect(await at()).toBe(last);
+        await page.keyboard.press(key);
+      }
+      expect(await at()).toBe(next);
+      await expect(row(page, rows, next)).toBeInViewport();
+      last = next;
+    }
+    expect(await page.locator(rows).count()).toBeLessThan(BOUND);
+    expect(app.errors).toEqual([]);
+  });
+
 test("999 lines are all drawn as ever", async ({ page }) => {
   const app = await start(page);
   await open(page, await app.database("Darunter", { type: "checklist", groupBy: "area" }, { count: 999 }), CHECK);
