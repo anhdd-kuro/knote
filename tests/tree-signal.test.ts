@@ -136,10 +136,10 @@ test("typing and record edits say that pages changed, not the tree", async () =>
   const mine = tab(member),
     elsewhere = tab(owner, other);
   let [got, far] = await heard(() => write(doc, "Hallo"), [mine, elsewhere]);
-  assert.deepEqual([partsOf(got), idsOf(got)], [["contents"], []], "typing: something changed, no id");
+  assert.deepEqual([partsOf(got), idsOf(got)], [["contents", "pages"], []], "typing: something changed, no id");
   assert.deepEqual(far, [], "not another workspace");
   [got] = await heard(() => write(secret, "Nichts für alle"), [mine]);
-  assert.deepEqual([partsOf(got), idsOf(got)], [["contents"], []]);
+  assert.deepEqual([partsOf(got), idsOf(got)], [["contents", "pages"], []]);
   const row = createdResult(await command(owner, { action: "row.create", pageId: tasks, cells: { title: "A" } })).id;
   [got] = await heard(() => command(owner, { action: "row.update", pageId: tasks, rowId: row, version: 1, cells: { title: "B" } }), [mine]);
   assert.deepEqual([partsOf(got), idsOf(got)], [["contents", "pages"], [tasks]]);
@@ -453,7 +453,7 @@ test("the bus: content is carried on its own, and an older instance understands 
     for (const handler of hub.flowplanBus?.handlers.get("workspace") ?? []) handler(message, "other-instance");
   };
   let [got] = await heard(async () => say({ trees: [wid], contents: [wid], people: [], pages: [] }), [mine]);
-  assert.deepEqual(got, [{ type: "changed", parts: ["contents"] }]);
+  assert.deepEqual(got, [{ type: "changed", parts: ["pages", "contents"] }]);
   [got] = await heard(async () => say({ trees: [wid], contents: [], people: [], pages: [] }), [mine]);
   assert.deepEqual(got, [{ type: "changed", parts: ["tree"] }]);
   [got] = await heard(async () => say({ trees: [wid], people: [], pages: [] }), [mine]);
@@ -462,7 +462,7 @@ test("the bus: content is carried on its own, and an older instance understands 
     say({ trees: [wid], contents: [wid], people: [], pages: [] });
     say({ trees: [wid], people: [], pages: [] });
   }, [mine]);
-  assert.deepEqual(partsOf(got).filter((p) => p !== "contents"), ["tree"]);
+  assert.deepEqual(partsOf(got).filter((p) => p !== "contents" && p !== "pages"), ["tree"]);
   mine.stop();
 });
 

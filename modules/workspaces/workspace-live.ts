@@ -430,8 +430,9 @@ async function deliver(changes: Changes) {
     if (changes.profiles.has(listener.user.id)) parts.push("profile");
     const mine = pages.filter((p) => p.workspace_id === listener.workspaceId);
     const readable = mine.length ? await readablePages(listener.user, mine) : [];
-    if (readable.length) parts.push("pages");
-    if (changes.contents.has(listener.workspaceId) && !parts.includes("tree")) parts.push("contents");
+    const edited = changes.contents.has(listener.workspaceId) && !parts.includes("tree");
+    if (readable.length || edited) parts.push("pages");
+    if (edited) parts.push("contents");
     const readableHere = readableChats ? await withReadMemo(async () => await readableChats(listener.user, listener.workspaceId, asked)) : [];
     const chats = readableHere.filter((c) => changes.chats.has(c));
     if (chats.length) parts.push("chat");
