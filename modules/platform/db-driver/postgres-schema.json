@@ -841,6 +841,8 @@
   {"name":"mcp_upload_links_user","table":"mcp_upload_links","sql":"CREATE INDEX IF NOT EXISTS mcp_upload_links_user ON mcp_upload_links(user_id)"},
   {"name":"mcp_upload_links_page","table":"mcp_upload_links","sql":"CREATE INDEX IF NOT EXISTS mcp_upload_links_page ON mcp_upload_links(page_id)"},
   {"name":"mcp_upload_links_expires","table":"mcp_upload_links","sql":"CREATE INDEX IF NOT EXISTS mcp_upload_links_expires ON mcp_upload_links(expires_at)"},
+  {"name":"row_favorites_row","table":"row_favorites","sql":"CREATE INDEX IF NOT EXISTS row_favorites_row ON row_favorites(row_id)"},
+  {"name":"capture_targets_page","table":"capture_targets","sql":"CREATE INDEX IF NOT EXISTS capture_targets_page ON capture_targets(page_id)"},
   {"name":"search_index_key","table":"search_index","sql":"CREATE INDEX IF NOT EXISTS search_index_key ON search_index(page_id,row_id)"},
   {"name":"cell_search_key","table":"cell_search","sql":"CREATE INDEX IF NOT EXISTS cell_search_key ON cell_search(page_id,row_id)"}
  ],
@@ -2116,6 +2118,8 @@
   {"type":"index","name":"mcp_upload_links_user","table":"mcp_upload_links","sql":"CREATE INDEX mcp_upload_links_user ON mcp_upload_links(user_id)"},
   {"type":"index","name":"mcp_upload_links_page","table":"mcp_upload_links","sql":"CREATE INDEX mcp_upload_links_page ON mcp_upload_links(page_id)"},
   {"type":"index","name":"mcp_upload_links_expires","table":"mcp_upload_links","sql":"CREATE INDEX mcp_upload_links_expires ON mcp_upload_links(expires_at)"},
+  {"type":"index","name":"row_favorites_row","table":"row_favorites","sql":"CREATE INDEX row_favorites_row ON row_favorites(row_id)"},
+  {"type":"index","name":"capture_targets_page","table":"capture_targets","sql":"CREATE INDEX capture_targets_page ON capture_targets(page_id)"},
   {"type":"trigger","name":"cache_tree_pages_insert","table":"pages","sql":"CREATE TRIGGER cache_tree_pages_insert AFTER INSERT ON pages BEGIN INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(NEW.workspace_id,''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(NEW.workspace_id,'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(NEW.workspace_id,''); END"},
   {"type":"trigger","name":"cache_tree_pages_delete","table":"pages","sql":"CREATE TRIGGER cache_tree_pages_delete AFTER DELETE ON pages BEGIN INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(OLD.workspace_id,''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(OLD.workspace_id,'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(OLD.workspace_id,''); END"},
   {"type":"trigger","name":"cache_tree_pages_moved","table":"pages","sql":"CREATE TRIGGER cache_tree_pages_moved AFTER UPDATE OF workspace_id ON pages WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(OLD.workspace_id,''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(OLD.workspace_id,'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(OLD.workspace_id,''); END"},

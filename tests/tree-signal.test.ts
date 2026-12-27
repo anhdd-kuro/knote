@@ -349,6 +349,14 @@ test("the My tasks badge, the inbox count and the titles of records ask for the 
   others.stop();
 });
 
+test("who keeps a record or captures into a page is found by index, however many favourites there are", { skip: sqliteOnly }, () => {
+  const plan = (sql: string) => db().prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => r.detail).join("\n");
+  const ids = "(SELECT value FROM json_each('[\"a\"]'))";
+  assert.match(plan(`SELECT DISTINCT user_id FROM row_favorites WHERE row_id IN ${ids}`), /SEARCH row_favorites USING (COVERING )?INDEX row_favorites_row/);
+  assert.match(plan(`SELECT DISTINCT user_id FROM capture_targets WHERE page_id IN ${ids}`), /SEARCH capture_targets USING (COVERING )?INDEX capture_targets_page/);
+  assert.match(plan(`SELECT DISTINCT workspace_id FROM pages WHERE parent_row_id IN ${ids}`), /SEARCH pages USING (COVERING )?INDEX pages_parent_row/);
+});
+
 test("a page shared in a call: the start and every end of the share ask for the bootstrap", async () => {
   await setWorkspaceModules(owner, { workspaceId: wid, turnOn: ["calls"] });
   const room = await create({ title: "Besprechung" });

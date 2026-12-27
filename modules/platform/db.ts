@@ -3887,6 +3887,8 @@ function migrateCacheVersions(d: DatabaseSync) {
 function migrateTreeVersions(d: DatabaseSync) {
   const tree = (workspace: string) =>
     `INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(${workspace},'');`;
+  d.exec(`CREATE INDEX IF NOT EXISTS row_favorites_row ON row_favorites(row_id);
+    CREATE INDEX IF NOT EXISTS capture_targets_page ON capture_targets(page_id);`);
   d.exec(`CREATE TRIGGER IF NOT EXISTS cache_tree_pages_insert AFTER INSERT ON pages BEGIN ${tree("NEW.workspace_id")} END;
     CREATE TRIGGER IF NOT EXISTS cache_tree_pages_delete AFTER DELETE ON pages BEGIN ${tree("OLD.workspace_id")} END;
     CREATE TRIGGER IF NOT EXISTS cache_tree_pages_moved AFTER UPDATE OF workspace_id ON pages WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN ${tree("OLD.workspace_id")} END;
