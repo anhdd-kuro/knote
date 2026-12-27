@@ -1,9 +1,3 @@
-// A new property that nobody has filled in changes nothing about the
-// records' texts: the search in the database (modules/databases/cell-search.ts)
-// keeps its entries and the records are not indexed again for the search over
-// everything and the AI (modules/api/api.ts, database.update). Every change
-// that can alter what a record's entry says still writes the records anew.
-// Runs on SQLite and, with DATABASE_URL, on PostgreSQL.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -48,7 +42,6 @@ async function newDatabase(fields: Field[], records: Row["cells"][]) {
   await settle();
   return { pid, ids };
 }
-// Everything indexed, nothing left to do.
 async function settle() {
   await drainSearchIndex();
   await run("DELETE FROM ai_embed_dirty");
@@ -61,7 +54,6 @@ const fill = async (rowId: string, cells: Row["cells"]) => {
   const row = (await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))!;
   await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ ...JSON.parse(row.cells), ...cells }), rowId);
 };
-// The view's search, checked against queryRows() over every record.
 async function find(pid: string, query: string) {
   const { fields } = await database(pid);
   const page = (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
@@ -69,8 +61,6 @@ async function find(pid: string, query: string) {
   assert.deepEqual(got, queryRows(await rows(pid), fields, ALL, query).map((r) => r.id), `"${query}" finds what queryRows() finds`);
   return got;
 }
-// Takes a record's entry out of the index: it only comes back when every
-// record is written anew.
 const forget = async (pid: string, rowId: string) => {
   await run("DELETE FROM cell_search WHERE page_id=? AND row_id=?", pid, rowId);
 };
@@ -84,11 +74,9 @@ test("a new property without values: no record is written anew, and what is fill
   await forget(pid, ids[2]);
   await setFields(pid, [TITLE, CODE, { id: "place", name: "Ort", type: "text" }]);
   assert.deepEqual(await marked("search_dirty", pid), []);
-  // The database's own entry names its properties, its records do not change.
   assert.deepEqual(await marked("ai_embed_dirty", pid), [""]);
   assert.ok(await syncCellSearch(pid));
   assert.equal(await hasEntry(pid, ids[2]), false, "the entries stay as they are");
-  // Filled in: the incremental path writes exactly this record.
   await fill(ids[0], { place: "Zebrafink" });
   assert.deepEqual(await find(pid, "zebrafink"), [ids[0]]);
   assert.equal(await hasEntry(pid, ids[2]), false);
@@ -172,7 +160,6 @@ test("a new name changes no record's entry, a new order of the values and a new 
   assert.deepEqual(await marked("ai_embed_dirty", pid), [""], "the database's own entry names its properties");
   assert.deepEqual(await find(pid, "rotkehlchen"), ids);
   await settle();
-  // Words of two properties next to each other are found in their order.
   assert.deepEqual(await everywhere('"Rotkehlchen · 7"'), ids);
   await setFields(pid, [TITLE, AMOUNT, { ...CODE, name: "Kennung" }]);
   assert.deepEqual(await marked("search_dirty", pid), ids);
@@ -213,8 +200,6 @@ test("a default value of the new property goes into new records only, and is fou
   assert.deepEqual(await find(pid, "nestling"), [added]);
 });
 
-// Runs `other` once, right after the state of the entries was read: what
-// another process does before this one acts on that state.
 async function afterStateRead(other: () => Promise<void>, act: () => Promise<void>) {
   const db = connection();
   const original = db.one;
@@ -239,7 +224,6 @@ const stateOf = async (pid: string) => (await one<{ text: string }>("SELECT text
 test("a record with a leftover value is edited while the entries are checked: its value is found", async () => {
   const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel", left: "Altwert" }, { title: "Drossel" }]);
   await setFields(pid, [TITLE, { id: "left", name: "Rest", type: "text" }]);
-  // The search that waited for this check already has to find it.
   await afterStateRead(() => fill(ids[0], { title: "Amselhahn" }), async () => {
     assert.deepEqual(await find(pid, "altwert"), [ids[0]]);
   });
@@ -247,7 +231,6 @@ test("a record with a leftover value is edited while the entries are checked: it
 });
 
 test("another process starts to write the entries anew: nothing is published over it", async () => {
-  // With a new property and with an edited record alone.
   for (const added of [[CODE], []]) {
     const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }, { title: "Drossel" }]);
     if (added.length) await setFields(pid, [TITLE, ...added]);
@@ -256,7 +239,6 @@ test("another process starts to write the entries anew: nothing is published ove
       async () => {
         await run("DELETE FROM cell_search WHERE page_id=?", pid);
       },
-      // This search, not only the next one, has every record again.
       async () => {
         assert.deepEqual(await find(pid, "drossel"), [ids[1]]);
       },
@@ -285,13 +267,11 @@ test("another process was faster with the same change: its entries stay, no seco
 });
 
 test("all entries are removed while single records are written: no deadlock, nothing stays", { skip: !onPostgres && "SQLite has one writer at a time" }, async () => {
-  // An edited record (its entry is replaced) and a new one (it had none).
   for (const isNew of [false, true]) {
     const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }, { title: "Drossel" }]);
     if (isNew) await run("INSERT INTO rows(id,page_id,cells,position,created_by,number) VALUES(?,?,?,?,?,?)", id(), pid, JSON.stringify({ title: "Fink" }), 2, ana.id, 3);
     else await fill(ids[0], { title: "Amselhahn" });
     let begin = () => {};
-    // Made out here: a connection of its own, not the writer's transaction.
     const removed = new Promise<void>((done) => (begin = done)).then(() => removeCellSearch([pid]));
     const db = connection();
     const original = db.run;
@@ -300,7 +280,6 @@ test("all entries are removed while single records are written: no deadlock, not
       const result = await original(sql, ...params);
       if (!waited && sql.startsWith("UPDATE cell_search")) {
         begin();
-        // Goes on once the removal waits for this transaction.
         for (const end = Date.now() + 5000; !waited && Date.now() < end; )
           waited = !!(await one("SELECT 1 AS x FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
       }
@@ -340,7 +319,6 @@ test("which changes of the properties alter a record's text", () => {
     ),
   ];
   for (const after of changed) assert.equal(recordTextsChanged(before, after), true, JSON.stringify(after));
-  // The AI reads those that are not searched; only restricted ones may change places.
   const unsearched: Field = { ...CODE, searchable: false };
   assert.equal(recordTextsChanged([TITLE, unsearched, AMOUNT], [TITLE, AMOUNT, unsearched]), true);
   const restricted: Field = { ...CODE, access: { read: "owners" } };

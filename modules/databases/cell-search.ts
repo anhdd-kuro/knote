@@ -36,8 +36,7 @@
 // a key per property (what its text depends on: type, formatted, prefix,
 // formula and the keys of what it reads). Before a search the records
 // changed since (row_changes) are written anew – all of them when a key
-// changed, none of them for a new property nobody has filled in (keepsEntries());
-// the first search of a database builds its entries (the search
+// changed; the first search of a database builds its entries (the search
 // worker builds those of large databases ahead, keepCellSearch()).
 import { z } from "zod";
 import { all, inTransaction, one, run, sql, transaction } from "@/modules/platform/db";
@@ -178,7 +177,6 @@ const clean = (text: string) => text.replaceAll(NUL, STAND_IN).replaceAll(SEP, S
 type Entry = [pageId: string, rowId: string, fields: string, text: string];
 const entryOf = (pageId: string, rowId: string, cells: [string, string][]): Entry => [pageId, rowId, JSON.stringify(cells.map(([id]) => id)), cells.map(([, text]) => clean(text)).join(SEP)];
 
-// The state as it is stored next to what it says.
 async function readState(pageId: string): Promise<(State & { text: string }) | null> {
   const row = sqlite()
     ? await one<{ text: string }>("SELECT c3 AS text FROM cell_search_content WHERE c0=? AND c1=''", pageId) // sqlite-only
@@ -195,9 +193,6 @@ async function writeState(pageId: string, state: State) {
   await removeRows(pageId, [""]);
   await insertEntries([[pageId, "", "", JSON.stringify(state)]]);
 }
-// Puts `next` in the place of the state that was read, unless another process
-// changed or removed it since. An update, not a new row: on PostgreSQL a
-// process that starts to write the entries anew waits for it and removes it.
 async function replaceState(pageId: string, read: string, next: State) {
   const text = JSON.stringify(next);
   const { changes } = sqlite()
@@ -255,9 +250,6 @@ export function syncCellSearch(pageId: string): Promise<FieldKeys | null> {
   running.set(pageId, next);
   return next;
 }
-// Whether the entries hold as they are for the new keys: every property they
-// were written with is there unchanged, and no record they are current for
-// has a value of a new one (one changed since is written anew below).
 async function keepsEntries(pageId: string, state: State, fields: Field[], keys: FieldKeys) {
   if (Object.keys(state.fields).some((id) => keys[id] !== state.fields[id])) return false;
   const added = fields.filter((f) => !Object.hasOwn(state.fields, f.id));
@@ -275,13 +267,9 @@ async function sync(pageId: string): Promise<FieldKeys | null> {
   const fields = storedFieldsSchema.parse(JSON.parse(stored.fields || "[]"));
   const keys = fieldKeys(fields);
   const state = await readState(pageId);
-  // A changed property (type, formula, prefix …), a new one that may have a
-  // text already or a removed one (its cells then count as cells of no
-  // property): every record anew.
   const changedFields = !!state && [...new Set([...Object.keys(keys), ...Object.keys(state.fields)])].some((id) => keys[id] !== state.fields[id]);
   const kept = !!state && (!changedFields || (await keepsEntries(pageId, state, fields, keys)));
   // Read before the records: a change after it is written again next time.
-  // And after keepsEntries(): a record it left to the changes is among them.
   const seq = Number((await one<{ seq: number }>("SELECT seq FROM row_seq WHERE page_id=?", pageId))?.seq || 0);
   if (!kept || state.seq > seq) {
     // Built from the start, a batch of records per transaction.
@@ -302,7 +290,6 @@ async function sync(pageId: string): Promise<FieldKeys | null> {
     }
     return true;
   });
-  // Another process was faster or writes the entries anew: decided again.
   return current ? keys : await sync(pageId);
 }
 

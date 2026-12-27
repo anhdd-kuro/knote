@@ -3501,11 +3501,9 @@ async function runCommand(
           }
         }
         await validateViewRowOrders(pid(), views);
-        // The database's entry for the AI names its properties.
         await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Changed read rules change what search may index, so does "In
-        // Suche einbeziehen" (#1170). A new property nobody has filled in
-        // changes no record's text (modules/databases/record-index-fields.ts).
+        // Suche einbeziehen" (#1170).
         const addedFields = fields.filter((f) => !d.fields.some((o) => o.id === f.id)).map((f) => f.id);
         if (recordTextsChanged(d.fields, fields) || b.restoreValues === true || (await holdsValues(pid(), addedFields))) {
           // INSERT … SELECT: raw.

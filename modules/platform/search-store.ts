@@ -162,9 +162,6 @@ export async function removePages(pageIds: string[]) {
 }
 // Every entry of these databases in the search of their records
 // (modules/databases/cell-search.ts): deleted, no longer a database, encrypted.
-// On PostgreSQL its state first, as the update of single records does: the two
-// wait for each other there instead of in a deadlock, and the second DELETE
-// sees what that update has written.
 export async function removeCellSearch(pageIds: string[]) {
   for (const pageId of pageIds)
     if (sql.name === "sqlite") await run("DELETE FROM cell_search WHERE rowid IN (SELECT id FROM cell_search_content WHERE c0=?)", pageId); // sqlite-only
