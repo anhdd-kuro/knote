@@ -252,6 +252,8 @@ const MyTasksBoard = dynamic(() => loadView(() => import("./my-tasks-board").the
 });
 
 const neverChanges = () => () => {};
+const taskTitleEditable = (task: Task) => titleEditable({ kind: "task", editable: task.editable });
+const recordTitleEditable = (record: TaskRecord) => record.version !== undefined && titleEditable({ kind: "record", ...record });
 
 // Phones: the compact filter row and the sheets.
 function usePhoneLayout(): boolean {
@@ -673,7 +675,7 @@ export function MyTasks({
     .map((w) => ({ ...w, tasks: w.tasks.filter((task) => shown(task) && (!search.searching || matchesSearch(search.search, [task.text, task.title]))) }))
     .filter((w) => w.tasks.length);
   const loading = !tasks || (wantRecords && !records);
-  const unavailable = data.failed && (
+  const unavailable = data.failed && !editing && (
     <EmptyState
       size={compact ? "sm" : "md"}
       role="status"
@@ -683,10 +685,14 @@ export function MyTasks({
     />
   );
   // #971: the selection in the order shown (the due groups), for Shift+click.
-  const shownKeys = groupByDue(found).flatMap(([, group]) => group.map((entry) => entry.key));
-  const listed = unavailable || loading ? [] : [...shownKeys.slice(0, widget?.max), ...otherShown.flatMap((w) => w.tasks.map(taskKey))];
-  if (editing && !listed.includes(editing)) setEditing(null);
-  if (dragging && !listed.includes(dragging)) {
+  const inOrder = groupByDue(found).flatMap(([, group]) => group);
+  const shownKeys = inOrder.map((entry) => entry.key);
+  const listed = unavailable || loading ? [] : inOrder.slice(0, widget?.max);
+  const titleOpen =
+    listed.some((entry) => entry.key === editing && (entry.kind === "task" ? taskTitleEditable(entry.task) : recordTitleEditable(entry.record))) ||
+    otherShown.some((w) => w.tasks.some((task) => taskKey(task) === editing && taskTitleEditable(task)));
+  if (editing && (layout !== "list" || !titleOpen)) setEditing(null);
+  if (dragging && !listed.some((entry) => entry.key === dragging)) {
     setDragging(null);
     setOver(null);
   }
@@ -923,7 +929,7 @@ export function MyTasks({
       move: parts.move && m ? m : undefined,
       onOpen: () => onOpen(task.pageId, task.rowId),
       // In the list only: the board's cards have no field for it.
-      rename: layout === "list" && titleEditable({ kind: "task", editable: task.editable }) ? () => setEditing(key) : undefined,
+      rename: layout === "list" && taskTitleEditable(task) ? () => setEditing(key) : undefined,
       relocate: task.editable !== false ? () => moveTask(task) : undefined,
       select: m && !compact ? () => startSelecting(key) : undefined,
       remind: remindOf(bellOfTask(task)),
@@ -957,7 +963,7 @@ export function MyTasks({
           : undefined,
       move: parts.move ? m : undefined,
       onOpen: () => onOpen(record.pageId, record.rowId),
-      rename: layout === "list" && record.version !== undefined && titleEditable({ kind: "record", ...record }) ? () => setEditing(m.key) : undefined,
+      rename: layout === "list" && recordTitleEditable(record) ? () => setEditing(m.key) : undefined,
       relocate: record.editable === true ? () => moveRecordTo(record) : undefined,
       select: compact ? undefined : () => startSelecting(m.key),
       remind: remindOf(bellOfRecord(record)),
@@ -1053,7 +1059,7 @@ export function MyTasks({
         row={m && rowDrag(m)}
         menu={m ? withSelect(key, menu) : menu}
         menuOpen={taskMenu.openKey === key}
-        editTitle={titleEditable({ kind: "task", editable: task.editable }) ? editTitle(key, (text) => actions.renameTask(task, text)) : undefined}
+        editTitle={taskTitleEditable(task) ? editTitle(key, (text) => actions.renameTask(task, text)) : undefined}
         bell={m && !compact && <TaskBell target={bellOfTask(task)} onError={onError} />}
         onDue={dueMenu ? (button) => move.open(dueMenu, button, true) : undefined}
         dueOpen={move.openKey === key}
@@ -1090,7 +1096,7 @@ export function MyTasks({
         onAssign={assignChip(entry.record)}
         assignOpen={assigning?.key === entry.key}
         editTitle={
-          entry.record.version !== undefined && titleEditable({ kind: "record", ...entry.record })
+          recordTitleEditable(entry.record)
             ? editTitle(entry.key, (title) => actions.renameRecord(entry.record, title))
             : undefined
         }

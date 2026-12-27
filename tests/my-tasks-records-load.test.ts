@@ -58,6 +58,7 @@ async function mount(t: TestContext, { records = [record], random = 0, ...props 
   const root = createRoot(host);
   const asked: { databases: string[]; query: string; mine: boolean; open: boolean; due: string; today: string }[] = [];
   const paths: string[] = [];
+  const sent: { cells?: Record<string, string> }[] = [];
   const held: Held = {};
   const lost = new Set<string>();
   const slow = { on: false, answers: [] as (() => void)[] };
@@ -83,6 +84,7 @@ async function mount(t: TestContext, { records = [record], random = 0, ...props 
       return Response.json({ target: "database", pageId: "db", rowId: "new", title: "Parts" });
     }
     if (action === "task.update") return Response.json({ error: "Changed meanwhile" }, { status: 409 });
+    if (action === "row.update") sent.push(JSON.parse(init!.body!));
     if (action === "row.update" || action === "row.repeat") {
       const [current] = server.records;
       if (JSON.parse(init!.body!).version !== current.version) return Response.json({ error: "Changed meanwhile" }, { status: 409 });
@@ -125,7 +127,7 @@ async function mount(t: TestContext, { records = [record], random = 0, ...props 
     assert.ok(button, `${name}: ${document.body.textContent}`);
     await act(async () => button.click());
   };
-  return { host, asked, paths, held, lost, slow, routing, errors, server, render, renderSidebar, settle, requests, click };
+  return { host, asked, paths, sent, held, lost, slow, routing, errors, server, render, renderSidebar, settle, requests, click };
 }
 async function type(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null, value: string) {
   assert.ok(field, document.body.textContent);
@@ -764,3 +766,80 @@ test("open lists spread the same change over a second", async (t) => {
   await list.settle();
   assert.equal(list.requests(), 1);
 });
+
+test("a device clock set back by an hour does not delay the next reload", { timeout: 30_000 }, async (t) => {
+  const list = await mount(t);
+  await list.render();
+  await changedElsewhere();
+  await list.settle();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 3_600_000 });
+  list.requests();
+  await changedElsewhere();
+  for (let i = 0; i < 14; i++) await list.settle();
+  assert.equal(list.requests(), 1);
+});
+
+for (const [name, lost] of [["the right to edit", { titleEditable: false }], ["its version", { version: undefined }]] as const)
+  test(`an edited row that loses ${name} ends the edit, and the next change shows`, async (t) => {
+    const list = await mount(t);
+    await list.render(FILTERS);
+    await choose(list, "Edit title");
+    list.server.records = [{ ...record, ...lost } as ServerRecord];
+    await list.render(FILTERS, 1);
+    assert.equal(list.host.querySelector("textarea.my-task-title-edit"), null);
+    list.requests();
+    list.server.records = [];
+    await changedElsewhere();
+    await list.settle();
+    assert.equal(list.requests(), 1);
+    assert.equal(rowsOf(list.host), 0);
+  });
+
+async function typeWhileTheAnswerIsLost(list: Awaited<ReturnType<typeof mount>>) {
+  const field = () => list.host.querySelector<HTMLTextAreaElement>("textarea.my-task-title-edit");
+  await list.render(FILTERS);
+  const answer = (list.held.records = Promise.withResolvers<void>());
+  await list.render({ ...FILTERS, person: "all" });
+  await choose(list, "Edit title");
+  await type(field(), "Gates");
+  answer.reject(new TypeError("Connection lost"));
+  list.held.records = undefined;
+  await list.settle();
+  assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+  assert.equal(field()?.value, "Gates");
+  assert.doesNotMatch(list.host.textContent, new RegExp(failure));
+  return (key: string) =>
+    act(async () => {
+      field()?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+}
+
+test("a title typed while the new filter's answer is lost stays, and is saved", async (t) => {
+  const list = await mount(t);
+  const press = await typeWhileTheAnswerIsLost(list);
+  await press("Enter");
+  await list.settle();
+  assert.deepEqual(list.sent.at(-1)?.cells, { title: "Gates" });
+  assert.equal(list.server.records[0].version, 2);
+  assert.equal(rowsOf(list.host), 1);
+  assert.doesNotMatch(list.host.textContent, new RegExp(failure));
+});
+
+test("the message about the lost answer shows when the edit is left", async (t) => {
+  const list = await mount(t);
+  const press = await typeWhileTheAnswerIsLost(list);
+  await press("Escape");
+  assert.match(list.host.textContent, new RegExp(failure));
+  assert.equal(rowsOf(list.host), 0);
+});
+
+for (const [name, both] of [["alone", false], ["with the workspace's signal", true]] as const)
+  test(`the list's own signal asks once – ${name}`, async (t) => {
+    const list = await mount(t);
+    await list.render();
+    list.requests();
+    await act(async () => window.dispatchEvent(new Event("flowplan:my-tasks-changed")));
+    if (both) await changedElsewhere();
+    await list.settle();
+    assert.equal(list.requests(), 1);
+  });

@@ -28,6 +28,10 @@ export const CHAT_CHANGED_EVENT = "flowplan:chat-changed";
 // Someone writes in a conversation (#951): detail is the live event
 // (modules/ui/ui/workspace-live.ts LiveTyping).
 export const CHAT_TYPING_EVENT = "flowplan:chat-typing";
+export const MY_TASKS_CHANGED_EVENT = "flowplan:my-tasks-changed";
+export const myTasksChanged = () => {
+  window.dispatchEvent(new Event(MY_TASKS_CHANGED_EVENT));
+};
 // What a message asks this tab to fetch (null: nothing). Exported for tests.
 export function wantedFor(event: LiveEvent, openPageId: string | null): Wanted | null {
   if (event.type === "ready") return { boot: true, page: true };
@@ -105,6 +109,9 @@ export function useWorkspaceSignals(
     };
     document.addEventListener("visibilitychange", shown);
     let first = true;
+    const opened = performance.now();
+    let isLive = false,
+      wasLive = false;
     const stop = followWorkspace(userId, workspaceId, {
       message: (event) => {
         // The first "ready" is the start: the tab has just loaded everything.
@@ -141,6 +148,7 @@ export function useWorkspaceSignals(
         // updated" blocks, #807, modules/documents/ui/page-blocks-view.tsx).
         if (event.type === "ready" || event.parts.includes("tree") || event.parts.includes("pages"))
           window.dispatchEvent(new CustomEvent("flowplan:workspace-changed", { detail: event.type === "changed" ? (event.pages ?? []) : [] }));
+        if (event.type === "changed" && event.parts.includes("profile")) myTasksChanged();
         // The chat (#951, modules/chat/ui/): the conversations named, or
         // all of them after (re)connecting.
         if (event.type === "ready" || event.parts.includes("chat"))
@@ -148,7 +156,12 @@ export function useWorkspaceSignals(
         const wanted = wantedFor(event, openPage.current);
         if (wanted) want(wanted);
       },
-      state: setLive,
+      state: (value) => {
+        setLive(value);
+        if (value && !isLive && (wasLive || performance.now() - opened > PAGE_GAP_MS)) myTasksChanged();
+        isLive = value;
+        wasLive ||= value;
+      },
     });
     return () => {
       stop();
