@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
+import pg from "pg";
 import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 import { readExportZip } from "./helpers/read-export-zip";
@@ -14,7 +16,7 @@ import { rejectionMessage, rejectionStatus } from "./helpers/rejection";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-archive-identity-"));
 process.env.FLOWPLAN_WORKERS = "1";
 process.env.FLOWPLAN_OCR = "0";
-const { all, id, one, run, transaction } = await import("../modules/platform/db");
+const { all, id, one, run, sql, transaction } = await import("../modules/platform/db");
 const { createWorkspace, createPage } = await import("../modules/workspaces/seed");
 const { command } = await import("../modules/api/api");
 const { storeUpload } = await import("../modules/files/page-upload");
@@ -71,7 +73,8 @@ async function listedIn(zip: Buffer, fid: string) {
 const fileIn = async (zip: Buffer, fid: string) => (await listedIn(zip, fid)).content;
 const annotations = JSON.stringify({ format: "flowplan-ink", version: 1, unit: "pt", pages: { "1": [{ id: "a1", type: "pen", color: "#1f1f1f", width: 2, points: [10, 10, 0.5, 40, 40, 0.5] }] } });
 const annotate = async (fid: string) => await run("INSERT INTO file_ink(file_id,data,text,version,updated_at) VALUES(?,?,?,?,?)", fid, annotations, "", 1, Date.now());
-const refused = async <T>(work: Promise<T>) => await assert.rejects(work, (cause) => rejectionStatus(cause) === 409);
+const outside = AsyncLocalStorage.snapshot();
+const refused = async <T>(work: Promise<T>) => await assert.rejects(work, (cause) => rejectionStatus(cause) === 409 && /geändert oder gelöscht/.test(rejectionMessage(cause)));
 const handle = await open(import.meta.filename);
 const fileHandle: FileHandle = Object.getPrototypeOf(handle);
 await handle.close();
@@ -81,9 +84,9 @@ test("an id used again in another workspace never brings its bytes into the ZIP"
   const snapshot = await archiveSnapshot(user, wid);
   await purge(early);
   await upload("fremd.txt", "fremder Inhalt", other, early);
-  await refused(archiveEntries(user, snapshot));
+  await refused(archiveEntries(snapshot));
   const late = await upload("alt.txt", "alter Inhalt");
-  const entries = await archiveEntries(user, await archiveSnapshot(user, wid));
+  const entries = await archiveEntries(await archiveSnapshot(user, wid));
   await purge(late);
   await upload("fremd.txt", "fremder Inhalt", other, late);
   await refused(writeZip(entries));
@@ -91,15 +94,14 @@ test("an id used again in another workspace never brings its bytes into the ZIP"
 
 test("a new upload under the id of a purged file on the same page is not that file", async () => {
   const fid = await upload("alt.txt", "alter Inhalt");
-  await run("UPDATE files SET created_at='2026-01-01 00:00:00' WHERE id=?", fid);
   const snapshot = await archiveSnapshot(user, wid);
-  const entries = await archiveEntries(user, snapshot);
+  const entries = await archiveEntries(snapshot);
   await purge(fid);
   await upload("neu.txt", "neuer Inhalt", page, fid);
-  await refused(archiveEntries(user, snapshot));
+  await refused(archiveEntries(snapshot));
   await refused(writeZip(entries));
   await save(fid, "noch neuer", null);
-  await refused(archiveEntries(user, snapshot));
+  await refused(archiveEntries(snapshot));
   await refused(writeZip(entries));
   await purge(fid);
 });
@@ -107,8 +109,8 @@ test("a new upload under the id of a purged file on the same page is not that fi
 test("the same for a file that is sent as a stream: no byte of the new one, nothing left open", async () => {
   const fid = await upload("alt.bin", "alt ".repeat(200_000));
   const snapshot = await archiveSnapshot(user, wid);
-  assert.equal(await fileIn(await writeZip(await archiveEntries(user, snapshot)), fid), "alt ".repeat(200_000));
-  const entry = (await archiveEntries(user, snapshot)).get(`files/${fid}`)!;
+  assert.equal(await fileIn(await writeZip(await archiveEntries(snapshot)), fid), "alt ".repeat(200_000));
+  const entry = (await archiveEntries(snapshot)).get(`files/${fid}`)!;
   assert.ok("open" in entry);
   await purge(fid);
   await upload("fremd.bin", "neu ".repeat(200_000), other, fid);
@@ -116,11 +118,11 @@ test("the same for a file that is sent as a stream: no byte of the new one, noth
   await purge(fid, other.id);
 });
 
-test("a file that another page has by now is not exported from the page it was on", async () => {
+test("a file moved to another page meanwhile is exported as it was", async () => {
   const fid = await upload("umzug.txt", "Inhalt");
   const snapshot = await archiveSnapshot(user, wid);
   await run("UPDATE files SET page_id=? WHERE id=?", other.id, fid);
-  await refused(archiveEntries(user, snapshot));
+  assert.equal(await fileIn(await writeZip(await archiveEntries(snapshot)), fid), "Inhalt");
   await purge(fid, other.id);
 });
 
@@ -133,28 +135,27 @@ test("a chat file purged and its id used again is never sent", async () => {
   await run("UPDATE files SET page_id=NULL,chat_channel_id=? WHERE id=?", channel, fid);
   await run("INSERT INTO chat_attachments(message_id,file_id,position) VALUES(?,?,?)", message, fid, 0);
   const snapshot = await archiveSnapshot(user, wid);
-  const entries = await archiveEntries(user, snapshot);
+  const entries = await archiveEntries(snapshot);
   assert.equal((await readExportZip(await writeZip(entries))).get(`chat-files/${fid}`)?.toString("utf8"), "Aus dem Chat");
   await run("DELETE FROM chat_attachments WHERE file_id=?", fid);
   await purge(fid, null);
   await upload("fremd.txt", "fremder Inhalt", other, fid);
-  await refused(archiveEntries(user, snapshot));
+  await refused(archiveEntries(snapshot));
   await refused(writeZip(entries));
 });
 
 test("an id and a name used again on the same page, then a new version, is not that file", async () => {
   const fid = await upload("notiz.txt", "alter Inhalt");
-  await run("UPDATE files SET created_at='2020-01-01 00:00:00' WHERE id=?", fid);
   const snapshot = await archiveSnapshot(user, wid);
-  const entries = await archiveEntries(user, snapshot);
+  const entries = await archiveEntries(snapshot);
   await purge(fid);
   await upload("notiz.txt", "neuer Inhalt", page, fid);
   await save(fid, "noch neuer", null);
-  await refused(archiveEntries(user, snapshot));
+  await refused(archiveEntries(snapshot));
   await refused(writeZip(entries));
   await save(fid, "am neuesten", null);
   await run("DELETE FROM file_versions WHERE file_id=? AND content_key=?", fid, fid);
-  await refused(archiveEntries(user, snapshot));
+  await refused(archiveEntries(snapshot));
   await purge(fid);
 });
 
@@ -163,96 +164,47 @@ test("a new version after the snapshot: the ZIP has the content that belongs to 
   await annotate(fid);
   const snapshot = await archiveSnapshot(user, wid);
   await save(fid, "neuer Inhalt", null);
-  const listed = await listedIn(await writeZip(await archiveEntries(user, snapshot)), fid);
+  const listed = await listedIn(await writeZip(await archiveEntries(snapshot)), fid);
   assert.equal(listed.content, "alter Inhalt");
   assert.ok(listed.ink);
-  const now = await listedIn(await writeZip(await archiveEntries(user, await archiveSnapshot(user, wid))), fid);
+  const now = await listedIn(await writeZip(await archiveEntries(await archiveSnapshot(user, wid))), fid);
   assert.equal(now.content, "neuer Inhalt");
   assert.equal(now.ink, undefined);
   await purge(fid);
 });
 
-test("the content is gone and a newer one is taken: without the annotations of the old one, with its own name and type", async () => {
-  const fid = await upload("notiz.txt", "erste Fassung");
-  await save(fid, "zweite", null);
-  await annotate(fid);
-  const snapshot = await archiveSnapshot(user, wid);
-  const old = (await one<{ content_key: string }>("SELECT content_key FROM files WHERE id=?", fid))!.content_key;
-  await save(fid, "dritte", null);
-  await run("DELETE FROM file_versions WHERE content_key=?", old);
-  await run("UPDATE files SET name='notiz.md',mime='text/markdown',former_names=? WHERE id=?", JSON.stringify(["notiz.txt"]), fid);
-  const { content, ink, name, mime, former_names } = await listedIn(await writeZip(await archiveEntries(user, snapshot)), fid);
-  assert.deepEqual({ content, ink, name, mime, former_names }, { content: "dritte", ink: undefined, name: "notiz.md", mime: "text/markdown", former_names: ["notiz.txt"] });
-  await purge(fid);
-});
-
-test("a newer content is not taken for somebody who may no longer read the page", async () => {
-  const guest = await person("Gerda");
-  await run("INSERT INTO members VALUES(?,?,?)", wid, guest.id, "editor");
-  const fid = await upload("notiz.txt", "erste Fassung");
-  await save(fid, "zweite", "sitzung");
-  const snapshot = await archiveSnapshot(guest, wid);
-  await save(fid, "dritte", "sitzung");
-  await run("DELETE FROM members WHERE workspace_id=? AND user_id=?", wid, guest.id);
-  await refused(archiveEntries(guest, snapshot));
-  await purge(fid);
-});
-
-test("saves that are faster than hashing end the export after three tries", async (t) => {
+test("the content is gone after a second save of one session: 409, never a newer content", async (t) => {
   const fid = await upload("notiz.txt", "erste Fassung");
   await save(fid, "zweite", "sitzung");
   const snapshot = await archiveSnapshot(user, wid);
-  const read: (...args: [Buffer, number, number, null]) => ReturnType<FileHandle["read"]> = fileHandle.read;
-  let saves = 0;
-  let saving = false;
-  t.mock.method(fileHandle, "read", async function (this: FileHandle, chunk: Buffer, offset: number, length: number, position: null) {
-    const result = await read.call(this, chunk, offset, length, position);
-    if (saving || !result.bytesRead || saves === 10) return result;
-    saving = true;
-    await save(fid, `Fassung ${++saves}`, "sitzung");
-    saving = false;
-    return result;
-  });
-  await assert.rejects(archiveEntries(user, snapshot), (cause) => rejectionStatus(cause) === 409 && /noch einmal/.test(rejectionMessage(cause)));
-  t.mock.restoreAll();
-  assert.ok(saves <= 6, `${saves} saves`);
-  await purge(fid);
-});
-
-test("a second autosave before the file is hashed: the ZIP has the new content with its size and hash", async () => {
-  const fid = await upload("notiz.txt", "erste Fassung");
-  await save(fid, "zweite", "sitzung");
-  const snapshot = await archiveSnapshot(user, wid);
-  await save(fid, "dritte, laengere Fassung", "sitzung");
-  assert.equal(await fileIn(await writeZip(await archiveEntries(user, snapshot)), fid), "dritte, laengere Fassung");
-  await purge(fid);
-});
-
-test("a second autosave while the file is hashed: size, hash and bytes are of one content", async (t) => {
-  const fid = await upload("notiz.txt", "erste Fassung");
-  await save(fid, "zweite", "sitzung");
-  const snapshot = await archiveSnapshot(user, wid);
-  let saved = false;
   const first = t.mock.method(fileHandle, "read", async function (this: FileHandle, chunk: Buffer, offset: number, length: number, position: null) {
     first.mock.restore();
-    await save(fid, "dritte, laengere Fassung", "sitzung");
-    saved = true;
+    await save(fid, "dritte", "sitzung");
     return await this.read(chunk, offset, length, position);
   });
-  const entries = await archiveEntries(user, snapshot);
-  assert.ok(saved);
-  assert.equal(await fileIn(await writeZip(entries), fid), "dritte, laengere Fassung");
+  await refused(archiveEntries(snapshot));
+  await refused(archiveEntries(snapshot));
+  assert.equal(await fileIn(await writeZip(await archiveEntries(await archiveSnapshot(user, wid))), fid), "dritte");
+  await purge(fid);
+});
+
+test("one save in the first session of a new file: 409", async () => {
+  const fid = await upload("notiz.txt", "erste Fassung");
+  await run("UPDATE files SET version_session='sitzung' WHERE id=?", fid);
+  const snapshot = await archiveSnapshot(user, wid);
+  await save(fid, "zweite", "sitzung");
+  await refused(archiveEntries(snapshot));
   await purge(fid);
 });
 
 test("a new version after hashing: the hashed one is sent while it is kept, else the download breaks off", async () => {
   const fid = await upload("notiz.txt", "erste Fassung");
-  const kept = await archiveEntries(user, await archiveSnapshot(user, wid));
+  const kept = await archiveEntries(await archiveSnapshot(user, wid));
   await save(fid, "zweite", "sitzung");
   assert.equal(await fileIn(await writeZip(kept), fid), "erste Fassung");
-  const replaced = await archiveEntries(user, await archiveSnapshot(user, wid));
+  const replaced = await archiveEntries(await archiveSnapshot(user, wid));
   await save(fid, "dritte", "sitzung");
-  await assert.rejects(writeZip(replaced), /ENOENT|fehlt auf dem Server/);
+  await refused(writeZip(replaced));
   await purge(fid);
 });
 
@@ -260,7 +212,7 @@ test("a file only renamed or trashed meanwhile is exported as it was", async () 
   const fid = await upload("notiz.txt", "Inhalt");
   const snapshot = await archiveSnapshot(user, wid);
   await run("UPDATE files SET name='anders.txt',former_names=?,deleted_at='2026-01-01 00:00:00' WHERE id=?", JSON.stringify(["notiz.txt"]), fid);
-  assert.equal(await fileIn(await writeZip(await archiveEntries(user, snapshot)), fid), "Inhalt");
+  assert.equal(await fileIn(await writeZip(await archiveEntries(snapshot)), fid), "Inhalt");
   await purge(fid);
 });
 
@@ -275,5 +227,24 @@ test("an account disabled while its export is read gets no archive", async (t) =
   });
   await assert.rejects(exportArchiveStream(guest, wid), (cause) => rejectionStatus(cause) === 403);
   assert.equal((await all("SELECT id FROM audit WHERE action='workspace.archive.export' AND actor_id=?", guest.id)).length, 0);
+  await purge(fid);
+});
+
+test("a new version while the workspace is read on the request thread: content and annotations of one version", { skip: sql.name !== "postgres" }, async (t) => {
+  const fid = await upload("notiz.txt", "erste Fassung");
+  await annotate(fid);
+  const query: (...args: unknown[]) => Promise<pg.QueryResult> = pg.Client.prototype.query;
+  let saved = false;
+  t.mock.method(pg.Client.prototype, "query", function (this: pg.Client, ...args: unknown[]) {
+    const { text } = Object(args[0]);
+    if (saved || !/from "file_ink"/.test(String(text))) return query.apply(this, args);
+    saved = true;
+    return outside(async () => await save(fid, "zweite", null)).then(() => query.apply(this, args));
+  });
+  const snapshot = await archiveSnapshot(user, wid).finally(() => t.mock.restoreAll());
+  assert.ok(saved);
+  const listed = await listedIn(await writeZip(await archiveEntries(snapshot)), fid);
+  assert.equal(listed.content, "erste Fassung");
+  assert.ok(listed.ink);
   await purge(fid);
 });

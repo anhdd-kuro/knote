@@ -67,15 +67,15 @@ test("a file purged before it is hashed is not fetched from the bucket again", a
   const fid = await stored("vorher.txt");
   const snapshot = await archiveSnapshot(user, wid);
   await purge(fid);
-  await assert.rejects(archiveEntries(user, snapshot), (cause) => rejectionStatus(cause) === 409);
+  await assert.rejects(archiveEntries(snapshot), (cause) => rejectionStatus(cause) === 409);
   nothingLeft(fid);
 });
 
 test("a file purged between hashing and sending is not fetched from the bucket again", async () => {
   const fid = await stored("dazwischen.txt");
-  const entries = await archiveEntries(user, await archiveSnapshot(user, wid));
+  const entries = await archiveEntries(await archiveSnapshot(user, wid));
   await purge(fid);
-  await assert.rejects(writeZip(entries), /ENOENT/);
+  await assert.rejects(writeZip(entries), (cause) => rejectionStatus(cause) === 409);
   nothingLeft(fid);
 });
 
@@ -90,7 +90,7 @@ test("a file purged while it is fetched does not stay in the uploads folder", as
     await purge(fid);
     return response;
   });
-  await assert.rejects(archiveEntries(user, snapshot), (cause) => rejectionStatus(cause) === 409);
+  await assert.rejects(archiveEntries(snapshot), (cause) => rejectionStatus(cause) === 409);
   assert.equal(fetched.mock.callCount(), 1);
   nothingLeft(fid);
 });
@@ -99,7 +99,7 @@ test("a file that only the bucket has is still exported", async () => {
   const fid = await stored("eimer.txt");
   const snapshot = await archiveSnapshot(user, wid);
   rmSync(local(fid));
-  const entries = await archiveEntries(user, snapshot);
+  const entries = await archiveEntries(snapshot);
   rmSync(local(fid));
   assert.equal((await readExportZip(await writeZip(entries))).get(`files/${fid}`)?.toString("utf8"), "eimer.txt");
 });
@@ -114,7 +114,7 @@ test("files over 4 GB are refused at the first one too many, without fetching th
   syncBuiltinESMExports();
   const before = s3.requests.length;
   try {
-    await assert.rejects(archiveEntries(user, snapshot), (cause) => rejectionStatus(cause) === 413);
+    await assert.rejects(archiveEntries(snapshot), (cause) => rejectionStatus(cause) === 413);
   } finally {
     t.mock.restoreAll();
     syncBuiltinESMExports();

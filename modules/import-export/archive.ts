@@ -100,8 +100,8 @@ import {
 import { resolve } from "node:path";
 import { z } from "zod";
 import { MAX_TEMPLATE_PAYLOAD } from "@/modules/shared/template-rules";
-import { and, asc, eq, inArray, or, sql as drizzleSql } from "drizzle-orm";
-import { all, one, run, id, nowText, transaction, audit, sql } from "@/modules/platform/db";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { all, one, run, id, inTransaction, nowText, transaction, audit, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { commentsTable } from "@/modules/platform/db-schema/comments";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
@@ -136,9 +136,7 @@ import type { Identity, Page, Field, Space } from "@/modules/shared/types";
 import { MAX_ARCHIVE_ROWS } from "./archive-limits";
 import { filterAsync, flatMapAsync, forEachLimited, mapAsync } from "@/modules/shared/each-async";
 import { contentSource, publishUpload, uploadPath } from "@/modules/platform/storage";
-import { readerThread } from "@/modules/platform/db-driver/context";
 import { ABORTED_MESSAGE, offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
-import { readableFile } from "@/modules/files/file-access";
 import { sha256File } from "@/modules/files/file-hashes";
 import { withOptionColors } from "@/modules/database-model/option-colors";
 import { FORMER_NAMES_MAX, formerNames } from "@/modules/files/file-live-names";
@@ -529,21 +527,7 @@ function digest(bytes: Buffer) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 const NO_HASH = "0".repeat(64);
-const FILE_STATE = "id,name,mime,page_id,chat_channel_id,seq,content_key,created_at,sha256,former_names";
-type StoredFile = {
-  id: string;
-  name: string | null;
-  mime: string | null;
-  page_id: string | null;
-  chat_channel_id: string | null;
-  seq: number | null;
-  content_key: string | null;
-  created_at: string | null;
-  sha256: string | null;
-  former_names: string | null;
-  kept?: string | null;
-};
-type KeptVersion = Pick<StoredFile, "id" | "content_key" | "created_at" | "sha256"> & { file_id: string };
+type StoredFile = { id: string; name: string | null; seq: number | null; content_key: string | null };
 type ArchiveSnapshot = {
   manifest: Uint8Array;
   binaries: [string, Buffer][];
@@ -568,7 +552,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
   const spaceIds = new Set(pages.map((p) => p.space_id));
   const f = filesTable;
   const storedFiles = (await flatMapAsync(pages, async (p) => (await orm
-    .select({ id: f.id, page_id: f.page_id, name: f.name, mime: f.mime, chat_channel_id: f.chat_channel_id, seq: f.seq, content_key: f.content_key, sha256: f.sha256, former_names: f.former_names, in_folder: f.in_folder, created_at: f.created_at, kept: drizzleSql<string | null>`(SELECT v.id FROM file_versions v WHERE v.file_id=files.id ORDER BY v.version DESC LIMIT 1)` })
+    .select({ id: f.id, page_id: f.page_id, name: f.name, mime: f.mime, seq: f.seq, content_key: f.content_key, former_names: f.former_names, in_folder: f.in_folder, created_at: f.created_at })
     .from(f)
     .where(eq(f.page_id, p.id))).map((file) => ({ ...file, page: p })))).filter((file) => !hiddenFiles.has(file.id));
   if (storedFiles.length > MAX_ARCHIVE_FILES)
@@ -679,7 +663,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
       for (const channel of chat.channels)
         for (const message of channel.messages)
           for (const f of message.files ?? []) {
-            const file = (await fileStates([f.id])).get(f.id);
+            const file = await one<StoredFile>("SELECT id,name,seq,content_key FROM files WHERE id=?", f.id);
             if (!file) throw new HttpError(409, fileMissing(f));
             chatFiles.set(f.id, file);
           }
@@ -901,7 +885,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
           .map(({ rich_body, ...c }) => (rich_body ? { ...c, content: richCommentSchema.parse(JSON.parse(rich_body)) } : c)),
       };
     }),
-    files: await mapAsync(storedFiles, async ({ former_names, in_folder, created_at, chat_channel_id: _channel, seq: _seq, content_key: _key, sha256: _sha256, kept: _kept, page, ...file }) => {
+    files: await mapAsync(storedFiles, async ({ former_names, in_folder, created_at, seq: _seq, content_key: _key, page, ...file }) => {
       const former = formerNames(former_names);
       // Only for those who see it in the folder too.
       const sender = await one<{ visit: string; name: string; email: string; file: string; at: number }>("SELECT v.id visit,v.name,v.email,c.name file,c.at FROM collect_files c JOIN collect_visits v ON v.id=c.visit_id WHERE c.file_id=?", file.id);
@@ -915,7 +899,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
   const { files, ...rest } = archiveSchema.parse(manifest);
   const encoded = Buffer.from(JSON.stringify(rest).slice(0, -1));
   const described = files.map(({ size: _size, sha256: _hash, ...file }, i) => ({
-    stored: stateOf(storedFiles[i]),
+    stored: storedState(storedFiles[i]),
     json: JSON.stringify(file).slice(0, -1),
   }));
   if (described.reduce((total, file) => total + Buffer.byteLength(file.json), encoded.length) > MANIFEST_LIMIT)
@@ -923,97 +907,75 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
   return { manifest: encoded, binaries: [...binaries], chatFiles: [...chatFiles.values()], files: described, bytes };
 }
 export async function archiveSnapshot(user: Identity, wid: string, job: PoolJobOptions = {}): Promise<ArchiveSnapshot> {
-  return await offThread(
-    "export.archive",
-    [user, wid],
-    () =>
-      transaction(async () => {
-        if (readerThread() && sql.name === "postgres") await run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-        return await snapshotFor(user, wid);
-      }),
-    job,
+  const outermost = !inTransaction();
+  const read = () =>
+    transaction(async () => {
+      if (outermost && sql.name === "postgres") await run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      return await snapshotFor(user, wid);
+    });
+  return (await smallWorkspace(wid)) ? await read() : await offThread("export.archive", [user, wid], read, job);
+}
+const SMALL_ITEMS = 500;
+const SMALL_BYTES = 1024 * 1024;
+async function smallWorkspace(wid: string) {
+  const parts = await one<{ items: number; bytes: number }>(
+    `WITH own AS (SELECT id FROM pages WHERE workspace_id=?)
+      SELECT COUNT(*) items,COALESCE(SUM(size),0) bytes FROM (
+        SELECT 0 size FROM own
+        UNION ALL SELECT octet_length(COALESCE(d.html,'')) FROM documents d JOIN own ON own.id=d.page_id
+        UNION ALL SELECT octet_length(COALESCE(r.cells,''))+octet_length(COALESCE(r.content,'')) FROM rows r JOIN own ON own.id=r.page_id
+        UNION ALL SELECT octet_length(w.state) FROM whiteboards w JOIN own ON own.id=w.page_id
+        UNION ALL SELECT COALESCE(s.html_bytes,octet_length(s.html),0) FROM snapshots s JOIN own ON own.id=s.page_id
+        UNION ALL SELECT 0 FROM files f JOIN own ON own.id=f.page_id
+        UNION ALL SELECT octet_length(COALESCE(m.text,'')) FROM chat_messages m JOIN chat_channels c ON c.id=m.channel_id WHERE c.workspace_id=?
+        LIMIT ${SMALL_ITEMS + 1}) parts`,
+    wid,
+    wid,
   );
+  return Number(parts?.items) <= SMALL_ITEMS && Number(parts?.bytes) <= SMALL_BYTES;
 }
 const FILES_AT_ONCE = 4;
 const ROWS_AT_ONCE = 200;
-const READS_PER_FILE = 3;
 const FILES_TOO_LARGE = "Dateien überschreiten 4 GB pro Inhaltsarchiv.";
 const fileMissing = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ fehlt auf dem Server. Sicherung abgebrochen.`;
-const fileBusy = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ wird gerade laufend geändert. Bitte starte die Sicherung noch einmal.`;
-const stateOf = ({ id, name, mime, page_id, chat_channel_id, seq, content_key, created_at, sha256, former_names, kept }: StoredFile): StoredFile => ({ id, name, mime, page_id, chat_channel_id, seq, content_key, created_at, sha256, former_names, kept });
-const placeholders = (values: unknown[]) => values.map(() => "?").join(",");
-async function fileStates(ids: string[]) {
-  return new Map((await all<StoredFile>(`SELECT ${FILE_STATE} FROM files WHERE id IN (${placeholders(ids)})`, ...ids)).map((row) => [row.id, row]));
-}
-const samePlace = (file: StoredFile, row: StoredFile) => row.page_id === file.page_id && row.chat_channel_id === file.chat_channel_id && row.seq === file.seq;
-const sameContent = (file: StoredFile, stored: Pick<StoredFile, "created_at" | "sha256">) =>
-  stored.created_at === file.created_at && (!stored.sha256 || !file.sha256 || stored.sha256 === file.sha256);
-async function contentStates(files: StoredFile[]) {
-  const rows = await fileStates(files.map((file) => file.id));
-  const replaced = files.filter((file) => rows.has(file.id) && rows.get(file.id)!.content_key !== file.content_key);
-  const keys = replaced.map((file) => file.content_key ?? file.id);
-  const proofs = replaced.flatMap((file) => file.kept ?? []);
-  const versions = replaced.length
-    ? await all<KeptVersion>(`SELECT id,file_id,content_key,created_at,sha256 FROM file_versions WHERE content_key IN (${placeholders(keys)})${proofs.length ? ` OR id IN (${placeholders(proofs)})` : ""}`, ...keys, ...proofs)
-    : [];
-  const held = new Map(versions.map((version) => [version.content_key, version]));
-  const known = new Map(versions.map((version) => [version.id, version]));
-  return new Map(
-    files.map((file) => {
-      const row = rows.get(file.id);
-      if (!row || !samePlace(file, row)) return [file.id, null];
-      if (row.content_key === file.content_key) return [file.id, sameContent(file, row) ? { held: true, newer: null } : null];
-      const version = held.get(file.content_key ?? file.id);
-      if (version) return [file.id, version.file_id === file.id && sameContent(file, version) ? { held: true, newer: null } : null];
-      return [file.id, { held: false, newer: file.kept && known.get(file.kept)?.file_id === file.id ? row : null }];
-    }),
+const fileChanged = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ wurde während der Sicherung geändert oder gelöscht. Bitte starte sie noch einmal.`;
+const storedState = ({ id, name, seq, content_key }: StoredFile): StoredFile => ({ id, name, seq, content_key });
+const contentKeyOf = (file: StoredFile) => file.content_key ?? file.id;
+async function requireSameContent(files: StoredFile[]) {
+  const slots = files.map(() => "?").join(",");
+  const contents = await all<{ id: string; seq: number; content_key: string }>(
+    `SELECT id,seq,COALESCE(content_key,id) content_key FROM files WHERE id IN (${slots})
+      UNION ALL SELECT f.id,f.seq,v.content_key FROM file_versions v JOIN files f ON f.id=v.file_id WHERE v.content_key IN (${slots})`,
+    ...files.map((file) => file.id),
+    ...files.map(contentKeyOf),
   );
-}
-async function requireContent(file: StoredFile) {
-  if (!(await contentStates([file])).get(file.id)?.held) throw new HttpError(409, fileMissing(file));
-}
-async function mayRead(user: Identity, file: StoredFile) {
-  try {
-    await readableFile(user, file.id);
-    return true;
-  } catch (error) {
-    if (error instanceof HttpError) return false;
-    throw error;
-  }
-}
-const describedFile = archiveSchema.shape.files.element.omit({ size: true, sha256: true });
-function describeNewer(json: string, row: StoredFile) {
-  const { ink: _ink, former_names: _former, ...file } = describedFile.parse(JSON.parse(`${json}}`));
-  const former = formerNames(row.former_names);
-  return JSON.stringify({
-    ...file,
-    name: row.name ?? file.name,
-    mime: row.mime ?? file.mime,
-    ...(!!file.in_folder && !!row.created_at && { created_at: row.created_at.slice(0, 19) }),
-    ...(former.length > 0 && { former_names: former }),
-  }).slice(0, -1);
+  const present = new Set(contents.map((content) => `${content.id} ${content.seq} ${content.content_key}`));
+  const changed = files.find((file) => !present.has(`${file.id} ${file.seq} ${contentKeyOf(file)}`));
+  if (changed) throw new HttpError(409, fileChanged(changed));
 }
 async function openContent(file: StoredFile, size: number) {
   const path = await contentSource(file);
   if (size <= CHUNK) {
-    const content = await readFile(path);
-    await requireContent(file);
-    return Readable.from([content]);
+    const [read] = await Promise.allSettled([readFile(path)]);
+    await requireSameContent([file]);
+    if (read.status === "rejected") throw new HttpError(409, fileMissing(file));
+    return Readable.from([read.value]);
   }
-  const handle = await open(path);
+  const [opened] = await Promise.allSettled([open(path)]);
   try {
-    await requireContent(file);
-    return handle.createReadStream();
+    await requireSameContent([file]);
   } catch (error) {
-    await handle.close();
+    if (opened.status === "fulfilled") await opened.value.close();
     throw error;
   }
+  if (opened.status === "rejected") throw new HttpError(409, fileMissing(file));
+  return opened.value.createReadStream();
 }
 const CHUNK = 256 * 1024;
 function* chunks(bytes: Buffer) {
   for (let at = 0; at < bytes.length; at += CHUNK) yield bytes.subarray(at, at + CHUNK);
 }
-export async function archiveEntries(user: Identity, snapshot: ArchiveSnapshot, signal?: AbortSignal) {
+export async function archiveEntries(snapshot: ArchiveSnapshot, signal?: AbortSignal) {
   const { files, chatFiles } = snapshot;
   const entries = new Map<string, ZipEntry>(snapshot.binaries);
   let bytes = snapshot.bytes;
@@ -1021,7 +983,7 @@ export async function archiveEntries(user: Identity, snapshot: ArchiveSnapshot, 
     if (signal?.aborted) throw new HttpError(499, ABORTED_MESSAGE);
   };
   proceed();
-  const stored = [...chatFiles.map((file) => ({ stored: file, json: "" })), ...files].map(({ stored: file, json }, i) => ({ file, json, hashed: i >= chatFiles.length, size: 0, mtime: new Date(0), sha256: "", reads: 0 }));
+  const stored = [...chatFiles.map((file) => ({ stored: file, json: "" })), ...files].map(({ stored: file, json }, i) => ({ file, json, hashed: i >= chatFiles.length, size: 0, mtime: new Date(0), sha256: "" }));
   const count = (content: (typeof stored)[number], size: number) => {
     bytes += size - content.size;
     content.size = size;
@@ -1029,41 +991,26 @@ export async function archiveEntries(user: Identity, snapshot: ArchiveSnapshot, 
   };
   await forEachLimited(stored, FILES_AT_ONCE, async (content) => {
     proceed();
-    const [found] = await Promise.allSettled([stat(uploadPath(content.file.content_key ?? content.file.id))]);
+    const [found] = await Promise.allSettled([stat(uploadPath(contentKeyOf(content.file)))]);
     if (found.status === "fulfilled") count(content, found.value.size);
   });
   for (let from = 0; from < stored.length; from += ROWS_AT_ONCE) {
-    let unread = stored.slice(from, from + ROWS_AT_ONCE);
-    while (unread.length) {
-      const missing = new Set<string>();
-      await forEachLimited(unread, FILES_AT_ONCE, async (content) => {
-        proceed();
-        content.reads++;
-        const path = await contentSource(content.file);
-        const [found] = await Promise.allSettled([stat(path)]);
-        if (found.status === "rejected") return missing.add(content.file.id);
-        count(content, found.value.size);
-        content.mtime = found.value.mtime;
-        if (!content.hashed) return;
-        const [hashed] = await Promise.allSettled([sha256File(path)]);
-        if (hashed.status === "rejected") missing.add(content.file.id);
-        else content.sha256 = hashed.value;
-      });
-      const states = await contentStates(unread.map(({ file }) => file));
-      const again: typeof stored = [];
-      for (const content of unread) {
-        const { file } = content;
-        const state = states.get(file.id);
-        if (state?.held && !missing.has(file.id)) continue;
-        if (!state?.newer) throw new HttpError(409, fileMissing(file));
-        if (content.reads >= READS_PER_FILE) throw new HttpError(409, fileBusy(file));
-        if (!(await mayRead(user, file))) throw new HttpError(409, fileMissing(file));
-        content.file = { ...state.newer, kept: file.kept };
-        content.json = describeNewer(content.json, state.newer);
-        again.push(content);
-      }
-      unread = again;
-    }
+    const part = stored.slice(from, from + ROWS_AT_ONCE);
+    const missing: StoredFile[] = [];
+    await forEachLimited(part, FILES_AT_ONCE, async (content) => {
+      proceed();
+      const path = await contentSource(content.file);
+      const [found] = await Promise.allSettled([stat(path)]);
+      if (found.status === "rejected") return missing.push(content.file);
+      count(content, found.value.size);
+      content.mtime = found.value.mtime;
+      if (!content.hashed) return;
+      const [hashed] = await Promise.allSettled([sha256File(path)]);
+      if (hashed.status === "rejected") missing.push(content.file);
+      else content.sha256 = hashed.value;
+    });
+    await requireSameContent(part.map(({ file }) => file));
+    if (missing.length) throw new HttpError(409, fileMissing(missing[0]));
   }
   for (const { file, hashed, size, mtime } of stored)
     entries.set(`${hashed ? "files" : "chat-files"}/${file.id}`, { size, mtime, open: async () => await openContent(file, size) });
@@ -1092,7 +1039,7 @@ async function* zipChunks(entries: Map<string, ZipEntry>) {
   yield* zipFile(entries).outputStream;
 }
 async function exportEntries(user: Identity, wid: string, job: PoolJobOptions = {}) {
-  const entries = await archiveEntries(user, await archiveSnapshot(user, wid, job), job.signal);
+  const entries = await archiveEntries(await archiveSnapshot(user, wid, job), job.signal);
   await requireMember(user, wid);
   if (!(await one("SELECT 1 FROM users WHERE id=? AND disabled=0", user.id))) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
   return entries;

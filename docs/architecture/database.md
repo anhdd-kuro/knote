@@ -286,7 +286,8 @@ never drops). A test checks that the JSON matches the current migrations.
   `mail_queue`, `webhook_deliveries`, `spaces`, `pages`. SQLite fills it
   with the rowid (existing rows once, new ones by a `<table>_seq` trigger;
   pages in the trigger that already sets `created_at`, so no extra
-  statement); Postgres makes it an identity. Elsewhere a key or another
+  statement; `files` from the counter in `file_numbers`, so that a number is
+  never given to a second file); Postgres makes it an identity. Elsewhere a key or another
   column does: the embedding scan pages by its primary key, notification
   pruning by id, records by `number`, the first owner of a workspace is its
   creator. The unique scope-name indexes of tags and property definitions

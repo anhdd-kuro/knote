@@ -53,7 +53,7 @@ const inner = await page(hidden, "Intern");
 await run("UPDATE pages SET protected_at=? WHERE id=?", "2026-01-01 00:00:00", secret);
 await run("INSERT INTO space_unlocks(session_key,space_id,user_id,until) VALUES(?,?,?,?)", owner.unlockKey!, team, owner.id, Date.now() + 3_600_000);
 const schema = await database(table);
-await command(owner, { action: "rows.import", pageId: table, rows: Array.from({ length: 20 }, (_, i) => ({ [schema.fields[0].id]: `Eintrag ${i}` })) });
+await command(owner, { action: "rows.import", pageId: table, rows: Array.from({ length: 600 }, (_, i) => ({ [schema.fields[0].id]: `Eintrag ${i}` })) });
 const [mine] = await all<{ id: string }>("SELECT id FROM rows WHERE page_id=? ORDER BY position LIMIT 1", table);
 await command(owner, { action: "row.access", pageId: table, rowId: mine.id, access: "private", grants: [] });
 {
@@ -159,7 +159,7 @@ test("a file purged after the snapshot refuses the export with 409 and writes no
   const fid = await store(text, "weg.txt", "gleich weg");
   const snapshot = await archiveSnapshot(owner, wid);
   rmSync(join(uploads, fid));
-  assert.deepEqual(await refusal(archiveEntries(owner, snapshot)), { status: 409, message: "Datei „weg.txt“ fehlt auf dem Server. Sicherung abgebrochen." });
+  assert.deepEqual(await refusal(archiveEntries(snapshot)), { status: 409, message: "Datei „weg.txt“ fehlt auf dem Server. Sicherung abgebrochen." });
   const count = await audits();
   assert.equal((await refusal(exportArchiveStream(owner, wid)))?.status, 409);
   assert.equal(await audits(), count);
@@ -175,7 +175,7 @@ test("a file purged while the ZIP is sent ends the download with an error, never
   const fid = await store(text, "b.txt", "gleich weg");
   const job = await trackStream(owner, "archive", "K-Note", await exportArchiveStream(owner, wid));
   for (const file of [large, fid]) rmSync(join(uploads, file), { force: true });
-  await assert.rejects(bytesOf(job), /ENOENT/);
+  await assert.rejects(bytesOf(job), /fehlt auf dem Server/);
   const status = async () => (await one<{ status: string }>("SELECT status FROM background_jobs WHERE user_id=? ORDER BY started_at DESC LIMIT 1", owner.id))!.status;
   for (let turns = 0; turns < 1000 && (await status()) === "running"; turns++) await turn();
   assert.equal(await status(), "failed");
@@ -188,10 +188,10 @@ test("a cancelled export stops and leaves no file open", async () => {
   const count = await audits();
   assert.equal((await refusal(exportArchiveStream(owner, wid, { signal: stopped.signal })))?.status, 499);
   const snapshot = await archiveSnapshot(owner, wid);
-  assert.equal((await refusal(archiveEntries(owner, snapshot, stopped.signal)))?.status, 499);
+  assert.equal((await refusal(archiveEntries(snapshot, stopped.signal)))?.status, 499);
   assert.equal(await audits(), count);
   const fid = await store(text, "gross.bin", Buffer.from(Array.from({ length: 6 * 1024 * 1024 }, (_, i) => (i * 2654435761) >>> 24)));
-  const entries = await archiveEntries(owner, await archiveSnapshot(owner, wid));
+  const entries = await archiveEntries(await archiveSnapshot(owner, wid));
   const entry = entries.get(`files/${fid}`)!;
   assert.ok("open" in entry);
   const { zipFile } = await import("../modules/platform/zip-write");
@@ -215,7 +215,7 @@ test("a large file is hashed in large pieces, a small one without a large buffer
   const snapshot = await archiveSnapshot(owner, wid);
   const reads = [t.mock.method(ReadStream.prototype, "_read"), t.mock.method(fileHandle, "read")];
   const buffers = t.mock.method(Buffer, "allocUnsafeSlow");
-  await archiveEntries(owner, snapshot);
+  await archiveEntries(snapshot);
   const count = reads.reduce((total, read) => total + read.mock.callCount(), 0);
   assert.ok(count > 0 && count <= 30, `${count} reads for 8 MB`);
   const reserved = buffers.mock.calls.filter((call) => call.arguments[0] >= 1024 * 1024).length;
