@@ -655,6 +655,16 @@ export async function contentSource(file: StoredContent): Promise<string> {
   const key = file.content_key === undefined ? await contentKey(file.id) : (file.content_key ?? file.id);
   return (await localContent(key)) ?? resolve(uploadsDir(), key);
 }
+export async function usedContentSource(file: Required<StoredContent>): Promise<string> {
+  const key = file.content_key ?? file.id;
+  const path = resolve(uploadsDir(), key);
+  if (existsSync(path)) return await contentSource(file);
+  const used = async () => !!(await one(CONTENT_IN_USE, key, key, key));
+  if (!(await used())) return path;
+  const source = await contentSource(file);
+  if (!(await used())) rmSync(source, { force: true });
+  return source;
+}
 export async function readUpload(key: string): Promise<Buffer | null> {
   const path = await localUpload(key);
   if (!path) return null;

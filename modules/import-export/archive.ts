@@ -136,7 +136,7 @@ import { packVersion, versionHtml } from "@/modules/document-model/version-paylo
 import type { Identity, Page, Field, Space } from "@/modules/shared/types";
 import { MAX_ARCHIVE_ROWS } from "./archive-limits";
 import { filterAsync, flatMapAsync, forEachLimited, mapAsync } from "@/modules/shared/each-async";
-import { contentKey, contentSource, publishUpload } from "@/modules/platform/storage";
+import { contentKey, publishUpload, usedContentSource } from "@/modules/platform/storage";
 import { readerThread } from "@/modules/platform/db-driver/context";
 import { ABORTED_MESSAGE, offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
 import { sha256File } from "@/modules/files/file-hashes";
@@ -933,7 +933,7 @@ export async function archiveEntries(snapshot: ArchiveSnapshot, signal?: AbortSi
   proceed();
   const present = async <T>(file: StoredFile, read: (path: string) => Promise<T>) => {
     proceed();
-    const path = await contentSource(file);
+    const path = await usedContentSource(file);
     try {
       return await read(path);
     } catch {
@@ -948,7 +948,7 @@ export async function archiveEntries(snapshot: ArchiveSnapshot, signal?: AbortSi
     bytes += size;
     if (bytes > EXPANDED_LIMIT) throw new HttpError(413, "Dateien überschreiten 4 GB pro Inhaltsarchiv.");
     sizes[i] = size;
-    added[i] = [`${i < chatFiles.length ? "chat-files" : "files"}/${file.id}`, { size, mtime, open: async () => createReadStream(await contentSource(file)) }];
+    added[i] = [`${i < chatFiles.length ? "chat-files" : "files"}/${file.id}`, { size, mtime, open: async () => createReadStream(await usedContentSource(file)) }];
   });
   for (const [name, entry] of added) entries.set(name, entry);
   const listed = Array.from<string>({ length: files.length });

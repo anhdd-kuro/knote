@@ -63750,7 +63750,7 @@
       "to": [
         "modules/import-export/archive.ts"
       ],
-      "note": "The workspace export no longer holds the request thread: snapshotFor() reads the database and encodes flowplan.json without the files' sizes and hashes in the job export.archive (archiveSnapshot(), modules/platform/worker-pool.ts); archiveEntries() then looks at, hashes (sha256File) and opens the files on the request thread, outside the transaction, by the content key of the snapshot; exportEntries() then checks the membership once more. fileDigest() is gone. The number of files and the size of the records are checked while reading. chat-files carry no hash, because the import reads none. Port an upstream change to what a page or record exports into snapshotFor(), one to a file's checks into archiveEntries()."
+      "note": "The workspace export no longer holds the request thread: snapshotFor() reads the database and encodes flowplan.json without the files' sizes and hashes in the job export.archive (archiveSnapshot(), modules/platform/worker-pool.ts); archiveEntries() then looks at, hashes (sha256File) and opens the files on the request thread, outside the transaction, by the content key of the snapshot (usedContentSource(), modules/platform/storage.ts: never fetches a file from the bucket that was deleted for good); exportEntries() then checks the membership once more. fileDigest() is gone. The number of files and the size of the records are checked while reading. chat-files carry no hash, because the import reads none. Port an upstream change to what a page or record exports into snapshotFor(), one to a file's checks into archiveEntries()."
     },
     {
       "from": "modules/import-export/archive.ts",
