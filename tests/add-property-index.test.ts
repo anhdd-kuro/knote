@@ -22,6 +22,13 @@ await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, 
 const ana = { id: uid, name: "Ana", email: "ana@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } satisfies Identity;
 const wid = await createWorkspace(ana.id, "Werkstatt");
 const space = (await bootstrap(ana, wid)).spaces[0].id;
+const member = async (role: "editor" | "viewer") => {
+  const reader = id();
+  await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", reader, reader, role, `${role}@example.test`);
+  await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", wid, reader, role);
+  return { ...ana, id: reader, name: role, email: `${role}@example.test` } satisfies Identity;
+};
+const readers = { owner: ana, editor: await member("editor"), viewer: await member("viewer") };
 
 const TITLE: Field = { id: "title", name: "Name", type: "text" };
 const CODE: Field = { id: "code", name: "Code", type: "text" };
@@ -137,16 +144,76 @@ test("a new restricted property hides what is derived from it from the search ov
   assert.deepEqual(await everywhere("Spitzenverdienst"), []);
 });
 
-test("an AI property that now reads a restricted one leaves the search over everything with the next new property", async () => {
-  const salary: Field = { id: "salary", name: "Gehalt", type: "number", access: { read: "owners" } };
-  const summary: Field = { id: "summary", name: "Zusammenfassung", type: "text", ai: { prompt: "Fasse {Name} zusammen" } };
-  const reading: Field = { ...summary, ai: { prompt: "Fasse {Gehalt} zusammen" } };
-  const { pid, ids } = await newDatabase([TITLE, salary, summary], [{ title: "Amsel", summary: "Jahresgehalt" }]);
-  assert.deepEqual(await everywhere("Jahresgehalt"), ids);
-  await setFields(pid, [TITLE, salary, reading]);
-  await setFields(pid, [TITLE, salary, reading, CODE]);
-  assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids]);
-  assert.deepEqual(await everywhere("Jahresgehalt"), []);
+test("an AI property comes to depend on a restricted one, then an empty property is added: what each reader finds", async () => {
+  const salary: Field = { id: "salary", name: "Gehalt", type: "number" };
+  const restricted: Field = { ...salary, access: { read: "owners" } };
+  const summary: Field = { id: "summary", name: "Zusammenfassung", type: "text", ai: { prompt: "Fasse {Gehalt} zusammen" } };
+  const other: Field = { ...summary, ai: { prompt: "Fasse {Name} zusammen" } };
+  const cases: { before: Field[]; after: Field[]; everywhereBetween: boolean }[] = [
+    { before: [TITLE, restricted, other], after: [TITLE, restricted, summary], everywhereBetween: true },
+    { before: [TITLE, salary, summary], after: [TITLE, restricted, summary], everywhereBetween: false },
+  ];
+  for (const { before, after, everywhereBetween } of cases) {
+    const { pid, ids } = await newDatabase(before, [{ title: "Amsel", salary: 7, summary: "Jahresgehalt" }, { title: "Drossel" }]);
+    const page = (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
+    const found = async () => {
+      const { fields } = await database(pid);
+      const out: Record<string, [string[], (string | undefined)[]]> = {};
+      for (const [role, reader] of Object.entries(readers))
+        out[role] = [
+          (await queryDatabaseRows(reader, page, fields, ALL, { query: "jahresgehalt" })).rows.map((r) => r.id),
+          (await searchWorkspace(reader, wid, "Jahresgehalt")).filter((h) => h.id === pid).map((h) => h.rowId),
+        ];
+      return out;
+    };
+    const hit = [ids[0]];
+    assert.deepEqual(await found(), { owner: [hit, hit], editor: [hit, hit], viewer: [hit, hit] });
+    await setFields(pid, after);
+    const between = everywhereBetween ? hit : [];
+    assert.deepEqual(await found(), { owner: [hit, between], editor: [[], between], viewer: [[], between] });
+    await setFields(pid, [...after, CODE]);
+    assert.deepEqual(await found(), { owner: [hit, []], editor: [[], []], viewer: [[], []] });
+  }
+});
+
+test("after a property is added, both searches hold what they hold when built from nothing", async () => {
+  const label: Field = { id: "label", name: "Etikett", type: "formula", formula: 'Name + "-" + Code' };
+  const ticket: Field = { id: "nr", name: "Nr", type: "id", prefix: "BAU" };
+  const secret: Field = { id: "secret", name: "Geheim", type: "text", access: { read: "owners" } };
+  const base = [TITLE, CODE, AMOUNT, label, ticket, secret];
+  const cells = [{ title: "Amsel", code: "**QX** 1", amount: 7.5, secret: "Tresor" }, { title: "Drossel Ünal", code: "" }, { title: "Fink", left: "Altwert" }, {}];
+  const added: Field[] = [
+    ...(["text", "number", "date", "checkbox", "url", "email", "phone", "checklist", "person", "files", "created_at", "aliases"] as const).map((type): Field => ({ id: "new", name: "Neu", type })),
+    { id: "new", name: "Neu", type: "select", options: ["a"] },
+    { id: "new", name: "Neu", type: "multiselect", options: ["a"] },
+    { id: "new", name: "Neu", type: "text", access: { read: "owners" } },
+    { id: "new", name: "Neu", type: "text", searchable: false },
+    { id: "new", name: "Neu", type: "formula", formula: 'Code + "/" + Name' },
+    { id: "left", name: "Rest", type: "text" },
+  ];
+  for (const field of added)
+    for (const place of [1, base.length]) {
+      const { pid, ids } = await newDatabase(base, cells);
+      await setFields(pid, base.toSpliced(place, 0, field));
+      await fill(ids[1], { code: "Nachtrag" });
+      const held = async () => {
+        await syncCellSearch(pid);
+        await drainSearchIndex();
+        return [
+          await entriesOf(pid),
+          JSON.parse((await stateOf(pid))!),
+          await all("SELECT row_id,title,body FROM search_index WHERE page_id=? AND row_id<>'' ORDER BY row_id", pid),
+        ];
+      };
+      const now = await held();
+      await run("DELETE FROM cell_search WHERE page_id=?", pid);
+      await run("DELETE FROM search_index WHERE page_id=?", pid);
+      await run("INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid);
+      const fresh = await held();
+      assert.deepEqual(now, fresh, JSON.stringify({ field, place }));
+      assert.equal((fresh[0] as []).length, cells.length);
+      assert.ok((fresh[2] as []).length >= 3);
+    }
 });
 
 const listed = (fields: Field[]) => JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
