@@ -248,6 +248,109 @@ test("a file moved between the places of a private record meanwhile is never sho
   await Promise.all([move().finally(() => (moving = false)), ...asks]);
 });
 
+type Scan = "hidden" | "open" | "all";
+type Steps = Partial<Record<Scan, () => Promise<void>>>;
+async function scansOf<T>(ask: () => Promise<T>, before: Steps = {}, after: Steps = {}): Promise<{ answer: T; scans: Scan[] }> {
+  const db = driver(),
+    read = db.all.bind(db);
+  const scans: Scan[] = [];
+  const spy = mock.method(db, "all", async (...args: Parameters<typeof read>) => {
+    if (!args[0].includes("UNION ALL") || !args[0].includes("row_documents")) return await read(...args);
+    const scan = args[0].includes("row_trash") ? "hidden" : args[0].includes("LIMIT 1") ? "open" : "all";
+    const first = !scans.includes(scan);
+    scans.push(scan);
+    if (first) await before[scan]?.();
+    const found = await read(...args);
+    if (first) await after[scan]?.();
+    return found;
+  });
+  try {
+    return { answer: await ask(), scans };
+  } finally {
+    spy.mock.restore();
+  }
+}
+const setCells = async (rowId: string, fids: string[]) => await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "R", att: fids.map(url) }), rowId);
+const grant = async (rowId: string, to: Identity) => await run("INSERT INTO row_grants(row_id,user_id,group_id,role) VALUES(?,?,'','viewer')", rowId, to.id);
+
+test("visible records are looked at only as far as the answer needs", async () => {
+  const pageId = await newDatabase("Scans", plain);
+  const ask = async (fid: string) => await scansOf(() => hiddenFor(viewer, pageId, fid));
+  const lone = await upload(pageId, helper);
+  await record(pageId, owner, "private", [["cells", lone]]);
+  assert.deepEqual(await ask(lone), { answer: true, scans: ["hidden", "open"] }, "no other record uses it");
+
+  const trashed = await upload(pageId, helper);
+  await trash(pageId, await record(pageId, owner, "private", [["cells", trashed]]));
+  assert.deepEqual(await ask(trashed), { answer: true, scans: ["hidden", "open"] }, "a record in the trash is no visible use");
+
+  const granted = await upload(pageId, helper);
+  await record(pageId, owner, "private", [["cells", granted]]);
+  await record(pageId, owner, "private", [["html", granted]], [{ user: viewer }]);
+  assert.deepEqual(await ask(granted), { answer: false, scans: ["hidden", "hidden"] }, "a private record the reader may see uses it");
+  assert.equal(await hiddenFor(grouped, pageId, granted), true, "not for somebody without the grant");
+
+  const open = await upload(pageId, helper);
+  await record(pageId, owner, "private", [["cells", open]]);
+  await record(pageId, editor, "readonly", [["cover", open]]);
+  assert.deepEqual(await ask(open), { answer: false, scans: ["hidden", "open"] }, "an open record uses it");
+
+  const short = await upload(pageId, helper),
+    long = await upload(pageId, helper, `${short}-more`);
+  await record(pageId, owner, "private", [["cells", short]]);
+  await record(pageId, editor, "inherit", [["cells", long]]);
+  assert.deepEqual(await ask(short), { answer: true, scans: ["hidden", "open", "all"] }, "only a longer id was found");
+  await record(pageId, editor, "inherit", [["html", short]]);
+  assert.deepEqual(await ask(short), { answer: false, scans: ["hidden", "open", "all"] }, "a use behind the longer id");
+  await sameHiddenFiles(readers, pageId);
+});
+
+test("a hidden property is no visible use, a use behind it is", async () => {
+  const pageId = await newDatabase("Property behind", restricted);
+  const own = await upload(pageId, viewer);
+  await record(pageId, owner, "inherit", [["secret", own]]);
+  assert.equal(await hiddenFor(viewer, pageId, own), true);
+  await sameHiddenFiles(readers, pageId);
+  await record(pageId, editor, "inherit", [["html", own]]);
+  assert.equal(await hiddenFor(viewer, pageId, own), false);
+  await sameHiddenFiles(readers, pageId);
+});
+
+test("a file moved between two reads is shown only where the reader sees it", async () => {
+  const pageId = await newDatabase("Between", plain);
+  const ask = async (fid: string, before: Steps) => (await scansOf(() => hiddenFor(viewer, pageId, fid), before)).answer;
+  const file = async () => await upload(pageId, helper);
+
+  const swapped = await file();
+  const from = await record(pageId, owner, "private", [["cells", swapped]]),
+    to = await record(pageId, owner, "private", []);
+  assert.equal(await ask(swapped, { open: async () => { await setCells(to, [swapped]); await setCells(from, []); } }), true, "between two hidden records");
+
+  const left = await file();
+  await record(pageId, owner, "private", [["cells", left]]);
+  const emptied = await record(pageId, owner, "private", [["cells", left]]);
+  const asked = await scansOf(() => hiddenFor(viewer, pageId, left), {}, { hidden: async () => { await setCells(emptied, []); await grant(emptied, viewer); } });
+  assert.deepEqual(asked, { answer: true, scans: ["hidden", "hidden", "open"] }, "taken out of a record before the reader gets it");
+
+  const closing = await file();
+  await record(pageId, owner, "private", [["cells", closing]]);
+  const shut = await record(pageId, owner, "inherit", [["cells", closing]]);
+  assert.equal(await ask(closing, { open: async () => { await run("UPDATE rows SET access='private' WHERE id=?", shut); } }), true, "the visible record becomes private");
+
+  const moved = await file();
+  await record(pageId, owner, "private", [["cells", moved]]);
+  const old = await record(pageId, editor, "inherit", [["cells", moved]]),
+    mine = await record(pageId, owner, "private", [], [{ user: viewer }]);
+  assert.equal(await ask(moved, { open: async () => { await setCells(mine, [moved]); await setCells(old, []); } }), true, "found in neither read");
+  assert.equal(await hiddenFor(viewer, pageId, moved), false, "shown when asked again");
+
+  const added = await file();
+  await record(pageId, owner, "private", [["cells", added]]);
+  const late = await record(pageId, editor, "inherit", []);
+  assert.equal(await ask(added, { open: async () => { await setCells(late, [added]); } }), false, "put into a visible record");
+  await sameHiddenFiles(readers, pageId);
+});
+
 test("opening one picture reads only the records that use it", async () => {
   const pageId = await newDatabase("Gallery", plain);
   const secret = await upload(pageId, owner),

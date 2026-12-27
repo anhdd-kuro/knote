@@ -198,7 +198,8 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
   const database = permissionPage(page);
   const hiddenFields = await hiddenFieldsFor(user, database);
   if (!hiddenFields.size && (await pageRole(user, database)) === "owner") return false;
-  const uses = await fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
+  const privateUses = () => fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
+  const uses = await privateUses();
   if (!uses.length) return false;
   const resolve = await rowRoleResolver(user, database);
   const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
@@ -234,8 +235,10 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
   }
   if (!hidden) return false;
   if (await uploadedForHidden(user, page.id, fileId, entry, hiddenRows)) return true;
-  const visible = (found: FileUse[]) => found.some((use) => !hiddenRow(use) && shows(use));
-  return !visible(await fileUses(page.id, fileId, "open")) && !visible(await fileUses(page.id, fileId, "all"));
+  const visible = (found: FileUse[]) => found.some((use) => use.payload === null && !hiddenRow(use) && shows(use));
+  if (visible(uses) && visible(await privateUses())) return false;
+  const open = await fileUses(page.id, fileId, "open");
+  return !open.length || (!visible(open) && !visible(await fileUses(page.id, fileId, "all")));
 }
 
 // Whether a file used by hidden records and by visible ones belongs to the
