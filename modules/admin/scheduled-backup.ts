@@ -40,11 +40,6 @@ const HOUR_MS = 3600_000;
 // Plain and encrypted copies count alike when old ones are removed, SQLite
 // copies and pg_dump archives as well (they sort by time all the same).
 const BACKUP_NAME = /flowplan-[\d-]+\.(sqlite|dump)(\.enc)?$/;
-// The half copies of runs that were killed while they wrote into the folder
-// (./move-file.ts). Called while holding the run, before the space for a new
-// copy is checked: each is as big as the database. One written to within
-// STALE_MS stays – a run that lost its lock may still be at it. One entry
-// that cannot be removed does not keep the others.
 const HALF_COPY = /^flowplan-[\d-]+\.(sqlite|dump)(\.enc)?\.\d+\.part$/;
 function sweepHalfCopies() {
   const folder = resolve(dataDir(), "backups");
@@ -162,7 +157,6 @@ async function backupOnce(now: number): Promise<BackupRun> {
   // This run holds the lock: what an earlier, killed run left goes first.
   sweepCopies("scheduled");
   const config = storageConfig();
-  // With a bucket the folder is not used, and may be a share that no longer answers.
   if (!config) sweepHalfCopies();
   const copy = copyPath("scheduled");
   let result: BackupRun;

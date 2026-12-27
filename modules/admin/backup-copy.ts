@@ -106,7 +106,6 @@ function freeBytes(): number | null {
 }
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(1).replace(".", ",")} GB`;
 // A consistent copy of the database, encrypted when a key is set.
-// `snapshot`: how the SQLite copy is made.
 export async function databaseCopy(now: number, copy: string, snapshot = snapshotDatabase) {
   // Fails before anything is written when the key is wrong.
   const encrypted = encryptionEnabled();

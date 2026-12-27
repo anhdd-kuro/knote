@@ -277,10 +277,6 @@ try {
   check("Exporte liefen in Worker-Threads", workerJobs >= 3, `${workerJobs} Jobs`);
   if (workerJobs < 3) console.log(server.log?.slice(-3000));
 
-  // The scheduled backup copies the database in a thread of its own
-  // (modules/platform/snapshot-thread.ts), which the log says once that thread
-  // reported its copy complete. Otherwise the backup works all the same, but
-  // holds every request.
   const operator = session(data, ["flowplan-admins"]);
   const backupRun = await (await fetch(`${origin}/api/admin/backup-run`, { method: "POST", headers: { ...headers, cookie: operator.cookie }, body: "{}" })).json();
   const inThread = /Backup: database copied in a worker thread/.test(server.log || "");

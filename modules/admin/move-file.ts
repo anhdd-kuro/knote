@@ -2,8 +2,7 @@
 // mounted from an SMB/NFS share or another volume makes rename() fail with
 // EXDEV. Then the file is copied next to its destination first and renamed
 // there – so a half-written file never carries the final name – and the
-// source is removed afterwards. The copy is asynchronous: a database of some
-// gigabytes on a slow share does not hold the server.
+// source is removed afterwards.
 import { renameSync, rmSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 
