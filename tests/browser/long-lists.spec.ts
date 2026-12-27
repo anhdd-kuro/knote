@@ -401,6 +401,28 @@ async function inDocument(page: Page, app: App, source: string) {
   return host;
 }
 
+test("find on the page leaves the place alone where one group ends and the next begins", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Grenze", { type: "checklist", groupBy: "area" }, { long: (n) => n > 60 && n % 2 === 0 });
+  await open(page, await inDocument(page, app, id), CHECK);
+  await page.locator(".page-title").first().click();
+  await page.keyboard.press("ControlOrMeta+f");
+  const box = page.locator(".find-bar").getByRole("searchbox");
+  await expect(box).toBeFocused();
+  await scrollToRow(page, CHECK, 401);
+  await expect(row(page, CHECK, 400)).toBeInViewport();
+  const top = async () => (await row(page, CHECK, 401).boundingBox())!.y;
+  const was = await top();
+  await box.fill("gibt es nicht");
+  await expect(page.locator(CHECK)).toHaveCount(COUNT);
+  expect(Math.abs((await top()) - was)).toBeLessThan(3);
+  await box.fill("");
+  await expect.poll(() => page.locator(CHECK).count()).toBeLessThan(BOUND);
+  expect(Math.abs((await top()) - was)).toBeLessThan(3);
+  expect(app.errors).toEqual([]);
+});
+
 for (const [what, rows] of [["checklist", CHECK], ["backlog", SPRINT]])
   test(`find on the page reaches every record of a long ${what} and leaves the place alone`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "Find bar of the desktop.");

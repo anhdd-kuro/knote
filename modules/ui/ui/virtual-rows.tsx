@@ -160,6 +160,9 @@ function scroller(list: HTMLElement[]) {
   return list.find((el) => el.scrollHeight > el.clientHeight + 1 && /^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY)) || null;
 }
 
+const corrections = new WeakMap<HTMLElement, number>();
+const correctedIn = (el: HTMLElement) => corrections.get(el) ?? 0;
+
 // The browser's own scroll anchoring rests for this frame (note()).
 const resting = new Set<HTMLElement>();
 function restAnchoring(el: HTMLElement) {
@@ -253,7 +256,7 @@ export function VirtualRows({
   const live = useLiveRef({ offsets, keys, index });
   const clip = useRef<HTMLElement[] | null>(null);
   // The first row in view and where it is, noted before the list draws other rows or other heights.
-  const pin = useRef<{ row: Element; top: number; scroll: number } | null>(null);
+  const pin = useRef<{ row: Element; top: number; scroll: number; corrected: number } | null>(null);
   // A row about to take the focus (rowBeside()).
   const wanted = useRef<string | null>(null);
   // How far onNeed was asked last (a request that failed is not sent again until the list moves).
@@ -271,6 +274,7 @@ export function VirtualRows({
     const own = el.getBoundingClientRect().height;
     return own && own + gap;
   };
+  const pane = () => (clip.current && scroller(clip.current)) || document.documentElement;
   const scrollTop = () => (clip.current && scroller(clip.current)?.scrollTop) ?? window.scrollY;
   const scrollBy = (by: number) => {
     const own = clip.current && scroller(clip.current);
@@ -282,15 +286,19 @@ export function VirtualRows({
     const band = visibleBand(clip.current);
     const row = drawnRows().find((el) => el.getBoundingClientRect().bottom > band.top);
     const at = row?.getBoundingClientRect().top;
-    pin.current = row && at !== undefined && at < band.bottom ? { row, top: at, scroll: scrollTop() } : null;
-    if (pin.current) restAnchoring(scroller(clip.current) ?? document.documentElement);
+    pin.current = row && at !== undefined && at < band.bottom ? { row, top: at, scroll: scrollTop(), corrected: correctedIn(pane()) } : null;
+    if (pin.current) restAnchoring(pane());
   };
   const settle = () => {
     const was = pin.current;
     pin.current = null;
     if (!was || !was.row.isConnected || !clip.current) return;
-    const by = was.row.getBoundingClientRect().top - (was.top - (scrollTop() - was.scroll));
-    if (Math.abs(by) >= 1) scrollBy(by);
+    const from = scrollTop();
+    const byOthers = correctedIn(pane()) - was.corrected;
+    const by = was.row.getBoundingClientRect().top - (was.top - (from - was.scroll - byOthers));
+    if (Math.abs(by) < 1) return;
+    scrollBy(by);
+    corrections.set(pane(), correctedIn(pane()) + scrollTop() - from);
   };
   const update = useEffectEvent(() => {
     const anchor = top.current;
