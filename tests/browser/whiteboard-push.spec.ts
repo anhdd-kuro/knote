@@ -33,10 +33,10 @@ async function open(page: Page, boardId: string) {
   await live;
 }
 const saves = (page: Page) => {
-  const seen: { update?: string }[] = [];
+  const seen: { update?: string; vector?: string; client?: string }[] = [];
   page.on("request", (request) => {
     if (request.method() !== "POST" || !request.url().endsWith("/api/command")) return;
-    const body = z.looseObject({ action: z.string(), update: z.string().optional() }).safeParse(request.postDataJSON());
+    const body = z.looseObject({ action: z.string(), update: z.string().optional(), vector: z.string().optional(), client: z.string().optional() }).safeParse(request.postDataJSON());
     if (body.success && body.data.action === "whiteboard.sync") seen.push(body.data);
   });
   return seen;
@@ -85,6 +85,16 @@ test("a change reaches the other window without a request of its own, also after
     await expect(other.locator(`[data-item="${later}"]`)).toContainText(`Danach ${i}`);
   }
   expect(asked.length).toBeLessThanOrEqual(1);
+
+  await page.locator(`[data-item="${later}"]`).click();
+  const own = saves(page);
+  await expect.poll(async () => {
+    await page.keyboard.press("ArrowRight");
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    return own.some((save) => save.update && !save.vector);
+  }).toBe(true);
+  expect(own[0].client).toBeTruthy();
+  expect(new Set(own.map((save) => save.client)).size).toBe(1);
   await other.close();
   await command(page, { action: "page.delete", pageId: board.id });
 });

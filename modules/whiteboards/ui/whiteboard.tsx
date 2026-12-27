@@ -1074,6 +1074,7 @@ export default function Whiteboard({
         update: to64(
           sharedUpdate(doc, lastVector.current),
         ),
+        client: syncClient.current || undefined,
         cursor: null,
       });
       // Kept first: the request may never get through.

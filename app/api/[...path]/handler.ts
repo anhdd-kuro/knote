@@ -1801,7 +1801,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       const encoder = new TextEncoder();
       let stop = () => {};
       const tab = url.searchParams.get("client");
-      const named = url.searchParams.get("account") === user.id;
+      const named = !user.apiScope && url.searchParams.get("account") === user.id;
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           const raw = (chunk: string) => controller.enqueue(encoder.encode(chunk));
@@ -1811,7 +1811,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             page.id,
             user.id,
             send,
-            (from) => named && (!tab || from !== tab) && Date.now() - checked < ACCESS_CHECK_MS && (controller.desiredSize ?? 0) > 0,
+            (from) => named && (!tab || from !== tab) && (!guard || guard.open()) && Date.now() - checked < ACCESS_CHECK_MS && (controller.desiredSize ?? 0) > 0,
           );
           // The instance stops: the browser reconnects to another one.
           const forget = onShutdown(() => stop());

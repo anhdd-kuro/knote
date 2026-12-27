@@ -20553,7 +20553,7 @@
       "to": [
         "modules/workspaces/unlock-streams.ts"
       ],
-      "note": "Cut verbatim into modules/workspaces/unlock-streams.ts (the lock checks that notifications ask load it); modules/page-locks/unlock-streams.ts re-exports it because upstream tests import that path. The module scope registers the cross-process lock listener (the top-level `if (!hub.flowplanUnlockBus) { onBus(...) }`): an upstream edit of that block is ported into this file, not the re-export. Parse bus targets independently and snapshot watchers before revocation. Observe asynchronous checks and retain queue order, cleanup and cancellation on lock."
+      "note": "Cut verbatim into modules/workspaces/unlock-streams.ts (the lock checks that notifications ask load it); modules/page-locks/unlock-streams.ts re-exports it because upstream tests import that path. The module scope registers the cross-process lock listener (the top-level `if (!hub.flowplanUnlockBus) { onBus(...) }`): an upstream edit of that block is ported into this file, not the re-export. Parse bus targets independently and snapshot watchers before revocation. Observe asynchronous checks and retain queue order, cleanup and cancellation on lock. guardUnlockedStream also returns open(): whether a chunk would go out at once, so a whiteboard sends content only then."
     },
     {
       "from": "tests/journal-pin-shares.test.ts",

@@ -315,14 +315,19 @@ test("guests get the bare signal; their own changes reach the members without co
   }
 });
 
-async function streams(pageId: string, who: Identity) {
-  const { GET } = await import("../app/api/[...path]/handler");
-  const { createSession, cookieName } = await import("../modules/auth/auth");
+async function session(who: Identity) {
+  const { createSession, cookieName, sessionUnlockKey } = await import("../modules/auth/auth");
+  const { hash } = await import("../modules/platform/hash");
   const { token } = await createSession(who.id, [], undefined, {}, new Headers());
+  return { headers: { Cookie: `${cookieName}=${token}` }, unlocking: { ...who, unlockKey: sessionUnlockKey(hash(token)) } };
+}
+async function streams(pageId: string, who: Identity, headers?: Record<string, string>) {
+  const { GET } = await import("../app/api/[...path]/handler");
+  headers ??= (await session(who)).headers;
   return async (query: string) => {
     const leave = new AbortController();
     const path = `/api/whiteboards/${pageId}/cursors`;
-    const request = new Request(`http://localhost:3000${path}${query}`, { headers: { Accept: "text/event-stream", Cookie: `${cookieName}=${token}` }, signal: leave.signal });
+    const request = new Request(`http://localhost:3000${path}${query}`, { headers: { Accept: "text/event-stream", ...headers }, signal: leave.signal });
     const { value } = await inRequestScope(request, async () => await GET(request, { params: Promise.resolve({ path: path.split("/").slice(2) }) }));
     assert.equal(value.status, 200);
     assert.ok(value.body);
@@ -387,6 +392,46 @@ test("a stream nobody reads keeps a limited amount of content", async () => {
   assert.ok(signals[0].update);
   assert.equal(signals[39].update, undefined);
   assert.ok(signals.reduce((sum, signal) => sum + (signal.update?.length ?? 0), 0) <= 5 * PUSH_LIMIT);
+});
+
+test("while a protected board asks for its unlock again, only bare signals wait", async (t) => {
+  const { headers, unlocking } = await session(mara);
+  const vault = createdResult(await command(unlocking, { action: "space.create", workspaceId: wid, name: "Vault" })).id;
+  await command(unlocking, { action: "protection.set", spaceId: vault, password: "geheim-123" });
+  const pageId = createdResult(await command(unlocking, { action: "page.create", workspaceId: wid, spaceId: vault, title: "Board", kind: "whiteboard" })).id;
+  await command(unlocking, { action: "protection.page", pageId, protected: true });
+  await command(unlocking, { action: "protection.unlock", spaceId: vault, password: "geheim-123" });
+  const until = async (time: number) => await run("UPDATE space_unlocks SET until=? WHERE space_id=?", time, vault);
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: Date.now() });
+  await until(Date.now() + 5000);
+  const stream = await (await streams(pageId, mara, headers))(`?account=${mara.id}`);
+  const change = { update: "A".repeat(PUSH_LIMIT), generation: "g" };
+  signalBoard(pageId, { type: "changed", from: "open" }, undefined, { update: "AAA=", generation: "g" });
+  await until(Date.now() + 3_600_000);
+  t.mock.timers.tick(6000);
+  for (let i = 0; i < 40; i++) signalBoard(pageId, { type: "changed", from: String(i) }, undefined, change);
+  const events: Signal[] = [];
+  while (events.length < 41) {
+    const event = parse((await stream.next()) ?? "");
+    if (event?.type === "changed") events.push(event);
+  }
+  assert.ok(events[0].update);
+  assert.deepEqual(events.slice(1), Array.from({ length: 40 }, (_, i) => ({ type: "changed", from: String(i) })));
+  signalBoard(pageId, { type: "changed", from: "unlocked" }, undefined, change);
+  assert.deepEqual(await stream.end(), [{ type: "changed", from: "unlocked", ...change }]);
+});
+
+test("a stream opened with an API token carries no content", async () => {
+  const { createApiToken } = await import("../modules/auth/api-tokens");
+  const pageId = await create();
+  const { token } = await createApiToken(ben, { name: "Script", scope: "read" });
+  const { headers } = await session(ben);
+  const change = { update: "AAA=", generation: "g" };
+  for (const sent of [{}, headers]) {
+    const stream = await (await streams(pageId, ben, { ...sent, Authorization: `Bearer ${token}` }))(`?account=${ben.id}`);
+    signalBoard(pageId, { type: "changed", from: "tab" }, undefined, change);
+    assert.deepEqual(await stream.end(), [{ type: "changed", from: "tab" }]);
+  }
 });
 
 test("the stream carries content only for the account the board was opened with", async () => {
