@@ -10,6 +10,7 @@ import { createdResult } from "./helpers/created-result";
 import { sameHiddenFiles } from "./helpers/same-hidden-files";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-row-file-hidden-"));
 const { run, id, transaction, database: driver } = await import("../modules/platform/db");
+const { withReadMemo } = await import("../modules/platform/read-memo");
 const { dbContext } = await import("../modules/platform/db-driver/context");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, bootstrap, database } = await import("../modules/api/api");
@@ -444,6 +445,50 @@ test("waiting work of other changes does not touch the look at one file", async 
   } finally {
     Object.assign(dbContext.hooks, { beforeCommit, drainActivity, afterCommit });
   }
+});
+
+test("the look at one file leaves nothing it read for the rest of the request", async () => {
+  const pageId = await newDatabase("Memo", plain);
+  const first = await upload(pageId, owner),
+    second = await upload(pageId, owner);
+  await record(pageId, owner, "private", [["cells", first]]);
+  const shared = await record(pageId, owner, "private", [["cells", second]]);
+  const outside = AsyncLocalStorage.snapshot();
+  await withReadMemo(async () => {
+    const page = await requirePage(viewer, pageId);
+    let granted: Promise<void> | undefined;
+    const step = async () => {
+      granted = outside(async () => await transaction(async () => { await grant(shared, viewer); }));
+      if (onPostgres) await granted;
+    };
+    assert.equal((await scansOf(() => fileHidden(viewer, page, first), { hidden: step })).answer, true);
+    await granted;
+    assert.equal(await fileHidden(viewer, page, second), false, "shared during the look at the first file");
+  });
+});
+
+test("a snapshot that fails leaves the answer to the list", async () => {
+  const pageId = await newDatabase("Lost", plain);
+  const secret = await upload(pageId, owner),
+    open = await upload(pageId, owner);
+  await record(pageId, owner, "private", [["cells", secret]]);
+  await record(pageId, owner, "inherit", [["cells", open]]);
+  const warned = mock.method(console, "warn", () => {});
+  for (const [fid, hidden] of [[secret, true], [open, false]] as const) {
+    const db = driver(),
+      read = db.all.bind(db);
+    let failed = false;
+    const spy = mock.method(db, "all", async (...args: Parameters<typeof read>) => {
+      if (failed || !db.inTransaction()) return await read(...args);
+      failed = true;
+      throw Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" });
+    });
+    assert.equal(await hiddenFor(viewer, pageId, fid), hidden);
+    assert.equal(failed, true);
+    spy.mock.restore();
+  }
+  assert.equal(warned.mock.callCount(), 2);
+  warned.mock.restore();
 });
 
 test("opening one picture reads only the records that use it", async () => {

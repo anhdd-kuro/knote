@@ -59841,7 +59841,7 @@
       "to": [
         "modules/databases/row-files.ts"
       ],
-      "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks. rowFileHidden (new) asks the same about one file, for GET /api/files: port an upstream change of hiddenRowFileIds (a new place a record keeps files in, another rule for a shared file) into it as well; tests/row-file-hidden.test.ts compares the two. audioRefs is the audio loop of hiddenRowFileIds. uploadedForHidden reads the grants through one JSON list parameter, as a file can be used by more private records than a statement takes parameters."
+      "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks. rowFileHidden (new) asks the same about one file, for GET /api/files: port an upstream change of hiddenRowFileIds (a new place a record keeps files in, another rule for a shared file) into it as well; tests/row-file-hidden.test.ts compares the two. It reads in a transaction with the option snapshot (modules/platform/db-driver: context.ts TxOptions, BEGIN and the hooks around the commit in sqlite.ts and postgres.ts), keep that when upstream changes the drivers. audioRefs is the audio loop of hiddenRowFileIds. uploadedForHidden reads the grants through one JSON list parameter, as a file can be used by more private records than a statement takes parameters."
     },
     {
       "from": "modules/databases/row-order-server.ts",

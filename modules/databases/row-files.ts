@@ -1,5 +1,6 @@
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import { all, database as driver, one, sql } from "@/modules/platform/db";
+import { withOwnReadMemo } from "@/modules/platform/read-memo";
 import { hiddenRowIds, rowRoleResolver } from "@/modules/record-access/row-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { trashedRole, type Payload } from "./trashed-role";
@@ -207,8 +208,13 @@ async function hidesOneOfTheFirst(user: Identity, pageId: string) {
 
 export async function rowFileHidden(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
   if (page.kind !== "database") return false;
-  if (driver().inTransaction()) return (await hiddenRowFileIds(user, page)).has(fileId);
-  return await driver().tx(async () => await hiddenInSnapshot(user, page, fileId), { snapshot: true });
+  if (!driver().inTransaction())
+    try {
+      return await driver().tx(async () => await withOwnReadMemo(async () => await hiddenInSnapshot(user, page, fileId)), { snapshot: true });
+    } catch (error) {
+      console.warn("The look at one file failed, the list of the page answers:", error);
+    }
+  return (await hiddenRowFileIds(user, page)).has(fileId);
 }
 async function hiddenInSnapshot(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
   const database = permissionPage(page);
