@@ -51,6 +51,16 @@ export async function withOwnReadMemo<T>(fn: () => Promise<T>, remember = true):
   const outer = store.getStore();
   return await store.run({ generation: -1, since: 0, values: new Map(), tables: outer?.tables, until: outer?.until, forget: !remember }, fn);
 }
+export async function withMemoAside<T>(fn: () => Promise<T>): Promise<T> {
+  const outer = current();
+  if (!outer) return await withOwnReadMemo(fn);
+  const { generation } = outer;
+  const aside: Memo = { ...outer, values: new Map(outer.values) };
+  const value = await store.run(aside, fn);
+  if (writeGeneration() === generation && aside.generation === generation && outer.generation === generation)
+    for (const [key, remembered] of aside.values) outer.values.set(key, remembered);
+  return value;
+}
 // Inside withTrackedReads: what is being built is valid only until `at`
 // (ms) – e.g. when someone shown as present drops out of the window.
 export function keepUntil(at: number) {

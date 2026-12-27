@@ -1,6 +1,6 @@
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import { all, database as driver, one, sql } from "@/modules/platform/db";
-import { withOwnReadMemo } from "@/modules/platform/read-memo";
+import { withMemoAside } from "@/modules/platform/read-memo";
 import { hiddenRowIds, rowRoleResolver } from "@/modules/record-access/row-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { trashedRole, type Payload } from "./trashed-role";
@@ -210,7 +210,7 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
   if (page.kind !== "database") return false;
   if (!driver().inTransaction())
     try {
-      return await driver().tx(async () => await withOwnReadMemo(async () => await hiddenInSnapshot(user, page, fileId)), { snapshot: true });
+      return await driver().tx(async () => await withMemoAside(async () => await hiddenInSnapshot(user, page, fileId)), { snapshot: true });
     } catch (error) {
       console.warn("The look at one file failed, the list of the page answers:", error);
     }

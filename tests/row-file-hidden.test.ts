@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Param } from "../modules/platform/db-driver/types";
 import type { Field, Identity } from "../modules/shared/types";
 import { onPostgres } from "./helpers/backend";
 import { createdResult } from "./helpers/created-result";
@@ -465,6 +466,30 @@ test("the look at one file leaves nothing it read for the rest of the request", 
     await granted;
     assert.equal(await fileHidden(viewer, page, second), false, "shared during the look at the first file");
   });
+});
+
+test("many files checked in one request read the grants once", async () => {
+  const pageId = await newDatabase("Batch", plain);
+  const files: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    files.push(await upload(pageId, owner));
+    await record(pageId, owner, "private", [["cells", files[i]]], [{ group: team }]);
+  }
+  const asked: string[] = [];
+  const db = driver();
+  const spies = (["all", "values"] as const).map((name) => {
+    const read = db[name].bind(db);
+    return mock.method(db, name, async (statement: string, ...params: Param[]) => {
+      if (statement.includes("row_grants") && !statement.includes("DISTINCT")) asked.push(statement);
+      return await read(statement, ...params);
+    });
+  });
+  await withReadMemo(async () => {
+    const page = await requirePage(grouped, pageId);
+    for (const fid of files) assert.equal(await fileHidden(grouped, page, fid), false);
+  });
+  for (const spy of spies) spy.mock.restore();
+  assert.equal(asked.length, 1, asked.join("\n"));
 });
 
 test("a snapshot that fails leaves the answer to the list", async () => {
