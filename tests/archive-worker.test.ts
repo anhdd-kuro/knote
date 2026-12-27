@@ -155,14 +155,15 @@ test("inside a transaction the export sees the uncommitted writes", async () => 
   assert.equal(pool.workerPoolState().completed, before);
 });
 
-test("a file replaced after the snapshot keeps the snapshot's version", async () => {
+test("a file replaced after the snapshot is exported with its new content", async () => {
   const fid = await store(text, "neu.txt", "erste Fassung");
   const snapshot = await archiveSnapshot(owner, wid);
   const key = id();
   writeFileSync(join(uploads, key), "zweite, laengere Fassung");
-  await run("UPDATE files SET content_key=?,size=? WHERE id=?", key, 24, fid);
-  const old = await contents(await writeZip(await archiveEntries(snapshot)));
-  assert.equal(old.files[`files/${fid}`], "erste Fassung");
+  await run("UPDATE files SET content_key=?,size=?,version=version+1 WHERE id=?", key, 24, fid);
+  const later = await contents(await writeZip(await archiveEntries(snapshot)));
+  assert.equal(later.files[`files/${fid}`], "zweite, laengere Fassung");
+  assert.equal(later.manifest.files.find((file: { id: string }) => file.id === fid).size, 24);
   const now = await contents(await exportArchive(owner, wid));
   assert.equal(now.files[`files/${fid}`], "zweite, laengere Fassung");
   await run("DELETE FROM files WHERE id=?", fid);
@@ -214,6 +215,7 @@ test("a cancelled export stops and leaves no file open", async () => {
   await new Promise((resolve) => outputStream.once("readable", resolve));
   if (!("destroy" in outputStream) || typeof outputStream.destroy !== "function") throw new TypeError("Expected a stream that can be cancelled");
   outputStream.destroy();
+  for (let turns = 0; turns < 100_000 && !source; turns++) await turn();
   assert.ok(source);
   if (!source.closed) await once(source, "close");
   await run("DELETE FROM files WHERE id=?", fid);

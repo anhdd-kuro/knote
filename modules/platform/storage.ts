@@ -448,8 +448,14 @@ export async function ensureLocal(key: string) {
   return await job;
 }
 const fetchingState: typeof globalThis & { flowplanFetching?: Map<string, Promise<boolean>> } = globalThis;
+const DELETED_CONTENT = -1;
+const CONTENT_OWNER = `SELECT seq FROM files WHERE id=? AND content_key IS NULL UNION ALL SELECT seq FROM files WHERE content_key=?
+  UNION ALL SELECT f.seq FROM file_versions v JOIN files f ON f.id=v.file_id WHERE v.content_key=?
+  UNION ALL SELECT ${DELETED_CONTENT} FROM storage_queue WHERE key=? AND op='delete' LIMIT 1`;
+const contentOwner = async (key: string) => (await one<{ seq: number }>(CONTENT_OWNER, key, key, key, key))?.seq;
 async function fetchLocal(config: StorageConfig, key: string, path: string) {
   try {
+    const before = await contentOwner(key);
     let response = await aws(config).fetch(objectUrl(config, key));
     // Cluster mode: written moments ago on another instance, whose upload
     // is still under way – wait for it a little (up to 5 s).
@@ -462,9 +468,19 @@ async function fetchLocal(config: StorageConfig, key: string, path: string) {
     // Streamed to disk (files of several gigabytes), decrypted from there.
     mkdirSync(uploadsDir(), { recursive: true });
     const partial = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.part`;
-    await settleDownload(key, response, partial, `${partial}.raw`);
-    renameSync(partial, path);
-    return true;
+    try {
+      await settleDownload(key, response, partial, `${partial}.raw`);
+      const after = await contentOwner(key);
+      if (existsSync(path)) return true;
+      if (after === DELETED_CONTENT) return false;
+      if (after === before) {
+        renameSync(partial, path);
+        return true;
+      }
+    } finally {
+      rmSync(partial, { force: true });
+    }
+    return await fetchLocal(config, key, path);
   } catch (error) {
     const message = errorMessage(error);
     if (message && /Schlüssel|Entschlüsseln|verschlüsselt/.test(message)) console.error(`Dateispeicher: ${key} – ${message}`);
@@ -654,16 +670,6 @@ export type StoredContent = { id: string; content_key?: string | null };
 export async function contentSource(file: StoredContent): Promise<string> {
   const key = file.content_key === undefined ? await contentKey(file.id) : (file.content_key ?? file.id);
   return (await localContent(key)) ?? resolve(uploadsDir(), key);
-}
-export async function usedContentSource(file: Required<StoredContent>): Promise<string> {
-  const key = file.content_key ?? file.id;
-  const path = resolve(uploadsDir(), key);
-  if (existsSync(path)) return await contentSource(file);
-  const used = async () => !!(await one(CONTENT_IN_USE, key, key, key));
-  if (!(await used())) return path;
-  const source = await contentSource(file);
-  if (!(await used())) rmSync(source, { force: true });
-  return source;
 }
 export async function readUpload(key: string): Promise<Buffer | null> {
   const path = await localUpload(key);
