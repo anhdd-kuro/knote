@@ -196,7 +196,8 @@ async function backupOnce(now: number, stop: StopHold, stored: () => void): Prom
       stored();
       const prefix = config.prefix ? `${config.prefix}/` : "";
       const keys = (await listBucket(`${prefix}backups/`)).filter((k) => BACKUP_NAME.test(k));
-      const old = beyondKeep(keys, keep);
+      const own = `${prefix}backups/${name}`;
+      const old = beyondKeep(keys, keep).filter((key) => key !== own);
       for (const key of old) await bucketFetch(key.slice(prefix.length), { method: "DELETE" });
       // Not a failed backup when this does not work; the next run tries again.
       await purgeDeleted(prefix, oldestBackup(keys.filter((k) => !old.includes(k))), now).catch((error) =>

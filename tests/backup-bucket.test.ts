@@ -234,3 +234,14 @@ test("with the schedule off and no backup running, or one that died, a deleted f
   await remove(second);
   assert.equal(kept(second), 0);
 });
+
+test("a backup made after the clock was set back stays beside the later one, and a file deleted meanwhile with it", inThread, async (t) => {
+  const keep = (value: string) => run("INSERT INTO instance_settings(key,value) VALUES('backupKeep',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", value);
+  t.after(() => run("DELETE FROM instance_settings WHERE key='backupKeep'"));
+  await keep("1");
+  const later = "/bucket/flowplan/backups/flowplan-2026-12-02-11-00.sqlite";
+  objects.set(later, Buffer.from("later"));
+  const { file, result } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 10, 58), schedule: false, scheduleAfter: false });
+  assert.deepEqual([...objects.keys()].filter((key) => key.includes("/backups/") && key.endsWith(".sqlite")).sort(), [`/bucket/flowplan/backups/${result.name}`, later]);
+  assert.equal(kept(file), 1);
+});
