@@ -4,9 +4,10 @@
 //
 // Shutdown, in order (SIGTERM/SIGINT; Kubernetes sends SIGTERM after the
 // preStop pause):
-//   1. at once: readiness turns 503, no new leader rounds start, the open
-//      server-sent event streams are closed (browsers reconnect through the
-//      load balancer to another instance);
+//   1. at once: readiness turns 503 and no new leader rounds start. On SQLite
+//      a scheduled backup that is running is stored first (stopHold), however
+//      long its copy takes. Then the open server-sent event streams are closed
+//      (browsers reconnect through the load balancer to another instance);
 //   2. the HTTP server stops accepting connections and drains requests
 //      before background work and file storage finish;
 //   3. the shutdown tasks (onShutdownTask): running leader rounds and
@@ -14,8 +15,8 @@
 //      object storage queue are drained, then the workflow leases, the lead
 //      (fenced) and the heartbeat are given back, and the bus and the session
 //      connection close.
-// Everything is bounded by FLOWPLAN_SHUTDOWN_SECONDS (default 20, below the
-// usual 30 s grace period); what is not done by then is left to the other
+// Everything after that wait is bounded by FLOWPLAN_SHUTDOWN_SECONDS (default
+// 20, below the usual 30 s grace period); what is not done by then is left to the other
 // instances (leases run out, the queue is claimed again).
 import { clusterMode, instanceId, requireClusterConfig } from "./config";
 import { closeBus, startBus, startLocalBus } from "./bus";
@@ -133,8 +134,6 @@ export async function startInstance(options: { drainServer?: (deadline: number) 
   if (options.drainServer) onShutdownTask("http-server", SHUTDOWN_PHASE.http, options.drainServer);
   for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130]] as const)
     process.once(signal, () => {
-      // The exit marker "clean" for the restart history (modules/platform/restarts/tracker.ts).
-      noteStopSignal(signal);
       stopInstance(signal).then(
         () => process.exit(code),
         () => {
@@ -190,6 +189,8 @@ export function stopInstance(reason = "stop"): Promise<void> {
     stopDuties();
     if (s.holds.size) console.log(`Stopping (${reason}): waiting for the running backup`);
     await Promise.allSettled(s.holds);
+    // The exit marker "clean" for the restart history (modules/platform/restarts/tracker.ts).
+    noteStopSignal(reason);
     const budget = shutdownBudgetMs();
     s.deadline = Date.now() + budget;
     console.log(`Stopping (${reason}): closing live streams${clusterMode() ? ", leaving the cluster" : ""}`);

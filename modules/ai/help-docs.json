@@ -2942,7 +2942,7 @@
     "FLOWPLAN_INSTANCE_ID Hostname + Zufall Name der Instanz in der Übersicht und in application_name der Datenbankverbindungen. Das Helm-Chart nimmt den Pod-Namen.",
     "FLOWPLAN_REDIS_PREFIX flowplan: Präfix für Schlüssel und Kanäle, wenn sich mehrere Installationen ein Redis teilen.",
     "FLOWPLAN_LEADER_INTERVAL 5000 Wie oft (ms) die Instanzen die Leitung prüfen; bestimmt, wie schnell eine ausgefallene leitende Instanz ersetzt wird.",
-    "FLOWPLAN_SHUTDOWN_SECONDS 20 Wie lange das Herunterfahren auf SIGTERM dauern darf (laufende Aufgaben, Uploads, Übergabe der Leitung) – einige Sekunden unter der Frist der Plattform. Gilt auch für den einzelnen Container. Das Helm-Chart setzt terminationGracePeriodSeconds minus Pause minus 5. {since=0.10.0}",
+    "FLOWPLAN_SHUTDOWN_SECONDS 20 Wie lange das Herunterfahren auf SIGTERM dauern darf (laufende Aufgaben, Uploads, Übergabe der Leitung) – einige Sekunden unter der Frist der Plattform. Gilt auch für den einzelnen Container. Das Helm-Chart setzt terminationGracePeriodSeconds minus Pause minus 5. {since=0.10.0} Mit SQLite wird eine laufende geplante Sicherung vorher noch abgelegt; so lange bleiben auch die Live-Verbindungen offen, und die Zeit beginnt erst danach. {since=0.17.0}",
     "FLOWPLAN_CACHE_MAX_MB leer Größe (MB), ab der eine Instanz im Cluster die am längsten ungenutzten Dateien aus ihrem Zwischenspeicher nimmt; sie liegen weiter im Bucket. Leer: keine Grenze. Das Helm-Chart setzt 70 % von cluster.cacheSizeLimit. {since=0.10.0}"
    ]
   },
@@ -25243,7 +25243,7 @@
     "FLOWPLAN_INSTANCE_ID host name + random Name of the instance in the overview and in the application_name of its database connections. The Helm chart uses the pod name.",
     "FLOWPLAN_REDIS_PREFIX flowplan: Prefix for keys and channels when several installations share one Redis.",
     "FLOWPLAN_LEADER_INTERVAL 5000 How often (ms) instances check the lead; decides how fast a failed leader is replaced.",
-    "FLOWPLAN_SHUTDOWN_SECONDS 20 How long stopping on SIGTERM may take (running jobs, uploads, handing over the lead) – a few seconds below the platform's grace period. Applies to the single container too. The Helm chart sets terminationGracePeriodSeconds less the pause less 5. {since=0.10.0}",
+    "FLOWPLAN_SHUTDOWN_SECONDS 20 How long stopping on SIGTERM may take (running jobs, uploads, handing over the lead) – a few seconds below the platform's grace period. Applies to the single container too. The Helm chart sets terminationGracePeriodSeconds less the pause less 5. {since=0.10.0} With SQLite, a scheduled backup that is running is stored first; live connections stay open until then too, and the time only starts afterwards. {since=0.17.0}",
     "FLOWPLAN_CACHE_MAX_MB empty Size (MB) above which an instance in a cluster removes the longest unused files from its cache; they stay in the bucket. Empty: no limit. The Helm chart sets 70 % of cluster.cacheSizeLimit. {since=0.10.0}"
    ]
   },

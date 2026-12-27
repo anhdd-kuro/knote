@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -254,26 +254,41 @@ test("the scheduled backup answers while it runs", sqlite, async () => {
   assert.ok(longest < result.ms! / 2, `held for ${Math.round(longest)} ms of ${result.ms} ms`);
 });
 
+async function stopDuring(during: string, work: (stopped: { data: string; output: string; code: number | null }) => void, options: { env?: Record<string, string>; killAt?: string } = {}) {
+  const data = mkdtempSync(join(tmpdir(), "flowplan-backup-stop-"));
+  const child = spawn(process.execPath, ["--import", "tsx", "tests/helpers/backup-shutdown.ts"], {
+    env: { ...process.env, FLOWPLAN_DATA_DIR: data, FLOWPLAN_SHUTDOWN_SECONDS: "1", STOP_DURING: during, ...options.env },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const closed = once(child, "close");
+  try {
+    let output = "",
+      sent = false;
+    child.stdout.setEncoding("utf8").on("data", (text: string) => {
+      output += text;
+      if (!sent && output.includes("stop now")) sent = child.kill("SIGTERM");
+      if (options.killAt && output.includes(options.killAt)) child.kill("SIGKILL");
+    });
+    const [code] = await closed;
+    work({ data, output, code });
+  } finally {
+    child.kill("SIGKILL");
+    rmSync(data, { recursive: true, force: true });
+  }
+}
+const exitMarkers = (data: string) =>
+  readdirSync(join(data, "logs"))
+    .filter((name) => name.startsWith("exit-"))
+    .map((name) => JSON.parse(readFileSync(join(data, "logs", name), "utf8")));
+
 for (const [during, what] of [
   ["copy", "during a copy"],
   ["placement", "while the copy moves to another file system"],
   ["drain", "just before a copy starts"],
 ] as const)
-  test(`a server that is stopped ${what}, longer than its shutdown limit, still stores the backup`, { ...sqlite, timeout: 60_000 }, async () => {
-    const data = mkdtempSync(join(tmpdir(), "flowplan-backup-stop-"));
-    const child = spawn(process.execPath, ["--import", "tsx", "tests/helpers/backup-shutdown.ts"], {
-      env: { ...process.env, FLOWPLAN_DATA_DIR: data, FLOWPLAN_SHUTDOWN_SECONDS: "1", STOP_DURING: during },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    const closed = once(child, "close");
-    try {
-      let output = "",
-        sent = false;
-      child.stdout.setEncoding("utf8").on("data", (text: string) => {
-        output += text;
-        if (!sent && output.includes("stop now")) sent = child.kill("SIGTERM");
-      });
-      assert.equal((await closed)[0], 143);
+  test(`a server that is stopped ${what}, longer than its shutdown limit, still stores the backup`, { ...sqlite, timeout: 60_000 }, () =>
+    stopDuring(during, ({ data, output, code }) => {
+      assert.equal(code, 143);
       assert.match(output, /stopping: true, new round: none/);
       assert.deepEqual(readdirSync(join(data, "backups")), ["flowplan-2026-12-01-03-00.sqlite"]);
       assert.equal(read(join(data, "backups", "flowplan-2026-12-01-03-00.sqlite"), "before"), "saved");
@@ -281,8 +296,37 @@ for (const [during, what] of [
       const state = (key: string) => JSON.parse(String(read(join(data, "flowplan.sqlite"), key)));
       assert.equal(state("scheduledBackup").error, null);
       assert.equal(state("scheduledBackupRun").running, false);
-    } finally {
-      child.kill("SIGKILL");
-      rmSync(data, { recursive: true, force: true });
-    }
-  });
+      assert.deepEqual(exitMarkers(data).map(({ kind, finished }) => ({ kind, finished })), [{ kind: "clean", finished: true }]);
+    }));
+
+const key = { FLOWPLAN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") };
+test("with encryption on, a stop during a long copy still stores the backup", { ...sqlite, timeout: 60_000 }, () =>
+  stopDuring(
+    "copy",
+    ({ data, code }) => {
+      assert.equal(code, 143);
+      assert.deepEqual(readdirSync(join(data, "backups")), ["flowplan-2026-12-01-03-00.sqlite.enc"]);
+    },
+    { env: key },
+  ));
+
+test("a stop does not wait for the encryption beyond its limit", { ...sqlite, timeout: 60_000 }, () =>
+  stopDuring(
+    "sealing",
+    ({ data, output, code }) => {
+      assert.equal(code, 143);
+      assert.ok(Number(/Stopped after (\d+) ms/.exec(output)?.[1]) < 4000, output);
+      assert.ok(!existsSync(join(data, "backups")));
+    },
+    { env: key },
+  ));
+
+test("a server that is killed while it waits for the backup does not count as stopped cleanly", { ...sqlite, timeout: 60_000 }, () =>
+  stopDuring(
+    "copy",
+    ({ data, code }) => {
+      assert.equal(code, null);
+      assert.deepEqual(exitMarkers(data), []);
+    },
+    { killAt: "stopping: true" },
+  ));

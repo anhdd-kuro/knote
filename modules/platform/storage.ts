@@ -40,12 +40,14 @@ import { pipeline } from "node:stream/promises";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { and, count, eq, lte, sql as dsql } from "drizzle-orm";
+import { z } from "zod";
 import { state } from "./storage-state";
 import { errorMessage, errorText } from "./error-message";
 export { stopStorage } from "./storage-state";
 import { CONTENT_IN_USE, STORED_CONTENTS, all, one, run, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
+import { instanceStateTable } from "@/modules/platform/db-schema/instance-state";
 import { storageQueueTable as queueT } from "@/modules/platform/db-schema/storage-queue";
 import { storageSealedTable as sealedT } from "@/modules/platform/db-schema/storage-sealed";
 import { currentKeyId, fileIsEncrypted, OVERHEAD, seal, sealer, unsealFile } from "@/modules/platform/encryption";
@@ -98,6 +100,17 @@ const copySource = (config: StorageConfig, key: string) =>
   `/${encodeURIComponent(config.bucket)}/${[config.prefix, "uploads", key].filter(Boolean).map(encodeURIComponent).join("/")}`;
 const scheduledBackupsOn = async () =>
   (await orm.select({ value: instanceSettingsTable.value }).from(instanceSettingsTable).where(eq(instanceSettingsTable.key, "backupSchedule")).limit(1))[0]?.value !== "false";
+const BACKUP_RUN = z.object({ running: z.literal(true), heartbeat: z.number() });
+const BACKUP_STALE_MS = 120_000;
+const backupRunning = async () => {
+  const [row] = await orm.select({ value: instanceStateTable.value }).from(instanceStateTable).where(eq(instanceStateTable.key, "scheduledBackupRun")).limit(1);
+  try {
+    const active = BACKUP_RUN.safeParse(JSON.parse(row?.value ?? "null")).data;
+    return !!active && Date.now() - active.heartbeat <= BACKUP_STALE_MS;
+  } catch {
+    return false;
+  }
+};
 // Whether `query` (a select with .limit(1)) found a row.
 const found = async (query: Promise<unknown[]>) => (await query).length > 0;
 // The key the object went up with (null: not confirmed in the bucket).
@@ -400,7 +413,7 @@ async function drain() {
             // that still refer to it keep their file; modules/admin/scheduled-backup.ts
             // removes it once no kept backup does. Without scheduled backups
             // nothing would ever remove it: then it goes right away.
-            if (await scheduledBackupsOn()) {
+            if ((await scheduledBackupsOn()) || (await backupRunning())) {
               const copy = await aws(config).fetch(objectUrl(config, deletedName(job.key, Date.now()), DELETED_UPLOADS), {
                 method: "PUT",
                 headers: { "x-amz-copy-source": copySource(config, job.key) },

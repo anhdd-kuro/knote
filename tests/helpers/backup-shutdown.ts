@@ -1,10 +1,25 @@
 import fs, { mkdirSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const during = process.env.STOP_DURING;
 const say = (line: string) => process.stdout.write(`${line}\n`);
+if (during === "sealing") {
+  const createReadStream = fs.createReadStream;
+  fs.createReadStream = ((path: string, options?: Parameters<typeof createReadStream>[1]) => {
+    if (!/backup-scheduled-/.test(path)) return createReadStream(path, options);
+    say("stop now");
+    return Readable.from(
+      (async function* () {
+        await sleep(6000);
+        yield* createReadStream(path, options);
+      })(),
+    );
+  }) as typeof createReadStream;
+  syncBuiltinESMExports();
+}
 if (during === "placement") {
   const rename = fs.renameSync,
     copyFile = fs.promises.copyFile;
@@ -21,6 +36,8 @@ if (during === "placement") {
 }
 
 await import("../../modules/api/data-steps");
+const { startRestartTracker } = await import("../../modules/platform/restarts/tracker");
+startRestartTracker();
 const { run } = await import("../../modules/platform/db");
 const { shuttingDown, startInstance } = await import("../../modules/platform/cluster/runtime");
 const { leaderDuty } = await import("../../modules/platform/cluster/leader");
@@ -40,7 +57,7 @@ writeFileSync(
 import { writeSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 parentPort.postMessage("started");
-if (${during !== "placement"}) {
+if (${during === "copy" || during === "drain"}) {
   if (${during === "copy"}) writeSync(1, "stop now\\n");
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
 }

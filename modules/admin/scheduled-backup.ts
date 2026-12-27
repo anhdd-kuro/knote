@@ -14,13 +14,14 @@
 import { errorMessage } from "@/modules/platform/error-message";
 import { z } from "zod";
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { copyIntoPlace, moveFileAsync } from "./move-file";
+import { copyIntoPlace, moveFile, moveFileAsync } from "./move-file";
 import { resolve } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { CONTENT_IN_USE, one, sql as driver } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { instanceStateTable } from "@/modules/platform/db-schema/instance-state";
 import { storageQueueTable } from "@/modules/platform/db-schema/storage-queue";
+import { snapshotDatabase } from "@/modules/platform/db-snapshot";
 import { snapshotInThread } from "@/modules/platform/snapshot-thread";
 import { instanceSettings } from "@/modules/instance/instance-settings";
 import { bucketFetch, putObject, storageConfig } from "@/modules/platform/storage";
@@ -159,7 +160,8 @@ export async function runScheduledBackup(now = Date.now()): Promise<BackupRun> {
   }
 }
 async function backupOnce(now: number, stop: StopHold): Promise<BackupRun> {
-  if (driver.name === "sqlite") stop.hold();
+  const sqlite = driver.name === "sqlite";
+  if (sqlite) stop.hold();
   const started = Date.now();
   const keep = Math.max(1, (await instanceSettings()).backupKeep ?? 14);
   let name = backupName(now, false);
@@ -173,7 +175,11 @@ async function backupOnce(now: number, stop: StopHold): Promise<BackupRun> {
   let sftp = false;
   try {
     sftp = await sftpBackupActive();
-    made = await databaseCopy(now, copy, sftp ? undefined : snapshotInThread);
+    const snapshot = sftp ? snapshotDatabase : snapshotInThread;
+    made = await databaseCopy(now, copy, async (path) => {
+      await snapshot(path);
+      if (encryptionEnabled()) stop.release();
+    });
     name = made.name;
     const { encrypted, bytes } = made;
     if (config) {
@@ -197,12 +203,13 @@ async function backupOnce(now: number, stop: StopHold): Promise<BackupRun> {
       );
       result = { at: now, target: "s3", name, bytes, error: null, ms: Date.now() - started };
     } else {
-      stop.hold();
+      if (sqlite) stop.hold();
       const folder = resolve(dataDir(), "backups");
       mkdirSync(folder, { recursive: true });
       // A copy, not a move, when the SFTP target below still sends this one.
       // A move that also works onto a mounted share (#161).
       if (sftp) copyIntoPlace(copy, resolve(folder, name));
+      else if (!sqlite) moveFile(copy, resolve(folder, name));
       else await moveFileAsync(copy, resolve(folder, name));
       for (const file of beyondKeep(readdirSync(folder).filter((f) => BACKUP_NAME.test(f)), keep)) rmSync(resolve(folder, file));
       result = { at: now, target: "local", name, bytes, error: null, ms: Date.now() - started };
