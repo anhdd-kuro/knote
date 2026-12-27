@@ -2,6 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import type { Editor } from "@tiptap/core";
 import { z } from "zod";
 import { createdResult } from "../helpers/created-result";
+import { docx } from "../helpers/office.fixture";
+import { fakeOfficeServer } from "../helpers/office-server";
 
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
@@ -332,4 +334,34 @@ test("one more record in a long checklist does not restyle the others", async ({
   await complete;
   expect(counts.length).toBeGreaterThan(0);
   expect(Math.max(...counts), "elements restyled for one record").toBeLessThan(300);
+});
+
+test("the Edit link beside a file's card is no card itself", async ({ page }, info) => {
+  const { create, command } = await setup(page);
+  const office = await fakeOfficeServer();
+  try {
+    await command({ action: "admin.settings", settings: { officeServerUrl: office.url } });
+    const stamp = `${info.project.name} ${Date.now()}`;
+    const home = await create(`Dateien ${stamp}`);
+    const upload = async (name: string, mimeType: string, buffer: Buffer) => {
+      const response = await page.request.post("/api/upload", { headers: { origin }, multipart: { pageId: home, file: { name, mimeType, buffer } } });
+      expect(response.ok(), await response.text()).toBe(true);
+      return z.object({ url: z.string() }).parse(await response.json()).url;
+    };
+    const file = await docx([{ text: "Hallo" }]);
+    const table = await upload("Liste.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file);
+    const letter = await upload("Brief.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", file);
+    const blocks = ["", ' data-display="full"'].flatMap((display) => [
+      `<div data-sheet-file="true" data-title="Liste.xlsx" class="sheet-block"${display}><a href="${table}">Liste.xlsx</a></div>`,
+      `<div data-office-file="true" data-title="Brief.docx" class="office-block"${display}><a href="${letter}">Brief.docx</a></div>`,
+    ]);
+    await page.goto(`/#page=${await create(`Karten ${stamp}`, blocks.join(""))}`);
+    const links = editorOf(page).locator(".model-card + a[data-office-edit]");
+    await expect(links).toHaveCount(4, { timeout: 30_000 });
+    const looks = await links.evaluateAll((list) => list.map((a) => ({ icon: getComputedStyle(a, "::before").content, wide: a.getBoundingClientRect().width > 160, tall: a.getBoundingClientRect().height > 60 })));
+    expect(looks).toEqual(Array(4).fill({ icon: "none", wide: false, tall: false }));
+  } finally {
+    await command({ action: "admin.settings", settings: { officeServerUrl: "" } });
+    await office.close();
+  }
 });

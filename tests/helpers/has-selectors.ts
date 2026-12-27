@@ -50,7 +50,7 @@ function functions(compound: string) {
 
 const ALTERNATIVES = new Set(["is", "where", "matches"]);
 
-const COMMON_ATTRIBUTE = /\[(?:type|role|title|style|href|tabindex|disabled|data-state|aria-[\w-]+)\b[^\]]*\]/g;
+const COMMON_ATTRIBUTE = /\[(?:type|role|title|style|href|tabindex|disabled|data-state|aria-[\w-]+)(?![\w-])[^\]]*\]/g;
 
 function named(compound: string): boolean {
   const { found, rest } = functions(compound);
