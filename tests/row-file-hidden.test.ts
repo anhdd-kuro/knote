@@ -221,6 +221,20 @@ test("a file used by more private records than a statement takes parameters is a
   await sameHiddenFiles([viewer], pageId);
 });
 
+test("a file of a record shared with more groups than a statement takes parameters is answered", async () => {
+  const pageId = await newDatabase("Many groups", plain);
+  const fid = await upload(pageId, grouped);
+  const rid = await record(pageId, owner, "private", [["cells", fid]]);
+  const many = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<${onPostgres ? 1000 : 33000})`;
+  await run(`INSERT INTO groups(id,workspace_id,name) ${many} SELECT 'group-'||i,?,'Group '||i FROM n`, wid);
+  await run(`INSERT INTO row_grants(row_id,user_id,group_id,role) ${many} SELECT ?,'','group-'||i,'viewer' FROM n`, rid);
+  await record(pageId, editor, "inherit", [["cells", fid]]);
+  assert.equal(await hiddenFor(viewer, pageId, fid), false, "its uploader is in none of them");
+  await run("INSERT INTO group_members(group_id,user_id) VALUES('group-7',?)", grouped.id);
+  assert.equal(await hiddenFor(viewer, pageId, fid), true, "its uploader is in one of them");
+  await sameHiddenFiles([viewer], pageId);
+});
+
 test("a file moved between the places of a private record meanwhile is never shown", async () => {
   const pageId = await newDatabase("Moving", plain);
   const secret = await upload(pageId, owner);
@@ -331,6 +345,12 @@ test("a file moved between two reads is shown only where the reader sees it", as
   const emptied = await record(pageId, owner, "private", [["cells", left]]);
   const asked = await scansOf(() => hiddenFor(viewer, pageId, left), {}, { hidden: async () => { await setCells(emptied, []); await grant(emptied, viewer); } });
   assert.deepEqual(asked, { answer: true, scans: ["hidden", "hidden", "open"] }, "taken out of a record before the reader gets it");
+
+  const passed = await upload(pageId, owner);
+  const shared = await record(pageId, owner, "private", [["cells", passed]]),
+    kept = await record(pageId, owner, "private", []);
+  const passing = await scansOf(() => hiddenFor(viewer, pageId, passed), {}, { hidden: async () => { await setCells(kept, [passed]); await setCells(shared, []); await grant(shared, viewer); } });
+  assert.deepEqual(passing, { answer: true, scans: ["hidden", "hidden"] }, "moved to a hidden record before the reader gets the old one");
 
   const closing = await file();
   await record(pageId, owner, "private", [["cells", closing]]);

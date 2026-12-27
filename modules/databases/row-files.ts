@@ -199,7 +199,7 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
   const hiddenFields = await hiddenFieldsFor(user, database);
   if (!hiddenFields.size && (await pageRole(user, database)) === "owner") return false;
   const privateUses = () => fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
-  const uses = await privateUses();
+  let uses = await privateUses();
   if (!uses.length) return false;
   const resolve = await rowRoleResolver(user, database);
   const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
@@ -210,30 +210,36 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
   };
   const entry: HiddenUse = { users: new Set(), groups: new Set(), always: false };
   const hiddenRows: string[] = [];
-  let hidden = false;
-  for (const use of uses) {
-    if (use.payload !== null) {
-      if (!shows(use)) continue;
-      const payload: Payload = JSON.parse(use.payload);
-      if (await trashedRole(user, database, payload)) continue;
-      hidden = true;
-      if (payload.row?.created_by) entry.users.add(String(payload.row.created_by));
-      for (const grant of payload.grants || []) {
-        if (grant.user_id) entry.users.add(grant.user_id);
-        if (grant.group_id) entry.groups.add(grant.group_id);
+  const usedHidden = async () => {
+    let hidden = false;
+    for (const use of uses) {
+      if (use.payload !== null) {
+        if (!shows(use)) continue;
+        const payload: Payload = JSON.parse(use.payload);
+        if (await trashedRole(user, database, payload)) continue;
+        hidden = true;
+        if (payload.row?.created_by) entry.users.add(String(payload.row.created_by));
+        for (const grant of payload.grants || []) {
+          if (grant.user_id) entry.users.add(grant.user_id);
+          if (grant.group_id) entry.groups.add(grant.group_id);
+        }
+        continue;
       }
-      continue;
+      if (use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/")) {
+        const parsed: Row["cells"] = JSON.parse(use.t);
+        for (const key of hiddenFields) if (namesFile(JSON.stringify(parsed[key] ?? ""))) hidden = entry.always = true;
+      }
+      if (!hiddenRow(use) || !shows(use)) continue;
+      hidden = true;
+      if (use.created_by) entry.users.add(use.created_by);
+      hiddenRows.push(use.row_id);
     }
-    if (use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/")) {
-      const parsed: Row["cells"] = JSON.parse(use.t);
-      for (const key of hiddenFields) if (namesFile(JSON.stringify(parsed[key] ?? ""))) hidden = entry.always = true;
-    }
-    if (!hiddenRow(use) || !shows(use)) continue;
-    hidden = true;
-    if (use.created_by) entry.users.add(use.created_by);
-    hiddenRows.push(use.row_id);
+    return hidden;
+  };
+  if (!(await usedHidden())) {
+    uses = await privateUses();
+    if (!(await usedHidden())) return false;
   }
-  if (!hidden) return false;
   if (await uploadedForHidden(user, page.id, fileId, entry, hiddenRows)) return true;
   const visible = (found: FileUse[]) => found.some((use) => use.payload === null && !hiddenRow(use) && shows(use));
   if (visible(uses) && visible(await privateUses())) return false;
@@ -273,10 +279,9 @@ async function uploadedForHidden(user: Identity, pageId: string, fileId: string,
     if (entry.users.has(uploader)) return true;
   }
   if (!entry.groups.size) return false;
-  const groups = [...entry.groups];
   return !!(await one(
-    `SELECT 1 FROM group_members WHERE user_id=? AND group_id IN (${groups.map(() => "?").join(",")})`,
+    `SELECT 1 FROM group_members WHERE user_id=? AND group_id IN ${sql.jsonValues()} LIMIT 1`,
     uploader,
-    ...groups,
+    JSON.stringify([...entry.groups]),
   ));
 }
