@@ -7647,6 +7647,7 @@
   "File “{0}” ({1})": "文件“{0}”（{1}）",
   "File “{0}” is missing from the vault": "仓库中缺少文件“{0}”",
   "File “{0}” is missing on the server. Backup cancelled.": "服务器上缺少文件“{0}”。备份已取消。",
+  "File “{0}” keeps being changed at the moment. Please start the backup again.": "文件“{0}”目前正在不断被更改。请重新开始备份。",
   "File “{0}” kept as a note": "文件“{0}”保留为便签",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "绘图中的文件“{0}”未导入（仅支持 10 MB 以内的 PNG、JPEG、GIF 和 WebP）",
   "File (JSON)": "文件（JSON）",

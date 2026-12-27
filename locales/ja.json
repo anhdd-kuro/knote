@@ -7647,6 +7647,7 @@
   "File “{0}” ({1})": "ファイル「{0}」（{1}）",
   "File “{0}” is missing from the vault": "ファイル「{0}」がVaultにありません",
   "File “{0}” is missing on the server. Backup cancelled.": "ファイル「{0}」がサーバーにありません。バックアップを中止しました。",
+  "File “{0}” keeps being changed at the moment. Please start the backup again.": "ファイル「{0}」は現在、続けて変更されています。もう一度バックアップを開始してください。",
   "File “{0}” kept as a note": "ファイル「{0}」をノートとして保持しました",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "図面のファイル「{0}」は引き継がれませんでした（10 MBまでのPNG、JPEG、GIF、WebPのみ対応）",
   "File (JSON)": "ファイル（JSON）",

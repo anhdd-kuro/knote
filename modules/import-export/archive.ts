@@ -100,7 +100,7 @@ import {
 import { resolve } from "node:path";
 import { z } from "zod";
 import { MAX_TEMPLATE_PAYLOAD } from "@/modules/shared/template-rules";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql as drizzleSql } from "drizzle-orm";
 import { all, one, run, id, nowText, transaction, audit, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { commentsTable } from "@/modules/platform/db-schema/comments";
@@ -138,6 +138,7 @@ import { filterAsync, flatMapAsync, forEachLimited, mapAsync } from "@/modules/s
 import { contentSource, publishUpload, uploadPath } from "@/modules/platform/storage";
 import { readerThread } from "@/modules/platform/db-driver/context";
 import { ABORTED_MESSAGE, offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
+import { readableFile } from "@/modules/files/file-access";
 import { sha256File } from "@/modules/files/file-hashes";
 import { withOptionColors } from "@/modules/database-model/option-colors";
 import { FORMER_NAMES_MAX, formerNames } from "@/modules/files/file-live-names";
@@ -528,18 +529,21 @@ function digest(bytes: Buffer) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 const NO_HASH = "0".repeat(64);
-const FILE_STATE = "id,name,page_id,chat_channel_id,seq,content_key,version,created_at,former_names";
+const FILE_STATE = "id,name,mime,page_id,chat_channel_id,seq,content_key,created_at,sha256,former_names";
 type StoredFile = {
   id: string;
   name: string | null;
+  mime: string | null;
   page_id: string | null;
   chat_channel_id: string | null;
   seq: number | null;
   content_key: string | null;
-  version: number;
   created_at: string | null;
+  sha256: string | null;
   former_names: string | null;
+  kept?: string | null;
 };
+type KeptVersion = Pick<StoredFile, "id" | "content_key" | "created_at" | "sha256"> & { file_id: string };
 type ArchiveSnapshot = {
   manifest: Uint8Array;
   binaries: [string, Buffer][];
@@ -564,7 +568,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
   const spaceIds = new Set(pages.map((p) => p.space_id));
   const f = filesTable;
   const storedFiles = (await flatMapAsync(pages, async (p) => (await orm
-    .select({ id: f.id, page_id: f.page_id, name: f.name, mime: f.mime, chat_channel_id: f.chat_channel_id, seq: f.seq, content_key: f.content_key, version: f.version, former_names: f.former_names, in_folder: f.in_folder, created_at: f.created_at })
+    .select({ id: f.id, page_id: f.page_id, name: f.name, mime: f.mime, chat_channel_id: f.chat_channel_id, seq: f.seq, content_key: f.content_key, sha256: f.sha256, former_names: f.former_names, in_folder: f.in_folder, created_at: f.created_at, kept: drizzleSql<string | null>`(SELECT v.id FROM file_versions v WHERE v.file_id=files.id ORDER BY v.version DESC LIMIT 1)` })
     .from(f)
     .where(eq(f.page_id, p.id))).map((file) => ({ ...file, page: p })))).filter((file) => !hiddenFiles.has(file.id));
   if (storedFiles.length > MAX_ARCHIVE_FILES)
@@ -897,7 +901,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
           .map(({ rich_body, ...c }) => (rich_body ? { ...c, content: richCommentSchema.parse(JSON.parse(rich_body)) } : c)),
       };
     }),
-    files: await mapAsync(storedFiles, async ({ former_names, in_folder, created_at, chat_channel_id: _channel, seq: _seq, content_key: _key, version: _version, page, ...file }) => {
+    files: await mapAsync(storedFiles, async ({ former_names, in_folder, created_at, chat_channel_id: _channel, seq: _seq, content_key: _key, sha256: _sha256, kept: _kept, page, ...file }) => {
       const former = formerNames(former_names);
       // Only for those who see it in the folder too.
       const sender = await one<{ visit: string; name: string; email: string; file: string; at: number }>("SELECT v.id visit,v.name,v.email,c.name file,c.at FROM collect_files c JOIN collect_visits v ON v.id=c.visit_id WHERE c.file_id=?", file.id);
@@ -932,21 +936,62 @@ export async function archiveSnapshot(user: Identity, wid: string, job: PoolJobO
 }
 const FILES_AT_ONCE = 4;
 const ROWS_AT_ONCE = 200;
+const READS_PER_FILE = 3;
 const FILES_TOO_LARGE = "Dateien überschreiten 4 GB pro Inhaltsarchiv.";
 const fileMissing = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ fehlt auf dem Server. Sicherung abgebrochen.`;
-const stateOf = ({ id, name, page_id, chat_channel_id, seq, content_key, version, created_at, former_names }: StoredFile): StoredFile => ({ id, name, page_id, chat_channel_id, seq, content_key, version, created_at, former_names });
+const fileBusy = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ wird gerade laufend geändert. Bitte starte die Sicherung noch einmal.`;
+const stateOf = ({ id, name, mime, page_id, chat_channel_id, seq, content_key, created_at, sha256, former_names, kept }: StoredFile): StoredFile => ({ id, name, mime, page_id, chat_channel_id, seq, content_key, created_at, sha256, former_names, kept });
+const placeholders = (values: unknown[]) => values.map(() => "?").join(",");
 async function fileStates(ids: string[]) {
-  return new Map((await all<StoredFile>(`SELECT ${FILE_STATE} FROM files WHERE id IN (${ids.map(() => "?").join(",")})`, ...ids)).map((row) => [row.id, row]));
+  return new Map((await all<StoredFile>(`SELECT ${FILE_STATE} FROM files WHERE id IN (${placeholders(ids)})`, ...ids)).map((row) => [row.id, row]));
 }
-function sameFile(file: StoredFile, row: StoredFile | undefined): row is StoredFile {
-  if (!row || row.page_id !== file.page_id || row.chat_channel_id !== file.chat_channel_id || row.seq !== file.seq) return false;
-  if (row.content_key === file.content_key) return row.created_at === file.created_at;
-  return row.version > file.version && [row.name, ...formerNames(row.former_names)].includes(file.name);
+const samePlace = (file: StoredFile, row: StoredFile) => row.page_id === file.page_id && row.chat_channel_id === file.chat_channel_id && row.seq === file.seq;
+const sameContent = (file: StoredFile, stored: Pick<StoredFile, "created_at" | "sha256">) =>
+  stored.created_at === file.created_at && (!stored.sha256 || !file.sha256 || stored.sha256 === file.sha256);
+async function contentStates(files: StoredFile[]) {
+  const rows = await fileStates(files.map((file) => file.id));
+  const replaced = files.filter((file) => rows.has(file.id) && rows.get(file.id)!.content_key !== file.content_key);
+  const keys = replaced.map((file) => file.content_key ?? file.id);
+  const proofs = replaced.flatMap((file) => file.kept ?? []);
+  const versions = replaced.length
+    ? await all<KeptVersion>(`SELECT id,file_id,content_key,created_at,sha256 FROM file_versions WHERE content_key IN (${placeholders(keys)})${proofs.length ? ` OR id IN (${placeholders(proofs)})` : ""}`, ...keys, ...proofs)
+    : [];
+  const held = new Map(versions.map((version) => [version.content_key, version]));
+  const known = new Map(versions.map((version) => [version.id, version]));
+  return new Map(
+    files.map((file) => {
+      const row = rows.get(file.id);
+      if (!row || !samePlace(file, row)) return [file.id, null];
+      if (row.content_key === file.content_key) return [file.id, sameContent(file, row) ? { held: true, newer: null } : null];
+      const version = held.get(file.content_key ?? file.id);
+      if (version) return [file.id, version.file_id === file.id && sameContent(file, version) ? { held: true, newer: null } : null];
+      return [file.id, { held: false, newer: file.kept && known.get(file.kept)?.file_id === file.id ? row : null }];
+    }),
+  );
 }
 async function requireContent(file: StoredFile) {
-  const row = (await fileStates([file.id])).get(file.id);
-  if (!sameFile(file, row) || (row.content_key !== file.content_key && !(await one("SELECT 1 FROM file_versions WHERE file_id=? AND content_key=?", file.id, file.content_key ?? file.id))))
-    throw new HttpError(409, fileMissing(file));
+  if (!(await contentStates([file])).get(file.id)?.held) throw new HttpError(409, fileMissing(file));
+}
+async function mayRead(user: Identity, file: StoredFile) {
+  try {
+    await readableFile(user, file.id);
+    return true;
+  } catch (error) {
+    if (error instanceof HttpError) return false;
+    throw error;
+  }
+}
+const describedFile = archiveSchema.shape.files.element.omit({ size: true, sha256: true });
+function describeNewer(json: string, row: StoredFile) {
+  const { ink: _ink, former_names: _former, ...file } = describedFile.parse(JSON.parse(`${json}}`));
+  const former = formerNames(row.former_names);
+  return JSON.stringify({
+    ...file,
+    name: row.name ?? file.name,
+    mime: row.mime ?? file.mime,
+    ...(!!file.in_folder && !!row.created_at && { created_at: row.created_at.slice(0, 19) }),
+    ...(former.length > 0 && { former_names: former }),
+  }).slice(0, -1);
 }
 async function openContent(file: StoredFile, size: number) {
   const path = await contentSource(file);
@@ -968,7 +1013,7 @@ const CHUNK = 256 * 1024;
 function* chunks(bytes: Buffer) {
   for (let at = 0; at < bytes.length; at += CHUNK) yield bytes.subarray(at, at + CHUNK);
 }
-export async function archiveEntries(snapshot: ArchiveSnapshot, signal?: AbortSignal) {
+export async function archiveEntries(user: Identity, snapshot: ArchiveSnapshot, signal?: AbortSignal) {
   const { files, chatFiles } = snapshot;
   const entries = new Map<string, ZipEntry>(snapshot.binaries);
   let bytes = snapshot.bytes;
@@ -976,50 +1021,53 @@ export async function archiveEntries(snapshot: ArchiveSnapshot, signal?: AbortSi
     if (signal?.aborted) throw new HttpError(499, ABORTED_MESSAGE);
   };
   proceed();
-  const stored = [...chatFiles, ...files.map((file) => file.stored)].map((file, i) => ({ file, hashed: i >= chatFiles.length, size: 0, mtime: new Date(0), sha256: "" }));
-  let local = bytes;
-  await forEachLimited(stored, FILES_AT_ONCE, async ({ file }) => {
+  const stored = [...chatFiles.map((file) => ({ stored: file, json: "" })), ...files].map(({ stored: file, json }, i) => ({ file, json, hashed: i >= chatFiles.length, size: 0, mtime: new Date(0), sha256: "", reads: 0 }));
+  const count = (content: (typeof stored)[number], size: number) => {
+    bytes += size - content.size;
+    content.size = size;
+    if (bytes > EXPANDED_LIMIT) throw new HttpError(413, FILES_TOO_LARGE);
+  };
+  await forEachLimited(stored, FILES_AT_ONCE, async (content) => {
     proceed();
-    const [found] = await Promise.allSettled([stat(uploadPath(file.content_key ?? file.id))]);
-    if (found.status === "fulfilled") local += found.value.size;
-    if (local > EXPANDED_LIMIT) throw new HttpError(413, FILES_TOO_LARGE);
+    const [found] = await Promise.allSettled([stat(uploadPath(content.file.content_key ?? content.file.id))]);
+    if (found.status === "fulfilled") count(content, found.value.size);
   });
   for (let from = 0; from < stored.length; from += ROWS_AT_ONCE) {
-    const batch = stored.slice(from, from + ROWS_AT_ONCE);
-    let unread = batch;
+    let unread = stored.slice(from, from + ROWS_AT_ONCE);
     while (unread.length) {
       const missing = new Set<string>();
       await forEachLimited(unread, FILES_AT_ONCE, async (content) => {
         proceed();
+        content.reads++;
         const path = await contentSource(content.file);
-        try {
-          const { size, mtime } = await stat(path);
-          Object.assign(content, { size, mtime, ...(content.hashed && { sha256: await sha256File(path) }) });
-        } catch {
-          missing.add(content.file.id);
-        }
+        const [found] = await Promise.allSettled([stat(path)]);
+        if (found.status === "rejected") return missing.add(content.file.id);
+        count(content, found.value.size);
+        content.mtime = found.value.mtime;
+        if (!content.hashed) return;
+        const [hashed] = await Promise.allSettled([sha256File(path)]);
+        if (hashed.status === "rejected") missing.add(content.file.id);
+        else content.sha256 = hashed.value;
       });
-      const rows = await fileStates(unread.map(({ file }) => file.id));
-      const replaced: typeof batch = [];
+      const states = await contentStates(unread.map(({ file }) => file));
+      const again: typeof stored = [];
       for (const content of unread) {
         const { file } = content;
-        const row = rows.get(file.id);
-        if (!sameFile(file, row) || (row.content_key === file.content_key && missing.has(file.id))) throw new HttpError(409, fileMissing(file));
-        if (row.content_key === file.content_key) continue;
-        content.file = { ...row, name: file.name };
-        replaced.push(content);
+        const state = states.get(file.id);
+        if (state?.held && !missing.has(file.id)) continue;
+        if (!state?.newer) throw new HttpError(409, fileMissing(file));
+        if (content.reads >= READS_PER_FILE) throw new HttpError(409, fileBusy(file));
+        if (!(await mayRead(user, file))) throw new HttpError(409, fileMissing(file));
+        content.file = { ...state.newer, kept: file.kept };
+        content.json = describeNewer(content.json, state.newer);
+        again.push(content);
       }
-      unread = replaced;
+      unread = again;
     }
-    bytes += batch.reduce((total, { size }) => total + size, 0);
-    if (bytes > EXPANDED_LIMIT) throw new HttpError(413, FILES_TOO_LARGE);
   }
   for (const { file, hashed, size, mtime } of stored)
     entries.set(`${hashed ? "files" : "chat-files"}/${file.id}`, { size, mtime, open: async () => await openContent(file, size) });
-  const listed = files.map((file, i) => {
-    const { size, sha256 } = stored[chatFiles.length + i];
-    return `${file.json},"size":${archiveSchema.shape.files.element.shape.size.parse(size)},"sha256":"${sha256}"}`;
-  });
+  const listed = stored.slice(chatFiles.length).map(({ json, size, sha256 }) => `${json},"size":${archiveSchema.shape.files.element.shape.size.parse(size)},"sha256":"${sha256}"}`);
   proceed();
   const manifest = Buffer.concat([snapshot.manifest, Buffer.from(`,"files":[${listed.join(",")}]}`)]);
   if (manifest.length > MANIFEST_LIMIT) throw new HttpError(413, MANIFEST_TOO_LARGE);
@@ -1044,7 +1092,7 @@ async function* zipChunks(entries: Map<string, ZipEntry>) {
   yield* zipFile(entries).outputStream;
 }
 async function exportEntries(user: Identity, wid: string, job: PoolJobOptions = {}) {
-  const entries = await archiveEntries(await archiveSnapshot(user, wid, job), job.signal);
+  const entries = await archiveEntries(user, await archiveSnapshot(user, wid, job), job.signal);
   await requireMember(user, wid);
   if (!(await one("SELECT 1 FROM users WHERE id=? AND disabled=0", user.id))) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
   return entries;

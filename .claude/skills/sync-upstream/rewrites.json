@@ -63750,7 +63750,7 @@
       "to": [
         "modules/import-export/archive.ts"
       ],
-      "note": "The workspace export no longer holds the request thread: snapshotFor() reads the database and encodes flowplan.json without the files' sizes and hashes in the job export.archive (archiveSnapshot(), modules/platform/worker-pool.ts); archiveEntries() then looks at, hashes (sha256File) and opens the files on the request thread, outside the transaction. sameFile() asks the file's row after hashing (200 files per query) and again, with the content open, before it is sent (openContent()): a new version is hashed anew, a file that is gone, on another page or uploaded again under its id ends the export. exportEntries() then checks once more that the person is a member and not disabled. fileDigest() is gone. The number of files and the size of the records are checked while reading. chat-files carry no hash, because the import reads none. Port an upstream change to what a page or record exports into snapshotFor(), one to a file's checks into archiveEntries()."
+      "note": "The workspace export no longer holds the request thread: snapshotFor() reads the database and encodes flowplan.json without the files' sizes and hashes in the job export.archive (archiveSnapshot(), modules/platform/worker-pool.ts); archiveEntries() then looks at, hashes (sha256File) and opens the files on the request thread, outside the transaction. contentStates() asks after hashing (200 files per query) and again, with the content open, before it is sent (openContent()): the content of the snapshot counts while the file or one of its earlier versions has it; when it is gone, the current one is taken with its own name and type and without the annotations (describeNewer()), only when an earlier version known from the snapshot proves that it is the same file. A file that is gone, on another page or uploaded again under its id ends the export. exportEntries() then checks once more that the person is a member and not disabled. fileDigest() is gone. The number of files and the size of the records are checked while reading. chat-files carry no hash, because the import reads none. Port an upstream change to what a page or record exports into snapshotFor(), one to a file's checks into archiveEntries()."
     },
     {
       "from": "modules/import-export/archive.ts",
@@ -63796,12 +63796,13 @@
     {
       "from": "modules/platform/storage.ts",
       "names": [
+        "ensureLocal",
         "fetchLocal"
       ],
       "to": [
         "modules/platform/storage.ts"
       ],
-      "note": "Asks whose content the key is before and after the download (contentOwner(), new) and puts it into the uploads folder only while that is the same and nothing is there yet: a file deleted for good meanwhile does not come back, and a new upload under its id is not overwritten."
+      "note": "A transaction never joins a download that somebody outside it started, and nobody joins its own: that download may wait for the connection the transaction holds. fetchLocal() asks whose content the key is before and after the download (contentOwner(), new) and puts it into the uploads folder only while that is the same and nothing is there yet: a file deleted for good meanwhile does not come back, and a new upload under its id is not overwritten."
     },
     {
       "from": "modules/platform/db-driver/context.ts",

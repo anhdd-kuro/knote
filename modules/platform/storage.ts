@@ -44,6 +44,7 @@ import { state } from "./storage-state";
 import { errorMessage, errorText } from "./error-message";
 export { stopStorage } from "./storage-state";
 import { CONTENT_IN_USE, STORED_CONTENTS, all, one, run, sql } from "@/modules/platform/db";
+import { currentTx } from "@/modules/platform/db-driver/context";
 import { orm } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
 import { storageQueueTable as queueT } from "@/modules/platform/db-schema/storage-queue";
@@ -439,6 +440,7 @@ export async function ensureLocal(key: string) {
   if (existsSync(path)) return true;
   const config = storageConfig();
   if (!config) return false;
+  if (currentTx()) return await fetchLocal(config, key, path);
   // One download per file at a time: the others wait for it.
   const fetching = (fetchingState.flowplanFetching ??= new Map());
   const running = fetching.get(key);

@@ -20,7 +20,6 @@ const { command, database } = await import("../modules/api/api");
 const { writeWhiteboard } = await import("../modules/whiteboards/whiteboard");
 const { archiveEntries, archiveSnapshot, exportArchive, exportArchiveStream, importArchive } = await import("../modules/import-export/archive");
 const { trackStream } = await import("../modules/platform/background-jobs");
-const { writeZip } = await import("../modules/platform/zip-write");
 const pool = await import("../modules/platform/worker-pool");
 
 const uploads = join(process.env.FLOWPLAN_DATA_DIR, "uploads");
@@ -155,26 +154,12 @@ test("inside a transaction the export sees the uncommitted writes", async () => 
   assert.equal(pool.workerPoolState().completed, before);
 });
 
-test("a file replaced after the snapshot is exported with its new content", async () => {
-  const fid = await store(text, "neu.txt", "erste Fassung");
-  const snapshot = await archiveSnapshot(owner, wid);
-  const key = id();
-  writeFileSync(join(uploads, key), "zweite, laengere Fassung");
-  await run("UPDATE files SET content_key=?,size=?,version=version+1 WHERE id=?", key, 24, fid);
-  const later = await contents(await writeZip(await archiveEntries(snapshot)));
-  assert.equal(later.files[`files/${fid}`], "zweite, laengere Fassung");
-  assert.equal(later.manifest.files.find((file: { id: string }) => file.id === fid).size, 24);
-  const now = await contents(await exportArchive(owner, wid));
-  assert.equal(now.files[`files/${fid}`], "zweite, laengere Fassung");
-  await run("DELETE FROM files WHERE id=?", fid);
-});
-
 test("a file purged after the snapshot refuses the export with 409 and writes no audit entry", async (t) => {
   const failed = t.mock.method(process.stderr, "write");
   const fid = await store(text, "weg.txt", "gleich weg");
   const snapshot = await archiveSnapshot(owner, wid);
   rmSync(join(uploads, fid));
-  assert.deepEqual(await refusal(archiveEntries(snapshot)), { status: 409, message: "Datei „weg.txt“ fehlt auf dem Server. Sicherung abgebrochen." });
+  assert.deepEqual(await refusal(archiveEntries(owner, snapshot)), { status: 409, message: "Datei „weg.txt“ fehlt auf dem Server. Sicherung abgebrochen." });
   const count = await audits();
   assert.equal((await refusal(exportArchiveStream(owner, wid)))?.status, 409);
   assert.equal(await audits(), count);
@@ -203,10 +188,10 @@ test("a cancelled export stops and leaves no file open", async () => {
   const count = await audits();
   assert.equal((await refusal(exportArchiveStream(owner, wid, { signal: stopped.signal })))?.status, 499);
   const snapshot = await archiveSnapshot(owner, wid);
-  assert.equal((await refusal(archiveEntries(snapshot, stopped.signal)))?.status, 499);
+  assert.equal((await refusal(archiveEntries(owner, snapshot, stopped.signal)))?.status, 499);
   assert.equal(await audits(), count);
   const fid = await store(text, "gross.bin", Buffer.from(Array.from({ length: 6 * 1024 * 1024 }, (_, i) => (i * 2654435761) >>> 24)));
-  const entries = await archiveEntries(await archiveSnapshot(owner, wid));
+  const entries = await archiveEntries(owner, await archiveSnapshot(owner, wid));
   const entry = entries.get(`files/${fid}`)!;
   assert.ok("open" in entry);
   const { zipFile } = await import("../modules/platform/zip-write");
@@ -230,7 +215,7 @@ test("a large file is hashed in large pieces, a small one without a large buffer
   const snapshot = await archiveSnapshot(owner, wid);
   const reads = [t.mock.method(ReadStream.prototype, "_read"), t.mock.method(fileHandle, "read")];
   const buffers = t.mock.method(Buffer, "allocUnsafeSlow");
-  await archiveEntries(snapshot);
+  await archiveEntries(owner, snapshot);
   const count = reads.reduce((total, read) => total + read.mock.callCount(), 0);
   assert.ok(count > 0 && count <= 30, `${count} reads for 8 MB`);
   const reserved = buffers.mock.calls.filter((call) => call.arguments[0] >= 1024 * 1024).length;

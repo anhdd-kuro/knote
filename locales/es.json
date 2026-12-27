@@ -7647,6 +7647,7 @@
   "File “{0}” ({1})": "Archivo «{0}» ({1})",
   "File “{0}” is missing from the vault": "Falta el archivo “{0}” en el almacén",
   "File “{0}” is missing on the server. Backup cancelled.": "Falta el archivo “{0}” en el servidor. Copia de seguridad cancelada.",
+  "File “{0}” keeps being changed at the moment. Please start the backup again.": "El archivo «{0}» se está modificando continuamente en este momento. Vuelve a iniciar la copia de seguridad.",
   "File “{0}” kept as a note": "Archivo “{0}” conservado como nota",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "El archivo “{0}” del dibujo no se transfirió (solo PNG, JPEG, GIF y WebP de hasta 10 MB)",
   "File (JSON)": "Archivo (JSON)",

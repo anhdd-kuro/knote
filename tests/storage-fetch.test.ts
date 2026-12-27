@@ -17,9 +17,10 @@ process.env.S3_ACCESS_KEY_ID = "key";
 process.env.S3_SECRET_ACCESS_KEY = "secret";
 process.env.S3_LOCAL_CACHE = "1GB";
 process.env.FLOWPLAN_OCR = "0";
+process.env.FLOWPLAN_PG_POOL = "3";
 delete process.env.FLOWPLAN_CLUSTER;
 delete process.env.FLOWPLAN_ENCRYPTION_KEY;
-const { id, one, run, transaction } = await import("../modules/platform/db");
+const { id, one, run, sql, transaction } = await import("../modules/platform/db");
 const { createWorkspace, createPage } = await import("../modules/workspaces/seed");
 await import("../modules/api/api");
 const { storeUpload } = await import("../modules/files/page-upload");
@@ -145,4 +146,61 @@ test("a content moved to the earlier versions while it is fetched is still that 
   });
   assert.equal(readFileSync((await storage.localContent(fid))!, "utf8"), "erste");
   assert.equal(await text(fid), "zweite");
+});
+
+const waiting = 8_000;
+const inTime = async <T>(work: Promise<T>) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("nobody gets on any more")), waiting)));
+  return await Promise.race([work, late]).finally(() => clearTimeout(timer));
+};
+function heldFetch(t: TestContext) {
+  const request = globalThis.fetch;
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  const mock = t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
+    mock.mock.restore();
+    asked.resolve();
+    await answer.promise;
+    return await request(...args);
+  });
+  return { asked: asked.promise, answer: answer.resolve };
+}
+
+test("somebody outside does not wait for the fetch of a transaction that is still open", async (t) => {
+  const fid = await stored("Kopie");
+  rmSync(local(fid));
+  const held = heldFetch(t);
+  const inside = transaction(async () => {
+    await run("UPDATE pages SET title='x' WHERE id=?", pageId);
+    assert.equal(await text(fid), "Kopie");
+    throw new Error("zurueck");
+  });
+  await held.asked;
+  const outside = text(fid);
+  held.answer();
+  await inTime(assert.rejects(inside, /zurueck/));
+  assert.equal(await inTime(outside), "Kopie");
+  assert.deepEqual(partial(), []);
+});
+
+test("transactions that need a file somebody outside is fetching do not wait for that fetch", async (t) => {
+  const fid = await stored("Kopie");
+  rmSync(local(fid));
+  const held = heldFetch(t);
+  const outside = text(fid);
+  await held.asked;
+  const takers = sql.name === "postgres" ? Number(process.env.FLOWPLAN_PG_POOL) : 1;
+  let holding = 0;
+  const all = Promise.withResolvers<void>();
+  const inside = Promise.all(Array.from({ length: takers }, async () => await transaction(async () => {
+    await one("SELECT id FROM pages WHERE id=?", pageId);
+    if (++holding === takers) all.resolve();
+    await all.promise;
+    held.answer();
+    return await text(fid);
+  })));
+  assert.deepEqual(await inTime(inside), Array.from({ length: takers }, () => "Kopie"));
+  assert.equal(await inTime(outside), "Kopie");
+  assert.deepEqual(partial(), []);
 });
