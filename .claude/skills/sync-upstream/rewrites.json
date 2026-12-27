@@ -5715,7 +5715,7 @@
       "to": [
         "modules/notifications/page-reminder-shift.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts); STORED (new) is the reminder's columns that SELECT * read, paused_at (#1025) included; the row filter stays IS NOT DISTINCT FROM in sql``. Port an upstream SQL change into the query. Cut verbatim out of modules/notifications/page-reminders.ts into modules/notifications/page-reminder-shift.ts (redirects.json), with PAGE_REMINDER_NOTE_MAX and asNote; page-reminders.ts imports STORED and asNote back and re-exports shiftTaskReminders and moveRecordReminders, and modules/tasks/doc-tasks.ts imports shiftTaskReminders from the leaf (dynamically, as before)."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts); STORED (new) is the reminder's columns that SELECT * read, paused_at (#1025) included; the row filter stays IS NOT DISTINCT FROM in sql``. Port an upstream SQL change into the query. Cut verbatim out of modules/notifications/page-reminders.ts into modules/notifications/page-reminder-shift.ts (redirects.json), with PAGE_REMINDER_NOTE_MAX and asNote; page-reminders.ts imports STORED and asNote back and re-exports shiftTaskReminders and moveRecordReminders, and modules/tasks/doc-tasks.ts imports shiftTaskReminders from the leaf. shiftTaskReminders and moveRecordReminders note each move (noteMove, new); trackReminderMoves and restoreReminders (new) let Undo in modules/api/my-tasks-batch.ts give the reminders a completion moved their exact time back."
     },
     {
       "from": "modules/notifications/weekly-digest.ts",
@@ -54128,7 +54128,7 @@
       "to": [
         "modules/api/my-tasks-batch.ts"
       ],
-      "note": "Replace Run with CommandRunner and pass the actor and transaction flag on nested commands. Keep today in the completion payload, validate removal and move results, count nested tasks and narrow skippable errors during batch and undo. Task completion undo restores subtask states and the repeat rule and reminders of an unchanged successor. A completed task's undo also removes the entries its tick wrote to task_done_log; a closed task with another text is refused; op done takes status cancelled for tasks and refuses it for records."
+      "note": "Replace Run with CommandRunner and pass the actor and transaction flag on nested commands. Keep today in the completion payload, validate removal and move results, count nested tasks and narrow skippable errors during batch and undo. Task completion undo restores subtask states and the repeat rule and reminders of an unchanged successor. A completed task's undo also removes the entries its tick wrote to task_done_log; a closed task with another text is refused; op done takes status cancelled for tasks and refuses it for records. Undo refuses with 409 before any write when a subtask moved or was renamed, leaves a subtask whose state somebody changed since (closedAs), and gives only the reminders the completion moved their exact time back, unless they were changed since."
     },
     {
       "from": "modules/tasks/personal-tasks.ts",

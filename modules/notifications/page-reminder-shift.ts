@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { pageRemindersTable } from "./db-schema/page-reminders";
@@ -18,6 +20,25 @@ function shiftDays(at: number, days: number, zone: string) {
     .add({ days }).epochMilliseconds;
 }
 
+export const reminderMoves = z.array(z.object({ id: z.string(), from: z.number(), to: z.number() }));
+type ReminderMoves = z.infer<typeof reminderMoves>;
+const tracked = new AsyncLocalStorage<{ pageId: string; rowId: string | null; moves: ReminderMoves }>();
+
+export async function trackReminderMoves<Result>(pageId: string, rowId: string | null, update: () => Promise<Result>) {
+  const moves: ReminderMoves = [];
+  const result = await tracked.run({ pageId, rowId, moves }, update);
+  return { result, moves };
+}
+function noteMove(pageId: string, rowId: string | null, move: ReminderMoves[number]) {
+  const change = tracked.getStore();
+  if (change?.pageId === pageId && change.rowId === rowId) change.moves.push(move);
+}
+
+export async function restoreReminders(moves: ReminderMoves) {
+  for (const { id, from, to } of moves)
+    await orm.update(pr).set({ at: from }).where(and(eq(pr.id, id), eq(pr.at, to)));
+}
+
 // A recurring task in a document ticked off (#1025, #810): its next one has
 // the same text, so the reminders with that text as their note move on by
 // as many days as its due date did – the next one's reminder.
@@ -28,7 +49,9 @@ export async function shiftTaskReminders(pageId: string, rowId: string | null, t
   let moved = 0;
   for (const r of reminders) {
     if (r.note.trim() !== note) continue;
-    await orm.update(pr).set({ at: shiftDays(Number(r.at), days, r.time_zone), paused_at: null }).where(eq(pr.id, r.id));
+    const to = shiftDays(Number(r.at), days, r.time_zone);
+    await orm.update(pr).set({ at: to, paused_at: null }).where(eq(pr.id, r.id));
+    noteMove(pageId, rowId, { id: r.id, from: Number(r.at), to });
     moved++;
   }
   return moved;
@@ -39,7 +62,10 @@ export async function shiftTaskReminders(pageId: string, rowId: string | null, t
 // as many days as its date (#1025).
 export async function moveRecordReminders(pageId: string, fromRowId: string, toRowId: string, days: number) {
   const reminders = await orm.select(STORED).from(pr).where(and(eq(pr.page_id, pageId), eq(pr.row_id, fromRowId)));
-  for (const r of reminders)
-    await orm.update(pr).set({ row_id: toRowId, at: days ? shiftDays(Number(r.at), days, r.time_zone) : Number(r.at), paused_at: null }).where(eq(pr.id, r.id));
+  for (const r of reminders) {
+    const to = days ? shiftDays(Number(r.at), days, r.time_zone) : Number(r.at);
+    await orm.update(pr).set({ row_id: toRowId, ...(!!days && { at: to }), paused_at: null }).where(eq(pr.id, r.id));
+    noteMove(pageId, fromRowId, { id: r.id, from: Number(r.at), to });
+  }
   return reminders.length;
 }

@@ -68,14 +68,13 @@ test("shared Notion properties cannot take a later unique match or displace an e
   assert.equal(single.matched.get(0), pages[1].key);
   assert.deepEqual(single.unmatched, [pages[0].key]);
 
-  // When some table ids are absent, the remaining pages still match by property.
   const gamma = page("c", "Gamma");
   const partial = matchRecordPages(header, [...rows, ["Meeting", "Open", "Gamma"]], [gamma, ...pages], [
     table[1],
     { id: "", title: "Meeting" },
     { id: "", title: "Meeting" },
   ]);
-  assert.equal(partial.matched.get(2), gamma.key);
+  assert.equal(partial.matched.get(2), gamma.key, "a page without a table id still matches by property");
 });
 
 for (const locale of ["en", "ja", "fr"] as const) {
@@ -93,7 +92,6 @@ for (const locale of ["en", "ja", "fr"] as const) {
     await ensureCatalog(locale);
     const { bytes } = await withContentLocale(locale, () => exportMarkdown(owner, { spaceId: source, format: "zip", includeSubpages: false }));
     const target = await space("Restored");
-    // Repacking can reverse the order of same-title files in the archive.
     const zip = locale === "en" ? await writeZip(new Map([...(await readExportZip(bytes))].reverse())) : bytes;
     await withContentLocale("en", () => importZip(owner, workspaceId, target, zip));
     const tree = await all<{ title: string; parent: string | null; position: number | null }>(

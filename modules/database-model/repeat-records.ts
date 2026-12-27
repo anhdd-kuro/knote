@@ -75,7 +75,7 @@ export async function moveDateReminders(pageId: string, fromRowId: string, toRow
 }
 
 // Capture just this completion, not records created by its rules or other requests.
-type Completion = { rowId: string; next?: { id: string; days: number } };
+type Completion = { rowId: string; next?: { id: string } };
 const completion = new AsyncLocalStorage<Completion>();
 export async function trackCompletion<Result>(rowId: string, update: () => Promise<Result>) {
   const change: Completion = { rowId };
@@ -148,6 +148,6 @@ export async function spawnNextRecord(
   const html = doc?.html;
   if (html) await replaceRowDocument(rid, html, author);
   const change = completion.getStore();
-  if (change?.rowId === rowId) change.next = { id: rid, days };
+  if (change?.rowId === rowId) change.next = { id: rid };
   return rid;
 }

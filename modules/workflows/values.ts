@@ -79,7 +79,7 @@ export function conditionFilter(c: WorkflowCondition, scope: RenderScope, field:
   const comparesDays = isZonedDateCondition(c, field) || (absolute && c.op !== "eq" && c.op !== "neq");
   const operand = (v: string) => {
     const text = renderCompare(v, scope);
-    return compareNumberText(c.op, comparesDays ? dateOnly(text, timeZone) : text, numeric);
+    return compareNumberText(c.op, comparesDays ? dateOnly(text.replace(/(T.*[+-]\d{2})(\d{2})$/, "$1:$2"), timeZone) : text, numeric);
   };
   filter.value = operand(c.value);
   if (c.op === "between" && filter.value.trim() && c.to) {

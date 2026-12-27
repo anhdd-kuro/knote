@@ -46,7 +46,6 @@ export function editTaskLine(paragraph: PMNode, line: string, next: string): PMN
   if (shown.map((u) => u.ch).join("") !== line) return null;
   const text = cleanTaskText(next);
   if (text === line) return paragraph;
-  // Match the code points in shown, including emoji outside the BMP.
   const charsNext = [...text];
   let start = 0;
   while (start < shown.length && shown[start].ch === charsNext[start]) start++;

@@ -32,8 +32,6 @@ export function dueCells(field: string, before: Cell, due: string | null, other?
   if (!due) return { ...cells, [other.field]: "" };
   if (!isText(before) || !before) return cells;
   const value = other.value;
-  // Dropping on a day supplies no clock time. Keep both ends timed so the
-  // calendar can still read the range after a single or batch move.
   if (timed(before) && !timed(due) && timed(value)) {
     if (!zoned(before)) cells[field] = due + before.slice(10);
     else if (zone) {

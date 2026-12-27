@@ -28,8 +28,6 @@ export const wantsRecords = (f: Pick<MyTasksFilters, "source" | "person">) => f.
 export const docTaskShown = (task: { due: string | null; checked: boolean; own?: boolean }, f: MyTasksFilters, today: string) =>
   f.source !== "databases" && (f.person !== "own" || !!task.own) && inDueRange(task.due, task.checked, f.range, today);
 
-// The device's day and zone travel together so instants near midnight group
-// on the same day as in the date picker. Saved views have neither.
 export const recordDay = (today: string, zone = globalThis.window && today ? deviceZone() : null) => ({
   today,
   ...(zone && { zone }),

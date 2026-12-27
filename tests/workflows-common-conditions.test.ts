@@ -94,6 +94,9 @@ test("If distinguishes numbers from text and keeps explicit lists, placeholders 
   assert.equal(await check("{{n_a.due}}", "eq", "{{n_a.due}}"), true);
   assert.equal(await check("{{n_a.due}}", "before", "2026-01-02", { timeZone: "UTC" }), true);
   assert.equal(await check("2026-01-01T16:15:00.000+0000", "on_or_after", "2026-01-02"), true);
+  assert.equal(await check("{{n_a.due}}", "on_or_before", "2026-01-01T14:00:00.000+0000"), false);
+  assert.equal(await check("{{n_a.due}}", "between", "2026-01-01T16:15:00.000+0000", { to: "2026-01-01T16:15:00.000+0000" }), true);
+  assert.equal(await check("2026-01-01T16:15:00.000+0000", "on_or_before", "2026-01-01T16:15:00.000+0000"), true);
 });
 
 test("Switch passes list values and both range bounds to its condition", async () => {

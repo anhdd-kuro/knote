@@ -91,8 +91,6 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
       }
       return { best, unique: most > 0 && !tied };
     };
-    // A shared property (e.g. Status) must not take a later page's
-    // unique match. Leave ties to the table ids below.
     if (compare && rows.length > 1) {
       for (const page of same) {
         if (!rows.length) break;
