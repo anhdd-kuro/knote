@@ -1,6 +1,3 @@
-// An editor's save carries the change, not the document as HTML: the server
-// renders the HTML from the merged document. An editor opened before that
-// still sends it; the server does not read it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -73,7 +70,6 @@ for (const kind of ["page", "record"] as const)
     answer.parse(await command(ana, { ...fields, update: base64(Y.encodeStateAsUpdate(editor)) }));
     await holds("Erstes", "Zweites", "Drittes");
 
-    // An editor of the version before.
     const old = write("Viertes");
     answer.parse(await command(ana, { ...fields, client, vector: vector(), update: base64(old), html: "<p>Nicht gelesen</p>" }));
     await holds("Erstes", "Zweites", "Drittes", "Viertes");

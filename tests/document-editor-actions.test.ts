@@ -127,7 +127,6 @@ test("a failed generation check keeps the full update for retry and merges the n
     ...session,
     useRef: <T>(current: T) => ({ current }),
     api: async (_url: string, command: { update: string }) => {
-      // The server renders its own HTML: a save does not carry the editor's.
       assert.equal("html" in command, false);
       sent.push(command.update);
       if (sent.length === 1) throw new ApiError("private conflict", 409);
@@ -162,7 +161,6 @@ test("page and record saves send the whole document first, then only the change,
     const sync: () => Promise<void> = runInNewContext(base64 + handlers + syncCode + "\nsync", {
       ...session, rowId, announcePageSaved: () => {},
       useRef: <T>(current: T) => ({ current }),
-      // Answers like every version of the server so far: the merged state.
       api: async (_url: string, command: typeof sent[number]) => {
         sent.push(command);
         Y.applyUpdate(server, Buffer.from(command.update, "base64"));
