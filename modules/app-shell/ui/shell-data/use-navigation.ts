@@ -133,7 +133,7 @@ async function refreshUntilQuiet(client: QueryClient, refresh: Refresh) {
     if (refresh.again) await wait(Math.min(Math.max(Date.now() - started, PAUSE_MS.min), PAUSE_MS.max));
   } while (refresh.again);
 }
-export function refreshNavigation(client: QueryClient) {
+export function followNavigation(client: QueryClient) {
   const running = refreshes.get(client);
   if (running) {
     running.again = true;
@@ -143,4 +143,7 @@ export function refreshNavigation(client: QueryClient) {
   refreshes.set(client, refresh);
   refresh.done = refreshUntilQuiet(client, refresh).finally(() => refreshes.delete(client));
   return refresh.done;
+}
+export function refreshNavigation(client: QueryClient) {
+  return client.invalidateQueries(SHOWN);
 }

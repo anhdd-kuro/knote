@@ -17,7 +17,7 @@ import type { MemberProfile, Space } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
 import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { reportError } from "@/modules/ui/ui/ui";
-import { isStaleCursor, loadMore, refreshNavigation, useNavigationSection, type NavigationSort } from "../shell-data/use-navigation";
+import { followNavigation, isStaleCursor, loadMore, useNavigationSection, type NavigationSort } from "../shell-data/use-navigation";
 import { BrowseTreeProvider, CREATOR_CELL, ItemRow, LoadMoreRow, NAME_CELL, SpaceRow, UPDATED_CELL, type BrowseTree } from "./browse-tree";
 
 const SORTS = ["tree", "title", "updated"] as const;
@@ -60,7 +60,7 @@ export default function BrowseScreen({ workspaceId, spaces, members, clock }: Pr
   const locale = useLocale();
   const queryClient = useQueryClient();
   useContentChanges(() => {
-    refreshNavigation(queryClient).catch((error) => reportError(error, { background: true }));
+    followNavigation(queryClient).catch((error) => reportError(error, { background: true }));
   });
   const place = useBrowsePlace();
   const [sort, setSort] = useState<NavigationSort>("tree");

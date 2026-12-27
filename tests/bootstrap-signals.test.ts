@@ -48,7 +48,7 @@ const EVERYBODY = "everybody",
   MINUTE = "nobody: 60 s are fine";
 const SIGNALS = {
   user: VERSION, members: VERSION, pages: VERSION, spaces: VERSION, trashedSpaces: VERSION, managedSpaces: VERSION, writableSpaces: VERSION,
-  accessVersion: VERSION, reviewsDue: VERSION, recordParents: VERSION, sampleSpace: VERSION,
+  reviewsDue: VERSION, recordParents: VERSION, sampleSpace: VERSION,
   workspaces: EVERYBODY, workspace: EVERYBODY, look: EVERYBODY, uiTheme: EVERYBODY, branding: EVERYBODY, linkRules: EVERYBODY, printPresets: EVERYBODY,
   discoveryPanels: EVERYBODY, modules: EVERYBODY, navigation: EVERYBODY, taxonomy: EVERYBODY, collections: EVERYBODY, home: EVERYBODY, pageCounts: EVERYBODY,
   journalSidebar: EVERYBODY, journalDayTitle: EVERYBODY, journalDayTitleCustom: EVERYBODY,
@@ -291,24 +291,6 @@ test("the days of the trash ask every tab, another setting of the instance does 
   await settled(others);
   assert.deepEqual(others.loads(), []);
   others.stop();
-});
-
-test("a tab learns that rights on single records may have gone, a new page does not look like that", async () => {
-  const group = await make({ action: "group.create", name: "Lohn" });
-  const target = await make({ action: "page.create", spaceId: team, title: "Ziel", kind: "database" });
-  const inGroup = (enabled: boolean) => act({ action: "group.member", groupId: group, userId: member.id, enabled });
-  await inGroup(true);
-  await told(EVERYBODY, [
-    ["a record for one group", "accessVersion", () => act({ action: "row.access", pageId: base, rowId: row, access: "private", grants: [{ groupId: group, role: "viewer" }] })],
-    ["a person leaves the group", "accessVersion", () => inGroup(false)],
-    ["the role in a space", "accessVersion", () => act({ action: "grant.set", resourceId: team, userId: member.id, role: "viewer" })],
-    ["the group deleted", "accessVersion", () => act({ action: "group.delete", groupId: group })],
-    ["a record in another database", "accessVersion", () => act({ action: "rows.transfer", pageId: base, targetPageId: target, rowIds: [row], mode: "move" })],
-  ]);
-  const { accessVersion } = await bootstrap(member, wid);
-  await make({ action: "page.create", spaceId: team, title: "Neu" });
-  await make({ action: "row.create", pageId: base, cells: { title: "Neu" } });
-  assert.equal((await bootstrap(member, wid)).accessVersion, accessVersion);
 });
 
 test("each of these signals was seen for a real change of its field", () => {

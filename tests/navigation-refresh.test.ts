@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 
-const { refreshNavigation } = await import("../modules/app-shell/ui/shell-data/use-navigation");
+const { followNavigation, refreshNavigation } = await import("../modules/app-shell/ui/shell-data/use-navigation");
 const { untilAnswered } = await import("../modules/ui/until-answered");
 
 const ANSWER_MS = 4000;
 type Level = { version: number; next: number | null };
 async function list(t: TestContext, hangs: (request: number) => boolean = () => false, { pages, answerMs } = { pages: 3, answerMs: ANSWER_MS }) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const server = { version: 1, running: 0, most: 0, aborted: 0, requests: 0 };
+  const server = { version: 1, running: 0, most: 0, aborted: 0, requests: 0, fails: false };
   const client = new QueryClient();
   const observer = new InfiniteQueryObserver<Level, Error, { pages: Level[] }, string[], number>(client, {
     queryKey: ["account", "a", "w", "de", "navigation", "space"],
@@ -25,7 +25,8 @@ async function list(t: TestContext, hangs: (request: number) => boolean = () => 
         const { version } = server;
         const timer = hangs(request) ? undefined : setTimeout(() => {
           server.running--;
-          resolve({ version, next: pageParam < pages - 1 ? pageParam + 1 : null });
+          if (server.fails) reject(new Error("failed"));
+          else resolve({ version, next: pageParam < pages - 1 ? pageParam + 1 : null });
         }, answerMs);
         signal.addEventListener("abort", () => {
           clearTimeout(timer);
@@ -58,7 +59,7 @@ test("signals faster than the answers: the rows follow, nothing is aborted, and 
   let idle = 0;
   for (let signal = 0; signal < 16; signal++) {
     server.version++;
-    refreshes.push(refreshNavigation(client));
+    refreshes.push(followNavigation(client));
     for (let half = 0; half < 10; half++) {
       await pass(500);
       seen.add(shown()?.[0]);
@@ -82,7 +83,7 @@ test("a list that was being read when the signal came is read once more, not abo
   const { server, client, pass, shown, stop } = await list(t);
   await pass(1000);
   server.version = 2;
-  const refreshed = refreshNavigation(client);
+  const refreshed = followNavigation(client);
   await pass(ANSWER_MS);
   assert.deepEqual([shown(), server.aborted], [[1], 0]);
   await pass(20_000);
@@ -95,7 +96,7 @@ test("an answer that never comes does not end the refreshes", async (t) => {
   const { server, client, pass, shown, stop } = await list(t, (request) => request === 2);
   await pass(ANSWER_MS);
   server.version = 2;
-  const refreshed = refreshNavigation(client);
+  const refreshed = followNavigation(client);
   await pass(30_000);
   assert.deepEqual(shown(), [1]);
   await pass(60_000);
@@ -114,7 +115,7 @@ test("seven loaded pages of 9 s each: the refresh ends, because it makes progres
   }
   assert.equal(shown()?.length, 7);
   server.version = 2;
-  const refreshed = refreshNavigation(client);
+  const refreshed = followNavigation(client);
   await pass(66_000);
   assert.deepEqual([shown(), server.aborted], [[2, 2, 2, 2, 2, 2, 2], 0]);
   await refreshed;
@@ -131,9 +132,55 @@ test("one of several pages never answers: only that request is sent again", asyn
     await more;
   }
   server.version = 2;
-  const refreshed = refreshNavigation(client);
+  const refreshed = followNavigation(client);
   await pass(75_000);
   await refreshed;
   assert.deepEqual([shown(), server.aborted, server.requests], [[2, 2, 2], 1, 7]);
+  stop();
+});
+
+const opened = async (t: TestContext, hangs?: (request: number) => boolean) => {
+  const tab = await list(t, hangs);
+  await tab.pass(ANSWER_MS);
+  return tab;
+};
+test("new workspace data stops Load more and every running reading; an answer from before never shows", async (t) => {
+  const { server, client, observer, pass, shown, stop } = await opened(t);
+  const more = observer.fetchNextPage();
+  await pass(1000);
+  server.version = 2;
+  const refreshed = refreshNavigation(client);
+  await pass(ANSWER_MS);
+  assert.deepEqual([shown(), server.aborted, server.requests], [[2], 1, 3]);
+  await Promise.all([more, refreshed]);
+  stop();
+});
+
+test("new workspace data during the refresh of a content signal stops it, and the remembered signal is not lost", async (t) => {
+  const { server, client, pass, shown, stop } = await opened(t);
+  const followed = followNavigation(client);
+  await pass(1000);
+  const remembered = followNavigation(client);
+  server.version = 2;
+  const refreshed = refreshNavigation(client);
+  const seen = new Set<number | undefined>();
+  for (let i = 0; i < 80; i++) {
+    await pass(500);
+    seen.add(shown()?.[0]);
+  }
+  assert.deepEqual([[...seen], server.aborted, server.requests], [[1, 2], 1, 4]);
+  await Promise.all([followed, remembered, refreshed]);
+  stop();
+});
+
+test("when the reading after new workspace data fails, Load more's answer from before does not show either", async (t) => {
+  const { server, client, observer, pass, shown, stop } = await opened(t);
+  const more = observer.fetchNextPage();
+  await pass(1000);
+  server.fails = true;
+  const refreshed = refreshNavigation(client);
+  await pass(10_000);
+  assert.deepEqual([shown(), server.aborted, observer.getCurrentResult().isError], [[1], 1, true]);
+  await Promise.all([more, refreshed]);
   stop();
 });
