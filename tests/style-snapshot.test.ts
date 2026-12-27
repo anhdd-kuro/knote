@@ -227,3 +227,17 @@ test("the swap sees a moved ::before and does not call a state it lost the same"
     await browser.close();
   }
 });
+
+test("a state lost by the swap stays a failure until it opens again and compares", async () => {
+  const { untilStill } = await import("../scripts/style-snapshot.mjs");
+  const lost = "not the same state after the swap: color at html";
+  const run = async (...errors: (string | undefined)[]) => {
+    let opened = 0;
+    const { error } = await untilStill(async () => ({ error: errors[opened++] }));
+    return { error, opened };
+  };
+  assert.deepEqual(await run(undefined), { error: undefined, opened: 1 });
+  assert.deepEqual(await run("timeout"), { error: "timeout", opened: 1 });
+  assert.deepEqual(await run(lost, "timeout", "timeout"), { error: lost, opened: 3 });
+  assert.deepEqual(await run(lost, "timeout", undefined), { error: undefined, opened: 3 });
+});

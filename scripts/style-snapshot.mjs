@@ -195,11 +195,8 @@ async function snap(opts, capture) {
       const prepared = state.prepare ? await state.prepare(command, ids, { api, origin: server.origin, data: server.data }).then(() => null, (e) => String(e?.message || e)) : null;
       if ((only && !only.has(state.name)) || index % parts !== part - 1) continue;
       const started = Date.now();
-      result.states[state.name] = prepared
-        ? { error: `prepare: ${prepared}`, styles: [], elements: {} }
-        : await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
-      for (let again = 0; again < 2 && result.states[state.name].error?.startsWith(NOT_STILL); again++)
-        result.states[state.name] = await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      const open = () => record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      result.states[state.name] = prepared ? { error: `prepare: ${prepared}`, styles: [], elements: {} } : await untilStill(open);
       const r = result.states[state.name];
       console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.summary ?? `${r.styles.length} styles`}`} (${Date.now() - started} ms)`);
     }
@@ -387,6 +384,15 @@ function transitionsOff(off) {
 }
 
 const NOT_STILL = "not the same state after the swap";
+export async function untilStill(open) {
+  const first = await open();
+  if (!first.error?.startsWith(NOT_STILL)) return first;
+  for (let again = 0; again < 2; again++) {
+    const next = await open();
+    if (!next.error) return next;
+  }
+  return first;
+}
 const firstDifference = (a, b) => {
   const { changes, onlyA, onlyB } = diffSnapshots(a, b).states.state;
   return changes[0] ? `${changes[0].prop} at ${changes[0].paths[0]}` : (onlyA[0] ?? onlyB[0] ?? "");
