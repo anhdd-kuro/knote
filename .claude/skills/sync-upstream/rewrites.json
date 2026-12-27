@@ -106181,7 +106181,7 @@
         "modules/databases/row-activity.ts",
         "modules/databases/row-live.ts"
       ],
-      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedForGuests(), because deletes are not noted. The people named on a changed or new record, who keeps a renamed record as a favourite, the workspace of a renamed record with pages below it and who sorts an inbox that got a record are asked for the bootstrap (recordNamesChanged(), recordsAdded())."
+      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedOnCommit(), because deletes are not noted. The people named on a changed or new record, who keeps a renamed record as a favourite, the workspace of a renamed record with pages below it and who sorts an inbox that got a record are asked for the bootstrap (recordNamesChanged(), recordsAdded())."
     },
     {
       "from": "modules/databases/tag-fields.ts",
@@ -106245,7 +106245,7 @@
       "to": [
         "modules/templates/page-templates.ts"
       ],
-      "note": "Fork: replacing the records of a database calls treeChangedForGuests(), because deleted records are not in the activity queue."
+      "note": "Fork: replacing the records of a database calls treeChangedOnCommit(), because deleted records are not in the activity queue: tags of guests, the My tasks badge, favourite records and the inbox count follow it."
     },
     {
       "from": "modules/databases/row-appearance.ts",
@@ -106276,7 +106276,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Fork: database.settings calls treeChanged(), because what counts as done and due is in the My tasks badge."
+      "note": "Fork: database.settings calls treeChanged(), because what counts as done and due is in the My tasks badge. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
     },
     {
       "from": "modules/ui/ui/use-workspace-signals.ts",
@@ -106379,7 +106379,7 @@
       "to": [
         "modules/home/ui/home.tsx"
       ],
-      "note": "Fork: reloads stale widgets with useContentChanges() as well as with a new bootstrap."
+      "note": "Fork: reloads the widgets with useContentChanges(), at most every 20 s, as well as stale ones with a new bootstrap."
     },
     {
       "names": [],

@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type TestInfo } from "@playwright/test";
+import { z } from "zod";
 
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function open(browser: Browser, info: TestInfo) {
@@ -67,12 +68,54 @@ test("a database on the start page follows an edit elsewhere", async ({ browser 
   await page.goto("/#home");
   const widget = page.locator('.home-widget[data-widget-kind="database"]');
   await expect(widget).toBeVisible(within);
-  await settle(21_000);
+  await settle(3000);
   const title = `Neu ${Date.now()}`;
   await command({ action: "row.create", pageId: database.id, cells: { title } });
   await expect(widget.getByText(title)).toBeVisible(within);
   expect(seen.workspace, "loads of the workspace").toBe(0);
   await command({ action: "home.save", workspaceId: place.workspaceId, layout: boot.home.layout });
+  await context.close();
+});
+
+test("the page browser follows an edit elsewhere in each of its tabs", async ({ browser }, info) => {
+  const { context, page, command, place, seen, settle } = await open(browser, info);
+  const tag = `${info.project.name}${Date.now()}`;
+  const space = await command({ action: "space.create", workspaceId: place.workspaceId, name: `Bereich ${tag}` });
+  const make = async (title: string) => (await command({ action: "page.create", workspaceId: place.workspaceId, spaceId: space.id, kind: "database", title })).id;
+  const older = await make("Erste");
+  await page.waitForTimeout(1100);
+  const newer = await make("Zweite");
+  for (const pageId of [older, newer]) await command({ action: "favorite", pageId, value: true });
+  await page.request.get(`/api/pages/${older}`, { headers: { "X-Flowplan-Visit": "1" } });
+  const grid = page.getByRole("treegrid");
+  const order = () => grid.locator(`[data-key="${older}"], [data-key="${newer}"]`).evaluateAll((rows) => rows.map((row) => row.getAttribute("data-key")));
+  const answer = z.object({ items: z.array(z.object({ id: z.string().optional(), updatedAt: z.string().optional() })) });
+  const edited: string[] = [];
+  page.on("response", async (response) => {
+    if (!response.url().includes("/api/navigation") || !response.ok()) return;
+    const { items } = answer.parse(await response.json());
+    edited.push(items.find((item) => item.id === older)?.updatedAt ?? "");
+  });
+
+  await page.goto(`/#browse/all/${space.id}`);
+  await page.getByRole("combobox", { name: "Sortieren" }).selectOption("updated");
+  await expect.poll(order, within).toEqual([newer, older]);
+  await settle(3000);
+  await command({ action: "row.create", pageId: older, cells: { title: "Neu" } });
+  await expect.poll(order, within).toEqual([older, newer]);
+
+  for (const tab of ["Zuletzt besucht", "Favoriten"]) {
+    edited.length = 0;
+    await page.getByRole("tab", { name: tab }).click();
+    await expect(grid.locator(`[data-key="${older}"]`)).toBeVisible(within);
+    await expect.poll(() => edited.at(-1) ?? "", { ...within, message: tab }).not.toBe("");
+    const before = edited.at(-1) ?? "";
+    await expect.poll(() => new Date().toISOString().slice(0, 19) > before.replace(" ", "T").slice(0, 19), within).toBe(true);
+    await command({ action: "row.create", pageId: older, cells: { title: "Neu" } });
+    await expect.poll(() => edited.at(-1) ?? "", { ...within, message: tab }).not.toBe(before);
+    expect((edited.at(-1) ?? "") > before, tab).toBe(true);
+  }
+  expect(seen.workspace, "loads of the workspace").toBe(0);
   await context.close();
 });
 

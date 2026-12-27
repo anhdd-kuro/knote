@@ -102,7 +102,7 @@ function WorkspaceHome(props: HomeProps) {
   const refreshIfStale = useCallback(() => {
     if (Date.now() - lastLoad.current > 20_000) reload();
   }, [reload]);
-  useContentChanges(refreshIfStale);
+  useContentChanges(reload, 20_000);
   useSubscription(() => {
     if (boot.home) refreshIfStale();
     const onVisible = () => {

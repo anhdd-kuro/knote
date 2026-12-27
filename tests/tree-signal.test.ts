@@ -355,10 +355,54 @@ test("many records at once ask every tab for the bootstrap once, a few only the 
   const mine = tab(owner);
   const add = (count: number) => () =>
     command(owner, { action: "rows.import", pageId: page, rows: Array.from({ length: count }, (_, i) => ({ title: `R${i}` })) });
-  const [few] = await heard(add(3), [mine]);
-  assert.equal(partsOf(few).includes("tree"), false, "3 records");
-  const [many] = await heard(add(150), [mine]);
-  assert.equal(partsOf(many).includes("tree"), true, "150 records");
+  const asksEverybody = async <Result>(label: string, expected: boolean, work: () => Promise<Result>) => {
+    const [got] = await heard(work, [mine]);
+    assert.equal(partsOf(got).includes("tree"), expected, label);
+  };
+  await asksEverybody("3 records", false, add(3));
+  await asksEverybody("100 records", false, add(100));
+  await asksEverybody("101 records", true, add(101));
+  await asksEverybody("100 records and 100 more in the next commit", false, async () => {
+    await add(100)();
+    await add(100)();
+  });
+  await asksEverybody("550 records: 500 and 50 in one commit", true, add(550));
+  mine.stop();
+});
+
+test("a version put back and a template put over a database ask every tab for the bootstrap, without guests too", async () => {
+  const workspaceId = await createWorkspace(owner.id, "Ohne Gäste");
+  await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", workspaceId, member.id, "editor");
+  const spaceId = (await bootstrap(owner, workspaceId)).spaces[0].id;
+  const base = createdResult(await command(owner, { action: "page.create", workspaceId, spaceId, title: "Aufträge", kind: "database" })).id;
+  const stored = async () => (await one<{ fields: string; views: string; version: number }>("SELECT fields,views,version FROM databases WHERE page_id=?", base))!;
+  const first = await stored();
+  const fields = [
+    { id: "title", name: "Titel", type: "text" },
+    { id: "status", name: "Status", type: "select", options: ["Offen", "Erledigt"] },
+    { id: "who", name: "Person", type: "person" },
+    { id: "due", name: "Fällig", type: "date" },
+  ];
+  await command(owner, { action: "database.update", pageId: base, version: first.version, fields, views: JSON.parse(first.views) });
+  for (const { id: rowId } of await all<{ id: string }>("SELECT id FROM rows WHERE page_id=?", base)) await command(owner, { action: "row.delete", pageId: base, rowId });
+  const snapshotId = createdResult(await command(owner, { action: "page.snapshot", pageId: base })).id;
+  const templateId = createdResult(await command(owner, { action: "template.save", pageId: base, name: "Leer" })).id;
+  await run("INSERT INTO capture_targets(user_id,workspace_id,page_id) VALUES(?,?,?)", member.id, workspaceId, base);
+  const shown = async () => {
+    const boot = await bootstrap(member, workspaceId);
+    return { tasks: boot.dueTasks, favourites: boot.favoriteRows.length, unsorted: boot.captureInbox?.unsorted ?? 0 };
+  };
+  const mine = tab(member, workspaceId);
+  const goesWith = async <Result>(label: string, work: () => Promise<Result>) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const rowId = createdResult(await command(owner, { action: "row.create", pageId: base, cells: { title: "A", status: "Offen", who: member.id, due: today } })).id;
+    await command(member, { action: "favorite.row", pageId: base, rowId, value: true });
+    assert.deepEqual(await shown(), { tasks: 1, favourites: 1, unsorted: 1 }, `before ${label}`);
+    const [got] = await heard(work, [mine]);
+    assert.deepEqual({ asked: partsOf(got).includes("tree"), ...(await shown()) }, { asked: true, tasks: 0, favourites: 0, unsorted: 0 }, label);
+  };
+  await goesWith("the version", () => command(owner, { action: "snapshot.restore", pageId: base, snapshotId }));
+  await goesWith("the template", async () => command(owner, { action: "template.apply", pageId: base, templateId, version: (await stored()).version }));
   mine.stop();
 });
 
