@@ -1,8 +1,8 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ const { command } = await import("../modules/api/api");
 const { storeUpload } = await import("../modules/files/page-upload");
 const { purgeFiles } = await import("../modules/files/file-trash");
 const { replaceFileContent } = await import("../modules/file-versions/file-versions");
-const { archiveEntries, archiveSnapshot, exportArchiveStream } = await import("../modules/import-export/archive");
+const { archiveEntries, archiveSnapshot, exportArchive, exportArchiveStream } = await import("../modules/import-export/archive");
 const { writeZip } = await import("../modules/platform/zip-write");
 
 const uploads = join(process.env.FLOWPLAN_DATA_DIR, "uploads");
@@ -205,6 +205,74 @@ test("a new version after hashing: the hashed one is sent while it is kept, else
   const replaced = await archiveEntries(await archiveSnapshot(user, wid));
   await save(fid, "dritte", "sitzung");
   await refused(writeZip(replaced));
+  await purge(fid);
+});
+
+const exports = async () => (await all("SELECT id FROM audit WHERE action='workspace.archive.export' AND resource_id=?", wid)).length;
+function whileHashing(t: TestContext, work: (turn: number) => Promise<void>) {
+  let turns = 0;
+  let working = false;
+  const read: (this: FileHandle, chunk: Buffer, offset: number, length: number, position: null) => Promise<{ bytesRead: number; buffer: Buffer }> = fileHandle.read;
+  t.mock.method(fileHandle, "read", async function (this: FileHandle, chunk: Buffer, offset: number, length: number, position: null) {
+    const { bytesRead, buffer } = await read.call(this, chunk, offset, length, position);
+    if (!bytesRead || working) return { bytesRead, buffer };
+    working = true;
+    await work(++turns).finally(() => {
+      working = false;
+    });
+    return { bytesRead, buffer };
+  });
+  return { turns: () => turns };
+}
+
+test("content gone before the first byte: read once more, the new content comes with its own annotations", async (t) => {
+  const fid = await upload("notiz.txt", "erste Fassung");
+  await save(fid, "zweite", "sitzung");
+  const before = await exports();
+  const hashed = whileHashing(t, async (turns) => {
+    if (turns > 1) return;
+    await save(fid, "dritte", "sitzung");
+    await annotate(fid);
+  });
+  const listed = await listedIn(await exportArchive(user, wid), fid);
+  t.mock.restoreAll();
+  assert.equal(hashed.turns(), 2);
+  assert.equal(listed.content, "dritte");
+  assert.ok(listed.ink);
+  assert.equal(await exports(), before + 1);
+  await purge(fid);
+});
+
+test("content gone in both tries: 409 after the second, no audit entry", async (t) => {
+  const fid = await upload("notiz.txt", "erste Fassung");
+  await save(fid, "zweite", "sitzung");
+  const before = await exports();
+  const hashed = whileHashing(t, async (turns) => await save(fid, `Fassung ${turns}`, "sitzung"));
+  await refused(exportArchiveStream(user, wid));
+  t.mock.restoreAll();
+  assert.equal(hashed.turns(), 2);
+  assert.equal(await exports(), before);
+  await purge(fid);
+});
+
+test("cancelled, or a file missing on the disk: no second try", async (t) => {
+  const fid = await upload("notiz.txt", "erste Fassung");
+  await save(fid, "zweite", "sitzung");
+  const cancel = new AbortController();
+  const hashed = whileHashing(t, async () => {
+    await save(fid, "dritte", "sitzung");
+    cancel.abort();
+  });
+  await assert.rejects(exportArchiveStream(user, wid, { signal: cancel.signal }));
+  assert.equal(hashed.turns(), 1);
+  t.mock.restoreAll();
+  const lost = await upload("weg.txt", "Inhalt");
+  rmSync(join(uploads, lost));
+  const again = whileHashing(t, async () => {});
+  await assert.rejects(exportArchiveStream(user, wid), (cause) => rejectionStatus(cause) === 409 && /fehlt auf dem Server/.test(rejectionMessage(cause)));
+  assert.equal(again.turns(), 1);
+  t.mock.restoreAll();
+  await purge(lost);
   await purge(fid);
 });
 

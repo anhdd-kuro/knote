@@ -65,6 +65,67 @@ test("a database from before the counter, or with one that fell behind, starts a
   d.close();
 });
 
+function withOldTrigger(path: string) {
+  const d = new DatabaseSync(path);
+  d.exec(`DROP TRIGGER files_seq; DROP TABLE file_numbers;
+    CREATE TRIGGER files_seq AFTER INSERT ON files WHEN NEW.seq IS NULL BEGIN UPDATE files SET seq=NEW.rowid WHERE rowid=NEW.rowid; END;`);
+  return d;
+}
+
+test("another process that adds files during the migration never gets a number twice", async (t) => {
+  const path = await copy();
+  const d = withOldTrigger(path);
+  const other = new DatabaseSync(path, { timeout: 0 });
+  const insert = other.prepare("INSERT INTO files(id,name,mime,size) VALUES(?,'a.txt','text/plain',1)");
+  let written = 0, refused = 0;
+  const addFromOther = () => {
+    try {
+      insert.run(id());
+      written++;
+    } catch (error) {
+      assert.match(String(error), /database is locked/);
+      refused++;
+    }
+  };
+  const exec = d.exec.bind(d);
+  t.mock.method(d, "exec", (statement: string) => {
+    exec(statement);
+    if (/file_numbers/.test(statement) || d.isTransaction) addFromOther();
+  });
+  migrateFile(d);
+  t.mock.restoreAll();
+  assert.ok(refused > 0);
+  addFromOther();
+  addFromOther();
+  assert.ok(written >= 2);
+  numberIn(d, id());
+  const counts = d.prepare("SELECT COUNT(*) files,COUNT(DISTINCT seq) numbers,MAX(seq) highest,(SELECT last FROM file_numbers) last FROM files").get()!;
+  assert.equal(counts.numbers, counts.files);
+  assert.equal(counts.last, counts.highest);
+  other.close();
+  d.close();
+});
+
+for (const nested of [false, true])
+  test(`a migration that fails halfway leaves the old trigger and no counter${nested ? ", inside a transaction" : ""}`, async (t) => {
+    const d = withOldTrigger(await copy());
+    const exec = d.exec.bind(d);
+    t.mock.method(d, "exec", (statement: string) => {
+      exec(statement);
+      if (/DROP TRIGGER IF EXISTS files_seq/.test(statement)) throw new Error("disk full");
+    });
+    if (nested) exec("BEGIN IMMEDIATE");
+    assert.throws(() => migrateFile(d), /disk full/);
+    t.mock.restoreAll();
+    assert.equal(d.isTransaction, nested);
+    if (nested) exec("COMMIT");
+    assert.equal(d.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='file_numbers'").get()!.n, 0);
+    assert.doesNotMatch(String(d.prepare("SELECT sql FROM sqlite_master WHERE name='files_seq'").get()!.sql), /file_numbers/);
+    migrateFile(d);
+    assert.match(String(d.prepare("SELECT sql FROM sqlite_master WHERE name='files_seq'").get()!.sql), /file_numbers/);
+    d.close();
+  });
+
 test("a SQLite backup loaded into PostgreSQL goes on after its highest number", { skip: !onPostgres }, async () => {
   const last = await added();
   await loadSqliteFile(await copy());

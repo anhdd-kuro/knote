@@ -921,10 +921,8 @@ async function smallWorkspace(wid: string) {
   const parts = await one<{ items: number; bytes: number }>(
     `WITH own AS (SELECT id FROM pages WHERE workspace_id=?)
       SELECT COUNT(*) items,COALESCE(SUM(size),0) bytes FROM (
-        SELECT 0 size FROM own
-        UNION ALL SELECT octet_length(COALESCE(d.html,'')) FROM documents d JOIN own ON own.id=d.page_id
+        SELECT COALESCE(octet_length(d.html),0)+COALESCE(octet_length(w.state),0) size FROM own LEFT JOIN documents d ON d.page_id=own.id LEFT JOIN whiteboards w ON w.page_id=own.id
         UNION ALL SELECT octet_length(COALESCE(r.cells,''))+octet_length(COALESCE(r.content,'')) FROM rows r JOIN own ON own.id=r.page_id
-        UNION ALL SELECT octet_length(w.state) FROM whiteboards w JOIN own ON own.id=w.page_id
         UNION ALL SELECT COALESCE(s.html_bytes,octet_length(s.html),0) FROM snapshots s JOIN own ON own.id=s.page_id
         UNION ALL SELECT 0 FROM files f JOIN own ON own.id=f.page_id
         UNION ALL SELECT octet_length(COALESCE(m.text,'')) FROM chat_messages m JOIN chat_channels c ON c.id=m.channel_id WHERE c.workspace_id=?
@@ -941,6 +939,7 @@ const fileMissing = (file: Pick<StoredFile, "name">) => `Datei „${file.name ??
 const fileChanged = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ wurde während der Sicherung geändert oder gelöscht. Bitte starte sie noch einmal.`;
 const storedState = ({ id, name, seq, content_key }: StoredFile): StoredFile => ({ id, name, seq, content_key });
 const contentKeyOf = (file: StoredFile) => file.content_key ?? file.id;
+class ContentChanged extends HttpError {}
 async function requireSameContent(files: StoredFile[]) {
   const slots = files.map(() => "?").join(",");
   const contents = await all<{ id: string; seq: number; content_key: string }>(
@@ -951,7 +950,7 @@ async function requireSameContent(files: StoredFile[]) {
   );
   const present = new Set(contents.map((content) => `${content.id} ${content.seq} ${content.content_key}`));
   const changed = files.find((file) => !present.has(`${file.id} ${file.seq} ${contentKeyOf(file)}`));
-  if (changed) throw new HttpError(409, fileChanged(changed));
+  if (changed) throw new ContentChanged(409, fileChanged(changed));
 }
 async function openContent(file: StoredFile, size: number) {
   const path = await contentSource(file);
@@ -1039,7 +1038,11 @@ async function* zipChunks(entries: Map<string, ZipEntry>) {
   yield* zipFile(entries).outputStream;
 }
 async function exportEntries(user: Identity, wid: string, job: PoolJobOptions = {}) {
-  const entries = await archiveEntries(await archiveSnapshot(user, wid, job), job.signal);
+  const read = async () => await archiveEntries(await archiveSnapshot(user, wid, job), job.signal);
+  const entries = await read().catch(async (error) => {
+    if (!(error instanceof ContentChanged) || job.signal?.aborted) throw error;
+    return await read();
+  });
   await requireMember(user, wid);
   if (!(await one("SELECT 1 FROM users WHERE id=? AND disabled=0", user.id))) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
   return entries;
