@@ -203,7 +203,7 @@ test("a style sheet is found in the other build by its name without the hash, an
 
 test("the swap sees a moved ::before and does not call a state it lost the same", async (t) => {
   const { launchChromium } = await import("../scripts/chromium.mjs");
-  const { swapWith } = await import("../scripts/style-snapshot.mjs");
+  const { changedSheets, swapWith } = await import("../scripts/style-snapshot.mjs");
   const { browser, error } = await launchChromium();
   if (!browser) return t.skip(`No Chromium: ${error}`);
   try {
@@ -218,7 +218,7 @@ test("the swap sees a moved ::before and does not call a state it lost the same"
       if (focus) await page.keyboard.press("Tab");
       return page;
     };
-    const summary = async (base: string, focus = false) => (await swapWith({ index: base })(await open(focus))).summary;
+    const summary = async (base: string, focus = false) => (await swapWith(changedSheets({ index: base }, { index: own }))(await open(focus))).summary;
     assert.equal(await summary(own), "same");
     assert.equal(await summary(own, true), "same");
     assert.match(await summary(`${own} a::before{margin-left:48px}`), /DIFFERENCES/);

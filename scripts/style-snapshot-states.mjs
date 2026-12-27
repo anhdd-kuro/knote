@@ -3291,6 +3291,8 @@ const mathEditor = async (page, ctx, formula = ".math-inline") => {
 const mathPopover = async (page, ctx, formula) => {
   const editor = await mathEditor(page, ctx, formula);
   await visible(page.locator(".math-popover[data-side]"));
+  await page.mouse.move(2, 2);
+  await settle(page);
   return editor;
 };
 const mathType = async (page, editor, latex) => {
@@ -4351,7 +4353,7 @@ const callPage = async (command, ids, name) => {
 const callsSwitch = (command, ids, on) => command({ action: "workspace.modules", workspaceId: ids.workspaceId, [on ? "turnOn" : "turnOff"]: ["calls"] });
 // The device check before joining (`join: false`), or the call joined right away (muted, camera off).
 async function startCall(page, ctx, name, { join = true } = {}) {
-  await page.context().grantPermissions(["microphone", "camera"], { origin: ctx.origin });
+  if (page.context().browser().browserType().name() === "chromium") await page.context().grantPermissions(["microphone", "camera"], { origin: ctx.origin });
   await openDocument(page, ctx, CALL_PAGES.get(name));
   const start = page.locator(".call-start");
   await start.waitFor({ state: "attached", timeout: 30_000 });

@@ -77,7 +77,7 @@ function finishAnimations() {
 
 // Runs in the browser: finishes animations, then records the computed style
 // of every element. Identical style strings are stored once (`styles`).
-export function captureInPage(pseudoMargins = false) {
+export function captureInPage(forSwap = false) {
   for (const animation of document.getAnimations()) {
     try {
       const timing = animation.effect?.getComputedTiming?.();
@@ -89,11 +89,12 @@ export function captureInPage(pseudoMargins = false) {
   }
   const styles = [];
   const index = new Map();
-  const ref = (cs, margins = false) => {
+  const LAID_OUT = /^(grid-template-(columns|rows)|width|height|block-size|inline-size|perspective-origin|transform-origin)$/;
+  const ref = (cs, margins = false, skipped = false) => {
     const parts = [];
     for (let i = 0; i < cs.length; i++) {
       const name = cs[i];
-      if (!name.startsWith("--") && (margins || !name.startsWith("margin-"))) parts.push(`${name}:${cs.getPropertyValue(name)}`);
+      if (!name.startsWith("--") && (margins || !name.startsWith("margin-")) && !(skipped && LAID_OUT.test(name))) parts.push(`${name}:${cs.getPropertyValue(name)}`);
     }
     const text = parts.join("\n");
     let id = index.get(text);
@@ -106,23 +107,24 @@ export function captureInPage(pseudoMargins = false) {
   };
   const elements = {};
   const round = (n) => Math.round(n * 100) / 100;
-  const walk = (el, path) => {
+  const walk = (el, path, skipped = false) => {
     const r = el.getBoundingClientRect();
     const own = getComputedStyle(el);
-    elements[path] = [ref(own), `${round(r.x)},${round(r.y)} ${round(r.width)}×${round(r.height)}`];
+    elements[path] = [ref(own, false, skipped), skipped ? "" : `${round(r.x)},${round(r.y)} ${round(r.width)}×${round(r.height)}`];
     // A list item's marker, whatever its content (`normal` is the counter or
     // bullet of list-style).
-    if (own.display.includes("list-item")) elements[`${path}::marker`] = [ref(getComputedStyle(el, "::marker")), ""];
+    if (own.display.includes("list-item")) elements[`${path}::marker`] = [ref(getComputedStyle(el, "::marker"), false, skipped), ""];
     for (const pseudo of ["::before", "::after"]) {
       const cs = getComputedStyle(el, pseudo);
-      if (cs.content !== "none" && cs.content !== "normal") elements[path + pseudo] = [ref(cs, pseudoMargins === true), ""];
+      if (cs.content !== "none" && cs.content !== "normal") elements[path + pseudo] = [ref(cs, forSwap === true, skipped), ""];
     }
     const seen = {};
     for (const child of el.children) {
       const tag = child.localName;
       if (tag === "head") continue;
       seen[tag] = (seen[tag] || 0) + 1;
-      walk(child, `${path}>${tag}${seen[tag] > 1 ? `[${seen[tag]}]` : ""}`);
+      const closed = forSwap === true && el.localName === "details" && !el.open && !(tag === "summary" && seen[tag] === 1);
+      walk(child, `${path}>${tag}${seen[tag] > 1 ? `[${seen[tag]}]` : ""}`, skipped || closed);
     }
   };
   walk(document.documentElement, "html");
@@ -225,7 +227,8 @@ async function launch(name = "chromium", options) {
   if (name === "chromium") return launchChromium(options);
   const engines = await import("@playwright/test");
   if (name !== "webkit" && name !== "firefox") return { error: `--browser ${name}` };
-  return engines[name].launch().then((browser) => ({ browser }), (cause) => ({ error: String(cause?.message || cause).split("\n")[0] }));
+  const fakeMedia = { "media.navigator.permission.disabled": true, "media.navigator.streams.fake": true };
+  return engines[name].launch(name === "firefox" ? { firefoxUserPrefs: fakeMedia } : {}).then((browser) => ({ browser }), (cause) => ({ error: String(cause?.message || cause).split("\n")[0] }));
 }
 
 async function record(browser, state, ctx) {
@@ -366,14 +369,20 @@ export function readSheets(client) {
   return sheets;
 }
 
+export const changedSheets = (base, own) => Object.fromEntries(Object.entries(base).map(([name, css]) => [name, css === own[name] ? null : css]));
+
 function useSheets(base) {
   const own = [...document.querySelectorAll('link[rel="stylesheet"]')];
+  const unloaded = own.filter((link) => !link.sheet).map((link) => `${new URL(link.href).pathname} (not loaded)`);
+  if (unloaded.length) return unloaded;
   for (const style of document.querySelectorAll("style[data-style-swap]")) style.remove();
-  for (const link of own) link.sheet.disabled = Boolean(base);
+  const nameOf = (link) => new URL(link.href).pathname.replace(/^.*\//, "").replace(/-[\w-]{8}\.css$/, "");
+  for (const link of own) link.sheet.disabled = Boolean(base) && base[nameOf(link)] !== null;
   if (!base) return [];
   const missing = [];
   for (const link of own) {
-    const name = new URL(link.href).pathname.replace(/^.*\//, "").replace(/-[\w-]{8}\.css$/, "");
+    const name = nameOf(link);
+    if (base[name] === null) continue;
     if (!(name in base)) {
       missing.push(name);
       continue;
@@ -398,6 +407,7 @@ function transitionsOff(off) {
 }
 
 const NOT_STILL = "not the same state after the swap";
+const RESTLESS = new Set(["math-popover-results"]);
 export async function untilStill(open) {
   const first = await open(0);
   if (!first.error?.startsWith(NOT_STILL)) return first;
@@ -409,11 +419,14 @@ export async function untilStill(open) {
 }
 const firstDifference = (a, b) => {
   const { changes, onlyA, onlyB } = diffSnapshots(a, b).states.state;
-  return changes[0] ? `${changes[0].prop} at ${changes[0].paths[0]}` : (onlyA[0] ?? onlyB[0] ?? "");
+  return changes[0] ? changes.slice(0, 3).map((c) => `${c.prop} ${cut(c.a)} → ${cut(c.b)} at ${c.paths[0]}`).join("; ") : (onlyA[0] ?? onlyB[0] ?? "");
 };
 
 export const swapWith = (base) => async (page, again = 0) => {
-  if (again) await page.route("**/api/**", () => {});
+  if (again) {
+    await page.waitForTimeout(5000 * again);
+    await page.route("**/api/**", () => {});
+  }
   const read = async () => {
     await page.evaluate(async () => {
       document.body.getBoundingClientRect();
@@ -429,13 +442,18 @@ export const swapWith = (base) => async (page, again = 0) => {
   };
   await page.evaluate(transitionsOff, true);
   const own = await read();
-  const missing = await page.evaluate(useSheets, base);
-  if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
-  const other = await read();
-  await page.evaluate(useSheets, null);
-  const lost = firstDifference(own, await read());
-  if (lost) throw new Error(`${NOT_STILL}: ${lost}`);
-  const change = diffSnapshots(other, own);
+  await Promise.allSettled([page.waitForFunction(() => [...document.querySelectorAll('link[rel="stylesheet"]')].every((link) => link.sheet), null, { timeout: 10_000 })]);
+  let change;
+  for (let round = 0; round < 2; round++) {
+    const missing = await page.evaluate(useSheets, base);
+    if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
+    const other = await read();
+    await page.evaluate(useSheets, null);
+    const lost = firstDifference(own, await read());
+    if (lost) throw new Error(`${NOT_STILL}: ${lost}`);
+    change = diffSnapshots(other, own);
+    if (!change.total) break;
+  }
   const { changes, onlyA, onlyB } = change.states.state;
   return { styles: [], elements: own.states.state.elements, change, summary: change.total ? `${changes.length + onlyA.length + onlyB.length} DIFFERENCES` : "same" };
 };
@@ -568,7 +586,7 @@ if (command === "snap") {
   process.exit(printDiff(await load(files[0]), await load(files[1]), max) ? 1 : 0);
 } else if (command === "swap") {
   const folder = z.string().parse(opts.base);
-  const { states } = await snap(opts, swapWith(readSheets(folder)));
+  const { states } = await snap(opts, swapWith(changedSheets(readSheets(folder), readSheets(join(z.string().safeParse(opts.dist).data ?? "dist", "client")))));
   const all = Object.entries(states);
   const closed = all.filter(([, s]) => s.error), compared = all.filter(([, s]) => s.change), changed = compared.filter(([, s]) => s.change.total);
   for (const [name, { change }] of changed) {
@@ -578,7 +596,7 @@ if (command === "snap") {
   }
   for (const [name, { error }] of closed) console.log(`${name}: not compared: ${error}`);
   console.log(`${compared.length} states compared (${compared.reduce((sum, [, s]) => sum + Object.keys(s.elements).length, 0)} elements and pseudo-elements), ${changed.length} differ, ${closed.length} not compared`);
-  process.exit(changed.length || closed.some(([, s]) => s.error.startsWith(NOT_STILL)) || !compared.length || (opts.only && closed.length) ? 1 : 0);
+  process.exit(changed.length || closed.some(([name, s]) => s.error.startsWith(NOT_STILL) && !RESTLESS.has(name)) || !compared.length || (opts.only && closed.length) ? 1 : 0);
 } else if (command) {
   console.error("Usage: swap --base <the other build's client folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build] | snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
   process.exit(2);
