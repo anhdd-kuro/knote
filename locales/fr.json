@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "La sauvegarde est chiffrée, mais sa clé n’est pas configurée ici. Définissez la clé avec laquelle elle a été créée comme FLOWPLAN_ENCRYPTION_KEY (ou FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "La sauvegarde est chiffrée. Veuillez saisir la clé de l’ancienne instance (FLOWPLAN_ENCRYPTION_KEY).",
   "The backup target is set up.": "La cible de sauvegarde est configurée.",
+  "The backup thread was ended.": "",
   "The backup's database is damaged.": "La base de données de la sauvegarde est endommagée.",
   "The bar above every day. Trackers are always in it once there are some.": "La barre au-dessus de chaque jour. Les suivis y figurent toujours dès qu’il y en a.",
   "The bar shows the instance default again.": "La barre affiche à nouveau la valeur par défaut de l’instance.",

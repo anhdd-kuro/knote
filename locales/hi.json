@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "बैकअप एन्क्रिप्टेड है, लेकिन उसकी कुंजी यहाँ सेट नहीं है। जिस कुंजी से यह बनाया गया था उसे FLOWPLAN_ENCRYPTION_KEY (या FLOWPLAN_ENCRYPTION_KEY_PREVIOUS) के रूप में सेट करें।",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "बैकअप एन्क्रिप्टेड है। कृपया पुराने इंस्टेंस की कुंजी (FLOWPLAN_ENCRYPTION_KEY) दर्ज करें।",
   "The backup target is set up.": "बैकअप लक्ष्य सेट हो गया है।",
+  "The backup thread was ended.": "",
   "The backup's database is damaged.": "बैकअप का डेटाबेस क्षतिग्रस्त है।",
   "The bar above every day. Trackers are always in it once there are some.": "हर दिन के ऊपर की पट्टी। ट्रैकर होने पर वे हमेशा इसमें रहते हैं।",
   "The bar shows the instance default again.": "पट्टी फिर से इंस्टेंस का डिफ़ॉल्ट दिखाती है।",

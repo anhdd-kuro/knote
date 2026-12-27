@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).",
   "The backup target is set up.": "The backup target is set up.",
+  "The backup thread was ended.": "The backup thread was ended.",
   "The backup's database is damaged.": "The backup's database is damaged.",
   "The bar above every day. Trackers are always in it once there are some.": "The bar above every day. Trackers are always in it once there are some.",
   "The bar shows the instance default again.": "The bar shows the instance default again.",

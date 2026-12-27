@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "备份已加密，但此处未设置其密钥。请将创建它时使用的密钥设置为 FLOWPLAN_ENCRYPTION_KEY（或 FLOWPLAN_ENCRYPTION_KEY_PREVIOUS）。",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "该备份已加密。请输入旧实例的密钥（FLOWPLAN_ENCRYPTION_KEY）。",
   "The backup target is set up.": "备份目标已设置。",
+  "The backup thread was ended.": "",
   "The backup's database is damaged.": "备份的数据库已损坏。",
   "The bar above every day. Trackers are always in it once there are some.": "每天上方的栏。一旦有一些，追踪器总是在其中。",
   "The bar shows the instance default again.": "工具栏已恢复为实例默认设置。",

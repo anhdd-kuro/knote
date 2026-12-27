@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "Резервная копия зашифрована, но её ключ здесь не настроен. Задайте ключ, которым она создана, как FLOWPLAN_ENCRYPTION_KEY (или FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "Резервная копия зашифрована. Введите ключ старого экземпляра (FLOWPLAN_ENCRYPTION_KEY).",
   "The backup target is set up.": "Цель резервного копирования настроена.",
+  "The backup thread was ended.": "",
   "The backup's database is damaged.": "База данных резервной копии повреждена.",
   "The bar above every day. Trackers are always in it once there are some.": "Панель над каждым днём. Трекеры всегда отображаются в ней, если они есть.",
   "The bar shows the instance default again.": "Панель снова показывает вариант экземпляра по умолчанию.",

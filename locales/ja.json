@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "バックアップは暗号化されていますが、そのキーがここに設定されていません。作成時に使ったキーをFLOWPLAN_ENCRYPTION_KEY（またはFLOWPLAN_ENCRYPTION_KEY_PREVIOUS）に設定してください。",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "バックアップは暗号化されています。以前のインスタンスのキー（FLOWPLAN_ENCRYPTION_KEY）を入力してください。",
   "The backup target is set up.": "バックアップ先を設定しました。",
+  "The backup thread was ended.": "バックアップ用スレッドが終了しました。",
   "The backup's database is damaged.": "バックアップのデータベースが破損しています。",
   "The bar above every day. Trackers are always in it once there are some.": "各日の上に表示されるバーです。トラッカーがあれば、常にここに含まれます。",
   "The bar shows the instance default again.": "バーはインスタンスの既定の表示に戻ります。",

@@ -206,6 +206,7 @@ const exact = {
   // A scheduled backup whose process was killed (modules/admin/scheduled-backup.ts).
   "Abgebrochen: Der K-Note-Prozess wurde während der Sicherung beendet (oft zu wenig Arbeitsspeicher). Nächster Versuch in einer Stunde.":
     "Aborted: the K-Note process was ended during the backup (often too little memory). Next try in an hour.",
+  "Der Sicherungs-Thread wurde beendet.": "The backup thread was ended.",
   // Chat (#951, modules/chat/chat.ts).
   "Der Chat ist auf dieser Instanz ausgeschaltet.": "Chat is switched off on this instance.",
   "Der Chat ist in diesem Arbeitsbereich ausgeschaltet.": "Chat is switched off in this workspace.",

@@ -18508,6 +18508,7 @@
   "The backup is encrypted, but its key is not set up here. Set the key it was made with as FLOWPLAN_ENCRYPTION_KEY (or FLOWPLAN_ENCRYPTION_KEY_PREVIOUS).": "Die Sicherung ist verschlüsselt, aber ihr Schlüssel ist hier nicht eingerichtet. Den Schlüssel, mit dem sie erstellt wurde, als FLOWPLAN_ENCRYPTION_KEY (oder FLOWPLAN_ENCRYPTION_KEY_PREVIOUS) setzen.",
   "The backup is encrypted. Please enter the old instance's key (FLOWPLAN_ENCRYPTION_KEY).": "Die Sicherung ist verschlüsselt. Bitte den Schlüssel der alten Instanz (FLOWPLAN_ENCRYPTION_KEY) eingeben.",
   "The backup target is set up.": "Das Backup-Ziel ist eingerichtet.",
+  "The backup thread was ended.": "Der Sicherungs-Thread wurde beendet.",
   "The backup's database is damaged.": "Die Datenbank der Sicherung ist beschädigt.",
   "The bar above every day. Trackers are always in it once there are some.": "Die Leiste über jedem Tag. Tracker stehen immer darin, sobald es welche gibt.",
   "The bar shows the instance default again.": "Die Leiste zeigt wieder den Standard der Instanz.",
