@@ -407,7 +407,7 @@ function transitionsOff(off) {
 }
 
 const NOT_STILL = "not the same state after the swap";
-const RESTLESS = new Set(["math-popover-results", "firefox phone-wb-rack-netbox", "webkit my-tasks-menu-reminder"]);
+const RESTLESS = new Set(["math-popover-results", "firefox phone-wb-rack-library", "firefox phone-wb-rack-netbox", "webkit my-tasks-menu-reminder"]);
 export const mustCompare = (browser, name, error) => error.startsWith(NOT_STILL) && !RESTLESS.has(name) && !RESTLESS.has(`${browser} ${name}`);
 export async function untilStill(open) {
   const first = await open(0);

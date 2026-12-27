@@ -7474,6 +7474,7 @@ export const STATES = [
       await dialog.getByRole("button", { name: ja("Remove link") }).click();
       await visible(dialog.getByRole("combobox"));
       await dialog.getByRole("combobox").fill("e");
+      await dialog.locator(".save-state.saved").waitFor({ state: "detached" });
       await settle(p);
     },
   },
