@@ -8,7 +8,7 @@
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useContentChanges } from "@/modules/ui/ui/content-changes";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useInterval } from "@/modules/ui/ui/browser-effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ViewBoundary, loadView } from "@/modules/ui/ui/view-fallback";
@@ -28,6 +28,7 @@ import { HOME_WIDGET_MODULE, moduleShownIn } from "@/modules/instance/feature-mo
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { useMasonry } from "./use-masonry";
 
+const REFRESH_GAP_MS = 20_000;
 const HomeEditor = dynamic(() => loadView(() => import("./home-editor")), { ssr: false });
 
 export type HomeProps = {
@@ -100,17 +101,37 @@ function WorkspaceHome(props: HomeProps) {
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   // Back on the start page or the tab: fresh data, at most every 20 s.
   const refreshIfStale = useCallback(() => {
-    if (Date.now() - lastLoad.current > 20_000) reload();
+    if (Date.now() - lastLoad.current >= REFRESH_GAP_MS && document.visibilityState === "visible") reload();
   }, [reload]);
-  useContentChanges(reload, 20_000);
+  const lastFollowed = useRef(0);
+  const planned = useRef<{ at: number; timer: number } | undefined>(undefined);
+  const refreshAt = useCallback(
+    (at: number) => {
+      if (planned.current && planned.current.at <= at) return;
+      window.clearTimeout(planned.current?.timer);
+      const run = () => {
+        planned.current = undefined;
+        lastFollowed.current = Date.now();
+        reload();
+      };
+      planned.current = { at, timer: window.setTimeout(run, Math.max(0, at - Date.now())) };
+    },
+    [reload],
+  );
+  useContentChanges(() => refreshAt(lastFollowed.current + REFRESH_GAP_MS));
   useSubscription(() => {
-    if (boot.home) refreshIfStale();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") refreshIfStale();
+    document.addEventListener("visibilitychange", refreshIfStale);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshIfStale);
+      window.clearTimeout(planned.current?.timer);
+      planned.current = undefined;
     };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [boot, refreshIfStale]);
+  }, [refreshIfStale]);
+  const seenBoot = useRef(boot);
+  useLayoutSync(() => {
+    if (boot.home && seenBoot.current !== boot) refreshAt(lastLoad.current + REFRESH_GAP_MS);
+    seenBoot.current = boot;
+  }, [boot, refreshAt]);
   useInterval(() => {
     if (document.visibilityState === "visible") reload();
   }, 5 * 60_000);

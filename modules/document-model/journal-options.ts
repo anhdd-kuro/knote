@@ -11,6 +11,7 @@ import { journalSettingsTable } from "@/modules/platform/db-schema/journal-setti
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { ct } from "@/modules/platform/content-locale";
 import { settingsRow } from "@/modules/workspaces/page-lock-check";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { DEFAULT_SIDEBAR_MODE, SIDEBAR_MODES, sidebarMode, type SidebarMode } from "@/modules/shared/journal-nav";
 import { DAY_TITLE_FORMATS, MAX_DAY_TITLE_PATTERN, type DayTitleFormat } from "./journal-title";
 import type { Page } from "@/modules/shared/types";
@@ -102,6 +103,7 @@ export async function setJournalOptions(journal: Page, input: Parameters<typeof 
   const changes = z.util.isObject(input) ? input : {};
   const options = journalOptionsSchema.parse({ ...(await journalSettings(journal.id)).options, ...changes });
   await orm.update(journalSettingsTable).set({ options: JSON.stringify(options) }).where(eq(journalSettingsTable.page_id, journal.id));
+  treeChangedOnCommit(journal.workspace_id);
 }
 export async function ensureSettings(journalId: string) {
   await orm.insert(journalSettingsTable).values({ page_id: journalId, trackers: JSON.stringify(defaultTrackers()) }).onConflictDoNothing();

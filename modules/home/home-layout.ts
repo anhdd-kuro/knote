@@ -15,6 +15,7 @@ import { homeDefaultsTable } from "@/modules/platform/db-schema/home-defaults";
 import { homeLayoutsTable } from "@/modules/platform/db-schema/home-layouts";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireMember } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import {
   defaultLayout,
   inlineConfigs,
@@ -164,5 +165,6 @@ export async function setTeamDefault(user: Identity, body: Parameters<typeof tea
         set: { layout: sql`excluded.layout`, updated_by: sql`excluded.updated_by`, updated_at: sql`excluded.updated_at` },
       });
   }
+  treeChangedOnCommit(input.workspaceId);
   return await homeLayout(user, input.workspaceId);
 }

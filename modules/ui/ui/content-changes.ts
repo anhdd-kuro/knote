@@ -6,10 +6,10 @@ import { useSubscription } from "./effects";
 export const CONTENT_CHANGED_EVENT = "flowplan:content-changed";
 const GAP_MS = 10_000,
   SPREAD_MS = 1000;
-export function useContentChanges(changed: () => void, gap = GAP_MS) {
+export function useContentChanges(changed: () => void) {
   const run = useEffectEvent(changed);
   useSubscription(() => {
-    const reload = liveReload(() => run(), gap, {
+    const reload = liveReload(() => run(), GAP_MS, {
       now: () => Date.now(),
       hidden: () => document.visibilityState === "hidden",
       setTimeout: (fn, ms) => window.setTimeout(fn, ms + Math.random() * SPREAD_MS),
@@ -22,5 +22,5 @@ export function useContentChanges(changed: () => void, gap = GAP_MS) {
       document.removeEventListener("visibilitychange", reload.shown);
       reload.stop();
     };
-  }, [gap]);
+  }, []);
 }

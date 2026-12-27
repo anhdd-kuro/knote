@@ -106266,7 +106266,7 @@
       "to": [
         "modules/tasks/doc-tasks.ts"
       ],
-      "note": "Fork: badgesChanged() asks the people a changed task is listed for, for the bootstrap. A new upstream rule in taskRows for who sees a task without a person needs it too."
+      "note": "Fork: badgesChanged() asks the people a changed task is listed for, for the bootstrap. newCountChanged() adds those whose number of new tasks changed. A new upstream rule in taskRows for who sees a task without a person needs it too."
     },
     {
       "from": "modules/api/api.ts",
@@ -106276,7 +106276,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Fork: database.settings calls treeChanged(), because what counts as done and due is in the My tasks badge. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
+      "note": "Fork: database.settings calls treeChanged(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
     },
     {
       "from": "modules/ui/ui/use-workspace-signals.ts",
@@ -106372,6 +106372,204 @@
       "note": "Fork: reads the record counts again with useContentChanges() as well as with a new taxonomy."
     },
     {
+      "from": "modules/appearance/workspace-fonts.ts",
+      "names": [
+        "setStoredTheme",
+        "deleteWorkspaceFont",
+        "renameWorkspaceFont"
+      ],
+      "to": [
+        "modules/appearance/workspace-fonts.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/appearance/ui-themes-server.ts",
+      "names": [
+        "saveTheme",
+        "deleteTheme",
+        "chooseTheme",
+        "setWorkspaceTheme"
+      ],
+      "to": [
+        "modules/appearance/ui-themes-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/editor-kit/auto-link-rules.ts",
+      "names": [
+        "saveWorkspaceLinkRules",
+        "importLinkRules"
+      ],
+      "to": [
+        "modules/editor-kit/auto-link-rules.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/import-export/print-settings.ts",
+      "names": [
+        "setWorkspacePresets"
+      ],
+      "to": [
+        "modules/import-export/print-settings.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/publishing/branding.ts",
+      "names": [
+        "uploadBranding",
+        "removeBrandingAsset"
+      ],
+      "to": [
+        "modules/publishing/branding.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/home/home-layout.ts",
+      "names": [
+        "setTeamDefault"
+      ],
+      "to": [
+        "modules/home/home-layout.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/document-model/journal-options.ts",
+      "names": [
+        "setJournalOptions"
+      ],
+      "to": [
+        "modules/document-model/journal-options.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/journal/journal-extras.ts",
+      "names": [
+        "setJournalLock",
+        "unlockUntil",
+        "lockJournalNow"
+      ],
+      "to": [
+        "modules/journal/journal-extras.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/page-locks/protected-pages.ts",
+      "names": [
+        "setSpaceProtection",
+        "unlockFor",
+        "lockSpaceNow"
+      ],
+      "to": [
+        "modules/page-locks/protected-pages.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/search/collections.ts",
+      "names": [
+        "createCollection",
+        "updateCollection",
+        "deleteCollection",
+        "restoreCollection",
+        "reorderCollections"
+      ],
+      "to": [
+        "modules/search/collections.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/ai/access.ts",
+      "names": [
+        "setAiBlock"
+      ],
+      "to": [
+        "modules/ai/access.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/documents/meta-scope-server.ts",
+      "names": [
+        "changeScope"
+      ],
+      "to": [
+        "modules/documents/meta-scope-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "pagePropertiesCommand",
+        "applyPortableMeta",
+        "importTaxonomy",
+        "saveTag"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/onboarding/getting-started.ts",
+      "names": [
+        "setCompletion"
+      ],
+      "to": [
+        "modules/onboarding/getting-started.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/document-model/page-activity.ts",
+      "names": [
+        "visitPage"
+      ],
+      "to": [
+        "modules/document-model/page-activity.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/mobile/mobile-widget-actions.ts",
+      "names": [
+        "readAllMentions"
+      ],
+      "to": [
+        "modules/mobile/mobile-widget-actions.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/notifications/notification-actions.ts",
+      "names": [
+        "notificationAction"
+      ],
+      "to": [
+        "modules/notifications/notification-actions.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/api/api.ts",
+      "names": [
+        "OWN_SETTINGS"
+      ],
+      "to": [
+        "modules/api/api.ts"
+      ],
+      "note": "Fork: also names the commands for favourites, the capture inbox, tasks seen, the checklist, the sample space and the AI settings, so the person's other tabs load the bootstrap. A new command that writes what the bootstrap carries for one person belongs here."
+    },
+    {
       "from": "modules/home/ui/home.tsx",
       "names": [
         "WorkspaceHome"
@@ -106379,7 +106577,7 @@
       "to": [
         "modules/home/ui/home.tsx"
       ],
-      "note": "Fork: reloads the widgets with useContentChanges(), at most every 20 s, as well as stale ones with a new bootstrap."
+      "note": "Fork: reloads the widgets with useContentChanges() and with a new bootstrap, at most every 20 s; a signal within the 20 s is postponed, not dropped."
     },
     {
       "names": [],

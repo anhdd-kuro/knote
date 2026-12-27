@@ -44,6 +44,7 @@ import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import { isGuest, memberRole, pageRole, requireMember, spaceRole } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { cellText } from "@/modules/shared/cell-text";
 import {
@@ -218,6 +219,10 @@ async function setPosition(userId: string, collectionId: string, position: numbe
     .values({ user_id: userId, collection_id: collectionId, position })
     .onConflictDoUpdate({ target: [o.user_id, o.collection_id], set: { position: q`excluded.position` } });
 }
+function collectionChanged(user: Identity, workspaceId: string, shared: boolean) {
+  if (shared) treeChangedOnCommit(workspaceId);
+  else bootstrapChangedOnCommit([user.id]);
+}
 const createInput = z.object({ workspaceId: z.uuid(), name: nameSchema, query: z.string(), icon: iconSchema.optional(), shared: z.boolean().optional() });
 export async function createCollection(user: Identity, raw: Parameters<typeof createInput.parse>[0]) {
   const b = createInput.parse(raw);
@@ -241,6 +246,7 @@ export async function createCollection(user: Identity, raw: Parameters<typeof cr
     await append(user.id, cid, b.workspaceId);
   }
   if (b.shared) await audit(user.id, "collection.share", cid, b.name);
+  collectionChanged(user, b.workspaceId, !!b.shared);
   return { id: cid, query };
 }
 const updateInput = z.object({ collectionId: z.uuid(), name: nameSchema.optional(), query: z.string().optional(), icon: iconSchema.optional(), shared: z.boolean().optional() });
@@ -258,18 +264,21 @@ export async function updateCollection(user: Identity, raw: Parameters<typeof up
     .update(collectionsTable)
     .set({ name: b.name ?? c.name, icon: b.icon ?? c.icon, query, shared: (b.shared ?? !!c.shared) ? 1 : 0, updated_at: Date.now() })
     .where(eq(collectionsTable.id, c.id));
+  collectionChanged(user, c.workspace_id, !!c.shared || !!b.shared);
   return { id: c.id, query };
 }
 const collectionIdSchema = z.uuid();
 export async function deleteCollection(user: Identity, collectionId: Parameters<typeof collectionIdSchema.parse>[0]) {
   const c = await requireCollection(user, collectionIdSchema.parse(collectionId), true);
   await orm.update(collectionsTable).set({ deleted_at: Date.now() }).where(eq(collectionsTable.id, c.id));
+  collectionChanged(user, c.workspace_id, !!c.shared);
   return { id: c.id };
 }
 export async function restoreCollection(user: Identity, collectionId: Parameters<typeof collectionIdSchema.parse>[0]) {
   const c = await requireCollection(user, collectionIdSchema.parse(collectionId), true, true);
   await checkLimits(user, c.workspace_id, !!c.shared && c.owner_id === user.id, c.id);
   await orm.update(collectionsTable).set({ deleted_at: null }).where(eq(collectionsTable.id, c.id));
+  collectionChanged(user, c.workspace_id, !!c.shared);
   return { id: c.id };
 }
 const duplicateInput = z.object({ collectionId: z.uuid(), name: nameSchema.optional() });
@@ -286,6 +295,7 @@ export async function reorderCollections(user: Identity, raw: Parameters<typeof 
   // (command() runs this in its transaction.)
   await forEachAsync(b.order
     .filter((cid) => visible.has(cid)), async (cid, i) => await setPosition(user.id, cid, i + 1));
+  bootstrapChangedOnCommit([user.id]);
 }
 // search.save (before #86): the kind and the space become part of the query.
 const savedSearchInput = z.object({

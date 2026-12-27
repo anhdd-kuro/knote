@@ -7,7 +7,7 @@
 // bootstrap changes (refreshNavigation): a page moved, trashed or no
 // longer readable does not stay listed.
 import { z } from "zod";
-import { useInfiniteQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/modules/ui/ui/ui";
 import { usePanelKey } from "@/modules/ui/ui/query-boundary";
 
@@ -119,6 +119,37 @@ export async function loadMore<T extends { items: { key: string }[] }>(query: Mo
 // bootstrap changed: modules/app-shell/ui/shell-data/use-page-data.ts) – moved,
 // trashed and no longer readable pages go. Keys: usePanelKey's four parts,
 // then the kind.
+type Refresh = { again: boolean; done: Promise<void> };
+const refreshes = new WeakMap<QueryClient, Refresh>();
+const SHOWN = { predicate: (query: Query) => query.queryKey[0] === "account" && (query.queryKey[4] === LEVEL_KEY || query.queryKey[4] === SECTION_KEY) };
+const PAUSE_MS = { min: 1000, max: 10_000 },
+  GIVE_UP_MS = 60_000;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+async function refreshUntilQuiet(client: QueryClient, refresh: Refresh) {
+  let stuck = false;
+  do {
+    refresh.again = !stuck && client.isFetching(SHOWN) > 0;
+    const started = Date.now();
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    stuck = await Promise.race([
+      client.invalidateQueries(SHOWN, { cancelRefetch: stuck }).then(() => false),
+      new Promise<true>((resolve) => {
+        giveUp = setTimeout(() => resolve(true), GIVE_UP_MS);
+      }),
+    ]);
+    clearTimeout(giveUp);
+    if (stuck) refresh.again = true;
+    else if (refresh.again) await wait(Math.min(Math.max(Date.now() - started, PAUSE_MS.min), PAUSE_MS.max));
+  } while (refresh.again);
+}
 export function refreshNavigation(client: QueryClient) {
-  return client.invalidateQueries({ predicate: (query) => query.queryKey[0] === "account" && (query.queryKey[4] === LEVEL_KEY || query.queryKey[4] === SECTION_KEY) });
+  const running = refreshes.get(client);
+  if (running) {
+    running.again = true;
+    return running.done;
+  }
+  const refresh: Refresh = { again: false, done: Promise.resolve() };
+  refreshes.set(client, refresh);
+  refresh.done = refreshUntilQuiet(client, refresh).finally(() => refreshes.delete(client));
+  return refresh.done;
 }

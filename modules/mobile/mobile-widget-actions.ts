@@ -32,6 +32,7 @@ import { pageModule, requireModule } from "@/modules/feature-modules/instance-mo
 import { dayTitle } from "@/modules/journal/journal";
 import { recordPageEdit } from "@/modules/documents/page-activity";
 import { requirePage } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { requireRow } from "@/modules/record-access/require-row";
 import { transcribe, transcriptionEnabled } from "@/modules/transcription/transcribe";
 import { sanitizeFileName, stripLocation, verifiedMime } from "@/modules/files/upload-safety";
@@ -472,6 +473,7 @@ async function readAllMentions(user: Identity) {
       .set({ read_at: new Date().toISOString().replace("T", " ").slice(0, 19) })
       .where(and(eq(n.user_id, user.id), eq(n.kind, "mention"), isNull(n.read_at))),
   );
+  if (changed) bootstrapChangedOnCommit([user.id]);
   return { changed: Number(changed) };
 }
 

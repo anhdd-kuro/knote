@@ -77,6 +77,29 @@ test("a database on the start page follows an edit elsewhere", async ({ browser 
   await context.close();
 });
 
+test("the start page follows quick edits elsewhere next to a list of recent edits, too", async ({ browser }, info) => {
+  const { context, page, command, boot, place, database, seen, settle } = await open(browser, info);
+  const widgets = [
+    { id: "belege", kind: "database", size: "m", config: { pageId: database.id } },
+    { id: "zuletzt", kind: "recent", size: "m", config: { mode: "edited" } },
+  ];
+  await command({ action: "home.save", workspaceId: place.workspaceId, layout: { ...boot.home.layout, widgets } });
+  await page.goto("/#home");
+  const widget = page.locator('.home-widget[data-widget-kind="database"]');
+  await expect(widget).toBeVisible(within);
+  await expect(page.locator('.home-widget[data-widget-kind="recent"]')).toBeVisible(within);
+  await settle(3000);
+  const first = `Eins ${Date.now()}`,
+    second = `Zwei ${Date.now()}`;
+  await command({ action: "row.create", pageId: database.id, cells: { title: first } });
+  await expect(widget.getByText(first)).toBeVisible({ timeout: 35_000 });
+  await command({ action: "row.create", pageId: database.id, cells: { title: second } });
+  await expect(widget.getByText(second)).toBeVisible({ timeout: 35_000 });
+  expect(seen.workspace, "loads of the workspace").toBeGreaterThan(0);
+  await command({ action: "home.save", workspaceId: place.workspaceId, layout: boot.home.layout });
+  await context.close();
+});
+
 test("the page browser follows an edit elsewhere in each of its tabs", async ({ browser }, info) => {
   const { context, page, command, place, seen, settle } = await open(browser, info);
   const tag = `${info.project.name}${Date.now()}`;

@@ -3,7 +3,7 @@
 // look again (and, with e-mail on, it lands in the e-mail summary).
 import { and, count, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { all, id, one, run, nowText } from "@/modules/platform/db";
-import { orm } from "@/modules/platform/orm";
+import { changes as changedRows, orm } from "@/modules/platform/orm";
 import { groupMembersTable } from "@/modules/platform/db-schema/group-members";
 import { notificationsTable } from "@/modules/platform/db-schema/notifications";
 import { pageEditsTable } from "@/modules/platform/db-schema/page-edits";
@@ -13,6 +13,7 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { pageRole } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { compareParagraphs, htmlParagraphs, type TextChange } from "@/modules/document-model/text-diff";
 import type { Identity, Page } from "@/modules/shared/types";
@@ -140,10 +141,13 @@ export async function visitPage(user: Identity, page: Page, html: string | null)
   await recordSearchVisit(user, page.id);
   // Looking at the page answers its change notification.
   const n = notificationsTable;
-  await orm
-    .update(n)
-    .set({ read_at: nowText() })
-    .where(and(eq(n.user_id, user.id), eq(n.page_id, page.id), eq(n.kind, "change"), isNull(n.read_at)));
+  const answered = await changedRows(
+    orm
+      .update(n)
+      .set({ read_at: nowText() })
+      .where(and(eq(n.user_id, user.id), eq(n.page_id, page.id), eq(n.kind, "change"), isNull(n.read_at))),
+  );
+  if (answered) bootstrapChangedOnCommit([user.id]);
   return since;
 }
 function trimContext(changes: TextChange[]) {

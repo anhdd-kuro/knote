@@ -399,6 +399,7 @@ async function renameTagBranch(user: Identity, workspaceId: string, renames: Bra
 
 // `write` is the command's page check (editor rights, journal PIN, lock).
 export async function pagePropertiesCommand(user: Identity, action: string, input: Parameters<CommandRunner>[1], write: () => (Page) | Promise<Page>) {
+  if (action !== "page.properties" && action !== "pages.tag") treeChangedOnCommit(uuid.parse(input.workspaceId));
   switch (action) {
     // { pageId, tags?: [id or name], addTags?, removeTags?, values?: { id or name: value | null } }
     case "page.properties": {
@@ -789,6 +790,7 @@ export async function applyPortableMeta(
         created_by: user?.id ?? null,
         created_at: Date.now(),
       });
+      treeChangedOnCommit(page.workspace_id);
       stored = await one<DefRow>("SELECT * FROM page_property_defs WHERE id=?", propertyId);
     }
     if (!stored) continue;
@@ -801,6 +803,7 @@ export async function applyPortableMeta(
       const merged = cleanOptions([...def.options, ...wanted].slice(0, MAX_OPTIONS));
       if (merged.length !== def.options.length) {
         await orm.update(pd).set({ options: JSON.stringify(merged) }).where(eq(pd.id, def.id));
+        treeChangedOnCommit(page.workspace_id);
         def = { ...def, options: merged };
       }
     }
@@ -1088,6 +1091,7 @@ export async function importTaxonomy(
       }
     }
   if (!createDefinitions) return;
+  treeChangedOnCommit(workspaceId);
   for (const property of taxonomy.properties) {
     const name = cleanName(property.name, MAX_PROPERTY_NAME);
     const spaceId = scopeFor(property.spaceId);
@@ -1168,6 +1172,7 @@ async function createTag(user: Identity, workspaceId: string, spaceId: string | 
 export async function saveTag(user: Identity, input: z.input<typeof tagSaveSchema>): Promise<{ ok: true; id: string }> {
   const b = tagSaveSchema.parse(input);
   return db.tx(async () => {
+    treeChangedOnCommit(b.workspaceId);
     await requireMember(user, b.workspaceId, "editor");
     const name = tagPath(cleanTagName(b.name));
     if (!name) throw new HttpError(400, "Bitte einen Namen angeben.");

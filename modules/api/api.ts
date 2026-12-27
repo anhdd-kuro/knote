@@ -922,7 +922,7 @@ async function restorableImage(
 // other tabs and apps hear of it over the live channel
 // (modules/workspaces/workspace-live.ts profileChanged) and load the bootstrap again.
 const OWN_SETTINGS_READS = new Set(["profile.toolbarLayoutState", "profile.sidebarLayoutState"]);
-const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config"]);
+const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "ai.settings", "ai.provider", "ai.rule"]);
 export const changesOwnSettings = (action: string) => (action.startsWith("profile.") && !OWN_SETTINGS_READS.has(action)) || OWN_SETTINGS.has(action);
 const GIT_EXPORT_ENDS = new Set([
   "space.gitExport",
@@ -1683,6 +1683,8 @@ async function runCommand(
             );
           await orm.update(workspacesTable).set({ icon }).where(eq(workspacesTable.id, wid()));
         }
+        const people = await orm.select({ user_id: membersTable.user_id }).from(membersTable).where(eq(membersTable.workspace_id, wid()));
+        bootstrapChangedOnCommit(people.map((m) => m.user_id));
         // "Arbeitsbereich als Bibliothek" and the hidden places (#564).
         if (b.library !== undefined || b.hidden !== undefined)
           result = { ok: true, navigation: await saveWorkspaceNavigation(user, wid(), { library: b.library, hidden: b.hidden }) };
@@ -6017,7 +6019,7 @@ import { addSsoMapping, deleteSsoMapping } from "@/modules/auth/sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "@/modules/notifications/mail";
 import { documentChanged, publishDocumentUpdate, threadsChanged } from "@/modules/document-model/document-live";
 import { documentKey } from "@/modules/shared/live-key";
-import { notificationsChanged, pagesChanged, profileChanged, treeChanged, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
+import { bootstrapChangedOnCommit, notificationsChanged, pagesChanged, profileChanged, treeChanged, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { setDateReminder } from "@/modules/databases/date-reminders";
 import { deletePageReminder, listPageReminders, setPageReminder } from "@/modules/notifications/page-reminders";
 import { setRowAppearance, setRowRecurrence } from "@/modules/databases/row-appearance";
