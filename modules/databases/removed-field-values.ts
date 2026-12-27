@@ -61,10 +61,11 @@ export async function holdsValues(pageId: string, ids: string[]) {
 
 export async function mayHoldValues(pageId: string, ids: string[], unchangedSince: number) {
   if (!prefiltered(ids)) return true;
+  const signs = [...ids.map((id) => `"${id}"`), String.raw`\u00`];
   return !!(await one(
-    `SELECT 1 AS x FROM rows WHERE page_id=?${likeAny(ids)} AND NOT EXISTS(SELECT 1 FROM row_changes c WHERE c.page_id=rows.page_id AND c.row_id=rows.id AND c.seq>?) LIMIT 1`,
+    `SELECT 1 AS x FROM rows WHERE page_id=? AND (${signs.map(() => `${sql.instr("cells", "?")}>0`).join(" OR ")}) AND NOT EXISTS(SELECT 1 FROM row_changes c WHERE c.page_id=rows.page_id AND c.row_id=rows.id AND c.seq>?) LIMIT 1`,
     pageId,
-    ...likeParams(ids),
+    ...signs,
     unchangedSince,
   ));
 }

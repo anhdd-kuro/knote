@@ -105,6 +105,18 @@ test("a record already holds a value under the new property's id: every record a
   assert.deepEqual(await everywhere("Altwert"), [ids[0]]);
 });
 
+for (const [notation, stored] of [
+  ["a space after the key", '{"title":"Amsel","left" : "Altwert"}'],
+  ["an escape in the key", String.raw`{"title":"Amsel","le\u0066t":"Altwert"}`],
+])
+  test(`a record already holds a value, stored with ${notation}: every record anew`, async () => {
+    const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }, { title: "Drossel" }]);
+    await run("UPDATE rows SET cells=? WHERE id=?", stored, ids[0]);
+    assert.deepEqual(await find(pid, "altwert"), []);
+    await setFields(pid, [TITLE, { id: "left", name: "Rest", type: "text" }]);
+    assert.deepEqual(await find(pid, "altwert"), [ids[0]]);
+  });
+
 test("so many new properties, or such an id, that the records cannot be narrowed down: every record anew", async () => {
   const many = Array.from({ length: 51 }, (_, i): Field => ({ id: `n${i}`, name: `Neu ${i}`, type: "text" }));
   for (const added of [many, [{ id: "straße", name: "Straße", type: "text" } satisfies Field]]) {
