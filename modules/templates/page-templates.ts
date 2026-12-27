@@ -66,6 +66,7 @@ import {
 } from "@/modules/database-model/relation-sync";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { importNotebook, notebookArchiveSchema } from "@/modules/notebooks/notebook";
+import { treeChangedForGuests } from "@/modules/workspaces/workspace-live";
 import type { Identity, Page, Field, Row, Space } from "@/modules/shared/types";
 import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { personCell, personIds } from "@/modules/database-model/person-values";
@@ -355,6 +356,7 @@ export async function applyPageTemplate(
     if (backup) snapshotId = await databaseSnapshot(user, page);
     await orm.delete(commentsTable).where(and(eq(commentsTable.page_id, page.id), isNotNull(commentsTable.row_id)));
     await orm.delete(rowsTable).where(eq(rowsTable.page_id, page.id));
+    await treeChangedForGuests(page.workspace_id);
     await flushRelationChanges(user);
     await orm.delete(twoWayRelationsTable).where(or(eq(twoWayRelationsTable.left_page, page.id), eq(twoWayRelationsTable.right_page, page.id)));
     await orm.delete(rowTemplatesTable).where(eq(rowTemplatesTable.page_id, page.id));

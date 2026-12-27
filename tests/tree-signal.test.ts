@@ -220,14 +220,25 @@ test("a guest's tags and properties: the first and the last use on a page and in
   await step("the tag taken off", true, { tag: false, property: false }, edit({ topics: [] }));
   await step("the tag put on", true, { tag: true, property: false }, edit({ topics: ["Gast"] }));
   await step("the record deleted", true, { tag: false, property: false }, () => command(owner, { action: "row.delete", pageId: tasks, rowId: row }));
-  await step("another record with the tag", true, { tag: true, property: false }, () => command(owner, { action: "row.create", pageId: tasks, cells: { title: "Y", topics: ["Gast"] } }));
-  const access = (read: "all" | "editors") => async () => {
+  await step("another record with the tag", true, { tag: true, property: false }, async () => {
+    row = createdResult(await command(owner, { action: "row.create", pageId: tasks, cells: { title: "Y", topics: ["Gast"] } })).id;
+  });
+  const hiddenField = { id: "inner", name: "Intern", type: "multiselect", tagOptions: true, access: { read: "editors" } };
+  const update = (change: (fields: { id: string }[]) => object[]) => async () => {
     const { fields, views, version: v } = (await one<{ fields: string; views: string; version: number }>("SELECT fields,views,version FROM databases WHERE page_id=?", tasks))!;
-    const changed = JSON.parse(fields).map((f: { id: string }) => (f.id === "topics" ? { ...f, access: { read } } : f));
-    await command(owner, { action: "database.update", pageId: tasks, version: v, fields: changed, views: JSON.parse(views) });
+    await command(owner, { action: "database.update", pageId: tasks, version: v, fields: change(JSON.parse(fields)), views: JSON.parse(views) });
   };
+  const access = (read: "all" | "editors") => update((fields) => fields.map((f) => (f.id === "topics" ? { ...f, access: { read } } : f)));
   await step("the property hidden from the guest", true, { tag: false, property: false }, access("editors"));
   await step("the property shown again", true, { tag: true, property: false }, access("all"));
+  await update((fields) => [...fields, hiddenField])();
+  await step("the tag moved to a property hidden from the guest", true, { tag: false, property: false }, edit({ topics: [], inner: ["Gast"] }));
+  await step("the tag moved back", true, { tag: true, property: false }, edit({ topics: ["Gast"], inner: [] }));
+  const templateId = createdResult(await command(owner, { action: "template.save", pageId: await create({ title: "Leer", kind: "database" }), name: "Leer" })).id;
+  await step("a template without records put over the database", true, { tag: false, property: false }, async () => {
+    const { version: v } = (await one<{ version: number }>("SELECT version FROM databases WHERE page_id=?", tasks))!;
+    await command(owner, { action: "template.apply", pageId: tasks, templateId, version: v });
+  });
   mine.stop();
 });
 
@@ -319,7 +330,7 @@ test("a tab fetches nothing for changed pages without ids", () => {
   assert.deepEqual(wantedFor({ type: "changed", parts: ["tree"] }, doc), { boot: true, page: false });
 });
 
-test("renames, edits and new pages at the same time do not deadlock, and each is told", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer" }, async () => {
+test("renames, edits and new pages at the same time do not deadlock, each moves its versions, and signals go out", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer" }, async () => {
   assert.equal(database().backend, "postgres");
   const order = (await all<{ tgname: string; tbl: string }>(
     "SELECT tgname,tgrelid::regclass::text tbl FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'cache_%' AND tgrelid IN ('pages'::regclass,'spaces'::regclass) ORDER BY tgname COLLATE \"C\"",

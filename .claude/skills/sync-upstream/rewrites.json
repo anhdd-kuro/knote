@@ -106180,7 +106180,7 @@
       "to": [
         "modules/databases/row-activity.ts"
       ],
-      "note": "Fork: tagsInUseChanged() compares the tag names of each noted record write; when they changed, treeChangedForGuests() asks the tabs for the bootstrap, whose tags a guest sees by their use in records."
+      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedForGuests(), because deletes are not noted."
     },
     {
       "from": "modules/databases/tag-fields.ts",
@@ -106235,6 +106235,16 @@
         "modules/calls/media.ts"
       ],
       "note": "Fork: the removed person goes to sharePeopleChanged()."
+    },
+    {
+      "from": "modules/templates/page-templates.ts",
+      "names": [
+        "applyPageTemplate"
+      ],
+      "to": [
+        "modules/templates/page-templates.ts"
+      ],
+      "note": "Fork: replacing the records of a database calls treeChangedForGuests(), because deleted records are not in the activity queue."
     }
   ]
 }

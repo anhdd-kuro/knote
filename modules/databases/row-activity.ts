@@ -31,7 +31,7 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
-import { treeChangedForGuests } from "@/modules/workspaces/workspace-live";
+import { hasGuests, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { foldName } from "@/modules/shared/fold-name";
 import { isTagField } from "@/modules/shared/tag-field";
 import { optionColor } from "@/modules/shared/option-colors";
@@ -165,14 +165,12 @@ async function apply(note: Note, fieldsOf: (pageId: string) => Promise<Map<strin
   }
 }
 
-async function tagsInUseChanged(note: Note, fields: Map<string, Field>) {
-  const tagFields = [...fields.values()].filter(isTagField);
-  if (!tagFields.length) return false;
+async function tagsInUseChanged(note: Note, tagFields: Field[]) {
   const created = note.old_cells === null && note.new_cells === null;
   const stored = created ? (await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", note.row_id))?.cells ?? null : note.new_cells;
   const used = (cells: string | null) => {
     const values = parse(cells);
-    return JSON.stringify([...new Set(tagFields.flatMap((f) => [values[f.id] ?? []].flat()).map((name) => foldName(String(name))))].sort());
+    return JSON.stringify(tagFields.map((f) => [...new Set([values[f.id] ?? []].flat().map((name) => foldName(String(name))))].sort()));
   };
   return used(note.old_cells) !== used(stored);
 }
@@ -191,22 +189,32 @@ export async function drainRowActivity(limit = 500) {
     }
     return known;
   };
-  const retagged = new Set<string>();
+  const watched = new Map<string, { workspaceId: string; tagFields: Field[] } | null>();
+  const watchedBy = async (pageId: string) => {
+    let known = watched.get(pageId);
+    if (known === undefined) {
+      const tagFields = [...(await fieldsOf(pageId)).values()].filter(isTagField);
+      const workspaceId = tagFields.length ? (await one<{ workspace_id: string }>("SELECT workspace_id FROM pages WHERE id=?", pageId))?.workspace_id : undefined;
+      known = workspaceId && (await hasGuests(workspaceId)) ? { workspaceId, tagFields } : null;
+      watched.set(pageId, known);
+    }
+    return known;
+  };
   let done = 0;
   for (;;) {
     const notes = await all<Note>(`SELECT * FROM row_activity_queue ORDER BY id LIMIT ${limit}${sql.skipLocked()}`);
     if (!notes.length) break;
     for (const note of notes) {
       await apply(note, fieldsOf);
-      if (!retagged.has(note.page_id) && (await tagsInUseChanged(note, await fieldsOf(note.page_id)))) retagged.add(note.page_id);
+      const guests = await watchedBy(note.page_id);
+      if (guests && (await tagsInUseChanged(note, guests.tagFields))) {
+        treeChangedOnCommit(guests.workspaceId);
+        watched.set(note.page_id, null);
+      }
     }
     await run(`DELETE FROM row_activity_queue WHERE id IN (${notes.map(() => "?").join(",")})`, ...notes.map((n) => n.id));
     done += notes.length;
     if (notes.length < limit) break;
-  }
-  for (const pageId of retagged) {
-    const page = await one<{ workspace_id: string }>("SELECT workspace_id FROM pages WHERE id=?", pageId);
-    if (page) await treeChangedForGuests(page.workspace_id);
   }
   return done;
 }

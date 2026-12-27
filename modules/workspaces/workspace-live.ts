@@ -183,9 +183,11 @@ function onceCommitted(signal: () => void) {
 }
 export const treeChangedOnCommit = (workspaceId: string) => onceCommitted(() => treeChanged(workspaceId));
 export const bootstrapChangedOnCommit = (userIds: string[]) => onceCommitted(() => profileChanged(userIds));
+export async function hasGuests(workspaceId: string) {
+  return (await orm.select({ user_id: workspaceGuestsTable.user_id }).from(workspaceGuestsTable).where(eq(workspaceGuestsTable.workspace_id, workspaceId)).limit(1)).length > 0;
+}
 export async function treeChangedForGuests(workspaceId: string) {
-  const [guest] = await orm.select({ user_id: workspaceGuestsTable.user_id }).from(workspaceGuestsTable).where(eq(workspaceGuestsTable.workspace_id, workspaceId)).limit(1);
-  if (guest) treeChangedOnCommit(workspaceId);
+  if (await hasGuests(workspaceId)) treeChangedOnCommit(workspaceId);
 }
 
 // Calls in these contexts ("page:<id>") started, ended or changed who is in
