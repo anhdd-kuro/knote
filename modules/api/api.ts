@@ -306,7 +306,7 @@ import {
 import { MAX_TEMPLATE_PAYLOAD, spaceRefsMessage } from "@/modules/shared/template-rules";
 import { formSettings, saveFormSubmission } from "@/modules/forms/forms";
 import { dropCells, holdsValues, restoreRemovedValues } from "@/modules/databases/removed-field-values";
-import { propertyNamesChanged, recordTextsChanged } from "@/modules/databases/record-index-fields";
+import { onlyAddsTypedFields } from "@/modules/databases/record-index-fields";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { cleanFormConfigTexts } from "@/modules/forms/form-text";
 import {
@@ -3498,18 +3498,26 @@ async function runCommand(
         await validateViewRowOrders(pid(), views);
         // Changed read rules change what search may index, so does "In
         // Suche einbeziehen" (#1170).
-        const addedFields = fields.filter((f) => !d.fields.some((o) => o.id === f.id)).map((f) => f.id);
-        if (recordTextsChanged(d.fields, fields) || b.restoreValues === true || (await holdsValues(pid(), addedFields))) {
-          // INSERT … SELECT: raw.
+        const listChanged =
+          JSON.stringify(d.fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true])) !==
+          JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
+        const everyRecord =
+          listChanged &&
+          (b.restoreValues === true ||
+            !onlyAddsTypedFields(d.fields, fields) ||
+            (await holdsValues(pid(), fields.filter((f) => !d.fields.some((o) => o.id === f.id)).map((f) => f.id))));
+        // INSERT … SELECT: raw (here and below).
+        if (everyRecord)
           await run(
-            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
+            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? UNION ALL SELECT ?,'' WHERE true ON CONFLICT DO NOTHING",
+            pid(),
             pid(),
           );
-          await run(
-            "INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
-            pid(),
-          );
-        }
+        else if (listChanged) await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
+        // Aliases weigh like the title in the search: index the records again
+        // when the aliases property changes.
+        if (everyRecord || aliasField(fields)?.id !== aliasField(d.fields)?.id)
+          await run("INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
         // Formatted text (#126): a property that becomes or stops being
         // formatted text keeps its values' text.
         await convertFormattedValues(pid(), d.fields, fields);
@@ -3545,8 +3553,6 @@ async function runCommand(
           const numbers = await withRowActivity({ k: "tickets" }, () => takeOverTicketNumbers(pid(), before, d.fields, copy), user.id);
           result = { ticketNumbers: numbers, ...(!!copy && { copyField: copy.id }) };
         }
-        if (propertyNamesChanged(d.fields, fields))
-          await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         await orm
           .update(databasesTable)
           .set({ fields: JSON.stringify(fields), views: JSON.stringify(views), version: dsql`${databasesTable.version} + 1` })

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,10 +13,9 @@ const { createWorkspace } = await import("../modules/workspaces/seed");
 const { queryRows } = await import("../modules/database-model/database");
 const { queryDatabaseRows } = await import("../modules/databases/database-query");
 const { syncCellSearch } = await import("../modules/databases/cell-search");
-const { recordTextsChanged } = await import("../modules/databases/record-index-fields");
 const { searchWorkspace, drainSearchIndex } = await import("../modules/search/search-index");
+const { publicHiddenFieldIds } = await import("../modules/shared/field-visibility");
 const { removeCellSearch } = await import("../modules/platform/search-store");
-const { sourceText } = await import("../modules/ai/sources");
 const { createdResult } = await import("./helpers/created-result");
 const { onPostgres } = await import("./helpers/backend");
 
@@ -46,7 +46,7 @@ async function settle() {
   await drainSearchIndex();
   await run("DELETE FROM ai_embed_dirty");
 }
-async function setFields(pid: string, fields: Field[], extra: { restoreValues?: boolean; views?: View[]; ticketTakeover?: { fieldId: string; copyName: string } } = {}) {
+async function setFields(pid: string, fields: Field[], extra: { restoreValues?: boolean; views?: View[] } = {}) {
   const d = await database(pid);
   await command(ana, { action: "database.update", pageId: pid, version: d.version, views: d.views, fields, ...extra });
 }
@@ -142,42 +142,21 @@ test("a new restricted property hides what is derived from it from the search ov
   assert.deepEqual(await everywhere("Spitzenverdienst"), []);
 });
 
-test("ticket numbers added, changed and removed are followed by the search over everything", async () => {
-  const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }]);
-  await setFields(pid, [TITLE, { id: "nr", name: "Nr", type: "id", prefix: "WERK" }]);
-  assert.deepEqual(await everywhere("WERK-1"), ids);
-  await setFields(pid, [TITLE, { id: "nr", name: "Nr", type: "id", prefix: "HALLE" }]);
-  assert.deepEqual(await everywhere("WERK-1"), []);
-  assert.deepEqual(await everywhere("HALLE-1"), ids);
-  await setFields(pid, [TITLE]);
-  assert.deepEqual(await everywhere("HALLE-1"), []);
-});
-
-test("a new name changes no record's entry, a new order of the values and a new title property do", async () => {
-  const { pid, ids } = await newDatabase([TITLE, CODE, AMOUNT], [{ title: "Amsel", code: "Rotkehlchen", amount: 7 }]);
-  await setFields(pid, [TITLE, { ...CODE, name: "Kennung" }, AMOUNT]);
-  assert.deepEqual(await marked("search_dirty", pid), []);
-  assert.deepEqual(await marked("ai_embed_dirty", pid), [""], "the database's own entry names its properties");
-  assert.deepEqual(await find(pid, "rotkehlchen"), ids);
-  await settle();
-  assert.deepEqual(await everywhere('"Rotkehlchen · 7"'), ids);
-  await setFields(pid, [TITLE, AMOUNT, { ...CODE, name: "Kennung" }]);
-  assert.deepEqual(await marked("search_dirty", pid), ids);
-  assert.deepEqual(await everywhere('"7 · Rotkehlchen"'), ids);
-  assert.deepEqual(await everywhere('"Rotkehlchen · 7"'), []);
-  await settle();
-  await setFields(pid, [{ ...CODE, name: "Kennung" }, TITLE, AMOUNT]);
-  assert.deepEqual(await marked("search_dirty", pid), ids);
-  const [hit] = await searchWorkspace(ana, wid, "Rotkehlchen");
-  assert.equal(hit?.title, "Rotkehlchen");
-});
-
-test("properties that are not searched change places: the AI's text of the records is written anew", async () => {
-  const [code, amount] = [{ ...CODE, searchable: false }, { ...AMOUNT, searchable: false }];
-  const { pid, ids } = await newDatabase([TITLE, code, amount], [{ title: "Amsel", code: "Rotkehlchen", amount: 7 }]);
-  await setFields(pid, [TITLE, amount, code]);
-  assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids].sort());
-  assert.match((await sourceText(pid, ids[0]))!.chunks.join("\n"), /Betrag: 7\nCode: Rotkehlchen/);
+test("a new property that takes the title's place, or is the first one everybody can read: every record anew", async () => {
+  const salary: Field = { id: "salary", name: "Gehalt", type: "number", access: { read: "owners" } };
+  const reads = (field: Field): Field => ({ ...field, ai: { prompt: "Fasse {Gehalt} zusammen" } });
+  const added: Field = { id: "new", name: "Neu", type: "text" };
+  const steps: [Field[], Field[]][] = [
+    [[TITLE, CODE], [added, TITLE, CODE]],
+    [[TITLE, salary], [reads(added), TITLE, salary]],
+    [[reads(TITLE), salary, CODE], [reads(TITLE), salary, added, CODE]],
+  ];
+  for (const [before, after] of steps) {
+    const { pid, ids } = await newDatabase(before, [{ title: "Amsel", code: "QX-1" }]);
+    await setFields(pid, after);
+    assert.deepEqual(await marked("search_dirty", pid), ids, JSON.stringify(after));
+    assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids], JSON.stringify(after));
+  }
 });
 
 test("a save that changes only a view queues nothing for either search", async () => {
@@ -187,28 +166,112 @@ test("a save that changes only a view queues nothing for either search", async (
   assert.deepEqual(await marked("ai_embed_dirty", pid), []);
 });
 
-test("a new type that reads the same values queues no record, and the values are still found", async () => {
-  const { pid, ids } = await newDatabase([TITLE, CODE, AMOUNT], [{ title: "Amsel", code: "Blau*kehl*chen", amount: 7431 }, { title: "Drossel", code: "Wiedehopf" }]);
-  await setFields(pid, [TITLE, { ...CODE, type: "url" }, { ...AMOUNT, type: "text" }]);
-  assert.deepEqual(await marked("search_dirty", pid), [ids[0]], "only the record whose stored value was converted");
-  assert.deepEqual(await marked("ai_embed_dirty", pid), [ids[0]]);
-  assert.deepEqual(await everywhere("Blaukehlchen"), [ids[0]]);
-  assert.deepEqual(await everywhere("Wiedehopf"), [ids[1]]);
-  assert.deepEqual(await everywhere("7431"), [ids[0]]);
-  assert.deepEqual(await find(pid, "wiedehopf"), [ids[1]]);
-  assert.deepEqual(await find(pid, "7431"), [ids[0]]);
+test("a new type, name or ticket prefix alone queues no record, together with a new property every record", async () => {
+  const [due, done, tags, ticket]: Field[] = [
+    { id: "due", name: "Datum", type: "date" },
+    { id: "due", name: "Datum", type: "checkbox" },
+    { id: "tags", name: "Marken", type: "multiselect", options: ["a"] },
+    { id: "nr", name: "Nr", type: "id", prefix: "AMT" },
+  ];
+  const added: Field = { id: "new", name: "Neu", type: "text" };
+  const steps: [Field, Field][] = [[due, done], [CODE, { ...CODE, name: "Instrument" }], [tags, { ...tags, type: "text" }], [ticket, { ...ticket, prefix: "BUERO" }]];
+  for (const [before, after] of steps) {
+    const { pid, ids } = await newDatabase([TITLE, before], [{ title: "Amsel" }, { title: "Drossel" }]);
+    await setFields(pid, [TITLE, after]);
+    assert.deepEqual([await marked("search_dirty", pid), await marked("ai_embed_dirty", pid)], [[], []], after.name);
+    await setFields(pid, [TITLE, before]);
+    await settle();
+    await setFields(pid, [TITLE, after, added]);
+    assert.deepEqual(await marked("search_dirty", pid), [...ids].sort(), after.name);
+    assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids].sort(), after.name);
+  }
 });
 
-test("numbers taken over with a copy of the old values: the database's own entry names the copy", async () => {
-  const { pid, ids } = await newDatabase([TITLE, CODE], [{ title: "Amsel", code: "AMT-7" }]);
-  await setFields(pid, [TITLE, { ...CODE, type: "id", prefix: "AMT" }], { ticketTakeover: { fieldId: "code", copyName: "Alte Nummer" } });
-  assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids]);
-  assert.match((await sourceText(pid))!.chunks.join("\n"), /Alte Nummer/);
+const listed = (fields: Field[]) => JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
+const aliases = (fields: Field[]) => fields.find((f) => f.type === "aliases")?.id;
+const queuedBefore = (before: Field[], after: Field[]) => {
+  const list = listed(before) !== listed(after);
+  return { search: list || aliases(before) !== aliases(after), ai: list };
+};
+
+test("random changes queue the records as before, except for new properties that people fill in", async () => {
+  let seed = 35;
+  let next = 0;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const pick = <T>(list: readonly T[]) => list[random(list.length)];
+  const filledIn = ["text", "number", "date", "select", "multiselect", "checkbox", "url", "email", "phone", "checklist", "person", "files"] as const;
+  const computed = ["formula", "id", "created_at", "updated_by", "aliases", "time"] as const;
+  const settingsOf = (type: Field["type"]): Partial<Field> => ({
+    type,
+    formula: type === "formula" ? pick(["Name", "Name + Feld3", "1 + 1"]) : undefined,
+    prefix: type === "id" ? `K${next++}` : undefined,
+    options: type === "select" || type === "multiselect" ? ["a", "b"] : undefined,
+    ai: type === "text" && !random(3) ? { prompt: `Fasse {Feld${random(20)}} zusammen` } : undefined,
+  });
+  const change = (fields: Field[]): Field[] => {
+    const at = random(fields.length);
+    const place = random(3) ? fields.length : random(fields.length + 1);
+    const alter = (changed: Partial<Field>) => fields.map((f, i) => (i === at && f.id !== "title" ? { ...f, ...changed } : f));
+    const kind = random(12);
+    if (kind < 5) {
+      const name = next++;
+      const added: Field = { id: random(6) ? `f${name}` : pick(["left1", "left2"]), name: `Feld${name}`, type: "text", ...settingsOf(random(4) ? pick(filledIn) : pick(computed)), ...(!random(5) && { access: { read: "owners" } }) };
+      return fields.toSpliced(place, 0, added);
+    }
+    if (kind === 5) return fields.filter((f, i) => i !== at || f.id === "title");
+    if (kind === 6) return fields.toSpliced(at, 1).toSpliced(place, 0, fields[at]);
+    if (kind === 7) return alter(settingsOf(pick([...filledIn, ...computed])));
+    if (kind === 8) return alter({ name: `Feld${next++}` });
+    if (kind === 9) return alter({ access: random(2) ? { read: "owners" } : undefined });
+    if (kind === 10) return alter({ searchable: random(2) ? false : undefined });
+    return fields;
+  };
+  const seen = { all: 0, none: 0, added: 0, refused: 0 };
+  const changes = onPostgres ? 600 : 3000;
+  let made = await newDatabase([TITLE, CODE, AMOUNT], [{ title: "Amsel" }, { title: "Drossel", code: "QX", amount: 7, left1: "Rest", left2: "3" }]);
+  for (let i = 0; i < changes; i++) {
+    if (i % 25 === 0) made = await newDatabase([TITLE, CODE, AMOUNT], [{ title: "Amsel" }, { title: "Drossel", code: "QX", amount: 7, left1: "Rest", left2: "3" }]);
+    const { pid, ids } = made;
+    await run("DELETE FROM search_dirty");
+    await run("DELETE FROM ai_embed_dirty");
+    const before = (await database(pid)).fields;
+    const holds = JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", ids[1]))!.cells);
+    let wanted = change(before);
+    if (!random(4)) wanted = change(wanted);
+    try {
+      await setFields(pid, wanted);
+    } catch (error) {
+      assert.equal((error as { status?: number }).status, 400, String(error));
+      seen.refused++;
+      continue;
+    }
+    const after = (await database(pid)).fields;
+    const old = new Set(before.map((f) => f.id));
+    const added = after.filter((f) => !old.has(f.id));
+    const readable = (fields: Field[]) => {
+      const hidden = publicHiddenFieldIds(fields);
+      return fields.map((f) => f.id).filter((id) => !hidden.has(id));
+    };
+    const main = queuedBefore(before, after);
+    const onlyAdded =
+      main.ai &&
+      added.every((f) => filledIn.some((type) => type === f.type) && !(f.id in holds)) &&
+      isDeepStrictEqual(after.filter((f) => old.has(f.id)), before) &&
+      isDeepStrictEqual(readable(after).filter((id) => old.has(id)), readable(before)) &&
+      after[0].id === before[0].id &&
+      readable(after)[0] === readable(before)[0];
+    const about = JSON.stringify({ i, before, after });
+    assert.equal((await marked("search_dirty", pid)).includes(ids[0]), main.search && !onlyAdded, about);
+    const ai = await marked("ai_embed_dirty", pid);
+    assert.equal(ai.includes(ids[0]), main.ai && !onlyAdded, about);
+    assert.equal(ai.includes(""), main.ai, about);
+    seen[onlyAdded ? "added" : main.search ? "all" : "none"]++;
+  }
+  assert.ok(seen.all > changes / 6 && seen.none > changes / 10 && seen.added > changes / 10 && seen.refused < changes / 5, JSON.stringify(seen));
 });
 
-test("a cell is edited while a ticket prefix queues every record: no deadlock", { skip: !onPostgres && "SQLite has one writer at a time" }, async () => {
-  const ticket: Field = { id: "nr", name: "Nr", type: "id", prefix: "AMT" };
-  const { pid, ids } = await newDatabase([TITLE, ticket], [{ title: "Amsel" }, { title: "Drossel" }]);
+test("a cell is edited while a property leaves the search and every record is queued: no deadlock", { skip: !onPostgres && "SQLite has one writer at a time" }, async () => {
+  const { pid, ids } = await newDatabase([TITLE, CODE], [{ title: "Amsel", code: "Wiedehopf" }, { title: "Drossel" }]);
   const row = (await rows(pid)).find((r) => r.id === ids[1])!;
   let begin = () => {};
   const edited = new Promise<void>((done) => (begin = done)).then(() =>
@@ -227,13 +290,13 @@ test("a cell is edited while a ticket prefix queues every record: no deadlock", 
     return result;
   };
   try {
-    const results = await Promise.allSettled([setFields(pid, [TITLE, { ...ticket, prefix: "BUERO" }]), edited]);
+    const results = await Promise.allSettled([setFields(pid, [TITLE, { ...CODE, searchable: false }]), edited]);
     assert.deepEqual(results.map((r) => (r.status === "rejected" ? String(r.reason) : r.status)), ["fulfilled", "fulfilled"]);
   } finally {
     db.run = original;
   }
   assert.ok(waited, "the edit waited for the save");
-  assert.deepEqual(await everywhere("BUERO-2"), [ids[1]]);
+  assert.deepEqual(await everywhere("Wiedehopf"), []);
   assert.deepEqual(await everywhere("Singdrossel"), [ids[1]]);
 });
 
@@ -352,33 +415,4 @@ test("all entries are removed while single records are written: no deadlock, not
     assert.deepEqual(await all("SELECT row_id FROM cell_search WHERE page_id=?", pid), []);
     assert.deepEqual(await find(pid, isNew ? "fink" : "amselhahn"), isNew ? [(await rows(pid))[2].id] : [ids[0]]);
   }
-});
-
-test("which changes of the properties alter a record's text", () => {
-  const before = [TITLE, CODE, AMOUNT];
-  const same: Field[][] = [
-    before,
-    [TITLE, { id: "new", name: "Neu", type: "text" }, CODE, AMOUNT],
-    [TITLE, { ...CODE, name: "Kennung" }, AMOUNT],
-    [...before, { id: "new", name: "Neu", type: "select", options: ["a"] }],
-    [...before, { id: "new", name: "Neu", type: "text", access: { read: "owners" } }],
-    ...(["number", "date", "select", "multiselect", "url", "email", "phone"] as const).map((type): Field[] => [TITLE, { ...CODE, type }, AMOUNT]),
-  ];
-  for (const after of same) assert.equal(recordTextsChanged(before, after), false, JSON.stringify(after));
-  const changed: Field[][] = [
-    [CODE, TITLE, AMOUNT],
-    [TITLE, AMOUNT, CODE],
-    [TITLE, CODE],
-    [TITLE, { ...CODE, searchable: false }, AMOUNT],
-    [TITLE, { ...CODE, access: { read: "editors" } }, AMOUNT],
-    ...(["checkbox", "checklist", "person", "relation", "files", "sprint", "formula", "id", "aliases"] as const).map((type): Field[] => [TITLE, { ...CODE, type }, AMOUNT]),
-    ...(["id", "formula", "rollup", "progress", "time", "created_at", "updated_at", "created_by", "updated_by", "aliases", "sla", "last_contact", "next_step"] as const).map(
-      (type): Field[] => [...before, { id: "new", name: "Neu", type }],
-    ),
-  ];
-  for (const after of changed) assert.equal(recordTextsChanged(before, after), true, JSON.stringify(after));
-  const unsearched: Field = { ...CODE, searchable: false };
-  assert.equal(recordTextsChanged([TITLE, unsearched, AMOUNT], [TITLE, AMOUNT, unsearched]), true);
-  const restricted: Field = { ...CODE, access: { read: "owners" } };
-  assert.equal(recordTextsChanged([TITLE, restricted, AMOUNT], [TITLE, AMOUNT, restricted]), false);
 });
