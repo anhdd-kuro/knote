@@ -106178,9 +106178,10 @@
         "drainRowActivity"
       ],
       "to": [
-        "modules/databases/row-activity.ts"
+        "modules/databases/row-activity.ts",
+        "modules/databases/row-live.ts"
       ],
-      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedForGuests(), because deletes are not noted."
+      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedForGuests(), because deletes are not noted. The people named on a changed or new record, who keeps a renamed record as a favourite, the workspace of a renamed record with pages below it and who sorts an inbox that got a record are asked for the bootstrap (recordNamesChanged(), recordsAdded())."
     },
     {
       "from": "modules/databases/tag-fields.ts",
@@ -106190,7 +106191,7 @@
       "to": [
         "modules/databases/tag-fields.ts"
       ],
-      "note": "Fork: a tag-backed property that comes, goes or gets other field access calls treeChangedForGuests()."
+      "note": "Fork: a property that comes, goes, is renamed, moved in the order, gets another type or other field access calls treeChangedOnCommit(): the titles, the tags of guests and the My tasks badge follow the properties."
     },
     {
       "from": "modules/calls/page-share.ts",
@@ -106245,6 +106246,99 @@
         "modules/templates/page-templates.ts"
       ],
       "note": "Fork: replacing the records of a database calls treeChangedForGuests(), because deleted records are not in the activity queue."
+    },
+    {
+      "from": "modules/databases/row-appearance.ts",
+      "names": [
+        "setRowAppearance"
+      ],
+      "to": [
+        "modules/databases/row-appearance.ts",
+        "modules/databases/row-live.ts"
+      ],
+      "note": "Fork: a changed icon calls recordNamesChanged()."
+    },
+    {
+      "from": "modules/tasks/doc-tasks.ts",
+      "names": [
+        "syncTasksForActor"
+      ],
+      "to": [
+        "modules/tasks/doc-tasks.ts"
+      ],
+      "note": "Fork: badgesChanged() asks the people a changed task is listed for, for the bootstrap. A new upstream rule in taskRows for who sees a task without a person needs it too."
+    },
+    {
+      "from": "modules/api/api.ts",
+      "names": [
+        "command"
+      ],
+      "to": [
+        "modules/api/api.ts"
+      ],
+      "note": "Fork: database.settings calls treeChanged(), because what counts as done and due is in the My tasks badge."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "wantedFor",
+        "useWorkspaceSignals"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts",
+        "modules/ui/ui/edited-times.ts"
+      ],
+      "note": "Fork: a signal about changed pages loads the bootstrap only in a tab that shows a list with edited times (edited-times.ts, useEditedTimes())."
+    },
+    {
+      "from": "modules/home/ui/widgets.tsx",
+      "names": [
+        "RecentWidget"
+      ],
+      "to": [
+        "modules/home/ui/widgets.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes(). A new upstream view that shows pages' updated_at from the bootstrap needs it too."
+    },
+    {
+      "from": "modules/app-shell/ui/document-list.tsx",
+      "names": [
+        "DocumentList"
+      ],
+      "to": [
+        "modules/app-shell/ui/document-list.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
+      "from": "modules/documents/ui/subspace-overview.tsx",
+      "names": [
+        "SubspaceOverview"
+      ],
+      "to": [
+        "modules/documents/ui/subspace-overview.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
+      "from": "modules/documents/ui/tag-view.tsx",
+      "names": [
+        "TagView"
+      ],
+      "to": [
+        "modules/documents/ui/tag-view.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
+      "from": "modules/folders/ui/folder-view.tsx",
+      "names": [
+        "FolderView"
+      ],
+      "to": [
+        "modules/folders/ui/folder-view.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
     }
   ]
 }

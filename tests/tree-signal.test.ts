@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { onBus } from "../modules/platform/cluster/bus";
-import type { Identity } from "../modules/shared/types";
+import * as Y from "yjs";
+import type { Identity, Page } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 import { onPostgres, sqliteOnly } from "./helpers/backend";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-tree-signal-"));
@@ -18,6 +19,7 @@ const { tick, state } = await import("../modules/workspaces/workspace-live");
 const { watchWorkspace } = await import("../modules/app-shell/watch-workspace");
 const { addPageTags } = await import("../modules/documents/page-properties-server");
 const { htmlState } = await import("../modules/document-model/document-server");
+const { syncDocTasks } = await import("../modules/tasks/doc-tasks");
 const { wantedFor } = await import("../modules/ui/ui/use-workspace-signals");
 const { setWorkspaceModules } = await import("../modules/feature-modules/workspace-modules");
 const calls = await import("../modules/calls/store");
@@ -242,6 +244,111 @@ test("a guest's tags and properties: the first and the last use on a page and in
   mine.stop();
 });
 
+const asked = (signals: Signal[]) => partsOf(signals).filter((part) => part !== "pages" && part !== "notifications");
+
+test("the My tasks badge: a changed task in a document asks only the people it is listed for", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const mine = tab(member),
+    creators = tab(owner);
+  const pageId = await create({ title: "Aufgaben im Text" });
+  const page = (await one<Page>("SELECT * FROM pages WHERE id=?", pageId))!;
+  const line = (who: Identity | null, options: { due?: string; checked?: boolean } = {}) =>
+    `<ul data-type="taskList"><li data-type="taskItem" data-checked="${!!options.checked}"${options.due ? ` data-due="${options.due}"` : ""}><p>Rechnung ${who ? `<span data-mention="${who.id}" class="mention">@${who.name}</span>` : ""}</p></li></ul>`;
+  const badge = async (person: Identity) => (await bootstrap(person, wid)).dueTasks;
+  const start = { member: await badge(member), owner: await badge(owner) };
+  const step = async (label: string, html: string, expected: { member: string[]; owner: string[] }, due: { member: number; owner: number }) => {
+    const [got, far] = await heard(() => transaction(async () => {
+      const ydoc = new Y.Doc();
+      Y.applyUpdate(ydoc, htmlState(html));
+      await syncDocTasks(owner, page, null, ydoc);
+      ydoc.destroy();
+    }), [mine, creators]);
+    assert.deepEqual({ member: asked(got), owner: asked(far) }, expected, label);
+    assert.deepEqual({ member: (await badge(member)) - start.member, owner: (await badge(owner)) - start.owner }, due, label);
+  };
+  const loads = ["profile"];
+  await step("given", line(member, { due: today }), { member: loads, owner: [] }, { member: 1, owner: 0 });
+  await step("text around it", `<p>Text</p>${line(member, { due: today })}`, { member: [], owner: [] }, { member: 1, owner: 0 });
+  await step("ticked", line(member, { due: today, checked: true }), { member: loads, owner: [] }, { member: 0, owner: 0 });
+  await step("open again, without a date", line(member), { member: loads, owner: [] }, { member: 0, owner: 0 });
+  await step("nobody's, on the creator's page", line(null, { due: today }), { member: loads, owner: loads }, { member: 0, owner: 1 });
+  await step("nobody's, without a date", line(null), { member: [], owner: loads }, { member: 0, owner: 0 });
+  mine.stop();
+  creators.stop();
+});
+
+test("the My tasks badge, the inbox count and the titles of records ask for the bootstrap where they are shown", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const base = await create({ title: "Aufträge", kind: "database" });
+  const { views, version: v } = (await one<{ views: string; version: number }>("SELECT views,version FROM databases WHERE page_id=?", base))!;
+  const fields = [
+    { id: "title", name: "Titel", type: "text" },
+    { id: "status", name: "Status", type: "select", options: ["Offen", "Erledigt"] },
+    { id: "who", name: "Person", type: "person" },
+    { id: "due", name: "Fällig", type: "date" },
+    { id: "note", name: "Notiz", type: "text" },
+  ];
+  await command(owner, { action: "database.update", pageId: base, version: v, fields, views: JSON.parse(views) });
+  const mine = tab(member),
+    others = tab(owner);
+  let row = "";
+  const edit = (cells: Record<string, string | null>) => async () => {
+    const { version: now } = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", row))!;
+    await command(owner, { action: "row.update", pageId: base, rowId: row, version: now, cells });
+  };
+  const step = async <Result>(label: string, expected: { member: string[]; owner: string[] }, work: () => Promise<Result>) => {
+    const [got, far] = await heard(work, [mine, others]);
+    assert.deepEqual({ member: asked(got), owner: asked(far) }, expected, label);
+  };
+  const badge = async () => (await bootstrap(member, wid)).dueTasks;
+  const start = await badge();
+  const nobody = { member: [], owner: [] },
+    given = { member: ["profile"], owner: [] };
+  await step("a record of nobody", nobody, async () => {
+    row = createdResult(await command(owner, { action: "row.create", pageId: base, cells: { title: "A", status: "Offen", due: today } })).id;
+  });
+  await step("given", given, edit({ who: member.id }));
+  assert.equal(await badge(), start + 1);
+  await step("a note in it", nobody, edit({ note: "x" }));
+  await step("another day", given, edit({ due: "2099-01-01" }));
+  await step("done", given, edit({ status: "Erledigt" }));
+  await step("taken away", given, edit({ who: "" }));
+  await step("a new record of the member", given, () => command(owner, { action: "row.create", pageId: base, cells: { title: "B", status: "Offen", who: member.id, due: today } }));
+  assert.equal(await badge(), start + 1);
+
+  await step("the title of a record nobody keeps", nobody, edit({ title: "A2" }));
+  await command(member, { action: "favorite.row", pageId: base, rowId: row, value: true });
+  await step("the title of a favourite", given, edit({ title: "A3" }));
+  assert.equal((await bootstrap(member, wid)).favoriteRows.find((r) => r.rowId === row)?.title, "A3");
+  await step("its note", nobody, edit({ note: "y" }));
+  const appearance = (patch: { icon?: string; cover?: string }) => async () => {
+    const { version: now } = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", row))!;
+    await command(owner, { action: "row.appearance", pageId: base, rowId: row, version: now, ...patch });
+  };
+  await step("its icon", given, appearance({ icon: "star" }));
+  await step("its cover", nobody, appearance({ cover: "" }));
+  await command(member, { action: "favorite.row", pageId: base, rowId: row, value: false });
+  await command(owner, { action: "page.create", workspaceId: wid, spaceId: team, title: "Unterseite", parentId: base, parentRowId: row });
+  await step("the title of a record with a page below it", { member: ["tree"], owner: ["tree"] }, edit({ title: "A4" }));
+  assert.equal((await bootstrap(member, wid)).recordParents.find((r) => r.rowId === row)?.title, "A4");
+
+  const inbox = await create({ title: "Eingang", kind: "database" });
+  await run("INSERT INTO capture_targets(user_id,workspace_id,page_id) VALUES(?,?,?)", member.id, wid, inbox);
+  await step("something in the member's inbox", given, () => command(owner, { action: "row.create", pageId: inbox, cells: { title: "Neu" } }));
+  assert.equal((await bootstrap(member, wid)).captureInbox?.unsorted, 1);
+
+  const schema = (change: (list: typeof fields) => object[]) => async () => {
+    const d = (await one<{ fields: string; views: string; version: number }>("SELECT fields,views,version FROM databases WHERE page_id=?", base))!;
+    await command(owner, { action: "database.update", pageId: base, version: d.version, fields: change(JSON.parse(d.fields)), views: JSON.parse(d.views) });
+  };
+  const everybody = { member: ["tree"], owner: ["tree"] };
+  await step("only the views saved again", nobody, schema((list) => list));
+  await step("another property first: another title", everybody, schema((list) => [list[4], ...list.slice(0, 4)]));
+  await step("the setting of what counts as done", everybody, () => command(owner, { action: "database.settings", pageId: base, settings: { done: { field: "status", values: ["Offen"] } } }));
+  mine.stop();
+  others.stop();
+});
+
 test("a page shared in a call: the start and every end of the share ask for the bootstrap", async () => {
   await setWorkspaceModules(owner, { workspaceId: wid, turnOn: ["calls"] });
   const room = await create({ title: "Besprechung" });
@@ -328,6 +435,9 @@ test("a tab fetches nothing for changed pages without ids", () => {
   assert.equal(wantedFor({ type: "changed", parts: ["pages"] }, doc), null);
   assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"], pages: [doc] }, doc), { boot: false, page: true });
   assert.deepEqual(wantedFor({ type: "changed", parts: ["tree"] }, doc), { boot: true, page: false });
+  assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"] }, doc, true), { boot: true, page: false }, "a list of edited times is shown");
+  assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"], pages: [doc] }, doc, true), { boot: true, page: true });
+  assert.equal(wantedFor({ type: "changed", parts: ["calls"] }, doc, true), null);
 });
 
 test("renames, edits and new pages at the same time do not deadlock, each moves its versions, and signals go out", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer" }, async () => {

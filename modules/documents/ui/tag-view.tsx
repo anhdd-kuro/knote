@@ -12,6 +12,7 @@
 // Tags named as paths ("Health/Skin/Eczema", #1045, modules/shared/tag-paths.ts) show
 // as a tree: each below its parent, by its last segment, the counts with
 // the tags below; a tag's list holds the pages and records of those too.
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useState, useMemo } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -100,6 +101,7 @@ export function TagView({
   // The ids a tag stands for: itself and the tags below it.
   const within = useMemo(() => new Map(tags.map((x) => [x.id, new Set(tagIdsWithin(tags, x))])), [tags]);
   const tag = tags.find((x) => x.id === selected);
+  useEditedTimes(!!tag);
   const namesakes = tag ? tags.filter((x) => x.id !== tag.id && foldName(x.name) === foldName(tag.name)) : [];
   const tagIds = useMemo(() => tag ? [tag.id, ...(sameName ? tags.filter((x) => x.id !== tag.id && foldName(x.name) === foldName(tag.name)).map((x) => x.id) : [])] : [], [tag, tags, sameName]);
   const spaceName = (id: string) => boot.spaces.find((s) => s.id === id)?.name ?? "";

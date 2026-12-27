@@ -34,6 +34,7 @@ import { journalLocked } from "@/modules/page-locks/page-locks";
 import { notificationOn } from "@/modules/platform/notification-kinds";
 import { rememberTaskTarget, taskKey } from "@/modules/notifications/notification-targets";
 import { asRecipient, mayHear } from "@/modules/document-model/comment-recipients";
+import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import type { Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync } from "@/modules/shared/each-async";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
@@ -161,9 +162,10 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
   const t = docTasksTable;
   const ofDocument = and(eq(t.page_id, page.id), eq(t.row_id, rowId || ""));
   const previous = await orm
-    .select({ idx: t.idx, text: t.text, assignee: t.assignee, checked: t.checked, status: t.status, assigned_at: t.assigned_at, block_id: t.block_id })
+    .select({ idx: t.idx, text: t.text, assignee: t.assignee, checked: t.checked, status: t.status, due: t.due, assigned_at: t.assigned_at, block_id: t.block_id })
     .from(t)
     .where(ofDocument);
+  const current: CountedTask[] = [];
   // When each task was given to its person (kept while it stays, #208).
   const known = new Map(previous.map((t) => [`${t.assignee}\u0000${t.text}`, t.assigned_at === null || t.assigned_at === undefined ? null : Number(t.assigned_at)]));
   // Tasks that were there and not done: ticked off now when they are done.
@@ -195,6 +197,7 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
       const key = `${assignee}\u0000${task.text}`;
       // New for its person when someone else gave it to them now (as the
       // notice below); "Neu" in My tasks until they open it.
+      current.push({ assignee, checked: task.checked ? 1 : 0, status: storedStatus(task.status), due: task.due ?? null });
       const assignedAt = known.has(key) ? known.get(key)! : notify && assignee && assignee !== user.id && !task.checked ? now : null;
       await orm.insert(t).values({
         id: id(),
@@ -242,7 +245,38 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
       }
     }
   }
+  await badgesChanged(page, rowId, previous, current);
   return assignees;
+}
+
+type CountedTask = { assignee: string | null; checked: number; status: string | null; due: string | null };
+function countedTasks(tasks: CountedTask[]) {
+  const of = new Map<string, string[]>();
+  for (const task of tasks) {
+    if (!task.assignee && !task.due) continue;
+    const list = of.get(task.assignee ?? "") ?? [];
+    list.push(JSON.stringify([Number(task.checked), task.status, task.due]));
+    of.set(task.assignee ?? "", list);
+  }
+  return of;
+}
+async function badgesChanged(page: Page, rowId: string | null, previous: CountedTask[], current: CountedTask[]) {
+  const before = countedTasks(previous),
+    after = countedTasks(current);
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter((who) => before.get(who)?.sort().join() !== after.get(who)?.sort().join());
+  if (!changed.length) return;
+  const people = changed.filter(Boolean);
+  if (people.length < changed.length) {
+    if (page.created_by) people.push(page.created_by);
+    if (!rowId) {
+      const o = personalTaskPagesTable,
+        p = pagesTable;
+      people.push(...(await orm.select({ user_id: o.user_id }).from(o).where(eq(o.page_id, page.id))).map((r) => r.user_id));
+      if (page.parent_id)
+        people.push(...(await orm.select({ created_by: p.created_by }).from(p).where(and(eq(p.id, page.parent_id), eq(p.kind, "journal")))).flatMap((r) => r.created_by ?? []));
+    }
+  }
+  bootstrapChangedOnCommit([...new Set(people)]);
 }
 
 // A recurring task ticked off in this change (#1025, #810 – from My tasks,

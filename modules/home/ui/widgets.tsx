@@ -6,6 +6,7 @@
 // modules/home/ui/home-editor.tsx and load only when needed.
 import { displayDate, displayWeekdayDate } from "@/modules/shared/display-date";
 import { oneDayPerJournal } from "@/modules/shared/journal-nav";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useDocumentListener, useInterval } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -399,6 +400,7 @@ function RecentWidget({ widget, config }: Props<"recent">) {
   const t = useT();
   const env = useEnv();
   const viewed = config.mode === "viewed";
+  useEditedTimes(!viewed);
   const list: { page: Page; at: string | number }[] = viewed
     ? (env.boot.recentVisits || []).flatMap((v) => {
         const page = env.pages.find((p) => p.id === v.pageId);

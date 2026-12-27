@@ -39,6 +39,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
@@ -230,6 +231,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
   }
   // The pages below, as the tree knows them: a new subfolder shows at once.
   const below = useMemo(() => pages.filter((p) => p.parent_id === folderId).map((p) => `${p.id}:${p.updated_at}:${p.title}:${p.icon}`).join(), [pages, folderId]);
+  useEditedTimes(!!below);
   const typed = useRef(query);
   // Typing waits a moment; everything else loads at once. What was loaded
   // further down stays loaded after a change.

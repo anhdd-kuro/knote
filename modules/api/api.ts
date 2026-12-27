@@ -4152,6 +4152,7 @@ async function runCommand(
         const before = (await database(p.id)).fields;
         const wasLocked = commentsLockedBy(await databaseSettings(p.id));
         const saved = await updateDatabaseSettings(user, p, before, b.settings);
+        afterCommit.push(() => treeChanged(p.workspace_id));
         // Switched on (#1090): the existing record comments are stamped and
         // stay so, also when it is switched off again.
         if (!wasLocked && commentsLockedBy(saved)) await stampLockedComments(p.id);
