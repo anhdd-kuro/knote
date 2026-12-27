@@ -94,11 +94,11 @@ function opened(inner: Db): Db {
         // outside this opening's context, which the gate lets through.
         // The timer alone decides that it is due: it can fire before
         // Date.now() has reached its time, and there is no second timer.
-        setTimeout(() => {
+        setTimeout(async () => {
           if (closed) return;
           done = false;
           ready = null;
-          store.exit(() => waitForProbe(gate(() => inner.one("SELECT 1"))));
+          await store.exit(() => waitForProbe(gate(() => inner.one("SELECT 1"))));
         }, delay).unref?.();
       } finally {
         if (!unregistered) done = true;
