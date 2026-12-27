@@ -7,6 +7,7 @@
 import { displayDate } from "@/modules/shared/display-date";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useAccessLosses } from "@/modules/ui/ui/use-access-losses";
 import { untilAnswered } from "@/modules/ui/until-answered";
 import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { CaretDown, CaretUp, Copy, FunnelSimple, ListBullets, PencilSimple, Rows, ShareNetwork, Table, Trash } from "@phosphor-icons/react";
@@ -110,6 +111,7 @@ export function CollectionView({
     return { request, result };
   }, [request]);
   useAbortableTask(refresh, {
+    reload: useAccessLosses(boot),
     follow,
     onStart() {
       if (opened.current === null) setView(readView());

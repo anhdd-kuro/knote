@@ -17,6 +17,7 @@ const { uploadBranding } = await import("../modules/publishing/branding");
 const { noteGettingStarted } = await import("../modules/onboarding/getting-started");
 const { htmlState } = await import("../modules/document-model/document-server");
 const { syncDocTasks } = await import("../modules/tasks/doc-tasks");
+const { importSettingsFile } = await import("../modules/admin-console/settings-file");
 const { visitPage } = await import("../modules/document-model/page-activity");
 const { CLEAR_THEME, DEFAULT_THEME_ID } = await import("../modules/appearance/ui-theme");
 
@@ -47,7 +48,7 @@ const EVERYBODY = "everybody",
   MINUTE = "nobody: 60 s are fine";
 const SIGNALS = {
   user: VERSION, members: VERSION, pages: VERSION, spaces: VERSION, trashedSpaces: VERSION, managedSpaces: VERSION, writableSpaces: VERSION,
-  reviewsDue: VERSION, recordParents: VERSION, sampleSpace: VERSION,
+  accessVersion: VERSION, reviewsDue: VERSION, recordParents: VERSION, sampleSpace: VERSION,
   workspaces: EVERYBODY, workspace: EVERYBODY, look: EVERYBODY, uiTheme: EVERYBODY, branding: EVERYBODY, linkRules: EVERYBODY, printPresets: EVERYBODY,
   discoveryPanels: EVERYBODY, modules: EVERYBODY, navigation: EVERYBODY, taxonomy: EVERYBODY, collections: EVERYBODY, home: EVERYBODY, pageCounts: EVERYBODY,
   journalSidebar: EVERYBODY, journalDayTitle: EVERYBODY, journalDayTitleCustom: EVERYBODY,
@@ -87,7 +88,7 @@ async function settled(...tabs: ReturnType<typeof tab>[]) {
 }
 
 type Boot = Awaited<ReturnType<typeof bootstrap>>;
-type Step = [label: string, field: keyof Boot | null, work: () => ReturnType<typeof command>];
+type Step = [label: string, field: keyof Boot | null, work: () => Promise<Awaited<ReturnType<typeof command>> | void>];
 const covered = new Set<string>();
 async function told(whom: typeof EVERYBODY | typeof PERSON, steps: Step[], workspaceId = wid) {
   const mine = tab(owner, workspaceId),
@@ -275,7 +276,14 @@ test("the days of the trash ask every tab, another setting of the instance does 
   const admin = await user("admin", true);
   await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", wid, admin.id, "owner");
   const save = (settings: { trashDays: number; announcement?: string }) => command(admin, { action: "admin.settings", settings });
-  await told(EVERYBODY, [["the days of the trash", "trashDays", () => save({ trashDays: 7 })]]);
+  const load = async (trashDays: number) => {
+    const { ok } = await importSettingsFile(admin, { file: JSON.stringify({ format: "flowplan-settings", version: 1, instance: { trashDays } }), dryRun: false });
+    assert.ok(ok);
+  };
+  await told(EVERYBODY, [
+    ["the days of the trash from a settings file", "trashDays", () => load(9)],
+    ["the days of the trash", "trashDays", () => save({ trashDays: 7 })],
+  ]);
   const others = tab(member);
   await settled(others);
   others.loads();
@@ -283,6 +291,24 @@ test("the days of the trash ask every tab, another setting of the instance does 
   await settled(others);
   assert.deepEqual(others.loads(), []);
   others.stop();
+});
+
+test("a tab learns that rights on single records may have gone, a new page does not look like that", async () => {
+  const group = await make({ action: "group.create", name: "Lohn" });
+  const target = await make({ action: "page.create", spaceId: team, title: "Ziel", kind: "database" });
+  const inGroup = (enabled: boolean) => act({ action: "group.member", groupId: group, userId: member.id, enabled });
+  await inGroup(true);
+  await told(EVERYBODY, [
+    ["a record for one group", "accessVersion", () => act({ action: "row.access", pageId: base, rowId: row, access: "private", grants: [{ groupId: group, role: "viewer" }] })],
+    ["a person leaves the group", "accessVersion", () => inGroup(false)],
+    ["the role in a space", "accessVersion", () => act({ action: "grant.set", resourceId: team, userId: member.id, role: "viewer" })],
+    ["the group deleted", "accessVersion", () => act({ action: "group.delete", groupId: group })],
+    ["a record in another database", "accessVersion", () => act({ action: "rows.transfer", pageId: base, targetPageId: target, rowIds: [row], mode: "move" })],
+  ]);
+  const { accessVersion } = await bootstrap(member, wid);
+  await make({ action: "page.create", spaceId: team, title: "Neu" });
+  await make({ action: "row.create", pageId: base, cells: { title: "Neu" } });
+  assert.equal((await bootstrap(member, wid)).accessVersion, accessVersion);
 });
 
 test("each of these signals was seen for a real change of its field", () => {

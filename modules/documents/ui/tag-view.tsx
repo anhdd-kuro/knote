@@ -18,6 +18,7 @@ import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useState, useMemo } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useAccessLosses } from "@/modules/ui/ui/use-access-losses";
 import { GearSix, MagnifyingGlass, Rows, Smiley, Tag as TagIcon } from "@phosphor-icons/react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -88,7 +89,7 @@ export function TagView({
   if (taxonomyRound.taxonomy !== taxonomy) setTaxonomyRound({ taxonomy, round: taxonomyRound.round + 1 });
   const [changes, setChanges] = useState(0);
   useContentChanges(() => setChanges((n) => n + 1));
-  useAbortableTask(loadListing, { follow: taxonomyRound.round + changes, onSuccess: setListing, onError: () => setListing(null) });
+  useAbortableTask(loadListing, { reload: useAccessLosses(boot), follow: taxonomyRound.round + changes, onSuccess: setListing, onError: () => setListing(null) });
   const tags = useMemo(() => taxonomy?.tags ?? [], [taxonomy]);
   // With the tags below each (#1045): a page or record counts once.
   const recordCounts = new Map((listing?.tags ?? []).map((x) => [x.id, x.recordsWithin ?? x.records ?? 0]));

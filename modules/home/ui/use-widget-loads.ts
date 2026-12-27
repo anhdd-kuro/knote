@@ -5,11 +5,12 @@ import { useInterval } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { untilAnswered } from "@/modules/ui/until-answered";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useAccessLosses, type AccessData } from "@/modules/ui/ui/use-access-losses";
 
 const REFRESH_GAP_MS = 20_000;
 
 type WidgetLoads<T> = {
-  boot: object;
+  boot: AccessData;
   load: (signal: AbortSignal) => Promise<T>;
   delay: number;
   onSuccess: (result: T) => void;
@@ -19,11 +20,18 @@ type WidgetLoads<T> = {
 export function useWidgetLoads<T>({ boot, load, delay, onSuccess, onError }: WidgetLoads<T>) {
   const [version, setVersion] = useState(0),
     [signals, setSignals] = useState(0);
+  const losses = useAccessLosses(boot);
   const lastLoad = useRef(0);
+  const running = useRef<AbortSignal | null>(null);
   const begin = useCallback(
     async (signal: AbortSignal) => {
       lastLoad.current = Date.now();
-      return await untilAnswered(load, signal);
+      running.current = signal;
+      try {
+        return await untilAnswered(load, signal);
+      } finally {
+        if (running.current === signal) running.current = null;
+      }
     },
     [load],
   );
@@ -57,11 +65,13 @@ export function useWidgetLoads<T>({ boot, load, delay, onSuccess, onError }: Wid
       planned.current = undefined;
     };
   }, [refreshIfStale]);
-  const seenBoot = useRef(boot);
+  const seen = useRef({ boot, losses });
   useLayoutSync(() => {
-    if (seenBoot.current !== boot) refreshAt(lastLoad.current + REFRESH_GAP_MS);
-    seenBoot.current = boot;
-  }, [boot, refreshAt]);
+    const before = seen.current;
+    seen.current = { boot, losses };
+    if (before.losses !== losses && running.current) reload();
+    else if (before.boot !== boot) refreshAt(lastLoad.current + REFRESH_GAP_MS);
+  }, [boot, losses, reload, refreshAt]);
   useInterval(() => {
     if (document.visibilityState === "visible") follow();
   }, 5 * 60_000);

@@ -477,6 +477,7 @@ export type Bootstrap = {
   trashedSpaces?: Space[];
   // Days in the trash before deletion for good (0 = never; modules/documents/trash.ts).
   trashDays?: number;
+  accessVersion?: string;
   managedSpaces?: Space[];
   // The ids of the spaces the person may write in (#909); missing from
   // older servers: the workspace role decides.

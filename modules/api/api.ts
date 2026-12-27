@@ -5,6 +5,7 @@ import { fillPagePlaceholders } from "@/modules/templates/page-placeholders";
 import { replacedState } from "@/modules/document-model/document-lineage";
 import { rescuePageDocument, rescueRowDocument } from "@/modules/documents/document-rescue";
 import { withReadMemo } from "@/modules/platform/read-memo";
+import { cacheVersion, moveCacheVersion } from "@/modules/platform/cache-versions";
 import { withRowActivity } from "@/modules/platform/row-activity-context";
 import { applyImportUpdates, importMatchInput, planImportMatch, previewImportMatch } from "@/modules/databases/import-update";
 import { applyRelationMatch, previewRelationMatch, relationMatchInput } from "@/modules/databases/import-relations";
@@ -695,6 +696,7 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     ), async (s) => await canManageSpace(user, s)),
     // Days pages stay in the trash (0 = until emptied; modules/documents/trash.ts).
     trashDays: await trashDays(),
+    accessVersion: await cacheVersion("access"),
     managedSpaces: await filterAsync(await all<Space>(
       `SELECT * FROM spaces WHERE workspace_id=? AND deleted_at IS NULL ORDER BY ${SPACE_ORDER}`,
       workspace.id,
@@ -924,6 +926,7 @@ async function restorableImage(
 const OWN_SETTINGS_READS = new Set(["profile.toolbarLayoutState", "profile.sidebarLayoutState"]);
 const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "ai.settings", "ai.provider", "ai.rule"]);
 export const changesOwnSettings = (action: string) => (action.startsWith("profile.") && !OWN_SETTINGS_READS.has(action)) || OWN_SETTINGS.has(action);
+const MAY_END_RECORD_ACCESS = new Set(["row.access", "rows.transfer", "group.member", "group.delete", "grant.set", "page.shareUpdate"]);
 const GIT_EXPORT_ENDS = new Set([
   "space.gitExport",
   "space.delete",
@@ -1165,7 +1168,6 @@ async function runCommand(
         const saved = await saveInstanceSettings(await feedbackSettingsInput(user, await starterSettingsInput(user, b.settings)));
         result = saved;
         await instanceSettingsChanged(user, previous, saved);
-        if (saved.trashDays !== previous.trashDays) treeChangedOnCommit("*");
         break;
       }
       // "Später" on the update hint (modules/admin/update-check.ts): this administrator
@@ -5844,6 +5846,7 @@ async function runCommand(
     await keyed?.begin(action);
     const value = await checked();
     if (changesOwnSettings(action)) bootstrapChangedOnCommit([user.id]);
+    if (MAY_END_RECORD_ACCESS.has(action)) await moveCacheVersion("access");
     await keyed?.end(value, action);
     return value;
   };

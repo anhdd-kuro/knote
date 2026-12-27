@@ -106276,7 +106276,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Fork: the signal for the own settings (changesOwnSettings()) goes out with bootstrapChangedOnCommit() inside the transaction, because pages.bulk runs the favourite command inside its own. admin.settings calls treeChangedOnCommit() for all workspaces when trashDays changes. database.settings calls treeChangedOnCommit(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
+      "note": "Fork: the signal for the own settings (changesOwnSettings()) goes out with bootstrapChangedOnCommit() inside the transaction, because pages.bulk runs the favourite command inside its own. Commands that may end somebody's access to single records (MAY_END_RECORD_ACCESS) move the version \"access\" (moveCacheVersion()), which the bootstrap carries as accessVersion. database.settings calls treeChangedOnCommit(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
     },
     {
       "from": "modules/ui/ui/use-workspace-signals.ts",
@@ -106359,7 +106359,7 @@
       "to": [
         "modules/search/ui/collection-view.tsx"
       ],
-      "note": "Fork: reads its results again with useContentChanges() as well as with a new bootstrap, through the follow option of useAbortableTask(): a signal never stops a reading or a page of Load more. A page of results asked for in vain for 60 s is asked for again (untilAnswered())."
+      "note": "Fork: reads its results again with useContentChanges() as well as with a new bootstrap, through the follow option of useAbortableTask(): a signal never stops a reading or a page of Load more. Workspace data that takes access away does (useAccessLosses()). A page of results asked for in vain for 60 s is asked for again (untilAnswered())."
     },
     {
       "from": "modules/documents/ui/tag-view.tsx",
@@ -106369,7 +106369,7 @@
       "to": [
         "modules/documents/ui/tag-view.tsx"
       ],
-      "note": "Fork: reads the record counts again with useContentChanges() as well as with a new taxonomy, through the follow option of useAbortableTask(): a signal never stops a running reading."
+      "note": "Fork: reads the record counts again with useContentChanges() as well as with a new taxonomy, through the follow option of useAbortableTask(): a signal never stops a running reading. Workspace data that takes access away does (useAccessLosses())."
     },
     {
       "from": "modules/appearance/workspace-fonts.ts",
@@ -106578,7 +106578,7 @@
         "modules/home/ui/home.tsx",
         "modules/home/ui/use-widget-loads.ts"
       ],
-      "note": "Fork: loads the widgets with useWidgetLoads() (modules/home/ui/use-widget-loads.ts): again on useContentChanges() and with a new bootstrap, at most every 20 s. A signal within the 20 s is postponed, not dropped, and never stops a running load. An own action does."
+      "note": "Fork: loads the widgets with useWidgetLoads() (modules/home/ui/use-widget-loads.ts): again on useContentChanges() and with a new bootstrap, at most every 20 s. A signal within the 20 s is postponed, not dropped, and never stops a running load. An own action does, and workspace data that takes access away (useAccessLosses())."
     },
     {
       "names": [],
@@ -106595,6 +106595,16 @@
         "tests/mime-parse.test.ts"
       ],
       "note": "Measure the synchronous parser budget with CPU time so scheduler stalls do not exhaust it."
+    },
+    {
+      "from": "modules/admin/instance-settings-events.ts",
+      "names": [
+        "instanceSettingsChanged"
+      ],
+      "to": [
+        "modules/admin/instance-settings-events.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() for all workspaces when trashDays changes, for admin.settings and the import of the settings file alike."
     }
   ]
 }

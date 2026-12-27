@@ -10,6 +10,7 @@
 // The version is read before the value is computed: a write in between
 // changes the version, and the value is never used again. Nothing is kept
 // from inside a transaction (it could still roll back).
+import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { inTransaction } from "./db";
 import { orm } from "./orm";
@@ -28,6 +29,11 @@ export async function readCacheVersion(name: string): Promise<string> {
   const epoch = databaseEpoch();
   const [row] = await orm.select({ version: cacheVersionsTable.version }).from(cacheVersionsTable).where(eq(cacheVersionsTable.name, name)).limit(1);
   return `${epoch}:${row?.version ?? 0}`;
+}
+
+export async function moveCacheVersion(name: string) {
+  const version = randomInt(2 ** 47);
+  await orm.insert(cacheVersionsTable).values({ name, version }).onConflictDoUpdate({ target: cacheVersionsTable.name, set: { version } });
 }
 
 // A bounded map of values with the version they were computed for; the

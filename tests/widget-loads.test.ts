@@ -3,6 +3,7 @@ import { after, test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Window } from "happy-dom";
 import { act, createElement as h, useState } from "react";
+import type { AccessData } from "../modules/ui/ui/use-access-losses";
 
 const win = new Window();
 const browser = { window: win, document: win.document, HTMLElement: win.HTMLElement, Node: win.Node, IS_REACT_ACT_ENVIRONMENT: true };
@@ -41,6 +42,7 @@ function slowServer(answerMs: number, hangs: (request: number) => boolean = () =
   };
   return { server, load, onSuccess };
 }
+const boot = (): AccessData => ({ user: { isAdmin: false }, workspace: { role: "owner" }, pages: [], spaces: [] });
 const onError = (error: Error) => assert.fail(error);
 
 async function mounted(t: TestContext, Probe: () => null) {
@@ -63,9 +65,9 @@ test("the start page finishes its loads when the workspace changes every 15 s an
   const { server, load, onSuccess } = slowServer(25_000);
   let change = () => {};
   const { pass, unmount } = await mounted(t, function Probe() {
-    const [boot, setBoot] = useState({});
-    change = () => setBoot({});
-    useWidgetLoads({ boot, load, delay: 0, onSuccess, onError });
+    const [data, setData] = useState(boot);
+    change = () => setData(boot());
+    useWidgetLoads({ boot: data, load, delay: 0, onSuccess, onError });
     return null;
   });
   for (let i = 0; i < 12; i++) {
@@ -86,8 +88,8 @@ test("the start page finishes its loads when the workspace changes every 15 s an
 test("the same for changed content, and an answer that never comes does not end the loads", async (t) => {
   const { server, load, onSuccess } = slowServer(25_000, (request) => request === 2);
   const { pass, unmount } = await mounted(t, function Probe() {
-    const [boot] = useState({});
-    useWidgetLoads({ boot, load, delay: 0, onSuccess, onError });
+    const [data] = useState(boot);
+    useWidgetLoads({ boot: data, load, delay: 0, onSuccess, onError });
     return null;
   });
   await pass(30_000);
@@ -104,8 +106,8 @@ test("an own action still replaces the running load", async (t) => {
   const { server, load, onSuccess } = slowServer(25_000);
   let reload = () => {};
   const { pass, unmount } = await mounted(t, function Probe() {
-    const [boot] = useState({});
-    reload = useWidgetLoads({ boot, load, delay: 0, onSuccess, onError });
+    const [data] = useState(boot);
+    reload = useWidgetLoads({ boot: data, load, delay: 0, onSuccess, onError });
     return null;
   });
   await pass(10_000);
