@@ -6,7 +6,18 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const shots = process.env.MY_TASKS_SHOTS;
 type Listed = { pageId: string; text: string; checked: boolean; status?: string };
 
+const createdPages: string[] = [];
+
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 700, "mouse drag and right click");
+
+// The account is shared with the specs that follow: tasks left due today make
+// their board column taller than the window, and a drag there scrolls the page.
+test.afterEach(async ({ page }) => {
+  for (const pageId of createdPages.splice(0)) {
+    const response = await page.request.post("/api/command", { headers: { origin }, data: { action: "page.delete", pageId } });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+});
 
 async function signIn(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
@@ -24,13 +35,17 @@ async function signIn(page: Page) {
   const item = (text: string, inner = "", checked = false) =>
     `<li data-type="taskItem" data-checked="${checked}" data-due="${today}"><p>${text} <span data-mention="${boot.user.id}" class="mention">@${boot.user.name}</span></p>${inner}</li>`;
   const list = (...items: string[]) => `<ul data-type="taskList">${items.join("")}</ul>`;
-  const document = async (title: string, content: string) =>
-    createdResult(await command({ action: "page.import", ...place, title, content, format: "html" })).id;
+  const createPage = async <Input extends { action: string }>(data: Input) => {
+    const { id } = createdResult(await command({ ...place, ...data }));
+    createdPages.push(id);
+    return id;
+  };
+  const document = (title: string, content: string) => createPage({ action: "page.import", title, content, format: "html" });
   const tasksOf = async (pageId: string) => {
     const { tasks }: { tasks: Listed[] } = await (await page.request.get(`/api/tasks?workspace=${boot.workspace.id}&done=1`)).json();
     return tasks.filter((t) => t.pageId === pageId);
   };
-  return { boot, command, today, place, item, list, document, tasksOf };
+  return { boot, command, today, createPage, item, list, document, tasksOf };
 }
 const row = (page: Page, text: string) => page.locator(".my-tasks-group li", { hasText: text });
 
@@ -68,10 +83,10 @@ test("a tick refused because the task moved says so and unticks it", async ({ pa
 });
 
 test("a record dragged to another day keeps its time", async ({ page }) => {
-  const { boot, command, today, place } = await signIn(page);
+  const { boot, command, today, createPage } = await signIn(page);
   const stamp = Date.now();
   const title = `Kundentermin ${stamp}`;
-  const pageId = createdResult(await command({ action: "page.create", ...place, kind: "database", title: `Termine ${stamp}` })).id;
+  const pageId = await createPage({ action: "page.create", kind: "database", title: `Termine ${stamp}` });
   const { database } = await (await page.request.get(`/api/pages/${pageId}`)).json();
   await command({
     action: "database.update", pageId, version: database.version, views: database.views,
