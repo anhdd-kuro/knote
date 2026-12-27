@@ -24034,7 +24034,7 @@ h3 .block-reactions {
   visibility: hidden;
 }
 .record-card-wrap.has-row-timer .card-bottom,
-.record-card:has(> .row-timer-copy) .card-bottom {
+.record-card > .card-bottom:has(~ .row-timer-copy) {
   min-height: 26px;
   padding-right: 90px;
 }
@@ -37038,7 +37038,7 @@ td > span > .required-missing:only-child {
   }
   /* The time tracking button (#963) has the bottom right: the handle sits
      above it instead of covering it. */
-  .record-card-wrap:has(> .row-timer) > .row-order-handle {
+  .record-card-wrap > .row-timer ~ .row-order-handle {
     bottom: 38px;
   }
   .record-card .card-properties > .card-row:last-child {
@@ -38450,7 +38450,7 @@ tr:hover .row-title-link.row-open-pill,
   .title-cell:not(:has(> .row-timer)) {
     position: relative;
   }
-  .title-cell:not(:has(> .row-timer)) > .row-open-pill {
+  .title-cell > .row-open-pill:not(:has(+ .row-timer)) {
     position: absolute;
     top: 50%;
     right: 0;
