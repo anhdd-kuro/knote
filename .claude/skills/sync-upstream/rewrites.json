@@ -106132,7 +106132,7 @@
       "to": [
         "modules/documents/page-properties-server.ts"
       ],
-      "note": "Fork: changed tags of a page call tagsChanged() (modules/databases/tag-fields-sync.ts), because touching the page no longer signals \"tree\"."
+      "note": "Fork: changed tags of a page call treeChangedOnCommit() (modules/workspaces/workspace-live.ts), because touching the page no longer signals \"tree\"."
     },
     {
       "from": "modules/documents/page-properties-server.ts",
@@ -106142,7 +106142,7 @@
       "to": [
         "modules/databases/tag-resolve.ts"
       ],
-      "note": "Fork: a new tag calls tagsChanged()."
+      "note": "Fork: a new tag calls treeChangedOnCommit()."
     },
     {
       "from": "modules/databases/tag-fields.ts",
@@ -106152,7 +106152,7 @@
       "to": [
         "modules/databases/tag-fields-sync.ts"
       ],
-      "note": "Fork: a renamed, merged or deleted tag calls tagsChanged()."
+      "note": "Fork: a renamed, merged or deleted tag calls treeChangedOnCommit()."
     },
     {
       "from": "tests/db-driver.test.ts",
@@ -106161,6 +106161,80 @@
         "tests/db-driver.test.ts"
       ],
       "note": "The schema 93 test drops the fork's trigger cache_tree_pages_update before it drops pages.seq, which the trigger names; the migration makes it anew."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "setPageValue"
+      ],
+      "to": [
+        "modules/document-model/page-meta-read.ts"
+      ],
+      "note": "Fork: the first and the last value of a property on a page signal \"tree\" (treeChangedOnCommit() for a space's property, treeChangedForGuests() for the workspace's), because touching the page no longer does. Another value does not."
+    },
+    {
+      "from": "modules/databases/row-activity.ts",
+      "names": [
+        "drainRowActivity"
+      ],
+      "to": [
+        "modules/databases/row-activity.ts"
+      ],
+      "note": "Fork: tagsInUseChanged() compares the tag names of each noted record write; when they changed, treeChangedForGuests() asks the tabs for the bootstrap, whose tags a guest sees by their use in records."
+    },
+    {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "prepareTagFields"
+      ],
+      "to": [
+        "modules/databases/tag-fields.ts"
+      ],
+      "note": "Fork: a tag-backed property that comes, goes or gets other field access calls treeChangedForGuests()."
+    },
+    {
+      "from": "modules/calls/page-share.ts",
+      "names": [
+        "startPageShare"
+      ],
+      "to": [
+        "modules/calls/page-share.ts"
+      ],
+      "note": "Fork: a started share calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/calls/page-share.ts",
+      "names": [
+        "endPageShare",
+        "sharePeopleChanged"
+      ],
+      "to": [
+        "modules/calls/page-share-state.ts"
+      ],
+      "note": "Fork: an ended share calls treeChangedOnCommit(). sharePeopleChanged() asks the tabs of who joined or left a call with a share for the bootstrap."
+    },
+    {
+      "from": "modules/calls/store.ts",
+      "names": [
+        "sweep",
+        "joinCall",
+        "leaveCall",
+        "keepalive"
+      ],
+      "to": [
+        "modules/calls/store.ts"
+      ],
+      "note": "Fork: who joins or leaves the call goes to sharePeopleChanged(). A new upstream way out of call_members needs it too."
+    },
+    {
+      "from": "modules/calls/media.ts",
+      "names": [
+        "removeParticipant"
+      ],
+      "to": [
+        "modules/calls/media.ts"
+      ],
+      "note": "Fork: the removed person goes to sharePeopleChanged()."
     }
   ]
 }

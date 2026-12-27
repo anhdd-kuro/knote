@@ -1,10 +1,9 @@
 import { isCellText } from "@/modules/database-model/empty-value";
 import { all, run, nowText } from "@/modules/platform/db";
 import { db } from "@/modules/platform/db-driver";
-import { afterTransaction } from "@/modules/platform/db-driver/context";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { pageRole } from "@/modules/workspaces/permissions";
-import { treeChanged } from "@/modules/workspaces/workspace-live";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
@@ -190,13 +189,12 @@ function rewriteViews(views: View[], fields: Field[], map: (name: string) => str
   return changed ? next : null;
 }
 
-export const tagsChanged = (workspaceId: string) => afterTransaction(() => treeChanged(workspaceId));
 // A tag renamed (`from` → `to`), merged (the source's name → the target's)
 // or deleted (`to` null): every tag-backed cell where the tag is known
 // follows – in the whole workspace, or for a space's tag (#136) in that
 // space; `only` limits it to some databases (pages moved, modules/documents/meta-scope-server.ts).
 export async function rewriteTagValues(user: Identity, workspaceId: string, from: string, to: string | null, spaceId: string | null = null, only?: Set<string>) {
-  tagsChanged(workspaceId);
+  treeChangedOnCommit(workspaceId);
   const gone = foldName(from);
   const map = (name: string) => (foldName(name) === gone ? to : undefined);
   for (const db of await tagDatabases(workspaceId)) {

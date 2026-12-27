@@ -19,6 +19,10 @@ const { watchWorkspace } = await import("../modules/app-shell/watch-workspace");
 const { addPageTags } = await import("../modules/documents/page-properties-server");
 const { htmlState } = await import("../modules/document-model/document-server");
 const { wantedFor } = await import("../modules/ui/ui/use-workspace-signals");
+const { setWorkspaceModules } = await import("../modules/feature-modules/workspace-modules");
+const calls = await import("../modules/calls/store");
+const { startPageShare, stopPageShare } = await import("../modules/calls/page-share");
+const { removeParticipant } = await import("../modules/calls/media");
 
 async function user(name: string): Promise<Identity> {
   const uid = id();
@@ -160,20 +164,100 @@ test("tags are in the bootstrap: tagging asks for it, also in bulk, from outside
   await command(owner, { action: "database.update", pageId: tasks, version: v, fields: [...JSON.parse(fields), { id: "topics", name: "Themen", type: "multiselect", tagOptions: true }], views: JSON.parse(views) });
   await tree("a new tag typed in a record", () => command(owner, { action: "row.create", pageId: tasks, cells: { title: "T", topics: ["Vier"] } }));
   const [got] = await heard(() => command(owner, { action: "row.create", pageId: tasks, cells: { title: "U", topics: ["Vier"] } }), [mine]);
-  assert.ok(!partsOf(got).includes("tree"), "a known one");
+  assert.ok(!partsOf(got).includes("tree"), "a known one, in a workspace without guests");
   mine.stop();
 });
 
-test("a tag change that is rolled back is not signalled before the end of its transaction", async () => {
+test("a tag change is signalled after its commit, and not at all when it is rolled back", async () => {
   const mine = tab(member);
-  let inside = false;
-  await heard(async () => {
-    await transaction(async () => {
-      await addPageTags(owner, { id: doc, workspace_id: wid, space_id: team }, ["Fünf"]);
-      inside = state.local.trees.has(wid);
-    });
-  }, [mine]);
+  const page = { id: doc, workspace_id: wid, space_id: team };
+  let inside = true;
+  let [got] = await heard(() => transaction(async () => {
+    await addPageTags(owner, page, ["Fünf"]);
+    inside = state.local.trees.has(wid);
+  }), [mine]);
   assert.equal(inside, false);
+  assert.ok(partsOf(got).includes("tree"));
+  [got] = await heard(() => assert.rejects(transaction(async () => {
+    await addPageTags(owner, page, ["Sechs"]);
+    throw new Error("undone");
+  }), /undone/), [mine]);
+  assert.ok(!partsOf(got).includes("tree"));
+  assert.equal(await one("SELECT 1 FROM page_tags WHERE name='Sechs'"), undefined);
+  mine.stop();
+});
+
+test("a guest's tags and properties: the first and the last use on a page and in a record ask for the bootstrap", async () => {
+  const guest = await user("guest");
+  await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", wid, guest.id, "viewer");
+  await command(owner, { action: "member.guest", workspaceId: wid, userId: guest.id, guest: true });
+  for (const resourceId of [doc, tasks]) await command(owner, { action: "grant.set", resourceId, userId: guest.id, role: "viewer" });
+  const property = createdResult(await command(owner, { action: "property.save", workspaceId: wid, name: "Stand", type: "text" })).id;
+  await command(owner, { action: "tag.save", workspaceId: wid, name: "Gast" });
+  const mine = tab(guest);
+  const known = async () => {
+    const { taxonomy } = await bootstrap(guest, wid);
+    return { tag: taxonomy.tags.some((t) => t.name === "Gast"), property: taxonomy.properties.some((p) => p.id === property) };
+  };
+  const step = async <Result>(label: string, tree: boolean, expected: Awaited<ReturnType<typeof known>>, work: () => Promise<Result>) => {
+    const [got] = await heard(work, [mine]);
+    assert.deepEqual({ tree: partsOf(got).includes("tree"), ...(await known()) }, { tree, ...expected }, label);
+  };
+  const value = (text: string | null) => () => command(owner, { action: "page.properties", pageId: doc, values: { [property]: text } });
+  await step("the first value on the page", true, { tag: false, property: true }, value("offen"));
+  await step("another value", false, { tag: false, property: true }, value("fertig"));
+  await step("the last value taken away", true, { tag: false, property: false }, value(null));
+  let row = "";
+  const edit = (cells: Record<string, string | string[]>) => async () => {
+    const { version: v } = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", row))!;
+    await command(owner, { action: "row.update", pageId: tasks, rowId: row, version: v, cells });
+  };
+  await step("a new record with the tag", true, { tag: true, property: false }, async () => {
+    row = createdResult(await command(owner, { action: "row.create", pageId: tasks, cells: { title: "V", topics: ["Gast"] } })).id;
+  });
+  await step("its title", false, { tag: true, property: false }, edit({ title: "W" }));
+  await step("a record without tags", false, { tag: true, property: false }, () => command(owner, { action: "row.create", pageId: tasks, cells: { title: "X" } }));
+  await step("the tag taken off", true, { tag: false, property: false }, edit({ topics: [] }));
+  await step("the tag put on", true, { tag: true, property: false }, edit({ topics: ["Gast"] }));
+  await step("the record deleted", true, { tag: false, property: false }, () => command(owner, { action: "row.delete", pageId: tasks, rowId: row }));
+  await step("another record with the tag", true, { tag: true, property: false }, () => command(owner, { action: "row.create", pageId: tasks, cells: { title: "Y", topics: ["Gast"] } }));
+  const access = (read: "all" | "editors") => async () => {
+    const { fields, views, version: v } = (await one<{ fields: string; views: string; version: number }>("SELECT fields,views,version FROM databases WHERE page_id=?", tasks))!;
+    const changed = JSON.parse(fields).map((f: { id: string }) => (f.id === "topics" ? { ...f, access: { read } } : f));
+    await command(owner, { action: "database.update", pageId: tasks, version: v, fields: changed, views: JSON.parse(views) });
+  };
+  await step("the property hidden from the guest", true, { tag: false, property: false }, access("editors"));
+  await step("the property shown again", true, { tag: true, property: false }, access("all"));
+  mine.stop();
+});
+
+test("a page shared in a call: the start and every end of the share ask for the bootstrap", async () => {
+  await setWorkspaceModules(owner, { workspaceId: wid, turnOn: ["calls"] });
+  const room = await create({ title: "Besprechung" });
+  const mine = tab(member);
+  const seen = async () => (await bootstrap(member, wid)).pages.some((p) => p.id === secret);
+  const ownerDevice = id(), memberDevice = id();
+  const { call } = await calls.joinCall(owner, { kind: "page", id: room }, ownerDevice);
+  await calls.joinCall(member, { kind: "page", id: room }, memberDevice);
+  const step = async <Result>(label: string, shown: boolean, work: () => Promise<Result>, part = "tree") => {
+    const [got] = await heard(work, [mine]);
+    assert.deepEqual({ signalled: partsOf(got).includes(part), shown: await seen() }, { signalled: true, shown }, label);
+  };
+  const join = () => calls.joinCall(member, { kind: "page", id: room }, memberDevice);
+  const start = () => startPageShare(owner, call.id, ownerDevice, { page: secret, role: "viewer" });
+  await step("start", true, start);
+  await step("stop", false, () => stopPageShare(owner, call.id, ownerDevice));
+  await step("start again", true, start);
+  await step("another page instead", false, () => startPageShare(owner, call.id, ownerDevice, { page: doc, role: "viewer" }));
+  await step("the first page again", true, start);
+  await step("the participant leaves", false, () => calls.leaveCall(member, call.id, memberDevice), "profile");
+  await step("the participant is back", true, join, "profile");
+  await step("the participant's tab went quiet", false, () => calls.keepalive(owner, call.id, ownerDevice, Date.now() + 80_000), "profile");
+  await step("back once more", true, join, "profile");
+  const [media] = await heard(() => calls.raiseHand(member, call.id, memberDevice, true), [mine]);
+  assert.ok(!partsOf(media).some((part) => part === "tree" || part === "profile"), "a raised hand");
+  await step("the participant is removed", false, () => removeParticipant(owner, call.id, ownerDevice, member.id), "profile");
+  await step("the call ends", false, () => calls.leaveCall(owner, call.id, ownerDevice));
   mine.stop();
 });
 
@@ -197,13 +281,45 @@ test("the bus: content is carried on its own, and an older instance understands 
   mine.stop();
 });
 
+test("the bus: an edit names its workspace under trees and contents, a rename only under trees", async () => {
+  const mine = tab(member);
+  const sent: { trees: string[]; contents?: string[] }[] = [];
+  const mocked = { send: process.send, connected: process.connected, index: process.env.FLOWPLAN_PROCESS_INDEX, total: process.env.FLOWPLAN_PROCESSES_TOTAL };
+  const says = async <Result>(work: () => Promise<Result>) => {
+    await settled(mine);
+    sent.length = 0;
+    await work();
+    await settled(mine);
+    return { trees: [...new Set(sent.flatMap((m) => m.trees))], contents: [...new Set(sent.flatMap((m) => m.contents ?? []))] };
+  };
+  process.env.FLOWPLAN_PROCESS_INDEX = "1";
+  process.env.FLOWPLAN_PROCESSES_TOTAL = "2";
+  Object.assign(process, {
+    connected: true,
+    send: (message: { fp: string; t?: string; p: (typeof sent)[number] }) => {
+      if (message.fp === "bus" && message.t === "workspace") sent.push(message.p);
+      return true;
+    },
+  });
+  try {
+    assert.deepEqual(await says(() => write(doc, "Für die anderen")), { trees: [wid], contents: [wid] });
+    assert.deepEqual(await says(() => command(owner, { action: "page.update", pageId: doc, patch: { title: "Für alle" } })), { trees: [wid], contents: [] });
+  } finally {
+    Object.assign(process, { send: mocked.send, connected: mocked.connected });
+    for (const [name, value] of [["FLOWPLAN_PROCESS_INDEX", mocked.index], ["FLOWPLAN_PROCESSES_TOTAL", mocked.total]] as const)
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  }
+  mine.stop();
+});
+
 test("a tab fetches nothing for changed pages without ids", () => {
   assert.equal(wantedFor({ type: "changed", parts: ["pages"] }, doc), null);
   assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"], pages: [doc] }, doc), { boot: false, page: true });
   assert.deepEqual(wantedFor({ type: "changed", parts: ["tree"] }, doc), { boot: true, page: false });
 });
 
-test("renames, edits and new pages at the same time do not deadlock", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer" }, async () => {
+test("renames, edits and new pages at the same time do not deadlock, and each is told", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer" }, async () => {
   assert.equal(database().backend, "postgres");
   const order = (await all<{ tgname: string; tbl: string }>(
     "SELECT tgname,tgrelid::regclass::text tbl FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'cache_%' AND tgrelid IN ('pages'::regclass,'spaces'::regclass) ORDER BY tgname COLLATE \"C\"",
@@ -213,13 +329,31 @@ test("renames, edits and new pages at the same time do not deadlock", { skip: !o
     const first = names.findIndex((n) => n.startsWith("cache_tree_"));
     assert.ok(first > 0 && names.slice(first).every((n) => n.startsWith("cache_tree_")), `${table}: ${names.join(", ")}`);
   }
+  const mine = tab(member);
+  await settled(mine);
+  mine.take();
+  const told = async (names: string[], sql: string, ...params: (string | number)[]) => {
+    const heardBefore = mine.got.length;
+    await transaction(async () => {
+      await run(sql, ...params);
+      for (const name of names)
+        assert.equal((await one<{ own: number }>("SELECT (xmin::text=pg_current_xact_id()::xid::text)::int own FROM cache_versions WHERE name=?", name))?.own, 1, name);
+    });
+    while (!(await tick())) await setImmediate();
+    const parts = partsOf(mine.got.slice(heardBefore));
+    assert.ok(parts.includes("tree") || (!names.includes(tree) && parts.includes("pages")), `${sql}: ${parts.join(", ")}`);
+  };
+  const pages = `pages:${wid}`, tree = `tree:${wid}`;
   await Promise.all(
     Array.from({ length: 40 }, async (_, i) => {
       for (let n = 0; n < 10; n++)
-        if (i % 4 === 0) await run("INSERT INTO pages(id,workspace_id,space_id,title) VALUES(?,?,?,?)", id(), wid, team, `p${i}-${n}`);
-        else if (i % 4 === 1) await run("UPDATE pages SET title=? WHERE id=?", `t${i}-${n}`, doc);
-        else if (i % 4 === 2) await run("UPDATE pages SET updated_at=? WHERE id=?", `2031-01-01 00:00:${String(n).padStart(2, "0")}`, tasks);
-        else await run("UPDATE spaces SET position=? WHERE id=?", i * 10 + n, team);
+        if (i % 4 === 0) await told([pages, tree], "INSERT INTO pages(id,workspace_id,space_id,title) VALUES(?,?,?,?)", id(), wid, team, `p${i}-${n}`);
+        else if (i % 4 === 1) await told([pages, tree], "UPDATE pages SET title=? WHERE id=?", `t${i}-${n}`, doc);
+        else if (i % 4 === 2) await told([pages], "UPDATE pages SET updated_at=? WHERE id=?", `2031-01-01 00:${i}:${String(n).padStart(2, "0")}`, tasks);
+        else await told([pages, tree], "UPDATE spaces SET position=? WHERE id=?", i * 10 + n, team);
     }),
   );
+  await settled(mine);
+  assert.ok(partsOf(mine.take()).includes("tree"));
+  mine.stop();
 });

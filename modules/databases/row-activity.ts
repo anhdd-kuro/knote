@@ -31,6 +31,9 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
+import { treeChangedForGuests } from "@/modules/workspaces/workspace-live";
+import { foldName } from "@/modules/shared/fold-name";
+import { isTagField } from "@/modules/shared/tag-field";
 import { optionColor } from "@/modules/shared/option-colors";
 import { cellText } from "@/modules/shared/cell-text";
 import { fileUrls } from "@/modules/shared/file-cells";
@@ -162,6 +165,18 @@ async function apply(note: Note, fieldsOf: (pageId: string) => Promise<Map<strin
   }
 }
 
+async function tagsInUseChanged(note: Note, fields: Map<string, Field>) {
+  const tagFields = [...fields.values()].filter(isTagField);
+  if (!tagFields.length) return false;
+  const created = note.old_cells === null && note.new_cells === null;
+  const stored = created ? (await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", note.row_id))?.cells ?? null : note.new_cells;
+  const used = (cells: string | null) => {
+    const values = parse(cells);
+    return JSON.stringify([...new Set(tagFields.flatMap((f) => [values[f.id] ?? []].flat()).map((name) => foldName(String(name))))].sort());
+  };
+  return used(note.old_cells) !== used(stored);
+}
+
 // The queue into entries, in the order of the writes. Inside a commit
 // (modules/platform/db.ts) and before reading; PostgreSQL: rows another transaction
 // drains are skipped.
@@ -176,15 +191,24 @@ export async function drainRowActivity(limit = 500) {
     }
     return known;
   };
+  const retagged = new Set<string>();
   let done = 0;
   for (;;) {
     const notes = await all<Note>(`SELECT * FROM row_activity_queue ORDER BY id LIMIT ${limit}${sql.skipLocked()}`);
-    if (!notes.length) return done;
-    for (const note of notes) await apply(note, fieldsOf);
+    if (!notes.length) break;
+    for (const note of notes) {
+      await apply(note, fieldsOf);
+      if (!retagged.has(note.page_id) && (await tagsInUseChanged(note, await fieldsOf(note.page_id)))) retagged.add(note.page_id);
+    }
     await run(`DELETE FROM row_activity_queue WHERE id IN (${notes.map(() => "?").join(",")})`, ...notes.map((n) => n.id));
     done += notes.length;
-    if (notes.length < limit) return done;
+    if (notes.length < limit) break;
   }
+  for (const pageId of retagged) {
+    const page = await one<{ workspace_id: string }>("SELECT workspace_id FROM pages WHERE id=?", pageId);
+    if (page) await treeChangedForGuests(page.workspace_id);
+  }
+  return done;
 }
 // Before a commit: a failure is logged and leaves the notes for later,
 // the command itself goes through. A worker thread (modules/platform/worker-pool.ts) only

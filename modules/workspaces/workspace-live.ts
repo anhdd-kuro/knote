@@ -58,13 +58,15 @@
 // threads have their own signal to the open editors. In cluster mode
 // each instance publishes what it saw on the bus (modules/platform/cluster/bus.ts) and
 // delivers what the others saw to its own listeners.
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { onBus, publish } from "@/modules/platform/cluster/bus";
 import { hasPeers } from "@/modules/platform/cluster/processes";
-import { all, sql, writeGeneration } from "@/modules/platform/db";
-import { dbContext } from "@/modules/platform/db-driver/context";
+import { all, onTransactionRollback, sql, writeGeneration } from "@/modules/platform/db";
+import { afterTransaction, currentTx, dbContext } from "@/modules/platform/db-driver/context";
 import { orm } from "@/modules/platform/orm";
 import { cacheVersionsTable } from "@/modules/platform/db-schema/cache-versions";
+import { workspaceGuestsTable } from "@/modules/platform/db-schema/workspace-guests";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { withReadMemo } from "@/modules/platform/read-memo";
 import type { Identity, Page } from "@/modules/shared/types";
@@ -168,6 +170,22 @@ export function treeChanged(workspaceId: string) {
   if (!needed()) return;
   state.local.trees.add(workspaceId);
   ensureTimer();
+}
+function onceCommitted(signal: () => void) {
+  let undone = false;
+  if (currentTx())
+    onTransactionRollback(() => {
+      undone = true;
+    });
+  afterTransaction(() => {
+    if (!undone) signal();
+  });
+}
+export const treeChangedOnCommit = (workspaceId: string) => onceCommitted(() => treeChanged(workspaceId));
+export const bootstrapChangedOnCommit = (userIds: string[]) => onceCommitted(() => profileChanged(userIds));
+export async function treeChangedForGuests(workspaceId: string) {
+  const [guest] = await orm.select({ user_id: workspaceGuestsTable.user_id }).from(workspaceGuestsTable).where(eq(workspaceGuestsTable.workspace_id, workspaceId)).limit(1);
+  if (guest) treeChangedOnCommit(workspaceId);
 }
 
 // Calls in these contexts ("page:<id>") started, ended or changed who is in

@@ -3194,6 +3194,7 @@ async function runCommand(
           if (Array.isArray(data.comments))
             await orm.delete(commentsTable).where(eq(commentsTable.page_id, p.id));
           await orm.delete(rowsTable).where(eq(rowsTable.page_id, p.id));
+          await treeChangedForGuests(p.workspace_id);
           // The records keep the ticket numbers of the version (#1087): a
           // version from before numbers were taken over brings the old ones
           // back. New records continue after the highest.
@@ -6015,7 +6016,7 @@ import { addSsoMapping, deleteSsoMapping } from "@/modules/auth/sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "@/modules/notifications/mail";
 import { documentChanged, publishDocumentUpdate, threadsChanged } from "@/modules/document-model/document-live";
 import { documentKey } from "@/modules/shared/live-key";
-import { notificationsChanged, pagesChanged, profileChanged, treeChanged } from "@/modules/workspaces/workspace-live";
+import { notificationsChanged, pagesChanged, profileChanged, treeChanged, treeChangedForGuests } from "@/modules/workspaces/workspace-live";
 import { setDateReminder } from "@/modules/databases/date-reminders";
 import { deletePageReminder, listPageReminders, setPageReminder } from "@/modules/notifications/page-reminders";
 import { setRowAppearance, setRowRecurrence } from "@/modules/databases/row-appearance";
