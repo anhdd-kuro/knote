@@ -193,7 +193,6 @@ export default function DatabaseChecklist({
         keys={list.map((r) => r.id)}
         render={(i) => line(list[i], groupKey, ticked, { "aria-posinset": i + 1, "aria-setsize": list.length })}
         keep={keep}
-        notPrinted={(n) => <li key="not-printed">{t(`${n} weitere Einträge sind nicht mitgedruckt.`, `${n} more records are not printed.`)}</li>}
       />
     );
   };

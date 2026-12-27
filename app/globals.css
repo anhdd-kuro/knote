@@ -24293,6 +24293,9 @@ h3 .block-reactions {
   flex: none;
   width: 150px;
 }
+.sprint-row-move .fp-select-value::before {
+  content: "\200b";
+}
 @media (max-width: 720px) {
   .sprint-rows li {
     flex-wrap: wrap;

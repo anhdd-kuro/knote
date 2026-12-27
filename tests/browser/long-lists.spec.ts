@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { JsonMembers } from "../../modules/shared/json-value";
 import { nextFrame } from "./frame-signals";
@@ -154,6 +155,35 @@ test("a long grouped checklist: few lines drawn, all of them reached, ticked and
   expect(app.errors).toEqual([]);
 });
 
+test("a long list keeps its lines while a swipe moves it by less than half a screen", async ({ page }) => {
+  const app = await start(page);
+  const id = await app.database("Wischen", { type: "checklist" });
+  await open(page, id, CHECK);
+  await scrollToRow(page, CHECK, 600);
+  await frames(page);
+  const { changes, screens } = await page.evaluate(async (rows) => {
+    const main = document.querySelector<HTMLElement>(".main-scroll")!;
+    const next = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    let changes = 0;
+    const seen = new MutationObserver((records) => {
+      if (records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && n.matches(rows)))) changes++;
+    });
+    seen.observe(document.querySelector(rows)!.parentElement!, { childList: true });
+    const from = main.scrollTop;
+    const screen = Math.min(main.clientHeight, innerHeight);
+    while (main.scrollTop - from < 2 * screen) {
+      main.scrollTop += 40;
+      await next();
+    }
+    seen.disconnect();
+    return { changes, screens: (main.scrollTop - from) / screen };
+  }, CHECK);
+  expect(screens).toBeGreaterThanOrEqual(2);
+  expect(changes).toBeGreaterThan(1);
+  expect(changes).toBeLessThanOrEqual(7);
+  expect(app.errors).toEqual([]);
+});
+
 test("the bulk action of a long checklist covers the lines that are not drawn", async ({ page }) => {
   const app = await start(page);
   const id = await app.database("Fertig", { type: "checklist", checklist: { completed: "end" } }, { done: (n) => n > 100 });
@@ -300,6 +330,7 @@ test("a long backlog: few records drawn, planned by the choice and the keyboard,
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(Math.abs((await top()) - was)).toBeLessThan(3);
+    await expect(page.locator(".sprint-row-handle:focus")).toHaveCount(0);
   }
   expect(app.errors).toEqual([]);
 });
@@ -323,13 +354,14 @@ test("a record dragged from deep in the backlog into the sprint above is saved",
   await drag.drop();
   await expect(sprint.locator(SPRINT)).toHaveText([new RegExp(name(90))]);
   await expect.poll(() => sprintOf(app, id, 90)).toBe(true);
+  await expect(page.locator(`${SPRINT}[data-drag-source]`)).toHaveCount(0);
   await reachEnd(page, row(page, SPRINT, COUNT));
   await expect(row(page, SPRINT, 89)).toHaveCount(0);
   expect(app.errors).toEqual([]);
 });
 
 for (const [what, rows] of [["checklist", CHECK], ["backlog", SPRINT]])
-  test(`a long ${what} is printed with its first 1,000 records and a note`, async ({ page }, info) => {
+  test(`a long ${what} is printed with every record, also by the browser itself`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "Print menu of the desktop.");
     const app = await start(page);
     const id = what === "checklist" ? await app.database("Drucken", { type: "checklist" }) : await sprints(app, "Drucken");
@@ -343,12 +375,89 @@ for (const [what, rows] of [["checklist", CHECK], ["backlog", SPRINT]])
     await page.getByRole("menuitem", { name: "Drucken / PDF" }).click();
     await page.getByRole("dialog", { name: "Drucken / PDF" }).getByRole("button", { name: "Drucken", exact: true }).click();
     const copy = page.frameLocator("iframe.print-frame");
-    await expect(copy.locator(rows).filter({ hasText: "Zeile" })).toHaveCount(1000, { timeout: 60_000 });
-    await expect(copy.locator(rows).filter({ hasText: "Zeile" }).last()).toContainText(name(1000));
-    await expect(copy.locator("body")).toContainText("200 weitere Einträge sind nicht mitgedruckt.");
+    await expect(copy.locator(rows).filter({ hasText: "Zeile" })).toHaveCount(COUNT, { timeout: 60_000 });
+    await expect(copy.locator(rows).filter({ hasText: "Zeile" }).last()).toContainText(name(COUNT));
+    await expect(copy.locator("body")).not.toContainText("nicht mitgedruckt");
+    await expect.poll(() => page.locator(rows).count()).toBeLessThan(BOUND);
+    expect(
+      await page.evaluate((lines) => {
+        window.dispatchEvent(new Event("beforeprint"));
+        return document.querySelectorAll(lines).length;
+      }, rows),
+    ).toBe(COUNT);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await expect.poll(() => page.locator(rows).count()).toBeLessThan(BOUND);
     expect(app.errors).toEqual([]);
   });
+
+async function inDocument(page: Page, app: App, source: string) {
+  const boot = await (await page.request.get("/api/bootstrap")).json();
+  const { id: host } = created.parse(await app.command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "document", title: `Bericht ${Date.now()}` }));
+  const read = async (id: string) => (await page.request.get(`/api/pages/${id}`)).json();
+  const { htmlState, escaped } = await import("../../modules/document-model/document-server");
+  const views = escaped(JSON.stringify((await read(source)).database.views));
+  const html = `<p>Davor</p><div data-linked-database="${randomUUID()}" data-linked-source="${source}" data-linked-version="1" data-linked-views="${views}">Linked</div><p>Danach</p>`;
+  await app.command({ action: "document.sync", pageId: host, generation: (await read(host)).generation, update: Buffer.from(htmlState(html)).toString("base64") });
+  return host;
+}
+
+for (const [what, rows] of [["checklist", CHECK], ["backlog", SPRINT]])
+  test(`find on the page reaches every record of a long ${what} and leaves the place alone`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+    const app = await start(page);
+    const id = what === "checklist" ? await app.database("Finden", { type: "checklist", groupBy: "area" }, { long: (n) => n % 3 === 0 }) : await sprints(app, "Finden");
+    await open(page, await inDocument(page, app, id), rows);
+    expect(await page.locator(rows).count()).toBeLessThan(BOUND);
+    await page.locator(".page-title").first().click();
+    await page.keyboard.press("ControlOrMeta+f");
+    const find = page.locator(".find-bar");
+    await expect(find.getByRole("searchbox")).toBeFocused();
+    await scrollToRow(page, rows, 600);
+    const top = async () => (await row(page, rows, 600).boundingBox())!.y;
+    const was = await top();
+    const height = () => page.locator(".main-scroll").evaluate((el) => el.scrollHeight);
+    const counted = await height();
+    await find.getByRole("searchbox").fill("gibt es nicht");
+    await expect(page.locator(rows)).toHaveCount(COUNT);
+    if (what === "backlog") expect(Math.abs((await height()) - counted)).toBeLessThan(COUNT / 10);
+    expect(Math.abs((await top()) - was)).toBeLessThan(3);
+    await find.getByRole("searchbox").fill("");
+    await expect.poll(() => page.locator(rows).count()).toBeLessThan(BOUND);
+    expect(Math.abs((await top()) - was)).toBeLessThan(3);
+    await find.getByRole("searchbox").fill("Zeile 11");
+    await expect(find.locator(".find-count")).toHaveText("1/100");
+    await expect(row(page, rows, 1100)).toBeInViewport();
+    await page.keyboard.press("Shift+Enter");
+    await expect(row(page, rows, 1199)).toBeInViewport();
+    const found = (await row(page, rows, 1199).boundingBox())!.y;
+    await page.keyboard.press("Escape");
+    await expect(find).toHaveCount(0);
+    await expect.poll(() => page.locator(rows).count()).toBeLessThan(BOUND);
+    expect(Math.abs((await row(page, rows, 1199).boundingBox())!.y - found)).toBeLessThan(3);
+    expect(app.errors).toEqual([]);
+  });
+
+test("Tab and Shift+Tab walk through the lines beyond the drawn ones, none left out", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Tabulator", { type: "checklist" });
+  await open(page, id, CHECK);
+  await scrollToRow(page, CHECK, 300);
+  await page.getByRole("checkbox", { name: `${name(300)} abhaken`, exact: true }).focus();
+  const at = () => page.evaluate((line) => Number(document.activeElement?.closest(line)?.textContent?.match(/Zeile (\d{4})/)?.[1]), CHECK);
+  for (const [key, step] of [["Tab", 1], ["Shift+Tab", -1]] as const) {
+    let last = await at();
+    const seen = [last];
+    while (seen.length < 45) {
+      await page.keyboard.press(key);
+      const now = await at();
+      if (now !== last) seen.push(now);
+      last = now;
+    }
+    expect(seen).toEqual(seen.map((_, i) => seen[0] + i * step));
+  }
+  expect(app.errors).toEqual([]);
+});
 
 test("999 lines are all drawn as ever", async ({ page }) => {
   const app = await start(page);

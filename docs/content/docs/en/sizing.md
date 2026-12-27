@@ -46,7 +46,7 @@ When someone changes records, other open tabs fetch only the changed, added and 
 
 Tables with 1,000 records or more draw only the rows in the visible part and just above and below it; the scrollbar still spans every record, and the end is reached at once with <kbd>End</kbd> or the scrollbar. When the table loads its records from the server, the missing ones follow as you scroll there. Printing the page includes up to 1,000 rows, with a line below that says how many are missing. {since=0.16.0}
 
-Checklists and sprint views that show 1,000 records or more draw only the visible ones in the same way; folded records do not count. Printing includes up to 1,000 records of each group, sprint and the backlog, with the same line below. {since=0.17.0}
+Checklists and sprint views that show 1,000 records or more draw only the visible ones in the same way; folded records do not count. Printing and **Find on page** draw all of them, so both cover every record. {since=0.17.0}
 
 Measured with 70,000 records of 12 properties (SQLite): opening a table sends about 14 KB (compressed) instead of about 4 MB, each further 200 records take about 30 ms on the server, and a change reaches the other tabs as about 1.5 KB instead of the whole database.
 

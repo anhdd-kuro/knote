@@ -46,7 +46,7 @@ Die Einträge erscheinen zuerst, die Spaltenberechnungen unter der Tabelle komme
 
 Tabellen ab 1.000 Einträgen zeichnen nur die Zeilen im sichtbaren Bereich und knapp darüber und darunter; die Bildlaufleiste reicht trotzdem über alle Einträge, und das Ende ist mit <kbd>Ende</kbd> oder der Bildlaufleiste sofort erreichbar. Lädt die Tabelle ihre Einträge vom Server, kommen die fehlenden beim Scrollen dorthin nach. Beim Drucken der Seite kommen bis zu 1.000 Zeilen aufs Papier; darunter steht, wie viele fehlen. {since=0.16.0}
 
-Checklisten und Sprint-Ansichten, die 1.000 Einträge oder mehr zeigen, zeichnen ebenso nur die sichtbaren; eingeklappte Einträge zählen nicht mit. Beim Drucken kommen je Gruppe, Sprint und Backlog bis zu 1.000 Einträge aufs Papier, mit derselben Zeile darunter. {since=0.17.0}
+Checklisten und Sprint-Ansichten, die 1.000 Einträge oder mehr zeigen, zeichnen ebenso nur die sichtbaren; eingeklappte Einträge zählen nicht mit. Beim Drucken und bei **Auf der Seite suchen** werden alle gezeichnet, beides umfasst also jeden Eintrag. {since=0.17.0}
 
 Gemessen mit 70.000 Einträgen mit 12 Eigenschaften (SQLite): Das Öffnen einer Tabelle überträgt etwa 14 KB (komprimiert) statt etwa 4 MB, jede weiteren 200 Einträge brauchen auf dem Server etwa 30 ms, und eine Änderung erreicht die anderen Tabs mit etwa 1,5 KB statt der ganzen Datenbank.
 

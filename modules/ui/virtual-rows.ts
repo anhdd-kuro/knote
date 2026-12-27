@@ -39,6 +39,16 @@ export function rowRange(offsets: Float64Array, from: number, to: number) {
   return { start, end: Math.max(start, end) };
 }
 
+export function nextWindow(offsets: Float64Array, now: { start: number; end: number }, from: number, to: number, margin: number) {
+  const around = (space: number) => rowRange(offsets, from - space, to + space);
+  const near = around(margin / 2);
+  const wanted = around(margin);
+  const far = around(margin * 1.5);
+  const covered = near.start === near.end || (now.start <= near.start && now.end >= near.end);
+  const stays = covered && now.start >= far.start && now.end <= far.end;
+  return { next: stays ? { start: now.start, end: now.end } : wanted, end: wanted.end };
+}
+
 /**
  * The runs of rows to draw: the window [start, end) and the kept rows,
  * sorted and merged, each as [from, to). Each run is of whole pairs, so a

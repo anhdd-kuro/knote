@@ -12,6 +12,7 @@ import { CaretDown, CaretUp, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { isFolded, unfoldElement } from "@/modules/ui/heading-folds";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { drawForFind } from "@/modules/ui/ui/virtual-rows";
 
 const MAX = 2000;
 const SKIP = "script, style, noscript, textarea, input, select, .find-bar, [aria-hidden='true'], [hidden]";
@@ -133,6 +134,13 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
     const frame = requestAnimationFrame(() => focusInput(focusKey));
     return () => cancelAnimationFrame(frame);
   }, [open, focusKey]);
+
+  const searching = open && !!query.trim();
+  useSubscription(() => {
+    if (!searching) return () => {};
+    drawForFind(true);
+    return () => drawForFind(false);
+  }, [searching]);
 
   // A new query searches afresh (briefly debounced while typing).
   useSubscription(() => {

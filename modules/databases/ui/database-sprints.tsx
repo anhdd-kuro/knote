@@ -253,7 +253,6 @@ export function DatabaseSprints<Result>({
         keys={items.map((r) => r.id)}
         render={(i) => item(items[i], { "aria-posinset": i + 1, "aria-setsize": items.length })}
         keep={[lifted?.id]}
-        notPrinted={(n) => <li key="not-printed">{t(`${n} weitere Einträge sind nicht mitgedruckt.`, `${n} more records are not printed.`)}</li>}
       />
     );
   };
