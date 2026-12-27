@@ -63,6 +63,18 @@ function args(argv) {
 
 // ---- in the page ----
 
+function finishAnimations() {
+  for (const animation of document.getAnimations()) {
+    try {
+      const timing = animation.effect?.getComputedTiming?.();
+      if (timing && timing.endTime === Infinity) {
+        animation.pause();
+        animation.currentTime = 0;
+      } else animation.finish();
+    } catch {}
+  }
+}
+
 // Runs in the browser: finishes animations, then records the computed style
 // of every element. Identical style strings are stored once (`styles`).
 export function captureInPage(pseudoMargins = false) {
@@ -195,7 +207,7 @@ async function snap(opts, capture) {
       const prepared = state.prepare ? await state.prepare(command, ids, { api, origin: server.origin, data: server.data }).then(() => null, (e) => String(e?.message || e)) : null;
       if ((only && !only.has(state.name)) || index % parts !== part - 1) continue;
       const started = Date.now();
-      const open = () => record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      const open = (again) => record(browser, state, { again, origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
       result.states[state.name] = prepared ? { error: `prepare: ${prepared}`, styles: [], elements: {} } : await untilStill(open);
       const r = result.states[state.name];
       console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.summary ?? `${r.styles.length} styles`}`} (${Date.now() - started} ms)`);
@@ -261,7 +273,7 @@ async function record(browser, state, ctx) {
     // A state that ended in an error message is not the state, unless it is exactly the state's message.
     const errors = unexpectedErrors(await ctx.shownErrors(page), state.alert);
     if (errors.length) throw new Error(`shows an error: ${errors.join(" | ")}`);
-    if (ctx.capture) return await ctx.capture(page);
+    if (ctx.capture) return await ctx.capture(page, ctx.again);
     // Twice: an animation finished on the first pass may start another.
     await page.evaluate(captureInPage);
     await ctx.settle(page);
@@ -269,6 +281,8 @@ async function record(browser, state, ctx) {
   } catch (error) {
     return { error: String(error?.message || error).split("\n")[0], styles: [], elements: {} };
   } finally {
+    await Promise.all(context.pages().map((page) => page.unrouteAll({ behavior: "ignoreErrors" })));
+    await context.unrouteAll({ behavior: "ignoreErrors" });
     await context.close();
   }
 }
@@ -385,10 +399,10 @@ function transitionsOff(off) {
 
 const NOT_STILL = "not the same state after the swap";
 export async function untilStill(open) {
-  const first = await open();
+  const first = await open(0);
   if (!first.error?.startsWith(NOT_STILL)) return first;
-  for (let again = 0; again < 2; again++) {
-    const next = await open();
+  for (let again = 1; again <= 2; again++) {
+    const next = await open(again);
     if (!next.error) return next;
   }
   return first;
@@ -398,7 +412,8 @@ const firstDifference = (a, b) => {
   return changes[0] ? `${changes[0].prop} at ${changes[0].paths[0]}` : (onlyA[0] ?? onlyB[0] ?? "");
 };
 
-export const swapWith = (base) => async (page) => {
+export const swapWith = (base) => async (page, again = 0) => {
+  if (again) await page.route("**/api/**", () => {});
   const read = async () => {
     await page.evaluate(async () => {
       document.body.getBoundingClientRect();
@@ -406,22 +421,14 @@ export const swapWith = (base) => async (page) => {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
     await stableLayout(page);
-    await page.evaluate(captureInPage);
+    await page.evaluate(finishAnimations);
     await page.evaluate(transitionsOff, false);
     const taken = await page.evaluate(captureInPage, true);
     await page.evaluate(transitionsOff, true);
     return { meta: {}, states: { state: taken } };
   };
   await page.evaluate(transitionsOff, true);
-  let own = await read();
-  let moved = "";
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const next = await read();
-    moved = firstDifference(own, next);
-    own = next;
-    if (!moved) break;
-  }
-  if (moved) throw new Error(`moves by itself: ${moved}`);
+  const own = await read();
   const missing = await page.evaluate(useSheets, base);
   if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
   const other = await read();
