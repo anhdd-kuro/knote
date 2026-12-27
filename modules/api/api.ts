@@ -1165,6 +1165,7 @@ async function runCommand(
         const saved = await saveInstanceSettings(await feedbackSettingsInput(user, await starterSettingsInput(user, b.settings)));
         result = saved;
         await instanceSettingsChanged(user, previous, saved);
+        if (saved.trashDays !== previous.trashDays) treeChangedOnCommit("*");
         break;
       }
       // "Später" on the update hint (modules/admin/update-check.ts): this administrator
@@ -4154,7 +4155,7 @@ async function runCommand(
         const before = (await database(p.id)).fields;
         const wasLocked = commentsLockedBy(await databaseSettings(p.id));
         const saved = await updateDatabaseSettings(user, p, before, b.settings);
-        afterCommit.push(() => treeChanged(p.workspace_id));
+        treeChangedOnCommit(p.workspace_id);
         // Switched on (#1090): the existing record comments are stamped and
         // stay so, also when it is switched off again.
         if (!wasLocked && commentsLockedBy(saved)) await stampLockedComments(p.id);
@@ -5839,10 +5840,10 @@ async function runCommand(
   if (GIT_EXPORT_ENDS.has(action)) afterCommit.push(sweepSpaceGitCopies);
   // The person's own settings changed (#945): their other tabs and apps
   // load the bootstrap again – only theirs, and the signal names nothing.
-  if (changesOwnSettings(action)) afterCommit.push(() => profileChanged([user.id]));
   const applied = async () => {
     await keyed?.begin(action);
     const value = await checked();
+    if (changesOwnSettings(action)) bootstrapChangedOnCommit([user.id]);
     await keyed?.end(value, action);
     return value;
   };

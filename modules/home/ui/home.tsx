@@ -6,10 +6,6 @@
 // widgets next to a tall one leave no gap (#218, modules/home/ui/use-masonry.ts). Editing loads on demand
 // (modules/home/ui/home-editor.tsx).
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useContentChanges } from "@/modules/ui/ui/content-changes";
-import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
-import { useInterval } from "@/modules/ui/ui/browser-effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ViewBoundary, loadView } from "@/modules/ui/ui/view-fallback";
 import { useCallback, useRef, useState, type ReactNode, useMemo } from "react";
@@ -27,8 +23,8 @@ import { headerStyle } from "./look";
 import { HOME_WIDGET_MODULE, moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { useMasonry } from "./use-masonry";
+import { useWidgetLoads } from "./use-widget-loads";
 
-const REFRESH_GAP_MS = 20_000;
 const HomeEditor = dynamic(() => loadView(() => import("./home-editor")), { ssr: false });
 
 export type HomeProps = {
@@ -74,20 +70,18 @@ function WorkspaceHome(props: HomeProps) {
 
   // ---- Data of the server widgets ----
   const [data, setData] = useState<Record<string, WidgetResult | undefined>>({});
-  const [version, setVersion] = useState(0);
   const serverWidgets = useMemo(() => (layout?.widgets || []).filter((w) => isServerKind(w.kind) && (w.kind !== "instance" || boot.user.isAdmin)), [layout, boot.user.isAdmin]);
   const request = JSON.stringify(serverWidgets.map((w) => ({ id: w.id, kind: w.kind, config: w.config })));
-  const lastLoad = useRef(0);
   const load = useCallback(async (signal: AbortSignal) => {
     if (request === "[]") return [];
-    lastLoad.current = Date.now();
     const widgets: { id: string; kind: string; config: object }[] = JSON.parse(request);
     const result = await api<{ widgets: WidgetResult[] }>("/api/home/data", { workspaceId, today, zone: localZone(), widgets }, {}, signal);
     return result.widgets;
   }, [request, workspaceId, today]);
-  useAbortableTask(load, {
+  const reload = useWidgetLoads({
+    boot,
+    load,
     delay: editing ? 350 : 0,
-    reload: version,
     onSuccess: (widgets) => {
       if (!widgets.length) return;
       setData((prior) => {
@@ -98,43 +92,6 @@ function WorkspaceHome(props: HomeProps) {
     },
     onError: (error) => reportError(error, { background: true }),
   });
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-  // Back on the start page or the tab: fresh data, at most every 20 s.
-  const refreshIfStale = useCallback(() => {
-    if (Date.now() - lastLoad.current >= REFRESH_GAP_MS && document.visibilityState === "visible") reload();
-  }, [reload]);
-  const lastFollowed = useRef(0);
-  const planned = useRef<{ at: number; timer: number } | undefined>(undefined);
-  const refreshAt = useCallback(
-    (at: number) => {
-      if (planned.current && planned.current.at <= at) return;
-      window.clearTimeout(planned.current?.timer);
-      const run = () => {
-        planned.current = undefined;
-        lastFollowed.current = Date.now();
-        reload();
-      };
-      planned.current = { at, timer: window.setTimeout(run, Math.max(0, at - Date.now())) };
-    },
-    [reload],
-  );
-  useContentChanges(() => refreshAt(lastFollowed.current + REFRESH_GAP_MS));
-  useSubscription(() => {
-    document.addEventListener("visibilitychange", refreshIfStale);
-    return () => {
-      document.removeEventListener("visibilitychange", refreshIfStale);
-      window.clearTimeout(planned.current?.timer);
-      planned.current = undefined;
-    };
-  }, [refreshIfStale]);
-  const seenBoot = useRef(boot);
-  useLayoutSync(() => {
-    if (boot.home && seenBoot.current !== boot) refreshAt(lastLoad.current + REFRESH_GAP_MS);
-    seenBoot.current = boot;
-  }, [boot, refreshAt]);
-  useInterval(() => {
-    if (document.visibilityState === "visible") reload();
-  }, 5 * 60_000);
 
   const action: HomeEnv["action"] = async (body) => {
     const result = await api("/api/home/action", body);

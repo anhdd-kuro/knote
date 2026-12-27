@@ -11,7 +11,7 @@ process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-bootstrap-s
 const { id, run, one, transaction } = await import("../modules/platform/db");
 const { bootstrap, command } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { tick } = await import("../modules/workspaces/workspace-live");
+const { state, tick } = await import("../modules/workspaces/workspace-live");
 const { watchWorkspace } = await import("../modules/app-shell/watch-workspace");
 const { uploadBranding } = await import("../modules/publishing/branding");
 const { noteGettingStarted } = await import("../modules/onboarding/getting-started");
@@ -62,7 +62,7 @@ const SIGNALS = {
       "taskDoneSound", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts",
     ].map((field) => [field, OWN_SETTING]),
   ),
-  localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, updateNotes: MINUTE, trashDays: MINUTE,
+  localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, updateNotes: MINUTE, trashDays: EVERYBODY,
   recentVisits: MINUTE, taskDay: MINUTE, incidentThreshold: MINUTE, sidebar: MINUTE, myTasksFolded: MINUTE, instance: MINUTE, myLimits: MINUTE,
 } satisfies Record<string, string>;
 
@@ -246,6 +246,43 @@ test("a change notification answered by opening its page asks for the bootstrap,
   await settled(mine);
   assert.deepEqual(mine.loads(), []);
   mine.stop();
+});
+
+test("favourites of a selection signal after the commit, and not when it is rolled back", async () => {
+  const mine = tab(owner);
+  await settled(mine);
+  mine.loads();
+  const early: boolean[] = [];
+  const mark = async () => {
+    await command(owner, { action: "pages.bulk", workspaceId: wid, pageIds: [page, base], operation: "favorite" }, true);
+    early.push(state.local.profiles.has(owner.id));
+  };
+  const undone = new Error("undone");
+  await assert.rejects(transaction(async () => {
+    await mark();
+    throw undone;
+  }), undone);
+  await settled(mine);
+  assert.deepEqual([early, mine.loads()], [[false], []], "rolled back");
+  await transaction(mark);
+  await settled(mine);
+  assert.deepEqual([early, mine.loads()], [[false, false], ["profile"]], "committed");
+  assert.deepEqual((await bootstrap(owner, wid)).favorites.toSorted(), [page, base].toSorted());
+  mine.stop();
+});
+
+test("the days of the trash ask every tab, another setting of the instance does not", async () => {
+  const admin = await user("admin", true);
+  await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", wid, admin.id, "owner");
+  const save = (settings: { trashDays: number; announcement?: string }) => command(admin, { action: "admin.settings", settings });
+  await told(EVERYBODY, [["the days of the trash", "trashDays", () => save({ trashDays: 7 })]]);
+  const others = tab(member);
+  await settled(others);
+  others.loads();
+  await save({ trashDays: 7, announcement: "Hallo" });
+  await settled(others);
+  assert.deepEqual(others.loads(), []);
+  others.stop();
 });
 
 test("each of these signals was seen for a real change of its field", () => {

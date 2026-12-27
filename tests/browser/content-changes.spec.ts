@@ -61,6 +61,71 @@ test("an open collection follows new, changed and removed records, without loadi
   await context.close();
 });
 
+test("a collection with slow answers: signals do not stop its reading, and more matches loaded meanwhile stay", async ({ browser }, info) => {
+  const { context, page, command, place, database, settle } = await open(browser, info);
+  const word = `Langsam${info.project.name}${Date.now()}`,
+    total = 700;
+  await command({ action: "row.create", pageId: database.id, cells: { title: word } });
+  const collection = await command({ action: "collection.create", workspaceId: place.workspaceId, name: `Sammlung ${word}`, query: `title:${word} type:record` });
+  const real = await (await page.request.get(`/api/collections/${collection.id}`)).json();
+  const server = { version: 1, slow: false, aborted: 0 };
+  type Reading = { offset: number; answer: () => void };
+  const ready: Reading[] = [],
+    awaited: ((reading: Reading) => void)[] = [];
+  const reading = () =>
+    new Promise<Reading>((resolve) => {
+      const first = ready.shift();
+      if (first) resolve(first);
+      else awaited.push(resolve);
+    });
+  const ofCollection = (url: URL) => url.pathname === `/api/collections/${collection.id}`;
+  page.on("requestfailed", (request) => {
+    if (ofCollection(new URL(request.url()))) server.aborted++;
+  });
+  await page.route(ofCollection, async (route) => {
+    const { version } = server;
+    const query = new URL(route.request().url()).searchParams;
+    const offset = Number(query.get("offset")),
+      until = Math.min(total, offset + Number(query.get("limit")));
+    if (server.slow)
+      await new Promise<void>((answer) => {
+        const given = awaited.shift();
+        if (given) given({ offset, answer });
+        else ready.push({ offset, answer });
+      });
+    const items = Array.from({ length: until - offset }, (_, i) => ({ ...real.items[0], rowId: `r${offset + i}`, title: `Fassung ${version} Nummer ${offset + i}` }));
+    await route.fulfill({ json: { ...real, items, total, truncated: until < total, nextOffset: until < total ? until : null } });
+  });
+  const signal = () => page.evaluate(() => window.dispatchEvent(new Event("flowplan:content-changed")));
+  await page.goto(`/#collection/${collection.id}`);
+  const rows = page.getByRole("list", { name: "Treffer" }).getByRole("listitem");
+  await expect(rows).toHaveCount(500, within);
+  await settle(1000);
+  Object.assign(server, { version: 2, slow: true, aborted: 0 });
+  await signal();
+  const second = await reading();
+  await signal();
+  await page.waitForTimeout(12_000);
+  expect([server.aborted, ready.length], "readings stopped, readings waiting").toEqual([0, 0]);
+  server.version = 3;
+  second.answer();
+  await expect(rows.first()).toContainText("Fassung 2");
+  const third = await reading();
+  await page.getByRole("button", { name: "Mehr laden" }).click();
+  const more = await reading();
+  more.answer();
+  await expect(rows).toHaveCount(total);
+  third.answer();
+  const rest = await reading();
+  await expect(rows).toHaveCount(total);
+  rest.answer();
+  await expect(rows.first()).toContainText("Fassung 3");
+  await expect(rows).toHaveCount(total);
+  expect([third.offset, more.offset, rest.offset]).toEqual([0, 500, 500]);
+  expect(server.aborted).toBe(0);
+  await context.close();
+});
+
 test("a database on the start page follows an edit elsewhere", async ({ browser }, info) => {
   const { context, page, command, boot, place, database, seen, settle } = await open(browser, info);
   const layout = { ...boot.home.layout, widgets: [{ id: "belege", kind: "database", size: "m", config: { pageId: database.id } }] };

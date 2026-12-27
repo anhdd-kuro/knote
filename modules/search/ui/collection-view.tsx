@@ -7,6 +7,7 @@
 import { displayDate } from "@/modules/shared/display-date";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { untilAnswered } from "@/modules/ui/until-answered";
 import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { CaretDown, CaretUp, Copy, FunnelSimple, ListBullets, PencilSimple, Rows, ShareNetwork, Table, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -88,22 +89,28 @@ export function CollectionView({
   // request is current (a page answered after a refresh is dropped).
   const loaded = useRef(PAGE),
     active = useRef<AbortSignal | null>(null),
+    more = useRef<Promise<void> | null>(null),
     opened = useRef<string | null>(null);
   // Again whenever the bootstrap changes (a change in the workspace, the
   // regular refresh) or the query does.
-  const request = useMemo(() => ({ collectionId, boot, query: collection?.query }), [collectionId, boot, collection?.query]);
+  const request = useMemo(() => ({ collectionId, query: collection?.query }), [collectionId, collection?.query]);
+  const follow = useMemo(() => ({ boot, changes }), [boot, changes]);
   const refresh = useCallback(async (signal: AbortSignal) => {
     active.current = signal;
-    const want = Math.max(PAGE, Math.ceil(loaded.current / PAGE) * PAGE);
+    await more.current;
+    const want = () => Math.max(PAGE, Math.ceil(loaded.current / PAGE) * PAGE);
     const page = (offset: number, limit: number) =>
-      api<Results>(resultsUrl(request.collectionId, offset, Math.min(limit, REFRESH_MAX)), undefined, {}, signal);
-    let result = await page(0, want);
-    while (!signal.aborted && result.nextOffset && result.items.length < want)
-      result = appendPage(result, await page(result.nextOffset, want - result.items.length));
+      untilAnswered((attempt) => api<Results>(resultsUrl(request.collectionId, offset, Math.min(limit, REFRESH_MAX)), undefined, {}, attempt), signal);
+    let result = await page(0, want());
+    await more.current;
+    while (!signal.aborted && result.nextOffset && result.items.length < want()) {
+      result = appendPage(result, await page(result.nextOffset, want() - result.items.length));
+      await more.current;
+    }
     return { request, result };
   }, [request]);
   useAbortableTask(refresh, {
-    reload: changes,
+    follow,
     onStart() {
       if (opened.current === null) setView(readView());
       // A collection opened anew starts without the old one's results.
@@ -121,25 +128,29 @@ export function CollectionView({
     },
     onError() {
       setFailed(true);
-      setLoadingMore(false);
+      if (!more.current) setLoadingMore(false);
     },
   });
   const loadMore = () => {
     const signal = active.current;
-    if (!results?.nextOffset || loadingMore || !signal || signal.aborted) return;
+    const offset = results?.nextOffset;
+    if (!offset || loadingMore || more.current || !signal || signal.aborted) return;
     setLoadingMore(true);
     setMoreFailed(false);
-    api<Results>(resultsUrl(collectionId, results.nextOffset, PAGE), undefined, {}, signal)
+    const reading = untilAnswered((attempt) => api<Results>(resultsUrl(collectionId, offset, PAGE), undefined, {}, attempt), signal)
       .then((next) => {
         if (signal.aborted) return;
-        setResults((prev) => {
-          const merged = prev ? appendPage(prev, next) : next;
-          loaded.current = merged.items.length;
-          return merged;
-        });
+        loaded.current = offset + next.items.length;
+        setResults((prev) => (prev ? appendPage(prev, next) : next));
       })
-      .catch(() => !signal.aborted && setMoreFailed(true))
-      .finally(() => !signal.aborted && setLoadingMore(false));
+      .catch(() => {
+        if (!signal.aborted) setMoreFailed(true);
+      })
+      .finally(() => {
+        if (more.current === reading) more.current = null;
+        if (!signal.aborted) setLoadingMore(false);
+      });
+    more.current = reading;
   };
   const tags = useMemo(() => new Map((boot.taxonomy?.tags ?? []).map((x) => [x.id, x])), [boot.taxonomy]);
   const spaceName = (id: string) => boot.spaces.find((s) => s.id === id)?.name ?? "";

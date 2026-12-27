@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { useInfiniteQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/modules/ui/ui/ui";
+import { untilAnswered } from "@/modules/ui/until-answered";
 import { usePanelKey } from "@/modules/ui/ui/query-boundary";
 
 export type NavigationSort = "tree" | "title" | "updated";
@@ -64,7 +65,7 @@ export function useNavigationLevel(workspaceId: string, parent: string, sort: Na
     queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams({ workspace: workspaceId, parent, sort, limit: String(NAVIGATION_PAGE_SIZE) });
       if (pageParam) params.set("cursor", pageParam);
-      return levelAnswer.parse(await api(`/api/navigation?${params}`, undefined, {}, signal));
+      return levelAnswer.parse(await untilAnswered((attempt) => api(`/api/navigation?${params}`, undefined, {}, attempt), signal));
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -84,7 +85,7 @@ export function useNavigationSection(workspaceId: string, name: "recents" | "fav
     queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams({ workspace: workspaceId, name, limit: String(NAVIGATION_PAGE_SIZE) });
       if (pageParam) params.set("cursor", pageParam);
-      return sectionAnswer.parse(await api(`/api/navigation/section?${params}`, undefined, {}, signal));
+      return sectionAnswer.parse(await untilAnswered((attempt) => api(`/api/navigation/section?${params}`, undefined, {}, attempt), signal));
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
@@ -122,24 +123,14 @@ export async function loadMore<T extends { items: { key: string }[] }>(query: Mo
 type Refresh = { again: boolean; done: Promise<void> };
 const refreshes = new WeakMap<QueryClient, Refresh>();
 const SHOWN = { predicate: (query: Query) => query.queryKey[0] === "account" && (query.queryKey[4] === LEVEL_KEY || query.queryKey[4] === SECTION_KEY) };
-const PAUSE_MS = { min: 1000, max: 10_000 },
-  GIVE_UP_MS = 60_000;
+const PAUSE_MS = { min: 1000, max: 10_000 };
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 async function refreshUntilQuiet(client: QueryClient, refresh: Refresh) {
-  let stuck = false;
   do {
-    refresh.again = !stuck && client.isFetching(SHOWN) > 0;
+    refresh.again = client.isFetching(SHOWN) > 0;
     const started = Date.now();
-    let giveUp: ReturnType<typeof setTimeout> | undefined;
-    stuck = await Promise.race([
-      client.invalidateQueries(SHOWN, { cancelRefetch: stuck }).then(() => false),
-      new Promise<true>((resolve) => {
-        giveUp = setTimeout(() => resolve(true), GIVE_UP_MS);
-      }),
-    ]);
-    clearTimeout(giveUp);
-    if (stuck) refresh.again = true;
-    else if (refresh.again) await wait(Math.min(Math.max(Date.now() - started, PAUSE_MS.min), PAUSE_MS.max));
+    await client.invalidateQueries(SHOWN, { cancelRefetch: false });
+    if (refresh.again) await wait(Math.min(Math.max(Date.now() - started, PAUSE_MS.min), PAUSE_MS.max));
   } while (refresh.again);
 }
 export function refreshNavigation(client: QueryClient) {

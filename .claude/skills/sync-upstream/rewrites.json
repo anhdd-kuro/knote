@@ -106276,7 +106276,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Fork: database.settings calls treeChanged(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
+      "note": "Fork: the signal for the own settings (changesOwnSettings()) goes out with bootstrapChangedOnCommit() inside the transaction, because pages.bulk runs the favourite command inside its own. admin.settings calls treeChangedOnCommit() for all workspaces when trashDays changes. database.settings calls treeChangedOnCommit(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
     },
     {
       "from": "modules/ui/ui/use-workspace-signals.ts",
@@ -106359,7 +106359,7 @@
       "to": [
         "modules/search/ui/collection-view.tsx"
       ],
-      "note": "Fork: reads its results again with useContentChanges() as well as with a new bootstrap."
+      "note": "Fork: reads its results again with useContentChanges() as well as with a new bootstrap, through the follow option of useAbortableTask(): a signal never stops a reading or a page of Load more. A page of results asked for in vain for 60 s is asked for again (untilAnswered())."
     },
     {
       "from": "modules/documents/ui/tag-view.tsx",
@@ -106369,7 +106369,7 @@
       "to": [
         "modules/documents/ui/tag-view.tsx"
       ],
-      "note": "Fork: reads the record counts again with useContentChanges() as well as with a new taxonomy."
+      "note": "Fork: reads the record counts again with useContentChanges() as well as with a new taxonomy, through the follow option of useAbortableTask(): a signal never stops a running reading."
     },
     {
       "from": "modules/appearance/workspace-fonts.ts",
@@ -106575,9 +106575,10 @@
         "WorkspaceHome"
       ],
       "to": [
-        "modules/home/ui/home.tsx"
+        "modules/home/ui/home.tsx",
+        "modules/home/ui/use-widget-loads.ts"
       ],
-      "note": "Fork: reloads the widgets with useContentChanges() and with a new bootstrap, at most every 20 s; a signal within the 20 s is postponed, not dropped."
+      "note": "Fork: loads the widgets with useWidgetLoads() (modules/home/ui/use-widget-loads.ts): again on useContentChanges() and with a new bootstrap, at most every 20 s. A signal within the 20 s is postponed, not dropped, and never stops a running load. An own action does."
     },
     {
       "names": [],

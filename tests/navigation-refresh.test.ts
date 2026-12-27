@@ -4,10 +4,11 @@ import { setImmediate } from "node:timers/promises";
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 
 const { refreshNavigation } = await import("../modules/app-shell/ui/shell-data/use-navigation");
+const { untilAnswered } = await import("../modules/ui/until-answered");
 
 const ANSWER_MS = 4000;
 type Level = { version: number; next: number | null };
-async function list(t: TestContext, hangs: (request: number) => boolean = () => false) {
+async function list(t: TestContext, hangs: (request: number) => boolean = () => false, { pages, answerMs } = { pages: 3, answerMs: ANSWER_MS }) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const server = { version: 1, running: 0, most: 0, aborted: 0, requests: 0 };
   const client = new QueryClient();
@@ -17,22 +18,22 @@ async function list(t: TestContext, hangs: (request: number) => boolean = () => 
     networkMode: "always",
     initialPageParam: 0,
     getNextPageParam: (last) => last.next,
-    queryFn: ({ pageParam, signal }) =>
+    queryFn: async ({ pageParam, signal: ended }) => await untilAnswered((signal) =>
       new Promise<Level>((resolve, reject) => {
         const request = ++server.requests;
         server.most = Math.max(server.most, ++server.running);
         const { version } = server;
         const timer = hangs(request) ? undefined : setTimeout(() => {
           server.running--;
-          resolve({ version, next: pageParam < 2 ? pageParam + 1 : null });
-        }, ANSWER_MS);
+          resolve({ version, next: pageParam < pages - 1 ? pageParam + 1 : null });
+        }, answerMs);
         signal.addEventListener("abort", () => {
           clearTimeout(timer);
           server.running--;
           server.aborted++;
           reject(new Error("aborted"));
         });
-      }),
+      }), ended),
   });
   const stop = observer.subscribe(() => {});
   const pass = async (ms: number) => {
@@ -100,5 +101,39 @@ test("an answer that never comes does not end the refreshes", async (t) => {
   await pass(60_000);
   await refreshed;
   assert.deepEqual([shown(), server.aborted], [[2], 1]);
+  stop();
+});
+
+test("seven loaded pages of 9 s each: the refresh ends, because it makes progress", async (t) => {
+  const { server, client, observer, pass, shown, stop } = await list(t, undefined, { pages: 7, answerMs: 9000 });
+  await pass(9000);
+  for (let page = 1; page < 7; page++) {
+    const more = observer.fetchNextPage();
+    await pass(9000);
+    await more;
+  }
+  assert.equal(shown()?.length, 7);
+  server.version = 2;
+  const refreshed = refreshNavigation(client);
+  await pass(66_000);
+  assert.deepEqual([shown(), server.aborted], [[2, 2, 2, 2, 2, 2, 2], 0]);
+  await refreshed;
+  assert.equal(observer.getCurrentResult().isFetching, false);
+  stop();
+});
+
+test("one of several pages never answers: only that request is sent again", async (t) => {
+  const { server, client, observer, pass, shown, stop } = await list(t, (request) => request === 5);
+  await pass(ANSWER_MS);
+  for (let page = 1; page < 3; page++) {
+    const more = observer.fetchNextPage();
+    await pass(ANSWER_MS);
+    await more;
+  }
+  server.version = 2;
+  const refreshed = refreshNavigation(client);
+  await pass(75_000);
+  await refreshed;
+  assert.deepEqual([shown(), server.aborted, server.requests], [[2, 2, 2], 1, 7]);
   stop();
 });
