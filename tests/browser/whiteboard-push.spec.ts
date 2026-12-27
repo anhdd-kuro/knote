@@ -27,7 +27,7 @@ async function open(page: Page, boardId: string) {
       localStorage.setItem(key, value);
     } catch {}
   }, [`flowplan-board-view:${boardId}`, JSON.stringify({ x: 0, y: 0, zoom: 1 })] as const);
-  const live = page.waitForResponse((response) => response.url().endsWith(`/api/whiteboards/${boardId}/cursors`));
+  const live = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/whiteboards/${boardId}/cursors`);
   await page.goto(`${origin}/#page=${boardId}`);
   await expect(page.locator("svg.wb-canvas")).toBeVisible({ timeout: 20_000 });
   await live;
@@ -65,6 +65,7 @@ test("a change reaches the other window without a request of its own, also after
   const target = other.locator(`[data-item="${note}"]`);
   const before = (await target.boundingBox())!;
   const from = (await page.locator(`[data-item="${note}"]`).boundingBox())!;
+  asked.length = 0;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 160, from.y + from.height / 2 + 90, { steps: 8 });

@@ -25,7 +25,7 @@ export type BoardCursor = {
   // The presenter's fading marker (drawn like the laser, as a highlighter).
   mark?: boolean;
 };
-type Listener = { userId: string; send: (event: string) => void };
+type Listener = { userId: string; send: (event: string) => void; content: boolean };
 type Board = { cursors: Map<string, BoardCursor>; listeners: Set<Listener> };
 
 const STALE_MS = 15_000;
@@ -44,10 +44,11 @@ type BoardSignal = { type: string; [key: string]: z.JSONType | undefined };
 type BoardEvent = BoardSignal | { type: "leave"; userId: string } | ({ type: "cursor" } & BoardCursor);
 function broadcast(b: Board, payload: BoardEvent, except?: string) {
   const event = `data: ${JSON.stringify(payload)}\n\n`;
+  const bare = "update" in payload ? `data: ${JSON.stringify({ ...payload, update: undefined, generation: undefined })}\n\n` : event;
   for (const listener of b.listeners)
     if (listener.userId !== except)
       try {
-        listener.send(event);
+        listener.send(listener.content ? event : bare);
       } catch {
         b.listeners.delete(listener);
       }
@@ -125,9 +126,10 @@ export function watchBoard(
   pageId: string,
   userId: string,
   send: (event: string) => void,
+  content = false,
 ) {
   const b = board(pageId);
-  const listener = { userId, send };
+  const listener = { userId, send, content };
   b.listeners.add(listener);
   send(`data: ${JSON.stringify({ type: "snapshot", cursors: boardCursors(pageId, userId) })}\n\n`);
   // Whether anyone else has the board open (modules/platform/live-audience.ts): alone,

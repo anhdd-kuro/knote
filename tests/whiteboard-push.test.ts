@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import * as Y from "yjs";
 import type { Identity } from "../modules/shared/types";
+import { onPostgres } from "./helpers/backend";
 import { createdResult } from "./helpers/created-result";
+import { inRequestScope } from "./helpers/next-request";
 import { tokenResult } from "./helpers/token-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-wbpush-"));
 const bus: { fp: string; t?: string; p?: unknown }[] = [];
@@ -52,9 +54,9 @@ function parse(chunk: string): Signal | null {
   const match = /^data: (.*)\n\n$/s.exec(chunk);
   return match ? JSON.parse(match[1]) : null;
 }
-function listen(pageId: string) {
+function listen(pageId: string, content = true) {
   const chunks: string[] = [];
-  const stop = watchBoard(pageId, "listener", (chunk) => chunks.push(chunk));
+  const stop = watchBoard(pageId, "listener", (chunk) => chunks.push(chunk), content);
   return { chunks, stop, changed: () => chunks.map(parse).filter((event): event is Signal => event?.type === "changed") };
 }
 async function browser(pageId: string, who = mara) {
@@ -215,6 +217,28 @@ test("a save that is rolled back sends no content", async () => {
   }
 });
 
+test("PostgreSQL: a commit that saved nothing, after a swallowed failure, sends no content and fails", { skip: !onPostgres && "needs PostgreSQL" }, async () => {
+  const pageId = await create();
+  const a = await browser(pageId);
+  await a.sync();
+  const { chunks, stop } = listen(pageId);
+  const before = bus.length;
+  const { drainActivity } = dbContext.hooks;
+  dbContext.hooks.drainActivity = async () => {
+    await assert.rejects(run("SELECT 1/0"));
+  };
+  try {
+    a.add("Never saved");
+    await assert.rejects(transaction(async () => await syncWhiteboard(mara, a.input())), /rolled the transaction back/);
+  } finally {
+    dbContext.hooks.drainActivity = drainActivity;
+    stop();
+  }
+  assert.equal((await browser(pageId, ben)).items.size, 0);
+  assert.doesNotMatch(chunks.join(""), /"update"/);
+  assert.doesNotMatch(JSON.stringify(bus.slice(before)), /"update"/);
+});
+
 test("a large change and a restored version send the bare signal", async () => {
   const pageId = await create();
   const a = await browser(pageId);
@@ -289,6 +313,36 @@ test("guests get the bare signal; their own changes reach the members without co
     stop();
     leave();
   }
+});
+
+test("the stream carries content only for the account the board was opened with", async () => {
+  const { GET } = await import("../app/api/[...path]/handler");
+  const { createSession, cookieName } = await import("../modules/auth/auth");
+  const pageId = await create();
+  const a = await browser(pageId);
+  await a.sync();
+  const { token } = await createSession(ben.id, [], undefined, {}, new Headers());
+  const open = async (query: string) => {
+    const leave = new AbortController();
+    const path = `/api/whiteboards/${pageId}/cursors`;
+    const request = new Request(`http://localhost:3000${path}${query}`, { headers: { Accept: "text/event-stream", Cookie: `${cookieName}=${token}` }, signal: leave.signal });
+    const { value } = await inRequestScope(request, async () => await GET(request, { params: Promise.resolve({ path: path.split("/").slice(2) }) }));
+    assert.equal(value.status, 200);
+    return { leave, text: value.text() };
+  };
+  const named = await open(`?account=${ben.id}`),
+    another = await open(`?account=${mara.id}`),
+    older = await open("");
+  a.add("For Ben");
+  await a.sync();
+  const read = async (stream: Awaited<ReturnType<typeof open>>) => {
+    stream.leave.abort();
+    return (await stream.text).split(/(?<=\n\n)/).map(parse).filter((event) => event?.type === "changed");
+  };
+  const [[signal], ...others] = await Promise.all([named, another, older].map(read));
+  assert.ok(signal?.update);
+  assert.equal(signal.generation, a.generation);
+  for (const signals of others) assert.deepEqual(signals, [{ type: "changed", from: a.tag }]);
 });
 
 test("another process delivers the same change to its own listeners", async () => {

@@ -1803,7 +1803,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
           const raw = (chunk: string) => controller.enqueue(encoder.encode(chunk));
           const guard = shield && guardUnlockedStream({ ...shield, send: raw, revoke: () => stop() });
           const send = guard ? guard.send : raw;
-          const unwatch = watchBoard(page.id, user.id, send);
+          const unwatch = watchBoard(page.id, user.id, send, url.searchParams.get("account") === user.id);
           // The instance stops: the browser reconnects to another one.
           const forget = onShutdown(() => stop());
           const ping = setInterval(async () => {

@@ -1327,7 +1327,8 @@ the other instances deliver what they receive to their listeners:
 with every accepted presence update, presence, "check"),
 `modules/document-model/text-presence.ts` (cursors between members and guests, lease renewals
 included), `modules/whiteboards/whiteboard-presence.ts` (cursors, leaves, board signals;
-a saved change of up to 64 KB travels in the signal, members' boards apply it,
+a saved change of up to 64 KB travels in the signal to the streams that name
+the account they are signed in with (`?account=`), members' boards apply it,
 and a board that missed one asks: at once when a later change builds on it,
 otherwise with its check every 20 s),
 `modules/platform/live-audience.ts` (which ids each instance has in a document's or

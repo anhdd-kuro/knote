@@ -545,6 +545,7 @@ export default function Whiteboard({
   const t = useT();
   const keyHints = useKeyboardHints();
   const statusLabel = useStatusLabel();
+  const [openedBy] = useState(userId);
   const docKey = `${pageId}:${generation}`;
   const [kept, setKept] = useState(() => ({ key: docKey, doc: remoteDoc(state) }));
   let doc = kept.doc;
@@ -1196,7 +1197,7 @@ export default function Whiteboard({
     if (globalThis.EventSource === undefined) {
       if (!guest) startPolling();
     } else {
-      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors`);
+      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}`);
       source.onopen = () => {
         // Anything missed while the channel was down: one exchange now.
         boardLive.current = true;
@@ -1260,7 +1261,7 @@ export default function Whiteboard({
         keepalive: true,
       }).catch(() => console.warn("Whiteboard cursor cleanup failed"));
     };
-  }, [pageId, guest, queueCursor, addTrail]);
+  }, [pageId, guest, openedBy, queueCursor, addTrail]);
 
   // ---- coordinates ----
   const toWorld = useCallback((clientX: number, clientY: number): Point => {
