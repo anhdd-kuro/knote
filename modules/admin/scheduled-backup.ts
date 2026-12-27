@@ -148,18 +148,18 @@ export function errorText(cause: unknown): string {
 // The run going on (modules/admin/run-lock.ts).
 const RUN = "scheduledBackupRun";
 export async function runScheduledBackup(now = Date.now()): Promise<BackupRun> {
-  const lock = await acquireRun(RUN, { trigger: "backup", backup: backupName(now, false).split(".")[0] }, "Eine Sicherung läuft schon.");
+  const lock = await acquireRun(RUN, { trigger: "backup", stored: false }, "Eine Sicherung läuft schon.");
   const stop = stopHold();
   let result: BackupRun | null = null;
   try {
-    result = await backupOnce(now, stop);
+    result = await backupOnce(now, stop, () => lock.update({ stored: true }, true));
     return result;
   } finally {
     await Promise.allSettled([lock.finish(result ? result.error : "Abgebrochen.")]);
     stop.release();
   }
 }
-async function backupOnce(now: number, stop: StopHold): Promise<BackupRun> {
+async function backupOnce(now: number, stop: StopHold, stored: () => void): Promise<BackupRun> {
   const sqlite = driver.name === "sqlite";
   if (sqlite) stop.hold();
   const started = Date.now();
@@ -193,6 +193,7 @@ async function backupOnce(now: number, stop: StopHold): Promise<BackupRun> {
       }).catch((error) => {
         throw new Error(`Hochladen: ${errorMessage(error) || "Unknown error"}`);
       });
+      stored();
       const prefix = config.prefix ? `${config.prefix}/` : "";
       const keys = (await listBucket(`${prefix}backups/`)).filter((k) => BACKUP_NAME.test(k));
       const old = beyondKeep(keys, keep);

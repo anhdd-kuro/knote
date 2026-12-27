@@ -32,6 +32,7 @@
 // heartbeat is older than STALE_MS – it may still be running elsewhere.
 import { z } from "zod";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { errorMessage } from "../error-message";
 import { readMetricFile, type ReadMetricFile } from "../linux-metrics-files";
 import { hostname } from "node:os";
 import { getHeapStatistics } from "node:v8";
@@ -222,7 +223,9 @@ function writeExit(marker: ExitMarker) {
   s.exit = marker;
   try {
     writeJson(exitPath(s.key), marker);
-  } catch {}
+  } catch (error) {
+    console.error("Exit marker not written", errorMessage(error) || "Unknown error");
+  }
 }
 
 // SIGTERM/SIGINT reached the graceful shutdown (modules/platform/cluster/runtime.ts).
@@ -235,7 +238,11 @@ export function withdrawStopSignal() {
   const s = state();
   if (s?.exit?.kind !== "clean" || s.exit.finished) return;
   s.exit = null;
-  rmSync(exitPath(s.key), { force: true });
+  try {
+    rmSync(exitPath(s.key), { force: true });
+  } catch (error) {
+    console.error("Exit marker not removed", errorMessage(error) || "Unknown error");
+  }
 }
 
 // The listeners (exported for the tests).

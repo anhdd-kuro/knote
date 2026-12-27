@@ -83,12 +83,12 @@ export function stopHold() {
       let settle = () => {};
       const held = new Promise<void>((resolve) => (settle = resolve));
       holds.add(held);
-      if (s.reason) withdrawStopSignal();
       end = () => {
         holds.delete(held);
-        if (s.reason && !holds.size) noteStopSignal(s.reason);
         settle();
+        if (s.reason && !holds.size) noteStopSignal(s.reason);
       };
+      if (s.reason) withdrawStopSignal();
     },
     release() {
       end?.();

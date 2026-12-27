@@ -20,6 +20,22 @@ if (during === "sealing") {
   }) as typeof createReadStream;
   syncBuiltinESMExports();
 }
+if (process.env.STOP_REFUSES_MARKER) {
+  const rename = fs.renameSync,
+    remove = fs.rmSync;
+  const refuse = (path: Parameters<typeof fs.rmSync>[0]) => {
+    if (/\/exit-[^/]*\.json$/.test(String(path))) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+  };
+  fs.renameSync = (from, to) => {
+    refuse(to);
+    rename(from, to);
+  };
+  fs.rmSync = (path, options) => {
+    refuse(path);
+    remove(path, options);
+  };
+  syncBuiltinESMExports();
+}
 if (during === "placement" || during === "copy, placement") {
   const rename = fs.renameSync,
     copyFile = fs.promises.copyFile;

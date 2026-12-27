@@ -13,7 +13,8 @@ import { tcpAddress } from "./helpers/tcp-address";
 const objects = new Map<string, Buffer>();
 const answered = new EventEmitter();
 let paused: ServerResponse | null = null;
-let refusesBackups = false;
+let refusesBackups = false,
+  refusesLists = false;
 const bucket = createServer((req, res) => {
   const chunks: Buffer[] = [];
   req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -27,6 +28,7 @@ const bucket = createServer((req, res) => {
     }
     res.on("finish", () => answered.emit("request"));
     if (url.searchParams.has("list-type")) {
+      if (refusesLists) return res.writeHead(403).end();
       const prefix = `/bucket/${url.searchParams.get("prefix") ?? ""}`;
       const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => `<Key>${key.slice("/bucket/".length)}</Key>`);
       return res.end(`<ListBucketResult>${keys.join("")}</ListBucketResult>`);
@@ -82,7 +84,7 @@ async function remove(file: string) {
   await run("DELETE FROM files WHERE id=?", file);
   await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
 }
-async function deletedDuring(options: { now: number; schedule: boolean; scheduleAfter: boolean; fails?: boolean }) {
+async function deletedDuring(options: { now: number; schedule: boolean; scheduleAfter: boolean; fails?: "upload" | "listing" }) {
   await backups(options.schedule);
   const file = await mirrored();
   const elsewhere = mkdtempSync(join(tmpdir(), "flowplan-bucket-cwd-")),
@@ -100,7 +102,8 @@ await fetch(${JSON.stringify(`${process.env.S3_ENDPOINT}/copied`)});
 parentPort.postMessage("done");`,
   );
   process.chdir(elsewhere);
-  refusesBackups = !!options.fails;
+  refusesBackups = options.fails === "upload";
+  refusesLists = options.fails === "listing";
   try {
     const copied = once(answered, "copied");
     const backup = runScheduledBackup(options.now);
@@ -120,6 +123,7 @@ parentPort.postMessage("done");`,
     return { file, result };
   } finally {
     refusesBackups = false;
+    refusesLists = false;
     process.chdir(cwd);
     rmSync(elsewhere, { recursive: true, force: true });
   }
@@ -144,31 +148,88 @@ for (const [what, now, scheduleAfter] of [
   });
 
 test("a file deleted while a backup runs that fails leaves the bucket when the schedule is off", inThread, async () => {
-  const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 3, 0), schedule: false, scheduleAfter: false, fails: true });
+  const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 3, 0), schedule: false, scheduleAfter: false, fails: "upload" });
   assert.equal(kept(file), 0, "no backup needs the file, and it stays for good");
 });
 
 test("a file deleted while a backup runs that fails stays when the schedule is on", inThread, async () => {
-  const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 4, 0), schedule: true, scheduleAfter: true, fails: true });
+  const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 4, 0), schedule: true, scheduleAfter: true, fails: "upload" });
   assert.equal(kept(file), 1);
 });
 
-test("a file whose deletion waited for a backup that died leaves the bucket", { timeout: 60_000 }, async () => {
-  await backups(false);
-  const file = await mirrored();
-  await run("INSERT INTO instance_state(key,value) VALUES('scheduledBackupRun',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify({ id: "dead", running: true, heartbeat: Date.now() - 180_000, backup: "flowplan-2026-12-02-05-00" }));
-  await run("INSERT INTO storage_queue(key,op) VALUES(?,'delete:flowplan-2026-12-02-05-00')", file);
-  await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
-  assert.equal(kept(file), 0);
+for (const [what, minute, name] of [
+  ["another backup of the same minute", 10, "flowplan-2026-12-02-05-10.sqlite"],
+  ["an object somebody renamed", 20, "flowplan-2026-12-02-05-20.sqlite.old"],
+] as const)
+  test(`a file deleted while a backup runs that fails leaves the bucket beside ${what}`, inThread, async () => {
+    objects.set(`/bucket/flowplan/backups/${name}`, Buffer.from("other"));
+    const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 5, minute), schedule: false, scheduleAfter: false, fails: "upload" });
+    assert.equal(kept(file), 0);
+  });
+
+test("a file deleted while a backup runs stays for it when only the listing after the upload fails", inThread, async () => {
+  const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 5, 30), schedule: false, scheduleAfter: false, fails: "listing" });
+  assert.equal(kept(file), 1);
 });
+
+const backupRow = (row: { id: string; running: boolean; ago?: number; stored?: boolean }) =>
+  run(
+    "INSERT INTO instance_state(key,value) VALUES('scheduledBackupRun',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    JSON.stringify({ id: row.id, running: row.running, heartbeat: Date.now() - (row.ago ?? 0), stored: !!row.stored, backup: "flowplan-2026-12-02-06-00" }),
+  );
+for (const [what, later, stays] of [
+  ["was stored", { id: "first", running: false, stored: true }, 1],
+  ["failed", { id: "first", running: false }, 0],
+  ["died", { id: "first", running: true, ago: 180_000 }, 0],
+  ["a later one has replaced", { id: "second", running: false }, 1],
+  ["a later one has replaced that still runs", { id: "second", running: true }, 1],
+] as const)
+  test(`a deletion that waited for a backup that ${what} ${stays ? "keeps the file for it" : "removes the file"}`, { timeout: 60_000 }, async () => {
+    objects.delete("/bucket/flowplan/backups/flowplan-2026-12-02-06-00.sqlite");
+    if (!stays) objects.set("/bucket/flowplan/backups/flowplan-2026-12-02-06-00.sqlite", Buffer.from("of another run"));
+    await backups(false);
+    const file = await mirrored();
+    await backupRow({ id: "first", running: true });
+    await run("DELETE FROM files WHERE id=?", file);
+    kickStorage();
+    await storageSettled();
+    assert.ok(objects.has(`/bucket/flowplan/uploads/${file}`), "the deletion does not wait");
+    await backupRow(later);
+    await run("UPDATE storage_queue SET next_at=0 WHERE key=?", file);
+    kickStorage();
+    await storageSettled();
+    assert.ok(!objects.has(`/bucket/flowplan/uploads/${file}`));
+    assert.equal(kept(file), stays);
+  });
+
+for (const [what, minute, stays] of [
+  ["stored", 0, 1],
+  ["did not store", 10, 0],
+] as const)
+  test(`a real backup that ${what} its copy ${stays ? "keeps" : "removes"} a file whose deletion waited for it`, { timeout: 60_000 }, async () => {
+    await backups(false);
+    await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
+    const file = await mirrored();
+    refusesBackups = !stays;
+    try {
+      const { error } = await runScheduledBackup(Date.UTC(2026, 11, 2, 7, minute));
+      assert.equal(!error, !!stays, error ?? "");
+    } finally {
+      refusesBackups = false;
+    }
+    const { value } = (await one<{ value: string }>("SELECT value FROM instance_state WHERE key='scheduledBackupRun'"))!;
+    await run("INSERT INTO storage_queue(key,op) VALUES(?,?)", file, `delete:${z.object({ id: z.string() }).parse(JSON.parse(value)).id}`);
+    await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
+    assert.equal(kept(file), stays);
+  });
 
 test("with the schedule off and no backup running, or one that died, a deleted file goes at once", { timeout: 60_000 }, async () => {
   await backups(false);
+  await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
   const first = await mirrored();
   await remove(first);
   assert.equal(kept(first), 0);
-  await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
-  await run("INSERT INTO instance_state(key,value) VALUES('scheduledBackupRun',?)", JSON.stringify({ id: "dead", running: true, heartbeat: Date.now() - 180_000, backup: "flowplan-2026-12-02-06-00" }));
+  await backupRow({ id: "dead", running: true, ago: 180_000 });
   const second = await mirrored();
   await remove(second);
   assert.equal(kept(second), 0);

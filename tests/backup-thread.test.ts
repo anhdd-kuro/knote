@@ -321,6 +321,17 @@ test("a stop does not wait for the encryption beyond its limit", { ...sqlite, ti
     { env: key },
   ));
 
+test("a stop ends, with the backup stored, when its mark cannot be written or removed", { ...sqlite, timeout: 30_000 }, () =>
+  stopDuring(
+    "copy, placement",
+    ({ data, output, code }) => {
+      assert.equal(code, 143, output);
+      assert.deepEqual(readdirSync(join(data, "backups")), ["flowplan-2026-12-01-03-00.sqlite.enc"]);
+      assert.equal(JSON.parse(String(read(join(data, "flowplan.sqlite"), "scheduledBackup"))).error, null);
+    },
+    { env: { ...key, STOP_REFUSES_MARKER: "1" } },
+  ));
+
 for (const [during, killAt, what, env] of [
   ["copy", "stopping: true", "waits for the backup", {}],
   ["copy, placement", "placing", "waits for an encrypted backup to move to another file system", key],

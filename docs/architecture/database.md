@@ -917,11 +917,13 @@ On both databases a copy lists the files there were when it began. With the
 schedule off, a file deleted for good leaves the bucket at once, but while a
 scheduled backup runs ("Back up now", or one that began before the schedule
 was switched off) the deletion waits in `storage_queue` as
-`delete:<name of the backup>` (`runningBackup()` in
-`modules/platform/storage.ts`). After the run it looks into the bucket: with
-that backup there, the file moves to `.deleted/uploads/`, without it the file
-goes. A process that dies in between leaves the job in the queue, and it is
-decided once the run counts as dead.
+`delete:<id of the run>` (`lastBackup()` in `modules/platform/storage.ts`).
+The run notes `stored` in its row in `instance_state` as soon as its backup
+is in the bucket. After the run the file moves to `.deleted/uploads/` when it
+was stored, and goes when it was not or the run counts as dead. When a later
+run has replaced the row, the result is no longer known and the file moves
+too. A process that dies between the upload and that note loses the file from
+the bucket although the backup lists it.
 
 The restart history notes a stop as clean only while no backup is waited
 for: `stopHold()` takes the mark back when a backup is stored after the
