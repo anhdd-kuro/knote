@@ -63740,6 +63740,70 @@
       "note": "Consume the renamed manifest fragments. Infer database results, handle nullable snapshot timestamps, check the ZIP stream and chat references and use schema types for cells, relation pairs and errors without changing visibility, quotas, entry accounting or rollback."
     },
     {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "fileDigest",
+        "snapshotFor",
+        "exportArchiveStream",
+        "exportArchive"
+      ],
+      "to": [
+        "modules/import-export/archive.ts"
+      ],
+      "note": "The workspace export no longer holds the request thread: snapshotFor() reads the database and encodes flowplan.json without the files' sizes and hashes in the job export.archive (archiveSnapshot(), modules/platform/worker-pool.ts); archiveEntries() then looks at, hashes (sha256File) and opens the files on the request thread, outside the transaction, by the content key of the snapshot; exportEntries() then checks the membership once more. fileDigest() is gone. The number of files and the size of the records are checked while reading. chat-files carry no hash, because the import reads none. Port an upstream change to what a page or record exports into snapshotFor(), one to a file's checks into archiveEntries()."
+    },
+    {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "zipFile",
+        "writeZip"
+      ],
+      "to": [
+        "modules/platform/zip-write.ts"
+      ],
+      "note": "zipFile() also takes entries that are opened when their turn comes (StreamedEntry); an error of the ZIP ends its output stream and a closed output stream closes the file being read."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard.ts",
+      "names": [
+        "stored"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard.ts"
+      ],
+      "note": "The state of an empty board is emptyBoard() (new), shared with whiteboardArchive() (new): the workspace export reads a never opened board without storing a row, because it runs in a read-only worker thread."
+    },
+    {
+      "from": "modules/api/worker-jobs.ts",
+      "names": [
+        "workerJobs"
+      ],
+      "to": [
+        "modules/api/worker-jobs.ts"
+      ],
+      "note": "One more job: export.archive (modules/import-export/archive.ts archiveSnapshot)."
+    },
+    {
+      "from": "modules/files/file-hashes.ts",
+      "names": [
+        "sha256File"
+      ],
+      "to": [
+        "modules/files/file-hashes.ts"
+      ],
+      "note": "Reads up to 1 MB at a time into one buffer per file, never larger than the file, instead of a stream of 64 KB pieces: the workspace export hashes its files beside other requests, and every read waits for its turn."
+    },
+    {
+      "from": "modules/platform/db-driver/context.ts",
+      "names": [
+        "afterCommit"
+      ],
+      "to": [
+        "modules/platform/db-driver/context.ts"
+      ],
+      "note": "A reader thread leaves the upload cleanup to the request thread: its connection is read-only."
+    },
+    {
       "from": "modules/import-export/export-clipboard.ts",
       "names": [
         "copyExport"
