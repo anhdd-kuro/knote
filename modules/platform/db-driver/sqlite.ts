@@ -92,10 +92,10 @@ export function createSqliteDb({ connection, sqliteAll, sqliteOne, sqliteRun, sq
       let committed = false;
       try {
         // A worker thread only reads: a deferred transaction is its snapshot.
-        connection().exec(readerThread() ? "BEGIN" : "BEGIN IMMEDIATE"); // sqlite-only
+        connection().exec(readerThread() || options.snapshot ? "BEGIN" : "BEGIN IMMEDIATE"); // sqlite-only
         try {
           const value = await dbContext.als.run(root, fn);
-          await dbContext.als.run(root, async () => {
+          if (!options.snapshot) await dbContext.als.run(root, async () => {
             await dbContext.hooks.beforeCommit?.(options.actor);
             await dbContext.hooks.drainActivity?.();
           });
@@ -116,7 +116,7 @@ export function createSqliteDb({ connection, sqliteAll, sqliteOne, sqliteRun, sq
         release();
         noteTransaction(start);
         endScope(root);
-        if (committed) await afterCommit();
+        if (committed && !options.snapshot) await afterCommit();
       }
     },
     inTransaction: () => currentTx()?.backend === "sqlite",

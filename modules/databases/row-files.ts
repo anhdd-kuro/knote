@@ -1,5 +1,5 @@
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
-import { all, one, sql } from "@/modules/platform/db";
+import { all, database as driver, one, sql } from "@/modules/platform/db";
 import { hiddenRowIds, rowRoleResolver } from "@/modules/record-access/row-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { trashedRole, type Payload } from "./trashed-role";
@@ -165,8 +165,8 @@ export async function hiddenRowFileIds(user: Identity, page: FilePage): Promise<
 
 type FileUse = { source: "cells" | "text" | "audio"; row_id: string; access: string | null; created_by: string | null; t: string; payload: string | null };
 const PRIVATE_ROWS = "r.page_id=? AND r.access<>'inherit' AND r.access='private'";
-async function fileUses(pageId: string, fileId: string, scope: "hidden" | "trash" | "open" | "all", everyCell = false): Promise<FileUse[]> {
-  const rows = { hidden: PRIVATE_ROWS, trash: "", open: "r.page_id=? AND r.access<>'private'", all: "r.page_id=?" }[scope];
+async function fileUses(pageId: string, fileId: string, scope: "hidden" | "private" | "trash" | "open" | "all", everyCell = false): Promise<FileUse[]> {
+  const rows = { hidden: PRIVATE_ROWS, private: PRIVATE_ROWS, trash: "", open: "r.page_id=? AND r.access<>'private'", all: "r.page_id=?" }[scope];
   const has = (column: string) => `${sql.instr(column, "?")}>0`;
   const live = (source: FileUse["source"], text: string, join = "") => `SELECT '${source}' source,r.id row_id,r.access,r.created_by,${text} t,NULL payload FROM rows r${join}`;
   const uses: [string, ...string[]][] = scope === "trash" ? [] : [
@@ -206,6 +206,10 @@ async function mayHideRecords(user: Identity, pageId: string) {
 
 export async function rowFileHidden(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
   if (page.kind !== "database") return false;
+  if (driver().inTransaction()) return (await hiddenRowFileIds(user, page)).has(fileId);
+  return await driver().tx(async () => await hiddenInSnapshot(user, page, fileId), { snapshot: true });
+}
+async function hiddenInSnapshot(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
   const database = permissionPage(page);
   const hiddenFields = await hiddenFieldsFor(user, database);
   if (!hiddenFields.size && (await pageRole(user, database)) === "owner") return false;
@@ -214,14 +218,8 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
     if (use.source === "audio") return namesFile(audioRefs(use.t));
     return namesFile(use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/") ? stripCells(use.t, hiddenFields) : use.t);
   };
-  const trashHides = async () => {
-    for (const use of await fileUses(page.id, fileId, "trash"))
-      if (use.payload !== null && shows(use) && !(await trashedRole(user, database, JSON.parse(use.payload)))) return true;
-    return false;
-  };
-  if (!hiddenFields.size && !(await mayHideRecords(user, page.id)) && !(await hiddenRowIds(user, database)).size && !(await trashHides())) return false;
-  const privateUses = () => fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
-  let uses = await privateUses();
+  const recordsHidden = hiddenFields.size > 0 || (await mayHideRecords(user, page.id)) || (await hiddenRowIds(user, database)).size > 0;
+  let uses = await fileUses(page.id, fileId, recordsHidden ? "hidden" : "trash", hiddenFields.size > 0);
   if (!uses.length) return false;
   const resolve = await rowRoleResolver(user, database);
   const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
@@ -253,14 +251,11 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
     }
     return hidden;
   };
-  if (!(await usedHidden())) {
-    if (!uses.some((use) => use.access === "private")) return false;
-    uses = await privateUses();
-    if (!(await usedHidden())) return false;
-  }
+  if (!(await usedHidden())) return false;
   if (await uploadedForHidden(user, page.id, fileId, entry, hiddenRows)) return true;
+  if (!recordsHidden) uses = await fileUses(page.id, fileId, "private");
   const visible = (found: FileUse[]) => found.some((use) => use.payload === null && !hiddenRow(use) && shows(use));
-  if (visible(uses) && visible(await privateUses())) return false;
+  if (visible(uses)) return false;
   const open = await fileUses(page.id, fileId, "open");
   return !open.length || (!visible(open) && !visible(await fileUses(page.id, fileId, "all")));
 }

@@ -16,6 +16,7 @@ export type TxOptions = {
   // Who changes the data (modules/shared/types.ts Identity): passed to the relation
   // sync that runs before the commit (modules/platform/db.ts transaction()).
   actor?: unknown;
+  snapshot?: boolean;
 };
 
 type AfterTransaction = () => void;
