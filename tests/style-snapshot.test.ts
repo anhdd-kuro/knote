@@ -242,14 +242,35 @@ test("a state lost by the swap stays a failure until it opens again and compares
   assert.deepEqual(await run(lost, "timeout", undefined), { error: undefined, opened: 3 });
 });
 
-test("a state that one browser cannot restore still has to compare in the others", async () => {
+test("only a known restless state may stay out of the comparison after the swap", async () => {
   const { mustCompare } = await import("../scripts/style-snapshot.mjs");
   const lost = "not the same state after the swap: color at html";
-  assert.equal(mustCompare("firefox", "my-tasks-menu-reminder", lost), false);
-  assert.equal(mustCompare("chromium", "my-tasks-menu-reminder", lost), true);
-  assert.equal(mustCompare("webkit", "my-tasks-menu-reminder", lost), true);
-  assert.equal(mustCompare("firefox", "home", lost), true);
-  assert.equal(mustCompare("firefox", "home", "locator.waitFor: Timeout"), false);
+  assert.equal(mustCompare("math-popover-results", lost), false);
+  assert.equal(mustCompare("my-tasks-menu-reminder", lost), true);
+  assert.equal(mustCompare("home", lost), true);
+  assert.equal(mustCompare("home", "locator.waitFor: Timeout"), false);
+});
+
+test("a menu that follows its scroller stays at its place in a snapshot", async (t) => {
+  const { launchChromium } = await import("../scripts/chromium.mjs");
+  const { captureInPage } = await import("../scripts/style-snapshot.mjs");
+  const { browser, error } = await launchChromium();
+  if (!browser) return t.skip(`No Chromium: ${error}`);
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<div id="box" style="height:100px;overflow:auto"><div style="height:900px"></div></div><p id="menu" style="position:fixed;top:40px;margin:0">menu</p><p id="fade" style="margin:0">fade</p>');
+    const top = await page.evaluate(() => {
+      const range = { rangeStart: "0px", rangeEnd: "1000000px", fill: "both" };
+      document.querySelector("#menu")!.animate([{ translate: "0px 0px" }, { translate: "0px -1000000px" }], { timeline: new ScrollTimeline({ source: document.querySelector("#box")!, axis: "y" }), ...range } as KeyframeAnimationOptions);
+      document.querySelector("#fade")!.animate([{ opacity: 0 }, { opacity: 1 }], 60_000);
+      return document.querySelector("#menu")!.getBoundingClientRect().top;
+    });
+    await page.evaluate(captureInPage, false);
+    assert.equal(await page.evaluate(() => document.querySelector("#menu")!.getBoundingClientRect().top), top);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#fade")!).opacity), "1");
+  } finally {
+    await browser.close();
+  }
 });
 
 test("SVG text is measured anew without a trace in its style", async (t) => {
