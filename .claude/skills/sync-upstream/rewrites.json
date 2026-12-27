@@ -75042,7 +75042,7 @@
       "to": [
         "modules/screens/ui/editor.tsx"
       ],
-      "note": "The editor hook types remote hits with the block search API response. Name the uploaded file type and check the toolbar button tables with satisfies. (anti-slop/no-known-value-widening) Test the mailto: prefix of a link with startsWith (unicorn/prefer-string-starts-ends-with). A save (document.sync, row.document.sync) sends no HTML: the server renders its own."
+      "note": "The editor hook types remote hits with the block search API response. Name the uploaded file type and check the toolbar button tables with satisfies. (anti-slop/no-known-value-widening) Test the mailto: prefix of a link with startsWith (unicorn/prefer-string-starts-ends-with). A save (document.sync, row.document.sync) sends no HTML: the server renders its own; it still refreshes the page's HTML before the request (currentHtml), which copy, export and presentation read."
     },
     {
       "from": "modules/app-shell/ui/workspace-app.tsx",

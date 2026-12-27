@@ -153,15 +153,24 @@ test("a failed generation check keeps the full update for retry and merges the n
   assert.deepEqual(origins, ["remote"]);
 });
 
-test("page and record saves send the whole document first, then only the change, never the HTML", async () => {
+test("page and record saves send the whole document first, then only the change, never the HTML, and hand the page its current HTML", async () => {
   for (const rowId of ["row", undefined]) {
     const session = documentSession();
     const server = new Y.Doc();
     const sent: { action: string; update: string }[] = [];
+    let pageHtml = "";
+    const onHtml = (html: string) => { pageHtml = html; };
+    const currentHtml = { current: () => {
+      const html = `<p>${session.doc.getText().toString()}</p>`;
+      onHtml(html);
+      return html;
+    } };
+    const shownAtRequest: string[] = [];
     const sync: () => Promise<void> = runInNewContext(base64 + handlers + syncCode + "\nsync", {
-      ...session, rowId, announcePageSaved: () => {},
+      ...session, rowId, currentHtml, announcePageSaved: () => {},
       useRef: <T>(current: T) => ({ current }),
       api: async (_url: string, command: typeof sent[number]) => {
+        shownAtRequest.push(pageHtml);
         sent.push(command);
         Y.applyUpdate(server, Buffer.from(command.update, "base64"));
         return { state: Buffer.from(Y.encodeStateAsUpdate(server)).toString("base64") };
@@ -175,6 +184,7 @@ test("page and record saves send the whole document first, then only the change,
     await sync();
     assert.equal(server.getText().toString(), "Local typed");
     assert.deepEqual(session.statuses, ["saving", "saved", "saving", "saved"]);
+    assert.deepEqual(shownAtRequest, ["<p>Local</p>", "<p>Local typed</p>"]);
     assert.deepEqual(sent.map((s) => [s.action, "html" in s]), Array(2).fill([rowId ? "row.document.sync" : "document.sync", false]));
     const alone = new Y.Doc();
     Y.applyUpdate(alone, Buffer.from(sent[1].update, "base64"));

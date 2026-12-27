@@ -1912,6 +1912,7 @@ function TiptapSession({
           onStatus("saving");
           ride = takeRide(liveId);
           const movedComments = commentMoves.snapshot();
+          currentHtml.current();
           const result = await api<{ state: string; peers?: CursorPeer[] }>("/api/command", {
             action: rowId ? "row.document.sync" : "document.sync",
             rowId,
