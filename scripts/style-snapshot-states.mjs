@@ -1523,6 +1523,11 @@ const audioState = (page, state) =>
   }, state);
 // Revealing private mode from the banner: the notice counts the one note of one's own.
 const moderationReveal = async (page, ctx) => {
+  const noticeTime = 12_000;
+  await page.addInitScript((held) => {
+    const start = window.setTimeout;
+    window.setTimeout = (run, delay, ...rest) => (delay === held ? 0 : start(run, delay, ...rest));
+  }, noticeTime);
   await moderationBoard(page, ctx, false);
   await page.locator(".wb-private-banner button").click();
   await visible(page.locator(".wb-fac-notice").filter({ hasText: translateCatalog("ja", "Revealed: {0} contributions").replace("{0}", "1") }));

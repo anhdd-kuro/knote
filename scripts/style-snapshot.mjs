@@ -211,7 +211,10 @@ async function snap(opts, capture) {
       const prepared = state.prepare ? await state.prepare(command, ids, { api, origin: server.origin, data: server.data }).then(() => null, (e) => String(e?.message || e)) : null;
       if ((only && !only.has(state.name)) || index % parts !== part - 1) continue;
       const started = Date.now();
-      const open = (again) => record(browser, state, { again, origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      const open = async (again) => {
+        if (again) await state.prepare?.(command, ids, { api, origin: server.origin, data: server.data });
+        return record(browser, state, { again, origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      };
       result.states[state.name] = prepared ? { error: `prepare: ${prepared}`, styles: [], elements: {} } : await untilStill(open);
       const r = result.states[state.name];
       console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.summary ?? `${r.styles.length} styles`}`} (${Date.now() - started} ms)`);
@@ -425,7 +428,7 @@ export async function untilStill(open) {
   const first = await open(0);
   if (!first.error?.startsWith(NOT_STILL)) return first;
   for (let again = 1; again <= 2; again++) {
-    const next = await open(again);
+    const next = await open(again).catch((error) => ({ error: String(error?.message || error) }));
     if (!next.error) return next;
   }
   return first;
@@ -444,7 +447,7 @@ export const swapWith = (base) => async (page, again = 0) => {
     await page.evaluate(remeasureSvgText);
     await page.evaluate(async () => {
       document.body.getBoundingClientRect();
-      await document.fonts.ready;
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
     await stableLayout(page);
