@@ -46,7 +46,6 @@ import { isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
 import { formulaReferences, hasClockFormulas } from "@/modules/shared/formula";
 import { ticketId } from "@/modules/database-model/ticket-ids";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
-import { isTypedField } from "./record-index-fields";
 import { recordPreviews } from "./record-previews";
 import { holdsValues } from "./removed-field-values";
 import { readerThread } from "@/modules/platform/db-driver/context";
@@ -72,6 +71,7 @@ const INSERT_ROWS = 200;
 export const CELL_SEARCH_AHEAD_ROWS = 2000;
 // Properties whose value comes from other records.
 const FROM_OTHERS = new Set<Field["type"]>(["rollup", "progress"]);
+const FILLED_IN = new Set<Field["type"]>(["text", "number", "date", "select", "multiselect", "checkbox", "url", "email", "phone", "checklist", "person", "relation", "files", "sprint"]);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const sqlite = () => sql.name === "sqlite";
 
@@ -253,7 +253,7 @@ export function syncCellSearch(pageId: string): Promise<FieldKeys | null> {
 async function keepsEntries(pageId: string, state: State, fields: Field[], keys: FieldKeys) {
   if (Object.keys(state.fields).some((id) => keys[id] !== state.fields[id])) return false;
   const added = fields.filter((f) => !Object.hasOwn(state.fields, f.id));
-  return added.every(isTypedField) && !(await holdsValues(pageId, added.map((f) => f.id), state.seq));
+  return added.every((f) => FILLED_IN.has(f.type)) && !(await holdsValues(pageId, added.map((f) => f.id), state.seq));
 }
 async function sync(pageId: string): Promise<FieldKeys | null> {
   const page = await one<Page>("SELECT * FROM pages WHERE id=?", pageId);

@@ -306,7 +306,6 @@ import {
 import { MAX_TEMPLATE_PAYLOAD, spaceRefsMessage } from "@/modules/shared/template-rules";
 import { formSettings, saveFormSubmission } from "@/modules/forms/forms";
 import { dropCells, holdsValues, restoreRemovedValues } from "@/modules/databases/removed-field-values";
-import { onlyAddsTypedFields } from "@/modules/databases/record-index-fields";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { cleanFormConfigTexts } from "@/modules/forms/form-text";
 import {
@@ -3501,22 +3500,16 @@ async function runCommand(
         const listChanged =
           JSON.stringify(d.fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true])) !==
           JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
-        const everyRecord =
-          listChanged &&
-          (b.restoreValues === true ||
-            !onlyAddsTypedFields(d.fields, fields) ||
-            (await holdsValues(pid(), fields.filter((f) => !d.fields.some((o) => o.id === f.id)).map((f) => f.id))));
         // INSERT … SELECT: raw (here and below).
-        if (everyRecord)
+        if (listChanged)
           await run(
             "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? UNION ALL SELECT ?,'' WHERE true ON CONFLICT DO NOTHING",
             pid(),
             pid(),
           );
-        else if (listChanged) await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Aliases weigh like the title in the search: index the records again
         // when the aliases property changes.
-        if (everyRecord || aliasField(fields)?.id !== aliasField(d.fields)?.id)
+        if (listChanged || aliasField(fields)?.id !== aliasField(d.fields)?.id)
           await run("INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
         // Formatted text (#126): a property that becomes or stops being
         // formatted text keeps its values' text.
