@@ -355,6 +355,8 @@ test("another process delivers the same change to its own listeners", async () =
   await a.sync();
   const messages = bus.slice(before).filter((message) => message.t === "board");
   assert.equal(messages.length, 1);
+  const { data: message } = z.object({ k: z.literal("signal"), payload: z.unknown() }).safeParse(messages[0].p);
+  assert.deepEqual(message?.payload, { type: "changed", from: a.tag }, "an instance of the version before passes the payload on to every stream");
   const { changed, stop } = listen(pageId);
   try {
     process.emit("message", { ...messages[0], o: "another-process" }, undefined);

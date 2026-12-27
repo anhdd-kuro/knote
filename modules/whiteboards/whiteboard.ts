@@ -37,9 +37,9 @@ type Stored = { state: Uint8Array; generation: string };
 // names the browser that wrote, which needs no signal.
 export function boardChanged(pageId: string, from?: string, change?: { update: Uint8Array; generation: string }) {
   const update = change && currentTx()?.depth === 0 ? Buffer.from(change.update).toString("base64") : "";
-  let pushed = change && update && update.length <= PUSH_LIMIT ? { update, generation: change.generation } : null;
-  if (pushed) onTransactionRollback(() => (pushed = null));
-  afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }), ...pushed }));
+  let pushed = change && update && update.length <= PUSH_LIMIT ? { update, generation: change.generation } : undefined;
+  if (pushed) onTransactionRollback(() => (pushed = undefined));
+  afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }) }, undefined, pushed));
 }
 // What a client is missing: with its state vector only the difference
 // (and the delete set), without one – older clients – the whole state.
