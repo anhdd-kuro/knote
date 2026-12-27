@@ -1,37 +1,41 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
-import { liveReload } from "@/modules/ui/live-reload";
-import { useSubscription } from "@/modules/ui/ui/effects";
-import { reportError } from "@/modules/ui/ui/ui";
-import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useRef } from "react";
+import { liveRecords, type LiveRecordsEnv } from "@/modules/tasks/live-records";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { spread } from "@/modules/ui/ui/use-workspace-signals";
 
 const LIVE_GAP_MS = 5000;
 
-export function useLiveRecords(refresh: (signal: AbortSignal) => Promise<void>, held: boolean, day: string) {
-  const [asked, setAsked] = useState(0);
+export type LiveSource = Pick<LiveRecordsEnv<number>, "ask" | "other" | "lost">;
+
+export function useLiveRecords(source: LiveSource, held: boolean, day: string) {
+  const nowRef = useLiveRef({ held, day });
+  const reload = useRef<ReturnType<typeof liveRecords> | null>(null);
   useSubscription(() => {
-    const { signal, stop } = liveReload(() => setAsked((n) => n + 1), LIVE_GAP_MS, {
+    const live = liveRecords({
+      ...source,
+      away: () => document.visibilityState === "hidden" || navigator.onLine === false,
+      gap: LIVE_GAP_MS,
+      spread: () => spread({ boot: true, page: false }),
       now: () => Date.now(),
-      hidden: () => document.visibilityState === "hidden",
       setTimeout: (fn, ms) => window.setTimeout(fn, ms),
       clearTimeout: (id) => window.clearTimeout(id),
     });
-    window.addEventListener("flowplan:workspace-changed", signal);
-    window.addEventListener("online", signal);
-    document.addEventListener("visibilitychange", signal);
+    reload.current = live;
+    if (nowRef.current) live.follow(nowRef.current.held, nowRef.current.day);
+    window.addEventListener("flowplan:workspace-changed", live.changed);
+    window.addEventListener("online", live.back);
+    document.addEventListener("visibilitychange", live.back);
     return () => {
-      window.removeEventListener("flowplan:workspace-changed", signal);
-      window.removeEventListener("online", signal);
-      document.removeEventListener("visibilitychange", signal);
-      stop();
+      window.removeEventListener("flowplan:workspace-changed", live.changed);
+      window.removeEventListener("online", live.back);
+      document.removeEventListener("visibilitychange", live.back);
+      live.stop();
+      reload.current = null;
     };
-  }, []);
-  const loaded = useRef(`0 ${day}`);
-  const follow = useCallback(async (signal: AbortSignal, reload: number) => {
-    const wanted = `${reload} ${day}`;
-    if (held || loaded.current === wanted) return;
-    await refresh(signal);
-    if (!signal.aborted) loaded.current = wanted;
-  }, [held, day, refresh]);
-  useAbortableTask(follow, { reload: asked, onError: reportError });
+  }, [source, nowRef]);
+  useLayoutSync(() => {
+    reload.current?.follow(held, day);
+  }, [held, day]);
 }

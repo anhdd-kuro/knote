@@ -563,7 +563,6 @@ export function MyTasks({
     ) : null;
   // The tasks from documents are filtered here, records by the server.
   const day = useSyncExternalStore(neverChanges, today, today);
-  useLiveRecords(data.refreshRecords, !!editing || !!busy || !!dragging || batchBusy || propsBusy, day);
   const shown = (task: Task) => docTaskShown(task, filters, day);
   // "In Seite verschieben …" (#969): the task or record went elsewhere;
   // "Rückgängig" puts it back exactly (task.move.undo).
@@ -685,6 +684,13 @@ export function MyTasks({
   );
   // #971: the selection in the order shown (the due groups), for Shift+click.
   const shownKeys = groupByDue(found).flatMap(([, group]) => group.map((entry) => entry.key));
+  const listed = unavailable || loading ? [] : [...shownKeys.slice(0, widget?.max), ...otherShown.flatMap((w) => w.tasks.map(taskKey))];
+  if (editing && !listed.includes(editing)) setEditing(null);
+  if (dragging && !listed.includes(dragging)) {
+    setDragging(null);
+    setOver(null);
+  }
+  useLiveRecords(data.live, !!editing || !!busy || !!dragging || batchBusy || propsBusy, day);
   const picked = () => found.filter((entry) => selected.has(entry.key));
   // A click on a row or card: Cmd/Ctrl toggles it, Shift adds the range,
   // in the touch screens' selection mode a tap toggles it.

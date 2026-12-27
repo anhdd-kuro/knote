@@ -6,7 +6,7 @@
 import { util } from "zod";
 import { errorText } from "@/modules/platform/error-message";
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { api, ApiError } from "@/modules/ui/ui/ui";
+import { api, ApiError, reportError } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/modules/ui/motion";
 import { isClosedStatus, type TaskStatus } from "@/modules/document-model/task-status";
@@ -298,8 +298,11 @@ export function useTaskActions({
       onChanged();
       return true;
     } catch (e) {
-      onError(errorText(e));
-      if (!isConflict(e)) return false;
+      if (!isConflict(e)) {
+        onError(errorText(e));
+        return false;
+      }
+      reportError(e, { toast: true });
       await reload();
       return true;
     } finally {

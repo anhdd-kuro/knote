@@ -5,7 +5,7 @@
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { errorText } from "@/modules/platform/error-message";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { api, reportError } from "@/modules/ui/ui/ui";
 import type { TaskStatus } from "@/modules/document-model/task-status";
 import { localToday } from "@/modules/document-model/task-due";
@@ -181,8 +181,8 @@ export function useMyTasksData({
   // Only the answer to the latest filter is shown (typing in the search
   // sends several).
   const recordsTurn = useRef(0);
-  const loadRecords = useCallback(async (signal?: AbortSignal, live = false) => {
-    if (!ready || !wantRecords) return;
+  const askRecords = useCallback(async (signal?: AbortSignal, live = false) => {
+    if (!ready || !wantRecords) return true;
     const turn = ++recordsTurn.current;
     if (signal && !live) behindRef.current.records = true;
     try {
@@ -194,15 +194,25 @@ export function useMyTasksData({
       const first = !recordsAsked.current;
       recordsAsked.current = true;
       const result = await (first ? prefetchedOr(url, ask) : ask());
-      if (signal?.aborted || turn !== recordsTurn.current || everywhereNowRef.current !== false) return;
+      if (signal?.aborted || turn !== recordsTurn.current || everywhereNowRef.current !== false) return true;
       answered("records", true);
       setRecords(result);
+      return true;
     } catch (e) {
-      if (signal?.aborted || turn !== recordsTurn.current) return;
+      if (signal?.aborted || turn !== recordsTurn.current) return true;
+      if (live) return false;
       if (everywhereNowRef.current === false) answered("records", false);
-      if (!live) onError(errorText(e));
+      onError(errorText(e));
+      return false;
     }
   }, [ready, workspaceId, wantRecords, recordFilter, onError, answered, everywhereNowRef]);
+  const recordsRunning = useRef<Promise<boolean> | null>(null);
+  const loadRecords = useCallback(async (signal?: AbortSignal) => {
+    const request = askRecords(signal);
+    recordsRunning.current = request;
+    await request;
+    if (recordsRunning.current === request) recordsRunning.current = null;
+  }, [askRecords]);
   // "Alle Arbeitsbereiche" (#564): tasks and records of every chosen
   // workspace in one request; the records' filter without the database and
   // the search (those belong to one workspace).
@@ -243,7 +253,7 @@ export function useMyTasksData({
       if (!everywhere) await loadRecords(signal);
     }, [everywhere, loadRecords]);
   useAbortableTask(loadFiltered, { delay: everywhere ? undefined : query ? 250 : 0, onError: reportError });
-  const latestRef = useLiveRef({ everywhere, loadAll, loadTasks, loadRecords });
+  const latestRef = useLiveRef({ everywhere, loadAll, loadTasks, loadRecords, askRecords });
   const reloadTasks = useCallback(async () => {
     const latest = latestRef.current;
     await (latest?.everywhere ? latest.loadAll() : latest?.loadTasks());
@@ -252,10 +262,18 @@ export function useMyTasksData({
     const latest = latestRef.current;
     await (latest?.everywhere ? latest.loadAll() : latest?.loadRecords());
   }, [latestRef]);
-  const refreshRecords = useCallback(async (signal: AbortSignal) => {
-    const latest = latestRef.current;
-    if (!latest?.everywhere) await latest?.loadRecords(signal, true);
-  }, [latestRef]);
+  const live = useMemo(() => ({
+    ask: async (signal: AbortSignal) => {
+      const latest = latestRef.current;
+      return !latest || latest.everywhere || latest.askRecords(signal, true);
+    },
+    other: () => recordsRunning.current,
+    lost: () => {
+      if (latestRef.current?.everywhere !== false) return;
+      behindRef.current.records = true;
+      answered("records", false);
+    },
+  }), [latestRef, answered]);
   const reloadBoth = useCallback(async () => {
     await reloadTasks();
     if (!latestRef.current?.everywhere) await reloadRecords();
@@ -285,7 +303,7 @@ export function useMyTasksData({
     clear,
     reloadTasks,
     reloadRecords,
-    refreshRecords,
+    live,
     reloadBoth,
   };
 }

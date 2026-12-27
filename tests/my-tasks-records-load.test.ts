@@ -34,7 +34,8 @@ const hooks = registerHooks({
 const { act, createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryBoundary } = await import("../modules/ui/ui/query-boundary");
-const { currentToast, dismissToast } = await import("../modules/ui/ui/toast");
+const { currentToast, dismissToast, showToast } = await import("../modules/ui/ui/toast");
+const { reportError, setErrorToaster } = await import("../modules/ui/ui/ui");
 const { MyTasks } = await import("../modules/tasks/ui/my-tasks");
 const { default: SidebarTasks } = await import("../modules/tasks/ui/sidebar-tasks");
 hooks.deregister();
@@ -51,13 +52,15 @@ const FILTERS: MyTasksFilters = { source: "all", person: "mine", range: "any", d
 
 type Held = { tick?: PromiseWithResolvers<void>; add?: PromiseWithResolvers<void>; records?: PromiseWithResolvers<void> };
 
-async function mount(t: TestContext, { records = [record], ...props }: { records?: ServerRecord[]; workspaces?: { id: string; name: string }[] } = {}) {
+async function mount(t: TestContext, { records = [record], random = 0, ...props }: { records?: ServerRecord[]; random?: number; workspaces?: { id: string; name: string }[] } = {}) {
+  t.mock.method(Math, "random", () => random);
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const asked: { databases: string[]; query: string; mine: boolean; open: boolean; due: string; today: string }[] = [];
   const paths: string[] = [];
   const held: Held = {};
   const lost = new Set<string>();
+  const slow = { on: false, answers: [] as (() => void)[] };
   const errors: string[] = [];
   const server: ServerState = { records, tasks: [] };
   t.mock.method(globalThis, "fetch", async (address: string, init?: { body?: string }) => {
@@ -67,6 +70,7 @@ async function mount(t: TestContext, { records = [record], ...props }: { records
     if (action === "/api/records") asked.push(JSON.parse(url.searchParams.get("filter")!));
     if (lost.has(action)) throw new TypeError("Connection lost");
     if (action === "/api/records") await held.records?.promise;
+    if (action === "/api/records" && slow.on) await new Promise<void>((resolve) => slow.answers.push(resolve));
     if (action === "/api/records") return Response.json({ records: server.records, databases: [{ id: "db", title: "Parts" }], limited: false, views: [], statuses });
     if (action === "/api/tasks") return Response.json({ tasks: server.tasks, others: [], personal: { pageId: null, target: { kind: "page" } } });
     if (action === "/api/tasks/all") return Response.json({ tasks: [], records: server.records, workspaces: props.workspaces, personal: { pageId: null, canAdd: true, target: { kind: "page" } } });
@@ -93,8 +97,11 @@ async function mount(t: TestContext, { records = [record], ...props }: { records
     localStorage.clear();
     assert.deepEqual(errors, []);
   });
+  t.after(setErrorToaster((view) => showToast({ text: view.title, detail: view.detail, tone: "error" })));
+  const routing = { real: false };
   const onError = (message: string) => {
-    errors.push(message);
+    if (routing.real) reportError(message);
+    else errors.push(message);
   };
   const settle = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 400)));
   const show = async (child: React.ReactElement) => {
@@ -118,7 +125,7 @@ async function mount(t: TestContext, { records = [record], ...props }: { records
     assert.ok(button, `${name}: ${document.body.textContent}`);
     await act(async () => button.click());
   };
-  return { host, asked, paths, held, lost, errors, server, render, renderSidebar, settle, requests, click };
+  return { host, asked, paths, held, lost, slow, routing, errors, server, render, renderSidebar, settle, requests, click };
 }
 async function type(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null, value: string) {
   assert.ok(field, document.body.textContent);
@@ -364,6 +371,11 @@ for (const [name, step] of [["title", rename], ["date", setDate], ["status", set
     assert.equal(list.server.records[0].version, 3);
   });
 
+const refusedInToast = () => {
+  const toast = currentToast();
+  assert.equal(toast?.tone, "error");
+  assert.match(`${toast?.text} ${toast?.detail}`, /Changed meanwhile/);
+};
 const repeatDialogOpen = () => document.querySelector(".my-task-repeat-dialog") !== null;
 const daily = () => type(document.querySelector<HTMLSelectElement>('.my-task-repeat-dialog select[aria-label="Repeat"]'), "daily");
 
@@ -376,7 +388,7 @@ test("a repeat rule does not overwrite a colleague's change loaded since the dia
   await list.render(FILTERS, 1);
   await list.click("Save");
   await list.settle();
-  assert.deepEqual(list.errors.splice(0), ["Changed meanwhile"]);
+  refusedInToast();
   assert.equal(list.server.records[0].version, 2);
   assert.equal(repeatDialogOpen(), false);
   await choose(list, "Repeat …");
@@ -396,7 +408,7 @@ test("a task's repeat rule refused because its line moved closes the dialog and 
   list.paths.length = 0;
   await list.click("Save");
   await list.settle();
-  assert.deepEqual(list.errors.splice(0), ["Changed meanwhile"]);
+  refusedInToast();
   assert.deepEqual(list.paths.filter((path) => path !== "pageReminder.list"), ["task.update", "/api/tasks"]);
   assert.equal(repeatDialogOpen(), false);
 });
@@ -544,4 +556,211 @@ test("after midnight the records of the new day are asked for once", async (t) =
   assert.notEqual(list.asked.at(-1)?.today, before);
   await list.render();
   assert.equal(list.requests(), 0);
+});
+
+const answer = (list: Awaited<ReturnType<typeof mount>>) => act(async () => list.slow.answers.shift()?.());
+const waitFor = async (list: Awaited<ReturnType<typeof mount>>, done: () => boolean) => {
+  while (!done()) await list.settle();
+};
+const away = async (state: "online" | "offline") => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => state === "online" });
+  await act(async () => window.dispatchEvent(new Event(state)));
+};
+
+test("a slow first list shows although changes keep coming, and the change is asked for after it", async (t) => {
+  const list = await mount(t);
+  list.slow.on = true;
+  await list.render();
+  for (let i = 0; i < 3; i++) {
+    await changedElsewhere();
+    await list.settle();
+  }
+  assert.equal(list.requests(), 1);
+  await answer(list);
+  assert.equal(rowsOf(list.host), 1);
+  list.server.records = [];
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  await answer(list);
+  await list.settle();
+  assert.equal(rowsOf(list.host), 0);
+  assert.equal(list.requests(), 0);
+});
+
+test("the slow answer to a new filter shows although changes keep coming", async (t) => {
+  const list = await mount(t);
+  await list.render(FILTERS);
+  list.slow.on = true;
+  await list.render({ ...FILTERS, person: "all" });
+  list.requests();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  list.server.records = [{ ...record, title: "Gates" }];
+  await answer(list);
+  assert.match(list.host.textContent, /Gates/);
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  assert.equal(list.asked.at(-1)?.mine, false);
+  await answer(list);
+});
+
+test("a filter chosen during a live reload wins over its late answer", async (t) => {
+  const list = await mount(t);
+  await list.render(FILTERS);
+  list.slow.on = true;
+  await changedElsewhere();
+  await list.settle();
+  await list.render({ ...FILTERS, person: "all" });
+  assert.equal(list.slow.answers.length, 2);
+  const [live, filter] = list.slow.answers.splice(0);
+  list.server.records = [{ ...record, title: "Gates" }];
+  await act(async () => filter());
+  assert.match(list.host.textContent, /Gates/);
+  list.server.records = [];
+  await act(async () => live());
+  await list.settle();
+  assert.match(list.host.textContent, /Gates/);
+});
+
+test("a live reload that takes longer than the gap is not thrown away by the next change", { timeout: 30_000 }, async (t) => {
+  const list = await mount(t);
+  await list.render();
+  list.slow.on = true;
+  list.requests();
+  for (let i = 0; i < 16; i++) {
+    await changedElsewhere();
+    await list.settle();
+  }
+  assert.equal(list.requests(), 1);
+  list.server.records = [{ ...record, title: "Gates", version: 2 }];
+  await answer(list);
+  assert.match(list.host.textContent, /Gates/);
+});
+
+test("the edited row goes with another reload: the next change shows, and the row comes back without the field", async (t) => {
+  const list = await mount(t);
+  await list.render(FILTERS);
+  await choose(list, "Edit title");
+  assert.ok(list.host.querySelector("textarea.my-task-title-edit"));
+  list.server.records = [];
+  await list.render(FILTERS, 1);
+  assert.equal(rowsOf(list.host), 0);
+  list.requests();
+  list.server.records = [{ ...record, version: 2 }];
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 1);
+  assert.equal(rowsOf(list.host), 1);
+  assert.equal(list.host.querySelector("textarea.my-task-title-edit"), null);
+});
+
+test("the dragged row goes with another reload: the next change shows", async (t) => {
+  const list = await mount(t);
+  await list.render();
+  const row = list.host.querySelector("li[data-task-key]");
+  assert.ok(row);
+  const drag = new Event("dragstart", { bubbles: true, cancelable: true });
+  Object.defineProperty(drag, "dataTransfer", { value: { setData() {}, setDragImage() {}, effectAllowed: "", types: [] } });
+  await act(async () => row.dispatchEvent(drag));
+  await list.settle();
+  list.requests();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  await list.click("Filters");
+  list.server.records = [];
+  await type(document.querySelector<HTMLSelectElement>('select[aria-label="Database"]'), "db");
+  await list.settle();
+  assert.equal(rowsOf(list.host), 0);
+  list.requests();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 1);
+});
+
+for (const kind of ["record", "task"] as const)
+  test(`the refusal of a ${kind}'s repeat rule is still readable after its dialog has closed`, async (t) => {
+    const list = await mount(t, { records: kind === "record" ? [{ ...record, due: "2030-06-03" }] : [] });
+    if (kind === "task") list.server.tasks = [{ pageId: "notes", rowId: null, index: 0, text: "Plan", checked: false, due: "2030-06-03", assigned: true, title: "Notes", icon: "" }];
+    list.routing.real = true;
+    await list.render(FILTERS);
+    await choose(list, "Repeat …");
+    await daily();
+    if (kind === "record") list.server.records = [{ ...list.server.records[0], version: 2 }];
+    await list.click("Save");
+    await list.settle();
+    assert.equal(repeatDialogOpen(), false);
+    refusedInToast();
+  });
+
+test("a lost live reload is asked again after the gap; lost twice the list says so, and the next change brings it back", { timeout: 60_000 }, async (t) => {
+  const list = await mount(t);
+  await list.render();
+  list.lost.add("/api/records");
+  const before = list.asked.length;
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.asked.length, before + 1);
+  assert.equal(rowsOf(list.host), 1);
+  await waitFor(list, () => list.asked.length === before + 2);
+  await list.settle();
+  assert.equal(rowsOf(list.host), 0);
+  assert.match(list.host.textContent, new RegExp(failure));
+  for (let i = 0; i < 15; i++) await list.settle();
+  assert.equal(list.asked.length, before + 2);
+  list.lost.clear();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(rowsOf(list.host), 1);
+  assert.doesNotMatch(list.host.textContent, new RegExp(failure));
+});
+
+test("an offline device does not ask, and asks once when it is online again", async (t) => {
+  t.after(() => Reflect.deleteProperty(navigator, "onLine"));
+  const list = await mount(t);
+  await list.render();
+  list.requests();
+  await away("offline");
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  assert.equal(rowsOf(list.host), 1);
+  await away("online");
+  await list.settle();
+  assert.equal(list.requests(), 1);
+});
+
+test("a hidden tab asks neither at midnight nor when an edit ends, but when it is shown", async (t) => {
+  t.after(() => Reflect.deleteProperty(document, "visibilityState"));
+  const list = await mount(t);
+  await list.render();
+  await choose(list, "Edit title");
+  await changedElsewhere();
+  list.requests();
+  await show("hidden");
+  await act(async () => {
+    list.host.querySelector("textarea.my-task-title-edit")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 86_400_000 });
+  await list.render();
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  await show("visible");
+  await list.settle();
+  assert.equal(list.requests(), 1);
+});
+
+test("open lists spread the same change over a second", async (t) => {
+  const list = await mount(t, { random: 0.9 });
+  await list.render();
+  list.requests();
+  await changedElsewhere();
+  await list.settle();
+  assert.equal(list.requests(), 0);
+  await list.settle();
+  await list.settle();
+  assert.equal(list.requests(), 1);
 });

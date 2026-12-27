@@ -41,7 +41,7 @@ export function wantedFor(event: LiveEvent, openPageId: string | null): Wanted |
 // Many tabs get the same signal at once: the sidebar is fetched after a
 // short random wait, so they do not all ask in the same instant; a change
 // of the open page comes quicker.
-const spread = (wanted: Wanted) => Math.random() * (wanted.boot ? 1000 : 250);
+export const spread = (wanted: Wanted) => Math.random() * (wanted.boot ? 1000 : 250);
 // While a workspace is busy (records edited every second), signals come
 // all the time: the bootstrap is fetched at most every BOOT_GAP_MS – never
 // more often than the timed refresh did before – and the open page at most
