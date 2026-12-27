@@ -75,6 +75,62 @@ test("shared Notion properties cannot take a later unique match or displace an e
     { id: "", title: "Meeting" },
   ]);
   assert.equal(partial.matched.get(2), gamma.key, "a page without a table id still matches by property");
+
+  const bare = { ...page("d", ""), properties: () => new Map<string, string>() };
+  const extra = { ...page("e", ""), properties: () => new Map<string, string>() };
+  const displaced = matchRecordPages(header, rows, [extra, pages[1], bare], [bare, pages[1]].map(({ key, title }) => ({ id: key.slice(-32), title })));
+  assert.equal(displaced.matched.get(0), pages[1].key);
+  assert.equal(displaced.matched.get(1), bare.key);
+  assert.deepEqual(displaced.unmatched, [extra.key], "a page of the table keeps a row before a page without a table id");
+});
+
+test("more than a hundred Notion pages with one title are matched by their properties, alone or together", () => {
+  const header = ["Name", "Status", "Project", "Phase"];
+  const cells = Array.from({ length: 120 }, (_, i) => i < 60 ? ["Open", `Project ${i}`, ""] : ["Open", `Shared ${i % 10}`, `Phase ${Math.floor(i / 10)}`]);
+  const pages = cells.map((values, i) => ({
+    key: `Meeting ${i.toString(16).padStart(32, "0")}`,
+    title: "Meeting",
+    properties: () => new Map(values.map((value, c) => [header[c + 1], value])),
+  }));
+  const table = pages.map(({ key, title }) => ({ id: key.slice(-32), title }));
+  const { matched, unmatched } = matchRecordPages(header, cells.map((values) => ["Meeting", ...values]).reverse(), pages, table);
+  assert.deepEqual(unmatched, []);
+  assert.deepEqual(pages.map((_, i) => matched.get(119 - i)), pages.map(({ key }) => key));
+});
+
+test("in a large group of one title an empty column keeps its place and a page with a table id goes first", () => {
+  const header = ["Name", "Left", "Right"];
+  const page = (i: number, left: string, right: string) => ({
+    key: `Meeting ${i.toString(16).padStart(32, "0")}`,
+    title: "Meeting",
+    properties: () => new Map([["Left", left], ["Right", right]]),
+  });
+  const ids = (pages: ReturnType<typeof page>[]) => pages.map(({ key, title }) => ({ id: key.slice(-32), title }));
+  const cells = [["X", ""], ["", "X"], ["X", "Y"], ["Y", "X"], ...Array.from({ length: 116 }, () => ["", ""])];
+  const pages = cells.map(([left, right], i) => page(i, left, right));
+  const swapped = [cells[1], cells[0], ...cells.slice(2)].map((values) => ["Meeting", ...values]);
+  const columns = matchRecordPages(header, swapped, pages, ids(pages));
+  assert.equal(columns.matched.get(0), pages[1].key);
+  assert.equal(columns.matched.get(1), pages[0].key);
+
+  const linked = Array.from({ length: 120 }, (_, i) => page(i, `Value ${i}`, ""));
+  const rows = linked.map((_, i) => ["Meeting", `Value ${i}`, ""]);
+  const loose = page(500, "Value 0", "");
+  const first = matchRecordPages(header, rows, [loose, ...linked], ids(linked));
+  assert.equal(first.matched.get(0), linked[0].key);
+  assert.deepEqual(first.unmatched, [loose.key]);
+
+  const shared = Array.from({ length: 99 }, (_, i) => page(i, i % 2 ? "Alpha" : "Beta", ""));
+  const alpha = page(500, "Alpha", "");
+  const beta = page(501, "Beta", "");
+  const rest = matchRecordPages(
+    header,
+    [...shared.map((_, i) => ["Meeting", i % 2 ? "Alpha" : "Beta", ""]), ["Meeting", "Alpha", ""], ["Meeting", "Beta", ""]],
+    [beta, alpha, ...shared],
+    [...ids(shared), { id: "", title: "Meeting" }, { id: "", title: "Meeting" }],
+  );
+  assert.equal(rest.matched.get(99), alpha.key);
+  assert.equal(rest.matched.get(100), beta.key);
 });
 
 for (const locale of ["en", "ja", "fr"] as const) {

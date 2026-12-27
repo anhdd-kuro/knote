@@ -3,6 +3,7 @@
 // in its line (how tasks were given before), a due date can be set on it. They are collected per document on
 // every save, so "Meine Aufgaben" lists them across the workspace; ticking
 // one off there changes the document itself (live for open editors).
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { JsonNode as TaskNode } from "./tasks-to-database-schema";
 import { TASK_TEXT_MAX } from "./task-text-max";
 import * as Y from "yjs";
@@ -159,6 +160,13 @@ export async function syncDocTasks(
   return syncTasksForActor(user, page, rowId, ydoc, notify);
 }
 
+const doneLog = new AsyncLocalStorage<string[]>();
+export async function trackDoneLog<Result>(update: () => Promise<Result>) {
+  const logged: string[] = [];
+  const result = await doneLog.run(logged, update);
+  return { result, logged };
+}
+
 async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page, rowId: string | null, ydoc: Y.Doc, notify: boolean) {
   const tasks = extractTasks(taskDocumentJson(ydoc));
   const t = docTasksTable;
@@ -190,11 +198,11 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
     // whose last letters came with the tick in one save (#249).
     const before = previousOf(task);
     const wasOpenTask = wasOpen.has(text) || (!!before && !(Number(before.checked) && !before.status));
-    // A previous occurrence has the same text. Only a new completion
-    // advances the series, so later saves must not log it a second time.
     if (notify && task.status === "done" && text && wasOpenTask && (!wasDone.has(text) || repeated?.has(text)) && !logged.has(text)) {
       logged.add(text);
-      await orm.insert(taskDoneLogTable).values({ id: id(), page_id: page.id, row_id: rowId || "", text, user_id: user.id, workspace_id: page.workspace_id, at: now });
+      const entry = id();
+      await orm.insert(taskDoneLogTable).values({ id: entry, page_id: page.id, row_id: rowId || "", text, user_id: user.id, workspace_id: page.workspace_id, at: now });
+      doneLog.getStore()?.push(entry);
     }
     for (const assignee of people) {
       const key = `${assignee}\u0000${task.text}`;
@@ -701,8 +709,6 @@ export async function changeDocTask(user: Identity, input: Parameters<typeof tas
     return next;
   }))!;
   await syncDocTasks(user, page, rowId, result.ydoc);
-  // The bell is linked by its note. Follow an explicit rename only for the
-  // editor's own reminder, and only when no other task shares either note.
   if (change.newText && targetLine && change.newText !== targetLine && !(await isEncryptedPage(page))) {
     const tasks = extractTasks(taskDocumentJson(result.ydoc));
     const from = asNote(targetLine);

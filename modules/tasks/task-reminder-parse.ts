@@ -64,8 +64,6 @@ export function reminderWallTime(due: string | null | undefined, offset: number)
 
 // The same moment as a Date in this browser's zone (the bell, the preview).
 export function reminderLocalDate(due: string | null | undefined, offset: number): Date | null {
-  // A timed record may already specify an instant, including a UTC offset.
-  // Parse it before subtracting so an offset across a clock change stays exact.
   if (due?.includes("T")) {
     const at = Date.parse(due);
     return Number.isFinite(at) ? new Date(at - offset * 60_000) : null;

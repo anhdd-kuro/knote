@@ -106,13 +106,15 @@ const { registerDataSteps } = await import("./modules/platform/data-steps-regist
 registerDataSteps({ runDataSteps: async () => {}, failedDataSteps: () => new Map() });
 const { dbContext } = await import("./modules/platform/db-driver/context.ts");
 let calls = 0;
-dbContext.hooks.open = async () => { calls++; if (calls === 1) throw new Error("the database system is starting up"); };
+dbContext.hooks.open = async () => {
+  calls++;
+  if (calls > 1) return;
+  const stopped = Date.now();
+  Date.now = () => stopped;
+  throw new Error("the database system is starting up");
+};
 console.error = () => {};
 const first = await one("SELECT 1 AS x");
-// A timer can fire before Date.now() has reached its time, and the system
-// clock can be set back: the retry must not depend on it.
-const stopped = Date.now();
-Date.now = () => stopped;
 // No query until the retry is due: the timer runs it.
 await new Promise((r) => setTimeout(r, 2600));
 const byTimer = { state: openingState().state, calls };

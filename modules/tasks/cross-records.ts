@@ -58,7 +58,6 @@ export const crossFilterSchema = z.object({
   today: z.string().regex(ISO_DAY).optional(),
 });
 export type CrossFilter = z.infer<typeof crossFilterSchema>;
-// The device zone applies to the request only, never to a saved view.
 const requestFilter = crossFilterSchema.extend({ zone: z.string().max(100).optional() });
 
 const MAX = 500;

@@ -15,7 +15,7 @@
 // each change back, in the order to run it (the reverse); tasks.batch.undo
 // runs it – one "Rückgängig" for the whole batch.
 import { z } from "zod";
-import { and, eq, gte, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { parseZone } from "@/modules/shared/person-day";
 import { orm } from "@/modules/platform/orm";
@@ -44,7 +44,7 @@ import type { Field, Identity, Row, View } from "@/modules/shared/types";
 import { mayHear } from "@/modules/document-model/comment-recipients";
 import { ASSIGN_MAX, recordAssignment } from "@/modules/tasks/my-task-assign";
 import { nodeAtPath, taskItemPath, type RemovedTask } from "@/modules/tasks/doc-task-remove";
-import { extractTasks, NOT_READABLE_MESSAGE, writableTaskDocument } from "@/modules/tasks/doc-tasks";
+import { extractTasks, NOT_READABLE_MESSAGE, trackDoneLog, writableTaskDocument } from "@/modules/tasks/doc-tasks";
 import { rewriteDocument } from "@/modules/document-model/document-rewrite";
 import { nextRepeatTask } from "@/modules/document-model/task-repeat-node";
 import { localToday } from "@/modules/document-model/task-due";
@@ -118,7 +118,7 @@ async function recordFields(pageId: string): Promise<{ fields: Field[]; settings
 async function stored(task: Extract<Item, { kind: "task" }>) {
   const t = docTasksTable;
   const [row] = await orm
-    .select({ text: t.text, workspace: t.workspace_id, status: t.status, checked: t.checked, due: t.due, repeat: t.repeat })
+    .select({ text: t.text, status: t.status, checked: t.checked, due: t.due, repeat: t.repeat })
     .from(t)
     .where(and(eq(t.page_id, task.pageId), eq(t.row_id, task.rowId || ""), eq(t.idx, task.index)))
     .limit(1);
@@ -219,14 +219,11 @@ async function taskStep(user: Identity, task: Extract<Item, { kind: "task" }>, o
       }
       return null;
     });
-    const since = Date.now();
-    const { moves: reminders } = await trackReminderMoves(where.pageId, where.rowId, () =>
-      command(user, { action: "task.update", ...where, ...(cancelled ? { status: "cancelled" } : { checked: true }), ...(!!op.today && { today: op.today }) }, true),
+    const { result: { moves: reminders }, logged } = await trackDoneLog(() =>
+      trackReminderMoves(where.pageId, where.rowId, () =>
+        command(user, { action: "task.update", ...where, ...(cancelled ? { status: "cancelled" } : { checked: true }), ...(!!op.today && { today: op.today }) }, true),
+      ),
     );
-    const l = taskDoneLogTable;
-    const logged = before && !cancelled
-      ? (await orm.select({ id: l.id }).from(l).where(and(eq(l.workspace_id, before.workspace), gte(l.at, since), eq(l.page_id, where.pageId), eq(l.row_id, where.rowId || ""), eq(l.user_id, user.id)))).map((x) => x.id)
-      : [];
     if (isClosedStatus(status)) return [];
     const changed = children.filter((child) => !isClosedStatus(child.status));
     const back: BatchUndoStep = { kind: "task.update", ...where, status, ...(!!before?.repeat && { repeat: before.repeat }), ...(changed.length && { children: changed }), ...(cancelled && { closedAs: "cancelled" }), ...(logged.length && { logged }) };
@@ -307,7 +304,6 @@ async function recordStep(user: Identity, record: Extract<Item, { kind: "record"
     );
     const back: BatchUndoStep = { kind: "row.cells", pageId: page.id, rowId: row.id, cells: { [rule.field.id]: cells[rule.field.id] ?? (rule.field.type === "checkbox" ? false : "") } };
     if (next) {
-      // Inline rules can update either row before the completion returns.
       const rows = await orm.select({ id: rowsTable.id, version: rowsTable.version })
         .from(rowsTable).where(and(eq(rowsTable.page_id, page.id), inArray(rowsTable.id, [row.id, next.id])));
       const current = rows.find((r) => r.id === row.id);

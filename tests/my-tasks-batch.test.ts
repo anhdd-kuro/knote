@@ -228,6 +228,32 @@ test("undoing today's occurrence takes it out of the journal although yesterday'
   assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM task_done_log WHERE page_id=?", pageId))!.n), 3);
 });
 
+test("undoing one completion keeps the journal entry of another made in the same millisecond", async (t) => {
+  const pageId = await page(anna, "Same moment");
+  await sync(pageId, `<ul data-type="taskList">${item("First")}${item("Second")}</ul>`);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const finish = (index: number, text: string) => step({ items: [{ kind: "task", pageId, index, text }], op: { kind: "done" } });
+  await finish(0, "First @Ben");
+  const { undo } = await finish(1, "Second @Ben");
+  await command(ben, { action: "tasks.batch.undo", undo });
+  assert.deepEqual(await all("SELECT text FROM task_done_log WHERE page_id=?", pageId), [{ text: "First @Ben" }]);
+});
+
+test("undoing a repeating record keeps text written in it since", async () => {
+  const pageId = await page(anna, "Rent notes", "database");
+  const rowId = createdResult(await command(anna, { action: "row.create", pageId, cells: { title: "Rent", date: "2031-01-05" } })).id;
+  const version = Number((await one<{ version: number }>("SELECT version FROM rows WHERE id=?", rowId))!.version);
+  await command(anna, { action: "row.repeat", pageId, rowId, version, repeat: { field: "date", freq: "monthly", interval: 1, timeZone: "UTC" } });
+  const { replaceRowDocument } = await import("../modules/document-model/row-document");
+  await replaceRowDocument(rowId, "<p>Before</p>", anna.id);
+  const { undo } = batchResult.parse(await command(anna, { action: "tasks.batch", items: [{ kind: "record", pageId, rowId }], op: { kind: "done" } }));
+  await replaceRowDocument(rowId, "<p>Written since</p>", anna.id);
+  await command(anna, { action: "tasks.batch.undo", undo });
+  assert.deepEqual(await all("SELECT id FROM rows WHERE page_id=?", pageId), [{ id: rowId }]);
+  assert.match(String((await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", rowId))!.html), /Written since/);
+});
+
 test("ticking a task whose place another, done task took is reported, not passed over", async () => {
   const pageId = await page(anna, "Shifted");
   await sync(pageId, `<ul data-type="taskList">${item("Mine")}</ul>`);

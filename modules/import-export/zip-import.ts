@@ -500,10 +500,8 @@ function flowplanDays(nodes: Map<string, Node>, text: (path: string) => string) 
 // Returns each page's parent and title from that structure, the records of
 // each database, and leaves out what is no page (the space's list, comments
 // and versions of the history option).
-// These strings belong to the archive's language, independent of who imports it.
 const EXPORT_README = /^\uFEFF?(?:(?:Flowplan|K-Note)(?: |の)Markdown|Eksport K-Note Markdown|Export Markdown de K-Note|Exportación Markdown de K-Note|Exportação Markdown do K-Note|Экспорт K-Note в Markdown)/;
 const SUBPAGES = /\n## (?:Unterseiten|Sub-pages|Sous-pages|Subpáginas|Podstrony|Подстраницы|サブページ|子页面|子頁面|सबपेज)\n+((?:- \[[^\n]*\.md>?\)(?:\n|$))+)$/;
-// Only undo markdown-export's CSV guard when the record confirms its title.
 const protectedTitle = (raw: string, title: string) => raw === "'" + title && needsApostrophe(title);
 function linkedPage(from: string, href: string) {
   try {
@@ -796,16 +794,11 @@ async function importEntries(user: Identity, workspaceId: string, spaceId: strin
     nodes.delete(key);
   };
   const csvOf = (path: string) => Papa.parse<string[]>(text(path), { skipEmptyLines: true }).data;
-  // Notion's HTML records say which row they are: the database's table
-  // names their ids, their own table the properties (#1719).
   const matchPages = (database: string, keys: string[]) => {
     const path = nodes.get(database)?.path;
     if (!path || !keys.length) return;
     const [header = [], ...records] = csvOf(path);
     if (records.length > MAX_IMPORT_ROWS) return; // refused below
-    // Our Markdown table and CSV are written from the same rows. The links
-    // distinguish empty titles (shown as "Record" in the export language)
-    // from literal titles and CSV-protected names from literal apostrophes.
     const markdown = layout?.rowPages.has(database) && documentPath.get(database);
     if (markdown) {
       const links = text(markdown).matchAll(/^\| \[[^\n]*?\]\(<((?:\.\.\/)?records\/[^>\n]+\.md)>\)/gm);

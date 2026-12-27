@@ -10,8 +10,6 @@ const createdPages: string[] = [];
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 700, "mouse drag and right click");
 
-// The account is shared with the specs that follow: tasks left due today make
-// their board column taller than the window, and a drag there scrolls the page.
 test.afterEach(async ({ page }) => {
   for (const pageId of createdPages.splice(0)) {
     const response = await page.request.post("/api/command", { headers: { origin }, data: { action: "page.delete", pageId } });

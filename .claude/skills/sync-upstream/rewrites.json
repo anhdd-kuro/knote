@@ -40952,7 +40952,7 @@
       "to": [
         "tests/my-tasks-batch.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate batch counts and undo entries without stripping their payloads, and check documented action literals. Sync cbe065cc: the date range test reads typed answers and builds its settings without an empty spread. Check undo of nested tasks and recurring records, including a successor edited since completion. Check the journal entry after an undo, a tick on a moved task, cancelling a parent and a timed record moved by day."
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate batch counts and undo entries without stripping their payloads, and check documented action literals. Sync cbe065cc: the date range test reads typed answers and builds its settings without an empty spread. Check undo of nested tasks and recurring records, including a successor edited since completion. Check the journal entry after an undo, also of one completion in the same millisecond as another, text written in a completed record before its undo, a tick on a moved task, cancelling a parent and a timed record moved by day."
     },
     {
       "from": "tests/nested-tags-1045.test.ts",
@@ -106207,7 +106207,7 @@
       "to": [
         "modules/tasks/doc-tasks.ts"
       ],
-      "note": "Track recurring completions in the journal and follow unambiguous task renames in reminders."
+      "note": "Track recurring completions in the journal and follow unambiguous task renames in reminders. trackDoneLog (new) collects the ids of the entries a completion writes, for Undo in modules/api/my-tasks-batch.ts."
     },
     {
       "from": "modules/import-export/importers/notion-tree.ts",
@@ -106217,7 +106217,7 @@
       "to": [
         "modules/import-export/importers/notion-tree.ts"
       ],
-      "note": "Resolve duplicate titles by distinguishing properties when the Notion CSV and its HTML view have different orders."
+      "note": "Resolve duplicate titles by distinguishing properties when the Notion CSV and its HTML view have different orders; above 10,000 comparisons by values only one row has (rowsByProperties, new)."
     },
     {
       "from": "modules/import-export/zip-import.ts",

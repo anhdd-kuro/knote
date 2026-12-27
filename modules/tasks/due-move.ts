@@ -1,6 +1,3 @@
-// Moving a record's due date in My tasks (#1776): where the date is one end
-// of a calendar or timeline view's range, the other end comes along, so the
-// range keeps its length.
 import { z } from "zod";
 import { rangeEndOf } from "@/modules/shared/done-rule";
 import { postponeValue, targetOfValue } from "@/modules/shared/postpone-options";

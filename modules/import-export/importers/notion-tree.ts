@@ -27,10 +27,6 @@ export function folderPages(keys: Iterable<string>) {
   return (folder: string): string[] => (known.has(folder) ? [folder] : byName.get(`${folderOf(folder)}\u0000${fold(baseOf(folder))}`) || []);
 }
 
-// The records' pages of a database matched to the rows of its CSV, by row
-// index. The HTML table gives the page ids, but the view and _all.csv
-// can sort rows of the same title differently. Match those by properties
-// first, keeping the table order where the properties don't distinguish them.
 export type RecordPage = { key: string; title: string; properties: () => Map<string, string> };
 const plain = (text: string) =>
   text
@@ -39,6 +35,23 @@ const plain = (text: string) =>
     .replace(/[\s,@]+/g, " ")
     .trim()
     .toLowerCase();
+const propertyKeys = (header: string[], cell: (column: number) => string | undefined) => {
+  const values = header.slice(1).map((_, i) => plain(cell(i + 1) || ""));
+  return [values.some(Boolean) ? values.join("\n") : "", ...values];
+};
+function rowsByProperties(header: string[], records: string[][], rows: number[]) {
+  const unique = header.map(() => new Map<string, number | null>());
+  for (const row of rows)
+    propertyKeys(header, (c) => records[row][c]).forEach((key, i) => {
+      if (key) unique[i].set(key, unique[i].has(key) ? null : row);
+    });
+  return (page: RecordPage) => {
+    const properties = page.properties();
+    const found = new Set(propertyKeys(header, (c) => properties.get(header[c])).map((key, i) => unique[i].get(key) ?? null));
+    found.delete(null);
+    return found.size === 1 ? [...found][0] : null;
+  };
+}
 export function matchRecordPages(header: string[], records: string[][], pages: RecordPage[], table: { id: string; title: string }[] = []) {
   const matched = new Map<number, string>();
   const left = new Set(pages);
@@ -68,13 +81,14 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
   for (const [name, same] of pagesByTitle) {
     const rows = rowsByTitle.get(name);
     if (!rows) continue;
+    const placed = new Map<number, RecordPage>();
     const take = (page: RecordPage, row: number) => {
       matched.set(row, page.key);
+      placed.set(row, page);
       left.delete(page);
       rows.splice(rows.indexOf(row), 1);
     };
-    // (Many records without a title of their own: in order.)
-    const compare = same.length + rows.length > 2 && same.length * rows.length <= 10_000;
+    const few = (pages: RecordPage[]) => pages.length + rows.length > 2 && pages.length * rows.length <= 10_000;
     const byProperties = (page: RecordPage) => {
       let best = rows[0],
         most = 0,
@@ -91,21 +105,36 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
       }
       return { best, unique: most > 0 && !tied };
     };
-    if (compare && rows.length > 1) {
-      for (const page of same) {
+    const takeUnique = (group: RecordPage[]) => {
+      const rowOf = rowsByProperties(header, records, rows);
+      for (const page of group) {
+        const row = rowOf(page);
+        if (row !== null && !matched.has(row)) take(page, row);
+      }
+    };
+    const linked = same.filter((page) => tableRow.has(page));
+    if (!few(same)) takeUnique(linked);
+    else if (rows.length > 1)
+      for (const page of linked) {
         if (!rows.length) break;
-        if (!tableRow.has(page)) continue;
         const { best, unique } = byProperties(page);
         if (unique) take(page, best);
       }
+    for (const page of linked) {
+      if (!left.has(page)) continue;
+      let index = tableRow.get(page);
+      while (index !== undefined && placed.has(index)) {
+        const other = placed.get(index);
+        index = other && tableRow.get(other);
+      }
+      if (index !== undefined) take(page, index);
     }
-    for (const page of same) {
-      const index = tableRow.get(page);
-      if (left.has(page) && index !== undefined && !matched.has(index)) take(page, index);
-    }
-    for (const page of same) {
+    const loose = same.filter((page) => !tableRow.has(page));
+    const compare = few(loose);
+    if (!compare) takeUnique(loose);
+    for (const page of loose) {
       if (!rows.length) break;
-      if (left.has(page)) take(page, compare && !tableRow.has(page) ? byProperties(page).best : rows[0]);
+      if (left.has(page)) take(page, compare ? byProperties(page).best : rows[0]);
     }
   }
   return { matched, unmatched: [...left].map((page) => page.key) };
