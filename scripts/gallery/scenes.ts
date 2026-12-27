@@ -3090,7 +3090,6 @@ const pages: Scene[] = [
     },
   },
   { id: "tasks", group: "Pages", title: "My tasks", path: "#tasks" },
-  // The list's first request lost: the message with "Try again".
   {
     id: "tasks-unavailable",
     group: "Pages",

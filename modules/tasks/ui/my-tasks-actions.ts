@@ -21,8 +21,6 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { recordKey, sameRecord, sameTask, taskKey, today, type Others, type Task } from "./my-tasks-data";
 import type { RecordsResult, TaskRecord } from "./my-records";
 
-// Changed by someone else meanwhile: the row keeps its old version until the
-// list loads again, and every further try would be refused as well.
 const isConflict = (cause: unknown) => cause instanceof ApiError && cause.status === 409;
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -89,8 +87,7 @@ export function useTaskActions({
   };
   const putRecord = (record: TaskRecord, value: Partial<TaskRecord>) =>
     setRecords((r) => r && { ...r, records: r.records.map((x) => (sameRecord(x, record) ? { ...x, ...value } : x)) });
-  // One change of a row: shown at once, sent, then the list loads again
-  // (after a conflict too, so the next try has the row as it is now).
+  // One change of a row: shown at once, sent, then the list loads again.
   // `leaving`: ticked off while completed ones are hidden – it folds away first.
   // `sent`: once the server has taken it; `reminders`: the bells and "Meine
   // Erinnerungen" show a done task's reminder paused (#1025), after the reload.
@@ -293,9 +290,6 @@ export function useTaskActions({
   // without a date gets its first one), a record's through row.repeat on
   // the date property its rule moves (else its due date property), with
   // its version – the same checks as in the editor and the record view.
-  // Resolves whether the dialog closes: once saved, and after a conflict –
-  // it holds the row from when it opened, which would be refused every time;
-  // opened again it has the present one.
   const saved = async <Result>(key: string, commit: () => Promise<Result>, reload: () => Promise<void>) => {
     setBusy(key);
     try {

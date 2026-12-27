@@ -329,9 +329,7 @@ export function MyTasks({
   const wantRecords = wantsRecords(filters);
   // The records' filter: the shared choices plus the record-only ones;
   // `tasks` leaves out databases without a status or checkbox (#314). The
-  // day is added when asking (a saved view keeps neither). The memo stays:
-  // the React Compiler leaves this value uncached, and as a new object on
-  // every render it would ask for the records again after each answer.
+  // day is added when asking (a saved view keeps neither).
   const recordFilter = useMemo(() => {
     const { today: _today, ...filter } = recordsFilter({ person, range, done }, "", { databases: database ? [database] : [], query });
     return filter;
@@ -502,7 +500,6 @@ export function MyTasks({
       // Today's journal day is not the own page: "Eigene" would hide it.
       if (result.target === "journal" && person === "own") setFilters({ person: "mine" }, true);
     }
-    // By the workspaces chosen by then: they may have changed meanwhile.
     await (result.target === "database" ? data.reloadBoth() : reloadTasks());
     if (result.pageId) setJustAdded({ pageId: result.pageId, rowId: result.rowId ?? null, before, text, where: result.title || targetName(t, undefined, pageName), asked: false });
     onChanged();

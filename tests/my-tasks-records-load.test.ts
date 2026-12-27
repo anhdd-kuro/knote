@@ -1,10 +1,3 @@
-// When My tasks asks for its records (/api/records): once for each choice of
-// filters, never by itself while the list is only open. The React Compiler
-// transforms the component here as in the build (scripts/react-compiler.mjs):
-// it leaves the records' filter uncached, so without its useMemo every answer
-// makes a new filter, and that filter the next request. What that loop
-// repaired by accident has its own way here: a lost first answer offers "Try
-// again", a conflict loads the record's new version.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
@@ -56,19 +49,15 @@ type ServerState = { records: ServerRecord[]; tasks: Task[] };
 const statuses = [{ databaseId: "db", field: "status", options: [{ name: "Open", color: null }, { name: "Doing", color: null }] }];
 const FILTERS: MyTasksFilters = { source: "all", person: "mine", range: "any", done: false };
 
-// While set, a tick-off, an added task or a request for the records waits for its answer.
 type Held = { tick?: PromiseWithResolvers<void>; add?: PromiseWithResolvers<void>; records?: PromiseWithResolvers<void> };
 
 async function mount(t: TestContext, { records = [record], ...props }: { records?: ServerRecord[]; workspaces?: { id: string; name: string }[] } = {}) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  // The filters /api/records was asked with, in order.
   const asked: { databases: string[]; query: string; mine: boolean; open: boolean; due: string }[] = [];
   const paths: string[] = [];
   const held: Held = {};
-  // Requests to these addresses get no answer (the connection is lost).
   const lost = new Set<string>();
-  // The messages shown; a test takes out those it expects.
   const errors: string[] = [];
   const server: ServerState = { records, tasks: [] };
   t.mock.method(globalThis, "fetch", async (address: string, init?: { body?: string }) => {
@@ -90,7 +79,6 @@ async function mount(t: TestContext, { records = [record], ...props }: { records
       return Response.json({ target: "database", pageId: "db", rowId: "new", title: "Parts" });
     }
     if (action === "task.update") return Response.json({ error: "Changed meanwhile" }, { status: 409 });
-    // Refused with a version that is not the record's present one, as by the server.
     if (action === "row.update" || action === "row.repeat") {
       const [current] = server.records;
       if (JSON.parse(init!.body!).version !== current.version) return Response.json({ error: "Changed meanwhile" }, { status: 409 });
@@ -105,24 +93,20 @@ async function mount(t: TestContext, { records = [record], ...props }: { records
     localStorage.clear();
     assert.deepEqual(errors, []);
   });
-  // Stable, as the app shell's own.
   const onError = (message: string) => {
     errors.push(message);
   };
-  // Longer than the pause the search waits for.
   const settle = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 400)));
   const show = async (child: React.ReactElement) => {
     await act(async () => root.render(h(QueryBoundary, { accountId: "member", children: child })));
     await settle();
   };
-  // `widget`: the compact list with these filters (the start page, the sidebar).
   const render = (widget?: MyTasksFilters, refresh = 0) =>
     show(h(MyTasks, {
       workspaceId: "work", onOpen() {}, onError, onChanged() {}, workspaces: props.workspaces,
       ...(widget && { widget: { filters: widget, onFilters() {}, max: 6, heading: () => null, placeholder: null, refresh } }),
     }));
   const renderSidebar = () => show(h(SidebarTasks, { workspaceId: "work", onOpen() {}, onAll() {}, onError, onChanged() {} }));
-  // How often the records were asked for since the last look.
   let seen = 0;
   const requests = () => {
     const n = asked.length - seen;
@@ -136,7 +120,6 @@ async function mount(t: TestContext, { records = [record], ...props }: { records
   };
   return { host, asked, paths, held, lost, errors, server, render, renderSidebar, settle, requests, click };
 }
-// Past React's own value property, as typing does.
 async function type(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null, value: string) {
   assert.ok(field, document.body.textContent);
   await act(async () => {
@@ -152,7 +135,6 @@ for (const [state, records] of [["empty", []], ["with records", [record]]] as co
     assert.equal(requests(), 1);
     assert.equal(host.querySelectorAll("li[data-task-key]").length, records.length);
     await settle();
-    // Rendered anew by its parent, with nothing chosen differently.
     await render();
     assert.equal(requests(), 0);
   });
@@ -206,7 +188,6 @@ test("the database and the search of the records each ask once", async (t) => {
 
 test("a tick-off answered after another filter was chosen reloads the records of that filter", async (t) => {
   const { render, settle, host, asked, held } = await mount(t);
-  // With completed ones shown the row does not fold away before the reload.
   await render({ ...FILTERS, done: true });
   held.tick = Promise.withResolvers<void>();
   const box = host.querySelector<HTMLInputElement>("li[data-task-key] input[type=checkbox]");
@@ -220,7 +201,6 @@ test("a tick-off answered after another filter was chosen reloads the records of
   assert.equal(asked.at(-1)?.due, "today");
 });
 
-// The batch of a selection, then its "Undo" after `between`.
 async function undoBatchAfter(list: Awaited<ReturnType<typeof mount>>, between: () => Promise<void>) {
   const row = list.host.querySelector("li[data-task-key]");
   assert.ok(row, list.host.textContent);
@@ -270,7 +250,6 @@ for (const [view, widget] of [["page", undefined], ["widget", FILTERS]] as const
       list.paths.length = 0;
       await list.settle();
       assert.equal(list.paths.length, 0);
-      // Still no connection: the message stays.
       await list.click("Try again");
       await list.settle();
       assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
@@ -332,7 +311,6 @@ test("a reload that fails while the new filter's request runs does not leave the
   list.held.records = Promise.withResolvers<void>();
   await list.render({ ...FILTERS, done: true, range: "today" });
   assert.equal(list.asked.at(-1)?.due, "today");
-  // The filter's request still runs when the tick-off's reload fails.
   list.lost.add("/api/records");
   const before = list.asked.length;
   list.held.tick.resolve();
@@ -341,14 +319,12 @@ test("a reload that fails while the new filter's request runs does not leave the
   assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
   assert.equal(rowsOf(list.host), 0);
   assert.match(list.host.textContent, new RegExp(failure));
-  // Its late answer is older than the reload: "Try again" loads the list.
   list.held.records.resolve();
   await list.settle();
   assert.equal(rowsOf(list.host), 0);
   assert.match(list.host.textContent, new RegExp(failure));
 });
 
-// Chosen in the menu of the record's row (and its submenu).
 async function choose(list: Awaited<ReturnType<typeof mount>>, ...names: string[]) {
   const row = list.host.querySelector("li[data-task-key]");
   assert.ok(row, list.host.textContent);
@@ -397,7 +373,6 @@ test("a repeat rule does not overwrite a colleague's change loaded since the dia
   await choose(list, "Repeat …");
   await daily();
   list.server.records = [{ ...list.server.records[0], version: 2 }];
-  // The start page loads its widgets again: the list has the new version.
   await list.render(FILTERS, 1);
   await list.click("Save");
   await list.settle();
@@ -436,7 +411,6 @@ test("with only the databases shown, a lost request for the tasks does not hide 
   assert.equal(list.asked.at(-1)?.mine, false);
   assert.equal(rowsOf(list.host), 1);
   assert.doesNotMatch(list.host.textContent, new RegExp(failure));
-  // The tasks shown as well: theirs are still those of the old filter.
   await list.render({ ...databases, source: "all", person: "all", done: true });
   assert.match(list.host.textContent, new RegExp(failure));
 });

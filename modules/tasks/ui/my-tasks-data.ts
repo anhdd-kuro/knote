@@ -145,9 +145,6 @@ export function useMyTasksData({
           .catch((e) => console.warn("tasks.seen failed", errorText(e)));
       }
     }, [onSeen, compact]);
-  // What is shown is not of the present choice (just opened, another filter)
-  // until an answer for it arrives. When its request fails instead, `failed`
-  // says so in place of the list; a failed reload after a change keeps it.
   const behindRef = useRef({ tasks: false, records: false });
   const [failed, setFailed] = useState({ tasks: false, records: false });
   const answered = useCallback((source: "tasks" | "records", ok: boolean) => {
@@ -246,9 +243,6 @@ export function useMyTasksData({
       if (!everywhere) await loadRecords(signal);
     }, [everywhere, loadRecords]);
   useAbortableTask(loadFiltered, { delay: everywhere ? undefined : query ? 250 : 0, onError: reportError });
-  // Loading again after a change goes by the choices set by then: a tick-off
-  // or an "Undo" may finish after another filter or choice of workspaces was
-  // set, and the list of the old one would stay.
   const latestRef = useLiveRef({ everywhere, loadAll, loadTasks, loadRecords });
   const reloadTasks = useCallback(async () => {
     const latest = latestRef.current;
@@ -258,7 +252,6 @@ export function useMyTasksData({
     const latest = latestRef.current;
     await (latest?.everywhere ? latest.loadAll() : latest?.loadRecords());
   }, [latestRef]);
-  // Both sources, which "Alle Arbeitsbereiche" answers at once.
   const reloadBoth = useCallback(async () => {
     await reloadTasks();
     if (!latestRef.current?.everywhere) await reloadRecords();
@@ -271,7 +264,6 @@ export function useMyTasksData({
     setFailed({ tasks: false, records: false });
   }, []);
   return {
-    // Tasks that are not shown matter only while the list waits for its first.
     failed: (failed.tasks && (filters.source !== "databases" || !tasks)) || (wantRecords && failed.records),
     tasks,
     setTasks,

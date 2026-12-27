@@ -1,10 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 
-// My tasks left open asks for its records (/api/records) when it opens and
-// then rests – on its own screen and in the start page's widget. Counted in
-// the browser, since only the build has the component as the React Compiler
-// makes it (tests/my-tasks-records-load.test.ts has the single steps).
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
@@ -30,7 +26,6 @@ async function setup(page: Page) {
     views: schema.views,
   });
   await command({ action: "row.create", pageId: db, cells: { title, status: "Offen", who: boot.user.id } });
-  // How often the records were asked for, from now on.
   const asked = { times: 0 };
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/records") asked.times++;
@@ -59,7 +54,6 @@ test("My tasks left open does not ask for its records again", async ({ page }) =
   const { title, asked } = await setup(page);
   await page.goto("/#tasks");
   await expect(page.locator(".my-tasks-group li", { hasText: title })).toBeVisible({ timeout: 30_000 });
-  // What the start still brings (a new bootstrap) has come and gone.
   await page.waitForTimeout(1500);
   asked.times = 0;
   await page.waitForTimeout(2000);
@@ -75,7 +69,6 @@ test("the start page's My tasks widget left open does not ask for its records ag
     layout: { ...boot.home.layout, widgets: [{ id: "mytasks", kind: "tasks", size: "m", config: { max: 10, mine: { source: "databases", person: "mine", range: "any", done: false } } }] },
   });
   await page.goto("/#home");
-  // Any row: the widget shows ten, and other specs' records may come first.
   await expect(page.locator('.home-widget[data-widget-kind="tasks"] .my-tasks-group li').first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   asked.times = 0;
