@@ -14,10 +14,10 @@
 import { errorMessage } from "@/modules/platform/error-message";
 import { z } from "zod";
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { copyIntoPlace, moveFile } from "./move-file";
+import { copyIntoPlace, moveFileAsync } from "./move-file";
 import { resolve } from "node:path";
 import { eq, sql } from "drizzle-orm";
-import { CONTENT_IN_USE, one } from "@/modules/platform/db";
+import { CONTENT_IN_USE, one, sql as driver } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { instanceStateTable } from "@/modules/platform/db-schema/instance-state";
 import { storageQueueTable } from "@/modules/platform/db-schema/storage-queue";
@@ -31,6 +31,7 @@ import { DELETED_UPLOADS, oldestBackup, parseDeleted, purgeable } from "@/module
 import { sendToSftp, sftpBackupActive, sftpBackupStatus } from "./sftp-backup";
 import { firstAccount } from "@/modules/auth/local-auth";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
+import { stopHold, type StopHold } from "@/modules/platform/cluster/runtime";
 import { workersPaused } from "@/modules/instance/instance-read-only";
 import { acquireRun, isStale, type RunBase, RunBusyError, STALE_MS } from "./run-lock";
 
@@ -147,15 +148,18 @@ export function errorText(cause: unknown): string {
 const RUN = "scheduledBackupRun";
 export async function runScheduledBackup(now = Date.now()): Promise<BackupRun> {
   const lock = await acquireRun(RUN, { trigger: "backup" }, "Eine Sicherung läuft schon.");
+  const stop = stopHold();
   let result: BackupRun | null = null;
   try {
-    result = await backupOnce(now);
+    result = await backupOnce(now, stop);
     return result;
   } finally {
     await Promise.allSettled([lock.finish(result ? result.error : "Abgebrochen.")]);
+    stop.release();
   }
 }
-async function backupOnce(now: number): Promise<BackupRun> {
+async function backupOnce(now: number, stop: StopHold): Promise<BackupRun> {
+  if (driver.name === "sqlite") stop.hold();
   const started = Date.now();
   const keep = Math.max(1, (await instanceSettings()).backupKeep ?? 14);
   let name = backupName(now, false);
@@ -173,6 +177,7 @@ async function backupOnce(now: number): Promise<BackupRun> {
     name = made.name;
     const { encrypted, bytes } = made;
     if (config) {
+      stop.release();
       // In parts from the file (#1054): a database of some gigabytes went
       // up read into memory whole before.
       await putObject(config, name, copy, undefined, {
@@ -192,11 +197,13 @@ async function backupOnce(now: number): Promise<BackupRun> {
       );
       result = { at: now, target: "s3", name, bytes, error: null, ms: Date.now() - started };
     } else {
+      stop.hold();
       const folder = resolve(dataDir(), "backups");
       mkdirSync(folder, { recursive: true });
       // A copy, not a move, when the SFTP target below still sends this one.
       // A move that also works onto a mounted share (#161).
-      await (sftp ? copyIntoPlace : moveFile)(copy, resolve(folder, name));
+      if (sftp) copyIntoPlace(copy, resolve(folder, name));
+      else await moveFileAsync(copy, resolve(folder, name));
       for (const file of beyondKeep(readdirSync(folder).filter((f) => BACKUP_NAME.test(f)), keep)) rmSync(resolve(folder, file));
       result = { at: now, target: "local", name, bytes, error: null, ms: Date.now() - started };
     }
@@ -207,7 +214,10 @@ async function backupOnce(now: number): Promise<BackupRun> {
     await remember(result);
     // The same copy also goes to the SFTP server when one is set up; its
     // outcome is recorded on its own (modules/admin/sftp-backup.ts).
-    if (made && sftp && existsSync(copy) && await sftpBackupActive()) await sendToSftp(made, now);
+    if (made && sftp && existsSync(copy) && await sftpBackupActive()) {
+      stop.release();
+      await sendToSftp(made, now);
+    }
   } finally {
     for (const file of [copy, `${copy}-journal`]) rmSync(file, { force: true });
   }

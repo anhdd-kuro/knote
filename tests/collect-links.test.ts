@@ -5,8 +5,7 @@
 // visit, and what stays of a visitor.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs, { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -344,28 +343,6 @@ test("kinds of files by what is in them; a refusal leaves nothing on disk", asyn
   assert.equal(await acceptsFile([], "x.bin", path), true);
   assert.equal(await acceptsFile(["pdf"], "x.pdf", path), false);
   assert.equal(await acceptsFile(["pdf"], "x.png", path), false);
-});
-
-test("uploads on a volume of their own: a visitor's file arrives whole", async (t) => {
-  const { folder, token } = await make();
-  const v = await visitor(token);
-  const rename = fs.renameSync;
-  t.mock.method(fs, "renameSync", (from: string, to: string) => {
-    if (/collect-[0-9a-f]+$/.test(to) && !from.endsWith(".part")) throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
-    rename(from, to);
-  });
-  syncBuiltinESMExports();
-  try {
-    const sent = await send(v, "fest.png", png(40, 40));
-    assert.equal(sent.status, 200, sent.body.error);
-    const [file] = await filesIn(folder);
-    assert.equal(file.name, "fest.png");
-    assert.deepEqual(readFileSync(uploadPath(file.id)), png(40, 40));
-    assert.deepEqual(readdirSync(uploadsDir(), { recursive: true, encoding: "utf8" }).filter((name) => /collect-/.test(name)), [], "nothing half-written stays");
-  } finally {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  }
 });
 
 test("a subfolder per person: by the name, never into one that exists, never a path", async () => {

@@ -254,27 +254,35 @@ test("the scheduled backup answers while it runs", sqlite, async () => {
   assert.ok(longest < result.ms! / 2, `held for ${Math.round(longest)} ms of ${result.ms} ms`);
 });
 
-test("a server that is stopped during a copy longer than its shutdown limit still stores the backup", { ...sqlite, timeout: 60_000 }, async () => {
-  const data = mkdtempSync(join(tmpdir(), "flowplan-backup-stop-"));
-  const child = spawn(process.execPath, ["--import", "tsx", "tests/helpers/backup-shutdown.ts"], {
-    env: { ...process.env, FLOWPLAN_DATA_DIR: data, FLOWPLAN_SHUTDOWN_SECONDS: "1" },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const closed = once(child, "close");
-  try {
-    let output = "";
-    child.stdout.setEncoding("utf8").on("data", (text: string) => {
-      if (!output.includes("copying") && (output += text).includes("copying")) child.kill("SIGTERM");
+for (const [during, what] of [
+  ["copy", "during a copy"],
+  ["placement", "while the copy moves to another file system"],
+  ["drain", "just before a copy starts"],
+] as const)
+  test(`a server that is stopped ${what}, longer than its shutdown limit, still stores the backup`, { ...sqlite, timeout: 60_000 }, async () => {
+    const data = mkdtempSync(join(tmpdir(), "flowplan-backup-stop-"));
+    const child = spawn(process.execPath, ["--import", "tsx", "tests/helpers/backup-shutdown.ts"], {
+      env: { ...process.env, FLOWPLAN_DATA_DIR: data, FLOWPLAN_SHUTDOWN_SECONDS: "1", STOP_DURING: during },
+      stdio: ["ignore", "pipe", "inherit"],
     });
-    assert.equal((await closed)[0], 143);
-    assert.deepEqual(readdirSync(join(data, "backups")), ["flowplan-2026-12-01-03-00.sqlite"]);
-    assert.equal(read(join(data, "backups", "flowplan-2026-12-01-03-00.sqlite"), "before"), "saved");
-    assert.deepEqual(readdirSync(join(data, "tmp")), []);
-    const state = (key: string) => JSON.parse(String(read(join(data, "flowplan.sqlite"), key)));
-    assert.equal(state("scheduledBackup").error, null);
-    assert.equal(state("scheduledBackupRun").running, false);
-  } finally {
-    child.kill("SIGKILL");
-    rmSync(data, { recursive: true, force: true });
-  }
-});
+    const closed = once(child, "close");
+    try {
+      let output = "",
+        sent = false;
+      child.stdout.setEncoding("utf8").on("data", (text: string) => {
+        output += text;
+        if (!sent && output.includes("stop now")) sent = child.kill("SIGTERM");
+      });
+      assert.equal((await closed)[0], 143);
+      assert.match(output, /stopping: true, new round: none/);
+      assert.deepEqual(readdirSync(join(data, "backups")), ["flowplan-2026-12-01-03-00.sqlite"]);
+      assert.equal(read(join(data, "backups", "flowplan-2026-12-01-03-00.sqlite"), "before"), "saved");
+      assert.deepEqual(readdirSync(join(data, "tmp")), []);
+      const state = (key: string) => JSON.parse(String(read(join(data, "flowplan.sqlite"), key)));
+      assert.equal(state("scheduledBackup").error, null);
+      assert.equal(state("scheduledBackupRun").running, false);
+    } finally {
+      child.kill("SIGKILL");
+      rmSync(data, { recursive: true, force: true });
+    }
+  });

@@ -1,11 +1,13 @@
 // SFTP as a target of the scheduled backup (#128), against an SFTP server
 // in this process (tests/helpers/sftp-server.ts).
-import { test, after } from "node:test";
+import { test, after, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { SftpLogin } from "../modules/admin/sftp";
 import { keyPairThatParses, startSftpServer } from "./helpers/sftp-server";
 
@@ -337,6 +339,76 @@ parentPort.postMessage("done");`,
     copy.close();
   }
   assert.equal(readFileSync(join(remote, "sicherungen/flowplan/uploads", file), "utf8"), "noch nicht gespiegelt");
+});
+
+function slowPlacement(t: TestContext, meanwhile: () => void) {
+  const { copyFileSync } = fs,
+    { copyFile } = fs.promises;
+  const placing = () => existsSync(join(dir, "backups")) && readdirSync(join(dir, "backups")).some((name) => name.endsWith(".part"));
+  const watch = setInterval(() => {
+    if (!placing()) return;
+    clearInterval(watch);
+    meanwhile();
+  }, 5);
+  t.mock.method(fs, "copyFileSync", (from: string, to: string) => {
+    copyFileSync(from, to);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+  });
+  t.mock.method(fs.promises, "copyFile", async (from: string, to: string) => {
+    await copyFile(from, to);
+    await sleep(1500);
+  });
+  syncBuiltinESMExports();
+  return () => {
+    clearInterval(watch);
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  };
+}
+const inCopy = (name: string, sql: string, value: string) => {
+  const copy = new DatabaseSync(join(remote, "sicherungen/flowplan", name), { readOnly: true });
+  try {
+    return !!copy.prepare(sql).get(value);
+  } finally {
+    copy.close();
+  }
+};
+
+test("a slow backups folder with an SFTP target: no file is deleted between the copy and the mirror", async (t) => {
+  const file = id(),
+    path = join(dir, "uploads", file);
+  writeFileSync(path, "auch noch nicht gespiegelt");
+  await run("INSERT INTO files(id,name,mime,size) VALUES(?,?,?,?)", file, "karte.txt", "text/plain", 26);
+  const deleted: Promise<unknown>[] = [];
+  const restore = slowPlacement(t, () => {
+    rmSync(path);
+    deleted.push(run("DELETE FROM files WHERE id=?", file));
+  });
+  try {
+    assert.equal((await runScheduledBackup(Date.UTC(2026, 10, 9, 6, 40))).error, null);
+  } finally {
+    restore();
+  }
+  await Promise.all(deleted);
+  assert.equal((await backup.sftpBackupStatus()).last?.error, null);
+  assert.ok(inCopy("flowplan-2026-11-09-06-40.sqlite", "SELECT 1 FROM files WHERE id=?", file));
+  assert.ok(existsSync(join(remote, "sicherungen/flowplan/uploads", file)), "the copy lists a file the target lacks");
+});
+
+test("a slow backups folder with an SFTP target: a manual backup of the same minute is not replaced by the older one", async (t) => {
+  const at = Date.UTC(2026, 10, 9, 6, 50);
+  const manual: Promise<unknown>[] = [];
+  const restore = slowPlacement(t, () => {
+    manual.push(run("INSERT INTO instance_state(key,value) VALUES('newer','1')").then(() => backup.runSftpBackup(at + 1000)));
+  });
+  try {
+    assert.equal((await runScheduledBackup(at)).error, null);
+  } finally {
+    restore();
+  }
+  await Promise.all(manual);
+  assert.equal((await backup.sftpBackupStatus()).last?.error, null);
+  assert.equal(inCopy("flowplan-2026-11-09-06-50.sqlite", "SELECT 1 FROM instance_state WHERE key=?", "newer"), manual.length > 0, "the older copy replaced the newer one");
 });
 
 test("the scheduled database backup runs one at a time as well", async () => {

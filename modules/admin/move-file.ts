@@ -3,15 +3,15 @@
 // EXDEV. Then the file is copied next to its destination first and renamed
 // there – so a half-written file never carries the final name – and the
 // source is removed afterwards.
-import { renameSync, rmSync } from "node:fs";
+import { copyFileSync, renameSync, rmSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 
 const hasCode = (cause: unknown): cause is { code: unknown } => cause != null && "code" in Object(cause);
 
-export async function copyIntoPlace(from: string, to: string) {
+export function copyIntoPlace(from: string, to: string) {
   const part = `${to}.${process.pid}.part`;
   try {
-    await copyFile(from, part);
+    copyFileSync(from, part);
     renameSync(part, to);
   } catch (error) {
     rmSync(part, { force: true });
@@ -19,12 +19,29 @@ export async function copyIntoPlace(from: string, to: string) {
   }
 }
 
-export async function moveFile(from: string, to: string, rename: (a: string, b: string) => void = renameSync) {
+export function moveFile(from: string, to: string, rename: (a: string, b: string) => void = renameSync) {
   try {
     rename(from, to);
   } catch (error) {
     if (!hasCode(error) || error.code !== "EXDEV") throw error;
-    await copyIntoPlace(from, to);
+    copyIntoPlace(from, to);
+    rmSync(from, { force: true });
+  }
+}
+
+export async function moveFileAsync(from: string, to: string) {
+  try {
+    renameSync(from, to);
+  } catch (error) {
+    if (!hasCode(error) || error.code !== "EXDEV") throw error;
+    const part = `${to}.${process.pid}.part`;
+    try {
+      await copyFile(from, part);
+      renameSync(part, to);
+    } catch (copyError) {
+      rmSync(part, { force: true });
+      throw copyError;
+    }
     rmSync(from, { force: true });
   }
 }

@@ -8615,7 +8615,7 @@
       "to": [
         "modules/admin/scheduled-backup.ts"
       ],
-      "note": "backupOnce: without an active SFTP target the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts); with one it stays on the main thread, so that no file is deleted between the copy and the mirror, the copy into the backups folder is asynchronous and a killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
+      "note": "backupOnce: without an active SFTP target the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts) and moved with moveFileAsync. With one, the copy and its place in the backups folder stay synchronous on the main thread, as upstream has them, so that no file is deleted and no other SFTP backup runs in between. stop (StopHold) keeps a stopping process until the backup is stored; the uploads to S3 and SFTP are outside. A killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
     },
     {
       "from": "modules/admin/instance-move.ts",
@@ -36472,7 +36472,7 @@
         "modules/platform/cluster/runtime.ts",
         "scripts/start-server.mjs"
       ],
-      "note": "Node owns the HTTP drain and bounded shutdown phases, so SIGTERM and SIGINT finish requests before releasing background jobs and connections. For stopInstance, carry shutdown task results generically and snapshot closers before callback mutations."
+      "note": "Node owns the HTTP drain and bounded shutdown phases, so SIGTERM and SIGINT finish requests before releasing background jobs and connections. For stopInstance, carry shutdown task results generically and snapshot closers before callback mutations. stopInstance marks the instance as stopping and stops new duties at once, then waits for State.holds (stopHold, new: a running SQLite backup until it is stored) before its time limit starts, and once more before the exit."
     },
     {
       "from": "modules/platform/worker-pool.ts",
@@ -42716,7 +42716,7 @@
       "to": [
         "tests/sftp-backup.test.ts"
       ],
-      "note": "Drop the redundant cast because TypeScript already infers PromiseRejectedResult. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type login overrides, capture the skipped-backup warning with a scoped test mock and pass both statvfs fixtures directly to sftpSpace using the narrower ssh2 contract. Adds a test that no file can be deleted for good while the scheduled copy for an SFTP target is made (the copy stays on the main thread then)."
+      "note": "Drop the redundant cast because TypeScript already infers PromiseRejectedResult. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type login overrides, capture the skipped-backup warning with a scoped test mock and pass both statvfs fixtures directly to sftpSpace using the narrower ssh2 contract. Adds tests that nothing else runs between the scheduled copy for an SFTP target and its place in the backups folder (a file deleted for good, a manual backup of the same minute)."
     },
     {
       "from": "tests/subspace-order.test.ts",
@@ -47798,7 +47798,7 @@
       "to": [
         "modules/platform/cluster/runtime.ts"
       ],
-      "note": "Log only the configuration error message and preserve the exit code even when graceful shutdown fails. The signal handler waits for State.holds (beforeStopping, new: the database copy in a thread) before stopInstance starts its time limit."
+      "note": "Log only the configuration error message and preserve the exit code even when graceful shutdown fails."
     },
     {
       "from": "modules/platform/cluster/single-instance.ts",
@@ -69576,7 +69576,7 @@
       "to": [
         "modules/admin/move-file.ts"
       ],
-      "note": "Asynchronous: every caller awaits it, also a new one an upstream sync brings. Check the thrown code structurally and retain the copy and cleanup fallback only for EXDEV. The copy (copyIntoPlace, new, also used for the copy beside an SFTP target) does not hold the event loop."
+      "note": "Check the thrown code structurally and retain the copy and cleanup fallback only for EXDEV. copyIntoPlace (new) is its copy step, also used beside an SFTP target. moveFileAsync (new) is the same move without holding the event loop, only for the scheduled backup without an SFTP target."
     },
     {
       "from": "modules/admin/run-lock.ts",
@@ -73809,7 +73809,7 @@
       "to": [
         "tests/move-file.test.ts"
       ],
-      "note": "moveFile is asynchronous: its calls are awaited and its errors are rejections. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void."
+      "note": "Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void."
     },
     {
       "from": "tests/node-web-storage.test.ts",
@@ -102794,7 +102794,7 @@
       "to": [
         "modules/collect/collect-visits.ts"
       ],
-      "note": "Sync f8bbb720: Drizzle queries or typed parsing; checks, limits and answers are upstream's. completeFile awaits moveFile, which is asynchronous in the fork (modules/admin/move-file.ts)."
+      "note": "Sync f8bbb720: Drizzle queries or typed parsing; checks, limits and answers are upstream's."
     },
     {
       "from": "modules/collect/ui/collect-client.tsx",
@@ -104413,7 +104413,7 @@
       "to": [
         "tests/collect-links.test.ts"
       ],
-      "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts; upstream's assertions stay. Added: a visitor's file with the uploads on a volume of their own (EXDEV)."
+      "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts; upstream's assertions stay."
     },
     {
       "from": "tests/collect-page.test.ts",

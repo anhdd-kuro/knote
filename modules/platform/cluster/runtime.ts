@@ -39,7 +39,7 @@ type State = {
   shutdown?: Promise<void>;
   finish?: Promise<void>;
   deadline: number;
-  holds: Set<Promise<unknown>>;
+  holds: Set<Promise<void>>;
 };
 const holder: typeof globalThis & { flowplanRuntime?: State } = globalThis;
 const state = (): State => (holder.flowplanRuntime ??= { started: false, stopping: false, stoppingSince: null, closers: new Set(), tasks: new Map(), deadline: 0, holds: new Set() });
@@ -71,15 +71,27 @@ export function onShutdownTask<Result>(name: string, phase: number, run: Task<Re
   state().tasks.set(name, { name, phase, run });
 }
 
-export async function beforeStopping<Result>(work: Promise<Result>) {
+export function stopHold() {
   const { holds } = state();
-  holds.add(work);
-  try {
-    return await work;
-  } finally {
-    holds.delete(work);
-  }
+  let end: (() => void) | null = null;
+  return {
+    hold() {
+      if (end) return;
+      let settle = () => {};
+      const held = new Promise<void>((resolve) => (settle = resolve));
+      holds.add(held);
+      end = () => {
+        holds.delete(held);
+        settle();
+      };
+    },
+    release() {
+      end?.();
+      end = null;
+    },
+  };
 }
+export type StopHold = ReturnType<typeof stopHold>;
 
 // Waits for `promise`, at most until `deadline`; true when it settled.
 export async function untilDeadline(promise: Promise<unknown>, deadline: number) {
@@ -123,7 +135,7 @@ export async function startInstance(options: { drainServer?: (deadline: number) 
     process.once(signal, () => {
       // The exit marker "clean" for the restart history (modules/platform/restarts/tracker.ts).
       noteStopSignal(signal);
-      Promise.allSettled(state().holds).then(() => stopInstance(signal)).then(
+      stopInstance(signal).then(
         () => process.exit(code),
         () => {
           console.error("Graceful shutdown failed");
@@ -175,10 +187,12 @@ export function stopInstance(reason = "stop"): Promise<void> {
   return (s.shutdown ??= (async () => {
     s.stopping = true;
     s.stoppingSince = Date.now();
+    stopDuties();
+    if (s.holds.size) console.log(`Stopping (${reason}): waiting for the running backup`);
+    await Promise.allSettled(s.holds);
     const budget = shutdownBudgetMs();
     s.deadline = Date.now() + budget;
     console.log(`Stopping (${reason}): closing live streams${clusterMode() ? ", leaving the cluster" : ""}`);
-    stopDuties();
     const closers = [...s.closers];
     for (const close of closers)
       try {
@@ -186,6 +200,7 @@ export function stopInstance(reason = "stop"): Promise<void> {
       } catch {}
     s.closers.clear();
     await finishShutdown();
+    await Promise.allSettled(s.holds);
   })());
 }
 

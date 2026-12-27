@@ -886,9 +886,10 @@ or with `FLOWPLAN_WORKERS=0`. The instance download, the instance move and
 thread: the first two read files or freeze the instance around the copy and
 rely on nothing changing meanwhile.
 
-With an active SFTP target the scheduled copy stays on the main thread too:
-a file deleted for good while a thread copies would be listed in the copy
-but missing on the target.
+With an active SFTP target the scheduled copy and its place in the backups
+folder stay synchronous on the main thread: a file deleted for good in
+between would be listed in the copy but missing on the target, and a manual
+SFTP backup of the same minute would be replaced by the older copy.
 
 While a thread reads (this copy, an export), SQLite cannot start its `-wal`
 file over, so the file grows with every edit. `journal_size_limit` (64 MB,
@@ -898,10 +899,13 @@ first edits after the last such reader has ended. 16 MB made commits of
 holds a read lock of its own and starts the file over itself. No TRUNCATE
 checkpoint for that, it would make Litestream send a full snapshot.
 
-A stop signal during the copy waits for the copy (`beforeStopping()` in
-`modules/platform/cluster/runtime.ts`); only then does the time of
-`FLOWPLAN_SHUTDOWN_SECONDS` start, in which the backup is stored. A process
-that is killed before loses the copy, and the next try comes an hour later.
+A stop signal during the backup turns readiness off and stops new timed
+rounds at once, then waits until the backup is stored (`stopHold()` in
+`modules/platform/cluster/runtime.ts`). Only then does the time of
+`FLOWPLAN_SHUTDOWN_SECONDS` start. The uploads to S3 and SFTP are not waited
+for. The wait has no limit of its own: a copy that hangs ends with the kill
+of the platform. A process that is killed before loses the copy, and the
+next try comes an hour later.
 
 ## 8. What Redis/cluster mode needs from this layer
 
