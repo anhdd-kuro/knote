@@ -65,7 +65,7 @@ function args(argv) {
 
 // Runs in the browser: finishes animations, then records the computed style
 // of every element. Identical style strings are stored once (`styles`).
-export function captureInPage() {
+export function captureInPage(pseudoMargins = false) {
   for (const animation of document.getAnimations()) {
     try {
       const timing = animation.effect?.getComputedTiming?.();
@@ -77,11 +77,11 @@ export function captureInPage() {
   }
   const styles = [];
   const index = new Map();
-  const ref = (cs) => {
+  const ref = (cs, margins = false) => {
     const parts = [];
     for (let i = 0; i < cs.length; i++) {
       const name = cs[i];
-      if (!name.startsWith("--") && !name.startsWith("margin-")) parts.push(`${name}:${cs.getPropertyValue(name)}`);
+      if (!name.startsWith("--") && (margins || !name.startsWith("margin-"))) parts.push(`${name}:${cs.getPropertyValue(name)}`);
     }
     const text = parts.join("\n");
     let id = index.get(text);
@@ -103,7 +103,7 @@ export function captureInPage() {
     if (own.display.includes("list-item")) elements[`${path}::marker`] = [ref(getComputedStyle(el, "::marker")), ""];
     for (const pseudo of ["::before", "::after"]) {
       const cs = getComputedStyle(el, pseudo);
-      if (cs.content !== "none" && cs.content !== "normal") elements[path + pseudo] = [ref(cs), ""];
+      if (cs.content !== "none" && cs.content !== "normal") elements[path + pseudo] = [ref(cs, pseudoMargins === true), ""];
     }
     const seen = {};
     for (const child of el.children) {
@@ -198,6 +198,8 @@ async function snap(opts, capture) {
       result.states[state.name] = prepared
         ? { error: `prepare: ${prepared}`, styles: [], elements: {} }
         : await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      for (let again = 0; again < 2 && result.states[state.name].error?.startsWith(NOT_STILL); again++)
+        result.states[state.name] = await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
       const r = result.states[state.name];
       console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.summary ?? `${r.styles.length} styles`}`} (${Date.now() - started} ms)`);
     }
@@ -384,7 +386,13 @@ function transitionsOff(off) {
   document.head.append(still);
 }
 
-const swapWith = (base) => async (page) => {
+const NOT_STILL = "not the same state after the swap";
+const firstDifference = (a, b) => {
+  const { changes, onlyA, onlyB } = diffSnapshots(a, b).states.state;
+  return changes[0] ? `${changes[0].prop} at ${changes[0].paths[0]}` : (onlyA[0] ?? onlyB[0] ?? "");
+};
+
+export const swapWith = (base) => async (page) => {
   const read = async () => {
     await page.evaluate(async () => {
       document.body.getBoundingClientRect();
@@ -394,29 +402,29 @@ const swapWith = (base) => async (page) => {
     await stableLayout(page);
     await page.evaluate(captureInPage);
     await page.evaluate(transitionsOff, false);
-    const taken = await page.evaluate(captureInPage);
+    const taken = await page.evaluate(captureInPage, true);
     await page.evaluate(transitionsOff, true);
     return { meta: {}, states: { state: taken } };
   };
   await page.evaluate(transitionsOff, true);
+  let own = await read();
   let moved = "";
   for (let attempt = 0; attempt < 3; attempt++) {
-    const own = await read();
-    const missing = await page.evaluate(useSheets, base);
-    if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
-    const other = await read();
-    await page.evaluate(useSheets, null);
-    const again = await read();
-    const still = diffSnapshots(own, again).states.state;
-    if (still.onlyA.length || still.onlyB.length || still.changes.length) {
-      moved = still.changes[0] ? `${still.changes[0].prop} at ${still.changes[0].paths[0]}` : (still.onlyA[0] ?? still.onlyB[0]);
-      continue;
-    }
-    const change = diffSnapshots(other, own);
-    const { changes, onlyA, onlyB } = change.states.state;
-    return { styles: [], elements: own.states.state.elements, change, summary: change.total ? `${changes.length + onlyA.length + onlyB.length} DIFFERENCES` : "same" };
+    const next = await read();
+    moved = firstDifference(own, next);
+    own = next;
+    if (!moved) break;
   }
-  throw new Error(`moves by itself: ${moved}`);
+  if (moved) throw new Error(`moves by itself: ${moved}`);
+  const missing = await page.evaluate(useSheets, base);
+  if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
+  const other = await read();
+  await page.evaluate(useSheets, null);
+  const lost = firstDifference(own, await read());
+  if (lost) throw new Error(`${NOT_STILL}: ${lost}`);
+  const change = diffSnapshots(other, own);
+  const { changes, onlyA, onlyB } = change.states.state;
+  return { styles: [], elements: own.states.state.elements, change, summary: change.total ? `${changes.length + onlyA.length + onlyB.length} DIFFERENCES` : "same" };
 };
 
 // ---- diff ----
@@ -557,7 +565,7 @@ if (command === "snap") {
   }
   for (const [name, { error }] of closed) console.log(`${name}: not compared: ${error}`);
   console.log(`${compared.length} states compared (${compared.reduce((sum, [, s]) => sum + Object.keys(s.elements).length, 0)} elements and pseudo-elements), ${changed.length} differ, ${closed.length} not compared`);
-  process.exit(changed.length || !compared.length || (opts.only && closed.length) ? 1 : 0);
+  process.exit(changed.length || closed.some(([, s]) => s.error.startsWith(NOT_STILL)) || !compared.length || (opts.only && closed.length) ? 1 : 0);
 } else if (command) {
   console.error("Usage: swap --base <the other build's client folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build] | snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
   process.exit(2);

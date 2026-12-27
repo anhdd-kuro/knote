@@ -84,7 +84,7 @@ test("a list item's ::marker is recorded, so a marker colour change shows in the
     const page = await browser.newPage();
     const capture = async (style: string) => {
       await page.setContent(`<style>${style}</style><ol><li>eins</li></ol>`);
-      return page.evaluate(captureInPage);
+      return page.evaluate(captureInPage, false);
     };
     const a = await capture("");
     const b = await capture("li::marker { color: rgb(255, 0, 0) }");
@@ -198,5 +198,32 @@ test("a style sheet is found in the other build by its name without the hash, an
     assert.throws(() => readSheets(client), /two style sheets named index/);
   } finally {
     rmSync(client, { recursive: true, force: true });
+  }
+});
+
+test("the swap sees a moved ::before and does not call a state it lost the same", async (t) => {
+  const { launchChromium } = await import("../scripts/chromium.mjs");
+  const { swapWith } = await import("../scripts/style-snapshot.mjs");
+  const { browser, error } = await launchChromium();
+  if (!browser) return t.skip(`No Chromium: ${error}`);
+  try {
+    const own = "a::before{content:'x'} button{color:rgb(1,2,3)}";
+    const open = async (focus: boolean) => {
+      const page = await browser.newPage();
+      await page.route("http://swap.test/**", async (route) => {
+        const css = route.request().url().endsWith(".css");
+        await route.fulfill({ contentType: css ? "text/css" : "text/html", body: css ? own : '<!doctype html><html><head><link rel="stylesheet" href="/index-DQy7s8FD.css"></head><body><a style="display:block;width:200px">file</a><button>tile</button></body></html>' });
+      });
+      await page.goto("http://swap.test/");
+      if (focus) await page.keyboard.press("Tab");
+      return page;
+    };
+    const summary = async (base: string, focus = false) => (await swapWith({ index: base })(await open(focus))).summary;
+    assert.equal(await summary(own), "same");
+    assert.equal(await summary(own, true), "same");
+    assert.match(await summary(`${own} a::before{margin-left:48px}`), /DIFFERENCES/);
+    await assert.rejects(summary(`${own} button:focus-visible{display:none}`, true), /not the same state after the swap/);
+  } finally {
+    await browser.close();
   }
 });
