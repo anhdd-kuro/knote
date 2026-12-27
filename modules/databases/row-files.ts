@@ -165,11 +165,11 @@ export async function hiddenRowFileIds(user: Identity, page: FilePage): Promise<
 
 type FileUse = { source: "cells" | "text" | "audio"; row_id: string; access: string | null; created_by: string | null; t: string; payload: string | null };
 const PRIVATE_ROWS = "r.page_id=? AND r.access<>'inherit' AND r.access='private'";
-async function fileUses(pageId: string, fileId: string, scope: "hidden" | "open" | "all", everyCell = false): Promise<FileUse[]> {
-  const rows = { hidden: PRIVATE_ROWS, open: "r.page_id=? AND r.access<>'private'", all: "r.page_id=?" }[scope];
+async function fileUses(pageId: string, fileId: string, scope: "hidden" | "trash" | "open" | "all", everyCell = false): Promise<FileUse[]> {
+  const rows = { hidden: PRIVATE_ROWS, trash: "", open: "r.page_id=? AND r.access<>'private'", all: "r.page_id=?" }[scope];
   const has = (column: string) => `${sql.instr(column, "?")}>0`;
   const live = (source: FileUse["source"], text: string, join = "") => `SELECT '${source}' source,r.id row_id,r.access,r.created_by,${text} t,NULL payload FROM rows r${join}`;
-  const uses: [string, ...string[]][] = [
+  const uses: [string, ...string[]][] = scope === "trash" ? [] : [
     [`${live("cells", "r.cells")} WHERE ${everyCell ? "r.page_id=?" : rows} AND ${has("r.cells")}`, pageId, fileId],
     [
       `${live("text", "COALESCE(r.icon,'')||' '||COALESCE(r.cover,'')||' '||COALESCE(r.content,'')")} WHERE ${rows} AND (${has("r.icon")} OR ${has("r.cover")} OR ${has("r.content")})`,
@@ -183,7 +183,7 @@ async function fileUses(pageId: string, fileId: string, scope: "hidden" | "open"
     ],
     [`${live("audio", "a.audio", " JOIN meetings a ON a.page_id=r.page_id AND a.row_id=r.id")} WHERE ${rows} AND ${has("a.audio")}`, pageId, fileId],
   ];
-  if (scope === "hidden") {
+  if (scope === "hidden" || scope === "trash") {
     const trashed = (source: FileUse["source"], text: string) => `SELECT '${source}',t.id,NULL,NULL,${text},t.payload FROM row_trash t`;
     uses.push(
       [`${trashed("text", "t.payload")} WHERE t.page_id=? AND ${has("t.payload")}`, pageId, fileId],
@@ -193,11 +193,23 @@ async function fileUses(pageId: string, fileId: string, scope: "hidden" | "open"
   return await all<FileUse>(uses.map(([q]) => q).join(" UNION ALL ") + (scope === "open" ? " LIMIT 1" : ""), ...uses.flatMap(([, ...params]) => params));
 }
 
+async function mayHideRecords(user: Identity, pageId: string) {
+  return !!(await one(
+    `SELECT 1 FROM rows r WHERE ${PRIVATE_ROWS} AND COALESCE(r.created_by,'')<>?
+     AND NOT EXISTS (SELECT 1 FROM row_grants g WHERE g.row_id=r.id AND (g.user_id=? OR g.group_id IN (SELECT m.group_id FROM group_members m WHERE m.user_id=?))) LIMIT 1`,
+    pageId,
+    user.id,
+    user.id,
+    user.id,
+  ));
+}
+
 export async function rowFileHidden(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
   if (page.kind !== "database") return false;
   const database = permissionPage(page);
   const hiddenFields = await hiddenFieldsFor(user, database);
   if (!hiddenFields.size && (await pageRole(user, database)) === "owner") return false;
+  if (!hiddenFields.size && !(await mayHideRecords(user, page.id)) && !(await hiddenRowIds(user, database)).size && !(await fileUses(page.id, fileId, "trash")).length) return false;
   const privateUses = () => fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
   let uses = await privateUses();
   if (!uses.length) return false;
@@ -237,6 +249,7 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
     return hidden;
   };
   if (!(await usedHidden())) {
+    if (!uses.some((use) => use.access === "private")) return false;
     uses = await privateUses();
     if (!(await usedHidden())) return false;
   }

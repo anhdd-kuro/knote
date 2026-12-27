@@ -319,6 +319,25 @@ test("visible records are looked at only as far as the answer needs", async () =
   await sameHiddenFiles(readers, pageId);
 });
 
+test("somebody who may see every private record does not wait for them to be read", async () => {
+  const pageId = await newDatabase("All mine", plain);
+  const ask = async (u: Identity, fid: string) => await scansOf(() => hiddenFor(u, pageId, fid));
+  const own = await upload(pageId, editor);
+  await record(pageId, editor, "private", [["cells", own]], [{ group: team }]);
+  await record(pageId, editor, "private", [["html", own]], [{ user: grouped }]);
+  assert.deepEqual(await ask(editor, own), { answer: false, scans: [] }, "created all of them");
+  assert.deepEqual(await ask(grouped, own), { answer: false, scans: [] }, "holds a grant on all of them");
+  assert.deepEqual(await ask(viewer, own), { answer: true, scans: ["hidden"] }, "may see none of them");
+
+  const gone = await upload(pageId, owner);
+  const thrown = await record(pageId, owner, "private", [["cells", gone]]);
+  assert.equal(await hiddenFor(editor, pageId, gone), true, "a record of somebody else");
+  await trash(pageId, thrown);
+  assert.equal(await hiddenFor(editor, pageId, gone), true, "the same record in the trash");
+  assert.deepEqual(await ask(editor, own), { answer: false, scans: [] });
+  await sameHiddenFiles(readers, pageId);
+});
+
 test("a hidden property is no visible use, a use behind it is", async () => {
   const pageId = await newDatabase("Property behind", restricted);
   const own = await upload(pageId, viewer);
@@ -327,6 +346,9 @@ test("a hidden property is no visible use, a use behind it is", async () => {
   await sameHiddenFiles(readers, pageId);
   await record(pageId, editor, "inherit", [["html", own]]);
   assert.equal(await hiddenFor(viewer, pageId, own), false);
+  const open = await upload(pageId, owner);
+  await record(pageId, owner, "inherit", [["cells", open]]);
+  assert.deepEqual(await scansOf(() => hiddenFor(viewer, pageId, open)), { answer: false, scans: ["hidden"] }, "an open record is read once");
   await sameHiddenFiles(readers, pageId);
 });
 
