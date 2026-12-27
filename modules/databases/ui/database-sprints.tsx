@@ -185,7 +185,7 @@ export function DatabaseSprints<Result>({
   const item = (r: Row, place?: { "aria-posinset": number; "aria-setsize": number }) => (
     <li
       key={r.id}
-      data-virtual-row={r.id}
+      data-virtual-row={place ? r.id : undefined}
       {...place}
       data-done={isDone(rule, r.cells)}
       data-lifted={lifted?.id === r.id ? "" : undefined}
@@ -258,7 +258,7 @@ export function DatabaseSprints<Result>({
   };
   const list = (items: Row[]) =>
     items.length ? (
-      <ul className="sprint-rows" style={long ? { display: "flex", flexDirection: "column", gap: ROW_GAP } : undefined}>
+      <ul className="sprint-rows" data-long={long ? "" : undefined} style={long ? { display: "flex", flexDirection: "column", gap: ROW_GAP } : undefined}>
         {long ? longItems(items) : items.map((r) => item(r))}
       </ul>
     ) : (

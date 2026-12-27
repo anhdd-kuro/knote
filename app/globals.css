@@ -24293,7 +24293,7 @@ h3 .block-reactions {
   flex: none;
   width: 150px;
 }
-.sprint-row-move .fp-select-value::before {
+.sprint-rows[data-long] .sprint-row-move .fp-select-value::before {
   content: "\200b";
 }
 @media (max-width: 720px) {

@@ -489,5 +489,7 @@ test("999 lines are all drawn as ever", async ({ page }) => {
   await open(page, await sprints(app, "Darunter", 999), SPRINT);
   await expect(page.locator(SPRINT)).toHaveCount(999);
   await expect(page.locator(".virtual-spacer")).toHaveCount(0);
+  await expect(page.locator("[data-virtual-row], .sprint-rows[data-long]")).toHaveCount(0);
+  expect(await page.locator(".sprint-row-move .fp-select-value").first().evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
   expect(app.errors).toEqual([]);
 });
