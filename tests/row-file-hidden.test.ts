@@ -11,7 +11,7 @@ import { createdResult } from "./helpers/created-result";
 import { sameHiddenFiles } from "./helpers/same-hidden-files";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-row-file-hidden-"));
 const { run, id, transaction, database: driver } = await import("../modules/platform/db");
-const { withReadMemo } = await import("../modules/platform/read-memo");
+const { withReadMemo, withMemoAside, memoized } = await import("../modules/platform/read-memo");
 const { dbContext } = await import("../modules/platform/db-driver/context");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, bootstrap, database } = await import("../modules/api/api");
@@ -490,6 +490,29 @@ test("many files checked in one request read the grants once", async () => {
   });
   for (const spy of spies) spy.mock.restore();
   assert.equal(asked.length, 1, asked.join("\n"));
+});
+
+test("a slow look at a file does not bring back rights read before a newer check", async () => {
+  for (const wait of [1001, 0]) {
+    let now = performance.now();
+    const clock = mock.method(performance, "now", () => now);
+    await withReadMemo(async () => {
+      let finish = () => {};
+      const stalled = new Promise<void>((resolve) => (finish = resolve));
+      const slow = withMemoAside(async () => {
+        await memoized("rights", () => "old");
+        await memoized("other", () => "old");
+        await stalled;
+      });
+      now += wait;
+      assert.equal(await memoized("rights", () => "new"), "new");
+      finish();
+      await slow;
+      assert.equal(await memoized("rights", () => "read again"), "new");
+      assert.equal(await memoized("other", () => "read again"), wait ? "read again" : "old");
+    });
+    clock.mock.restore();
+  }
 });
 
 test("a snapshot that fails leaves the answer to the list", async () => {
