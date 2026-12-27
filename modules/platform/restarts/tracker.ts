@@ -231,6 +231,12 @@ export function noteStopSignal(signal: string) {
   if (!s?.started || s.exit) return;
   writeExit({ kind: "clean", at: Date.now(), run: runId(), signal, code: null, finished: false });
 }
+export function withdrawStopSignal() {
+  const s = state();
+  if (s?.exit?.kind !== "clean" || s.exit.finished) return;
+  s.exit = null;
+  rmSync(exitPath(s.key), { force: true });
+}
 
 // The listeners (exported for the tests).
 export function recordExit(code: number) {

@@ -129,7 +129,7 @@ Eine aufbewahrte Sicherung soll sich immer vollständig wiederherstellen lassen 
 - Taucht eine gelöschte Datei wieder auf (etwa nach einer Wiederherstellung), holt die SFTP-Sicherung sie aus `.deleted/uploads/` zurück, statt sie neu zu übertragen.
 - Beim [Wiederherstellen](/restore#beim-einrichten-wiederherstellen) sucht Flowplan eine Datei, die in `uploads/` fehlt, in `.deleted/uploads/`.
 
-Ohne geplante Sicherung (**Geplante Datenbanksicherung** aus) löscht Flowplan im Bucket sofort – es gäbe keine Sicherung, die die Datei braucht.
+Ohne geplante Sicherung (**Geplante Datenbanksicherung** aus) löscht Flowplan im Bucket sofort – es gäbe keine Sicherung, die die Datei braucht. Während **Jetzt sichern** wartet das Löschen: Gelingt die Sicherung, bleibt die Datei in `.deleted/uploads/`, bis spätere Sicherungen diese ersetzen, ohne weitere dauerhaft. {since=0.17.0}
 
 ### SMB- oder NFS-Freigabe
 

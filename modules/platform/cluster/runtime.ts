@@ -25,7 +25,7 @@ import { resignLeadership, startLeaderElection, stopDuties, waitForDuties } from
 import { startHeartbeat, stopHeartbeat } from "./instances";
 import { closeSession } from "./pg-session";
 import { releaseSingleInstance, singleInstanceGuarded, startSingleInstanceGuard } from "./single-instance";
-import { noteStopSignal } from "../restarts/tracker";
+import { noteStopSignal, withdrawStopSignal } from "../restarts/tracker";
 import { errorMessage } from "../error-message";
 
 // Phases of the shutdown tasks; tasks of one phase run side by side.
@@ -41,6 +41,7 @@ type State = {
   finish?: Promise<void>;
   deadline: number;
   holds: Set<Promise<void>>;
+  reason?: string;
 };
 const holder: typeof globalThis & { flowplanRuntime?: State } = globalThis;
 const state = (): State => (holder.flowplanRuntime ??= { started: false, stopping: false, stoppingSince: null, closers: new Set(), tasks: new Map(), deadline: 0, holds: new Set() });
@@ -73,7 +74,8 @@ export function onShutdownTask<Result>(name: string, phase: number, run: Task<Re
 }
 
 export function stopHold() {
-  const { holds } = state();
+  const s = state();
+  const { holds } = s;
   let end: (() => void) | null = null;
   return {
     hold() {
@@ -81,8 +83,10 @@ export function stopHold() {
       let settle = () => {};
       const held = new Promise<void>((resolve) => (settle = resolve));
       holds.add(held);
+      if (s.reason) withdrawStopSignal();
       end = () => {
         holds.delete(held);
+        if (s.reason && !holds.size) noteStopSignal(s.reason);
         settle();
       };
     },
@@ -186,6 +190,7 @@ export function stopInstance(reason = "stop"): Promise<void> {
   return (s.shutdown ??= (async () => {
     s.stopping = true;
     s.stoppingSince = Date.now();
+    s.reason = reason;
     stopDuties();
     if (s.holds.size) console.log(`Stopping (${reason}): waiting for the running backup`);
     await Promise.allSettled(s.holds);

@@ -321,12 +321,17 @@ test("a stop does not wait for the encryption beyond its limit", { ...sqlite, ti
     { env: key },
   ));
 
-test("a server that is killed while it waits for the backup does not count as stopped cleanly", { ...sqlite, timeout: 60_000 }, () =>
-  stopDuring(
-    "copy",
-    ({ data, code }) => {
-      assert.equal(code, null);
-      assert.deepEqual(exitMarkers(data), []);
-    },
-    { killAt: "stopping: true" },
-  ));
+for (const [during, killAt, what, env] of [
+  ["copy", "stopping: true", "waits for the backup", {}],
+  ["copy, placement", "placing", "waits for an encrypted backup to move to another file system", key],
+  ["drain", "stopping: true", "waits for a backup that started after the signal", {}],
+] as const)
+  test(`a server that is killed while it ${what} does not count as stopped cleanly`, { ...sqlite, timeout: 60_000 }, () =>
+    stopDuring(
+      during,
+      ({ data, code }) => {
+        assert.equal(code, null);
+        assert.deepEqual(exitMarkers(data), []);
+      },
+      { killAt, env },
+    ));

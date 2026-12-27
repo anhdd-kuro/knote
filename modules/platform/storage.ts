@@ -100,17 +100,24 @@ const copySource = (config: StorageConfig, key: string) =>
   `/${encodeURIComponent(config.bucket)}/${[config.prefix, "uploads", key].filter(Boolean).map(encodeURIComponent).join("/")}`;
 const scheduledBackupsOn = async () =>
   (await orm.select({ value: instanceSettingsTable.value }).from(instanceSettingsTable).where(eq(instanceSettingsTable.key, "backupSchedule")).limit(1))[0]?.value !== "false";
-const BACKUP_RUN = z.object({ running: z.literal(true), heartbeat: z.number() });
+const BACKUP_RUN = z.object({ running: z.literal(true), heartbeat: z.number(), backup: z.string() });
 const BACKUP_STALE_MS = 120_000;
-const backupRunning = async () => {
+const BACKUP_WAIT_MS = 5_000;
+const runningBackup = async () => {
   const [row] = await orm.select({ value: instanceStateTable.value }).from(instanceStateTable).where(eq(instanceStateTable.key, "scheduledBackupRun")).limit(1);
   try {
     const active = BACKUP_RUN.safeParse(JSON.parse(row?.value ?? "null")).data;
-    return !!active && Date.now() - active.heartbeat <= BACKUP_STALE_MS;
+    return active && Date.now() - active.heartbeat <= BACKUP_STALE_MS ? active.backup : null;
   } catch {
-    return false;
+    return null;
   }
 };
+async function backupInBucket(config: StorageConfig, backup: string) {
+  const prefix = [config.prefix, "backups", `${backup}.`].filter(Boolean).join("/");
+  const response = await bucketFetch(`?list-type=2&prefix=${encodeURIComponent(prefix)}`, { method: "GET" });
+  if (!response.ok) throw new Error(`LIST ${response.status}`);
+  return (await response.text()).includes("<Key>");
+}
 // Whether `query` (a select with .limit(1)) found a row.
 const found = async (query: Promise<unknown[]>) => (await query).length > 0;
 // The key the object went up with (null: not confirmed in the bucket).
@@ -413,7 +420,17 @@ async function drain() {
             // that still refer to it keep their file; modules/admin/scheduled-backup.ts
             // removes it once no kept backup does. Without scheduled backups
             // nothing would ever remove it: then it goes right away.
-            if ((await scheduledBackupsOn()) || (await backupRunning())) {
+            let keep = await scheduledBackupsOn();
+            if (!keep) {
+              const running = await runningBackup(),
+                backup = job.op.split(":")[1] ?? running;
+              if (running && backup === running) {
+                await orm.update(queueT).set({ op: `delete:${backup}`, next_at: Date.now() + BACKUP_WAIT_MS }).where(thisJob);
+                return;
+              }
+              keep = !!backup && (await backupInBucket(config, backup));
+            }
+            if (keep) {
               const copy = await aws(config).fetch(objectUrl(config, deletedName(job.key, Date.now()), DELETED_UPLOADS), {
                 method: "PUT",
                 headers: { "x-amz-copy-source": copySource(config, job.key) },

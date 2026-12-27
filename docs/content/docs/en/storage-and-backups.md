@@ -129,7 +129,7 @@ A kept backup should always be fully restorable – including the files deleted 
 - If a deleted file comes back (after a restore, for example), the SFTP backup moves it back from `.deleted/uploads/` instead of transferring it again.
 - When [restoring](/restore#restore-while-setting-up), Flowplan looks for a file missing from `uploads/` in `.deleted/uploads/`.
 
-Without scheduled backups (**Scheduled database backup** off), Flowplan deletes in the bucket right away – there is no backup that could need the file.
+Without scheduled backups (**Scheduled database backup** off), Flowplan deletes in the bucket right away – there is no backup that could need the file. During **Back up now** the deletion waits: if the backup succeeds, the file stays in `.deleted/uploads/` until later backups replace that one, without any for good. {since=0.17.0}
 
 ### SMB or NFS share
 

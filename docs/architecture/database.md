@@ -902,7 +902,7 @@ checkpoint for that, it would make Litestream send a full snapshot.
 A stop signal during the backup turns readiness off and stops new timed
 rounds at once, then waits until the backup is stored (`stopHold()` in
 `modules/platform/cluster/runtime.ts`). Only then does the time of
-`FLOWPLAN_SHUTDOWN_SECONDS` start and is the stop noted as clean. The
+`FLOWPLAN_SHUTDOWN_SECONDS` start. The
 encryption of the copy and the uploads to S3 and SFTP are not waited for:
 they have to end within that time. The wait has no limit of its own, a
 process that is killed before loses the copy, and the next try comes an hour
@@ -910,12 +910,22 @@ later. With several processes (`FLOWPLAN_PROCESSES`) the supervisor kills
 process 1 after `FLOWPLAN_SHUTDOWN_SECONDS` + 5 s, so a longer copy is lost
 there.
 
-On PostgreSQL nothing of this applies: the dump, its place in the backups
-folder and the stop are as they were.
+On PostgreSQL the dump, its place in the backups folder and the stop are as
+they were.
 
-A file that is deleted while a scheduled backup runs stays in the bucket
-under `.deleted/uploads/` even when the schedule is off at that moment
-(`backupRunning()` in `modules/platform/storage.ts`): the copy may list it.
+On both databases a copy lists the files there were when it began. With the
+schedule off, a file deleted for good leaves the bucket at once, but while a
+scheduled backup runs ("Back up now", or one that began before the schedule
+was switched off) the deletion waits in `storage_queue` as
+`delete:<name of the backup>` (`runningBackup()` in
+`modules/platform/storage.ts`). After the run it looks into the bucket: with
+that backup there, the file moves to `.deleted/uploads/`, without it the file
+goes. A process that dies in between leaves the job in the queue, and it is
+decided once the run counts as dead.
+
+The restart history notes a stop as clean only while no backup is waited
+for: `stopHold()` takes the mark back when a backup is stored after the
+signal, and sets it when that has ended.
 
 ## 8. What Redis/cluster mode needs from this layer
 

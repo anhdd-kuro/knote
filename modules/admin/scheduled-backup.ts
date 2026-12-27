@@ -148,7 +148,7 @@ export function errorText(cause: unknown): string {
 // The run going on (modules/admin/run-lock.ts).
 const RUN = "scheduledBackupRun";
 export async function runScheduledBackup(now = Date.now()): Promise<BackupRun> {
-  const lock = await acquireRun(RUN, { trigger: "backup" }, "Eine Sicherung läuft schon.");
+  const lock = await acquireRun(RUN, { trigger: "backup", backup: backupName(now, false).split(".")[0] }, "Eine Sicherung läuft schon.");
   const stop = stopHold();
   let result: BackupRun | null = null;
   try {

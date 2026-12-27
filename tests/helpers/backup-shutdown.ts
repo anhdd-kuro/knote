@@ -20,15 +20,15 @@ if (during === "sealing") {
   }) as typeof createReadStream;
   syncBuiltinESMExports();
 }
-if (during === "placement") {
+if (during === "placement" || during === "copy, placement") {
   const rename = fs.renameSync,
     copyFile = fs.promises.copyFile;
   fs.renameSync = (from, to) => {
-    if (/backup-scheduled-/.test(String(from))) throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
+    if (/backup-scheduled-/.test(String(from)) && /\/backups\//.test(String(to))) throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
     rename(from, to);
   };
   fs.promises.copyFile = async (from, to) => {
-    say("stop now");
+    say(during === "placement" ? "stop now" : "placing");
     await sleep(3000);
     await copyFile(from, to);
   };
@@ -57,8 +57,8 @@ writeFileSync(
 import { writeSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 parentPort.postMessage("started");
-if (${during === "copy" || during === "drain"}) {
-  if (${during === "copy"}) writeSync(1, "stop now\\n");
+if (${during === "copy" || during === "copy, placement" || during === "drain"}) {
+  if (${during === "copy" || during === "copy, placement"}) writeSync(1, "stop now\\n");
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);
 }
 const database = new DatabaseSync(workerData.file, { readOnly: true });
