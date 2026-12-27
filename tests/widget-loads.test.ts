@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Window } from "happy-dom";
-import { act, createElement as h, useCallback, useEffect, useRef, useState } from "react";
+import { act, createElement as h, useCallback, useRef, useState } from "react";
 
 const win = new Window();
 const browser = { window: win, document: win.document, HTMLElement: win.HTMLElement, Node: win.Node, IS_REACT_ACT_ENVIRONMENT: true };
@@ -12,6 +12,7 @@ after(() => win.happyDOM.close());
 const { createRoot } = await import("react-dom/client");
 const { useWidgetLoads } = await import("../modules/home/ui/use-widget-loads");
 const { useAbortableTask } = await import("../modules/ui/ui/use-abortable-task");
+const { useInterval } = await import("../modules/ui/ui/browser-effects");
 const { CONTENT_CHANGED_EVENT } = await import("../modules/ui/ui/content-changes");
 const { untilAnswered } = await import("../modules/ui/until-answered");
 
@@ -108,7 +109,7 @@ test("the start page: new workspace data stops a load older than 20 s; its answe
   await unmount();
 });
 
-function useLoadsOfMain({ boot, load, delay, onSuccess, onError }: Parameters<typeof useWidgetLoads<Shown>>[0]) {
+function useLoadsOfMain({ load, delay, onSuccess, onError }: Parameters<typeof useWidgetLoads<Shown>>[0]) {
   const [version, setVersion] = useState(0);
   const last = useRef(0);
   const task = useCallback((signal: AbortSignal) => {
@@ -116,28 +117,29 @@ function useLoadsOfMain({ boot, load, delay, onSuccess, onError }: Parameters<ty
     return load(signal);
   }, [load]);
   useAbortableTask(task, { delay, reload: version, onSuccess, onError });
-  useEffect(() => {
-    if (Date.now() - last.current > 20_000) setVersion((v) => v + 1);
-  }, [boot]);
-  useEffect(() => {
-    const timer = setInterval(() => setVersion((v) => v + 1), 5 * 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  useInterval(reload, 5 * 60_000);
+  return () => {
+    if (Date.now() - last.current > 20_000) reload();
+  };
+}
+function useLoadsNow(options: Parameters<typeof useWidgetLoads<Shown>>[0]) {
+  useWidgetLoads(options);
+  return () => {};
 }
 
 for (const [seconds, edits] of [[10, false], [11, false], [13, false], [15, false], [21, false], [24, false], [10, true], [11, true], [13, true]] as const)
   test(`the start page, answers of 25 s, one hour: new workspace data every ${seconds} s${edits ? " and an edit in between" : ""}`, async (t) => {
     t.mock.method(Math, "random", () => 0.5);
     const ends: Record<string, { finished: number; longest: number }> = {};
-    for (const [name, useLoads] of [["main", useLoadsOfMain], ["now", useWidgetLoads]] as const) {
+    for (const [name, useLoads] of [["main", useLoadsOfMain], ["now", useLoadsNow]] as const) {
       const { server, load, onSuccess } = slowServer(25_000);
       let change = () => {};
       let last = 0;
       let longest = 0;
       const { pass, unmount } = await mounted(t, function Probe() {
         const [data, setData] = useState({});
-        change = () => setData({});
-        useLoads({
+        const changed = useLoads({
           boot: data, load, delay: 0, onError,
           onSuccess: (shown) => {
             longest = Math.max(longest, Date.now() - last);
@@ -145,6 +147,10 @@ for (const [seconds, edits] of [[10, false], [11, false], [13, false], [15, fals
             onSuccess(shown);
           },
         });
+        change = () => {
+          setData({});
+          changed();
+        };
         return null;
       });
       last = Date.now();
