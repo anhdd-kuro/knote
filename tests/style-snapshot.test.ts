@@ -3,7 +3,7 @@
 // named for --only that does not exist is refused before the run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffSnapshots as diffUntyped, load, pinLiveAdmin, save, unexpectedErrors, unknownStates } from "../scripts/style-snapshot.mjs";
+import { diffSnapshots as diffUntyped, load, pinLiveAdmin, readSheets, save, sheetName, unexpectedErrors, unknownStates } from "../scripts/style-snapshot.mjs";
 import type { JsonValue } from "../modules/shared/json-value";
 import { z } from "zod";
 
@@ -179,4 +179,24 @@ test("a snapshot is saved as lines and loads again, also in the old one-object f
   assert.deepEqual(await load(join(dir, "new.json.gz")), result);
   writeFileSync(join(dir, "old.json.gz"), gzipSync(JSON.stringify(result)));
   assert.deepEqual(await load(join(dir, "old.json.gz")), result);
+});
+
+test("a style sheet is found in the other build by its name without the hash, and two of one name are refused", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  assert.equal(sheetName("/assets/date-picker-Ce0EE_86.css"), "date-picker");
+  assert.equal(sheetName("/assets/index-a-b_c-12.css"), "index");
+  assert.equal(sheetName("/fonts.css"), "fonts.css");
+  const client = mkdtempSync(join(tmpdir(), "flowplan-swap-"));
+  try {
+    mkdirSync(join(client, "assets"));
+    writeFileSync(join(client, "fonts.css"), "a{}");
+    writeFileSync(join(client, "assets", "index-DQy7s8FD.css"), "b{}");
+    assert.deepEqual(readSheets(client), { "fonts.css": "a{}", index: "b{}" });
+    writeFileSync(join(client, "assets", "index-DQy7s8FE.css"), "c{}");
+    assert.throws(() => readSheets(client), /two style sheets named index/);
+  } finally {
+    rmSync(client, { recursive: true, force: true });
+  }
 });

@@ -4827,7 +4827,7 @@
     },
     "tests/browser/record-floating-menus.spec.ts": {
       "upstream": "e1131ad245503b6ce914a92a28b7404ec05cae7d",
-      "fork": "cc9bba871e427e113ce5d04274335358660cd903"
+      "fork": "3eae116f060f62771a1502fbb5f8e2d0867729cc"
     },
     "tests/browser/record-full-page.spec.ts": {
       "upstream": "2da2570fb2a31a71b980f6f5e384187a953972eb",

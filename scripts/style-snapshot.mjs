@@ -6,6 +6,7 @@
 //
 //   node --import tsx scripts/style-snapshot.mjs snap --out <file.json.gz> [--dist dist] [--only a,b] [--any-build]
 //   node scripts/style-snapshot.mjs diff <a.json.gz> <b.json.gz> [--max 20]
+//   node --import tsx scripts/style-snapshot.mjs swap --base <folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build]
 //
 // snap starts the production build in --dist (`pnpm run build` → dist,
 // default) with an empty data directory (scripts/production-server.mjs)
@@ -38,7 +39,7 @@ import { pinLiveAdmin } from "./style-snapshot-admin.mjs";
 export { pinLiveAdmin };
 import { request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { createReadStream, createWriteStream, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
@@ -146,7 +147,7 @@ export function unknownStates(only, states) {
   return only.split(",").filter((name) => !names.has(name));
 }
 
-async function snap(opts) {
+async function snap(opts, capture) {
   const { seedSnapshot, startServices, STATES, FIXED_TIME, settle, shownErrors } = await import("./style-snapshot-states.mjs");
   if (opts.only === true) throw new Error("--only needs state names: a,b");
   const onlyNames = z.string().safeParse(opts.only).data;
@@ -170,11 +171,11 @@ async function snap(opts) {
   });
   // Chromium's fake camera and a silent fake microphone for the calls' states
   // (their level meter stays dark), allowed without asking.
-  const { browser, error } = await launchChromium({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${silentWav()}`] });
+  const { browser, error } = await launch(opts.browser, { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${silentWav()}`] });
   if (!browser) {
     await server.stop();
     await services.stop();
-    throw new Error(`No Chromium: ${error}`);
+    throw new Error(`No browser: ${error}`);
   }
   const headers = { "Accept-Language": "ja-JP,ja;q=0.9" };
   const api = await request.newContext({ baseURL: server.origin, extraHTTPHeaders: headers });
@@ -188,15 +189,17 @@ async function snap(opts) {
     };
     const signedIn = await api.storageState();
     signedIn.origins = [{ origin: server.origin, localStorage: [{ name: "flowplan-offline-offer", value: "never" }] }];
-    for (const state of STATES) {
+    const [part, parts] = (z.string().safeParse(opts.shard).data ?? "1/1").split("/").map(Number);
+    if (!(part >= 1 && part <= parts)) throw new Error("--shard needs part/parts: 1/4");
+    for (const [index, state] of STATES.entries()) {
       const prepared = state.prepare ? await state.prepare(command, ids, { api, origin: server.origin, data: server.data }).then(() => null, (e) => String(e?.message || e)) : null;
-      if (only && !only.has(state.name)) continue;
+      if ((only && !only.has(state.name)) || index % parts !== part - 1) continue;
       const started = Date.now();
       result.states[state.name] = prepared
         ? { error: `prepare: ${prepared}`, styles: [], elements: {} }
-        : await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors });
+        : await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
       const r = result.states[state.name];
-      console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.styles.length} styles`} (${Date.now() - started} ms)`);
+      console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.summary ?? `${r.styles.length} styles`}`} (${Date.now() - started} ms)`);
     }
   } finally {
     await api.dispose();
@@ -207,12 +210,19 @@ async function snap(opts) {
   return result;
 }
 
+async function launch(name = "chromium", options) {
+  if (name === "chromium") return launchChromium(options);
+  const engines = await import("@playwright/test");
+  if (name !== "webkit" && name !== "firefox") return { error: `--browser ${name}` };
+  return engines[name].launch().then((browser) => ({ browser }), (cause) => ({ error: String(cause?.message || cause).split("\n")[0] }));
+}
+
 async function record(browser, state, ctx) {
   // Keep the baseline browser's number and date formats. Select Japanese
   // explicitly for the UI, even on test builds that also offer German.
   const locale = state.locale ?? "de-DE";
   const context = await browser.newContext({
-    ...(state.phone ? PHONE : DESKTOP),
+    ...(state.phone ? { ...PHONE, isMobile: ctx.mobile } : DESKTOP),
     ...(!!state.userAgent && { userAgent: state.userAgent }),
     ...(!!state.width && { viewport: { width: state.width, height: DESKTOP.viewport.height } }),
     deviceScaleFactor: 1,
@@ -252,6 +262,7 @@ async function record(browser, state, ctx) {
     // A state that ended in an error message is not the state, unless it is exactly the state's message.
     const errors = unexpectedErrors(await ctx.shownErrors(page), state.alert);
     if (errors.length) throw new Error(`shows an error: ${errors.join(" | ")}`);
+    if (ctx.capture) return await ctx.capture(page);
     // Twice: an animation finished on the first pass may start another.
     await page.evaluate(captureInPage);
     await ctx.settle(page);
@@ -328,6 +339,85 @@ export function staleBuild(build, head) {
   if (head.startsWith(build.commit) || build.commit.startsWith(head)) return null;
   return `the build is of commit ${build.commit.slice(0, 12)} (built ${build.builtAt || "?"}), the checkout is at ${head.slice(0, 12)}`;
 }
+
+export const sheetName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\.css$/, "");
+
+export function readSheets(client) {
+  const sheets = {};
+  for (const folder of [client, join(client, "assets")])
+    for (const file of readdirSync(folder).filter((name) => name.endsWith(".css"))) {
+      const name = sheetName(file);
+      if (name in sheets) throw new Error(`two style sheets named ${name} in ${client}`);
+      sheets[name] = readFileSync(join(folder, file), "utf8");
+    }
+  return sheets;
+}
+
+function useSheets(base) {
+  const own = [...document.querySelectorAll('link[rel="stylesheet"]')];
+  for (const style of document.querySelectorAll("style[data-style-swap]")) style.remove();
+  for (const link of own) link.sheet.disabled = Boolean(base);
+  if (!base) return [];
+  const missing = [];
+  for (const link of own) {
+    const name = new URL(link.href).pathname.replace(/^.*\//, "").replace(/-[\w-]{8}\.css$/, "");
+    if (!(name in base)) {
+      missing.push(name);
+      continue;
+    }
+    const style = document.createElement("style");
+    style.dataset.styleSwap = name;
+    if (link.media) style.media = link.media;
+    style.textContent = base[name];
+    link.after(style);
+    if (!style.sheet?.cssRules.length) missing.push(`${name} (not applied)`);
+  }
+  return missing;
+}
+
+function transitionsOff(off) {
+  document.querySelector("style[data-style-still]")?.remove();
+  if (!off) return;
+  const still = document.createElement("style");
+  still.dataset.styleStill = "";
+  still.textContent = "*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }";
+  document.head.append(still);
+}
+
+const swapWith = (base) => async (page) => {
+  const read = async () => {
+    await page.evaluate(async () => {
+      document.body.getBoundingClientRect();
+      await document.fonts.ready;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    await stableLayout(page);
+    await page.evaluate(captureInPage);
+    await page.evaluate(transitionsOff, false);
+    const taken = await page.evaluate(captureInPage);
+    await page.evaluate(transitionsOff, true);
+    return { meta: {}, states: { state: taken } };
+  };
+  await page.evaluate(transitionsOff, true);
+  let moved = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const own = await read();
+    const missing = await page.evaluate(useSheets, base);
+    if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
+    const other = await read();
+    await page.evaluate(useSheets, null);
+    const again = await read();
+    const still = diffSnapshots(own, again).states.state;
+    if (still.onlyA.length || still.onlyB.length || still.changes.length) {
+      moved = still.changes[0] ? `${still.changes[0].prop} at ${still.changes[0].paths[0]}` : (still.onlyA[0] ?? still.onlyB[0]);
+      continue;
+    }
+    const change = diffSnapshots(other, own);
+    const { changes, onlyA, onlyB } = change.states.state;
+    return { styles: [], elements: own.states.state.elements, change, summary: change.total ? `${changes.length + onlyA.length + onlyB.length} DIFFERENCES` : "same" };
+  }
+  throw new Error(`moves by itself: ${moved}`);
+};
 
 // ---- diff ----
 
@@ -455,7 +545,20 @@ if (command === "snap") {
 } else if (command === "diff" && files.length === 2) {
   const max = Number(opts.max) || 20;
   process.exit(printDiff(await load(files[0]), await load(files[1]), max) ? 1 : 0);
+} else if (command === "swap") {
+  const folder = z.string().parse(opts.base);
+  const { states } = await snap(opts, swapWith(readSheets(folder)));
+  const all = Object.entries(states);
+  const closed = all.filter(([, s]) => s.error), compared = all.filter(([, s]) => s.change), changed = compared.filter(([, s]) => s.change.total);
+  for (const [name, { change }] of changed) {
+    const { onlyA, onlyB, changes } = change.states.state;
+    for (const path of [...onlyA, ...onlyB].slice(0, 20)) console.log(`${name}: in one only: ${path}`);
+    for (const c of changes.slice(0, 20)) console.log(`${name}: ${c.prop}: ${cut(c.a)} → ${cut(c.b)} (${c.paths.length}×, e.g. ${c.paths[0]})`);
+  }
+  for (const [name, { error }] of closed) console.log(`${name}: not compared: ${error}`);
+  console.log(`${compared.length} states compared (${compared.reduce((sum, [, s]) => sum + Object.keys(s.elements).length, 0)} elements and pseudo-elements), ${changed.length} differ, ${closed.length} not compared`);
+  process.exit(changed.length || !compared.length || (opts.only && closed.length) ? 1 : 0);
 } else if (command) {
-  console.error("Usage: snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
+  console.error("Usage: swap --base <the other build's client folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build] | snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
   process.exit(2);
 }

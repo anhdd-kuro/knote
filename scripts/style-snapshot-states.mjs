@@ -1383,6 +1383,7 @@ const notificationChannels = async (page, ctx) => {
 const pageReminder = async (page, ctx) => {
   await openDocument(page, ctx);
   await page.getByRole("button", { name: ja("Page actions") }).first().click();
+  await page.getByRole("menuitem", { name: ja("More") }).click();
   await page.getByRole("menuitem", { name: ja("Remind me …") }).click();
   const dialog = page.getByRole("dialog", { name: ja("Remind me …") });
   await visible(dialog.getByRole("heading", { name: ja("Your reminders here") }));
@@ -5159,7 +5160,15 @@ export const STATES = [
   // usage tile with its bars and a tile above the person's level; a
   // section's page dark on a phone, and the users' section (its own grid,
   // app/admin-users.css) with the refresh button, on a phone too.
-  { name: "settings-search-dark", dark: true, open: (p, c) => settingsSearch(p, c, "API") },
+  {
+    name: "settings-search-dark",
+    dark: true,
+    open: async (p, c) => {
+      await go(p, c, "#settings");
+      await p.getByRole("searchbox", { name: ja("Search settings") }).first().fill("API");
+      await visible(p.getByRole("link", { name: /API/ }));
+    },
+  },
   { name: "phone-settings-search", phone: true, open: (p, c) => settingsSearch(p, c, "API") },
   { name: "phone-settings-search-dark", phone: true, dark: true, open: (p, c) => settingsSearch(p, c, "API") },
   {
@@ -5235,7 +5244,13 @@ export const STATES = [
     name: "slash-menu",
     open: async (p, c) => {
       await openDocument(p, c);
-      await p.getByRole("button", { name: ja("Add block"), exact: true }).first().click();
+      await docText(p).locator("p").first().click();
+      await p.waitForTimeout(800);
+      await p.keyboard.press("End");
+      await p.waitForTimeout(300);
+      await p.keyboard.press("Enter");
+      await p.waitForTimeout(300);
+      await p.keyboard.type("/");
       await visible(p.locator(".slash-menu"));
       // The new block is saved: the cloud's arrow (saving) became the quiet check.
       await p.waitForFunction(() => !document.querySelector(".topbar .save-status:not(.save-status-quiet)"), null, { timeout: 30_000 });
@@ -5324,7 +5339,7 @@ export const STATES = [
     name: "record-side-panel",
     open: async (p, c) => {
       await go(p, c, `#page=${c.ids.side.databaseId}&row=${c.ids.side.rowId}`);
-      await visible(p.locator(".modal.modal-side"));
+      await visible(p.getByText("Notiz zum Eintrag"));
     },
   },
   {
