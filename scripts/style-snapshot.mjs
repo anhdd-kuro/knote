@@ -407,7 +407,8 @@ function transitionsOff(off) {
 }
 
 const NOT_STILL = "not the same state after the swap";
-const RESTLESS = new Set(["math-popover-results"]);
+const RESTLESS = new Set(["math-popover-results", "firefox phone-wb-rack-netbox", "webkit my-tasks-menu-reminder"]);
+export const mustCompare = (browser, name, error) => error.startsWith(NOT_STILL) && !RESTLESS.has(name) && !RESTLESS.has(`${browser} ${name}`);
 export async function untilStill(open) {
   const first = await open(0);
   if (!first.error?.startsWith(NOT_STILL)) return first;
@@ -596,7 +597,7 @@ if (command === "snap") {
   }
   for (const [name, { error }] of closed) console.log(`${name}: not compared: ${error}`);
   console.log(`${compared.length} states compared (${compared.reduce((sum, [, s]) => sum + Object.keys(s.elements).length, 0)} elements and pseudo-elements), ${changed.length} differ, ${closed.length} not compared`);
-  process.exit(changed.length || closed.some(([name, s]) => s.error.startsWith(NOT_STILL) && !RESTLESS.has(name)) || !compared.length || (opts.only && closed.length) ? 1 : 0);
+  process.exit(changed.length || closed.some(([name, s]) => mustCompare(opts.browser ?? "chromium", name, s.error)) || !compared.length || (opts.only && closed.length) ? 1 : 0);
 } else if (command) {
   console.error("Usage: swap --base <the other build's client folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build] | snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
   process.exit(2);

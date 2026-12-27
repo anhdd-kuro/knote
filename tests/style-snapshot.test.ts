@@ -241,3 +241,13 @@ test("a state lost by the swap stays a failure until it opens again and compares
   assert.deepEqual(await run(lost, "timeout", "timeout"), { error: lost, opened: 3 });
   assert.deepEqual(await run(lost, "timeout", undefined), { error: undefined, opened: 3 });
 });
+
+test("a state that one browser cannot restore still has to compare in the others", async () => {
+  const { mustCompare } = await import("../scripts/style-snapshot.mjs");
+  const lost = "not the same state after the swap: color at html";
+  assert.equal(mustCompare("firefox", "phone-wb-rack-netbox", lost), false);
+  assert.equal(mustCompare("chromium", "phone-wb-rack-netbox", lost), true);
+  assert.equal(mustCompare("webkit", "phone-wb-rack-netbox", lost), true);
+  assert.equal(mustCompare("firefox", "home", lost), true);
+  assert.equal(mustCompare("firefox", "home", "locator.waitFor: Timeout"), false);
+});
