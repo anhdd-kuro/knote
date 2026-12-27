@@ -689,9 +689,9 @@ export function MyTasks({
   const shownKeys = inOrder.map((entry) => entry.key);
   const listed = unavailable || loading ? [] : inOrder.slice(0, widget?.max);
   const titleOpen =
-    listed.some((entry) => entry.key === editing && (entry.kind === "task" ? taskTitleEditable(entry.task) : recordTitleEditable(entry.record))) ||
+    (layout === "list" && listed.some((entry) => entry.key === editing && (entry.kind === "task" ? taskTitleEditable(entry.task) : recordTitleEditable(entry.record)))) ||
     otherShown.some((w) => w.tasks.some((task) => taskKey(task) === editing && taskTitleEditable(task)));
-  if (editing && (layout !== "list" || !titleOpen)) setEditing(null);
+  if (editing && !titleOpen) setEditing(null);
   if (dragging && !listed.some((entry) => entry.key === dragging)) {
     setDragging(null);
     setOver(null);

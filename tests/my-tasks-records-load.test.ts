@@ -46,7 +46,7 @@ const record = {
   titleField: "title", titleEditable: true, statusEditable: true, dueField: "due", dueEditable: true, repeatEditable: true,
 };
 type ServerRecord = Omit<typeof record, "due"> & { due: string | null };
-type ServerState = { records: ServerRecord[]; tasks: Task[] };
+type ServerState = { records: ServerRecord[]; tasks: Task[]; others: { workspaceId: string; name: string; tasks: Task[] }[] };
 const statuses = [{ databaseId: "db", field: "status", options: [{ name: "Open", color: null }, { name: "Doing", color: null }] }];
 const FILTERS: MyTasksFilters = { source: "all", person: "mine", range: "any", done: false };
 
@@ -63,7 +63,7 @@ async function mount(t: TestContext, { records = [record], random = 0, ...props 
   const lost = new Set<string>();
   const slow = { on: false, answers: [] as (() => void)[] };
   const errors: string[] = [];
-  const server: ServerState = { records, tasks: [] };
+  const server: ServerState = { records, tasks: [], others: [] };
   t.mock.method(globalThis, "fetch", async (address: string, init?: { body?: string }) => {
     const url = new URL(address, "https://flowplan.test/");
     const action: string = init?.body ? JSON.parse(init.body).action : url.pathname;
@@ -73,7 +73,7 @@ async function mount(t: TestContext, { records = [record], random = 0, ...props 
     if (action === "/api/records") await held.records?.promise;
     if (action === "/api/records" && slow.on) await new Promise<void>((resolve) => slow.answers.push(resolve));
     if (action === "/api/records") return Response.json({ records: server.records, databases: [{ id: "db", title: "Parts" }], limited: false, views: [], statuses });
-    if (action === "/api/tasks") return Response.json({ tasks: server.tasks, others: [], personal: { pageId: null, target: { kind: "page" } } });
+    if (action === "/api/tasks") return Response.json({ tasks: server.tasks, others: server.others, personal: { pageId: null, target: { kind: "page" } } });
     if (action === "/api/tasks/all") return Response.json({ tasks: [], records: server.records, workspaces: props.workspaces, personal: { pageId: null, canAdd: true, target: { kind: "page" } } });
     if (action === "pageReminder.list") return Response.json({ reminders: [] });
     if (action === "tasks.batch") return Response.json({ done: 1, skipped: 0, undo: [{ kind: "row.cells" }] });
@@ -842,4 +842,19 @@ for (const [name, both] of [["alone", false], ["with the workspace's signal", tr
     if (both) await changedElsewhere();
     await list.settle();
     assert.equal(list.requests(), 1);
+  });
+
+for (const layout of ["list", "board"] as const)
+  test(`the title of another workspace's task can be edited below the ${layout}`, async (t) => {
+    localStorage.setItem("flowplan.myTasks.layout", layout);
+    const list = await mount(t);
+    list.server.others = [{ workspaceId: "home", name: "Home", tasks: [{ pageId: "notes", rowId: null, index: 0, text: "Plan", checked: false, due: null, assigned: true, title: "Notes", icon: "" }] }];
+    await list.render();
+    assert.equal([...list.host.querySelectorAll(".my-tasks-group li")].some((row) => !row.closest(".my-tasks-others")), layout === "list");
+    const title = list.host.querySelector(".my-tasks-others .my-task-text");
+    assert.ok(title, list.host.textContent);
+    await act(async () => {
+      title.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    });
+    assert.equal(list.host.querySelector<HTMLTextAreaElement>(".my-tasks-others textarea.my-task-title-edit")?.value, "Plan");
   });

@@ -113,6 +113,7 @@ test("with a live channel nothing is told by the clock", async (t) => {
   const tab = await open(t);
   await tab.start();
   await Stream.all[0].say({ type: "ready" });
+  tab.news();
   await tab.pass(600_000);
   assert.deepEqual(tab.news(), { tasks: 0, workspace: 0 });
 });
@@ -124,16 +125,17 @@ test("a signed-out tab is not told by the clock", async (t) => {
   assert.equal(tab.news().tasks, 0);
 });
 
-test("a channel that is back tells the list, also one that opens late", async (t) => {
-  const tab = await open(t);
-  await tab.start();
-  await tab.pass(30_000);
-  await Stream.all[0].say({ type: "ready" });
-  assert.deepEqual(tab.news(), { tasks: 1, workspace: 0 });
-  await Stream.all[0].drop();
-  await Stream.all[0].say({ type: "ready" });
-  assert.deepEqual(tab.news(), { tasks: 1, workspace: 1 });
-});
+for (const after of [0, 3000, 30_000])
+  test(`a channel that opens after ${after / 1000} s tells the list once, and again when it is back`, async (t) => {
+    const tab = await open(t);
+    await tab.start();
+    await tab.pass(after);
+    await Stream.all[0].say({ type: "ready" });
+    assert.deepEqual(tab.news(), { tasks: 1, workspace: 0 });
+    await Stream.all[0].drop();
+    await Stream.all[0].say({ type: "ready" });
+    assert.deepEqual(tab.news(), { tasks: 1, workspace: 1 });
+  });
 
 test("a second tab hears of the first reconnect of the stream it joined, but not of a third tab", async (t) => {
   const tab = await open(t);
@@ -156,7 +158,7 @@ test("a second tab hears of the first reconnect of the stream it joined, but not
   await say({ kind: "state", live: true });
   await say({ kind: "state", live: true });
   assert.equal(Stream.all.length, 0);
-  assert.equal(tab.news().tasks, 0);
+  assert.equal(tab.news().tasks, 1);
   await say({ kind: "state", live: false });
   await say({ kind: "state", live: true });
   await say({ kind: "event", event: { type: "ready" } });
@@ -167,6 +169,7 @@ test("a change of the person's own settings tells the list, and only it", async 
   const tab = await open(t);
   await tab.start();
   await Stream.all[0].say({ type: "ready" });
+  tab.news();
   await Stream.all[0].say({ type: "changed", parts: ["profile"] });
   assert.deepEqual(tab.news(), { tasks: 1, workspace: 0 });
   await Stream.all[0].say({ type: "changed", parts: ["notifications"] });

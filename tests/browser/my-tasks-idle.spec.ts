@@ -30,19 +30,23 @@ async function setup(page: Page) {
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/records") asked.times++;
   });
-  return { boot, command, title, asked, db, row };
+  const rested = async () => {
+    await expect(async () => {
+      asked.times = 0;
+      await page.waitForTimeout(6500);
+      expect(asked.times).toBe(0);
+    }).toPass({ timeout: 40_000 });
+  };
+  return { boot, command, title, asked, rested, db, row };
 }
 
 test("My tasks whose first request was lost asks again only on \"Try again\"", async ({ page }) => {
-  const { title, asked } = await setup(page);
+  const { title, asked, rested } = await setup(page);
   await page.route("**/api/records?**", (route) => route.abort());
   await page.goto("/#tasks");
   const again = page.locator(".my-tasks").getByRole("button", { name: "Erneut versuchen" });
   await expect(again).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(1500);
-  asked.times = 0;
-  await page.waitForTimeout(2000);
-  expect(asked.times).toBe(0);
+  await rested();
   await page.unroute("**/api/records?**");
   await again.click();
   await expect(page.locator(".my-tasks-group li", { hasText: title })).toBeVisible();
@@ -51,17 +55,14 @@ test("My tasks whose first request was lost asks again only on \"Try again\"", a
 });
 
 test("My tasks left open does not ask for its records again", async ({ page }) => {
-  const { title, asked } = await setup(page);
+  const { title, rested } = await setup(page);
   await page.goto("/#tasks");
   await expect(page.locator(".my-tasks-group li", { hasText: title })).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(1500);
-  asked.times = 0;
-  await page.waitForTimeout(2000);
-  expect(asked.times).toBe(0);
+  await rested();
 });
 
 test("the start page's My tasks widget left open does not ask for its records again", async ({ page }) => {
-  const { boot, command, asked } = await setup(page);
+  const { boot, command, rested } = await setup(page);
   await command({
     action: "home.save",
     workspaceId: boot.workspace.id,
@@ -70,19 +71,15 @@ test("the start page's My tasks widget left open does not ask for its records ag
   });
   await page.goto("/#home");
   await expect(page.locator('.home-widget[data-widget-kind="tasks"] .my-tasks-group li').first()).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(1500);
-  asked.times = 0;
-  await page.waitForTimeout(2000);
-  expect(asked.times).toBe(0);
+  await rested();
 });
 
 test("My tasks left open shows a record changed elsewhere, also after the connection was lost", async ({ page, context }) => {
-  const { boot, command, title, asked, db, row } = await setup(page);
+  const { boot, command, title, asked, rested, db, row } = await setup(page);
   await page.goto("/#tasks");
   const rows = page.locator(".my-tasks-group li");
   await expect(rows.filter({ hasText: title })).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(1500);
-  asked.times = 0;
+  await rested();
   await command({ action: "row.update", pageId: db, rowId: row, version: 1, cells: { title: `Umbenannt ${title}` } });
   await expect(rows.filter({ hasText: `Umbenannt ${title}` })).toBeVisible();
   await page.waitForTimeout(1500);

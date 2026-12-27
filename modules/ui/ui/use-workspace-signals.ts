@@ -109,9 +109,7 @@ export function useWorkspaceSignals(
     };
     document.addEventListener("visibilitychange", shown);
     let first = true;
-    const opened = performance.now();
-    let isLive = false,
-      wasLive = false;
+    let isLive = false;
     const stop = followWorkspace(userId, workspaceId, {
       message: (event) => {
         // The first "ready" is the start: the tab has just loaded everything.
@@ -158,9 +156,8 @@ export function useWorkspaceSignals(
       },
       state: (value) => {
         setLive(value);
-        if (value && !isLive && (wasLive || performance.now() - opened > PAGE_GAP_MS)) myTasksChanged();
+        if (value && !isLive) myTasksChanged();
         isLive = value;
-        wasLive ||= value;
       },
     });
     return () => {
