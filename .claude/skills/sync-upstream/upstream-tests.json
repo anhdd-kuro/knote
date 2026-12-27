@@ -8591,7 +8591,7 @@
     },
     "tests/pg-failover.test.ts": {
       "upstream": "2839a5f001d922f88a51e58354a3c8d62bb4ca5b",
-      "fork": "06372be77964292dd92f651c9655eeccc892fbc6"
+      "fork": "076d454b39789a2002f240e687a5c149ed24d086"
     },
     "tests/pg-schema-file.test.ts": {
       "upstream": "c85caced622c685be9bdb1c66eba4293eb4e90c5",
