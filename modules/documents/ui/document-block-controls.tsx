@@ -277,9 +277,8 @@ type Measured = { node: object; parent: object | null; width: number; height: nu
 // A handle's key: its block's node. ProseMirror keeps the node objects of
 // the blocks a change did not touch, so typing in one block keeps the
 // handles of all others (keyed by position, every later block's handle was
-// mounted again per keystroke), and the block typed in hands its key on to
-// its new node; a block that was added, moved or changed otherwise gets its
-// own. The same node twice (a duplicate) counts on.
+// mounted again per keystroke).
+// The same node twice (a duplicate) counts on.
 const nodeKeys = new WeakMap<object, number>();
 let nextNodeKey = 0;
 function blockKeys(blocks: { node: object }[]) {
@@ -544,7 +543,6 @@ export function DocumentBlockControls({
       idleSince = 0;
     // Per element: what is read again only when its block changed.
     let measured = new WeakMap<HTMLElement, Measured>();
-    // The document the handles' positions belong to.
     let placed: PMNode | null = null;
     const now = () => {
       clearTimeout(idle);
@@ -711,15 +709,11 @@ export function DocumentBlockControls({
         selected.current = positions;
         setSelectionPositions(positions);
         // Typing: the handles' blocks follow the change at once (their
-        // positions; the layout is read once typing pauses, #1415). Not after a
-        // change they were not measured for yet (Enter or an input rule, then a
-        // letter at once): their positions are of an older document, at another
-        // block or past the end of this one. That measurement is due anyway.
+        // positions; the layout is read once typing pauses, #1415).
         if (typingOnly(tr) && !dragging.current && tr.before === placed) {
           geometry.current = geometry.current.flatMap((b) => {
             const pos = tr.mapping.map(b.pos),
               node = tr.doc.nodeAt(pos);
-            // The same block with new text: its handle stays, too.
             const key = nodeKeys.get(b.node);
             if (node && key !== undefined && !nodeKeys.has(node)) nodeKeys.set(node, key);
             return node ? [{ ...b, pos, node, end: tr.mapping.map(b.end), parentPos: b.parentPos < 0 ? -1 : tr.mapping.map(b.parentPos) }] : [];

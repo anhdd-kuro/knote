@@ -161,9 +161,6 @@ test("page break and callout labels follow the interface language, also in print
     await expect(page.locator("html")).toHaveAttribute("lang", lang, { timeout: 30_000 });
     const content = page.locator(".ProseMirror").first();
     await expect(content.locator(".page-break")).toHaveCount(1, { timeout: 20_000 });
-    // Polled: the editor draws its blocks once more right after they first show
-    // (its node views join), and an element read in between is out of the page
-    // and has no content at all.
     const expectLabel = (selector: string, pseudo: string, text: string) =>
       expect.poll(() => content.locator(selector).first().evaluate((el, p) => getComputedStyle(el, p).content, pseudo)).toBe(`"${text}"`);
     await expectLabel(".page-break", "::after", labels.pageBreak);

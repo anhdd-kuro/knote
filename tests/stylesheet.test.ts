@@ -24,13 +24,6 @@ for (const file of ["app/globals.css", "app/mobile-ux.css", "app/contacts.css", 
   });
 }
 
-// :has() whose rule makes the browser restyle everything below, or ask every
-// element about its following siblings: in a document of 3,000 blocks each
-// key, scroll tick and hover took 200 ms (tests/helpers/has-selectors.ts says
-// which selectors do). Name the subject by a class or attribute, put :has()
-// on the subject itself, or set a marker or a custom property on the element
-// with :has(). The rules still there are listed in the fixture, and that list
-// may only shrink.
 test("no :has() rule restyles more than it names", () => {
   const FIXTURE = "tests/fixtures/has-selectors-allowlist.json";
   const found = new Set<string>();

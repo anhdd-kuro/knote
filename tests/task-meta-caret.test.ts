@@ -1,7 +1,3 @@
-// The people and the date of a task stand right after its line, also while
-// the caret of others is at the same place: the line makes room for its next
-// sibling only (app/globals.css, `:has(+ span.task-meta)`), so a caret in
-// between let a long text run under the date.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
@@ -37,11 +33,9 @@ test("a task's people and date stay next to its line with one and with several c
   });
   const element = document.createElement("div");
   document.body.appendChild(element);
-  // The carets' plugin first and last: the order does not come from there.
   for (const own of [[Carets, TaskDue], [TaskDue, Carets]]) {
     shown = [];
     const editor = new Editor({ element, extensions: [...documentExtensions, Collaboration.configure({ document: doc }), ...own] });
-    // List, item, then the end of its first line: between it and the next.
     const line = editor.state.doc.firstChild!.firstChild!.firstChild!;
     const place = 2 + line.nodeSize;
     const sync = ySyncPluginKey.getState(editor.state)!;

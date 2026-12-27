@@ -1,13 +1,3 @@
-// Which selectors with :has() make the browser restyle more than they style
-// (tests/stylesheet.test.ts). When a node comes, goes or changes, Blink looks
-// for the elements a rule's :has() may have switched, and restyles below them
-// what the rule's subject names: its class, id or attribute. A subject that
-// names none restyles every element there (`.page:has(.x) > :not(.y)`), one
-// that names only a tag every element of that tag. In a long document that
-// is every block, on every key, scroll tick and hover.
-
-// The parts of a selector at a level: `list` splits at commas, otherwise at
-// combinators. Strings, [attributes] and (arguments) stay whole.
 function split(selector: string, list: boolean) {
   const out: string[] = [];
   let part = "", depth = 0, quote = "";
@@ -32,7 +22,6 @@ function split(selector: string, list: boolean) {
   return out;
 }
 
-// The functional pseudo-classes of a compound, and what is left without them.
 function functions(compound: string) {
   const found: { name: string; args: string }[] = [];
   let rest = "";
@@ -61,7 +50,6 @@ function functions(compound: string) {
 
 const ALTERNATIVES = new Set(["is", "where", "matches"]);
 
-// Whether a compound names a class, id or attribute the element must have.
 function named(compound: string): boolean {
   const { found, rest } = functions(compound);
   return /(?<!\\)[.#[]/.test(rest) || found.some((f) => ALTERNATIVES.has(f.name) && split(f.args, true).every((s) => named(split(s, false).at(-1) ?? "")));
@@ -70,7 +58,6 @@ function named(compound: string): boolean {
 const ATTRIBUTE = /\[(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\]"'])*\]/g;
 const hasIn = (s: string) => /(?<!\\):has\(/.test(s.replace(ATTRIBUTE, ""));
 
-// The faults of one rule's selector list, each as "why: selector".
 export function wideHas(selectors: string): string[] {
   const out = new Set<string>();
   const check = (selector: string) => {
@@ -86,9 +73,6 @@ export function wideHas(selectors: string): string[] {
   return [...out];
 }
 
-// Tailwind's arbitrary variants with :has() in a source file, as selectors:
-// `[&:has(input)>p]:m-0` styles `.x:has(input)>p`. (`has-[…]:` puts :has() on
-// the element with the class, which is always narrow.)
 export function variantsWithHas(source: string): string[] {
   const out: string[] = [];
   for (const token of source.split(/\s+/)) {

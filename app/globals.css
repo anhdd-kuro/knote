@@ -19129,10 +19129,6 @@ label.task-due {
   margin: 0;
   vertical-align: 0;
 }
-/* Asked of the line itself, not of the <li>: `li:has(…) > div > :first-child`
-   restyled every element of the document whenever a node came or went
-   (tests/stylesheet.test.ts). The box stands right after the line, ahead of
-   the carets of others (modules/editor-kit/task-due-plugin.ts). */
 .document-editor li > div > :first-child:has(+ span.task-meta) {
   padding-right: 96px;
 }
@@ -27305,8 +27301,6 @@ td.ai-filled {
   .sidebar .page-nav:is(:hover, :focus-visible, :has(:focus-visible)) > :is(button.tree-toggle, .nav-more, .nav-add) {
     opacity: 1;
   }
-  /* The arrow takes the icon's place. Handed down as a property: the icon
-     has no class of its own to name behind :has() (tests/stylesheet.test.ts). */
   .sidebar .page-nav:is(:hover, :focus-visible, :has(:focus-visible)) {
     --page-nav-icon-opacity: 0;
   }
@@ -29150,10 +29144,7 @@ html.hide-keyboard-fab-shown .modal {
    offsets, not transforms: menus fixed inside the bar keep the screen as
    their containing block. Below dialogs and menus, above the text. */
 /* iPads and tablets only: on phones the bar keeps scrolling away with the
-   page, which leaves the text its room. The row of frames is the last child
-   of .main and the pane the last one of its frame, so "everything above" is
-   "everything else"; `:has(~ …)` asked every element of the page about all
-   its following siblings, on each keystroke in a long document. */
+   page, which leaves the text its room. */
 @media (min-width: 768px) {
   html.keyboard-docked .app-shell.keyboard-open .main > :not(.split-row),
   html.keyboard-docked .app-shell.keyboard-open .split-row > :where(.split-primary) > :not(.main-scroll) {

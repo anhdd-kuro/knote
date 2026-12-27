@@ -2,10 +2,6 @@ import { test, expect, type Page } from "@playwright/test";
 import type { Editor } from "@tiptap/core";
 import { createdResult } from "../helpers/created-result";
 
-// The rules with :has() that restyled a whole document on each key, scroll
-// tick and hover (tests/stylesheet.test.ts keeps new ones out) were written
-// anew: here what they style in the app, and that a long document no longer
-// restyles all its blocks.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
@@ -52,9 +48,6 @@ test("a task's line keeps room for its people and date, the lines below it their
   });
 });
 
-// #307: what sits above the pane follows the visible area while the docked
-// keyboard is open – the banners and the top bar, the main frame's tab bar –,
-// the panes and the frames beside it stay.
 test("the docked keyboard moves the banner, the top bar and the main tab bar, in one frame and in two", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Splits need a wide window.");
   const { create } = await setup(page);
@@ -85,14 +78,10 @@ test("the docked keyboard moves the banner, the top bar and the main tab bar, in
       return { bars: [...new Set(out)].filter((name) => ["offline-banner", "topbar", "frame-tabs"].includes(name)), tabBars: out.filter((name) => name === "frame-tabs").length, still };
     });
   const expected = { bars: ["offline-banner", "topbar", "frame-tabs"], tabBars: 1, still: ["0px", "auto"] };
-  // (.split-row is positioned already, at its own place: 0px.)
   expect(await moved()).toEqual(expected);
 
-  // The second page beside the first: its own tab bar stays.
   const first = page.locator('.frame-tabs[data-tab-frame="0"]').getByRole("tab").filter({ hasText: `Haupt ${stamp}` });
   await first.click();
-  // The page changes in a view transition, which takes the mouse while it
-  // runs: it has begun once the tab is the chosen one, then its end counts.
   await expect(first).toHaveAttribute("aria-selected", "true");
   await page.waitForFunction(() => !document.documentElement.dataset.viewTransition);
   const from = (await tab.boundingBox())!;
@@ -125,7 +114,6 @@ test("the arrow takes a page's icon's place on hover and for the keyboard only",
   await expect(arrow).toHaveCSS("opacity", "1");
   await editorOf(page).hover();
   await expect(icon).toHaveCSS("opacity", "1");
-  // Focus from the keyboard, on the row and on a button in it.
   for (const target of [row, arrow]) {
     await page.keyboard.press("Tab");
     await target.focus();
@@ -135,8 +123,6 @@ test("the arrow takes a page's icon's place on hover and for the keyboard only",
   }
 });
 
-// A handle mounted anew per key is a node that comes and goes beside the
-// document, the other half of the same cost.
 test("typing keeps the handle of the block, also of one that is there twice", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same handles on touch screens.");
   const { create } = await setup(page);
@@ -147,23 +133,18 @@ test("typing keeps the handle of the block, also of one that is there twice", as
   await expect(handles).toHaveCount(3);
   await lines.nth(1).click();
   await page.keyboard.press("End");
-  // The first change may give the block its id, which is a new handle once.
   await page.keyboard.type(" ganz");
   await expect(page.getByRole("button", { name: "Blockaktionen: Absatz · Gleich ganz", exact: true })).toBeAttached();
   const marked = await handles.evaluateAll((all) => all.map((handle, i) => (handle.dataset.marked = String(i))));
   await page.keyboard.type(" neu", { delay: 60 });
-  // Its label follows once typing pauses; the element is the same.
   const typed = page.getByRole("button", { name: "Blockaktionen: Absatz · Gleich ganz neu", exact: true });
   await expect(typed).toBeAttached();
   expect(await handles.evaluateAll((all) => all.map((handle) => handle.getAttribute("data-marked")))).toEqual(marked);
-  // And it acts on its own block.
   await typed.click();
   await page.getByRole("menuitem", { name: /^Löschen/ }).click();
   await expect(lines).toHaveText(["Gleich", "Ende"]);
 });
 
-// Enter and a letter at once, before the handles are measured again: the new
-// block stands where the next one was, and must not take over its handle.
 test("a letter right after Enter leaves the next block its handle", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same handles on touch screens.");
   const { create } = await setup(page);
@@ -172,13 +153,10 @@ test("a letter right after Enter leaves the next block its handle", async ({ pag
   await expect(lines).toHaveCount(3, { timeout: 30_000 });
   await lines.first().click();
   await page.keyboard.press("End");
-  // The first change may give the blocks their ids, which is a new handle once.
   await page.keyboard.type("s");
   const handle = (text: string) => page.getByRole("button", { name: `Blockaktionen: Absatz · ${text}`, exact: true });
   for (const text of ["Annas", "Berta", "Clara"]) await expect(handle(text)).toBeAttached();
   for (const text of ["Berta", "Clara"]) await handle(text).evaluate((el, mark) => (el.dataset.marked = mark), text);
-  // Each different picture of the handles, frame by frame: the position of
-  // each and the block that starts there, with the mark of the two above.
   const { before, seen } = await editorOf(page).evaluate(async (dom: HTMLElement & { editor: Editor }) => {
     const { editor } = dom;
     const handles = () => [...document.querySelectorAll<HTMLElement>(".document-block-handle")];
@@ -199,8 +177,6 @@ test("a letter right after Enter leaves the next block its handle", async ({ pag
     }
     return { before, seen };
   });
-  // The frame of the change itself can still show the handles as they were
-  // (they are measured in it and drawn after it). Any other picture is right.
   const drawn = seen.filter((picture, i) => i > 0 || picture.positions !== before);
   expect(drawn.length).toBeGreaterThan(0);
   for (const { blocks } of drawn) expect(blocks).toEqual(["- at Annas", "- at X", "Berta at Berta", "Clara at Clara"]);
@@ -208,8 +184,6 @@ test("a letter right after Enter leaves the next block its handle", async ({ pag
   for (const text of ["Annas", "X", "Berta", "Clara"]) await expect(handle(text)).toBeAttached();
 });
 
-// An input rule makes the document shorter; the letter after it came with the
-// handles' old positions, the last one past the end: "outside of fragment".
 test("a letter right after a change that shortens the document throws nothing", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same handles on touch screens.");
   const { create } = await setup(page);
@@ -219,7 +193,6 @@ test("a letter right after a change that shortens the document throws nothing", 
   await lines.first().click();
   await page.keyboard.press("End");
   await expect(page.getByRole("button", { name: "Blockaktionen: Absatz · Ein **fetter*", exact: true })).toBeAttached();
-  // What the rule of "**" does, and a space in the same moment.
   const thrown = await editorOf(page).evaluate((dom: HTMLElement & { editor: Editor }) => {
     const { view } = dom.editor;
     const { from } = view.state.selection;
@@ -253,7 +226,6 @@ test("a date edited in a record lines its name up with the field, and with a tim
   const dialog = page.locator(".record-dialog");
   const value = dialog.getByRole("button", { name: /^Datum: .+, ändern$/ });
   await value.click({ timeout: 60_000 });
-  // The field in its panel: with a time, all but date and time take a whole line.
   const input = page.locator(".date-input");
   const columns = () => input.evaluate((el) => [...el.children].map((child) => [child.classList.contains("date-part"), getComputedStyle(child).gridColumn]));
   await expect(input).not.toHaveAttribute("data-timed");
@@ -263,8 +235,6 @@ test("a date edited in a record lines its name up with the field, and with a tim
   const timed = await columns();
   expect(timed.filter(([part]) => part)).toHaveLength(2);
   for (const [part, column] of timed) expect(column === "1 / -1").toBe(!part);
-  // The same field standing open in the row, as forms show it. The name is as
-  // high as its first line, more than a record's other names (38px).
   const name = await input.evaluate((el) => {
     const row = document.querySelector(".record-dialog .row-property")!;
     const label = row.querySelector(":scope > .row-property-name")!;
@@ -278,9 +248,6 @@ test("a date edited in a record lines its name up with the field, and with a tim
   expect(name.after).toBeGreaterThan(38);
 });
 
-// Style time of an action, from the browser's own counter, against restyling
-// every block once in the same page: a share, so a slow machine does not
-// matter. Before, each cost about two thirds of that, now a fifth or less.
 test("typing, pointing and scrolling in a long document do not restyle its blocks", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same style sheets on phones.");
   const { create } = await setup(page);
@@ -289,14 +256,12 @@ test("typing, pointing and scrolling in a long document do not restyle its block
   const line = editorOf(page).locator(":scope > p", { hasText: "Absatz 700 " });
   await expect(line).toBeAttached({ timeout: 60_000 });
   await line.click();
-  // The document settles: handles, outline, the first save.
   await page.waitForTimeout(3000);
   const box = (await line.boundingBox())!;
 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const styleTime = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "RecalcStyleDuration")!.value * 1000;
-  // The median of five, each with the frames and the idle moment after it.
   const cost = async (action: (i: number) => Promise<void>) => {
     const times: number[] = [];
     for (let i = 0; i < 5; i++) {

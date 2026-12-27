@@ -3991,7 +3991,7 @@
     },
     "tests/browser/layers-labels.spec.ts": {
       "upstream": "4cfca18b8cb625216269bbd11abf149368c49e03",
-      "fork": "d75c4c182568edc5aebe31d1f571f0d2e74bb419"
+      "fork": "5116bc1c19b5f427da6c2f33027e57a015a6cf1c"
     },
     "tests/browser/layout-first-paint.spec.ts": {
       "upstream": "40b8d2fa2f80c555fd5d6ddeb1d5d32f1d6df1c9",
@@ -9455,7 +9455,7 @@
     },
     "tests/stylesheet.test.ts": {
       "upstream": "d4bef7a7e981ba6e7896eb7d781bbf2a4ef9e2a9",
-      "fork": "5e605b9cdad0aca1c82fe73c3e93e310e39a4615"
+      "fork": "c2bea792392366d81120c461e4ff0c9c44d88751"
     },
     "tests/stylus.test.ts": {
       "upstream": "876d210306f427790afaea69f7470245b0d61cae",
