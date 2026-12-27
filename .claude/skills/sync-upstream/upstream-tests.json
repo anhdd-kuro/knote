@@ -5675,7 +5675,7 @@
     },
     "tests/browser/ux-feel.spec.ts": {
       "upstream": "f9018bba89151750b8d005a6dcc686c8d9312f92",
-      "fork": "c4d5c42f90fbd36ac6211472fd8fe6350ad58b78"
+      "fork": "e70f4bfb1d5d7cb616a217acc1fa46477ce32eaf"
     },
     "tests/browser/version-history.spec.ts": {
       "upstream": "9b4865deee06d1dfcf55285c100c098529dd51c7",
@@ -8159,7 +8159,7 @@
     },
     "tests/my-tasks-batch.test.ts": {
       "upstream": "2501fdeed58df39bde5b141065b3bfa82926630d",
-      "fork": "6fd9d7acf36a7b17e04a90ba8e55dd005bfa8980"
+      "fork": "a613d15859c1f7a85438fa4b1e4bd2ea3526ac50"
     },
     "tests/my-tasks-fold-edit.test.ts": {
       "upstream": "ea090e9874c750a8bcfdc5e5a94c274054e60286",

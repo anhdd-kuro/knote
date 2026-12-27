@@ -8,9 +8,9 @@ import { CATALOG_LOCALES, textLanguage } from "@/modules/i18n/i18n";
 import type { Field, Filter, Row } from "@/modules/shared/types";
 import { isEmpty, renderCompare, valueText, type RenderScope } from "./placeholders";
 import type { WorkflowCondition } from "./catalog";
-import { isZonedDateCondition, multiValueOperators } from "@/modules/database-model/database-filters";
+import { absoluteDateOperators, isZonedDateCondition, multiValueOperators } from "@/modules/database-model/database-filters";
 import { isCellNumber } from "@/modules/database-model/empty-value";
-import { dateOnly } from "@/modules/shared/date-values";
+import { dateOnly, isTimed } from "@/modules/shared/date-values";
 import { personCell } from "@/modules/database-model/person-values";
 
 export class ValueError extends Error {
@@ -67,17 +67,19 @@ export function compareNumberText(op: string, text: string, numeric = false): st
 
 export function conditionFilter(c: WorkflowCondition, scope: RenderScope, field: Field, cell: Row["cells"][string], zone = scope.timeZone): Filter {
   const timeZone = c.timeZone || zone;
-  const filter: Filter = { field: field.id, op: c.op, value: "", timeZone, days: c.days };
+  const absolute = absoluteDateOperators.has(c.op);
+  const isLocalTime = absolute && isTimed(cell) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(cell);
+  const filter: Filter = { field: field.id, op: c.op, value: "", timeZone: isLocalTime ? undefined : timeZone, days: c.days };
   if (multiValueOperators.has(c.op)) {
     const values = c.values?.length ? c.values : c.value ? [c.value] : [];
     filter.values = values.map((v) => renderCompare(v, scope));
     return filter;
   }
   const numeric = field.type === "number" || isCellNumber(cell);
-  const date = isZonedDateCondition(c, field);
+  const comparesDays = isZonedDateCondition(c, field) || (absolute && c.op !== "eq" && c.op !== "neq");
   const operand = (v: string) => {
     const text = renderCompare(v, scope);
-    return date ? dateOnly(text, timeZone) : compareNumberText(c.op, text, numeric);
+    return compareNumberText(c.op, comparesDays ? dateOnly(text, timeZone) : text, numeric);
   };
   filter.value = operand(c.value);
   if (c.op === "between" && filter.value.trim() && c.to) {

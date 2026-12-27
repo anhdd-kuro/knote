@@ -15,7 +15,7 @@
 // each change back, in the order to run it (the reverse); tasks.batch.undo
 // runs it – one "Rückgängig" for the whole batch.
 import { z } from "zod";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { parseZone } from "@/modules/shared/person-day";
 import { orm } from "@/modules/platform/orm";
@@ -24,6 +24,8 @@ import { moveDateReminders, trackCompletion } from "@/modules/database-model/rep
 import { documentFingerprint } from "@/modules/databases/database-operations";
 import { moveRecordReminders, shiftTaskReminders } from "@/modules/notifications/page-reminder-shift";
 import { parseRepeat } from "@/modules/shared/recurrence";
+import { dayWithOwnTime } from "@/modules/shared/postpone-options";
+import { taskDoneLogTable } from "@/modules/platform/db-schema/task-done-log";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { docTasksTable } from "@/modules/platform/db-schema/doc-tasks";
 import { membersTable } from "@/modules/platform/db-schema/members";
@@ -72,7 +74,7 @@ export const tasksBatchInput = z.object({
   op: z.discriminatedUnion("kind", [
     // The new due date (null: none); an item's own `due` wins.
     z.object({ kind: z.literal("due"), due: day.nullable().optional(), zone: z.string().max(100).optional() }),
-    z.object({ kind: z.literal("done"), today: day.optional() }),
+    z.object({ kind: z.literal("done"), today: day.optional(), status: z.enum(["done", "cancelled"]).optional() }),
     z.object({ kind: z.literal("delete") }),
     // A journal as `targetId`: its today's day (#1037) – `today`/`zone` say which.
     z.object({ kind: z.literal("move"), targetId: uuid, today: day.optional(), zone: z.string().max(100).optional() }),
@@ -90,7 +92,7 @@ const movedTask = z.object({ undo: moveUndo });
 
 // One step back; run in the order of the list.
 const undoStep = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("task.update"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), due: day.nullable().optional(), status: taskStatus.optional(), repeat: z.string().max(60).nullable().optional(), assignees: z.array(uuid).max(ASSIGN_MAX).optional(), children: z.array(childState).max(5000).optional() }),
+  z.object({ kind: z.literal("task.update"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), due: day.nullable().optional(), status: taskStatus.optional(), repeat: z.string().max(60).nullable().optional(), assignees: z.array(uuid).max(ASSIGN_MAX).optional(), children: z.array(childState).max(5000).optional(), logged: z.array(uuid).max(5000).optional() }),
   z.object({ kind: z.literal("task.delete"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), occurrence: z.string().optional(), days: z.number().int().default(0) }),
   deletedTask.extend({ kind: z.literal("task.restore"), pageId: uuid, rowId: uuid.nullable().optional() }),
   moveUndo.extend({ kind: z.literal("task.move.undo") }),
@@ -116,7 +118,7 @@ async function recordFields(pageId: string): Promise<{ fields: Field[]; settings
 async function stored(task: Extract<Item, { kind: "task" }>) {
   const t = docTasksTable;
   const [row] = await orm
-    .select({ status: t.status, checked: t.checked, due: t.due, repeat: t.repeat })
+    .select({ text: t.text, workspace: t.workspace_id, status: t.status, checked: t.checked, due: t.due, repeat: t.repeat })
     .from(t)
     .where(and(eq(t.page_id, task.pageId), eq(t.row_id, task.rowId || ""), eq(t.idx, task.index)))
     .limit(1);
@@ -199,7 +201,11 @@ async function taskStep(user: Identity, task: Extract<Item, { kind: "task" }>, o
   if (op.kind === "done") {
     const before = await stored(task);
     const status = taskStatus.parse(before?.status ?? (before && Number(before.checked) ? "done" : "open"));
-    if (isClosedStatus(status)) return null;
+    const cancelled = op.status === "cancelled";
+    if (before && isClosedStatus(status)) {
+      if (before.text !== task.text) throw new HttpError(409, "Die Aufgabe wurde inzwischen geändert. Bitte neu laden.");
+      if (!cancelled || status === "cancelled") return null;
+    }
     await writableTaskDocument(user, where.pageId, where.rowId);
     const children: z.infer<typeof childState>[] = [];
     let following: BatchUndoStep | undefined;
@@ -209,7 +215,7 @@ async function taskStep(user: Identity, task: Extract<Item, { kind: "task" }>, o
       if (parent) {
         for (const child of extractTasks(parent.toJSON()).slice(1))
           children.push({ index: task.index + child.index, text: child.text.slice(0, TASK_TEXT_MAX), status: child.status });
-        const next = before?.repeat && nextRepeatTask(parent, op.today || localToday());
+        const next = !cancelled && before?.repeat && nextRepeatTask(parent, op.today || localToday());
         if (next) {
           const index = task.index + children.length + 1;
           const days = before.due ? (Date.parse(next.attrs.due) - Date.parse(before.due)) / 86400000 : 0;
@@ -219,9 +225,15 @@ async function taskStep(user: Identity, task: Extract<Item, { kind: "task" }>, o
       }
       return null;
     });
-    await command(user, { action: "task.update", ...where, checked: true, ...(!!op.today && { today: op.today }) }, true);
+    const since = Date.now();
+    await command(user, { action: "task.update", ...where, ...(cancelled ? { status: "cancelled" } : { checked: true }), ...(!!op.today && { today: op.today }) }, true);
+    const l = taskDoneLogTable;
+    const logged = before && !cancelled
+      ? (await orm.select({ id: l.id }).from(l).where(and(eq(l.workspace_id, before.workspace), gte(l.at, since), eq(l.page_id, where.pageId), eq(l.row_id, where.rowId || ""), eq(l.user_id, user.id)))).map((x) => x.id)
+      : [];
+    if (isClosedStatus(status)) return [];
     const changed = children.filter((child) => !isClosedStatus(child.status));
-    const back: BatchUndoStep = { kind: "task.update", ...where, status, ...(!!before?.repeat && { repeat: before.repeat }), ...(changed.length && { children: changed }) };
+    const back: BatchUndoStep = { kind: "task.update", ...where, status, ...(!!before?.repeat && { repeat: before.repeat }), ...(changed.length && { children: changed }), ...(logged.length && { logged }) };
     // A recurring task put its next occurrence right after it: that goes first.
     return following ? [following, back] : [back];
   }
@@ -269,15 +281,18 @@ async function recordStep(user: Identity, record: Extract<Item, { kind: "record"
     const dates = dueDates(fields, settings, views);
     const field = recordDueField(dates, cells);
     if (!field) throw new HttpError(400, ct("Eigenschaft fehlt.", "Property missing."));
-    const due = record.due !== undefined ? record.due : (op.due ?? null);
+    const zone = parseZone(op.zone);
+    const current = z.string().safeParse(cells[field.id]);
+    const due = record.due !== undefined ? record.due : op.due ? dayWithOwnTime(op.due, { due: null, dueAt: current.data, canTime: true }, zone ?? "UTC") : null;
     // The range's other end comes along (#1776), if the person may write it.
     const range = rangeOther(views, field, fields, dates?.start);
     const other = range && !(await unwritableFieldIds(user, page, fields)).has(range.id) ? { field: range.id, value: cells[range.id] } : null;
-    const next = dueCells(field.id, cells[field.id], due, other, parseZone(op.zone));
+    const next = dueCells(field.id, cells[field.id], due, other, zone);
     await command(user, { action: "row.update", pageId: page.id, rowId: row.id, version, cells: next }, true);
     return [{ kind: "row.cells", pageId: page.id, rowId: row.id, cells: Object.fromEntries(Object.keys(next).map((id) => [id, cells[id] ?? ""])) }];
   }
   if (op.kind === "done") {
+    if (op.status === "cancelled") throw new HttpError(400, ct("Einträge lassen sich so nicht abbrechen.", "Records cannot be cancelled this way."));
     const { fields, settings } = await recordFields(page.id);
     const rule = doneRule(fields, settings);
     if (!rule) throw new HttpError(400, ct("Diese Datenbank kennt kein „Erledigt“.", "This database has no “done” state."));
@@ -336,10 +351,13 @@ export async function undoTasksBatch(user: Identity, raw: Parameters<CommandRunn
   const { undo } = tasksBatchUndoInput.parse(raw);
   for (const step of undo) {
     if (step.kind === "task.update") {
-      const { kind: _kind, children, ...rest } = step;
+      const { kind: _kind, children, logged, ...rest } = step;
       await command(user, { action: "task.update", ...rest }, true);
       for (const child of children ?? [])
         await command(user, { action: "task.update", pageId: step.pageId, rowId: step.rowId, ...child }, true);
+      const l = taskDoneLogTable;
+      if (logged?.length)
+        await orm.delete(l).where(and(inArray(l.id, logged), eq(l.page_id, step.pageId), eq(l.row_id, step.rowId || ""), eq(l.user_id, user.id)));
     } else if (step.kind === "task.delete") {
       const { kind: _kind, occurrence, days, ...rest } = step;
       if (occurrence) {

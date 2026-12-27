@@ -50,7 +50,8 @@ export function dueCells(field: string, before: Cell, due: string | null, other?
     const text = new Date(moved).toISOString();
     return { ...cells, [other.field]: zoned(value) ? text.replace(".000Z", "Z") : text.slice(0, value.length) };
   }
-  const moved = day(value) + day(due) - day(before);
+  const localDay = (date: string) => day((zone && targetOfValue(date, zone)?.day) || date);
+  const moved = day(value) + localDay(due) - localDay(before);
   if (!Number.isFinite(moved)) return cells;
   return { ...cells, [other.field]: new Date(Math.round(moved / DAY) * DAY).toISOString().slice(0, 10) + value.slice(10) };
 }

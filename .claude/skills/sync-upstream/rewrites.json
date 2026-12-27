@@ -40952,7 +40952,7 @@
       "to": [
         "tests/my-tasks-batch.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate batch counts and undo entries without stripping their payloads, and check documented action literals. Sync cbe065cc: the date range test reads typed answers and builds its settings without an empty spread. Check undo of nested tasks and recurring records, including a successor edited since completion."
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate batch counts and undo entries without stripping their payloads, and check documented action literals. Sync cbe065cc: the date range test reads typed answers and builds its settings without an empty spread. Check undo of nested tasks and recurring records, including a successor edited since completion. Check the journal entry after an undo, a tick on a moved task, cancelling a parent and a timed record moved by day."
     },
     {
       "from": "tests/nested-tags-1045.test.ts",
@@ -54128,7 +54128,7 @@
       "to": [
         "modules/api/my-tasks-batch.ts"
       ],
-      "note": "Replace Run with CommandRunner and pass the actor and transaction flag on nested commands. Keep today in the completion payload, validate removal and move results, count nested tasks and narrow skippable errors during batch and undo. Task completion undo restores subtask states and the repeat rule and reminders of an unchanged successor."
+      "note": "Replace Run with CommandRunner and pass the actor and transaction flag on nested commands. Keep today in the completion payload, validate removal and move results, count nested tasks and narrow skippable errors during batch and undo. Task completion undo restores subtask states and the repeat rule and reminders of an unchanged successor. A completed task's undo also removes the entries its tick wrote to task_done_log; a closed task with another text is refused; op done takes status cancelled for tasks and refuses it for records."
     },
     {
       "from": "modules/tasks/personal-tasks.ts",
@@ -80694,7 +80694,7 @@
       "to": [
         "modules/tasks/ui/my-tasks-board.tsx"
       ],
-      "note": "Board cards show AssigneeChips from my-records.tsx; the fork's card properties and classes stay."
+      "note": "Board cards show AssigneeChips from my-records.tsx; the fork's card properties and classes stay. A card dropped on a column keeps its own time of day (dayWithOwnTime)."
     },
     {
       "from": "modules/tasks/ui/my-task-assign-dialog.tsx",
@@ -91546,7 +91546,7 @@
       "to": [
         "tests/browser/ux-feel.spec.ts"
       ],
-      "note": "Wait for home hydration and the interactive page title before timing a click. The task scenario opts into the fixed toolbar so the due-date control is available with the fork’s hidden-by-default toolbar. Use createdResult in Playwright setup to check that page.import returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-fixed-sleep: Waits for the end of its animations, a route held until the spec releases it (tests/browser/frame-signals.ts) instead of fixed pauses; the revisit from the cache must still show its text within 1500 ms. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. The red delete button at the end of the record is gone: every device deletes through \"Weitere Aktionen\" Sync 2fbe7c77: Deletes through K-Note's 'Weitere Aktionen' menu."
+      "note": "Wait for home hydration and the interactive page title before timing a click. The task scenario opts into the fixed toolbar so the due-date control is available with the fork’s hidden-by-default toolbar. Use createdResult in Playwright setup to check that page.import returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-fixed-sleep: Waits for the end of its animations, a route held until the spec releases it (tests/browser/frame-signals.ts) instead of fixed pauses; the revisit from the cache must still show its text within 1500 ms. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. The red delete button at the end of the record is gone: every device deletes through \"Weitere Aktionen\" Sync 2fbe7c77: Deletes through K-Note's 'Weitere Aktionen' menu. My tasks ticks a task off with tasks.batch, so the refused and the slow answer intercept that command."
     },
     {
       "from": "tests/browser/inline-comments.spec.ts",
@@ -105627,7 +105627,7 @@
       "to": [
         "modules/tasks/due-move.ts"
       ],
-      "note": "Sync cbe065cc: typed cells instead of unknown. Move timed ranges without discarding the due time."
+      "note": "Sync cbe065cc: typed cells instead of unknown. Move timed ranges without discarding the due time. An all-day other end moves by the local days of the zone."
     },
     {
       "from": "modules/tasks/ui/my-tasks.tsx",
@@ -105641,7 +105641,7 @@
         "modules/tasks/ui/my-tasks-add.tsx",
         "modules/tasks/ui/my-tasks-filters.tsx"
       ],
-      "note": "Sync cbe065cc: the personal target's title and the bar at the bottom edge are in the fork's parts of the screen. Use the record time for the reminder bell."
+      "note": "Sync cbe065cc: the personal target's title and the bar at the bottom edge are in the fork's parts of the screen. Use the record time for the reminder bell. A row dropped on a due group keeps its own time of day."
     },
     {
       "from": "modules/timetracking/time-tracking.ts",
@@ -106144,7 +106144,7 @@
       "to": [
         "modules/workflows/values.ts"
       ],
-      "note": "Normalize numeric comparisons without changing literal text and share filter construction."
+      "note": "Normalize numeric comparisons without changing literal text and share filter construction. conditionFilter reads a time without an offset on its written day and compares computed dates in the workflow zone."
     },
     {
       "from": "modules/workflows/ui/config-form.tsx",
@@ -106262,7 +106262,7 @@
       "to": [
         "modules/api/my-tasks-batch.ts"
       ],
-      "note": "Accept the device time zone for batch and watch due-date changes, including timed ranges across UTC midnight."
+      "note": "Accept the device time zone for batch and watch due-date changes, including timed ranges across UTC midnight. A day chosen for the selection keeps a record's own time of day."
     },
     {
       "names": [],

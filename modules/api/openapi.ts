@@ -2181,7 +2181,7 @@ export const commandActions: ActionDoc[] = [
     action: "tasks.batch",
     summary: "Change several tasks at once",
     description:
-      "My tasks' selection (#971): up to 200 `items` – tasks in documents (`kind: \"task\"`, found and checked like `task.update`) and records (`kind: \"record\"`) – get the same `op`: `due` sets the due date (an item's own `due` wins – a record's may have a time of day, #1031; null removes it), `done` ticks them off, `delete` removes the tasks from their documents and moves the records to the trash, `move` moves them like `task.move` to `targetId`, `assign` (#1089) gives them to `people` instead of whoever has them (an empty list: nobody) – tasks in documents through `task.update` `assignees`, records through their assignment property (the first person property, as `assignField` of GET /api/records says; one person only unless it takes several), each person a member who may read the task. Each item goes through the command for one task with its own checks; items you may not change (read-only, locked, behind a PIN, changed meanwhile) are skipped and counted in `skipped`, the first one's reason in `reason`. `undo` goes to `tasks.batch.undo` unchanged and puts the whole batch back.",
+      "My tasks' selection (#971): up to 200 `items` – tasks in documents (`kind: \"task\"`, found and checked like `task.update`) and records (`kind: \"record\"`) – get the same `op`: `due` sets the due date (an item's own `due` wins – a record's may have a time of day, #1031; null removes it; a day for the whole selection keeps a record's own time of day, read in `zone`), `done` ticks them off (`status: \"cancelled\"` cancels tasks in documents instead), `delete` removes the tasks from their documents and moves the records to the trash, `move` moves them like `task.move` to `targetId`, `assign` (#1089) gives them to `people` instead of whoever has them (an empty list: nobody) – tasks in documents through `task.update` `assignees`, records through their assignment property (the first person property, as `assignField` of GET /api/records says; one person only unless it takes several), each person a member who may read the task. Each item goes through the command for one task with its own checks; items you may not change (read-only, locked, behind a PIN, changed meanwhile) are skipped and counted in `skipped`, the first one's reason in `reason`. `undo` goes to `tasks.batch.undo` unchanged and puts the whole batch back.",
     input: z.object({
       action: z.literal("tasks.batch"),
       items: z
@@ -2194,8 +2194,8 @@ export const commandActions: ActionDoc[] = [
         .min(1)
         .max(200),
       op: z.discriminatedUnion("kind", [
-        z.object({ kind: z.literal("due"), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
-        z.object({ kind: z.literal("done"), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }),
+        z.object({ kind: z.literal("due"), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), zone: z.string().max(100).optional() }),
+        z.object({ kind: z.literal("done"), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), status: z.enum(["done", "cancelled"]).optional() }),
         z.object({ kind: z.literal("delete") }),
         z.object({ kind: z.literal("move"), targetId: uuid, today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), zone: z.string().max(100).optional() }),
         z.object({ kind: z.literal("assign"), people: z.array(uuid).max(20) }),

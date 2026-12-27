@@ -19,7 +19,8 @@ import { ROW_CHECK, ROW_DRAGGABLE, ROW_DRAGGING, ROW_FLASH, ROW_SELECTED } from 
 import type { TaskMenuRow } from "./my-task-menu";
 import { dueLabel, dueState, localToday } from "@/modules/document-model/task-due";
 import { dueGroupName } from "@/modules/tasks/due-groups";
-import type { PostponeItem } from "@/modules/shared/postpone-options";
+import { dayWithOwnTime, type PostponeItem } from "@/modules/shared/postpone-options";
+import { browserZone } from "@/modules/shared/date-values";
 import { TASK_DRAG_TYPE, BOARD_COLUMNS, DROP_TARGETS, canDrag, columnOf, dropDue } from "@/modules/tasks/board-due";
 
 export type BoardCard = {
@@ -83,7 +84,10 @@ export function MyTasksBoard({ cards, touch }: { cards: BoardCard[]; touch: bool
   if (done.length) columns.push({ name: "Erledigt", cards: done });
   const moveTo = (card: BoardCard, column: string) => {
     const due = dropDue(column, card.due, today);
-    if (due !== undefined) card.onMove(due);
+    if (due === undefined) return;
+    const valueOf = (item: PostponeItem) => due && dayWithOwnTime(due, item, browserZone());
+    if (card.onMoveEach) card.onMoveEach(valueOf);
+    else card.onMove(valueOf({ due: card.due, dueAt: card.dueAt, canTime: !!card.canTime }));
   };
   const drop = (column: string) => (e: React.DragEvent) => {
     e.preventDefault();

@@ -216,6 +216,9 @@ export function postponeValue(target: PostponeTarget, item: PostponeItem, zone: 
   if (item.dueAt && hasOffset(item.dueAt)) return wallInstant(target.day, target.time, zone).toString();
   return `${target.day}T${target.time}`;
 }
+export function dayWithOwnTime(day: string, item: PostponeItem, zone: string): string {
+  return postponeValue({ day, time: itemTime(item, zone) }, item, zone);
+}
 // Whether `target` is where the task is already.
 function unchanged(target: PostponeTarget, item: PostponeItem, zone: string) {
   if (!item.due) return false;

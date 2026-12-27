@@ -54,7 +54,7 @@ fixedToolbarTest("a task ticked off in Meine Aufgaben shows at once and comes ba
   await expect(box).not.toBeChecked();
   // The server refuses: the task is unticked again and the reason shows.
   await page.route("**/api/command", async (route) => {
-    if (route.request().postData()?.includes('"task.update"')) {
+    if (route.request().postData()?.includes('"tasks.batch"')) {
       await new Promise((r) => setTimeout(r, 700));
       return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "Die Aufgabe wurde inzwischen geändert." }) });
     }
@@ -70,7 +70,7 @@ fixedToolbarTest("a task ticked off in Meine Aufgaben shows at once and comes ba
   // Accepted (but slow): ticked at once, then gone from the open tasks.
   await page.unroute("**/api/command");
   await page.route("**/api/command", async (route) => {
-    if (route.request().postData()?.includes('"task.update"')) await new Promise((r) => setTimeout(r, 1500));
+    if (route.request().postData()?.includes('"tasks.batch"')) await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });
   await box.click();

@@ -203,3 +203,74 @@ test("undoing a monthly record restores its rule and leaves no second open recor
   assert.equal((await next())!.id, successor.id);
   assert.equal((await read())!.repeat, "");
 });
+
+const step = (action: Record<string, unknown>) => command(ben, { action: "tasks.batch", ...action }).then((r) => batchResult.parse(r));
+
+test("undoing today's occurrence takes it out of the journal although yesterday's stays done", async () => {
+  const { completedOn } = await import("../modules/ai/journal-completed-list");
+  const pageId = await page(anna, "Habits");
+  const child = `<ul data-type="taskList">${item("Stretch")}</ul>`;
+  await sync(pageId, `<ul data-type="taskList">${item("Run", ' data-due="2031-01-05" data-repeat="daily/1"').replace("</li>", child + "</li>")}</ul>`);
+  const finish = async (index: number, today: string) => {
+    const text = (await myTasks(ben, wid, true)).find((t) => t.pageId === pageId && t.index === index)!.text;
+    return step({ items: [{ kind: "task", pageId, index, text }], op: { kind: "done", today } });
+  };
+  const listed = async () => (await completedOn(ben, wid, new Date().toISOString().slice(0, 10), "UTC")).items.filter((x) => x.pageId === pageId).map((x) => x.title).sort();
+  await finish(0, "2031-01-05");
+  await run("UPDATE task_done_log SET at=at-86400000*2 WHERE page_id=?", pageId);
+  assert.deepEqual(await listed(), []);
+  const { undo } = await finish(2, "2031-01-06");
+  assert.deepEqual(await listed(), ["Run @Ben"]);
+  const foreign = id();
+  await run("INSERT INTO task_done_log(id,page_id,row_id,text,user_id,workspace_id,at) VALUES(?,?,?,?,?,?,?)", foreign, pageId, "", "Run @Ben", anna.id, wid, 1);
+  await command(ben, { action: "tasks.batch.undo", undo: undo.map((s) => { const x = z.looseObject({ logged: z.array(z.string()).optional() }).parse(s); return x.logged ? { ...x, logged: [...x.logged, foreign] } : x; }) });
+  assert.deepEqual(await listed(), []);
+  assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM task_done_log WHERE page_id=?", pageId))!.n), 3);
+});
+
+test("ticking a task whose place another, done task took is reported, not passed over", async () => {
+  const pageId = await page(anna, "Shifted");
+  await sync(pageId, `<ul data-type="taskList">${item("Mine")}</ul>`);
+  const { index, text } = (await myTasks(ben, wid)).find((t) => t.pageId === pageId)!;
+  const mine = { kind: "task", pageId, index, text };
+  await sync(pageId, `<ul data-type="taskList">${item("Other").replace('data-checked="false"', 'data-checked="true"')}${item("Mine")}</ul>`);
+  const r = await step({ items: [mine], op: { kind: "done" } });
+  assert.deepEqual([r.done, r.skipped], [0, 1]);
+  assert.match(String(r.reason), /inzwischen geändert/);
+  assert.deepEqual((({ done, skipped }) => [done, skipped])(await step({ items: [{ ...mine, text: text.replace("Mine", "Other") }], op: { kind: "done" } })), [0, 0]);
+});
+
+test("cancelling a parent and undoing it brings its children back, without a next occurrence", async () => {
+  const pageId = await page(anna, "Trip");
+  const child = `<ul data-type="taskList">${item("Book")}${item("Pay").replace('data-checked="false"', 'data-checked="true"')}</ul>`;
+  await sync(pageId, `<ul data-type="taskList">${item("Travel", ' data-due="2031-01-05" data-repeat="daily/1"').replace("</li>", child + "</li>")}</ul>`);
+  const before = await html(pageId);
+  const { text } = (await myTasks(ben, wid)).find((t) => t.pageId === pageId && t.index === 0)!;
+  const { undo } = await step({ items: [{ kind: "task", pageId, index: 0, text }], op: { kind: "done", status: "cancelled" } });
+  assert.equal((await html(pageId)).match(/data-status="cancelled"/g)?.length, 2);
+  assert.equal((await html(pageId)).match(/Travel/g)?.length, 1);
+  await command(ben, { action: "tasks.batch.undo", undo });
+  assert.equal(await html(pageId), before);
+  await command(anna, { action: "task.update", pageId, index: 0, text, checked: true, today: "2031-01-05" });
+  const late = await step({ items: [{ kind: "task", pageId, index: 0, text }], op: { kind: "done", status: "cancelled" } });
+  assert.equal((await myTasks(ben, wid, true)).find((t) => t.pageId === pageId && t.index === 0)!.status, "cancelled");
+  // Back to done would count as a second completion: nothing to undo.
+  assert.deepEqual([late.done, late.undo], [1, []]);
+});
+
+test("a record cannot be cancelled and is not marked done instead", async () => {
+  const rowId = createdResult(await command(anna, { action: "row.create", pageId: db, cells: { title: "Vertrag", status: "Offen", who: [ben.id] } })).id;
+  const r = await step({ items: [{ kind: "record", pageId: db, rowId }], op: { kind: "done", status: "cancelled" } });
+  assert.deepEqual([r.done, r.skipped], [0, 1]);
+  assert.equal(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))!.cells).status, "Offen");
+});
+
+test("a day chosen for a selection keeps a record's time of day; its own value is taken as given", async () => {
+  const rowId = createdResult(await command(anna, { action: "row.create", pageId: db, cells: { title: "Anruf", status: "Offen", who: [ben.id], due: "2031-01-04T23:30Z" } })).id;
+  const due = async () => JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))!.cells).due;
+  const record = { kind: "record", pageId: db, rowId };
+  await step({ items: [record], op: { kind: "due", due: "2031-01-08", zone: "Asia/Tokyo" } });
+  assert.equal(Date.parse(await due()), Date.parse("2031-01-07T23:30:00Z"));
+  await step({ items: [{ ...record, due: "2031-01-09" }], op: { kind: "due", zone: "Asia/Tokyo" } });
+  assert.equal(await due(), "2031-01-09");
+});

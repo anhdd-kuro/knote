@@ -4975,7 +4975,7 @@ export type CommandTaskMoveUndoResult = {
   ok: true;
 };
 
-/** Change several tasks at once. My tasks' selection (#971): up to 200 `items` – tasks in documents (`kind: "task"`, found and checked like `task.update`) and records (`kind: "record"`) – get the same `op`: `due` sets the due date (an item's own `due` wins – a record's may have a time of day, #1031; null removes it), `done` ticks them off, `delete` removes the tasks from their documents and moves the records to the trash, `move` moves them like `task.move` to `targetId`, `assign` (#1089) gives them to `people` instead of whoever has them (an empty list: nobody) – tasks in documents through `task.update` `assignees`, records through their assignment property (the first person property, as `assignField` of GET /api/records says; one person only unless it takes several), each person a member who may read the task. Each item goes through the command for one task with its own checks; items you may not change (read-only, locked, behind a PIN, changed meanwhile) are skipped and counted in `skipped`, the first one's reason in `reason`. `undo` goes to `tasks.batch.undo` unchanged and puts the whole batch back. */
+/** Change several tasks at once. My tasks' selection (#971): up to 200 `items` – tasks in documents (`kind: "task"`, found and checked like `task.update`) and records (`kind: "record"`) – get the same `op`: `due` sets the due date (an item's own `due` wins – a record's may have a time of day, #1031; null removes it; a day for the whole selection keeps a record's own time of day, read in `zone`), `done` ticks them off (`status: "cancelled"` cancels tasks in documents instead), `delete` removes the tasks from their documents and moves the records to the trash, `move` moves them like `task.move` to `targetId`, `assign` (#1089) gives them to `people` instead of whoever has them (an empty list: nobody) – tasks in documents through `task.update` `assignees`, records through their assignment property (the first person property, as `assignField` of GET /api/records says; one person only unless it takes several), each person a member who may read the task. Each item goes through the command for one task with its own checks; items you may not change (read-only, locked, behind a PIN, changed meanwhile) are skipped and counted in `skipped`, the first one's reason in `reason`. `undo` goes to `tasks.batch.undo` unchanged and puts the whole batch back. */
 export type CommandTasksBatch = {
   action: "tasks.batch";
   items: ({
@@ -4994,9 +4994,11 @@ export type CommandTasksBatch = {
   op: {
     kind: "due";
     due?: string | null;
+    zone?: string;
   } | {
     kind: "done";
     today?: string;
+    status?: "done" | "cancelled";
   } | {
     kind: "delete";
   } | {

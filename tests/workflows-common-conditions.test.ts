@@ -15,6 +15,8 @@ const fields: Field[] = [
   { id: "due", name: "Due", type: "date" },
   { id: "n", name: "Amount", type: "number" },
   { id: "done", name: "Done", type: "checkbox" },
+  { id: "day", name: "Day", type: "formula", formula: "prop(\"Due\")" },
+  { id: "double", name: "Double", type: "formula", formula: "prop(\"Amount\") * 2" },
 ];
 const timeZone = "Asia/Tokyo";
 const instant = "2026-01-01T16:15Z";
@@ -50,6 +52,32 @@ test("Find applies the editor's values, the workflow day and empty-last ordering
   ]);
 });
 
+test("Find reads a local time as written and a computed date in the workflow's zone", async () => {
+  const database = await makeDatabase("Dates", fields);
+  for (const cells of [
+    { title: "Local", due: "2026-01-02T18:00" },
+    { title: "Instant", due: instant, n: 1.5 },
+  ]) await act({ action: "row.create", pageId: database, cells });
+  const find = (left: string, op: WorkflowCondition["op"], value: string, extra: Partial<WorkflowCondition> = {}) =>
+    node("action.record.find", { database, filter: group({ kind: "condition", left, op, value, ...extra }) });
+  const checks = [
+    find("due", "eq", "2026-01-02"), find("due", "after", "2026-01-02"),
+    find("due", "between", "2026-01-02", { to: "2026-01-02" }),
+    find("day", "on_or_before", instant), find("day", "after", instant),
+    find("day", "between", instant, { to: instant }),
+    find("double", "between", "2,5", { to: "3,5" }),
+  ];
+  const { pageId } = await workflow("Dates", { ...chain(node("trigger.manual", {}), ...checks), settings: { timeZone } });
+  await manual(pageId);
+  await drainWorkflows();
+  const run = (await runsOf(pageId)).at(-1)!;
+  assert.equal(run.status, "succeeded", run.error ?? "");
+  const titles = await Promise.all(checks.map(async (check) =>
+    (await outputOf(run.id, check.id)).records.map((r: { title: string }) => r.title).sort()));
+  const both = ["Instant", "Local"];
+  assert.deepEqual(titles, [both, [], both, both, [], both, ["Instant"]]);
+});
+
 test("If distinguishes numbers from text and keeps explicit lists, placeholders and date zones", async () => {
   const { evaluateConditions } = await import("../modules/workflows/nodes/logic");
   const scope = { values: { n_a: { price: 1.5, tags: ["A, B", "C"], due: instant, tag: "C" } }, timeZone, locale: "de" as const };
@@ -65,6 +93,7 @@ test("If distinguishes numbers from text and keeps explicit lists, placeholders 
   assert.equal(await check("{{n_a.due}}", "between", "2026-01-02", { to: "2026-01-02" }), true);
   assert.equal(await check("{{n_a.due}}", "eq", "{{n_a.due}}"), true);
   assert.equal(await check("{{n_a.due}}", "before", "2026-01-02", { timeZone: "UTC" }), true);
+  assert.equal(await check("2026-01-01T16:15:00.000+0000", "on_or_after", "2026-01-02"), true);
 });
 
 test("Switch passes list values and both range bounds to its condition", async () => {

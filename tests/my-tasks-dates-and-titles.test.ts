@@ -72,6 +72,13 @@ test("moving a timed calendar range by day keeps both times", () => {
   });
 });
 
+test("an all-day range end moves by the start's local days across a clock change", () => {
+  for (const [zone, before, last, due, end] of [
+    ["Europe/Berlin", "2027-03-20T00:30:00Z", "2027-03-22", "2027-04-04T23:30:00Z", "2027-04-07"],
+    ["America/New_York", "2027-03-11T00:30:00Z", "2027-03-12", "2027-04-04T23:30:00Z", "2027-04-06"],
+  ]) assert.deepEqual(dueCells("start", before, due, { field: "end", value: last }, zone), { start: due, end });
+});
+
 test("overdue filtering and grouping use the same local day for an instant", async () => {
   const pageId = await page("database");
   const date = "2031-01-04T23:30:00Z";

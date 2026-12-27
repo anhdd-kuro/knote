@@ -205,6 +205,7 @@ import { matchesSearch } from "@/modules/tasks/task-search";
 import { assignEditable, menuSections, recordStatusChoices, titleEditable } from "@/modules/tasks/my-task-menu";
 import { foldGroup, useFoldedGroups } from "@/modules/tasks/my-tasks-folded-client";
 import { DROP_TARGETS, TASK_DRAG_TYPE, canDrag, dropDue, takesDrop } from "@/modules/tasks/board-due";
+import { dayWithOwnTime } from "@/modules/shared/postpone-options";
 import { compareTimes, dueMinutes } from "@/modules/database-model/task-order";
 import type { TaskPropertyField } from "@/modules/tasks/my-task-properties";
 import { dueGroupName, groupByDue } from "@/modules/tasks/due-groups";
@@ -1141,6 +1142,10 @@ export function MyTasks({
     };
   };
 
+  const dropValue = (name: string, m: Mover) => {
+    const due = dropDue(name, m.due, day);
+    return due && dayWithOwnTime(due, { due: m.due, dueAt: m.dueAt, canTime: !!m.canTime }, zone);
+  };
   // The dragged row (#864).
   const draggedMover = (key: string | null) => {
     const entry = key ? entries.find((e) => e.key === key) : undefined;
@@ -1160,13 +1165,13 @@ export function MyTasks({
     if (selected.has(entry.key) && selected.size > 1) {
       const items = picked()
         .filter((e) => !e.checked)
-        .map((e) => ({ entry: e, due: dropDue(name, e.due, day) }))
+        .map((e) => ({ entry: e, due: dropValue(name, mover(e)) }))
         .filter((x): x is { entry: Entry; due: string | null } => x.due !== undefined);
       runBatch({ kind: "due" }, items).catch(reportError);
       return;
     }
     const m = mover(entry);
-    const due = canDrag({ ...m, busy: false }) ? dropDue(name, m.due, day) : undefined;
+    const due = canDrag({ ...m, busy: false }) ? dropValue(name, m) : undefined;
     if (due !== undefined) m.onMove(due);
   };
   // The due groups of the list; while a row is dragged, the empty ones it

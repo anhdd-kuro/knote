@@ -123,11 +123,11 @@ export function useTaskActions({
   };
   const taskTarget = (task: Task) => ({ pageId: task.pageId, rowId: task.rowId, index: task.index, text: task.text });
 
-  const complete = async (item: { kind: "record"; pageId: string; rowId: string } | ({ kind: "task" } & ReturnType<typeof taskTarget>)) => {
+  const complete = async (item: { kind: "record"; pageId: string; rowId: string } | ({ kind: "task" } & ReturnType<typeof taskTarget>), status?: "cancelled") => {
     const result = await api<{ skipped: number; reason?: string; undo: unknown[] }>("/api/command", {
       action: "tasks.batch",
       items: [item],
-      op: { kind: "done", today: today() },
+      op: { kind: "done", today: today(), ...(status && { status }) },
     });
     if (result.skipped) throw new Error(result.reason || t("Aufgabe konnte nicht geändert werden.", "Could not change the task."));
     return result;
@@ -154,8 +154,8 @@ export function useTaskActions({
       apply: () => putTask(task, applied),
       undo: () => putTask(task, { checked: task.checked, due: task.due, status: task.status }),
       commit: () =>
-        ticking && applied.status === "done" && patch.due === undefined
-          ? complete({ kind: "task", ...taskTarget(task) })
+        ticking && patch.due === undefined
+          ? complete({ kind: "task", ...taskTarget(task) }, applied.status === "cancelled" ? "cancelled" : undefined)
           : api<{ undo?: unknown[] }>("/api/command", { action: "task.update", ...taskTarget(task), ...patch }),
       reload: reloadTasks,
     });
