@@ -108,6 +108,34 @@ test("the start page: new workspace data stops a load older than 20 s; its answe
   await unmount();
 });
 
+for (const seconds of [10, 11, 13, 21, 24])
+  test(`the start page keeps finishing loads with answers of 25 s, new workspace data and edits every ${seconds} s`, async (t) => {
+    const { server, load, onSuccess } = slowServer(25_000);
+    let change = () => {};
+    const { pass, unmount } = await mounted(t, function Probe() {
+      const [data, setData] = useState({});
+      change = () => setData({});
+      useWidgetLoads({ boot: data, load, delay: 0, onSuccess, onError });
+      return null;
+    });
+    let longest = 0, since = 0, finished = 0;
+    for (let at = 0; at < 1200; at += seconds) {
+      await pass(seconds * 1000);
+      since = server.finished > finished ? 0 : since + seconds;
+      finished = server.finished;
+      longest = Math.max(longest, since);
+      server.version++;
+      win.dispatchEvent(new win.Event(CONTENT_CHANGED_EVENT));
+      await act(async () => change());
+    }
+    t.diagnostic(`${finished} loads finished in 20 minutes, longest gap ${longest} s, ${server.aborted} stopped`);
+    assert.ok(finished >= 20 && longest <= 75, `${finished} finished, longest gap ${longest} s`);
+    assert.equal(server.most, 1);
+    await pass(90_000);
+    assert.equal(server.shown, server.version);
+    await unmount();
+  });
+
 test("the start page: a load younger than 20 s goes on, and one more follows", async (t) => {
   const { server, load, onSuccess } = slowServer(25_000);
   let change = () => {};
