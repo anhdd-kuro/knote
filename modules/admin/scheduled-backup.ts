@@ -43,8 +43,13 @@ const BACKUP_NAME = /flowplan-[\d-]+\.(sqlite|dump)(\.enc)?$/;
 const HALF_COPY = /^flowplan-[\d-]+\.(sqlite|dump)(\.enc)?\.\d+\.part$/;
 function sweepHalfCopies() {
   const folder = resolve(dataDir(), "backups");
-  if (!existsSync(folder)) return;
-  for (const name of readdirSync(folder).filter((f) => HALF_COPY.test(f))) {
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    return;
+  }
+  for (const name of names.filter((f) => HALF_COPY.test(f))) {
     const path = resolve(folder, name);
     try {
       const file = lstatSync(path);
@@ -202,7 +207,7 @@ async function backupOnce(now: number): Promise<BackupRun> {
     // outcome is recorded on its own (modules/admin/sftp-backup.ts).
     if (made && existsSync(copy) && await sftpBackupActive()) await sendToSftp(made, now);
   } finally {
-    if (existsSync(copy)) rmSync(copy);
+    for (const file of [copy, `${copy}-journal`]) rmSync(file, { force: true });
   }
   return result;
 }

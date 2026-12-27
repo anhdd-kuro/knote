@@ -886,6 +886,12 @@ or with `FLOWPLAN_WORKERS=0`. The instance download, the instance move and
 thread: the first two read files or freeze the instance around the copy and
 rely on nothing changing meanwhile.
 
+While a thread reads (this copy, an export), SQLite cannot start its `-wal`
+file over, so the file grows with every edit. `journal_size_limit` (16 MB,
+`SQLITE_TUNING` in `modules/platform/db.ts`) gives the space back with the
+first edits after the last such reader has ended. A process that exits
+during the copy waits until the copy is written.
+
 ## 8. What Redis/cluster mode needs from this layer
 
 (Written before phase 3a; what was built: §14.)

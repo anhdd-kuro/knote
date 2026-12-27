@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ delete process.env.S3_BUCKET;
 delete process.env.FLOWPLAN_ENCRYPTION_KEY;
 const { run, one, id, transaction } = await import("../modules/platform/db");
 const { snapshotInThread } = await import("../modules/platform/snapshot-thread");
-const { runScheduledBackup } = await import("../modules/admin/scheduled-backup");
+const { backupRuns, runScheduledBackup } = await import("../modules/admin/scheduled-backup");
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const sqlite = { skip: onPostgres && "PostgreSQL is copied by pg_dump" };
@@ -114,6 +114,7 @@ test("a thread that ends in the middle fails the backup and leaves no copy", sql
 import { writeFileSync } from "node:fs";
 parentPort.postMessage("started");
 writeFileSync(workerData.path, "half a copy");
+writeFileSync(workerData.path + "-journal", "its journal");
 process.exit(0);`;
   await withWorker(dies, async () => {
     const result = await runScheduledBackup(Date.UTC(2026, 11, 1, 3, 0));
@@ -207,6 +208,33 @@ test("a killed run's half copy goes before the space is checked; one still being
   rmSync(written);
   rmSync(link);
   rmSync(folder, { recursive: true });
+});
+
+test("a backups folder that cannot be listed is a failed backup in the list of runs", sqlite, async () => {
+  const folder = join(dir, "backups");
+  if (existsSync(folder)) renameSync(folder, `${folder}-aside`);
+  writeFileSync(folder, "not a folder");
+  const at = Date.UTC(2026, 11, 1, 7, 0);
+  try {
+    assert.match((await runScheduledBackup(at)).error ?? "", /EEXIST|ENOTDIR/);
+  } finally {
+    rmSync(folder);
+    if (existsSync(`${folder}-aside`)) renameSync(`${folder}-aside`, folder);
+  }
+  assert.ok((await backupRuns()).find((r) => r.at === at)?.error);
+  assert.deepEqual(readdirSync(join(dir, "tmp")), []);
+});
+
+test("the room the WAL file took during a long copy comes back with the next edits", sqlite, async () => {
+  const wal = join(dir, "flowplan.sqlite-wal");
+  const copy = new DatabaseSync(join(dir, "flowplan.sqlite"), { readOnly: true });
+  copy.exec("BEGIN");
+  copy.prepare("SELECT count(*) FROM users").get();
+  for (let i = 0; i < 5; i++) await setting("grows", String(i).repeat(8 * MB));
+  assert.ok(statSync(wal).size > 32 * MB);
+  copy.close();
+  for (let i = 0; i < 3; i++) await setting("after", String(i));
+  assert.ok(statSync(wal).size <= 16 * MB, `${statSync(wal).size} bytes stay`);
 });
 
 test("the scheduled backup answers while it runs", sqlite, async () => {

@@ -5102,7 +5102,7 @@ async function openSteps(backend: "sqlite" | "postgres") {
 //   copies (address space, not memory; WAL frames still go through read()).
 // - temp_store=MEMORY: sorts and temporary indexes in memory, not in files.
 const SQLITE_TUNING =
-  "PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY; PRAGMA analysis_limit=400;";
+  "PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY; PRAGMA analysis_limit=400; PRAGMA journal_size_limit=16777216;";
 const OPTIMIZE_EVERY = 6 * 3600_000;
 // FTS5 reads and clears its segments by key ranges of its own table
 // (…_data). With statistics of an empty index ("2 rows", taken when an

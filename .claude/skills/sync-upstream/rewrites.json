@@ -2821,6 +2821,16 @@
     {
       "from": "modules/platform/db.ts",
       "names": [
+        "SQLITE_TUNING"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Adds PRAGMA journal_size_limit (16 MB): the scheduled backup copies in a thread while others save, and the WAL file gives the space back afterwards. Keep it when upstream changes the other pragmas."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
         "statement",
         "sqliteAll",
         "migrateCardDavFields",
