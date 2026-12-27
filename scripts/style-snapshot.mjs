@@ -397,6 +397,16 @@ function useSheets(base) {
   return missing;
 }
 
+export function remeasureSvgText() {
+  const texts = [...document.querySelectorAll("svg text")];
+  const kept = texts.map((text) => text.getAttribute("style"));
+  for (const text of texts) text.style.setProperty("display", "none", "important");
+  document.body.getBoundingClientRect();
+  for (const [i, text] of texts.entries()) {
+    text.setAttribute("style", kept[i] ?? "");
+    if (kept[i] === null) text.removeAttribute("style");
+  }
+}
 function transitionsOff(off) {
   document.querySelector("style[data-style-still]")?.remove();
   if (!off) return;
@@ -407,7 +417,7 @@ function transitionsOff(off) {
 }
 
 const NOT_STILL = "not the same state after the swap";
-const RESTLESS = new Set(["math-popover-results", "firefox phone-wb-rack-library", "firefox phone-wb-rack-netbox", "webkit my-tasks-menu-reminder"]);
+const RESTLESS = new Set(["math-popover-results", "firefox my-tasks-menu-reminder"]);
 export const mustCompare = (browser, name, error) => error.startsWith(NOT_STILL) && !RESTLESS.has(name) && !RESTLESS.has(`${browser} ${name}`);
 export async function untilStill(open) {
   const first = await open(0);
@@ -429,6 +439,7 @@ export const swapWith = (base) => async (page, again = 0) => {
     await page.route("**/api/**", () => {});
   }
   const read = async () => {
+    await page.evaluate(remeasureSvgText);
     await page.evaluate(async () => {
       document.body.getBoundingClientRect();
       await document.fonts.ready;

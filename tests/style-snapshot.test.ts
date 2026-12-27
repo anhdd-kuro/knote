@@ -245,9 +245,26 @@ test("a state lost by the swap stays a failure until it opens again and compares
 test("a state that one browser cannot restore still has to compare in the others", async () => {
   const { mustCompare } = await import("../scripts/style-snapshot.mjs");
   const lost = "not the same state after the swap: color at html";
-  assert.equal(mustCompare("firefox", "phone-wb-rack-netbox", lost), false);
-  assert.equal(mustCompare("chromium", "phone-wb-rack-netbox", lost), true);
-  assert.equal(mustCompare("webkit", "phone-wb-rack-netbox", lost), true);
+  assert.equal(mustCompare("firefox", "my-tasks-menu-reminder", lost), false);
+  assert.equal(mustCompare("chromium", "my-tasks-menu-reminder", lost), true);
+  assert.equal(mustCompare("webkit", "my-tasks-menu-reminder", lost), true);
   assert.equal(mustCompare("firefox", "home", lost), true);
   assert.equal(mustCompare("firefox", "home", "locator.waitFor: Timeout"), false);
+});
+
+test("SVG text is measured anew without a trace in its style", async (t) => {
+  const { launchChromium } = await import("../scripts/chromium.mjs");
+  const { remeasureSvgText } = await import("../scripts/style-snapshot.mjs");
+  const { browser } = await launchChromium();
+  if (!browser) return t.skip("no Chromium");
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<style>.gone{display:none}</style><svg><text>a</text><text style="fill: red">b</text><text class="gone">c</text></svg>');
+    const before = await page.locator("svg").innerHTML();
+    await page.evaluate(remeasureSvgText);
+    assert.equal(await page.locator("svg").innerHTML(), before);
+    assert.deepEqual(await page.locator("text").evaluateAll((all) => all.map((text) => getComputedStyle(text).display)), ["block", "block", "none"]);
+  } finally {
+    await browser.close();
+  }
 });

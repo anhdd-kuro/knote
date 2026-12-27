@@ -7534,7 +7534,7 @@ export const STATES = [
     name: "my-tasks-menu-reminder",
     open: async (p, c) => {
       await myTaskMenu(p, c);
-      await p.locator(".my-task-menu .page-menu-sub-trigger").filter({ hasText: ja("Reminder") }).click();
+      await p.locator(".my-task-menu .page-menu-sub-trigger").filter({ hasText: ja("Reminder") }).press("Enter");
       await visible(p.locator(".my-task-menu-sub"));
       await settle(p);
     },
