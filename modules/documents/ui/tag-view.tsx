@@ -12,6 +12,7 @@
 // Tags named as paths ("Health/Skin/Eczema", #1045, modules/shared/tag-paths.ts) show
 // as a tree: each below its parent, by its last segment, the counts with
 // the tags below; a tag's list holds the pages and records of those too.
+import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useState, useMemo } from "react";
@@ -84,7 +85,9 @@ export function TagView({
   }, [selected, boot.workspace.id, sameName]);
   const [taxonomyRound, setTaxonomyRound] = useState({ taxonomy, round: 0 });
   if (taxonomyRound.taxonomy !== taxonomy) setTaxonomyRound({ taxonomy, round: taxonomyRound.round + 1 });
-  useAbortableTask(loadListing, { reload: taxonomyRound.round, onSuccess: setListing, onError: () => setListing(null) });
+  const [changes, setChanges] = useState(0);
+  useContentChanges(() => setChanges((n) => n + 1));
+  useAbortableTask(loadListing, { reload: taxonomyRound.round + changes, onSuccess: setListing, onError: () => setListing(null) });
   const tags = useMemo(() => taxonomy?.tags ?? [], [taxonomy]);
   // With the tags below each (#1045): a page or record counts once.
   const recordCounts = new Map((listing?.tags ?? []).map((x) => [x.id, x.recordsWithin ?? x.records ?? 0]));

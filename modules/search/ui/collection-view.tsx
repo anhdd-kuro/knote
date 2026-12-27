@@ -7,6 +7,7 @@
 import { displayDate } from "@/modules/shared/display-date";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { CaretDown, CaretUp, Copy, FunnelSimple, ListBullets, PencilSimple, Rows, ShareNetwork, Table, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
@@ -80,7 +81,9 @@ export function CollectionView({
     [view, setView] = useState<"list" | "table">("list"),
     [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "updated", desc: true }),
     [loadingMore, setLoadingMore] = useState(false),
-    [moreFailed, setMoreFailed] = useState(false);
+    [moreFailed, setMoreFailed] = useState(false),
+    [changes, setChanges] = useState(0);
+  useContentChanges(() => setChanges((n) => n + 1));
   // How many results are shown (a refresh keeps them all), and which
   // request is current (a page answered after a refresh is dropped).
   const loaded = useRef(PAGE),
@@ -100,6 +103,7 @@ export function CollectionView({
     return { request, result };
   }, [request]);
   useAbortableTask(refresh, {
+    reload: changes,
     onStart() {
       if (opened.current === null) setView(readView());
       // A collection opened anew starts without the old one's results.

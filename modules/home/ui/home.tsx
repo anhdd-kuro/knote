@@ -7,6 +7,7 @@
 // (modules/home/ui/home-editor.tsx).
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useInterval } from "@/modules/ui/ui/browser-effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
@@ -98,17 +99,18 @@ function WorkspaceHome(props: HomeProps) {
   });
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   // Back on the start page or the tab: fresh data, at most every 20 s.
+  const refreshIfStale = useCallback(() => {
+    if (Date.now() - lastLoad.current > 20_000) reload();
+  }, [reload]);
+  useContentChanges(refreshIfStale);
   useSubscription(() => {
-    const refreshIfStale = () => {
-      if (Date.now() - lastLoad.current > 20_000) reload();
-    };
     if (boot.home) refreshIfStale();
     const onVisible = () => {
       if (document.visibilityState === "visible") refreshIfStale();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [boot, reload]);
+  }, [boot, refreshIfStale]);
   useInterval(() => {
     if (document.visibilityState === "visible") reload();
   }, 5 * 60_000);

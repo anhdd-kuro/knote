@@ -106339,6 +106339,47 @@
         "modules/folders/ui/folder-view.tsx"
       ],
       "note": "Fork: calls useEditedTimes()."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "useWorkspaceSignals"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts",
+        "modules/ui/ui/content-changes.ts"
+      ],
+      "note": "Fork: a signal about changed pages that does not load the bootstrap is passed on as CONTENT_CHANGED_EVENT. A new upstream view that reads its own data again when the bootstrap changes needs useContentChanges() (content-changes.ts) too."
+    },
+    {
+      "from": "modules/search/ui/collection-view.tsx",
+      "names": [
+        "CollectionView"
+      ],
+      "to": [
+        "modules/search/ui/collection-view.tsx"
+      ],
+      "note": "Fork: reads its results again with useContentChanges() as well as with a new bootstrap."
+    },
+    {
+      "from": "modules/documents/ui/tag-view.tsx",
+      "names": [
+        "TagView"
+      ],
+      "to": [
+        "modules/documents/ui/tag-view.tsx"
+      ],
+      "note": "Fork: reads the record counts again with useContentChanges() as well as with a new taxonomy."
+    },
+    {
+      "from": "modules/home/ui/home.tsx",
+      "names": [
+        "WorkspaceHome"
+      ],
+      "to": [
+        "modules/home/ui/home.tsx"
+      ],
+      "note": "Fork: reloads stale widgets with useContentChanges() as well as with a new bootstrap."
     }
   ]
 }

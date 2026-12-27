@@ -9,6 +9,7 @@
 // or not (the sound for new ones, modules/notifications/ui/use-notification-sound-alerts.ts).
 import { useSubscription } from "./effects";
 import { useEffectEvent, useState, type RefObject } from "react";
+import { CONTENT_CHANGED_EVENT } from "./content-changes";
 import { editedTimesShown, onEditedTimes } from "./edited-times";
 import { FLOWLET_LIVE_EVENT } from "./flowlet-live-event";
 import { followWorkspace, type LiveEvent } from "./workspace-live";
@@ -154,7 +155,10 @@ export function useWorkspaceSignals(
         if (event.type === "ready" || event.parts.includes("chat"))
           window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: event.type === "changed" ? (event.chats ?? []) : null }));
         const wanted = wantedFor(event, openPage.current, editedTimesShown());
-        if (event.type === "changed" && event.parts.includes("pages") && !wanted?.boot) timesOld = true;
+        if (event.type === "changed" && event.parts.includes("pages") && !wanted?.boot) {
+          timesOld = true;
+          window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
+        }
         if (wanted) want(wanted);
       },
       state: setLive,
