@@ -1197,7 +1197,8 @@ export default function Whiteboard({
     if (globalThis.EventSource === undefined) {
       if (!guest) startPolling();
     } else {
-      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}`);
+      syncClient.current = syncClient.current || crypto.randomUUID();
+      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}&client=${syncClient.current}`);
       source.onopen = () => {
         // Anything missed while the channel was down: one exchange now.
         boardLive.current = true;

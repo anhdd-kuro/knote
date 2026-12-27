@@ -25,7 +25,7 @@ export type BoardCursor = {
   // The presenter's fading marker (drawn like the laser, as a highlighter).
   mark?: boolean;
 };
-type Listener = { userId: string; send: (event: string) => void; content: boolean };
+type Listener = { userId: string; send: (event: string) => void; content: (from: z.JSONType | undefined) => boolean };
 type Board = { cursors: Map<string, BoardCursor>; listeners: Set<Listener> };
 
 const STALE_MS = 15_000;
@@ -45,11 +45,13 @@ type BoardEvent = BoardSignal | { type: "leave"; userId: string } | ({ type: "cu
 export type BoardChange = { update: string; generation: string };
 function broadcast(b: Board, payload: BoardEvent, except?: string, change?: BoardChange) {
   const event = `data: ${JSON.stringify(payload)}\n\n`;
-  const full = change ? `data: ${JSON.stringify({ ...payload, ...change })}\n\n` : event;
+  let full = "";
+  const from = "from" in payload ? payload.from : undefined;
   for (const listener of b.listeners)
     if (listener.userId !== except)
       try {
-        listener.send(listener.content ? full : event);
+        if (change && listener.content(from)) listener.send((full ||= `data: ${JSON.stringify({ ...payload, ...change })}\n\n`));
+        else listener.send(event);
       } catch {
         b.listeners.delete(listener);
       }
@@ -127,7 +129,7 @@ export function watchBoard(
   pageId: string,
   userId: string,
   send: (event: string) => void,
-  content = false,
+  content: Listener["content"] = () => false,
 ) {
   const b = board(pageId);
   const listener = { userId, send, content };

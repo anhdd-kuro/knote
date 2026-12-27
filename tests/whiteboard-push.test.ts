@@ -31,7 +31,7 @@ const { command, bootstrap, pageData } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { syncWhiteboard, restoreWhiteboardSnapshot } = await import("../modules/whiteboards/whiteboard");
 const { facilitate } = await import("../modules/whiteboards/whiteboard-facilitation");
-const { watchBoard } = await import("../modules/whiteboards/whiteboard-presence");
+const { signalBoard, watchBoard } = await import("../modules/whiteboards/whiteboard-presence");
 const { applyPushedChange, PUSH_LIMIT } = await import("../modules/whiteboards/whiteboard-push");
 const { installPrivateRouting, newClientId, privateUpdate, setPrivateRouting, withoutClients } = await import("../modules/whiteboards/whiteboard-private-mode");
 const { syncSharedBoard, watchSharedBoard } = await import("../modules/publishing/share-canvas");
@@ -56,7 +56,7 @@ function parse(chunk: string): Signal | null {
 }
 function listen(pageId: string, content = true) {
   const chunks: string[] = [];
-  const stop = watchBoard(pageId, "listener", (chunk) => chunks.push(chunk), content);
+  const stop = watchBoard(pageId, "listener", (chunk) => chunks.push(chunk), () => content);
   return { chunks, stop, changed: () => chunks.map(parse).filter((event): event is Signal => event?.type === "changed") };
 }
 async function browser(pageId: string, who = mara) {
@@ -315,31 +315,91 @@ test("guests get the bare signal; their own changes reach the members without co
   }
 });
 
-test("the stream carries content only for the account the board was opened with", async () => {
+async function streams(pageId: string, who: Identity) {
   const { GET } = await import("../app/api/[...path]/handler");
   const { createSession, cookieName } = await import("../modules/auth/auth");
-  const pageId = await create();
-  const a = await browser(pageId);
-  await a.sync();
-  const { token } = await createSession(ben.id, [], undefined, {}, new Headers());
-  const open = async (query: string) => {
+  const { token } = await createSession(who.id, [], undefined, {}, new Headers());
+  return async (query: string) => {
     const leave = new AbortController();
     const path = `/api/whiteboards/${pageId}/cursors`;
     const request = new Request(`http://localhost:3000${path}${query}`, { headers: { Accept: "text/event-stream", Cookie: `${cookieName}=${token}` }, signal: leave.signal });
     const { value } = await inRequestScope(request, async () => await GET(request, { params: Promise.resolve({ path: path.split("/").slice(2) }) }));
     assert.equal(value.status, 200);
-    return { leave, text: value.text() };
+    assert.ok(value.body);
+    const reader = value.body.pipeThrough(new TextDecoderStream()).getReader();
+    const next = async () => (await reader.read()).value;
+    const end = async () => {
+      leave.abort();
+      const events: Signal[] = [];
+      for (let chunk = await next(); chunk !== undefined; chunk = await next()) {
+        const event = parse(chunk);
+        if (event?.type === "changed") events.push(event);
+      }
+      return events;
+    };
+    return { next, end };
   };
+}
+
+test("the tab that made a change does not get it back; the person's other tabs do", async () => {
+  const pageId = await create();
+  const a = await browser(pageId);
+  await a.sync();
+  const open = await streams(pageId, mara);
+  const own = await open(`?account=${mara.id}&client=${a.tag}`),
+    other = await open(`?account=${mara.id}&client=${crypto.randomUUID()}`),
+    unnamed = await open(`?account=${mara.id}`);
+  a.add("From this tab");
+  await a.sync();
+  const [mine, ...others] = await Promise.all([own, other, unnamed].map((stream) => stream.end()));
+  assert.deepEqual(mine, [{ type: "changed", from: a.tag }]);
+  for (const [signal] of others) assert.ok(signal.update);
+});
+
+test("while the access check is late the stream carries no content, afterwards it does again", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.now() });
+  const pageId = await create();
+  const stream = await (await streams(pageId, ben))(`?account=${ben.id}`);
+  const change = { update: "AAA=", generation: "g" };
+  try {
+    signalBoard(pageId, { type: "changed", from: "in time" }, undefined, change);
+    t.mock.timers.tick(15_000);
+    signalBoard(pageId, { type: "changed", from: "late" }, undefined, change);
+    for (let chunk = await stream.next(); chunk !== ": ping\n\n"; chunk = await stream.next()) {
+      const event = parse(chunk ?? "");
+      if (event?.from === "in time") assert.equal(event.update, change.update);
+      if (event?.from === "late") assert.equal(event.update, undefined);
+    }
+    signalBoard(pageId, { type: "changed", from: "checked" }, undefined, change);
+  } finally {
+    const [signal] = await stream.end();
+    assert.deepEqual(signal, { type: "changed", from: "checked", ...change });
+  }
+});
+
+test("a stream nobody reads keeps a limited amount of content", async () => {
+  const pageId = await create();
+  const stream = await (await streams(pageId, ben))(`?account=${ben.id}`);
+  const change = { update: "A".repeat(PUSH_LIMIT), generation: "g" };
+  for (let i = 0; i < 40; i++) signalBoard(pageId, { type: "changed", from: String(i) }, undefined, change);
+  const signals = await stream.end();
+  assert.deepEqual(signals.map((signal) => signal.from), Array.from({ length: 40 }, (_, i) => String(i)));
+  assert.ok(signals[0].update);
+  assert.equal(signals[39].update, undefined);
+  assert.ok(signals.reduce((sum, signal) => sum + (signal.update?.length ?? 0), 0) <= 5 * PUSH_LIMIT);
+});
+
+test("the stream carries content only for the account the board was opened with", async () => {
+  const pageId = await create();
+  const a = await browser(pageId);
+  await a.sync();
+  const open = await streams(pageId, ben);
   const named = await open(`?account=${ben.id}`),
     another = await open(`?account=${mara.id}`),
     older = await open("");
   a.add("For Ben");
   await a.sync();
-  const read = async (stream: Awaited<ReturnType<typeof open>>) => {
-    stream.leave.abort();
-    return (await stream.text).split(/(?<=\n\n)/).map(parse).filter((event) => event?.type === "changed");
-  };
-  const [[signal], ...others] = await Promise.all([named, another, older].map(read));
+  const [[signal], ...others] = await Promise.all([named, another, older].map((stream) => stream.end()));
   assert.ok(signal?.update);
   assert.equal(signal.generation, a.generation);
   for (const signals of others) assert.deepEqual(signals, [{ type: "changed", from: a.tag }]);

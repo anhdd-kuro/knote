@@ -45,6 +45,7 @@ import { requireBodySize } from "@/modules/files/upload-safety";
 import { uploadsDir } from "@/modules/platform/storage";
 import { readMultipartStream, sweepIncoming } from "@/modules/files/multipart-stream";
 import { boardCursors, moveCursor, watchBoard } from "@/modules/whiteboards/whiteboard-presence";
+import { ACCESS_CHECK_MS, PUSH_BACKLOG } from "@/modules/whiteboards/whiteboard-push";
 import { notebookPeers, sheetTrash } from "@/modules/notebooks/notebook-organize";
 import { storageOverview } from "@/modules/admin/storage-overview";
 import { backendDiagnostics, installMethod } from "@/modules/admin/diagnostics";
@@ -1781,6 +1782,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       });
     }
     if (path.length === 3 && path[0] === "whiteboards" && path[2] === "cursors") {
+      let checked = Date.now();
       const page = await requirePage(user, z.uuid().parse(path[1]));
       // Notebooks share the channel: presenting and following (modules/notebooks/ui).
       if (page.kind !== "whiteboard" && page.kind !== "notebook") throw new HttpError(400, "Kein Whiteboard.");
@@ -1798,22 +1800,31 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       const shield = await streamProtection(user, page.id);
       const encoder = new TextEncoder();
       let stop = () => {};
+      const tab = url.searchParams.get("client");
+      const named = url.searchParams.get("account") === user.id;
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           const raw = (chunk: string) => controller.enqueue(encoder.encode(chunk));
           const guard = shield && guardUnlockedStream({ ...shield, send: raw, revoke: () => stop() });
           const send = guard ? guard.send : raw;
-          const unwatch = watchBoard(page.id, user.id, send, url.searchParams.get("account") === user.id);
+          const unwatch = watchBoard(
+            page.id,
+            user.id,
+            send,
+            (from) => named && (!tab || from !== tab) && Date.now() - checked < ACCESS_CHECK_MS && (controller.desiredSize ?? 0) > 0,
+          );
           // The instance stops: the browser reconnects to another one.
           const forget = onShutdown(() => stop());
           const ping = setInterval(async () => {
+            const asked = Date.now();
             try {
               if (!(await boardAllowed())) return stop();
+              checked = asked;
               send(": ping\n\n");
             } catch {
               stop();
             }
-          }, 15_000);
+          }, ACCESS_CHECK_MS);
           stop = () => {
             clearInterval(ping);
             guard?.forget();
@@ -1828,7 +1839,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
         cancel() {
           stop();
         },
-      });
+      }, new ByteLengthQueuingStrategy({ highWaterMark: PUSH_BACKLOG }));
       return new Response(stream, {
         headers: {
           "Content-Type": "text/event-stream; charset=utf-8",
