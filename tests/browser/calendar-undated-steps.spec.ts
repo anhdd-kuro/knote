@@ -2,9 +2,6 @@ import { test, expect, type Page } from "@playwright/test";
 
 test.use({ timezoneId: "UTC" });
 
-// The calendar's list of records without a date is drawn in steps of 100:
-// thousands of them were drawn again on every change of the month.
-
 type Entry = { id: string; cells: { title?: string; start?: string } };
 
 async function fixture(page: Page, name: string, undated: number) {
@@ -28,7 +25,6 @@ async function fixture(page: Page, name: string, undated: number) {
     ],
     views: [{ id: "calendar", name: "Kalender", type: "calendar", filters: [], sorts: [], dateField: "start", calendar: { mode: "month", timeZone: "UTC" } }],
   });
-  // The 15th is in the month's grid on every day of the year.
   const day = `${new Date().toISOString().slice(0, 7)}-15`;
   await command({ action: "row.create", pageId, cells: { title: "Abnahme", start: day } });
   for (let i = 1; i <= undated; i++) await command({ action: "row.create", pageId, cells: { title: `Offen ${String(i).padStart(3, "0")}` } });
@@ -38,8 +34,6 @@ async function fixture(page: Page, name: string, undated: number) {
   return { pageId, day, start, calendar, list, entries: list.locator(".calendar-unscheduled"), more: list.getByRole("button", { name: /^Weitere / }), cleanup: () => command({ action: "page.delete", pageId }) };
 }
 
-// The dated entry dragged by the mouse onto the list of records without a
-// date, or onto the drop zone in the place of an empty one.
 async function dropOnList(page: Page, f: Awaited<ReturnType<typeof fixture>>, over = async () => {}) {
   const chip = f.calendar.locator(`.calendar-day[data-day="${f.day}"] .calendar-event`).filter({ hasText: "Abnahme" });
   await chip.scrollIntoViewIfNeeded();
@@ -63,7 +57,6 @@ test("records without a date show in steps of 100, by keyboard too, and stay sho
     await page.goto(`/#page=${f.pageId}`);
     await expect(f.entries).toHaveCount(100, { timeout: 20_000 });
     await expect(f.more).toHaveText("Weitere 100 von 130 anzeigen");
-    // Scrolling to the button draws nothing more: the list would grow back.
     await f.more.scrollIntoViewIfNeeded();
     await expect(f.entries).toHaveCount(100);
     await f.more.focus();
@@ -71,19 +64,16 @@ test("records without a date show in steps of 100, by keyboard too, and stay sho
     await expect(f.entries).toHaveCount(200);
     await expect(f.more).toHaveText("Weitere 30 von 30 anzeigen");
     await expect(f.more).toBeFocused();
-    // The number shown outlasts a change of the month.
     const month = f.calendar.locator(".calendar-title"),
       before = await month.textContent();
     await f.calendar.getByRole("button", { name: "Nächster Zeitraum" }).click();
     await expect(month).not.toHaveText(before!);
     await expect(f.entries).toHaveCount(200);
-    // The last step takes the button away: the focus goes to its first record.
     await f.more.focus();
     await page.keyboard.press("Enter");
     await expect(f.entries).toHaveCount(230);
     await expect(f.more).toHaveCount(0);
     await expect(f.entries.nth(200).getByRole("button", { name: "Offen 201", exact: true })).toBeFocused();
-    // The search covers the records that are not drawn.
     await page.reload();
     await expect(f.entries).toHaveCount(100, { timeout: 20_000 });
     await page.locator("button.toolbar-chip", { hasText: "Suchen" }).click();
@@ -91,7 +81,6 @@ test("records without a date show in steps of 100, by keyboard too, and stay sho
     await expect(f.entries).toHaveCount(31);
     await expect(f.entries.last()).toContainText("Offen 230");
     await expect(f.more).toHaveCount(0);
-    // 131 of the 230 names hold a 1: the button counts the matches alone.
     await page.getByLabel("Datenbank durchsuchen").fill("1");
     await expect(f.entries).toHaveCount(100);
     await expect(f.more).toHaveText("Weitere 31 von 31 anzeigen");
@@ -172,7 +161,6 @@ test("Termin festlegen on a record of the second step dates that record", async 
     await dialog.getByRole("button", { name: "Termin speichern", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     expect(await f.start("Offen 101")).toBe(f.day);
-    // A hundred are left: all of them drawn, and no button.
     await expect(f.entries).toHaveCount(100);
     await expect(f.more).toHaveCount(0);
   } finally {

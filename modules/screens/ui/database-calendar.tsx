@@ -74,9 +74,6 @@ import { cn } from "@/modules/ui/cn";
 // An entry in its calendar's colour (.calendar-tinted, #1737) keeps it on the
 // month's and all-day row's white cards, whose own background outranks it.
 const TINTED_CARD = "[background:color-mix(in_srgb,var(--swatch)_18%,var(--bg))]";
-// Records without a date drawn at once; more follow with the button, as in
-// the other views (MoreRows, modules/screens/ui/database-view.tsx). Never on
-// scrolling: all that are drawn are drawn again on each change of the month.
 const UNDATED_STEP = 100;
 const PX = 1; // One elapsed minute per pixel; DST days have 23/24/25 real hours.
 type Drag = {
@@ -747,7 +744,6 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   const undatedLeft = undated.length - undatedLimit;
   function showMoreUndated() {
     flushSync(() => setUndatedLimit(undatedLimit + UNDATED_STEP));
-    // The last step takes the button away: its first record gets the focus.
     if (undatedLeft <= UNDATED_STEP)
       unscheduleZone.current
         ?.querySelectorAll(".calendar-unscheduled")
