@@ -187,6 +187,43 @@ type Sizes = { heights: ReadonlyMap<string, number>; average: number };
 // What a drawing was made from: any change of it draws, and is measured.
 type Drawing = { render: (index: number) => ReactNode; keys: string[]; count: number; range: Window; all: number; sizes: Sizes };
 
+export function rowMemory() {
+  let list = "";
+  const sizes = new Map<string, Sizes>();
+  return {
+    get: (key: string, name: string) => (key === list ? sizes.get(name) : undefined),
+    set: (key: string, name: string, now: Sizes) => {
+      if (key !== list) sizes.clear();
+      list = key;
+      sizes.set(name, now);
+    },
+  };
+}
+export type RowMemory = ReturnType<typeof rowMemory>;
+
+const precedes = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+function besideFocus(anchor: Element, keys: string[]) {
+  const focus = document.activeElement;
+  if (!focus || focus === document.body || anchor.parentElement?.contains(focus)) return [];
+  const others = [...instances].flatMap((i) => i.anchor() ?? []).filter((o) => o !== anchor && !o.parentElement?.contains(focus));
+  const ahead = precedes(focus, anchor);
+  if (others.some((o) => (ahead ? precedes(focus, o) && precedes(o, anchor) : precedes(anchor, o) && precedes(o, focus)))) return [];
+  return [ahead ? keys[0] : keys.at(-1)];
+}
+function selectedRange(list: Element | null | undefined) {
+  const selection = window.getSelection();
+  if (!list || !selection?.rangeCount || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  const inside = range.commonAncestorContainer;
+  const editor = (inside instanceof HTMLElement ? inside : inside.parentElement)?.isContentEditable;
+  return !editor && range.intersectsNode(list) ? range : null;
+}
+function selectedRow(list: Element | null | undefined, attribute: RowAttribute) {
+  const inside = selectedRange(list)?.commonAncestorContainer;
+  const row = (inside instanceof Element ? inside : inside?.parentElement)?.closest(`[${attribute}]`);
+  return row && row.parentElement === list ? keyOf(row, attribute) : null;
+}
+
 const DrawnRow = memo(function DrawnRow({ render, index }: { render: (index: number) => ReactNode; index: number }) {
   return render(index);
 });
@@ -223,6 +260,9 @@ export function VirtualRows({
   as = "tr",
   attribute = "data-row-id",
   gap = 0,
+  memory,
+  list = "",
+  name = "",
 }: {
   // The rows' keys (record ids), in order; only these can be drawn.
   keys: string[];
@@ -240,12 +280,19 @@ export function VirtualRows({
   as?: "tr" | "li";
   attribute?: RowAttribute;
   gap?: number;
+  memory?: RowMemory;
+  list?: string;
+  name?: string;
 }) {
   const top = useRef<SpacerElement>(null);
   const bottom = useRef<SpacerElement>(null);
-  const [sizes, setSizes] = useState<Sizes>(() => ({ heights: new Map(), average: 0 }));
+  const [sizes, setSizes] = useState<Sizes>(() => memory?.get(list, name) ?? { heights: new Map(), average: 0 });
+  const resize = (now: Sizes) => {
+    setSizes(now);
+    memory?.set(list, name, now);
+  };
   const [range, setRange] = useState<Window>(() => ({ start: 0, end: Math.min(total, first), held: "" }));
-  const whole = (limit: number) => (as === "li" ? (limit || finding ? Infinity : 0) : limit);
+  const whole = (limit: number, selecting = false) => (as === "li" ? (limit || finding || selecting ? Infinity : 0) : limit);
   const [all, setAll] = useState(() => whole(0));
   const count = Math.max(total, keys.length);
   const index = useMemo(() => new Map(keys.map((k, i) => [k, i])), [keys]);
@@ -322,7 +369,7 @@ export function VirtualRows({
     // handle), a dragged one too.
     const focused = document.activeElement?.closest<HTMLElement>(`[${attribute}]`);
     const at = focused && focused.parentElement === anchor.parentElement ? index.get(keyOf(focused, attribute)) : undefined;
-    const beside = [...(at === undefined ? [] : [keys[at - 1], keys[at], keys[at + 1]]), held, wanted.current];
+    const beside = [...(at === undefined ? [] : [keys[at - 1], keys[at], keys[at + 1]]), ...(as === "li" ? [...besideFocus(anchor, keys), selectedRow(anchor.parentElement, attribute)] : []), held, wanted.current];
     const now = beside.filter((k) => k && index.has(k)).join(" ");
     if (range.start === next.start && range.end === next.end && range.held === now) return;
     note();
@@ -356,7 +403,7 @@ export function VirtualRows({
     const heights = new Map([...sizes.heights, ...measured]);
     let sum = 0;
     if (!sizes.average) for (const h of heights.values()) sum += h;
-    setSizes({ heights, average: sizes.average || sum / heights.size });
+    resize({ heights, average: sizes.average || sum / heights.size });
   });
   const backToWindow = () => {
     const anchor = top.current;
@@ -365,11 +412,12 @@ export function VirtualRows({
     const measured = rowOffsets(count, (i) => heights.get(keys[i]) || sizes.average || ESTIMATE);
     const band = visibleBand(clip.current);
     const listTop = anchor.getBoundingClientRect().top;
-    setSizes({ heights, average: sizes.average });
+    resize({ heights, average: sizes.average });
     setRange({ ...nextWindow(measured, range, band.top - listTop, band.bottom - listTop, marginOf(band)).next, held: range.held });
   };
   const draw = useEffectEvent((limit: number) => {
-    const next = whole(limit);
+    const list = top.current?.parentElement;
+    const next = whole(limit, !!selectedRange(list) && !selectedRow(list, attribute));
     if (as === "li" && next !== all) {
       if (top.current) clip.current ??= clippers(top.current);
       note();
@@ -398,7 +446,11 @@ export function VirtualRows({
     };
     window.addEventListener("scroll", schedule, { capture: true, passive: true });
     window.addEventListener("resize", resized);
+    const beforeTab = (event: KeyboardEvent) => {
+      if (event.key === "Tab") update();
+    };
     document.addEventListener("focusin", schedule);
+    document.addEventListener("keydown", beforeTab, true);
     // A gap that comes into view without scrolling: something above the
     // table folded, a pane grew, a hidden tab shown.
     const gaps = "IntersectionObserver" in globalThis ? new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && schedule()) : null;
@@ -444,20 +496,23 @@ export function VirtualRows({
     };
     instances.add(instance);
     const beforePrint = () => flushSync(() => draw(PRINT_ROWS_MAX));
-    const afterPrint = () => draw(0);
+    const redraw = () => draw(0);
     if (as === "li") {
+      document.addEventListener("selectionchange", redraw);
       window.addEventListener("beforeprint", beforePrint);
-      window.addEventListener("afterprint", afterPrint);
+      window.addEventListener("afterprint", redraw);
     }
     return () => {
+      document.removeEventListener("selectionchange", redraw);
       window.removeEventListener("beforeprint", beforePrint);
-      window.removeEventListener("afterprint", afterPrint);
+      window.removeEventListener("afterprint", redraw);
       cancelAnimationFrame(frame);
       gaps?.disconnect();
       spacers.current = null;
       window.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("resize", resized);
       document.removeEventListener("focusin", schedule);
+      document.removeEventListener("keydown", beforeTab, true);
       instances.delete(instance);
     };
   }, [live, attribute, as]);

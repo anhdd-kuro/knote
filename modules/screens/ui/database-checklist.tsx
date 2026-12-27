@@ -13,7 +13,7 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { ArrowCounterClockwise, CaretDown, CaretRight, Plus, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { VirtualRows, useLongList } from "@/modules/ui/ui/virtual-rows";
+import { VirtualRows, useLongList, type RowMemory } from "@/modules/ui/ui/virtual-rows";
 import { usePhoneGroupFolds } from "./database-phone";
 import { cellText } from "@/modules/shared/cell-text";
 import {
@@ -57,6 +57,7 @@ export default function DatabaseChecklist({
   orderHandle,
   rowEvents,
   listKey,
+  memory,
   keep,
   lifted,
 }: {
@@ -85,6 +86,7 @@ export default function DatabaseChecklist({
   orderHandle: (row: Row, groupKey?: string) => ReactNode;
   rowEvents: (row: Row, groupKey?: string) => HTMLAttributes<HTMLElement>;
   listKey: string;
+  memory: RowMemory;
   keep: (string | null | undefined)[];
   lifted: boolean;
 }) {
@@ -193,6 +195,9 @@ export default function DatabaseChecklist({
         keys={list.map((r) => r.id)}
         render={(i) => line(list[i], groupKey, ticked, { "aria-posinset": i + 1, "aria-setsize": list.length })}
         keep={keep}
+        memory={memory}
+        list={listKey}
+        name={JSON.stringify([groupKey, ticked])}
       />
     );
   };

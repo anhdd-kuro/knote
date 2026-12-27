@@ -6,7 +6,7 @@ import { chartTextWidth } from "@/modules/ui/chart-text";
 import { personIds } from "@/modules/database-model/person-values";
 import { useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
-import { VirtualRows, holdRow, useLongList } from "@/modules/ui/ui/virtual-rows";
+import { VirtualRows, holdRow, useLongList, type RowMemory } from "@/modules/ui/ui/virtual-rows";
 import { Flag, Play, CheckCircle, PencilSimple, Trash, Plus, ChartLine, DotsSixVertical } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -50,6 +50,7 @@ export function DatabaseSprints<Result>({
   act,
   onOpen,
   listKey = "",
+  memory,
 }: {
   pageId: string;
   database: Database;
@@ -59,6 +60,7 @@ export function DatabaseSprints<Result>({
   act: (b: SprintCommand) => Promise<Result>;
   onOpen: (rowId: string) => void;
   listKey?: string;
+  memory?: RowMemory;
 }) {
   const t = useT();
   const settings = database.settings || {};
@@ -241,7 +243,7 @@ export function DatabaseSprints<Result>({
     </li>
   );
   const drawn = { records: 0 };
-  const longItems = (items: Row[]) => {
+  const longItems = (items: Row[], zone: string) => {
     const before = drawn.records;
     drawn.records += items.length;
     return (
@@ -253,13 +255,16 @@ export function DatabaseSprints<Result>({
         keys={items.map((r) => r.id)}
         render={(i) => item(items[i], { "aria-posinset": i + 1, "aria-setsize": items.length })}
         keep={[lifted?.id]}
+        memory={memory}
+        list={listKey}
+        name={zone}
       />
     );
   };
-  const list = (items: Row[]) =>
+  const list = (items: Row[], zone: string) =>
     items.length ? (
       <ul className="sprint-rows" data-long={long ? "" : undefined} style={long ? { display: "flex", flexDirection: "column", gap: ROW_GAP } : undefined}>
-        {long ? longItems(items) : items.map((r) => item(r))}
+        {long ? longItems(items, zone) : items.map((r) => item(r))}
       </ul>
     ) : (
       <p className="muted sprint-empty">{editable ? t("Einträge hierher ziehen.", "Drag records here.") : t("Keine Einträge.", "No records.")}</p>
@@ -329,7 +334,7 @@ export function DatabaseSprints<Result>({
               )}
             </header>
             {s.state === "active" && <SprintCharts pageId={pageId} sprintId={s.id} version={database.version + rows.length} />}
-            {list(items)}
+            {list(items, s.id)}
           </section>
         );
       })}
@@ -343,7 +348,7 @@ export function DatabaseSprints<Result>({
             </p>
           </div>
         </header>
-        {list(backlog)}
+        {list(backlog, "backlog")}
       </section>
       {sprints.some((s) => s.state === "closed") && <Velocity sprints={sprints} unit={unit} />}
       <p role="status" className="sr-only">

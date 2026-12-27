@@ -441,7 +441,7 @@ import type { ApplyMode } from "@/modules/database-model/record-placeholders";
 import { windowSpec } from "@/modules/database-model/ui/page-rows";
 import { downloadExport, downloadPdf } from "@/modules/import-export/ui/export-download";
 import { requestPrint } from "@/modules/import-export/ui/print-dialog";
-import { VirtualRows, VIRTUAL_MIN, holdRow, revealRow, rowBeside, virtualDrawn, virtualKeys } from "@/modules/ui/ui/virtual-rows";
+import { VirtualRows, VIRTUAL_MIN, holdRow, revealRow, rowBeside, rowMemory, virtualDrawn, virtualKeys } from "@/modules/ui/ui/virtual-rows";
 import { exportName } from "@/modules/shared/export-name";
 import { PDF_MAX_RECORDS } from "@/modules/shared/print-options";
 // What the server answers for the file's unique keys (rows.import.match).
@@ -965,6 +965,7 @@ function DatabaseViewBody({
   }
   const { fields, views } = data.database;
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const [listMemory] = useState(rowMemory);
   const ownHash = useRef("");
   // A link to a view (#340, "&view=<id>", with "&study=1" its focus mode):
   // the view opens, a study view starts its session (DatabaseStudy). The
@@ -8654,6 +8655,7 @@ function DatabaseViewBody({
           act={act}
           onOpen={setRowId}
           listKey={longFor}
+          memory={listMemory}
         />
       )}
       {/* A Flowlet's frame over the view (#1318): it asks the server itself,
@@ -8713,6 +8715,7 @@ function DatabaseViewBody({
           orderHandle={(r, key) => (editable ? orderHandle(r, key) : null)}
           rowEvents={(r, key) => ({ className: dropClass(r, key) })}
           listKey={longFor}
+          memory={listMemory}
           keep={[selected?.id, keyLift?.rowId]}
           lifted={!!keyLift}
         />

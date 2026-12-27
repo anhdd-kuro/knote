@@ -77,20 +77,25 @@ const scrollPane = (page: Page, to: "start" | "end") =>
     el.scrollTop = where === "end" ? el.scrollHeight : 0;
   }, to);
 async function scrollToRow(page: Page, rows: string, n: number) {
-  await expect(async () => {
+  const aim = async () => {
     await page.evaluate(
       ({ rows, n }) => {
         const main = document.querySelector<HTMLElement>(".main-scroll")!;
         const pane = main.getBoundingClientRect();
-        const drawn = [...document.querySelectorAll<HTMLElement>(rows)].map((el) => ({ n: Number(el.textContent!.match(/Zeile (\d{4})/)?.[1]), box: el.getBoundingClientRect() }));
+        const drawn = [...document.querySelectorAll<HTMLElement>(rows)].map((el) => ({ n: Number(el.textContent!.match(/Zeile (\d{4})/)?.[1]), box: el.getBoundingClientRect() })).filter((r) => !Number.isNaN(r.n));
         const there = drawn.find((r) => r.n === n);
         const near = there ?? drawn.reduce((a, b) => (Math.abs(b.n - n) < Math.abs(a.n - n) ? b : a));
-        main.scrollTop += near.box.top + (n - near.n) * near.box.height - (pane.top + pane.height / 2);
+        const height = drawn.reduce((sum, r) => sum + r.box.height, 0) / drawn.length;
+        main.scrollTop += near.box.top + (n - near.n) * height - (pane.top + pane.height / 2);
       },
       { rows, n },
     );
     await frames(page);
     await expect(row(page, rows, n)).toBeInViewport({ timeout: 300 });
+  };
+  await expect(async () => {
+    await aim();
+    await aim();
   }).toPass({ timeout: 20_000 });
 }
 async function reachEnd(page: Page, last: Locator) {
@@ -509,6 +514,108 @@ for (const [what, rows, stop] of [
     expect(await page.locator(rows).count()).toBeLessThan(BOUND);
     expect(app.errors).toEqual([]);
   });
+
+test("Tab enters the groups at their first and last line, also after scrolling far away", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Eingang", { type: "checklist", groupBy: "area" });
+  await open(page, id, CHECK);
+  const at = () => page.evaluate((line) => Number(document.activeElement?.closest(line)?.textContent?.match(/Zeile (\d{4})/)?.[1]), CHECK);
+  const headers = page.locator(".checklist-group-header button");
+  const add = page.locator(".checklist-add input");
+  for (const [from, key, next] of [[headers.nth(0), "Tab", 1], [add.nth(0), "Shift+Tab", 400], [headers.nth(1), "Tab", 401], [headers.nth(2), "Tab", 801], [add.nth(2), "Shift+Tab", 1200]] as const) {
+    await from.focus();
+    await scrollToRow(page, CHECK, 200);
+    await page.keyboard.press(key);
+    expect(await at()).toBe(next);
+    await expect(row(page, CHECK, next)).toBeInViewport();
+  }
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  expect(app.errors).toEqual([]);
+});
+
+test("text selected over the records of a long backlog is copied whole", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
+  const app = await start(page);
+  const id = await sprints(app, "Kopieren");
+  await open(page, id, SPRINT);
+  const words = () => page.evaluate(() => getSelection()!.toString().match(/false/g)?.length ?? 0);
+  const pane = (await page.locator(".main-scroll").boundingBox())!;
+  await page.mouse.click(pane.x + 5, pane.y + pane.height / 2);
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect.poll(words).toBe(COUNT);
+  await scrollToRow(page, SPRINT, 600);
+  const top = async () => (await row(page, SPRINT, 600).boundingBox())!.y;
+  const was = await top();
+  expect(await words()).toBe(COUNT);
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await expect.poll(() => page.locator(SPRINT).count()).toBeLessThan(BOUND);
+  expect(Math.abs((await top()) - was)).toBeLessThan(3);
+
+  await scrollPane(page, "start");
+  await expect(row(page, SPRINT, 3)).toBeInViewport();
+  await row(page, SPRINT, 3).locator(".sprint-row-status").evaluate((el) => getSelection()!.selectAllChildren(el));
+  await scrollToRow(page, SPRINT, 600);
+  expect(await words()).toBe(1);
+  expect(await page.locator(SPRINT).count()).toBeLessThan(BOUND);
+  await row(page, SPRINT, 600).locator(".sprint-row-status").evaluate((el) => getSelection()!.extend(el, 1));
+  await expect.poll(words).toBe(598);
+  expect(app.errors).toEqual([]);
+});
+
+test("a record opened as a page leads back to the same place, also with titles of several lines", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Phones open records differently.");
+  const app = await start(page);
+  const id = await app.database("Zurück", { type: "checklist", recordOpen: "full" }, { long: (n) => n < 200 || n % 3 === 0 });
+  await open(page, id, CHECK);
+  await scrollToRow(page, CHECK, 700);
+  const seen = () =>
+    page.evaluate((rows) => {
+      const pane = document.querySelector(".main-scroll")!.getBoundingClientRect();
+      const first = [...document.querySelectorAll(rows)].find((el) => el.getBoundingClientRect().bottom > pane.top);
+      return Number(first?.textContent?.match(/Zeile (\d{4})/)?.[1]);
+    }, CHECK);
+  const height = () => page.locator(".checklist-items").evaluate((el) => el.getBoundingClientRect().height);
+  await row(page, CHECK, 700).locator(".checklist-title").hover();
+  await frames(page);
+  const was = await seen();
+  const counted = await height();
+  await row(page, CHECK, 700).locator(".checklist-title").click();
+  await expect(page.locator(".record-page")).toBeVisible();
+  await expect(page.locator(CHECK)).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator(CHECK).first()).toBeAttached();
+  await expect.poll(async () => Math.abs((await seen()) - was)).toBeLessThan(6);
+  expect(Math.abs((await height()) - counted)).toBeLessThan(200);
+  expect(app.errors).toEqual([]);
+});
+
+test("the find bar counts right and stays in place while records are ticked and added", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Mitlesen", { type: "checklist", groupBy: "area" }, { long: (n) => n % 5 === 0 });
+  await open(page, await inDocument(page, app, id), CHECK);
+  await page.locator(".page-title").first().click();
+  await page.keyboard.press("ControlOrMeta+f");
+  const count = page.locator(".find-count");
+  await page.locator(".find-bar").getByRole("searchbox").fill("Zeile 0");
+  await expect(count).toHaveText("1/999");
+  await page.keyboard.press("Shift+Enter");
+  await expect(count).toHaveText("999/999");
+  await expect(row(page, CHECK, 999)).toBeInViewport();
+  const top = async () => (await row(page, CHECK, 995).boundingBox())!.y;
+  await row(page, CHECK, 998).locator("input[type=checkbox]").click();
+  await expect(count).toHaveText("998/998");
+  const was = await top();
+  const { rows } = z.object({ rows: z.array(z.object({ id: z.string(), version: z.number(), cells: z.object({ title: z.string() }) })) }).parse(await (await page.request.get(`/api/pages/${id}`)).json());
+  const other = rows.find((r) => r.cells.title.startsWith(name(10)))!;
+  await app.command({ action: "row.update", pageId: id, rowId: other.id, version: other.version, cells: { done: true } });
+  await expect(count).toHaveText("997/997", { timeout: 15_000 });
+  await app.command({ action: "rows.import", pageId: id, rows: Array.from({ length: 5 }, () => ({ title: "Zeile 0000 neu", done: false, area: "Nord" })) });
+  await expect(count).toHaveText("1002/1002", { timeout: 15_000 });
+  expect(Math.abs((await top()) - was)).toBeLessThan(3);
+  expect(app.errors).toEqual([]);
+});
 
 test("walking through the matches does not search the page again, a change of the page does", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
