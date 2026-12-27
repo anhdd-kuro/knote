@@ -1380,6 +1380,10 @@ const notificationChannels = async (page, ctx) => {
   await page.getByRole("button", { name: ja("Send test notification") }).click();
   await visible(page.locator(".push-test-results > li").nth(3));
 };
+const openTemplates = async (page) => {
+  await page.locator(".sidebar-tools-toggle").click();
+  await page.locator('[data-sidebar-tool="templates"]').click();
+};
 const pageReminder = async (page, ctx) => {
   await openDocument(page, ctx);
   await page.getByRole("button", { name: ja("Page actions") }).first().click();
@@ -3319,7 +3323,7 @@ const savedTemplates = async (page, ctx) => {
     await page.locator(".mobile-tab-bar").getByRole("button", { name: ja("Open navigation"), exact: true }).click();
     await page.locator("aside.sidebar .sidebar-more").click();
     await page.locator(".sidebar-more-sheet").getByRole("button", { name: ja("Templates") }).click();
-  } else await page.locator(".sidebar-tools").getByRole("button", { name: ja("Templates") }).click();
+  } else await openTemplates(page);
   const dialog = page.getByRole("dialog", { name: ja("Templates") });
   await dialog.getByRole("button", { name: ja("My templates"), exact: true }).click();
   await visible(dialog.locator(".saved-template-row"));
@@ -4142,6 +4146,7 @@ const myTaskRepeatDialog = async (page, ctx) => {
 const tasksToDatabase = async (page, ctx) => {
   await openDocument(page, ctx, MY_TASKS.pages[0]);
   await page.getByRole("button", { name: ja("Page actions") }).first().click();
+  await page.getByRole("menuitem", { name: ja("More") }).click();
   await page.getByRole("menuitem", { name: ja("Move tasks to a database …") }).click();
   const dialog = page.locator(".tasks-to-database");
   await visible(dialog);
@@ -5268,7 +5273,7 @@ export const STATES = [
     name: "templates-dialog",
     open: async (p, c) => {
       await go(p, c, "#home");
-      await p.locator(".sidebar-tools").getByRole("button", { name: ja("Templates") }).click();
+      await openTemplates(p);
       await visible(p.getByRole("dialog", { name: ja("Templates") }));
     },
   },
@@ -5347,7 +5352,7 @@ export const STATES = [
     open: async (p, c) => {
       await openDocument(p, c);
       await p.getByRole("button", { name: ja("Share") }).first().click();
-      await visible(p.getByRole("dialog").filter({ has: p.locator(".modal-heading") }));
+      await visible(p.getByText("mara@example.test"));
     },
   },
   {
@@ -5975,7 +5980,7 @@ export const STATES = [
     name: "record-comments",
     open: async (p, c) => {
       await go(p, c, `#page=${c.ids.side.databaseId}&row=${c.ids.side.rowId}`);
-      await visible(p.locator(".modal.modal-side .settings-section textarea"));
+      await visible(p.getByText("Notiz zum Eintrag"));
       await settle(p);
     },
   },
