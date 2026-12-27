@@ -193,15 +193,16 @@ async function fileUses(pageId: string, fileId: string, scope: "hidden" | "priva
   return await all<FileUse>(uses.map(([q]) => q).join(" UNION ALL ") + (scope === "open" ? " LIMIT 1" : ""), ...uses.flatMap(([, ...params]) => params));
 }
 
-async function mayHideRecords(user: Identity, pageId: string) {
-  return !!(await one(
-    `SELECT 1 FROM rows r WHERE ${PRIVATE_ROWS} AND COALESCE(r.created_by,'')<>?
-     AND NOT EXISTS (SELECT 1 FROM row_grants g WHERE g.row_id=r.id AND (g.user_id=? OR g.group_id IN (SELECT m.group_id FROM group_members m WHERE m.user_id=?))) LIMIT 1`,
-    pageId,
+async function hidesOneOfTheFirst(user: Identity, pageId: string) {
+  const first = await all<{ id: string }>(`SELECT r.id FROM rows r WHERE ${PRIVATE_ROWS} AND COALESCE(r.created_by,'')<>? LIMIT 50`, pageId, user.id);
+  if (!first.length) return false;
+  const readable = await all<{ row_id: string }>(
+    `SELECT DISTINCT row_id FROM row_grants WHERE row_id IN ${sql.jsonValues()} AND (user_id=? OR group_id IN (SELECT group_id FROM group_members WHERE user_id=?))`,
+    JSON.stringify(first.map((row) => row.id)),
     user.id,
     user.id,
-    user.id,
-  ));
+  );
+  return readable.length < first.length;
 }
 
 export async function rowFileHidden(user: Identity, page: FilePage, fileId: string): Promise<boolean> {
@@ -218,7 +219,7 @@ async function hiddenInSnapshot(user: Identity, page: FilePage, fileId: string):
     if (use.source === "audio") return namesFile(audioRefs(use.t));
     return namesFile(use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/") ? stripCells(use.t, hiddenFields) : use.t);
   };
-  const recordsHidden = hiddenFields.size > 0 || (await mayHideRecords(user, page.id)) || (await hiddenRowIds(user, database)).size > 0;
+  const recordsHidden = hiddenFields.size > 0 || (await hidesOneOfTheFirst(user, page.id)) || (await hiddenRowIds(user, database)).size > 0;
   let uses = await fileUses(page.id, fileId, recordsHidden ? "hidden" : "trash", hiddenFields.size > 0);
   if (!uses.length) return false;
   const resolve = await rowRoleResolver(user, database);
