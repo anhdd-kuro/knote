@@ -3502,15 +3502,12 @@ async function runCommand(
           JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
         // INSERT … SELECT: raw (here and below).
         if (listChanged)
-          await run(
-            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? UNION ALL SELECT ?,'' WHERE true ON CONFLICT DO NOTHING",
-            pid(),
-            pid(),
-          );
+          await run("INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
         // Aliases weigh like the title in the search: index the records again
         // when the aliases property changes.
         if (listChanged || aliasField(fields)?.id !== aliasField(d.fields)?.id)
           await run("INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
+        if (listChanged) await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Formatted text (#126): a property that becomes or stops being
         // formatted text keeps its values' text.
         await convertFormattedValues(pid(), d.fields, fields);

@@ -47,7 +47,7 @@ import { formulaReferences, hasClockFormulas } from "@/modules/shared/formula";
 import { ticketId } from "@/modules/database-model/ticket-ids";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { recordPreviews } from "./record-previews";
-import { holdsValues } from "./removed-field-values";
+import { mayHoldValues } from "./removed-field-values";
 import { readerThread } from "@/modules/platform/db-driver/context";
 import { removeCellSearch } from "@/modules/platform/search-store";
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
@@ -253,7 +253,7 @@ export function syncCellSearch(pageId: string): Promise<FieldKeys | null> {
 async function keepsEntries(pageId: string, state: State, fields: Field[], keys: FieldKeys) {
   if (Object.keys(state.fields).some((id) => keys[id] !== state.fields[id])) return false;
   const added = fields.filter((f) => !Object.hasOwn(state.fields, f.id));
-  return added.every((f) => FILLED_IN.has(f.type)) && !(await holdsValues(pageId, added.map((f) => f.id), state.seq));
+  return added.every((f) => FILLED_IN.has(f.type)) && !(await mayHoldValues(pageId, added.map((f) => f.id), state.seq));
 }
 async function sync(pageId: string): Promise<FieldKeys | null> {
   const page = await one<Page>("SELECT * FROM pages WHERE id=?", pageId);

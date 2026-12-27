@@ -12,7 +12,7 @@ const { createWorkspace } = await import("../modules/workspaces/seed");
 const { queryRows } = await import("../modules/database-model/database");
 const { queryDatabaseRows } = await import("../modules/databases/database-query");
 const { syncCellSearch } = await import("../modules/databases/cell-search");
-const { searchWorkspace, drainSearchIndex } = await import("../modules/search/search-index");
+const { searchWorkspace, drainSearchIndex, processSearchIndex } = await import("../modules/search/search-index");
 const { removeCellSearch } = await import("../modules/platform/search-store");
 const { createdResult } = await import("./helpers/created-result");
 const { onPostgres } = await import("./helpers/backend");
@@ -103,6 +103,17 @@ test("a record already holds a value under the new property's id: every record a
   assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids].sort());
   assert.deepEqual(await find(pid, "altwert"), [ids[0]]);
   assert.deepEqual(await everywhere("Altwert"), [ids[0]]);
+});
+
+test("so many new properties, or such an id, that the records cannot be narrowed down: every record anew", async () => {
+  const many = Array.from({ length: 51 }, (_, i): Field => ({ id: `n${i}`, name: `Neu ${i}`, type: "text" }));
+  for (const added of [many, [{ id: "straße", name: "Straße", type: "text" } satisfies Field]]) {
+    const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }, { title: "Drossel" }]);
+    await forget(pid, ids[1]);
+    await setFields(pid, [TITLE, ...added]);
+    assert.deepEqual(await find(pid, "drossel"), [ids[1]]);
+    assert.equal(await hasEntry(pid, ids[1]), true);
+  }
 });
 
 test("a formula that reads the new property by its name: every record anew", async () => {
@@ -290,19 +301,17 @@ test("random changes queue the records by the same rule as before, and the datab
   assert.ok(seen.queued > changes / 3 && seen.none > changes / 10 && seen.kept > changes / 10 && seen.refused < changes / 5, JSON.stringify(seen));
 });
 
-test("a cell is edited while a property leaves the search and every record is queued: no deadlock", { skip: !onPostgres && "SQLite has one writer at a time" }, async () => {
-  const { pid, ids } = await newDatabase([TITLE, CODE], [{ title: "Amsel", code: "Wiedehopf" }, { title: "Drossel" }]);
-  const row = (await rows(pid)).find((r) => r.id === ids[1])!;
+const needsPostgres = { skip: !onPostgres && "SQLite has one writer at a time" };
+async function bothSucceed<A, B>(first: () => Promise<A>, pauseAfter: (sql: string, params: Param[]) => boolean, second: () => Promise<B>) {
   let begin = () => {};
-  const edited = new Promise<void>((done) => (begin = done)).then(() =>
-    command(ana, { action: "row.update", pageId: pid, rowId: row.id, version: row.version, cells: { title: "Singdrossel" } }),
-  );
+  const other = new Promise<void>((done) => (begin = done)).then(second);
   const db = connection();
   const original = db.run;
-  let waited = false;
+  let [paused, waited] = [false, false];
   db.run = async function (sql: string, ...params: Param[]) {
     const result = await original(sql, ...params);
-    if (!waited && sql.includes("SELECT page_id,id FROM rows")) {
+    if (!paused && pauseAfter(sql, params)) {
+      paused = true;
       begin();
       for (const end = Date.now() + 5000; !waited && Date.now() < end; )
         waited = !!(await one("SELECT 1 AS x FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
@@ -310,14 +319,52 @@ test("a cell is edited while a property leaves the search and every record is qu
     return result;
   };
   try {
-    const results = await Promise.allSettled([setFields(pid, [TITLE, { ...CODE, searchable: false }]), edited]);
+    const results = await Promise.allSettled([first().finally(() => begin()), other]);
     assert.deepEqual(results.map((r) => (r.status === "rejected" ? String(r.reason) : r.status)), ["fulfilled", "fulfilled"]);
   } finally {
     db.run = original;
   }
-  assert.ok(waited, "the edit waited for the save");
+  assert.ok(waited, "the second one waited for the first");
+}
+
+test("a cell is edited while a property leaves the search and every record is queued: no deadlock", needsPostgres, async () => {
+  const { pid, ids } = await newDatabase([TITLE, CODE], [{ title: "Amsel", code: "Wiedehopf" }, { title: "Drossel" }]);
+  const row = (await rows(pid)).find((r) => r.id === ids[1])!;
+  await bothSucceed(
+    () => setFields(pid, [TITLE, { ...CODE, searchable: false }]),
+    (sql) => sql.includes("SELECT page_id,id FROM rows"),
+    () => command(ana, { action: "row.update", pageId: pid, rowId: row.id, version: row.version, cells: { title: "Singdrossel" } }),
+  );
   assert.deepEqual(await everywhere("Wiedehopf"), []);
   assert.deepEqual(await everywhere("Singdrossel"), [ids[1]]);
+});
+
+test("a property is added while a page above the database is protected: no deadlock", needsPostgres, async () => {
+  const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }]);
+  const parent = createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Oben", kind: "document" })).id;
+  await run("UPDATE pages SET parent_id=? WHERE id=?", parent, pid);
+  await run("INSERT INTO space_protection(space_id,hash,set_by,set_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", space, "x", ana.id, 0);
+  await settle();
+  const d = await database(pid);
+  await bothSucceed(
+    () => command(ana, { action: "protection.page", pageId: parent, protected: true }),
+    (sql) => sql.includes("INSERT INTO search_dirty SELECT page_id,id FROM rows"),
+    () => setFields(pid, [...d.fields, CODE]),
+  );
+  assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids]);
+  assert.deepEqual(await everywhere("Amsel").then((found) => found.filter((row) => row === ids[0])), []);
+});
+
+test("a property is added while the search worker takes a record and a file of the database: no deadlock", needsPostgres, async () => {
+  const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }]);
+  for (const key of [ids[0], "f:zz"]) await run("INSERT INTO search_dirty(page_id,row_id) VALUES(?,?)", pid, key);
+  await bothSucceed(
+    () => processSearchIndex(),
+    (sql, params) => sql.includes("DELETE FROM search_index") && params.includes("f:zz"),
+    () => setFields(pid, [TITLE, CODE]),
+  );
+  assert.deepEqual(await marked("search_dirty", pid), ids);
+  assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids]);
 });
 
 test("a removed property that comes back with its values is found again", async () => {
@@ -405,32 +452,12 @@ test("another process was faster with the same change: its entries stay, no seco
   assert.equal(await stateOf(pid), after);
 });
 
-test("all entries are removed while single records are written: no deadlock, nothing stays", { skip: !onPostgres && "SQLite has one writer at a time" }, async () => {
+test("all entries are removed while single records are written: no deadlock, nothing stays", needsPostgres, async () => {
   for (const isNew of [false, true]) {
     const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }, { title: "Drossel" }]);
     if (isNew) await run("INSERT INTO rows(id,page_id,cells,position,created_by,number) VALUES(?,?,?,?,?,?)", id(), pid, JSON.stringify({ title: "Fink" }), 2, ana.id, 3);
     else await fill(ids[0], { title: "Amselhahn" });
-    let begin = () => {};
-    const removed = new Promise<void>((done) => (begin = done)).then(() => removeCellSearch([pid]));
-    const db = connection();
-    const original = db.run;
-    let waited = false;
-    db.run = async function (sql: string, ...params: Param[]) {
-      const result = await original(sql, ...params);
-      if (!waited && sql.startsWith("UPDATE cell_search")) {
-        begin();
-        for (const end = Date.now() + 5000; !waited && Date.now() < end; )
-          waited = !!(await one("SELECT 1 AS x FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
-      }
-      return result;
-    };
-    try {
-      const results = await Promise.allSettled([syncCellSearch(pid), removed]);
-      assert.deepEqual(results.map((r) => (r.status === "rejected" ? String(r.reason) : r.status)), ["fulfilled", "fulfilled"]);
-    } finally {
-      db.run = original;
-    }
-    assert.ok(waited, "the removal waited for the writer");
+    await bothSucceed(() => syncCellSearch(pid), (sql) => sql.startsWith("UPDATE cell_search"), () => removeCellSearch([pid]));
     assert.deepEqual(await all("SELECT row_id FROM cell_search WHERE page_id=?", pid), []);
     assert.deepEqual(await find(pid, isNew ? "fink" : "amselhahn"), isNew ? [(await rows(pid))[2].id] : [ids[0]]);
   }

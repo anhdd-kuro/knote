@@ -10,7 +10,7 @@
 // (restoreRemovedValues). The data step removed-property-values
 // (modules/api/data-steps.ts) drops what earlier versions left behind.
 import { z } from "zod";
-import { all, run, sql } from "@/modules/platform/db";
+import { all, one, run, sql } from "@/modules/platform/db";
 import { versionHtml } from "@/modules/document-model/version-payload";
 import { storedObject } from "@/modules/shared/stored-object";
 import type { Field } from "@/modules/shared/types";
@@ -50,19 +50,23 @@ const likeAny = (ids: string[]) => (prefiltered(ids) ? ` AND (${ids.map(() => "c
 const likeParams = (ids: string[]) => (prefiltered(ids) ? ids.map((id) => `%"${id}":%`) : []);
 
 // Whether a record of the database holds a value of one of these properties.
-export async function holdsValues(pageId: string, ids: string[], unchangedSince?: number) {
+export async function holdsValues(pageId: string, ids: string[]) {
   if (!ids.length) return false;
-  const kept = unchangedSince === undefined ? "" : " AND NOT EXISTS(SELECT 1 FROM row_changes c WHERE c.page_id=rows.page_id AND c.row_id=rows.id AND c.seq>?)";
-  for (const r of await all<{ cells: string }>(
-    `SELECT cells FROM rows WHERE page_id=?${likeAny(ids)}${kept}`,
-    pageId,
-    ...likeParams(ids),
-    ...(unchangedSince === undefined ? [] : [unchangedSince]),
-  )) {
+  for (const r of await all<{ cells: string }>(`SELECT cells FROM rows WHERE page_id=?${likeAny(ids)}`, pageId, ...likeParams(ids))) {
     const cells = cellsOf(r.cells);
     if (cells && ids.some((id) => Object.hasOwn(cells, id))) return true;
   }
   return false;
+}
+
+export async function mayHoldValues(pageId: string, ids: string[], unchangedSince: number) {
+  if (!prefiltered(ids)) return true;
+  return !!(await one(
+    `SELECT 1 AS x FROM rows WHERE page_id=?${likeAny(ids)} AND NOT EXISTS(SELECT 1 FROM row_changes c WHERE c.page_id=rows.page_id AND c.row_id=rows.id AND c.seq>?) LIMIT 1`,
+    pageId,
+    ...likeParams(ids),
+    unchangedSince,
+  ));
 }
 
 // A record in the trash: its cells, the rest of it kept as stored.
