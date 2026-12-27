@@ -184,7 +184,7 @@ async function fileUses(pageId: string, fileId: string, scope: "hidden" | "trash
     [`${live("audio", "a.audio", " JOIN meetings a ON a.page_id=r.page_id AND a.row_id=r.id")} WHERE ${rows} AND ${has("a.audio")}`, pageId, fileId],
   ];
   if (scope === "hidden" || scope === "trash") {
-    const trashed = (source: FileUse["source"], text: string) => `SELECT '${source}',t.id,NULL,NULL,${text},t.payload FROM row_trash t`;
+    const trashed = (source: FileUse["source"], text: string) => `SELECT '${source}' source,t.id row_id,NULL access,NULL created_by,${text} t,t.payload FROM row_trash t`;
     uses.push(
       [`${trashed("text", "t.payload")} WHERE t.page_id=? AND ${has("t.payload")}`, pageId, fileId],
       [`${trashed("audio", "a.audio")} JOIN meetings a ON a.page_id=t.page_id AND a.row_id=t.id WHERE t.page_id=? AND ${has("a.audio")}`, pageId, fileId],
@@ -209,17 +209,22 @@ export async function rowFileHidden(user: Identity, page: FilePage, fileId: stri
   const database = permissionPage(page);
   const hiddenFields = await hiddenFieldsFor(user, database);
   if (!hiddenFields.size && (await pageRole(user, database)) === "owner") return false;
-  if (!hiddenFields.size && !(await mayHideRecords(user, page.id)) && !(await hiddenRowIds(user, database)).size && !(await fileUses(page.id, fileId, "trash")).length) return false;
-  const privateUses = () => fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
-  let uses = await privateUses();
-  if (!uses.length) return false;
-  const resolve = await rowRoleResolver(user, database);
-  const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
   const namesFile = (text: string) => ids(text).includes(fileId);
   const shows = (use: FileUse) => {
     if (use.source === "audio") return namesFile(audioRefs(use.t));
     return namesFile(use.source === "cells" && hiddenFields.size && use.t.includes("/api/files/") ? stripCells(use.t, hiddenFields) : use.t);
   };
+  const trashHides = async () => {
+    for (const use of await fileUses(page.id, fileId, "trash"))
+      if (use.payload !== null && shows(use) && !(await trashedRole(user, database, JSON.parse(use.payload)))) return true;
+    return false;
+  };
+  if (!hiddenFields.size && !(await mayHideRecords(user, page.id)) && !(await hiddenRowIds(user, database)).size && !(await trashHides())) return false;
+  const privateUses = () => fileUses(page.id, fileId, "hidden", hiddenFields.size > 0);
+  let uses = await privateUses();
+  if (!uses.length) return false;
+  const resolve = await rowRoleResolver(user, database);
+  const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
   const entry: HiddenUse = { users: new Set(), groups: new Set(), always: false };
   const hiddenRows: string[] = [];
   const usedHidden = async () => {

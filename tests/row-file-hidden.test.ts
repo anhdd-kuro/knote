@@ -329,6 +329,10 @@ test("somebody who may see every private record does not wait for them to be rea
   assert.deepEqual(await ask(grouped, own), { answer: false, scans: [] }, "holds a grant on all of them");
   assert.deepEqual(await ask(viewer, own), { answer: true, scans: ["hidden"] }, "may see none of them");
 
+  await trash(pageId, await record(pageId, editor, "private", [["cells", own]], [{ user: grouped }]));
+  assert.deepEqual(await ask(editor, own), { answer: false, scans: [] }, "one of their own in the trash uses it too");
+  assert.deepEqual(await ask(grouped, own), { answer: false, scans: [] }, "one shared with them in the trash uses it too");
+
   const gone = await upload(pageId, owner);
   const thrown = await record(pageId, owner, "private", [["cells", gone]]);
   assert.equal(await hiddenFor(editor, pageId, gone), true, "a record of somebody else");
