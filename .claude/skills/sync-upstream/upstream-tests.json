@@ -9459,7 +9459,7 @@
     },
     "tests/stylesheet.test.ts": {
       "upstream": "d4bef7a7e981ba6e7896eb7d781bbf2a4ef9e2a9",
-      "fork": "c2bea792392366d81120c461e4ff0c9c44d88751"
+      "fork": "38cd5f9c88e6c6eee756f5a4d10d9928530ea6d7"
     },
     "tests/stylus.test.ts": {
       "upstream": "876d210306f427790afaea69f7470245b0d61cae",

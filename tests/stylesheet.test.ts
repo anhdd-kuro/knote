@@ -42,9 +42,10 @@ test("the :has() check tells wide selectors from narrow ones", () => {
   const WIDE = [
     ".a:has(.b) > :not(.c)", ".a:has(.b) p", ".a:not(:has(.b)) > :first-child", ".a:is(:hover, :has(:focus)) > .b > *", "li:has(> .a) > div > :first-child",
     ".main > :has(~ .row)", ":is(.x, .y:has(.b)) h2", ".a:has(.b) :is(.c, p)", ".a:has(.b) ~ div::before", ":is(.a:has(.b) p, .c)",
+    ".a:has(.b) > div:where(.c)", '.a:has(.b) input[type="checkbox"]',
   ];
   const NARROW = [
-    ".a:has(.b)", ".a:has(.b) > .c", ".a:has(.b) [data-x]", ".a:has(.b) p.c", ".a:has(.b) :is(.c, .d)", "li > div > :first-child:has(+ .a)", ".a:has(~ .b)",
+    ".a:has(.b)", ".a:has(.b) > .c", ".a:has(.b) [data-x]", ".a:has(.b) p.c", ".a:has(.b) :is(.c, .d)", "div.a:has(.b) > :where(.c)", '.a:has(.b) input.c[type="checkbox"]', "li > div > :first-child:has(+ .a)", ".a:has(~ .b)",
     ".a:has(.b, > p) #c", ".a p", '.a[title=":has(x) p"] p', ".a:has(.b) .c\\:has\\(x\\)",
   ];
   for (const selector of WIDE) assert.equal(wideHas(selector).length, 1, selector);

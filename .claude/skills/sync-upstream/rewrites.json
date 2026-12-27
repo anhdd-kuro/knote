@@ -106106,12 +106106,53 @@
         ".document-editor li:has(> div > .task-meta > .task-people):not(:has(> div > .task-meta > .task-due)) > div > :first-child",
         "@media (min-width: 768px) › html.keyboard-docked .app-shell.keyboard-open .main > :has(~ .split-row), html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)",
         ".setting-text:has(> .level-dot) > :not(.level-dot)",
-        ".settings-detail-head > div:has(> h1 + .level-dot) > p"
+        ".settings-detail-head > div:has(> h1 + .level-dot) > p",
+        ".checkbox-label:has(> span > small) > input",
+        ".document-outline li:has(> .document-outline-link) > button:first-child",
+        "@media (max-width: 700px) › .settings-empty:has(> :last-child:not(div, span)) > div",
+        "@container main (max-width: 700px) › .settings-empty:has(> :last-child:not(div, span)) > div",
+        ".modal-heading:has(.modal-heading-actions) > .icon-button",
+        "@media (max-width: 600px) › .modal-heading:has(.modal-heading-actions) > .icon-button",
+        ".pdf-block:not(:has(canvas, .pdf-card)) > a",
+        ".model-card, .model-block:not(:has(.model-card)) > a",
+        ".model-block:not(:has(.model-card)) > a::before",
+        ".model-block:is([data-title$=\".dxf\" i], [data-title$=\".dwg\" i]):not(:has(.model-card)) > a::before",
+        ".model-card:hover, .model-block:not(:has(.model-card)) > a:hover",
+        ".html-block:not(:has(.model-card)) > a",
+        ".html-block:not(:has(.model-card)) > a::before",
+        ".html-block:not(:has(.model-card)) > a:hover",
+        ".sheet-block:not(:has(.model-card)) > a",
+        ".sheet-block:not(:has(.model-card)) > a::before",
+        ".sheet-block[data-title$=\".csv\" i]:not(:has(.model-card)) > a::before",
+        ".sheet-block:not(:has(.model-card)) > a:hover",
+        ".office-block:not(:has(.model-card)) > a",
+        ".office-block:not(:has(.model-card)) > a::before",
+        ".office-block:is([data-title$=\".pptx\" i], [data-title$=\".odp\" i], [data-title$=\".ppt\" i]):not(:has(.model-card)) > a::before",
+        ".office-block:not(:has(.model-card)) > a:hover",
+        ".board-column:has(.wip-count.over) > header",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > legend",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:checked)",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:disabled)",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label > input",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:focus-visible)",
+        ".meeting-languages label:has(.meeting-languages-code) input[type=\"checkbox\"]"
       ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules."
+      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules. The other subjects are turned round the same way: the neighbour that shows the state is asked with :has(+ …) (outline link, checkbox with an explanation, notebook radios, the meeting languages' code, a heading's close button), a file block's or PDF's fallback link is a:not(.model-card) or a link not after .pdf-thumb, the over-limit board column asks its header, a sidebar row without sub-pages has span.tree-toggle, an empty state's text has the class .settings-empty-text (modules/ui/ui/form-primitives.tsx). body and html body in front of the notebook rules keep their old specificity. No tag and no type attribute as the only name of a subject: Chromium then restyles every such element."
+    },
+    {
+      "from": "app/block-display.css",
+      "names": [
+        ":is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"] .model-card, :is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"]:not(:has(.model-card)) > a",
+        ".pdf-block[data-display=\"full\"]:has(.pdf-inline) > a"
+      ],
+      "to": [
+        "app/block-display.css"
+      ],
+      "note": "Performance: as in app/globals.css, no subject without a class behind :has(). The link in a static file block is a:not(.model-card); the link of a PDF at full width follows the filled .pdf-inline-host (modules/pdf/ui/pdf-viewer.tsx)."
     },
     {
       "from": "app/database-phone.css",
@@ -106129,7 +106170,7 @@
       "to": [
         "tests/stylesheet.test.ts"
       ],
-      "note": "Two tests of the fork at the end: no :has() rule restyles more than it names (allow-list tests/fixtures/has-selectors-allowlist.json), and the check itself. Upstream's brace and merge marker tests are unchanged."
+      "note": "Two tests of the fork at the end: no :has() rule restyles more than it names (allow-list tests/fixtures/has-selectors-allowlist.json, empty), and the check itself. Upstream's brace and merge marker tests are unchanged."
     },
     {
       "from": "modules/documents/ui/document-block-controls.tsx",

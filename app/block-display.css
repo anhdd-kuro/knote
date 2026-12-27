@@ -7,7 +7,7 @@
 /* File cards at full width: the card over the whole content width; in
    read-only and published pages the link inside the block is the card. */
 :is(.model-block, .html-block, .sheet-block, .office-block)[data-display="full"] .model-card,
-:is(.model-block, .html-block, .sheet-block, .office-block)[data-display="full"]:not(:has(.model-card)) > a {
+:is(.model-block, .html-block, .sheet-block, .office-block)[data-display="full"] > a:not(.model-card) {
   display: flex;
   box-sizing: border-box;
   width: 100%;
@@ -21,7 +21,7 @@
 .pdf-block[data-display="full"] {
   display: block;
 }
-.pdf-block[data-display="full"]:has(.pdf-inline) > a {
+.pdf-block[data-display="full"] > :where(.pdf-inline-host):not(:empty) + a {
   display: none;
 }
 .pdf-inline {

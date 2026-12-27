@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import type { Editor } from "@tiptap/core";
+import { z } from "zod";
 import { createdResult } from "../helpers/created-result";
 
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
@@ -291,4 +292,44 @@ test("typing, pointing and scrolling in a long document do not restyle its block
   };
   expect((await line.textContent())!.length, "the keys reached the document").toBe(text + 5);
   for (const [action, share] of Object.entries(shares)) expect(share, action).toBeLessThan(0.4);
+});
+
+test("one more record in a long checklist does not restyle the others", async ({ page, browser }) => {
+  const { command, boot } = await setup(page);
+  const { id } = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Liste ${Date.now()}`, kind: "database" }));
+  await command({
+    action: "database.update",
+    pageId: id,
+    version: (await (await page.request.get(`/api/pages/${id}`)).json()).database.version,
+    fields: [{ id: "title", name: "Titel", type: "text" }, { id: "done", name: "Fertig", type: "checkbox" }],
+    views: [{ id: "check", name: "Liste", type: "checklist", filters: [], sorts: [] }],
+  });
+  await command({ action: "rows.import", pageId: id, rows: Array.from({ length: 300 }, (_, i) => ({ title: `Eintrag ${i}`, done: false })) });
+  await page.goto(`/#page=${id}`);
+  await expect(page.locator(".checklist-item")).toHaveCount(300, { timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  const cdp = await browser.newBrowserCDPSession();
+  const update = z.object({ name: z.literal("UpdateLayoutTree"), args: z.object({ elementCount: z.number() }) });
+  const counts: number[] = [];
+  cdp.on("Tracing.dataCollected", ({ value }) => {
+    for (const event of value) {
+      const parsed = update.safeParse(event);
+      if (parsed.success) counts.push(parsed.data.args.elementCount);
+    }
+  });
+  await cdp.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline"] } });
+  const seen = await page.evaluate(async () => {
+    const row = document.querySelectorAll(".checklist-item")[3];
+    const copy = document.importNode(row, true);
+    row.after(copy);
+    const color = getComputedStyle(copy).color;
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+    return color;
+  });
+  expect(seen).toBeTruthy();
+  const complete = new Promise((done) => cdp.once("Tracing.tracingComplete", done));
+  await cdp.send("Tracing.end");
+  await complete;
+  expect(counts.length).toBeGreaterThan(0);
+  expect(Math.max(...counts), "elements restyled for one record").toBeLessThan(300);
 });
