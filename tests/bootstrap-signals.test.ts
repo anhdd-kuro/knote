@@ -76,7 +76,7 @@ test("every field of the bootstrap has a signal, or 60 seconds are fine for it",
 function tab(person: Identity, workspaceId = wid) {
   const got: { type: string; parts?: string[] }[] = [];
   const stop = watchWorkspace(person, workspaceId, (event) => got.push(JSON.parse(event.replace(/^data: /, "").trim())));
-  return { stop, got, loads: () => [...new Set(got.splice(0).flatMap((s) => s.parts ?? []))].filter((part) => part !== "pages").sort() };
+  return { stop, got, loads: () => [...new Set(got.splice(0).flatMap((s) => s.parts ?? []))].filter((part) => part !== "pages" && part !== "contents").sort() };
 }
 async function settled(...tabs: ReturnType<typeof tab>[]) {
   for (let quiet = 0, before = -1, i = 0; quiet < 3 && i < 200; i++) {

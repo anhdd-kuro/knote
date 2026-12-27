@@ -36,7 +36,7 @@ export function wantedFor(event: LiveEvent, openPageId: string | null, timesShow
   if (event.type === "ring" || event.type === "ring-stop" || event.type === "typing" || event.type === "flowlet") return null;
   // "profile" (#945): the person's own settings changed in another tab or
   // app – the bootstrap carries them.
-  const boot = event.parts.includes("tree") || event.parts.includes("notifications") || event.parts.includes("profile") || (timesShown && event.parts.includes("pages"));
+  const boot = event.parts.includes("tree") || event.parts.includes("notifications") || event.parts.includes("profile") || (timesShown && event.parts.includes("contents"));
   const page = !!openPageId && event.parts.includes("pages") && !!event.pages?.includes(openPageId);
   return boot || page ? { boot, page } : null;
 }
@@ -155,7 +155,7 @@ export function useWorkspaceSignals(
         if (event.type === "ready" || event.parts.includes("chat"))
           window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: event.type === "changed" ? (event.chats ?? []) : null }));
         const wanted = wantedFor(event, openPage.current, editedTimesShown());
-        if (event.type === "changed" && event.parts.includes("pages") && !wanted?.boot) {
+        if (event.type === "changed" && event.parts.includes("contents") && !wanted?.boot) {
           timesOld = true;
           window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
         }

@@ -71,7 +71,7 @@ import { pageRole } from "@/modules/workspaces/permissions";
 import { withReadMemo } from "@/modules/platform/read-memo";
 import type { Identity, Page } from "@/modules/shared/types";
 
-export type LivePart = "tree" | "notifications" | "profile" | "pages" | "chat" | "maintenance" | "calls";
+export type LivePart = "tree" | "notifications" | "profile" | "pages" | "contents" | "chat" | "maintenance" | "calls";
 export type LiveSignal = { type: "changed"; parts: LivePart[]; pages?: string[]; chats?: string[]; calls?: string[] };
 // A call that rings for someone (#952).
 // quiet: the person does not want to be disturbed now (#951,
@@ -430,7 +430,8 @@ async function deliver(changes: Changes) {
     if (changes.profiles.has(listener.user.id)) parts.push("profile");
     const mine = pages.filter((p) => p.workspace_id === listener.workspaceId);
     const readable = mine.length ? await readablePages(listener.user, mine) : [];
-    if (readable.length || (changes.contents.has(listener.workspaceId) && !parts.includes("tree"))) parts.push("pages");
+    if (readable.length) parts.push("pages");
+    if (changes.contents.has(listener.workspaceId) && !parts.includes("tree")) parts.push("contents");
     const readableHere = readableChats ? await withReadMemo(async () => await readableChats(listener.user, listener.workspaceId, asked)) : [];
     const chats = readableHere.filter((c) => changes.chats.has(c));
     if (chats.length) parts.push("chat");

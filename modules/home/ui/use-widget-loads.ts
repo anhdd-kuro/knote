@@ -22,7 +22,6 @@ export function useWidgetLoads<T>({ boot, load, delay, onSuccess, onError }: Wid
   const lastLoad = useRef(0);
   const lastFollowed = useRef(0);
   const running = useRef<AbortSignal | null>(null);
-  const stopped = useRef(false);
   const planned = useRef<{ at: number; timer: number } | undefined>(undefined);
   const begin = useCallback(
     async (signal: AbortSignal) => {
@@ -34,7 +33,6 @@ export function useWidgetLoads<T>({ boot, load, delay, onSuccess, onError }: Wid
         return await untilAnswered(load, signal);
       } finally {
         if (running.current === signal) running.current = null;
-        if (!signal.aborted) stopped.current = false;
       }
     },
     [load],
@@ -76,14 +74,12 @@ export function useWidgetLoads<T>({ boot, load, delay, onSuccess, onError }: Wid
     if (seenBoot.current === boot) return;
     seenBoot.current = boot;
     if (Date.now() - lastLoad.current > REFRESH_GAP_MS) {
-      if (running.current && stopped.current) return follow();
-      stopped.current = !!running.current;
       lastLoad.current = Date.now();
       reload();
     } else refreshAt(lastLoad.current + REFRESH_GAP_MS);
-  }, [boot, reload, follow, refreshAt]);
+  }, [boot, reload, refreshAt]);
   useInterval(() => {
-    if (document.visibilityState === "visible") follow();
+    if (document.visibilityState === "visible") reload();
   }, 5 * 60_000);
   return reload;
 }

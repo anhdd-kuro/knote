@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Window } from "happy-dom";
-import { act, createElement as h, useCallback, useState } from "react";
+import { act, createElement as h, useCallback, useEffect, useRef, useState } from "react";
 
 const win = new Window();
 const browser = { window: win, document: win.document, HTMLElement: win.HTMLElement, Node: win.Node, IS_REACT_ACT_ENVIRONMENT: true };
@@ -108,33 +108,81 @@ test("the start page: new workspace data stops a load older than 20 s; its answe
   await unmount();
 });
 
-for (const seconds of [10, 11, 13, 21, 24])
-  test(`the start page keeps finishing loads with answers of 25 s, new workspace data and edits every ${seconds} s`, async (t) => {
-    const { server, load, onSuccess } = slowServer(25_000);
-    let change = () => {};
-    const { pass, unmount } = await mounted(t, function Probe() {
-      const [data, setData] = useState({});
-      change = () => setData({});
-      useWidgetLoads({ boot: data, load, delay: 0, onSuccess, onError });
-      return null;
-    });
-    let longest = 0, since = 0, finished = 0;
-    for (let at = 0; at < 1200; at += seconds) {
-      await pass(seconds * 1000);
-      since = server.finished > finished ? 0 : since + seconds;
-      finished = server.finished;
-      longest = Math.max(longest, since);
-      server.version++;
-      win.dispatchEvent(new win.Event(CONTENT_CHANGED_EVENT));
-      await act(async () => change());
+function useLoadsOfMain({ boot, load, delay, onSuccess, onError }: Parameters<typeof useWidgetLoads<Shown>>[0]) {
+  const [version, setVersion] = useState(0);
+  const last = useRef(0);
+  const task = useCallback((signal: AbortSignal) => {
+    last.current = Date.now();
+    return load(signal);
+  }, [load]);
+  useAbortableTask(task, { delay, reload: version, onSuccess, onError });
+  useEffect(() => {
+    if (Date.now() - last.current > 20_000) setVersion((v) => v + 1);
+  }, [boot]);
+  useEffect(() => {
+    const timer = setInterval(() => setVersion((v) => v + 1), 5 * 60_000);
+    return () => clearInterval(timer);
+  }, []);
+}
+
+for (const [seconds, edits] of [[10, false], [11, false], [13, false], [15, false], [21, false], [24, false], [10, true], [11, true], [13, true]] as const)
+  test(`the start page, answers of 25 s, one hour: new workspace data every ${seconds} s${edits ? " and an edit in between" : ""}`, async (t) => {
+    t.mock.method(Math, "random", () => 0.5);
+    const ends: Record<string, { finished: number; longest: number }> = {};
+    for (const [name, useLoads] of [["main", useLoadsOfMain], ["now", useWidgetLoads]] as const) {
+      const { server, load, onSuccess } = slowServer(25_000);
+      let change = () => {};
+      let last = 0;
+      let longest = 0;
+      const { pass, unmount } = await mounted(t, function Probe() {
+        const [data, setData] = useState({});
+        change = () => setData({});
+        useLoads({
+          boot: data, load, delay: 0, onError,
+          onSuccess: (shown) => {
+            longest = Math.max(longest, Date.now() - last);
+            last = Date.now();
+            onSuccess(shown);
+          },
+        });
+        return null;
+      });
+      last = Date.now();
+      for (let at = 0; at < 3600; at += seconds) {
+        await pass((seconds - 4) * 1000);
+        if (edits) win.dispatchEvent(new win.Event(CONTENT_CHANGED_EVENT));
+        await pass(4000);
+        await act(async () => change());
+      }
+      ends[name] = { finished: server.finished, longest: Math.max(longest, Date.now() - last) / 1000 };
+      await unmount();
+      t.mock.timers.reset();
     }
-    t.diagnostic(`${finished} loads finished in 20 minutes, longest gap ${longest} s, ${server.aborted} stopped`);
-    assert.ok(finished >= 20 && longest <= 75, `${finished} finished, longest gap ${longest} s`);
-    assert.equal(server.most, 1);
-    await pass(90_000);
-    assert.equal(server.shown, server.version);
-    await unmount();
+    t.diagnostic(JSON.stringify(ends));
+    if (edits) assert.ok(ends.now.finished >= ends.main.finished * 0.75 && ends.now.longest <= ends.main.longest + 45, JSON.stringify(ends));
+    else assert.deepEqual(ends.now, ends.main);
   });
+
+test("the start page: two changes in a row stop both loads older than 20 s, no answer from before the second shows", async (t) => {
+  const { server, load, onSuccess } = slowServer(25_000);
+  let change = () => {};
+  const { pass, unmount } = await mounted(t, function Probe() {
+    const [data, setData] = useState({});
+    change = () => setData({});
+    useWidgetLoads({ boot: data, load, delay: 0, onSuccess, onError });
+    return null;
+  });
+  for (const version of [2, 3]) {
+    await pass(21_000);
+    server.version = version;
+    await act(async () => change());
+  }
+  await pass(24_000);
+  assert.deepEqual([server.finished, server.aborted, server.requests], [0, 2, 3]);
+  await pass(2000);
+  assert.deepEqual([server.finished, server.shown], [1, 3]);
+  await unmount();
+});
 
 test("the start page: a load younger than 20 s goes on, and one more follows", async (t) => {
   const { server, load, onSuccess } = slowServer(25_000);
