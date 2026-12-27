@@ -349,6 +349,19 @@ test("the My tasks badge, the inbox count and the titles of records ask for the 
   others.stop();
 });
 
+test("many records at once ask every tab for the bootstrap once, a few only the people they concern", async () => {
+  const page = await create({ title: "Import", kind: "database" });
+  await tick();
+  const mine = tab(owner);
+  const add = (count: number) => () =>
+    command(owner, { action: "rows.import", pageId: page, rows: Array.from({ length: count }, (_, i) => ({ title: `R${i}` })) });
+  const [few] = await heard(add(3), [mine]);
+  assert.equal(partsOf(few).includes("tree"), false, "3 records");
+  const [many] = await heard(add(150), [mine]);
+  assert.equal(partsOf(many).includes("tree"), true, "150 records");
+  mine.stop();
+});
+
 test("who keeps a record or captures into a page is found by index, however many favourites there are", { skip: sqliteOnly }, () => {
   const plan = (sql: string) => db().prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => r.detail).join("\n");
   const ids = "(SELECT value FROM json_each('[\"a\"]'))";

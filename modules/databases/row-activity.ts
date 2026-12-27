@@ -32,7 +32,7 @@ import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { bootstrapChangedOnCommit, hasGuests, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
-import { recordNamesChanged, recordsAdded } from "@/modules/databases/row-live";
+import { recordNamesChanged, recordsAdded, manyRecordsAdded } from "@/modules/databases/row-live";
 import { foldName } from "@/modules/shared/fold-name";
 import { isTagField } from "@/modules/shared/tag-field";
 import { optionColor } from "@/modules/shared/option-colors";
@@ -178,6 +178,7 @@ function peopleOfTask(fields: Field[], before: Cells, after: Cells) {
   return people.flatMap((f) => [...personIds(before[f.id] ?? null), ...personIds(after[f.id] ?? null)]);
 }
 const isNew = (note: Note) => note.old_cells === null && note.new_cells === null;
+const MANY_NEW_RECORDS = 100;
 
 // The queue into entries, in the order of the writes. Inside a commit
 // (modules/platform/db.ts) and before reading; PostgreSQL: rows another transaction
@@ -206,17 +207,23 @@ export async function drainRowActivity(limit = 500) {
   };
   const people = new Set<string>(),
     renamed = new Set<string>(),
-    filled = new Set<string>();
+    filled = new Set<string>(),
+    imported = new Set<string>();
   let done = 0;
   for (;;) {
     const notes = await all<Note>(`SELECT * FROM row_activity_queue ORDER BY id LIMIT ${limit}${sql.skipLocked()}`);
     if (!notes.length) break;
     const added = notes.filter(isNew).map((n) => n.row_id);
+    const many = added.length > MANY_NEW_RECORDS;
     const created = new Map(
-      (added.length ? await all<{ id: string; cells: string }>(`SELECT id,cells FROM rows WHERE id IN ${sql.jsonValues()}`, JSON.stringify(added)) : []).map((r) => [r.id, r.cells]),
+      (added.length && !many ? await all<{ id: string; cells: string }>(`SELECT id,cells FROM rows WHERE id IN ${sql.jsonValues()}`, JSON.stringify(added)) : []).map((r) => [r.id, r.cells]),
     );
     for (const note of notes) {
       await apply(note, fieldsOf);
+      if (many && isNew(note)) {
+        imported.add(note.page_id);
+        continue;
+      }
       const list = [...(await fieldsOf(note.page_id)).values()];
       const before = parse(note.old_cells),
         after = parse(isNew(note) ? (created.get(note.row_id) ?? null) : note.new_cells);
@@ -236,6 +243,7 @@ export async function drainRowActivity(limit = 500) {
   if (people.size) bootstrapChangedOnCommit([...people]);
   await recordNamesChanged(renamed);
   await recordsAdded(filled);
+  await manyRecordsAdded(imported);
   return done;
 }
 // Before a commit: a failure is logged and leaves the notes for later,

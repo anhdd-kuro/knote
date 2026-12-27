@@ -16,3 +16,10 @@ export async function recordsAdded(pageIds: Iterable<string>) {
   const sorters = await all<{ user_id: string }>(`SELECT DISTINCT user_id FROM capture_targets WHERE page_id IN ${sql.jsonValues()}`, JSON.stringify(ids));
   if (sorters.length) bootstrapChangedOnCommit(sorters.map((s) => s.user_id));
 }
+
+export async function manyRecordsAdded(pageIds: Iterable<string>) {
+  const ids = [...pageIds];
+  if (!ids.length) return;
+  const workspaces = await all<{ workspace_id: string }>(`SELECT DISTINCT workspace_id FROM pages WHERE id IN ${sql.jsonValues()}`, JSON.stringify(ids));
+  for (const { workspace_id } of workspaces) treeChangedOnCommit(workspace_id);
+}
