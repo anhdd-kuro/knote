@@ -9195,7 +9195,7 @@
     },
     "tests/sftp-backup.test.ts": {
       "upstream": "d79bd5401cae6ff4ab61427e414eceda7cb42a3a",
-      "fork": "7e4497a0f75bdf46b8b8279221b95b265e1b30ba"
+      "fork": "8163ea5b3b6c50a11c829ac13f50256d37c1122e"
     },
     "tests/share-canvas.test.ts": {
       "upstream": "cdf8f079a3a38a84808c0efed562e9da7957485b",

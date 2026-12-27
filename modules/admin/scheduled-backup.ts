@@ -166,8 +166,10 @@ async function backupOnce(now: number): Promise<BackupRun> {
   const copy = copyPath("scheduled");
   let result: BackupRun;
   let made: Awaited<ReturnType<typeof databaseCopy>> | null = null;
+  let sftp = false;
   try {
-    made = await databaseCopy(now, copy, snapshotInThread);
+    sftp = await sftpBackupActive();
+    made = await databaseCopy(now, copy, sftp ? undefined : snapshotInThread);
     name = made.name;
     const { encrypted, bytes } = made;
     if (config) {
@@ -194,7 +196,7 @@ async function backupOnce(now: number): Promise<BackupRun> {
       mkdirSync(folder, { recursive: true });
       // A copy, not a move, when the SFTP target below still sends this one.
       // A move that also works onto a mounted share (#161).
-      await ((await sftpBackupActive()) ? copyIntoPlace : moveFile)(copy, resolve(folder, name));
+      await (sftp ? copyIntoPlace : moveFile)(copy, resolve(folder, name));
       for (const file of beyondKeep(readdirSync(folder).filter((f) => BACKUP_NAME.test(f)), keep)) rmSync(resolve(folder, file));
       result = { at: now, target: "local", name, bytes, error: null, ms: Date.now() - started };
     }
@@ -205,7 +207,7 @@ async function backupOnce(now: number): Promise<BackupRun> {
     await remember(result);
     // The same copy also goes to the SFTP server when one is set up; its
     // outcome is recorded on its own (modules/admin/sftp-backup.ts).
-    if (made && existsSync(copy) && await sftpBackupActive()) await sendToSftp(made, now);
+    if (made && sftp && existsSync(copy) && await sftpBackupActive()) await sendToSftp(made, now);
   } finally {
     for (const file of [copy, `${copy}-journal`]) rmSync(file, { force: true });
   }

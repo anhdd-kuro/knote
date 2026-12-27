@@ -2826,7 +2826,7 @@
       "to": [
         "modules/platform/db.ts"
       ],
-      "note": "Adds PRAGMA journal_size_limit (16 MB): the scheduled backup copies in a thread while others save, and the WAL file gives the space back afterwards. Keep it when upstream changes the other pragmas."
+      "note": "Adds PRAGMA journal_size_limit (64 MB; 16 MB slowed commits of 24 to 30 MB): the scheduled backup copies in a thread while others save, and the WAL file gives the space back afterwards. Keep it when upstream changes the other pragmas."
     },
     {
       "from": "modules/platform/db.ts",
@@ -8615,7 +8615,7 @@
       "to": [
         "modules/admin/scheduled-backup.ts"
       ],
-      "note": "backupOnce: the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts), the copy into the backups folder is asynchronous and a killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
+      "note": "backupOnce: without an active SFTP target the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts); with one it stays on the main thread, so that no file is deleted between the copy and the mirror, the copy into the backups folder is asynchronous and a killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
     },
     {
       "from": "modules/admin/instance-move.ts",
@@ -42716,7 +42716,7 @@
       "to": [
         "tests/sftp-backup.test.ts"
       ],
-      "note": "Drop the redundant cast because TypeScript already infers PromiseRejectedResult. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type login overrides, capture the skipped-backup warning with a scoped test mock and pass both statvfs fixtures directly to sftpSpace using the narrower ssh2 contract."
+      "note": "Drop the redundant cast because TypeScript already infers PromiseRejectedResult. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type login overrides, capture the skipped-backup warning with a scoped test mock and pass both statvfs fixtures directly to sftpSpace using the narrower ssh2 contract. Adds a test that no file can be deleted for good while the scheduled copy for an SFTP target is made (the copy stays on the main thread then)."
     },
     {
       "from": "tests/subspace-order.test.ts",
@@ -47798,7 +47798,7 @@
       "to": [
         "modules/platform/cluster/runtime.ts"
       ],
-      "note": "Log only the configuration error message and preserve the exit code even when graceful shutdown fails."
+      "note": "Log only the configuration error message and preserve the exit code even when graceful shutdown fails. The signal handler waits for State.holds (beforeStopping, new: the database copy in a thread) before stopInstance starts its time limit."
     },
     {
       "from": "modules/platform/cluster/single-instance.ts",

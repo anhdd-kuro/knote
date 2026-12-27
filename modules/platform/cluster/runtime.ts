@@ -39,9 +39,10 @@ type State = {
   shutdown?: Promise<void>;
   finish?: Promise<void>;
   deadline: number;
+  holds: Set<Promise<unknown>>;
 };
 const holder: typeof globalThis & { flowplanRuntime?: State } = globalThis;
-const state = (): State => (holder.flowplanRuntime ??= { started: false, stopping: false, stoppingSince: null, closers: new Set(), tasks: new Map(), deadline: 0 });
+const state = (): State => (holder.flowplanRuntime ??= { started: false, stopping: false, stoppingSince: null, closers: new Set(), tasks: new Map(), deadline: 0, holds: new Set() });
 
 export const shuttingDown = () => state().stopping;
 // Open server-sent event streams of this process (metrics).
@@ -68,6 +69,16 @@ export function onShutdown(close: () => void) {
 // the earlier one.
 export function onShutdownTask<Result>(name: string, phase: number, run: Task<Result>["run"]) {
   state().tasks.set(name, { name, phase, run });
+}
+
+export async function beforeStopping<Result>(work: Promise<Result>) {
+  const { holds } = state();
+  holds.add(work);
+  try {
+    return await work;
+  } finally {
+    holds.delete(work);
+  }
 }
 
 // Waits for `promise`, at most until `deadline`; true when it settled.
@@ -112,7 +123,7 @@ export async function startInstance(options: { drainServer?: (deadline: number) 
     process.once(signal, () => {
       // The exit marker "clean" for the restart history (modules/platform/restarts/tracker.ts).
       noteStopSignal(signal);
-      stopInstance(signal).then(
+      Promise.allSettled(state().holds).then(() => stopInstance(signal)).then(
         () => process.exit(code),
         () => {
           console.error("Graceful shutdown failed");

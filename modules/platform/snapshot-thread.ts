@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { one, sql } from "./db";
+import { beforeStopping } from "./cluster/runtime";
 import { currentTx } from "./db-driver/context";
 import { snapshotDatabase } from "./db-restore";
 import { errorMessage } from "./error-message";
@@ -15,7 +16,7 @@ export async function snapshotInThread(path: string) {
   const started = Date.now();
   const messages = new Set<string>();
   let failure: Error | null = null;
-  await new Promise<void>((resolve) => {
+  await beforeStopping(new Promise<void>((resolve) => {
     let worker: Worker;
     try {
       worker = new Worker(script(), { workerData: { file: main!.file, path }, execArgv: [], name: "flowplan-backup" });
@@ -26,7 +27,7 @@ export async function snapshotInThread(path: string) {
     worker.on("message", (message: string) => messages.add(message));
     worker.on("error", (error) => (failure = error instanceof Error ? error : new Error(String(error))));
     worker.on("exit", () => resolve());
-  });
+  }));
   if (messages.has("done")) {
     console.log(`Backup: database copied in a worker thread (${Date.now() - started} ms).`);
     return;

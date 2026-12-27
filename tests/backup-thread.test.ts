@@ -2,6 +2,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -230,11 +232,11 @@ test("the room the WAL file took during a long copy comes back with the next edi
   const copy = new DatabaseSync(join(dir, "flowplan.sqlite"), { readOnly: true });
   copy.exec("BEGIN");
   copy.prepare("SELECT count(*) FROM users").get();
-  for (let i = 0; i < 5; i++) await setting("grows", String(i).repeat(8 * MB));
-  assert.ok(statSync(wal).size > 32 * MB);
+  for (let i = 0; i < 10; i++) await setting("grows", String(i).repeat(8 * MB));
+  assert.ok(statSync(wal).size > 72 * MB);
   copy.close();
   for (let i = 0; i < 3; i++) await setting("after", String(i));
-  assert.ok(statSync(wal).size <= 16 * MB, `${statSync(wal).size} bytes stay`);
+  assert.ok(statSync(wal).size <= 64 * MB, `${statSync(wal).size} bytes stay`);
 });
 
 test("the scheduled backup answers while it runs", sqlite, async () => {
@@ -250,4 +252,29 @@ test("the scheduled backup answers while it runs", sqlite, async () => {
   const result = await backup;
   assert.equal(result.error, null);
   assert.ok(longest < result.ms! / 2, `held for ${Math.round(longest)} ms of ${result.ms} ms`);
+});
+
+test("a server that is stopped during a copy longer than its shutdown limit still stores the backup", { ...sqlite, timeout: 60_000 }, async () => {
+  const data = mkdtempSync(join(tmpdir(), "flowplan-backup-stop-"));
+  const child = spawn(process.execPath, ["--import", "tsx", "tests/helpers/backup-shutdown.ts"], {
+    env: { ...process.env, FLOWPLAN_DATA_DIR: data, FLOWPLAN_SHUTDOWN_SECONDS: "1" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const closed = once(child, "close");
+  try {
+    let output = "";
+    child.stdout.setEncoding("utf8").on("data", (text: string) => {
+      if (!output.includes("copying") && (output += text).includes("copying")) child.kill("SIGTERM");
+    });
+    assert.equal((await closed)[0], 143);
+    assert.deepEqual(readdirSync(join(data, "backups")), ["flowplan-2026-12-01-03-00.sqlite"]);
+    assert.equal(read(join(data, "backups", "flowplan-2026-12-01-03-00.sqlite"), "before"), "saved");
+    assert.deepEqual(readdirSync(join(data, "tmp")), []);
+    const state = (key: string) => JSON.parse(String(read(join(data, "flowplan.sqlite"), key)));
+    assert.equal(state("scheduledBackup").error, null);
+    assert.equal(state("scheduledBackupRun").running, false);
+  } finally {
+    child.kill("SIGKILL");
+    rmSync(data, { recursive: true, force: true });
+  }
 });

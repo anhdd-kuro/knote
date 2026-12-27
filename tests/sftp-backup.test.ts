@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { SftpLogin } from "../modules/admin/sftp";
 import { keyPairThatParses, startSftpServer } from "./helpers/sftp-server";
 
@@ -297,6 +298,45 @@ test("the scheduled backup skips the SFTP target while a run is going on there",
   assert.deepEqual((await backup.sftpBackupStatus()).last, last, "the SFTP target was left alone");
   assert.deepEqual(remoteFiles(), files);
   await run("DELETE FROM instance_state WHERE key=?", RUN_KEY);
+});
+
+test("with an SFTP target nobody deletes a file while the copy is made: every file the copy lists is on the target", async () => {
+  const file = id(),
+    path = join(dir, "uploads", file);
+  writeFileSync(path, "noch nicht gespiegelt");
+  await run("INSERT INTO files(id,name,mime,size) VALUES(?,?,?,?)", file, "brief.txt", "text/plain", 21);
+  const elsewhere = mkdtempSync(join(tmpdir(), "flowplan-sftp-cwd-")),
+    cwd = process.cwd();
+  mkdirSync(join(elsewhere, "modules/platform/workers"), { recursive: true });
+  writeFileSync(
+    join(elsewhere, "modules/platform/workers/snapshot-worker.mjs"),
+    `import { DatabaseSync } from "node:sqlite";
+import { rmSync } from "node:fs";
+import { parentPort, workerData } from "node:worker_threads";
+parentPort.postMessage("started");
+const database = new DatabaseSync(workerData.file);
+database.exec("PRAGMA busy_timeout=5000");
+database.exec("VACUUM INTO '" + workerData.path + "'");
+database.exec("DELETE FROM files WHERE id='${file}'");
+database.close();
+rmSync(${JSON.stringify(path)});
+parentPort.postMessage("done");`,
+  );
+  process.chdir(elsewhere);
+  try {
+    assert.equal((await runScheduledBackup(Date.UTC(2026, 10, 9, 6, 30))).error, null);
+  } finally {
+    process.chdir(cwd);
+    rmSync(elsewhere, { recursive: true, force: true });
+  }
+  assert.equal((await backup.sftpBackupStatus()).last?.error, null);
+  const copy = new DatabaseSync(join(remote, "sicherungen/flowplan", "flowplan-2026-11-09-06-30.sqlite"), { readOnly: true });
+  try {
+    assert.ok(copy.prepare("SELECT 1 FROM files WHERE id=?").get(file));
+  } finally {
+    copy.close();
+  }
+  assert.equal(readFileSync(join(remote, "sicherungen/flowplan/uploads", file), "utf8"), "noch nicht gespiegelt");
 });
 
 test("the scheduled database backup runs one at a time as well", async () => {
