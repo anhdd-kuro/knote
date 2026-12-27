@@ -4,13 +4,25 @@ import type { Field } from "@/modules/shared/types";
 const TYPED = new Set<Field["type"]>(["text", "number", "date", "select", "multiselect", "checkbox", "url", "email", "phone", "checklist", "person", "relation", "files", "sprint"]);
 export const isTypedField = (field: Field) => TYPED.has(field.type);
 
+const STORED_VALUE = new Set<Field["type"]>(["text", "number", "date", "select", "multiselect", "url", "email", "phone"]);
+const readAs = (field: Field) => (STORED_VALUE.has(field.type) ? "value" : field.type);
+
+export function fieldsForEveryone(fields: Field[]) {
+  const hidden = publicHiddenFieldIds(fields);
+  return fields.filter((f) => f.type === "rollup" || !hidden.has(f.id));
+}
+export function propertyNamesChanged(before: Field[], after: Field[]) {
+  const names = (fields: Field[]) => JSON.stringify(fieldsForEveryone(fields).map((f) => f.name));
+  return names(before) !== names(after);
+}
+
 export function recordTextsChanged(before: Field[], after: Field[]) {
   const texts = (fields: Field[]) => {
     const hidden = publicHiddenFieldIds(fields);
     return {
       titles: JSON.stringify([fields[0]?.id, fields.find((f) => !hidden.has(f.id))?.id]),
       order: fields.filter((f) => !hidden.has(f.id)).map((f) => f.id),
-      of: new Map(fields.map((f) => [f.id, JSON.stringify([f.type, hidden.has(f.id), f.searchable !== false, f.prefix || ""])])),
+      of: new Map(fields.map((f) => [f.id, JSON.stringify([readAs(f), hidden.has(f.id), f.searchable !== false, f.prefix || ""])])),
     };
   };
   const old = texts(before),

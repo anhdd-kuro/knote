@@ -306,7 +306,7 @@ import {
 import { MAX_TEMPLATE_PAYLOAD, spaceRefsMessage } from "@/modules/shared/template-rules";
 import { formSettings, saveFormSubmission } from "@/modules/forms/forms";
 import { dropCells, holdsValues, restoreRemovedValues } from "@/modules/databases/removed-field-values";
-import { recordTextsChanged } from "@/modules/databases/record-index-fields";
+import { propertyNamesChanged, recordTextsChanged } from "@/modules/databases/record-index-fields";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { cleanFormConfigTexts } from "@/modules/forms/form-text";
 import {
@@ -3449,11 +3449,6 @@ async function runCommand(
         if (workspaceOffView) throw workspaceModuleOffError(workspaceOffView);
         if (fields.filter((f) => f.type === "aliases").length > 1)
           throw new HttpError(400, "Eine Datenbank hat höchstens eine Alias-Eigenschaft.");
-        // Aliases weigh like the title in the search: index the records again
-        // when the aliases property changes.
-        // INSERT … SELECT: raw (here and below).
-        if (aliasField(fields)?.id !== aliasField(d.fields)?.id)
-          await run("INSERT INTO search_dirty SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
         // Renamed options: records, views, settings and forms follow
         // (before the done rule is copied to progress properties).
         afterCommit.push(...(await applyOptionRenames(user, await write(), d.fields, fields, views, b.optionRenames)));
@@ -3501,18 +3496,17 @@ async function runCommand(
           }
         }
         await validateViewRowOrders(pid(), views);
-        await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Changed read rules change what search may index, so does "In
         // Suche einbeziehen" (#1170).
         const addedFields = fields.filter((f) => !d.fields.some((o) => o.id === f.id)).map((f) => f.id);
         if (recordTextsChanged(d.fields, fields) || b.restoreValues === true || (await holdsValues(pid(), addedFields))) {
           // INSERT … SELECT: raw.
           await run(
-            "INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
+            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
             pid(),
           );
           await run(
-            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
+            "INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
             pid(),
           );
         }
@@ -3551,6 +3545,8 @@ async function runCommand(
           const numbers = await withRowActivity({ k: "tickets" }, () => takeOverTicketNumbers(pid(), before, d.fields, copy), user.id);
           result = { ticketNumbers: numbers, ...(!!copy && { copyField: copy.id }) };
         }
+        if (propertyNamesChanged(d.fields, fields))
+          await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         await orm
           .update(databasesTable)
           .set({ fields: JSON.stringify(fields), views: JSON.stringify(views), version: dsql`${databasesTable.version} + 1` })

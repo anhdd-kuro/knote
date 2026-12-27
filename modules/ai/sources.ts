@@ -18,7 +18,7 @@ import { filesTable } from "@/modules/platform/db-schema/files";
 import { rowDocumentsTable } from "@/modules/platform/db-schema/row-documents";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
-import { publicHiddenFieldIds } from "@/modules/record-access/field-access";
+import { fieldsForEveryone } from "@/modules/databases/record-index-fields";
 import { ct } from "@/modules/platform/content-locale";
 import { ticketId } from "@/modules/database-model/ticket-ids";
 import type { Field, Page, Row } from "@/modules/shared/types";
@@ -117,8 +117,7 @@ async function databaseFields(pageId: string): Promise<Field[]> {
   const every: Field[] = stored ? JSON.parse(stored.fields) : [];
   // The index is shared by everyone: properties with a read rule (and what
   // is derived from them) never go in (modules/record-access/field-access.ts).
-  const hidden = publicHiddenFieldIds(every);
-  const fields = every.filter((f) => f.type === "rollup" || !hidden.has(f.id));
+  const fields = fieldsForEveryone(every);
   fieldsCache.set(pageId, { at: Date.now(), fields });
   if (fieldsCache.size > 500) fieldsCache.clear();
   return fields;
