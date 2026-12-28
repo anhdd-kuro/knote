@@ -34,6 +34,7 @@ const { facilitate } = await import("../modules/whiteboards/whiteboard-facilitat
 const { signalBoard, watchBoard } = await import("../modules/whiteboards/whiteboard-presence");
 const { applyPushedChange, PUSH_LIMIT } = await import("../modules/whiteboards/whiteboard-push");
 const { installPrivateRouting, newClientId, privateUpdate, setPrivateRouting, withoutClients } = await import("../modules/whiteboards/whiteboard-private-mode");
+const { tick } = await import("../modules/workspaces/workspace-live");
 const { syncSharedBoard, watchSharedBoard } = await import("../modules/publishing/share-canvas");
 
 async function user(name: string): Promise<Identity> {
@@ -471,4 +472,23 @@ test("another process delivers the same change to its own listeners", async () =
   } finally {
     stop();
   }
+});
+
+test("who loses access gets no content as soon as the change of rights is seen", async () => {
+  const cara = await user("Cara");
+  await run("INSERT INTO members VALUES(?,?,?)", wid, cara.id, "editor");
+  const pageId = await create();
+  const stream = await (await streams(pageId, cara))(`?account=${cara.id}`);
+  const change = { update: "AAA=", generation: "g" };
+  await tick();
+  signalBoard(pageId, { type: "changed", from: "member" }, undefined, change);
+  await run("DELETE FROM members WHERE workspace_id=? AND user_id=?", wid, cara.id);
+  await tick();
+  signalBoard(pageId, { type: "changed", from: "outsider" }, undefined, change);
+  const signals: Signal[] = [];
+  for (let chunk = await stream.next(); chunk !== undefined; chunk = await stream.next()) {
+    const event = parse(chunk);
+    if (event?.type === "changed") signals.push(event);
+  }
+  assert.deepEqual(signals, [{ type: "changed", from: "member", ...change }, { type: "changed", from: "outsider" }]);
 });

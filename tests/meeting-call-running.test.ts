@@ -6,7 +6,7 @@
 import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity } from "../modules/shared/types";
@@ -52,6 +52,12 @@ const range = () => {
   const from = Date.now() - 10 * MIN;
   return { workspaceId: wid, from, to: from + 7 * DAY };
 };
+
+test("an appointment on site shows no guest link or waiting room, unless a call runs or a link exists", () => {
+  const view = readFileSync(new URL("../modules/scheduling/ui/meeting-view.tsx", import.meta.url), "utf8");
+  assert.match(view, /const guestsShown = m\.guestLinks && \(!place \|\| !!m\.callRunning \|\| !!m\.guest\);/);
+  assert.match(view, /m\.me\.moderator && guestsShown && <WaitingBanner/);
+});
 
 test("a meeting past its end stays listed with callRunning while its call runs – one without a call does not", async () => {
   const running = await pastMeeting("Overrun", 90 * MIN);

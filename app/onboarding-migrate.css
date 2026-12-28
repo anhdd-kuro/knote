@@ -3,7 +3,10 @@
    modules/onboarding/ui/onboarding-import.tsx, modules/onboarding/ui/onboarding-admin.tsx), and
    the sidebar list "Erste Schritte" (modules/onboarding/ui/getting-started.tsx). */
 .onboarding-sources {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
 }
 .onboarding-source {
   position: relative;
