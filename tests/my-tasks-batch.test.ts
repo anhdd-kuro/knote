@@ -228,6 +228,18 @@ test("undoing today's occurrence takes it out of the journal although yesterday'
   assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM task_done_log WHERE page_id=?", pageId))!.n), 3);
 });
 
+test("undoing one completion keeps the journal entry of another made in the same millisecond", async (t) => {
+  const pageId = await page(anna, "Same moment");
+  await sync(pageId, `<ul data-type="taskList">${item("First")}${item("Second")}</ul>`);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const finish = (index: number, text: string) => step({ items: [{ kind: "task", pageId, index, text }], op: { kind: "done" } });
+  await finish(0, "First @Ben");
+  const { undo } = await finish(1, "Second @Ben");
+  await command(ben, { action: "tasks.batch.undo", undo });
+  assert.deepEqual(await all("SELECT text FROM task_done_log WHERE page_id=?", pageId), [{ text: "First @Ben" }]);
+});
+
 test("undoing a repeating record keeps text written in it since", async () => {
   const pageId = await page(anna, "Rent notes", "database");
   const rowId = createdResult(await command(anna, { action: "row.create", pageId, cells: { title: "Rent", date: "2031-01-05" } })).id;

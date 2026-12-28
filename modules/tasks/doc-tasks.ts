@@ -595,7 +595,8 @@ type DocNote = {
   before: StateAttrs;
   after: StateAttrs;
   subtasks: { at: number; key: string; before: StateAttrs; after: StateAttrs }[];
-  next?: { mark: string; repeat: unknown; reminders: MovedReminder[]; logged?: string[] };
+  next?: { mark: string; repeat: unknown; reminders: MovedReminder[] };
+  logged?: string[];
 };
 const docKey = (pageId: string, rowId: string | null, index: number, text: string) => `task:${pageId}:${rowId || ""}:${index}:${taskKey(text)}`;
 // The attributes a state consists of (modules/shared/task-status.ts taskStatusAttrs).
@@ -655,7 +656,7 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
   if (!result) return null;
   await syncDocTasks(user, page, rowId, result.ydoc);
   if (note.next) await returnReminders(note.next.reminders);
-  if (note.next?.logged?.length) await orm.delete(taskDoneLogTable).where(inArray(taskDoneLogTable.id, note.next.logged));
+  if (note.logged?.length) await orm.delete(taskDoneLogTable).where(inArray(taskDoneLogTable.id, note.logged));
   await dropNote(key);
   return result.publish;
 }
@@ -798,18 +799,18 @@ export async function changeDocTask(user: Identity, input: Parameters<typeof tas
       await orm.update(r).set({ note }).where(and(eq(r.user_id, user.id), eq(r.page_id, page.id), rowId ? eq(r.row_id, rowId) : isNull(r.row_id), eq(r.note, from)));
     }
   }
-  if (turned) await noteDocCompletion(docKey(page.id, rowId, change.index, targetLine), turned, subtasks, async (): Promise<DocNote["next"]> => {
+  if (turned) await noteDocCompletion(docKey(page.id, rowId, change.index, targetLine), turned, subtasks, logged, async (): Promise<DocNote["next"]> => {
     const next = following && afterTask(PMNode.fromJSON(rewriteSchema(), yDocToProsemirrorJSON(result.ydoc, "default")), change.index);
-    return next ? { mark: taskMark(next), repeat: next.attrs.repeat, reminders: movedReminders(reminders, await remindersOf(page.id, rowId)), logged } : undefined;
+    return next ? { mark: taskMark(next), repeat: next.attrs.repeat, reminders: movedReminders(reminders, await remindersOf(page.id, rowId)) } : undefined;
   });
   return result.publish;
 }
 // Only a completion that did more than set the task's own state is noted;
 // any other change of its state ends an earlier note.
-async function noteDocCompletion(key: string, turned: Pick<DocNote, "before" | "after">, subtasks: DocNote["subtasks"], nextOf: () => Promise<DocNote["next"]>) {
+async function noteDocCompletion(key: string, turned: Pick<DocNote, "before" | "after">, subtasks: DocNote["subtasks"], logged: string[], nextOf: () => Promise<DocNote["next"]>) {
   const next = turned.after.checked ? await nextOf() : undefined;
-  if (!turned.after.checked || (!subtasks.length && !next)) return await dropNote(key);
-  await writeNote(key, { ...turned, subtasks, ...(!!next && { next }) } satisfies DocNote);
+  if (!turned.after.checked || (!subtasks.length && !logged.length && !next)) return await dropNote(key);
+  await writeNote(key, { ...turned, subtasks, logged, ...(!!next && { next }) } satisfies DocNote);
 }
 
 // The people a task is given to from My tasks (#1089, `assignees`): each a

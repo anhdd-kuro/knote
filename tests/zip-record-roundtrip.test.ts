@@ -51,6 +51,21 @@ test("Notion's sorted _all.csv keeps duplicate titles with the right HTML bodies
   for (const { cells, html } of rows) assert.ok(html?.includes(cells.f1 + " notes"), `${cells.f1}: ${html}`);
 });
 
+test("a Notion page without some properties keeps the record its page id names", () => {
+  const header = ["Name", "Status", "Team", "Project", "Code"];
+  const rows = [["M", "Open", "Red", "Alpha", "A"], ["M", "Open", "Red", "", "B"]];
+  const page = (id: string, columns: number[], row: number) => ({
+    key: "M " + id.repeat(32),
+    title: "M",
+    properties: () => new Map(columns.map((c) => [header[c], rows[row][c]])),
+  });
+  for (const second of [[1, 2, 3, 4], [1, 2]]) {
+    const pages = [page("a", [1, 2], 0), page("b", second, 1)];
+    const { matched } = matchRecordPages(header, rows, pages, pages.map(({ key, title }) => ({ id: key.slice(-32), title })));
+    assert.deepEqual([matched.get(0), matched.get(1)], pages.map((x) => x.key));
+  }
+});
+
 test("shared Notion properties cannot take a later unique match or displace an explicit page id", () => {
   const page = (id: string, project: string) => ({
     key: "Meeting " + id.repeat(32),

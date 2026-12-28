@@ -42,10 +42,11 @@ const plain = (text: string) =>
     .trim()
     .toLowerCase();
 const propertyKeys = (header: string[], cell: (column: number) => string | undefined) => {
-  const values = header.slice(1).map((_, i) => plain(cell(i + 1) || ""));
-  return [values.some(Boolean) ? values.join("\n") : "", ...values];
+  const cells = header.slice(1).map((_, i) => cell(i + 1));
+  const values = cells.map((value) => plain(value || ""));
+  return [values.some(Boolean) && !cells.includes(undefined) ? values.join("\n") : "", ...values];
 };
-function rowsByProperties(header: string[], records: string[][], rows: number[]) {
+function rowsByProperties(header: string[], records: string[][], rows: Set<number>) {
   const unique = header.map(() => new Map<string, number | null>());
   for (const row of rows)
     propertyKeys(header, (c) => records[row][c]).forEach((key, i) => {
@@ -62,11 +63,11 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
   const matched = new Map<number, string>();
   const left = new Set(pages);
   const title = (i: number) => plain(records[i][0] || "");
-  const rowsByTitle = new Map<string, number[]>();
+  const rowsByTitle = new Map<string, Set<number>>();
   records.forEach((_, i) => {
     const same = rowsByTitle.get(title(i));
-    if (same) same.push(i);
-    else rowsByTitle.set(title(i), [i]);
+    if (same) same.add(i);
+    else rowsByTitle.set(title(i), new Set([i]));
   });
   const tableRow = new Map<RecordPage, number>();
   if (table.length === records.length && table.every((row, i) => plain(row.title) === title(i))) {
@@ -92,14 +93,16 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
       matched.set(row, page.key);
       placed.set(row, page);
       left.delete(page);
-      rows.splice(rows.indexOf(row), 1);
+      rows.delete(row);
     };
-    const few = (pages: RecordPage[]) => pages.length + rows.length > 2 && pages.length * rows.length <= 10_000;
-    const byProperties = (page: RecordPage) => {
-      let best = rows[0],
+    const few = (pages: RecordPage[]) => pages.length + rows.size > 2 && pages.length * rows.size <= 10_000;
+    const first = () => rows.values().next().value ?? 0;
+    const byProperties = (page: RecordPage, own?: number) => {
+      let best = first(),
         most = -Infinity,
         tied = false;
       const properties = page.properties();
+      if (own !== undefined && rows.has(own) && header.every((name, c) => !c || !properties.has(name) || plain(properties.get(name) || "") === plain(records[own][c] || ""))) return { best: own, unique: false };
       for (const row of rows) {
         let score = 0;
         for (let c = 1; c < header.length; c++) {
@@ -122,11 +125,12 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
       }
     };
     const linked = same.filter((page) => tableRow.has(page));
-    if (!few(same)) takeUnique(linked);
-    else if (rows.length > 1)
+    takeUnique(linked);
+    if (few(same) && rows.size > 1)
       for (const page of linked) {
-        if (!rows.length) break;
-        const { best, unique } = byProperties(page);
+        if (!rows.size) break;
+        if (!left.has(page)) continue;
+        const { best, unique } = byProperties(page, tableRow.get(page));
         if (unique) take(page, best);
       }
     for (const page of linked) {
@@ -142,8 +146,8 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
     const compare = few(loose);
     if (!compare) takeUnique(loose);
     for (const page of loose) {
-      if (!rows.length) break;
-      if (left.has(page)) take(page, compare ? byProperties(page).best : rows[0]);
+      if (!rows.size) break;
+      if (left.has(page)) take(page, compare ? byProperties(page).best : first());
     }
   }
   return { matched, unmatched: [...left].map((page) => page.key) };
