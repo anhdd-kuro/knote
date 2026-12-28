@@ -423,6 +423,7 @@ async function drain() {
                 return;
               }
               keep = !!backup && (last?.id !== backup || !!last.stored);
+              if (!keep && !(await found(orm.select({ one: dsql`1` }).from(queueT).where(thisJob).limit(1)))) return;
             }
             if (keep) {
               const copy = await aws(config).fetch(objectUrl(config, deletedName(job.key, Date.now()), DELETED_UPLOADS), {

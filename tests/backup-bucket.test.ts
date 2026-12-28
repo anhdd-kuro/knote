@@ -223,6 +223,27 @@ for (const [what, minute, stays] of [
     assert.equal(kept(file), stays);
   });
 
+for (const [what, minute, stays] of [
+  ["stored", 20, 1],
+  ["did not store", 30, 0],
+] as const)
+  test(`a deletion still queued at the end of a backup that ${what} its copy ${stays ? "keeps" : "removes"} the file`, { timeout: 60_000 }, async () => {
+    await backups(false);
+    await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
+    const file = await mirrored();
+    await run("INSERT INTO storage_queue(key,op,next_at) VALUES(?,'delete',?)", file, Date.now() + 600_000);
+    refusesBackups = !stays;
+    try {
+      const { error } = await runScheduledBackup(Date.UTC(2026, 11, 2, 7, minute));
+      assert.equal(!error, !!stays, error ?? "");
+    } finally {
+      refusesBackups = false;
+    }
+    await run("UPDATE storage_queue SET next_at=0 WHERE key=?", file);
+    await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
+    assert.equal(kept(file), stays);
+  });
+
 test("with the schedule off and no backup running, or one that died, a deleted file goes at once", { timeout: 60_000 }, async () => {
   await backups(false);
   await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
