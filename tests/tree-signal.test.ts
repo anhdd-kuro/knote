@@ -588,5 +588,12 @@ test("a property change that alters what counts as a task asks the tabs of the w
   await command(owner, { action: "database.update", pageId: other, version: source.version, views: source.views, fields: [source.fields[0], { id: "zustand", name: "Status", type: "select", options: ["Erledigt"] }] });
   const row = createdResult(await command(owner, { action: "row.create", pageId: other, cells: { title: "D", zustand: "Erledigt" } })).id;
   await asks("a moved record that brings the done option", true, () => command(owner, { action: "rows.transfer", pageId: other, targetPageId: base, rowIds: [row], mode: "copy" }));
+  const links = await databaseOf(other);
+  const fields: Field[] = [...links.fields, { id: "adresse", name: "Adresse", type: "url" }];
+  await command(owner, { action: "database.update", pageId: other, version: links.version, views: links.views, fields });
+  await command(owner, { action: "row.update", pageId: other, rowId: row, version: 1, cells: { adresse: "https://example.com/" } });
+  await asks("a link check that adds its status property", true, () =>
+    command(owner, { action: "rows.linkCheck", pageId: other, fieldId: "adresse", rows: [{ id: row, value: "https://example.com/", state: "ok" }], stateField: true }),
+  );
   mine.stop();
 });

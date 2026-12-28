@@ -5,6 +5,7 @@
 // is left alone.
 import { z } from "zod";
 import { rowChanged } from "@/modules/workflows/automations";
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { HttpError } from "@/modules/platform/http-error";
 import { ct } from "@/modules/platform/content-locale";
 import { all, id, nowText, run, sql } from "@/modules/platform/db";
@@ -111,7 +112,10 @@ export async function writeLinkResults(user: Identity, page: Page, stored: Field
       fields = addImportedOptions(fields, [...missing].map((v) => ({ [state.id]: v }))).fields;
     }
   }
-  if (fields !== stored) await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(fields), page.id);
+  if (fields !== stored) {
+    await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(fields), page.id);
+    await taskRulesChanged(page.id, { fields: stored }, { fields });
+  }
   let changed = 0;
   for (const { row, before, cells } of changes) {
     // Checks the person may change these properties, and the values.
