@@ -519,17 +519,23 @@ const pageLinks = async (workspace: string) =>
 export async function workspaceRoles(user: Identity, workspace: string): Promise<WorkspaceRoles> {
   return await memoized(rolesKey(workspace, user.id), async () => {
     if (inTransaction()) return await computeWorkspaceRoles(user, workspace, await pageLinks(workspace));
-    const version = await cacheVersion("roles");
     const key = `${workspace}:${user.id}`;
-    const kept = keptAcross.get(key, version);
-    if (kept) return kept;
-    let links = keptLinks.get(workspace, version);
-    if (!links) keptLinks.set(workspace, version, (links = await pageLinks(workspace)));
-    const pages = links;
-    const compute = async () => await computeWorkspaceRoles(user, workspace, pages);
-    const roles = inReadMemo() ? await withOwnReadMemo(compute) : await compute();
-    if ((await readCacheVersion("roles")) === version) keptAcross.set(key, version, roles);
-    return roles;
+    let version = await cacheVersion("roles");
+    for (let pass = 1; pass <= STEADY_PASSES; pass++) {
+      const kept = keptAcross.get(key, version);
+      if (kept) return kept;
+      const links = keptLinks.get(workspace, version) ?? (await pageLinks(workspace));
+      keptLinks.set(workspace, version, links);
+      const compute = async () => await computeWorkspaceRoles(user, workspace, links);
+      const roles = inReadMemo() ? await withOwnReadMemo(compute) : await compute();
+      const now = await readCacheVersion("roles");
+      if (now === version) {
+        keptAcross.set(key, version, roles);
+        return roles;
+      }
+      version = now;
+    }
+    throw new RightsChangedError();
   });
 }
 // Runs fn – reads that check rights and show what they allow, e.g. the

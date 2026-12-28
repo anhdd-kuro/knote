@@ -14,7 +14,8 @@ const { id, run, one, transaction } = await import("../modules/platform/db");
 const { bootstrap, command } = await import("../modules/api/api");
 const { navigationTreeOf } = await import("../modules/api/navigation");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { isGuest, memberRole, requirePage, workspaceRoles } = await import("../modules/workspaces/permissions");
+const { RightsChangedError, isGuest, memberRole, requirePage, withSteadyRights, workspaceRoles } = await import("../modules/workspaces/permissions");
+const { drainSearchIndex, searchWorkspace } = await import("../modules/search/search-index");
 const { VersionedCache } = await import("../modules/platform/cache-versions");
 const { keepUntil, memoized, withOwnReadMemo, withReadMemo, withTrackedReads } = await import("../modules/platform/read-memo");
 
@@ -79,14 +80,14 @@ test("a member removed by another process within a request is refused by every l
     await elsewhere(removal(who));
     removed = await version();
   });
-  await withReadMemo(async () => {
+  const { roles } = await withReadMemo(async () => {
     assert.equal(await memberRole(who, wid), "editor");
-    const { roles } = await workspaceRoles(who, wid);
-    assert.equal(beforeStatement, null, "removed between the remembered membership and the roles");
-    assert.equal(roles.get(page), null);
+    return await workspaceRoles(who, wid);
   });
+  assert.equal(beforeStatement, null, "removed between the remembered membership and the roles");
   await refused(who);
   assert.equal(await version(), removed);
+  assert.equal(roles.get(page), null);
 });
 
 test("a member removed by another process while the request waits is refused by every later request", async () => {
@@ -123,18 +124,81 @@ test("someone made a guest by another process while the navigation is read never
   await refused(who);
 });
 
-test("roles computed while the version moves are answered but not kept", async () => {
+async function guestOf(name: string) {
+  const who = await member(name);
+  await run("INSERT INTO workspace_guests(workspace_id,user_id) VALUES(?,?)", wid, who.id);
+  return who;
+}
+const guestRemoval = (who: Identity): SqlRequest["statements"] => [["DELETE FROM workspace_guests WHERE workspace_id=? AND user_id=?", wid, who.id], removal(who)];
+
+test("a guest removed between the reads of one computation never gets the team's pages", async () => {
+  const who = await guestOf("removed guest");
+  const { roles } = await withReadMemo(async () => {
+    assert.equal(await isGuest(who, wid), true);
+    onceBefore("workspace_guests", async () => await elsewhere(...guestRemoval(who)));
+    return await workspaceRoles(who, wid);
+  });
+  assert.equal(beforeStatement, null, "removed after the membership was read");
+  assert.equal(roles.get(page), null);
+  await refused(who);
+});
+
+test("a search by a guest removed while it runs never finds the team's pages", async () => {
+  const who = await guestOf("searching guest");
+  await drainSearchIndex();
+  const found = async (person: Identity) => (await withReadMemo(async () => await searchWorkspace(person, wid, "Plan"))).map((hit) => hit.id);
+  assert.ok((await found(owner)).includes(page));
+  assert.deepEqual(await found(who), []);
+  keptRoles().clear();
+  const ids = await withReadMemo(async () => {
+    assert.equal(await isGuest(who, wid), true);
+    onceBefore("workspace_guests", async () => await elsewhere(...guestRemoval(who)));
+    return (await searchWorkspace(who, wid, "Plan")).map((hit) => hit.id);
+  });
+  assert.equal(beforeStatement, null, "removed while the search ran");
+  assert.deepEqual(ids, []);
+});
+
+test("one change of rights while the roles are computed: computed again, answered and kept", async () => {
   const who = await member("moving"),
     leaving = await member("leaving");
   keptRoles().clear();
   onceBefore("workspace_guests", async () => await elsewhere(removal(leaving)));
-  await withReadMemo(async () => {
-    assert.equal((await workspaceRoles(who, wid)).roles.get(page), "editor");
-    assert.equal(beforeStatement, null, "changed while the roles were computed");
-    assert.equal(keptRoles().size, 0);
-  });
-  await withReadMemo(async () => await workspaceRoles(who, wid));
+  await withReadMemo(async () => assert.equal((await workspaceRoles(who, wid)).roles.get(page), "editor"));
+  assert.equal(beforeStatement, null, "changed while the roles were computed");
   assert.equal(keptRoles().size, 1);
+  let computed = 0;
+  beforeStatement = async (sql) => {
+    if (sql.includes("workspace_guests")) computed++;
+  };
+  await withReadMemo(async () => await workspaceRoles(who, wid));
+  beforeStatement = null;
+  assert.equal(computed, 0);
+});
+
+test("a change of rights in every computation ends in a retryable error and keeps nothing", async () => {
+  const who = await member("never steady"),
+    changing = await member("changing");
+  keptRoles().clear();
+  let computed = 0;
+  beforeStatement = async (sql) => {
+    if (!sql.includes("workspace_guests")) return;
+    computed++;
+    await elsewhere(["UPDATE members SET role=role WHERE workspace_id=? AND user_id=?", wid, changing.id]);
+  };
+  try {
+    await assert.rejects(withReadMemo(async () => await workspaceRoles(who, wid)), RightsChangedError);
+    assert.equal(computed, 3);
+    assert.equal(keptRoles().size, 0);
+    await assert.rejects(workspaceRoles(who, wid), RightsChangedError);
+    assert.equal(computed, 6);
+    await assert.rejects(withReadMemo(async () => await withSteadyRights(async () => await workspaceRoles(who, wid))), RightsChangedError);
+    assert.equal(computed, 15);
+    assert.equal(keptRoles().size, 0);
+  } finally {
+    beforeStatement = null;
+  }
+  assert.ok(await withReadMemo(async () => await requirePage(who, page, true)));
 });
 
 test("roles of a transaction that rolls back are never kept", async () => {

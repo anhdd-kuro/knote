@@ -68804,7 +68804,7 @@
       "to": [
         "modules/platform/read-memo.ts"
       ],
-      "note": "Memo.forget (withOwnReadMemo(fn, false)): current() answers null, nothing is remembered. primeMemo takes `since`, writeGeneration() before the bulk lookup, and remembers nothing after a write since then (a revoke while the lookup waited)."
+      "note": "Memo.forget (withOwnReadMemo(fn, false)): current() answers null, nothing is remembered; a withOwnReadMemo inside such a scope inherits forget. primeMemo takes `since`, writeGeneration() before the bulk lookup, and remembers nothing after a write since then (a revoke while the lookup waited)."
     },
     {
       "from": "modules/platform/search-store.ts",
@@ -84519,7 +84519,7 @@
       "to": [
         "modules/workspaces/permissions.ts"
       ],
-      "note": "The roles kept across requests are computed in a read memo of their own (withOwnReadMemo), never from a membership, group or guest flag the request remembered, and kept only while the stored version \"roles\" is still the one read before. Tests: tests/workspace-roles-kept.test.ts."
+      "note": "The roles kept across requests are computed in a read memo of their own (withOwnReadMemo), never from a membership, group or guest flag the request remembered, and answered and kept only while the stored version \"roles\" is still the one read before; otherwise they are computed again, up to three times, then RightsChangedError (HTTP 503). Tests: tests/workspace-roles-kept.test.ts."
     },
     {
       "from": "modules/workspaces/space-manage.ts",
