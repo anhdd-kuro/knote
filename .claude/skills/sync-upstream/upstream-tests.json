@@ -3827,7 +3827,7 @@
     },
     "tests/browser/formula.spec.ts": {
       "upstream": "b3f44de183fcdd3f8c63831f90779b464b6ade84",
-      "fork": "0c5d30e8db0c9c0ebca32e207a068a757e3c2dc1"
+      "fork": "273a9d5b479366b5dcbbfba709578aa2f4e1b369"
     },
     "tests/browser/forward-swipe.spec.ts": {
       "upstream": "f782784083fc84932ae68bec82a5b2525c05dac1",
