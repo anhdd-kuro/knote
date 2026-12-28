@@ -330,6 +330,7 @@ async function streams(pageId: string, who: Identity, headers?: Record<string, s
   const { GET } = await import("../app/api/[...path]/handler");
   headers ??= (await session(who)).headers;
   return async (query: string) => {
+    await tick();
     const leave = new AbortController();
     const path = `/api/whiteboards/${pageId}/cursors`;
     const request = new Request(`http://localhost:3000${path}${query}`, { headers: { Accept: "text/event-stream", ...headers }, signal: leave.signal });
@@ -487,7 +488,6 @@ test("who loses access gets no content as soon as the change of rights is seen",
   const pageId = await create();
   const stream = await (await streams(pageId, cara))(`?account=${cara.id}`);
   const change = { update: "AAA=", generation: "g" };
-  await tick();
   signalBoard(pageId, { type: "changed", from: "member" }, undefined, change);
   await run("DELETE FROM members WHERE workspace_id=? AND user_id=?", wid, cara.id);
   await tick();
@@ -605,10 +605,10 @@ test("a check still running when the board closes leaves the board opened next a
   await first.end();
   const second = await open(`?account=${ben.id}`);
   gate.resolve(undefined);
-  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  for (let i = 0; i < 20; i++) await one("SELECT 1").then(() => new Promise(setImmediate));
   checks = 0;
   t.mock.timers.tick(2 * RECHECK_MS);
-  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  for (let i = 0; i < 20; i++) await one("SELECT 1").then(() => new Promise(setImmediate));
   assert.equal(checks, 0);
   const change = { update: "AAA=", generation: "g" };
   signalBoard(pageId, { type: "changed", from: "later" }, undefined, change);
