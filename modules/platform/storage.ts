@@ -101,10 +101,11 @@ const copySource = (config: StorageConfig, key: string) =>
 const scheduledBackupsOn = async () =>
   (await orm.select({ value: instanceSettingsTable.value }).from(instanceSettingsTable).where(eq(instanceSettingsTable.key, "backupSchedule")).limit(1))[0]?.value !== "false";
 const BACKUP_RUN = z.object({ id: z.string(), running: z.boolean(), heartbeat: z.number(), stored: z.boolean().optional() });
-const RUNNING_BACKUP = `FROM instance_state WHERE key='scheduledBackupRun' AND value LIKE '{"id":"%","running":true,%'`;
-const SQLITE_DELETE = `'delete'||COALESCE((SELECT ':'||substr(value,8,instr(substr(value,8),'"')-1) ${RUNNING_BACKUP}),'')`;
-const POSTGRES_DELETE = `'delete'||COALESCE((SELECT ':'||split_part(substr(value,8),'"',1) ${RUNNING_BACKUP}),'')`;
 const BACKUP_STALE_MS = 120_000;
+const deleteDuring = (run: string, heartbeat: string, now: string) =>
+  `'delete'||COALESCE((SELECT CASE WHEN value LIKE '{"id":"%","running":true,%' THEN CASE WHEN ${now}-${heartbeat}<=${BACKUP_STALE_MS} THEN ':'||${run} END END FROM instance_state WHERE key='scheduledBackupRun'),'')`;
+const SQLITE_DELETE = deleteDuring("json_extract(value,'$.id')", "json_extract(value,'$.heartbeat')", "(julianday('now')-2440587.5)*86400000");
+const POSTGRES_DELETE = deleteDuring("(value::json->>'id')", "(value::json->>'heartbeat')::bigint", "extract(epoch from clock_timestamp())*1000");
 const BACKUP_WAIT_MS = 5_000;
 const lastBackup = async () => {
   const [row] = await orm.select({ value: instanceStateTable.value }).from(instanceStateTable).where(eq(instanceStateTable.key, "scheduledBackupRun")).limit(1);

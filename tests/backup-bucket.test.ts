@@ -268,10 +268,12 @@ test("with the schedule off and no backup running, or one that died, a deleted f
   const first = await mirrored();
   await remove(first);
   assert.equal(kept(first), 0);
-  await backupRow({ id: "dead", running: true, ago: 180_000 });
-  const second = await mirrored();
-  await remove(second);
-  assert.equal(kept(second), 0);
+  for (const stored of [false, true]) {
+    await backupRow({ id: "dead", running: true, ago: 180_000, stored });
+    const second = await mirrored();
+    await remove(second);
+    assert.equal(kept(second), 0);
+  }
 });
 
 test("a backup made after the clock was set back stays beside the later one, and a file deleted meanwhile with it", inThread, async (t) => {
