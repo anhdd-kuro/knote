@@ -94,7 +94,7 @@ export function DatabaseSprints<Result>({
   const closedIds = new Set(sprints.filter((s) => s.state === "closed").map((s) => s.id));
   const backlog = rows.filter((r) => !sprintOf(r) || (closedIds.has(sprintOf(r)) && !isDone(rule, r.cells)));
   const lists = open.map((s) => ({ sprint: s, items: rows.filter((r) => sprintOf(r) === s.id) }));
-  const long = useLongList(field ? lists.reduce((n, l) => n + l.items.length, backlog.length) : 0, listKey, !!lifted);
+  const long = useLongList(".sprint-rows", field ? lists.reduce((n, l) => n + l.items.length, backlog.length) : 0, listKey, !!lifted);
   if (!field)
     return (
       <div className="sprint-setup">

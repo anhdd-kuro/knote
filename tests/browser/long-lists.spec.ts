@@ -617,18 +617,23 @@ const plan = async (app: App, id: string) => {
   return { database, rows, view: database.views.find((v) => v.type === "sprint")!, field: database.fields.find((f) => f.type === "sprint")!.id, sprint: database.settings.sprints[0].id };
 };
 const lineOf = (r: { cells: { title: string } }) => Number(r.cells.title.slice(6, 10));
+const inSouth = (n: number) => n % 3 === 0;
+const without = (areas: string[]) => areas.map((value) => ({ field: "area", op: "neq", value }));
 async function twoSprints(app: App, title: string) {
   const id = await sprints(app, title);
   const { database } = await plan(app, id);
-  const views = database.views.map((v) => (v.type === "sprint" ? { ...v, filters: [{ field: "area", op: "neq", value: "West" }] } : v));
+  const views = database.views.map((v) => (v.type === "sprint" ? { ...v, filters: without(["West"]) } : v));
   await app.command({ action: "database.update", pageId: id, version: database.version, views, fields: [...database.fields, { id: "nr", name: "Nummer", type: "id", prefix: `N${randomUUID().slice(0, 5).toUpperCase()}` }] });
   const { rows, field, sprint } = await plan(app, id);
   const change = async (list: typeof rows, cells: JsonMembers) => {
     for (let at = 0; at < list.length; at += 200)
       await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: list.slice(at, at + 200).map(({ id, version }) => ({ id, version })), cells });
   };
-  await change(rows.filter((r) => lineOf(r) <= COUNT / 2), { [field]: sprint, area: "Nord" });
-  await change(rows.filter((r) => lineOf(r) > COUNT / 2), { area: "Nord" });
+  for (const area of ["Nord", "Süd"]) {
+    const list = rows.filter((r) => inSouth(lineOf(r)) === (area === "Süd"));
+    await change(list.filter((r) => lineOf(r) <= COUNT / 2), { [field]: sprint, area });
+    await change(list.filter((r) => lineOf(r) > COUNT / 2), { area });
+  }
   return id;
 }
 async function openFind(page: Page) {
@@ -640,10 +645,10 @@ async function openFind(page: Page) {
 }
 const TITLE = 0;
 const BETWEEN = -1;
-type Step = ["click" | "double" | "shift" | "scroll" | "plan" | "hide", number] | ["press", string] | ["all"] | ["off"] | ["remove", number, number] | ["move", number, number];
+type Step = ["click" | "double" | "shift" | "scroll" | "plan" | "hide", number] | ["press", string] | ["all"] | ["off"] | ["remove", number, number] | ["move", number, number] | ["narrow"] | ["widen"];
 type Pair = { app: App; id: string; page: Page; whole: Page };
 const PRESSES = ["Shift+ArrowDown", "Shift+ArrowUp", "Shift+ArrowRight", "Shift+ArrowLeft", "Shift+PageDown", "Shift+PageUp", "Shift+Home", "Shift+End", "Alt+Shift+ArrowDown", "Alt+Shift+ArrowUp", "ControlOrMeta+Shift+ArrowDown", "ControlOrMeta+Shift+ArrowUp", "ControlOrMeta+Shift+ArrowRight"];
-function randomSteps(seed: number, others = false, gone = new Set<number>()): Step[] {
+function randomSteps(seed: number, others = false, left = { gone: new Set<number>(), narrow: false }): Step[] {
   const random = () => {
     seed = (seed * 48271) % 2147483647;
     return seed / 2147483647;
@@ -652,13 +657,18 @@ function randomSteps(seed: number, others = false, gone = new Set<number>()): St
   let last = 1;
   const free = (n: number) => {
     let line = Math.min(COUNT, Math.max(1, n));
-    while (gone.has(line)) line = (line % COUNT) + 1;
+    while (left.gone.has(line) || (left.narrow && inSouth(line))) line = (line % COUNT) + 1;
     return line;
   };
   const where = () => (random() < 0.12 ? one([TITLE, BETWEEN]) : (last = free(1 + Math.floor(random() * COUNT))));
   const near = () => free(last + Math.floor(random() * 4) - 1);
   const steps: Step[] = [[one(["click", "double"]), where()]];
   while (steps.length < (others ? 9 : 7)) {
+    if (others && random() < 0.12) {
+      steps.push([left.narrow ? "widen" : "narrow"]);
+      left.narrow = !left.narrow;
+      continue;
+    }
     if (others && random() < 0.45) {
       const what = one(["remove", "move", "move", "plan", "hide"] as const);
       const line = random() < 0.75 ? near() : free(1 + Math.floor(random() * COUNT));
@@ -668,16 +678,16 @@ function randomSteps(seed: number, others = false, gone = new Set<number>()): St
       } else if (what === "remove") {
         const count = one([1, 1, 2, 5]);
         steps.push([what, line, count]);
-        for (let n = line; n < line + count; n++) gone.add(n);
+        for (let n = line; n < line + count; n++) left.gone.add(n);
       } else {
         steps.push([what, line]);
-        if (what === "hide") gone.add(line);
+        if (what === "hide") left.gone.add(line);
       }
       continue;
     }
     const dice = random();
     if (dice < 0.3) steps.push(["scroll", free(1 + Math.floor(random() * COUNT))]);
-    else if (dice < 0.5) steps.push(["shift", where()]);
+    else if (dice < 0.5) steps.push(["shift", others && random() < 0.4 ? (last = free(1 + Math.floor(random() * last))) : where()]);
     else if (dice < 0.82) steps.push(["press", one(PRESSES)]);
     else if (dice < 0.92) steps.push([one(["click", "double"]), where()]);
     else steps.push(dice < 0.96 ? ["all"] : ["off"]);
@@ -685,15 +695,35 @@ function randomSteps(seed: number, others = false, gone = new Set<number>()): St
   return steps;
 }
 async function bring({ page, whole }: Pair, line: number) {
-  const top = await row(whole, SPRINT, line).evaluate((el) => {
-    el.scrollIntoView({ block: "center" });
-    return document.querySelector(".main-scroll")!.scrollTop;
-  });
-  await page.locator(".main-scroll").evaluate((el, to) => {
-    el.scrollTop = to;
-  }, top);
-  for (const on of [page, whole]) await frames(on);
-  await expect(row(page, SPRINT, line)).toBeInViewport();
+  const tops = (on: Page) =>
+    on.evaluate((rows) => {
+      const seen = [...document.querySelectorAll(rows)].map((el) => ({ n: Number(el.textContent!.match(/Zeile (\d{4})/)![1]), box: el.getBoundingClientRect() }));
+      return { scroll: document.querySelector(".main-scroll")!.scrollTop, rows: seen.map(({ n, box }) => [n, box.top] as const), first: seen.find(({ box }) => box.bottom > 150 && box.top < innerHeight)?.n };
+    }, SPRINT);
+  await row(whole, SPRINT, line).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const there = await tops(whole);
+  const place = new Map(there.rows);
+  let to = there.scroll;
+  await expect(async () => {
+    await page.locator(".main-scroll").evaluate((el, top) => {
+      el.scrollTop = top;
+    }, to);
+    for (const on of [page, whole]) await frames(on);
+    const here = await tops(page);
+    if (here.first) to = here.scroll + new Map(here.rows).get(here.first)! - place.get(here.first)!;
+    await expect(row(page, SPRINT, line)).toBeInViewport({ timeout: 300 });
+  }).toPass({ timeout: 20_000 });
+}
+async function inView({ page, whole }: Pair, line: number) {
+  const seen = (on: Page) =>
+    on.evaluate(
+      ([rows, name]) => {
+        const box = [...document.querySelectorAll(rows)].find((el) => el.textContent?.includes(name))?.getBoundingClientRect();
+        return !!box && box.top > 200 && box.bottom < innerHeight - 60;
+      },
+      [SPRINT, name(line)] as const,
+    );
+  return (await seen(page)) && (await seen(whole));
 }
 async function others({ app, id, page, whole }: Pair, [what, line, to]: Step) {
   const { database, rows, view, field, sprint } = await plan(app, id);
@@ -705,6 +735,9 @@ async function others({ app, id, page, whole }: Pair, [what, line, to]: Step) {
   } else if (what === "move") {
     const moved = find(Number(line));
     await app.command({ action: "row.move", pageId: id, viewId: view.id, version: database.version, rowId: moved.id, rowVersion: moved.version, targetId: find(Number(to)).id, placement: "before" });
+  } else if (what === "narrow" || what === "widen") {
+    const filters = without(what === "narrow" ? ["West", "Süd"] : ["West"]);
+    await app.command({ action: "database.update", pageId: id, version: database.version, fields: database.fields, views: database.views.map((v) => (v === view ? { ...v, filters } : v)) });
   } else {
     const changed = find(Number(line));
     const cells = what === "hide" ? { area: "West" } : { [field]: changed.cells[field] === sprint ? "" : sprint };
@@ -722,11 +755,11 @@ async function others({ app, id, page, whole }: Pair, [what, line, to]: Step) {
 }
 async function take(pair: Pair, step: Step) {
   const [what, where] = step;
-  if (what === "remove" || what === "move" || what === "plan" || what === "hide") return others(pair, step);
+  if (what === "remove" || what === "move" || what === "plan" || what === "hide" || what === "narrow" || what === "widen") return others(pair, step);
   if (what === "scroll") return bring(pair, Number(where));
   const line = Number(where);
   const pointed = what === "click" || what === "double" || what === "shift";
-  if (pointed && line > 0) await bring(pair, line);
+  if (pointed && line > 0 && !(await inView(pair, line))) await bring(pair, line);
   for (const on of [pair.page, pair.whole]) {
     if (what === "press") await on.keyboard.press(where);
     else if (what === "all") await on.keyboard.press("ControlOrMeta+a");
@@ -758,11 +791,32 @@ const CHANGED: Step[][] = [
   [["click", 750], ["scroll", 100], ["remove", 750, 1], ["remove", 749, 1], ["remove", 745, 4], ["shift", 200]],
   [["click", 800], ["scroll", 100], ["move", 1100, 640], ["scroll", 300], ["shift", 1050]],
 ];
+const BACKWARDS: Step[][] = [
+  [["click", 760], ["remove", 690, 60], ["shift", 755]],
+  [["click", 900], ["remove", 841, 60], ["shift", 837]],
+  [["click", 1000], ["shift", 780], ["remove", 1000, 1], ["press", "Shift+ArrowUp"], ["shift", 770]],
+  [["click", 680], ["shift", 401], ["remove", 680, 1], ["shift", 380], ["shift", 1010]],
+  [["click", 810], ["shift", 411], ["move", 810, 1002], ["shift", 380], ["shift", 950]],
+  [["click", 820], ["shift", 421], ["remove", 421, 1], ["shift", 380], ["shift", 950]],
+];
+const ABOVE: Step[][] = [
+  [["click", 700], ["remove", 640, 60], ["shift", 703]],
+  [["click", 800], ["remove", 801, 60], ["shift", 797]],
+  [["click", 902], ["move", 902, 620], ["shift", 630]],
+  [["click", 905], ["move", 905, 625], ["shift", 635]],
+];
+const FILTERED: Step[][] = [
+  [["click", 100], ["shift", 500], ["narrow"], ["shift", 700], ["widen"], ["shift", 40]],
+  [["click", 700], ["shift", 300], ["narrow"], ["shift", 200], ["widen"], ["shift", 1000]],
+  [["click", 902], ["narrow"], ["shift", 500], ["widen"], ["shift", 1100]],
+  [["narrow"], ["click", 100], ["shift", 500], ["widen"], ["shift", 700]],
+  [["narrow"], ["click", 1000], ["widen"], ["shift", 200]],
+];
 const mixed = (seeds: number[]) => {
-  const gone = new Set<number>();
-  return seeds.map((seed) => randomSteps(seed, true, gone));
+  const left = { gone: new Set<number>(), narrow: false };
+  return seeds.map((seed) => randomSteps(seed, true, left));
 };
-for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while others change the records", CHANGED], ["while others change records in mixed order", mixed([11, 12, 13])], ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
+for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while others change the records", CHANGED], ["backwards while others change its records", BACKWARDS], ["while others delete many records beside it", ABOVE], ["while the saved filter crosses the limit", FILTERED], ["while others change records in mixed order", mixed([11, 12, 13])], ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
   test(`text clicked and pressed ${what} is selected as in a list drawn whole`, async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
     const app = await start(page);
@@ -788,7 +842,7 @@ for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while other
         expect(selected === expected, `${JSON.stringify(done)}: ${selected.length} characters, ${expected.length} in a list drawn whole`).toBe(true);
       }
     }
-    await take(pair, ["off"]);
+    for (const step of [["off"], ["narrow"], ["widen"], ["off"]] satisfies Step[]) await take(pair, step);
     await expect.poll(() => page.locator(SPRINT).count()).toBeLessThan(BOUND);
     expect(app.errors).toEqual([]);
   });
@@ -855,6 +909,35 @@ test("a selection keeps its start while its group or another one is folded", asy
     expect(lines[1].length).toBeGreaterThan(500);
     await fold(group, true);
   }
+  expect(app.errors).toEqual([]);
+});
+
+test("unfolding a group past the limit keeps the selected text, the lines are let go afterwards", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Aufklappen", { type: "checklist", groupBy: "area" });
+  await open(page, id, CHECK);
+  const header = page.locator(".checklist-group-header button").nth(1);
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.ok());
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await saved;
+  await page.reload();
+  await expect(page.locator(CHECK)).toHaveCount(800);
+  const line = (n: number) => row(page, CHECK, n).locator(".checklist-title-text");
+  await line(100).evaluate((el) => getSelection()!.collapse(el.firstChild!, 3));
+  await line(300).evaluate((el) => getSelection()!.extend(el.firstChild!, 3));
+  const lines = () => page.evaluate(() => getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/le \d{4}/g)?.length ?? 0);
+  const before = await lines();
+  await header.focus();
+  await page.keyboard.press("Enter");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(CHECK)).toHaveCount(COUNT);
+  expect(before).toBeGreaterThan(198);
+  expect(await lines()).toBe(before);
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await row(page, CHECK, 5).getByRole("checkbox").click();
+  await expect.poll(() => page.locator(CHECK).count()).toBeLessThan(BOUND);
   expect(app.errors).toEqual([]);
 });
 

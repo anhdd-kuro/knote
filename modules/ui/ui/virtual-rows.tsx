@@ -96,13 +96,19 @@ export function drawForFind(on: boolean) {
   for (const i of instances) i.all(0);
 }
 
-export function useLongList(count: number, key: string, busy = false, folds = "") {
+function selectedIn(lists: string) {
+  const selection = window.getSelection();
+  return !!selection?.rangeCount && [...document.querySelectorAll(lists)].some((list) => selection.getRangeAt(0).intersectsNode(list));
+}
+
+export function useLongList(lists: string, count: number, key: string, busy = false, folds = "") {
   const [now, setNow] = useState<{ key: string | null; folds: string; long: boolean }>({ key: null, folds, long: false });
   const long = count >= VIRTUAL_MIN;
+  const inUse = () => busy || !!held || selectedIn(lists);
   let next = now;
-  if (now.key !== key) next = { key: count ? key : null, folds, long };
-  else if (now.folds !== folds) next = { key, folds, long: long || now.long };
-  else if (long && !now.long && !busy && !held && count >= VIRTUAL_MIN + 100) next = { key, folds, long };
+  if (now.key !== key) next = { key: count ? key : null, folds, long: count && now.key !== null && now.long !== long && inUse() ? now.long : long };
+  else if (now.folds !== folds) next = { key, folds, long: now.long || (long && !inUse()) };
+  else if (long && !now.long && count >= VIRTUAL_MIN + 100 && !inUse()) next = { key, folds, long };
   if (next.key !== now.key || next.folds !== now.folds || next.long !== now.long) setNow(next);
   return next.long;
 }
@@ -579,6 +585,7 @@ export function VirtualRows({
     }
     readEnds();
     setAll(next);
+    if (!next && ends.current.some(Boolean)) update();
   });
   const counted = useRef<object[]>([]);
   useLayoutSync(() => {
