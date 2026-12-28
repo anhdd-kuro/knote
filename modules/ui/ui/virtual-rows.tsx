@@ -370,8 +370,9 @@ export function VirtualRows({
     if (!was || !was.row.isConnected || !clip.current) return;
     const from = scrollTop();
     const byOthers = correctedIn(pane()) - was.corrected;
-    const by = was.row.getBoundingClientRect().top - (was.top - (from - was.scroll - byOthers));
-    if (Math.abs(by) < 1) return;
+    const expected = was.top - (from - was.scroll - byOthers);
+    const by = was.row.getBoundingClientRect().top - expected;
+    if (Math.abs(by) < 1 || expected > visibleBand(clip.current).bottom) return;
     scrollBy(by);
     corrections.set(pane(), correctedIn(pane()) + scrollTop() - from);
   };

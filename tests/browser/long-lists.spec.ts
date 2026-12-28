@@ -190,6 +190,39 @@ test("a long list keeps its lines while a swipe moves it by less than half a scr
   expect(app.errors).toEqual([]);
 });
 
+test("a jump to the top while a long list is drawing stays at the top", async ({ page }) => {
+  const app = await start(page);
+  const id = await app.database("Sprung", { type: "checklist" }, { long: (n) => n % 3 === 0 });
+  await open(page, id, CHECK);
+  for (const from of [900, 600, 300]) {
+    await scrollToRow(page, CHECK, from);
+    await frames(page);
+    const top = await page.evaluate(async () => {
+      const main = document.querySelector<HTMLElement>(".main-scroll")!;
+      const next = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const jumped = new Promise<void>((r) =>
+        main.addEventListener(
+          "scroll",
+          () =>
+            requestAnimationFrame(() => {
+              main.scrollTop = 0;
+              r();
+            }),
+          { once: true },
+        ),
+      );
+      main.scrollTop -= 1500;
+      await jumped;
+      await next();
+      await next();
+      return main.scrollTop;
+    });
+    expect(top).toBe(0);
+  }
+  await expect(row(page, CHECK, 1)).toBeInViewport();
+  expect(app.errors).toEqual([]);
+});
+
 test("the bulk action of a long checklist covers the lines that are not drawn", async ({ page }) => {
   const app = await start(page);
   const id = await app.database("Fertig", { type: "checklist", checklist: { completed: "end" } }, { done: (n) => n > 100 });
