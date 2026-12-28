@@ -82,7 +82,7 @@ test("moving from Notion: guide, import with the terms, starters, sample space a
   await expect(dialog.getByRole("status").filter({ hasText: "importiert" })).toContainText("Seiten", { timeout: 60_000 });
   await shot("onboarding-source-notion");
   // What it's called here: folded below the import.
-  await dialog.getByText("Was du aus Notion kennst – und wie es in Flowplan heißt.").click();
+  await dialog.getByText("Was du aus Notion kennst – und wie es in K-Note heißt.").click();
   const table = dialog.getByRole("table", { name: "Begriffe aus Notion und in K-Note" });
   await expect(table.getByRole("row", { name: /^Teamspace/ })).toContainText("Bereich");
   await expect(table.getByRole("row", { name: /^Synced block/ })).toContainText("Synchronisierter Block");
@@ -93,7 +93,7 @@ test("moving from Notion: guide, import with the terms, starters, sample space a
   await dialog.getByRole("button", { name: "Weiter", exact: true }).click();
 
   // What for: other starters for projects, and a sample space to try.
-  await expect(dialog.getByRole("heading", { name: "Wofür nutzt du Flowplan vor allem?" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Wofür nutzt du K-Note vor allem?" })).toBeVisible();
   await dialog.getByRole("radio", { name: "Projekte & Tickets" }).check();
   await dialog.getByText("Gleich Seiten anlegen (optional)").click();
   await expect(dialog.getByRole("button", { name: /^Aufgaben/ })).toHaveCount(0);
@@ -164,6 +164,16 @@ test("moving from Notion: guide, import with the terms, starters, sample space a
   await expect(card).toContainText("Seiten dieses Arbeitsbereichs");
   await expect(card.getByRole("button", { name: "Offline nutzen" })).toBeVisible();
   if (shots) await second.screenshot({ path: join(shots, "offline-offer-card.png") });
+  // Switched on in the settings meanwhile (its marker and event): nothing left to ask.
+  await second.evaluate(async () => {
+    const { user } = await (await fetch("/api/bootstrap")).json();
+    await (await caches.open("flowplan-settings")).put("/__flowplan-offline", new Response(JSON.stringify({ user: user.id })));
+    window.dispatchEvent(new Event("flowplan:offline-changed"));
+  });
+  await expect(card).toBeHidden();
+  await second.evaluate(async () => (await caches.open("flowplan-settings")).delete("/__flowplan-offline"));
+  await second.reload();
+  await expect(card).toBeVisible({ timeout: 15_000 });
   await card.getByRole("button", { name: "Später", exact: true }).click();
   await expect(card).toBeHidden();
   expect(await second.evaluate(() => localStorage.getItem("flowplan-offline-offer"))).toMatch(/^later:\d+$/);

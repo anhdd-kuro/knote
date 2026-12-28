@@ -512,7 +512,6 @@
       "from": "modules/issues/issue-sync.ts",
       "to": "modules/issues/issue-connections.ts",
       "names": [
-        "MapState",
         "testIssueConnection",
         "issueServersOf",
         "IssueReadCredential",
@@ -6201,6 +6200,228 @@
       "to": "modules/shared/flowlet-preview.ts",
       "names": [
         "InstallState"
+      ]
+    },
+    {
+      "from": "modules/appointments/ui/labels.ts",
+      "to": "modules/scheduling/ui/place-label.ts",
+      "names": [
+        "placeLabel"
+      ]
+    },
+    {
+      "from": "modules/home/dashboard.ts",
+      "to": "modules/document-model/dashboard-tiles.ts",
+      "names": [
+        "mayKnow",
+        "shownTiles",
+        "linkedPages",
+        "linkList"
+      ]
+    },
+    {
+      "from": "modules/databases/database-operations.ts",
+      "to": "modules/databases/cell-patch.ts",
+      "names": [
+        "assertDates"
+      ]
+    },
+    {
+      "from": "modules/databases/database-settings.ts",
+      "to": "modules/databases/database-settings-store.ts",
+      "names": [
+        "sameRule",
+        "essence"
+      ]
+    },
+    {
+      "from": "modules/database-model/table-database.ts",
+      "to": "modules/shared/read-number.ts",
+      "names": [
+        "parseNumber",
+        "readNumber"
+      ]
+    },
+    {
+      "from": "modules/document-model/vocabulary.ts",
+      "to": "modules/shared/vocabulary-schema.ts",
+      "names": [
+        "vocabularySchema",
+        "VocabularySettings"
+      ]
+    },
+    {
+      "from": "modules/database-model/database-chart.ts",
+      "to": "modules/shared/chart-schema.ts",
+      "names": [
+        "chartMeasuresSchema"
+      ]
+    },
+    {
+      "from": "modules/settings-kit/ui/settings-ui.tsx",
+      "to": "modules/ui/ui/form-primitives.tsx",
+      "names": [
+        "SaveActions",
+        "confirmOf",
+        "useSaveButton"
+      ]
+    },
+    {
+      "from": "modules/documents/ui/format-menus.tsx",
+      "to": "modules/ui/ui/toolbar-dropdown.tsx",
+      "names": [
+        "ToolbarDropdown"
+      ]
+    },
+    {
+      "from": "modules/offline/ui/offline-uploads.ts",
+      "to": "modules/shared/offline-generation.ts",
+      "names": [
+        "offlineRowGeneration"
+      ]
+    },
+    {
+      "from": "modules/mobile/mobile-widget-theme.ts",
+      "to": "modules/shared/default-accent.ts",
+      "names": [
+        "FLOWPLAN_THEME"
+      ],
+      "importers": [
+        "modules/displays/state.ts"
+      ]
+    },
+    {
+      "from": "modules/import-export/ui/export-download.ts",
+      "to": "modules/document-model/ui/export-fetch.ts",
+      "names": [
+        "fetchExport"
+      ]
+    },
+    {
+      "from": "modules/import-export/ui/action-error.ts",
+      "to": "modules/document-model/ui/export-fetch.ts",
+      "names": [
+        "checkResponse",
+        "refusalMessage"
+      ]
+    },
+    {
+      "from": "modules/office/ui/sheet/ops.ts",
+      "to": "modules/office/ui/sheet/refs.ts",
+      "names": [
+        "Area",
+        "Shift",
+        "Rename",
+        "LAST_ROW",
+        "LAST_COLUMN",
+        "isShift",
+        "Structural",
+        "structural",
+        "moved",
+        "movedSpan",
+        "movedArea",
+        "columnName",
+        "columnNumber",
+        "cellName",
+        "areaName",
+        "areaOf",
+        "quoted",
+        "shiftFormula",
+        "retargeted",
+        "edged",
+        "nowhere",
+        "relativeFormula"
+      ]
+    },
+    {
+      "from": "modules/office/ui/sheet/charts.ts",
+      "to": "modules/office/ui/sheet/op.ts",
+      "names": [
+        "Corner",
+        "Place",
+        "Kind",
+        "Foreign",
+        "Source",
+        "Axis",
+        "Series",
+        "Labels",
+        "Legend",
+        "Spec",
+        "ChartBody",
+        "Chart",
+        "ChartOp"
+      ]
+    },
+    {
+      "from": "modules/office/ui/sheet/own.ts",
+      "to": "modules/office/ui/sheet/op.ts",
+      "names": [
+        "RuleBody",
+        "Rule",
+        "ListBody",
+        "List",
+        "Own"
+      ]
+    },
+    {
+      "from": "modules/office/ui/sheet/ops.ts",
+      "to": "modules/office/ui/sheet/op.ts",
+      "names": [
+        "ClipCell",
+        "Op"
+      ]
+    },
+    {
+      "from": "modules/office/ui/sheet/read.ts",
+      "to": "modules/office/ui/sheet/xml-values.ts",
+      "names": [
+        "colourOf",
+        "bare"
+      ]
+    },
+    {
+      "from": "modules/office/ui/document/view.ts",
+      "to": "modules/office/ui/document/core.ts",
+      "names": [
+        "SearchState",
+        "DocCore",
+        "DocView",
+        "inNote"
+      ]
+    },
+    {
+      "from": "modules/office/ui/document/page.ts",
+      "to": "modules/office/ui/document/core.ts",
+      "names": [
+        "PageApi"
+      ]
+    },
+    {
+      "from": "modules/office/ui/document/contents.ts",
+      "to": "modules/office/ui/document/core.ts",
+      "names": [
+        "TocApi"
+      ]
+    },
+    {
+      "from": "modules/office/ui/document/notes.ts",
+      "to": "modules/office/ui/document/core.ts",
+      "names": [
+        "NotesApi"
+      ]
+    },
+    {
+      "from": "modules/office/ui/document/shell.tsx",
+      "to": "modules/office/ui/document/core.ts",
+      "names": [
+        "Commands"
+      ]
+    },
+    {
+      "from": "modules/office/ui/slides/formats.ts",
+      "to": "modules/office/ui/slides/pictures.tsx",
+      "names": [
+        "Source"
       ]
     }
   ],
