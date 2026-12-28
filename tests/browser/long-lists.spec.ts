@@ -597,17 +597,32 @@ test("text selected over the records of a long backlog is copied whole", async (
   expect(app.errors).toEqual([]);
 });
 
+const planned = z.object({
+  database: z.object({
+    version: z.number(),
+    views: z.array(z.object({ id: z.string(), type: z.string(), rowOrder: z.array(z.string()).optional() }).catchall(z.json())),
+    fields: z.array(z.object({ id: z.string(), type: z.string() }).catchall(z.json())),
+    settings: z.object({ sprints: z.array(z.object({ id: z.string() })) }),
+  }),
+  rows: z.array(z.object({ id: z.string(), version: z.number(), cells: z.object({ title: z.string() }).catchall(z.json()) })),
+});
+const plan = async (app: App, id: string) => {
+  const { database, rows } = planned.parse(await (await app.page.request.get(`/api/pages/${id}`)).json());
+  return { database, rows, view: database.views.find((v) => v.type === "sprint")!, field: database.fields.find((f) => f.type === "sprint")!.id, sprint: database.settings.sprints[0].id };
+};
+const lineOf = (r: { cells: { title: string } }) => Number(r.cells.title.slice(6, 10));
 async function twoSprints(app: App, title: string) {
   const id = await sprints(app, title);
-  const page = z.object({ database: z.object({ version: z.number(), views: z.array(z.json()), fields: z.array(z.object({ id: z.string(), type: z.string() }).catchall(z.json())), settings: z.object({ sprints: z.array(z.object({ id: z.string() })) }) }), rows: z.array(z.object({ id: z.string(), version: z.number(), cells: z.object({ title: z.string() }) })) });
-  const read = async () => page.parse(await (await app.page.request.get(`/api/pages/${id}`)).json());
-  const { database } = await read();
-  await app.command({ action: "database.update", pageId: id, version: database.version, views: database.views, fields: [...database.fields, { id: "nr", name: "Nummer", type: "id", prefix: `N${randomUUID().slice(0, 5).toUpperCase()}` }] });
-  const { rows } = await read();
-  const sprint = database.fields.find((f) => f.type === "sprint")!.id;
-  const first = rows.filter((r) => Number(r.cells.title.slice(6)) <= COUNT / 2).map(({ id, version }) => ({ id, version }));
-  for (let at = 0; at < first.length; at += 200)
-    await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: first.slice(at, at + 200), cells: { [sprint]: database.settings.sprints[0].id } });
+  const { database } = await plan(app, id);
+  const views = database.views.map((v) => (v.type === "sprint" ? { ...v, filters: [{ field: "area", op: "neq", value: "West" }] } : v));
+  await app.command({ action: "database.update", pageId: id, version: database.version, views, fields: [...database.fields, { id: "nr", name: "Nummer", type: "id", prefix: `N${randomUUID().slice(0, 5).toUpperCase()}` }] });
+  const { rows, field, sprint } = await plan(app, id);
+  const change = async (list: typeof rows, cells: JsonMembers) => {
+    for (let at = 0; at < list.length; at += 200)
+      await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: list.slice(at, at + 200).map(({ id, version }) => ({ id, version })), cells });
+  };
+  await change(rows.filter((r) => lineOf(r) <= COUNT / 2), { [field]: sprint, area: "Nord" });
+  await change(rows.filter((r) => lineOf(r) > COUNT / 2), { area: "Nord" });
   return id;
 }
 async function openFind(page: Page) {
@@ -619,19 +634,43 @@ async function openFind(page: Page) {
 }
 const TITLE = 0;
 const BETWEEN = -1;
-type Step = ["click" | "double" | "shift" | "scroll", number] | ["press", string] | ["all"] | ["off"];
+type Step = ["click" | "double" | "shift" | "scroll" | "plan" | "hide", number] | ["press", string] | ["all"] | ["off"] | ["remove", number, number] | ["move", number, number];
+type Pair = { app: App; id: string; page: Page; whole: Page };
 const PRESSES = ["Shift+ArrowDown", "Shift+ArrowUp", "Shift+ArrowRight", "Shift+ArrowLeft", "Shift+PageDown", "Shift+PageUp", "Shift+Home", "Shift+End", "Alt+Shift+ArrowDown", "Alt+Shift+ArrowUp", "ControlOrMeta+Shift+ArrowDown", "ControlOrMeta+Shift+ArrowUp", "ControlOrMeta+Shift+ArrowRight"];
-function randomSteps(seed: number): Step[] {
+function randomSteps(seed: number, others = false, gone = new Set<number>()): Step[] {
   const random = () => {
     seed = (seed * 48271) % 2147483647;
     return seed / 2147483647;
   };
   const one = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
-  const where = () => (random() < 0.12 ? one([TITLE, BETWEEN]) : 1 + Math.floor(random() * COUNT));
+  let last = 1;
+  const free = (n: number) => {
+    let line = Math.min(COUNT, Math.max(1, n));
+    while (gone.has(line)) line = (line % COUNT) + 1;
+    return line;
+  };
+  const where = () => (random() < 0.12 ? one([TITLE, BETWEEN]) : (last = free(1 + Math.floor(random() * COUNT))));
+  const near = () => free(last + Math.floor(random() * 4) - 1);
   const steps: Step[] = [[one(["click", "double"]), where()]];
-  while (steps.length < 7) {
+  while (steps.length < (others ? 9 : 7)) {
+    if (others && random() < 0.45) {
+      const what = one(["remove", "move", "move", "plan", "hide"] as const);
+      const line = random() < 0.75 ? near() : free(1 + Math.floor(random() * COUNT));
+      if (what === "move") {
+        const to = random() < 0.4 ? near() : free(1 + Math.floor(random() * COUNT));
+        if (to !== line) steps.push([what, line, to]);
+      } else if (what === "remove") {
+        const count = one([1, 1, 2, 5]);
+        steps.push([what, line, count]);
+        for (let n = line; n < line + count; n++) gone.add(n);
+      } else {
+        steps.push([what, line]);
+        if (what === "hide") gone.add(line);
+      }
+      continue;
+    }
     const dice = random();
-    if (dice < 0.3) steps.push(["scroll", 1 + Math.floor(random() * COUNT)]);
+    if (dice < 0.3) steps.push(["scroll", free(1 + Math.floor(random() * COUNT))]);
     else if (dice < 0.5) steps.push(["shift", where()]);
     else if (dice < 0.82) steps.push(["press", one(PRESSES)]);
     else if (dice < 0.92) steps.push([one(["click", "double"]), where()]);
@@ -639,22 +678,63 @@ function randomSteps(seed: number): Step[] {
   }
   return steps;
 }
-async function take(page: Page, [what, where]: Step) {
-  if (what === "press") await page.keyboard.press(where);
-  else if (what === "all") await page.keyboard.press("ControlOrMeta+a");
-  else if (what === "off") await page.evaluate(() => getSelection()!.removeAllRanges());
-  else if (what === "scroll") await scrollToRow(page, SPRINT, Number(where));
-  else {
-    const line = Number(where);
-    const text = line > 0 ? row(page, SPRINT, line).locator(".sprint-row-status") : page.locator(line === TITLE ? ".page-title" : ".sprint-backlog h3").first();
-    if (line > 0) await scrollToRow(page, SPRINT, line);
-    else await text.scrollIntoViewIfNeeded();
-    const box = (await text.boundingBox())!;
-    if (what === "shift") await page.keyboard.down("Shift");
-    await page.mouse.click(box.x + Math.min(box.width / 2, 12), box.y + box.height / 2, { clickCount: what === "double" ? 2 : 1 });
-    if (what === "shift") await page.keyboard.up("Shift");
+async function bring({ page, whole }: Pair, line: number) {
+  const top = await row(whole, SPRINT, line).evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    return document.querySelector(".main-scroll")!.scrollTop;
+  });
+  await page.locator(".main-scroll").evaluate((el, to) => {
+    el.scrollTop = to;
+  }, top);
+  for (const on of [page, whole]) await frames(on);
+  await expect(row(page, SPRINT, line)).toBeInViewport();
+}
+async function others({ app, id, page, whole }: Pair, [what, line, to]: Step) {
+  const { database, rows, view, field, sprint } = await plan(app, id);
+  const find = (n: number) => rows.find((r) => lineOf(r) === n)!;
+  const seen = [page, whole].map((on) => on.waitForResponse((r) => r.request().method() === "GET" && r.url().includes(id) && r.ok()));
+  if (what === "remove") {
+    const list = rows.filter((r) => lineOf(r) >= Number(line) && lineOf(r) < Number(line) + Number(to));
+    await app.command({ action: "rows.bulk", pageId: id, operation: "delete", rows: list.map(({ id, version }) => ({ id, version })) });
+  } else if (what === "move") {
+    const moved = find(Number(line));
+    await app.command({ action: "row.move", pageId: id, viewId: view.id, version: database.version, rowId: moved.id, rowVersion: moved.version, targetId: find(Number(to)).id, placement: "before" });
+  } else {
+    const changed = find(Number(line));
+    const cells = what === "hide" ? { area: "West" } : { [field]: changed.cells[field] === sprint ? "" : sprint };
+    await app.command({ action: "row.update", pageId: id, rowId: changed.id, version: changed.version, cells });
   }
-  await frames(page);
+  await Promise.all(seen);
+  for (const on of [page, whole]) await frames(on);
+  for (const on of [page, whole])
+    await on.evaluate(() => {
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()!;
+      const lists = [anchorNode, focusNode].filter((node) => node instanceof HTMLUListElement);
+      const gaps = lists.some((list) => [...list.querySelectorAll(".virtual-spacer")].some((el) => el.getBoundingClientRect().height));
+      if (lists.length && !gaps) getSelection()!.setBaseAndExtent(anchorNode!, anchorOffset, focusNode!, focusOffset);
+    });
+}
+async function take(pair: Pair, step: Step) {
+  const [what, where] = step;
+  if (what === "remove" || what === "move" || what === "plan" || what === "hide") return others(pair, step);
+  if (what === "scroll") return bring(pair, Number(where));
+  const line = Number(where);
+  const pointed = what === "click" || what === "double" || what === "shift";
+  if (pointed && line > 0) await bring(pair, line);
+  for (const on of [pair.page, pair.whole]) {
+    if (what === "press") await on.keyboard.press(where);
+    else if (what === "all") await on.keyboard.press("ControlOrMeta+a");
+    else if (what === "off") await on.evaluate(() => getSelection()!.removeAllRanges());
+    else {
+      const text = line > 0 ? row(on, SPRINT, line).locator(".sprint-row-status") : on.locator(line === TITLE ? ".page-title" : ".sprint-backlog h3").first();
+      if (line <= 0) await text.scrollIntoViewIfNeeded();
+      const box = (await text.boundingBox())!;
+      if (what === "shift") await on.keyboard.down("Shift");
+      await on.mouse.click(box.x + Math.min(box.width / 2, 12), box.y + box.height / 2, { clickCount: what === "double" ? 2 : 1 });
+      if (what === "shift") await on.keyboard.up("Shift");
+    }
+    await frames(on);
+  }
 }
 const SELECTIONS: Step[][] = [
   [["click", 300], ["scroll", 550], ["shift", 550]],
@@ -663,7 +743,20 @@ const SELECTIONS: Step[][] = [
   [["double", 604], ["scroll", 1190], ["press", "Shift+ArrowUp"]],
   [["double", 30], ["scroll", 1190], ["press", "ControlOrMeta+Shift+ArrowDown"], ["off"], ["shift", 400]],
 ];
-for (const [what, walks] of [["after scrolling away", SELECTIONS], ["in mixed order", [1, 2, 3].map(randomSteps)], ["in another mixed order", [4, 5, 6].map(randomSteps)]] as const)
+const CHANGED: Step[][] = [
+  [["click", 301], ["scroll", 1000], ["remove", 301, 1], ["scroll", 1150], ["shift", 1001]],
+  [["click", 402], ["scroll", 1000], ["move", 402, 420], ["scroll", 20], ["shift", 200]],
+  [["click", 450], ["scroll", 1000], ["move", 450, 100], ["scroll", 900], ["shift", 50]],
+  [["double", 700], ["scroll", 100], ["plan", 700], ["scroll", 1100], ["shift", 1000]],
+  [["click", 720], ["scroll", 100], ["hide", 720], ["shift", 200]],
+  [["click", 750], ["scroll", 100], ["remove", 750, 1], ["remove", 749, 1], ["remove", 745, 4], ["shift", 200]],
+  [["click", 800], ["scroll", 100], ["move", 1100, 640], ["scroll", 300], ["shift", 1050]],
+];
+const mixed = (seeds: number[]) => {
+  const gone = new Set<number>();
+  return seeds.map((seed) => randomSteps(seed, true, gone));
+};
+for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while others change the records", CHANGED], ["while others change records in mixed order", mixed([11, 12, 13])], ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
   test(`text clicked and pressed ${what} is selected as in a list drawn whole`, async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
     const app = await start(page);
@@ -675,20 +768,61 @@ for (const [what, walks] of [["after scrolling away", SELECTIONS], ["in mixed or
     await whole.locator(".find-bar").getByRole("searchbox").fill("gibt es nicht");
     await expect(whole.locator(SPRINT)).toHaveCount(COUNT);
     const text = (on: Page) => on.evaluate(() => getSelection()!.toString().replace("Keine Treffer", "").trimEnd());
+    const pair = { app, id, page, whole };
     for (const steps of walks) {
-      for (const on of [page, whole]) await take(on, ["off"]);
+      await take(pair, ["off"]);
       const done: Step[] = [];
       for (const step of steps) {
         done.push(step);
-        for (const on of [page, whole]) await take(on, step);
+        await take(pair, step);
         const [selected, expected] = await Promise.all([page, whole].map(text));
         expect(selected === expected, `${JSON.stringify(done)}: ${selected.length} characters, ${expected.length} in a list drawn whole`).toBe(true);
       }
     }
-    await take(page, ["off"]);
+    await take(pair, ["off"]);
     await expect.poll(() => page.locator(SPRINT).count()).toBeLessThan(BOUND);
     expect(app.errors).toEqual([]);
   });
+
+test("a selection keeps its start while its group or another one is folded", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Gefaltet", { type: "checklist", groupBy: "area" });
+  await open(page, id, CHECK);
+  const whole = await context.newPage();
+  await open(whole, id, CHECK);
+  await openFind(whole);
+  await whole.locator(".find-bar").getByRole("searchbox").fill("gibt es nicht");
+  await expect(whole.locator(CHECK)).toHaveCount(COUNT);
+  const both = [page, whole];
+  const select = async (on: Page, line: number, how: "collapse" | "extend") => {
+    await scrollToRow(on, CHECK, line);
+    await row(on, CHECK, line).locator(".checklist-title-text").evaluate((el, to) => getSelection()![to](el.firstChild!, 3), how);
+    await frames(on);
+  };
+  const fold = async (group: number, open: boolean) => {
+    const header = (on: Page) => on.locator(".checklist-group-header button").nth(group);
+    await header(page).focus();
+    await page.keyboard.press("Enter");
+    for (const on of both) await expect(header(on)).toHaveAttribute("aria-expanded", String(open), { timeout: 15_000 });
+    for (const on of both) await frames(on);
+  };
+  for (const [from, group, to] of [[1100, 1, 100], [500, 1, 1100]] as const) {
+    for (const on of both) await select(on, from, "collapse");
+    for (const on of both) await scrollPane(on, from > 600 ? "start" : "end");
+    await fold(group, false);
+    const lines: string[] = [];
+    for (const on of both) {
+      await select(on, to, "extend");
+      lines.push(await on.evaluate(() => (getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/le \d{4}/g) ?? []).join()));
+      await on.evaluate(() => getSelection()!.removeAllRanges());
+    }
+    expect(lines[0] === lines[1], `${from}, ${group}, ${to}: ${lines[0].length} characters, ${lines[1].length} in a list drawn whole`).toBe(true);
+    expect(lines[1].length).toBeGreaterThan(500);
+    await fold(group, true);
+  }
+  expect(app.errors).toEqual([]);
+});
 
 const listHeight = (page: Page) => page.locator(".checklist-items").evaluateAll((lists) => lists.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0));
 const firstSeen = (page: Page) =>
@@ -705,6 +839,53 @@ async function measureAll(page: Page) {
   await expect.poll(() => page.locator(CHECK).count()).toBeLessThan(BOUND);
   return height;
 }
+test("a copy right after the selection holds every record", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const app = await start(page);
+  await open(page, await sprints(app, "Kopie"), SPRINT);
+  const copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).match(/false/g)?.length ?? 0);
+  const pane = (await page.locator(".main-scroll").boundingBox())!;
+  await page.mouse.click(pane.x + 5, pane.y + pane.height / 2);
+  await Promise.all([page.keyboard.press("ControlOrMeta+a"), page.keyboard.press("ControlOrMeta+c")]);
+  await expect.poll(copied).toBe(COUNT);
+  await page.evaluate(() => {
+    getSelection()!.removeAllRanges();
+    return navigator.clipboard.writeText("leer");
+  });
+  await expect.poll(() => page.locator(SPRINT).count()).toBeLessThan(BOUND);
+  await page.locator(".sprints").evaluate((el) => {
+    getSelection()!.selectAllChildren(el);
+    document.execCommand("copy");
+  });
+  await expect.poll(copied).toBe(COUNT);
+  expect(app.errors).toEqual([]);
+});
+
+test("lists drawn for a key are let go inside one record and on another page", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const first = await twoSprints(app, "Tasten");
+  const second = await sprints(app, "Danach");
+  await open(page, first, SPRINT);
+  const drawn = () => page.locator(SPRINT).count();
+  const pressed = async (key: string) => {
+    await row(page, SPRINT, 4).locator(".sprint-row-status").dblclick();
+    await page.keyboard.press(key);
+    await frames(page);
+  };
+  await pressed("Alt+Shift+ArrowLeft");
+  await expect.poll(drawn).toBeLessThan(BOUND);
+  await pressed("Shift+ArrowDown");
+  await expect.poll(drawn).toBe(COUNT);
+  await page.evaluate((id) => {
+    location.hash = `#page=${id}`;
+  }, second);
+  await expect(page.getByRole("region", { name: "Backlog" }).getByText("1200 Einträge")).toBeVisible();
+  await expect.poll(drawn).toBeLessThan(BOUND);
+  expect(app.errors).toEqual([]);
+});
+
 for (const what of ["width", "text size"])
   test(`another ${what} counts the lines anew, the line being read stays and a record leads back to it`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "Window and find bar of the desktop.");
@@ -738,6 +919,25 @@ for (const what of ["width", "text size"])
     expect(Math.abs(counted - whole)).toBeLessThan(whole / 20);
     expect(app.errors).toEqual([]);
   });
+
+test("another width leaves the line being read in place with several groups", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Window of the desktop.");
+  await page.setViewportSize({ width: 790, height: 800 });
+  const app = await start(page);
+  await open(page, await app.database("Gruppenbreite", { type: "checklist", groupBy: "area" }, { long: (n) => n % 2 === 0 }), CHECK);
+  for (const [from, to, line] of [[790, 1350, 980], [1350, 790, 980], [790, 1350, 500], [790, 1350, 1150]] as const) {
+    await page.setViewportSize({ width: from, height: 800 });
+    await measureAll(page);
+    await scrollToRow(page, CHECK, line);
+    await frames(page);
+    const was = await firstSeen(page);
+    await page.setViewportSize({ width: to, height: 800 });
+    await frames(page);
+    await frames(page);
+    expect((await firstSeen(page)).n).toBe(was.n);
+  }
+  expect(app.errors).toEqual([]);
+});
 
 test("a hundred groups: scrolling compares each list with the focus once, not with every other list", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");

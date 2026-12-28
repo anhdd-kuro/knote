@@ -24,7 +24,7 @@ import { memo, useEffectEvent, useMemo, useRef, useState, type ReactNode, type R
 import { flushSync } from "react-dom";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { nextWindow, rowAt, rowOffsets, rowRuns } from "@/modules/ui/virtual-rows";
+import { nextWindow, rowAt, rowInPlace, rowOffsets, rowRuns } from "@/modules/ui/virtual-rows";
 
 // Tables with at least this many records draw only the visible ones; all
 // others keep drawing their rows in steps (MoreRows, modules/screens/ui/database-view.tsx).
@@ -48,8 +48,8 @@ type Instance = {
   has: (row: Element) => boolean;
   /** The element of a row, drawn if it is not. */
   element: (index: number) => HTMLElement | null;
-  update: () => void;
   now: () => void;
+  spans: () => boolean;
   records: boolean;
 };
 const instances = new Set<Instance>();
@@ -71,7 +71,7 @@ let held: string | null = null;
 export function holdRow(key: string | null) {
   if (held === key) return;
   held = key;
-  for (const i of instances) i.update();
+  updateAll();
 }
 // Raised whenever a list draws other rows: boxes measured before are stale
 // (the drag's rowBoxes() in modules/screens/ui/database-view.tsx).
@@ -96,12 +96,14 @@ export function drawForFind(on: boolean) {
   for (const i of instances) i.all(0);
 }
 
-export function useLongList(count: number, key: string, busy = false) {
-  const [now, setNow] = useState<{ key: string | null; long: boolean }>({ key: null, long: false });
+export function useLongList(count: number, key: string, busy = false, folds = "") {
+  const [now, setNow] = useState<{ key: string | null; folds: string; long: boolean }>({ key: null, folds, long: false });
   const long = count >= VIRTUAL_MIN;
-  const next =
-    now.key !== key ? { key: count ? key : null, long } : long && !now.long && !busy && !held && count >= VIRTUAL_MIN + 100 ? { key, long } : now;
-  if (next.key !== now.key || next.long !== now.long) setNow(next);
+  let next = now;
+  if (now.key !== key) next = { key: count ? key : null, folds, long };
+  else if (now.folds !== folds) next = { key, folds, long: long || now.long };
+  else if (long && !now.long && !busy && !held && count >= VIRTUAL_MIN + 100) next = { key, folds, long };
+  if (next.key !== now.key || next.folds !== now.folds || next.long !== now.long) setNow(next);
   return next.long;
 }
 
@@ -154,6 +156,21 @@ function visibleBand(list: HTMLElement[]) {
     bottom = Math.min(bottom, box.bottom);
   }
   return { top, bottom: Math.max(top, bottom) };
+}
+let bands: Map<HTMLElement | undefined, ReturnType<typeof visibleBand>> | null = null;
+function sharedBand(list: HTMLElement[]) {
+  const band = bands?.get(list[0]) ?? visibleBand(list);
+  bands?.set(list[0], band);
+  return band;
+}
+let frame = 0;
+function updateAll() {
+  frame ||= requestAnimationFrame(() => {
+    frame = 0;
+    bands = new Map();
+    for (const i of instances) i.now();
+    bands = null;
+  });
 }
 const marginOf = (band: { top: number; bottom: number }) => Math.max(400, band.bottom - band.top);
 // The nearest ancestor that scrolls vertically (null: the window).
@@ -233,21 +250,46 @@ function selectsRows(list: Element | null | undefined, attribute: RowAttribute) 
   const editor = (inside instanceof HTMLElement ? inside : inside.parentElement)?.isContentEditable;
   return !editor && range.intersectsNode(list) && !rowAround(inside, list, attribute);
 }
+type End = { key: string | null; after: boolean } | null;
+const typesIn = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || el.matches("input:not([type=checkbox]), textarea"));
+function endIn(list: Element, attribute: RowAttribute, node: Node | null, offset: number): End {
+  if (node !== list) {
+    const key = rowAround(node, list, attribute);
+    return key ? { key, after: false } : null;
+  }
+  let row: Node | null = list.childNodes[offset - 1] ?? null;
+  while (row && !(row instanceof Element && keyOf(row, attribute))) row = row.previousSibling;
+  return { key: row instanceof Element ? keyOf(row, attribute) : null, after: true };
+}
 function onSelection() {
-  if (window.getSelection()?.isCollapsed !== false) extending = false;
+  extending &&= [...instances].some((i) => i.spans());
   for (const i of instances) i.all(0);
 }
+let checking = 0;
+function checkSelection() {
+  checking ||= requestAnimationFrame(() => {
+    checking = 0;
+    onSelection();
+  });
+}
+function onCopy(event: Event) {
+  if (!typesIn(event.target)) flushSync(onSelection);
+}
 const EXTENDS = /^(Arrow|Page|Home$|End$)/;
+function staysInText(event: KeyboardEvent, selection: Selection) {
+  const { focusNode: text, focusOffset: at } = selection;
+  return /^Arrow(Left|Right)$/.test(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && text instanceof Text && at > 0 && at < text.length;
+}
 function onKey(event: KeyboardEvent) {
+  const selection = window.getSelection();
   if (event.key === "Tab") {
     beside = null;
     for (const i of instances) i.now();
-  } else if (event.shiftKey && EXTENDS.test(event.key) && window.getSelection()?.rangeCount) {
-    const target = event.target;
-    if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input:not([type=checkbox]), textarea, select"))) return;
+  } else if (event.shiftKey && EXTENDS.test(event.key) && selection?.rangeCount) {
+    if (typesIn(event.target) || event.target instanceof HTMLSelectElement || staysInText(event, selection)) return;
     extending = true;
     for (const i of instances) i.all(0);
-    requestAnimationFrame(onSelection);
+    checkSelection();
   }
 }
 
@@ -265,7 +307,7 @@ function Spacer({ height, colSpan, ref, loading = false, item }: { height: numbe
         ref={ref}
         className={className}
         aria-hidden="true"
-        style={{ height, padding: 0, border: 0, background: "none", [item.side === "top" ? "marginBottom" : "marginTop"]: -item.gap }}
+        style={{ height, padding: 0, border: 0, background: "none", userSelect: "none", [item.side === "top" ? "marginBottom" : "marginTop"]: -item.gap }}
       />
     );
   return (
@@ -320,7 +362,7 @@ export function VirtualRows({
   };
   const [range, setRange] = useState<Window>(() => ({ start: 0, end: Math.min(total, first), held: "" }));
   const whole = (limit: number, selecting = false) => (as === "li" ? (limit || finding || extending || selecting ? Infinity : 0) : limit);
-  const [all, setAll] = useState(() => whole(0));
+  const [all, setAll] = useState(() => (as === "li" && finding ? Infinity : 0));
   const count = Math.max(total, keys.length);
   const index = useMemo(() => new Map(keys.map((k, i) => [k, i])), [keys]);
   const offsets = useMemo(() => {
@@ -338,6 +380,11 @@ export function VirtualRows({
   const spacers = useRef<IntersectionObserver | null>(null);
   const rounds = useRef(0);
   const seenTop = useRef(0);
+
+  const ends = useRef<End[]>([]);
+  const placing = useRef(false);
+  const lastKeys = useRef(keys);
+  const lastAll = useRef(all);
 
   const drawnRows = () => {
     const list: HTMLElement[] = [];
@@ -369,6 +416,8 @@ export function VirtualRows({
     pin.current = null;
     if (!was || !was.row.isConnected || !clip.current) return;
     const from = scrollTop();
+    const cut = from < was.scroll && from >= pane().scrollHeight - pane().clientHeight - 1;
+    if (cut) corrections.set(pane(), was.corrected + from - was.scroll);
     const byOthers = correctedIn(pane()) - was.corrected;
     const expected = was.top - (from - was.scroll - byOthers);
     const by = was.row.getBoundingClientRect().top - expected;
@@ -380,16 +429,60 @@ export function VirtualRows({
     const box = as === "li" && top.current?.parentElement;
     return box && box.clientWidth ? JSON.stringify([list, box.clientWidth, getComputedStyle(box).fontSize]) : sizes.look;
   };
+  const endsNow = () => {
+    const box = top.current?.parentElement;
+    const selection = window.getSelection();
+    if (as !== "li" || !box || !selection?.rangeCount || typesIn(document.activeElement)) return [];
+    return [endIn(box, attribute, selection.anchorNode, selection.anchorOffset), endIn(box, attribute, selection.focusNode, selection.focusOffset)];
+  };
+  const readEnds = () => {
+    if (!placing.current) ends.current = endsNow();
+  };
+  const placeEnds = () => {
+    const box = top.current?.parentElement;
+    const selection = window.getSelection();
+    if (!box || !selection?.rangeCount) return;
+    const rows = new Map(drawnRows().map((el) => [keyOf(el, attribute), el]));
+    const place = (end: End, node: Node | null, offset: number) => {
+      if (!end?.after) return { node, offset };
+      const row = end.key === null ? top.current : rows.get(end.key);
+      return row ? { node: box, offset: [...box.childNodes].indexOf(row) + 1 } : null;
+    };
+    const anchor = place(ends.current[0], selection.anchorNode, selection.anchorOffset);
+    const focus = place(ends.current[1], selection.focusNode, selection.focusOffset);
+    placing.current = !anchor || !focus;
+    if (anchor?.node && focus?.node) selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+  };
+  const followEnds = () => {
+    const before = lastKeys.current;
+    const turned = lastAll.current !== all;
+    lastKeys.current = keys;
+    lastAll.current = all;
+    if (as !== "li") return;
+    if (before === keys || (before.length === keys.length && before.every((k, i) => k === keys[i]))) readEnds();
+    else if (all) return checkSelection();
+    else
+      ends.current = endsNow().map((now, i) => {
+        const end = now?.after ? (ends.current[i] ?? now) : now;
+        const key = end && rowInPlace(before, keys, end.key);
+        return end && { key, after: end.after || key !== end.key };
+      });
+    if ((!all || turned) && ends.current.some((end) => end?.after)) placeEnds();
+    else placing.current = false;
+  };
   const beyond = (anchor: Element) => {
     const box = anchor.parentElement;
     const focused = index.get(rowAround(document.activeElement, box, attribute) ?? "");
     const around = focused === undefined ? [] : [keys[focused - 1], keys[focused], keys[focused + 1]];
     if (as === "li") {
       const near = listsBesideFocus();
-      const selection = window.getSelection();
+      readEnds();
       if (near.after === anchor) around.push(keys[0]);
       if (near.before === anchor) around.push(keys[keys.length - 1]);
-      for (const end of [selection?.anchorNode, selection?.focusNode]) around.push(rowAround(end, box, attribute) ?? "");
+      for (const end of ends.current) {
+        const at = end ? (end.key === null ? -1 : (index.get(end.key) ?? -1)) : -2;
+        if (at > -2) around.push(keys[at], keys[at + 1]);
+      }
     }
     return [...around, held, wanted.current].filter((k) => k && index.has(k)).join(" ");
   };
@@ -397,7 +490,7 @@ export function VirtualRows({
     const anchor = top.current;
     if (all || !anchor || !anchor.isConnected) return;
     clip.current ??= clippers(anchor);
-    const band = visibleBand(clip.current);
+    const band = sharedBand(clip.current);
     const listTop = anchor.getBoundingClientRect().top;
     seenTop.current = listTop;
     const { next, end } = nextWindow(offsets, range, band.top - listTop, band.bottom - listTop, marginOf(band));
@@ -444,6 +537,7 @@ export function VirtualRows({
   // Measured after every drawing: the rows' heights, then the window.
   const drew = useEffectEvent((_drawing: Drawing) => {
     settle();
+    followEnds();
     if (all) return;
     // Drawing and measuring settle after one or two rounds; should they
     // ever not, the next frame goes on.
@@ -481,6 +575,7 @@ export function VirtualRows({
       note();
       if (!next) backToWindow();
     }
+    readEnds();
     setAll(next);
   });
   const counted = useRef<object[]>([]);
@@ -490,29 +585,23 @@ export function VirtualRows({
     drew({ render, keys, count, range, all, sizes });
   }, [render, keys, count, range, all, sizes]);
   useSubscription(() => {
-    let frame = 0;
-    const schedule = () => {
-      if (!frame)
-        frame = requestAnimationFrame(() => {
-          frame = 0;
-          update();
-        });
-    };
     const resized = () => {
       clip.current = null;
       relaid();
-      schedule();
+      updateAll();
     };
-    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("scroll", updateAll, { capture: true, passive: true });
     window.addEventListener("resize", resized);
-    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusin", updateAll);
+    document.addEventListener("copy", onCopy, true);
+    document.addEventListener("cut", onCopy, true);
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("selectionchange", onSelection);
     const width = as === "li" && "ResizeObserver" in globalThis ? new ResizeObserver(() => relaid()) : null;
     if (top.current?.parentElement) width?.observe(top.current.parentElement);
     // A gap that comes into view without scrolling: something above the
     // table folded, a pane grew, a hidden tab shown.
-    const gaps = "IntersectionObserver" in globalThis ? new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && schedule()) : null;
+    const gaps = "IntersectionObserver" in globalThis ? new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && updateAll()) : null;
     spacers.current = gaps;
     if (top.current) gaps?.observe(top.current);
     if (bottom.current) gaps?.observe(bottom.current);
@@ -525,8 +614,8 @@ export function VirtualRows({
       all: draw,
       anchor: () => top.current,
       keys: () => live.current?.keys ?? [],
-      update: schedule,
       now: () => update(),
+      spans: () => as === "li" && selectsRows(top.current?.parentElement, attribute),
       records: attribute === "data-row-id",
       has: (row) => !!row.parentElement && row.parentElement === top.current?.parentElement && row instanceof HTMLElement && drawnRow(keyOf(row, attribute)) === row,
       element: (i) => {
@@ -565,16 +654,18 @@ export function VirtualRows({
     return () => {
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
-      cancelAnimationFrame(frame);
       gaps?.disconnect();
       spacers.current = null;
-      window.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("resize", resized);
-      document.removeEventListener("focusin", schedule);
       width?.disconnect();
       instances.delete(instance);
       beside = null;
       if (instances.size) return;
+      extending = false;
+      window.removeEventListener("scroll", updateAll, { capture: true });
+      document.removeEventListener("focusin", updateAll);
+      document.removeEventListener("copy", onCopy, true);
+      document.removeEventListener("cut", onCopy, true);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("selectionchange", onSelection);
     };

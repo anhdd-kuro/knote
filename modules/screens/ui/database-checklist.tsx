@@ -119,7 +119,7 @@ export default function DatabaseChecklist({
   const unfolded = sections.filter((s) => !groupFolded(s.key));
   const lines = unfolded.reduce((n, s) => n + s.open.length + (doneOpen(s.key) ? s.done.length : 0), doneOpen("*") ? doneAtEnd.length : 0);
   const foldsNow = [sections.filter((s) => groupFolded(s.key)).map((s) => s.key), [...sections.map((s) => s.key), "*"].filter(doneOpen)];
-  const long = useLongList(lines, JSON.stringify([listKey, foldsNow]), lifted);
+  const long = useLongList(lines, listKey, lifted, JSON.stringify(foldsNow));
   if (!rule)
     return (
       <div className="empty-state text-center items-center checklist-no-rule" role="note">

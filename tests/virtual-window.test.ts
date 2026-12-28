@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextWindow, rowOffsets, rowRange } from "../modules/ui/virtual-rows";
+import { nextWindow, rowInPlace, rowOffsets, rowRange } from "../modules/ui/virtual-rows";
 
 const PANE = 800;
 const offsets = rowOffsets(3000, () => 50);
@@ -39,4 +39,16 @@ test("more records are asked for by the whole screen beyond the visible part, mo
   const later = at(now, 20_200);
   assert.deepEqual(later.next, now);
   assert.equal(later.end, rowRange(offsets, 19_400, 21_800).end);
+});
+
+test("a selection whose row went away or was moved goes after the last row before it that stayed", () => {
+  const before = ["a", "b", "c", "d", "e"];
+  assert.equal(rowInPlace(before, before, "c"), "c");
+  assert.equal(rowInPlace(before, ["a", "b", "d", "e"], "c"), "b");
+  assert.equal(rowInPlace(before, ["a", "d", "e"], "c"), "a");
+  assert.equal(rowInPlace(before, ["d", "e"], "c"), null);
+  assert.equal(rowInPlace(before, ["a", "b", "d", "e", "c"], "c"), "b");
+  assert.equal(rowInPlace(before, ["c", "a", "b", "d", "e"], "c"), "c");
+  assert.equal(rowInPlace(before, ["a", "e", "b", "c", "d"], "c"), "a");
+  assert.equal(rowInPlace(before, ["x", "a", "b"], null), null);
 });

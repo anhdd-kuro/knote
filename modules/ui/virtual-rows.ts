@@ -72,3 +72,17 @@ export function rowRuns(start: number, end: number, kept: number[], count: numbe
   }
   return merged;
 }
+
+export function rowInPlace(before: string[], after: string[], key: string | null) {
+  const was = new Map(before.map((k, i) => [k, i]));
+  const stays = new Set<string>();
+  let last = -1;
+  for (const k of after) {
+    const i = was.get(k) ?? -1;
+    if (i <= last) continue;
+    stays.add(k);
+    last = i;
+  }
+  for (let i = key === null ? -1 : (was.get(key) ?? -1); i >= 0; i--) if (stays.has(before[i])) return before[i];
+  return null;
+}
