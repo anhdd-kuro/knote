@@ -466,6 +466,29 @@ test("GitLab: closed state, usernames, labels and state events", async () => {
   setIssueSyncTransport(github.handle);
 });
 
+test("a GitLab project disconnected while an assignee is looked up gets no issue", async () => {
+  const gitlab = new FakeProvider("gitlab", "team/late");
+  setIssueSyncTransport(gitlab.handle);
+  const gid = (await act({ action: "issueSync.connect", workspaceId: wid, provider: "gitlab", repo: "team/late", token: "glpat", people: [{ login: "bo", email: editor.email }] })).id;
+  const lab = await makeDatabase("Late");
+  await act({ action: "issueSync.map", pageId: lab, connectionId: gid, config: config({ comments: { pull: false, push: false } }) });
+  await syncIssues(lab);
+  await act({ action: "row.create", pageId: lab, cells: { title: "Private plan", owner: editor.id } });
+  gitlab.requests = [];
+  let left = false;
+  setIssueSyncTransport(async (request) => {
+    if (!left && new URL(request.url).pathname === "/api/v4/users") {
+      left = true;
+      await act({ action: "issueSync.unmap", pageId: lab });
+    }
+    return await gitlab.handle(request);
+  });
+  await syncIssues(lab, { scan: true });
+  assert.equal(left, true);
+  assert.deepEqual([gitlab.requests.filter((r) => r.method !== "GET"), gitlab.issues], [[], []]);
+  setIssueSyncTransport(github.handle);
+});
+
 test("the record's document as Markdown body", async () => {
   const docs = new FakeProvider("github", "acme/docs");
   setIssueSyncTransport(docs.handle);
@@ -1003,7 +1026,7 @@ test("saving a mapping again keeps its state, start and links; another repositor
 
   await act({ action: "issueSync.map", pageId: dbId, connectionId, repo: "acme/remap", config: config({ direction: "pull" }) });
   const kept = await map();
-  assert.equal(kept.state, '{"cursor":5}');
+  assert.deepEqual(JSON.parse(kept.state), { cursor: 5, repos: [{ repo: "acme/remap", since: 123, cursor: 5 }], gone: {} });
   assert.equal(Number(kept.created_at), 123);
   assert.equal(JSON.parse(kept.config).direction, "pull");
   assert.deepEqual([await count("issue_links"), await count("issue_comment_links"), await count("issue_sync_queue")], [1, 1, 1]);
@@ -1012,7 +1035,7 @@ test("saving a mapping again keeps its state, start and links; another repositor
   await act({ action: "issueSync.map", pageId: dbId, connectionId, repo: "acme/other", config: config() });
   const fresh = await map();
   assert.equal(fresh.repo, "acme/other");
-  assert.equal(fresh.state, "{}");
+  assert.deepEqual(JSON.parse(fresh.state).repos.map((r: { repo: string }) => r.repo), ["acme/other"]);
   assert.ok(Number(fresh.created_at) > 123);
   assert.deepEqual([await count("issue_links"), await count("issue_comment_links"), await count("issue_sync_queue")], [0, 0, 0]);
   await act({ action: "issueSync.unmap", pageId: dbId });

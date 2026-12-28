@@ -35,7 +35,7 @@ async function setup(page: Page, title: string) {
   });
   await command({ action: "row.create", pageId: db.id, cells: { title: "Beta", short: "ab", long: LONG } });
   await command({ action: "row.create", pageId: db.id, cells: { title: "Alpha", short: "x", long: "kurz" } });
-  const view = async () => z.looseObject({ sorts: z.array(z.looseObject({ field: z.string(), direction: z.string() })), hiddenFields: z.array(z.string()).optional(), columnWidths: z.record(z.string(), z.number()).optional() }).parse((await read()).database.views[0]);
+  const view = async () => z.looseObject({ sorts: z.array(z.looseObject({ field: z.string(), direction: z.string() })), hiddenFields: z.array(z.string()).optional(), columnWidths: z.record(z.string(), z.number()).optional(), filterGroup: z.looseObject({ rules: z.array(z.looseObject({ field: z.string(), op: z.string() })) }).optional() }).parse((await read()).database.views[0]);
   return { db, view, command };
 }
 
@@ -143,6 +143,50 @@ test("right click on a column header: edit, sort, hide, fit; Shift+F10; double-c
 });
 
 // A finger held on the screen, then let go (Input.dispatchTouchEvent).
+// #1793: the filters open with a condition on the column; only a condition
+// with a value is saved.
+test("add filter from a column header: the column is chosen, the value has the focus", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "right click");
+  const { db, view, command } = await setup(page, `Spaltenfilter ${Date.now()}`);
+  const conditions = async () => (await view()).filterGroup?.rules ?? [];
+  await page.goto(`/#page=${db.id}`);
+  await expect(page.locator(".data-table tbody tr")).toHaveCount(2, { timeout: 30_000 });
+  const open = async () => {
+    await header(page, "short").click({ button: "right" });
+    await page.getByRole("menu", { name: "Spalte „Kurz“" }).getByRole("menuitem", { name: "Filtern" }).click();
+    // K-Note: the filter row with the condition's own panel open.
+    const panel = page.getByRole("dialog", { name: /^Filter: / });
+    await expect(panel.getByLabel("Filter-Eigenschaft")).toHaveValue("short");
+    await expect(panel.getByRole("textbox", { name: "Filterwert" })).toBeFocused();
+    return panel;
+  };
+  // Closed without a value: nothing is kept.
+  const panel = await open();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  const before = (await page.request.get(`/api/pages/${db.id}`).then((r) => r.json())).database.version;
+  await open();
+  await page.keyboard.type("ab");
+  await expect(page.locator(".data-table tbody tr")).toHaveCount(1);
+  await expect.poll(conditions).toMatchObject([{ field: "short", op: "contains", value: "ab" }]);
+  expect(before).toBeLessThan((await page.request.get(`/api/pages/${db.id}`).then((r) => r.json())).database.version);
+  await page.keyboard.press("Escape");
+  // Again on the same column: its condition opens; the filter icon adds none.
+  await expect((await open()).getByRole("textbox", { name: "Filterwert" })).toHaveValue("ab");
+  await page.keyboard.press("Escape");
+  await expect.poll(conditions).toHaveLength(1);
+  const chips = page.getByRole("group", { name: "Aktive Filter" }).getByRole("button", { name: /^Kurz enthält/ });
+  await expect(chips).toHaveCount(1);
+  // K-Note: the icon opens the list for another filter, the row stays.
+  await page.getByRole("button", { name: /^Filtern/ }).click();
+  await expect(page.getByRole("dialog", { name: "Filter hinzufügen" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chips).toHaveCount(1);
+  await expect.poll(conditions).toHaveLength(1);
+  await page.goto("/#home");
+  await command({ action: "page.delete", pageId: db.id });
+});
+
 async function longPress(page: Page, x: number, y: number) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
@@ -168,6 +212,14 @@ test("a long press on a column header opens its menu on touch screens", async ({
   await menu.getByRole("menuitem", { name: "Sortieren" }).tap();
   await page.getByRole("menuitemradio", { name: "Absteigend", exact: true }).tap();
   await expect.poll(async () => (await view()).sorts).toEqual([{ field: "short", direction: "desc" }]);
+  // "Filter" opens the sheet with the column chosen (#1793).
+  const again = (await header(page, "short").boundingBox())!;
+  await longPress(page, again.x + again.width / 2, again.y + again.height / 2);
+  await page.getByRole("menu", { name: "Spalte „Kurz“" }).getByRole("menuitem", { name: "Filtern" }).tap();
+  const sheet = page.getByRole("dialog", { name: "Filter" });
+  await expect(sheet.getByLabel("Filter-Eigenschaft")).toHaveValue("short");
+  await sheet.getByRole("button", { name: "Fertig" }).tap();
+  await expect(sheet).toBeHidden();
   // A short tap opens the menu too; "Eigenschaft bearbeiten" opens the property.
   await header(page, "short").locator("button").first().tap();
   await page.getByRole("menuitem", { name: "Eigenschaft bearbeiten", exact: true }).tap();
