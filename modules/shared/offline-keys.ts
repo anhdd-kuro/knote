@@ -13,8 +13,14 @@ export const PAGE_EXACT = new RegExp(`^/api/pages/(${UUID})$`, "i");
 const ROW_KEY = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})(?:[/?]|$)`, "i");
 export const ROW_EXACT = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})$`, "i");
 export const FILE_KEY = new RegExp(`^/api/files/(${UUID})(?:[/?]|$)`, "i");
-const SMALL_PICTURE = new RegExp(`^(/api/files/${UUID})\\?(?:v=[^&]*&)?w=\\d+(?:&v=[^&]*)?$`, "i");
-export const originalOfSmall = (key: string) => SMALL_PICTURE.exec(key)?.[1] ?? null;
+export const CONTENT_HEADER = "X-Flowplan-Content";
+const FILE_EXACT = new RegExp(`^/api/files/${UUID}$`, "i");
+const SMALL_PICTURE = /^\?(?:(?:v=[^&]*&)?w=640|w=640&v=[^&]*)$/;
+export const asksForSmall = (search: string) => SMALL_PICTURE.test(search);
+export function originalOfSmall(key: string) {
+  const [path] = key.split("?", 1);
+  return FILE_EXACT.test(path) && asksForSmall(key.slice(path.length)) ? path : null;
+}
 // Every file a stored answer refers to (images, file cells, covers).
 export const FILE_REF = new RegExp(`/api/files/(${UUID})`, "gi");
 export const STUDY_KEY = new RegExp(`^/api/pages/(${UUID})/study\\?offline=1$`, "i");

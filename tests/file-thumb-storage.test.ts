@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, utimesSync } from "node:fs";
+import { existsSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -59,4 +59,24 @@ test("a small picture of a file that is only in the bucket", async () => {
   assert.equal(answer.status, 200);
   const { width, height } = await sharp(Buffer.from(await answer.arrayBuffer())).metadata();
   assert.deepEqual([width, height], [640, 480]);
+});
+
+test("a download from the bucket that hangs does not keep others from their small pictures", async () => {
+  const fetching: typeof globalThis & { flowplanFetching?: Map<string, Promise<boolean>> } = globalThis;
+  const hanging = Promise.withResolvers<boolean>();
+  const downloads = (fetching.flowplanFetching ??= new Map());
+  const picture = () => ({ id: id(), name: "foto.jpg", mime: "image/jpeg", content_key: null });
+  const ask = (file: ReturnType<typeof picture>) => shownFileResponse(new Request(`https://app.example.org/api/files/${file.id}?w=640`), file);
+  const stuck = [picture(), picture(), picture()];
+  for (const { id: key } of stuck) downloads.set(key, hanging.promise);
+  const waiting = Promise.allSettled(stuck.map(ask));
+  await new Promise((resolve) => setImmediate(resolve));
+  const local = picture();
+  writeFileSync(join(dir, "uploads", local.id), await sharp(randomBytes(1600 * 1200 * 3), { raw: { width: 1600, height: 1200, channels: 3 } }).jpeg().toBuffer());
+  const answer = await within(ask(local), 5000, "the small picture of a file on this server");
+  assert.match(answer.headers.get("etag") ?? "", /^"t-/);
+  await answer.arrayBuffer();
+  for (const { id: key } of stuck) downloads.delete(key);
+  hanging.resolve(false);
+  for (const result of await waiting) assert.equal(result.status, "rejected");
 });

@@ -151,7 +151,7 @@ test("crops, downloads and the office editor get the file as before", async () =
   assert.equal(cropped.headers.get("etag"), plainCrop.headers.get("etag"));
   assert.deepEqual(await size(cropped), await size(plainCrop));
   assert.ok(await sent(await ask(`/api/files/${file}?w=640&download=1`), landscape));
-  for (const width of ["360", "641", "99999", "x"]) assert.ok(await sent(await ask(`/api/files/${file}?w=${width}`), landscape), width);
+  for (const query of ["w=360", "w=641", "w=99999", "w=x", "w=%36%34%30", "w=640&w=640", "v=1&w=640&v=2"]) assert.ok(await sent(await ask(`/api/files/${file}?${query}`), landscape), query);
   assert.deepEqual(await size(await ask(`/api/files/${file}?w=640&v=2`)), [640, 480]);
 
   await run("UPDATE files SET name='Plan.docx',mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document' WHERE id=?", file);

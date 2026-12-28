@@ -8310,7 +8310,7 @@
    "anchor": "dateien-finden-und-ansehen",
    "paragraphs": [
     "– Liste oder Kacheln: Der Umschalter rechts oben wechselt die Darstellung. Das Gerät merkt sie sich, ebenso die Sortierung nach Name, Datum, Größe, Art oder Person.",
-    "– Vorschaubilder: Fotos (JPEG, PNG und WebP) kommen in der Liste und in den Kacheln als kleine Bilder an, damit ein Ordner mit vielen Fotos schnell aufgeht. Vorschau und Download nehmen immer das Original. Dateien unter 100 KB, Dateien über 32 MB, Bilder über 40 Megapixel (WebP und progressive Bilder über 20) und animierte Bilder zeigen auch hier das Original. {since=0.17.1}",
+    "– Vorschaubilder: Fotos (JPEG, PNG und WebP) kommen in der Liste und in den Kacheln als kleine Bilder an, damit ein Ordner mit vielen Fotos schnell aufgeht. Vorschau und Download nehmen immer das Original. Dateien unter 100 KB, Dateien über 32 MB, Bilder über 40 Megapixel (WebP und progressive Bilder über 20), sehr lange oder hohe Bilder, die auch klein noch über 1 MB groß wären, und animierte Bilder zeigen auch hier das Original. {since=0.17.1}",
     "– Filtern: nach einem Teil des Namens, nach der Art und – wenn mehrere Leute hochgeladen haben – nach der Person.",
     "– Öffnen: Ein Klick zeigt Bilder, PDFs, Tabellen, Office-Dateien und 3D-Modelle in der gewohnten Vorschau.",
     "– Bearbeiten: Office-Dateien bearbeitest du direkt hier und legst neue an.",
@@ -30879,7 +30879,7 @@
    "anchor": "find-and-view-files",
    "paragraphs": [
     "– List or tiles: the switch at the top right changes the layout. Your device remembers it, as well as the order by name, date, size, kind or person.",
-    "– Previews: photos (JPEG, PNG and WebP) arrive in the list and the tiles as small pictures, so a folder with many photos opens quickly. The preview and the download always use the original. Small files under 100 KB, files over 32 MB, pictures over 40 megapixels (WebP and progressive pictures over 20) and animated pictures show the original here too. {since=0.17.1}",
+    "– Previews: photos (JPEG, PNG and WebP) arrive in the list and the tiles as small pictures, so a folder with many photos opens quickly. The preview and the download always use the original. Small files under 100 KB, files over 32 MB, pictures over 40 megapixels (WebP and progressive pictures over 20), very long or tall pictures that would still be over 1 MB when small, and animated pictures show the original here too. {since=0.17.1}",
     "– Filter: by part of the name, by kind and – if several people uploaded files – by person.",
     "– Open: a click shows images, PDFs, spreadsheets, Office files and 3D models in the usual preview.",
     "– Edit: you edit office files right here and create new ones.",

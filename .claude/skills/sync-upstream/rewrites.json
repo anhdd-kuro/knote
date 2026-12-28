@@ -112275,9 +112275,9 @@
       ],
       "to": [
         "modules/files/ui/file-thumb.tsx",
-        "modules/files/file-thumb-url.ts"
+        "modules/files/ui/small-picture.tsx"
       ],
-      "note": "The tile asks for the small picture (fileThumbUrl)."
+      "note": "The tile shows SmallPicture instead of an img with the file's address."
     },
     {
       "from": "modules/files/ui/media-picker.tsx",
@@ -112286,9 +112286,9 @@
       ],
       "to": [
         "modules/files/ui/media-picker.tsx",
-        "modules/files/file-thumb-url.ts"
+        "modules/files/ui/small-picture.tsx"
       ],
-      "note": "The list asks for small pictures (fileThumbUrl)."
+      "note": "The list shows SmallPicture instead of an img with the file's address."
     },
     {
       "from": "modules/files/ui/media-duplicates.tsx",
@@ -112297,9 +112297,9 @@
       ],
       "to": [
         "modules/files/ui/media-duplicates.tsx",
-        "modules/files/file-thumb-url.ts"
+        "modules/files/ui/small-picture.tsx"
       ],
-      "note": "The list asks for small pictures (fileThumbUrl)."
+      "note": "The list shows SmallPicture instead of an img with the file's address."
     },
     {
       "from": "public/sw.js",
@@ -112312,7 +112312,7 @@
         "public/sw.js",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "A small picture (?w=…) is never kept and never counts as the original. Offline its plain address answers. Mirrors originalOfSmall and planFiles."
+      "note": "A small picture (?w=640) is never kept and never counts as the original. Offline its plain address answers. After a small picture, currentOriginal compares X-Flowplan-Content with the kept original and replaces an outdated one. Mirrors originalOfSmall, planFiles and offline-app.ts. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
     },
     {
       "from": "modules/offline/offline-plan.ts",
@@ -112334,7 +112334,7 @@
         "modules/offline/offline-app.ts",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "A small picture is never kept; offline the kept original answers for it (originalOfSmall)."
+      "note": "A small picture is never kept; offline the kept original answers for it (originalOfSmall). currentOriginal replaces an outdated original as public/sw.js does, and an answer with X-Flowplan-No-Copy removes the kept one."
     },
     {
       "from": "modules/offline/ui/offline-rescue.ts",

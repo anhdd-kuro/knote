@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import sharp from "sharp";
 import { rejectionStatus } from "./helpers/rejection";
+import { within } from "./helpers/within";
 
 const dir = mkdtempSync(join(tmpdir(), "flowplan-thumb-drawing-"));
 process.env.FLOWPLAN_DATA_DIR = dir;
@@ -35,12 +36,17 @@ const state = () => {
   assert.ok(t);
   return t;
 };
+async function queued() {
+  while (!state().waiting.length) await new Promise((resolve) => setImmediate(resolve));
+}
 beforeEach(() => {
   globalThis.flowplanFileThumbs = { cache: new Map(), bytes: 0, undrawable: new Set(), drawing: new Map(), running: 0, waiting: [] };
 });
 const noise = (width: number, height: number) => sharp(randomBytes(width * height * 3), { raw: { width, height, channels: 3 } });
 const photo = await noise(1600, 1200).jpeg().toBuffer();
 const blocks = async (width: number, height: number) => sharp(await noise(width / 10, height / 10).png().toBuffer()).resize(width, height, { kernel: "nearest" });
+
+const odd = ["?w=%36%34%30", "?%77=640", "?W=640", "?w=640&w=640", "?w=640&", "?&w=640", "?w=0640", "?v=1&w=640&v=2"];
 
 async function sentAsStored(file: Picture, bytes: Buffer) {
   const answer = await ask(file);
@@ -54,8 +60,8 @@ test("only the plain address of a file gets a small picture", () => {
   assert.equal(fileThumbUrl("/api/files/a"), "/api/files/a?w=640");
   assert.equal(fileThumbUrl("/api/share/t/files/a"), "/api/share/t/files/a?w=640");
   for (const url of ["", "/api/files/a?fileVersion=v", "/api/files/a/preview", "blob:https://app.example.org/1", "https://elsewhere.example/api/files/a"]) assert.equal(fileThumbUrl(url), url);
-  for (const query of ["w=640", "w=640&v=2", "v=2&w=640"]) assert.ok(asksForThumb(new URLSearchParams(query)), query);
-  for (const query of ["", "w=360", "w=99999", "w=640&crop=0,0,1,1", "w=640&rotate=90", "w=640&flip=h", "w=640&fileVersion=v", "w=640&download=1"]) assert.ok(!asksForThumb(new URLSearchParams(query)), query);
+  for (const query of ["?w=640", "?w=640&v=2", "?v=2&w=640"]) assert.ok(asksForThumb(query), query);
+  for (const query of ["", "?w=360", "?w=99999", "?w=640&crop=0,0,1,1", "?w=640&rotate=90", "?w=640&flip=h", "?w=640&fileVersion=v", "?w=640&download=1", ...odd]) assert.ok(!asksForThumb(query), query);
 });
 
 test("a small picture is protected like the original and answers HEAD, Range and If-None-Match", async () => {
@@ -119,6 +125,10 @@ test("pictures that cannot be drawn well are sent as they are, with the original
     ["WebP over 20 megapixels", await (await blocks(5600, 3800)).webp({ quality: 50, effort: 0 }).toBuffer(), "image/webp"],
     ["cut off", photo.subarray(0, photo.length / 2), "image/jpeg"],
     ["not a picture", randomBytes(200_000), "image/png"],
+    ["JPEG under another type", photo, "image/png"],
+    ["very tall", await noise(700, 20_000).jpeg().toBuffer(), "image/jpeg"],
+    ["very long", await noise(20_000, 700).jpeg().toBuffer(), "image/jpeg"],
+    ["over 32 MB", Buffer.concat([photo, Buffer.alloc(32_000_000)]), "image/jpeg"],
     ["SVG under another type", Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><!--${"x".repeat(120_000)}--></svg>`), "image/png"],
   ];
   for (const [name, bytes, mime] of cases)
@@ -140,9 +150,38 @@ test("pictures that cannot be drawn well are sent as they are, with the original
 test("small files and other types are sent as they are", async () => {
   const little = await noise(150, 150).jpeg().toBuffer();
   await sentAsStored(picture(little), little);
+  assert.equal(state().undrawable.size, 1);
   const gif = await noise(700, 500).gif().toBuffer();
   await sentAsStored(picture(gif, "image/gif"), gif);
-  assert.equal(state().undrawable.size, 0);
+  assert.equal(state().undrawable.size, 1);
+});
+
+test("a file that never gets a small picture does not wait for the drawings of others", async () => {
+  const little = await noise(150, 150).jpeg().toBuffer();
+  const files = Array.from({ length: 100 }, () => picture(little));
+  const tag = (await ask(files[0], "")).headers.get("etag") ?? "";
+  state().running = 2;
+  state().waiting = [() => {}];
+  const answers = await within(Promise.all([...files.map((file) => ask(file)), ask(picture(Buffer.concat([photo, Buffer.alloc(32_000_000)])))]), 5000, "the answers while both places are taken");
+  assert.ok(answers.every((answer) => answer.status === 200 && !small(answer)));
+  state().undrawable.clear();
+  const same = await within(ask(files[0], "?w=640", { headers: { "If-None-Match": tag } }), 5000, "the 304 while both places are taken");
+  assert.equal(same.status, 304);
+  assert.equal(state().waiting.length, 1);
+});
+
+test("the small picture, the original and their 304 name the same content", async () => {
+  const file = picture(photo);
+  const mark = (answer: Response) => answer.headers.get("x-flowplan-content");
+  const answers = [await ask(file), await ask(file, "")];
+  for (const query of ["?w=640", ""]) answers.push(await ask(file, query, { headers: { "If-None-Match": answers[query ? 0 : 1].headers.get("etag") ?? "" } }));
+  assert.deepEqual(answers.map(({ status }) => status), [200, 200, 304, 304]);
+  assert.match(mark(answers[0]) ?? "", /^[\w-]{27}$/);
+  assert.equal(new Set(answers.map(mark)).size, 1);
+  assert.equal(mark(await ask({ ...file, name: "Strand.jpg" })), mark(answers[0]));
+  const key = randomUUID();
+  put(key, photo);
+  for (const query of ["?w=640", ""]) assert.notEqual(mark(await ask({ ...file, content_key: key }, query)), mark(answers[0]));
 });
 
 test("a file that could not be read is tried again", async () => {
@@ -169,7 +208,7 @@ test("a drawing nobody waits for any more is dropped before it starts", async ()
   state().running = 2;
   const gone = new AbortController();
   const left = ask(file, "?w=640", { signal: gone.signal });
-  assert.equal(state().waiting.length, 1);
+  await within(queued(), 5000, "the drawing waits");
   gone.abort();
   assert.equal((await left).status, 499);
   state().waiting.shift()?.();
@@ -183,6 +222,7 @@ test("requests for the same picture share one drawing, also when one of them lea
   state().running = 2;
   const gone = new AbortController();
   const answers = [ask(file, "?w=640", { signal: gone.signal }), ask(file), ask(file)];
+  await within(queued(), 5000, "the drawing waits");
   assert.deepEqual([state().waiting.length, state().drawing.size], [1, 1]);
   gone.abort();
   state().waiting.shift()?.();

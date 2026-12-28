@@ -10,7 +10,7 @@
 //   shown from it.
 // The app's own files of a stored page load through the app's bridge
 // (src/offline/loader.ts in flowplan-app), before any of this runs.
-import { OFFLINE_HEADER, appRowsKeys, offlineKind } from "./offline-kind";
+import { NO_COPY_HEADER, OFFLINE_HEADER, appRowsKeys, offlineKind } from "./offline-kind";
 import {
   DATA_CACHE,
   OFFLINE_CHANGED,
@@ -19,9 +19,12 @@ import {
   appOfflineBridge,
   appStore,
   type AppOfflineBridge,
+  type OfflineCache,
   type OfflineStore,
 } from "@/modules/ui/offline-store";
-import { originalOfSmall } from "@/modules/shared/offline-keys";
+import { CONTENT_HEADER, originalOfSmall } from "@/modules/shared/offline-keys";
+
+const ORIGINAL_TIMEOUT = 5 * 60_000;
 
 export type AppOfflineFetch = {
   fetch: typeof fetch;
@@ -49,6 +52,58 @@ export function appOfflineFetch(
     kind === "static" ? store.match(key) : (await store.open(DATA_CACHE)).match(key);
   const keep = async (key: string, response: Response) => {
     await (await store.open(DATA_CACHE)).put(key, response);
+  };
+  const failed = () => console.warn("Offline copy write failed");
+  const drop = async (keys: string[]) => {
+    const data = await store.open(DATA_CACHE);
+    for (const key of keys) await data.delete(key);
+  };
+
+  const wanted = new Map<string, string>();
+  let loads = Promise.resolve();
+  const loadOriginal = async (data: OfflineCache, key: string, unmarked: Response | null) => {
+    const tag = unmarked?.headers.get("ETag");
+    let content: string | undefined, response: Response, body: Blob | null;
+    do {
+      content = wanted.get(key);
+      response = await original(key, {
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { [OFFLINE_HEADER]: "1", ...(!!tag && { "If-None-Match": tag }) },
+        signal: AbortSignal.timeout(ORIGINAL_TIMEOUT),
+      });
+      body = response.ok ? await response.blob() : null;
+    } while (wanted.get(key) !== content);
+    if ((await data.match(key))?.headers.get(CONTENT_HEADER) || !(await on())) return;
+    const mark = response.headers.get(CONTENT_HEADER);
+    if (response.status === 304 && unmarked && mark) {
+      const same = new Response(await unmarked.blob(), { headers: unmarked.headers });
+      same.headers.set(CONTENT_HEADER, mark);
+      await data.put(key, same);
+      return;
+    }
+    if (!response.ok && ![403, 404, 410, 423].includes(response.status)) return;
+    await data.delete(key);
+    if (body && response.headers.get(NO_COPY_HEADER) !== "1") await data.put(key, new Response(body, { headers: response.headers }));
+  };
+  const currentOriginal = async (key: string, small: Response) => {
+    const content = small.headers.get(NO_COPY_HEADER) === "1" ? "" : small.headers.get(CONTENT_HEADER);
+    if (content === null) return;
+    const running = wanted.has(key);
+    wanted.set(key, content);
+    if (running) return;
+    try {
+      const data = await store.open(DATA_CACHE);
+      const kept = await data.match(key);
+      const mark = kept?.headers.get(CONTENT_HEADER);
+      if (!kept || mark === wanted.get(key)) return;
+      if (mark) await data.delete(key);
+      const load = loads.then(() => loadOriginal(data, key, mark ? null : kept));
+      loads = Promise.allSettled([load]).then(() => undefined);
+      await load;
+    } finally {
+      wanted.delete(key);
+    }
   };
 
   const answer: typeof fetch = async (input, init) => {
@@ -78,10 +133,12 @@ export function appOfflineFetch(
     }
     try {
       const response = await original(input, init);
-      const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : small ? null : key;
-      if (kind === "data" && keptAs && response.ok && response.status === 200) {
-        keep(keptAs, response.clone()).catch(() => console.warn("Offline copy write failed"));
+      if (kind === "data" && response.headers.get(NO_COPY_HEADER) === "1") await drop(rows ? rows.lookups : [small ?? key]).catch(failed);
+      else if (kind === "data" && !small && response.ok && response.status === 200) {
+        const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : key;
+        if (keptAs) keep(keptAs, response.clone()).catch(failed);
       }
+      if (small) currentOriginal(small, response).catch(() => console.warn("Offline original not loaded"));
       return response;
     } catch (error) {
       // Only a failed network, not a cancelled request.

@@ -82,6 +82,7 @@ self.addEventListener("message", (event) => {
     offlineEnabled = undefined;
     staticCache = undefined;
   }
+  if (event.data?.type === "flowplan-small-pictures") event.ports?.[0]?.postMessage(true);
 });
 // A second tab may still lazy-load code from its original build.
 async function retireBuilds(build, sourceId) {
@@ -277,6 +278,54 @@ function fileKey(url) {
   const search = url.search.slice(1).split("&").filter((part) => !part.startsWith("v=")).join("&");
   return url.pathname + (search ? `?${search}` : "");
 }
+const CONTENT = "X-Flowplan-Content",
+  ORIGINAL_TIMEOUT = 5 * 60_000;
+const wantedContent = new Map();
+let originalLoads = Promise.resolve();
+async function currentOriginal(key, small) {
+  const content = small.get("X-Flowplan-No-Copy") === "1" ? "" : small.get(CONTENT);
+  if (content === null) return;
+  const running = wantedContent.has(key);
+  wantedContent.set(key, content);
+  if (running) return;
+  try {
+    const cache = await caches.open(DATA_CACHE);
+    const kept = await cache.match(key);
+    const mark = kept?.headers.get(CONTENT);
+    if (!kept || mark === wantedContent.get(key)) return;
+    if (mark) await cache.delete(key);
+    const load = originalLoads.then(() => loadOriginal(cache, key, mark ? null : kept));
+    originalLoads = Promise.allSettled([load]);
+    await load;
+  } finally {
+    wantedContent.delete(key);
+  }
+}
+async function loadOriginal(cache, key, unmarked) {
+  const tag = unmarked?.headers.get("ETag");
+  let content, response, body;
+  do {
+    content = wantedContent.get(key);
+    response = await fetch(key, {
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { "x-flowplan-offline": "1", ...(tag && { "If-None-Match": tag }) },
+      signal: typeof AbortSignal !== "undefined" ? AbortSignal.timeout(ORIGINAL_TIMEOUT) : undefined,
+    });
+    body = response.ok ? await response.blob() : null;
+  } while (wantedContent.get(key) !== content);
+  if ((await cache.match(key))?.headers.get(CONTENT) || !(await offlineMarker())) return;
+  const mark = response.headers.get(CONTENT);
+  if (response.status === 304 && mark) {
+    const same = new Response(await unmarked.blob(), { headers: unmarked.headers });
+    same.headers.set(CONTENT, mark);
+    await cache.put(key, same);
+    return;
+  }
+  if (!response.ok && ![403, 404, 410, 423].includes(response.status)) return;
+  await cache.delete(key);
+  if (body && response.headers.get("X-Flowplan-No-Copy") !== "1") await cache.put(key, new Response(body, { headers: response.headers }));
+}
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   const kind = offlineKind(event.request, url);
@@ -285,12 +334,15 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       if (!(await offlineReady())) return fetch(event.request);
       if (kind === "drawio") return drawioFile(event.request, url);
-      return networkFirst(
+      const response = await networkFirst(
         event.request,
         kind === "static" ? await currentStaticCache() : DATA_CACHE,
         event.request.mode === "navigate" ? "/" : fileKey(url),
         kind === "static",
       );
+      const original = kind === "data" ? smallPicture(url.pathname + url.search) : null;
+      if (original) event.waitUntil(currentOriginal(original, response.headers).catch(() => console.warn("Offline original not loaded")));
+      return response;
     })(),
   );
 });
@@ -335,8 +387,12 @@ const PAGE_EXACT = new RegExp(`^/api/pages/(${UUID})$`, "i");
 const ROW_KEY = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})(?:[/?]|$)`, "i");
 const ROW_EXACT = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})$`, "i");
 const FILE_KEY = new RegExp(`^/api/files/(${UUID})(?:[/?]|$)`, "i");
-const SMALL_PICTURE = new RegExp(`^(/api/files/${UUID})\\?(?:v=[^&]*&)?w=\\d+(?:&v=[^&]*)?$`, "i");
-const smallPicture = (key) => SMALL_PICTURE.exec(key)?.[1] ?? null;
+const FILE_EXACT = new RegExp(`^/api/files/${UUID}$`, "i");
+const SMALL_PICTURE = /^\?(?:(?:v=[^&]*&)?w=640|w=640&v=[^&]*)$/;
+function smallPicture(key) {
+  const [path] = key.split("?", 1);
+  return FILE_EXACT.test(path) && SMALL_PICTURE.test(key.slice(path.length)) ? path : null;
+}
 const FILE_REF = new RegExp(`/api/files/(${UUID})`, "gi");
 // Flashcard decks studied in the last 14 days, whole (lib/offline-plan.ts planStudy).
 const STUDY_KEY = new RegExp(`^/api/pages/(${UUID})/study\\?offline=1$`, "i");
