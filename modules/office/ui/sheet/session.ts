@@ -14,12 +14,14 @@ import { movedArea, movedSpan, structural, type Area, type Structural } from "./
 type Message = { v: 1; w: string; b: number; o: Op[] };
 type Past = { q: number; w: string; ops: Structural[] };
 // What a joining person needs besides the workbook itself: rows and columns
-// that moved lately, and for everybody writing what they do not know yet.
+// that moved, and for everybody writing what they do not know yet. All of it
+// for as long as the room lasts: a change made long ago would else land in
+// another cell.
 export type Order = { past: Past[]; behind: Record<string, Past[]> };
 export type SessionInfo = BookInfo & { order: Order };
 type Captured = { bytes: Uint8Array; info: SessionInfo };
-// Further back than this nobody's change is fitted any more.
-const PAST = 300;
+// After so many changes the workbook itself is what later ones start from.
+const SETTLE = 300;
 
 type Pending = { o: Op[] };
 type Step = Undo & { after: ({ ops: Structural[] } | { area: { s: string; a: Area; sorted?: boolean } } | { rule: { s: string; id: string } } | { list: { s: string; a: Area } } | { chart: { s: string; id: string; at: boolean; spec: boolean } })[]; moves: Structural[]; at: { s: string; a: Area } | null };
@@ -175,7 +177,7 @@ export class Session {
       }
     }
     if (again) this.rebuild(own ? [] : ops);
-    else if (!this.pending.length && this.base.since.length > PAST) this.settle();
+    else if (!this.pending.length && this.base.since.length > SETTLE) this.settle();
     return { ops, author: message.w };
   }
   private name = (s: string) => (this.sure ?? this.live).name(s);
@@ -204,11 +206,9 @@ export class Session {
     if (moves.length) {
       const entry = { q: seq, w, ops: moves };
       past.push(entry);
-      if (past.length > PAST) past.shift();
       for (const other of Object.keys(behind)) {
         if (other === w) continue;
         behind[other].push({ ...entry });
-        if (behind[other].length > PAST) delete behind[other];
       }
     }
     return ops;

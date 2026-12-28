@@ -109351,7 +109351,7 @@
       "to": [
         "modules/office/office-channel.ts"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) loadStart: the state is asked for again once the file is there, so a file saved meanwhile is not the start for updates it already has."
     },
     {
       "from": "modules/office/office-doc-page.ts",
@@ -109755,7 +109755,7 @@
       "to": [
         "modules/office/ui/office-screen.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) What opened the file in an effect is the function openFile. Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) What opened the file in an effect is the function openFile. Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx). The start comes from OfficeChannel.loadStart."
     },
     {
       "from": "modules/office/ui/print-view.ts",
@@ -110213,6 +110213,9 @@
     {
       "from": "modules/office/ui/sheet/session.ts",
       "names": [
+        "PAST",
+        "SessionInfo",
+        "Order",
         "Step",
         "encode",
         "decodeMessage",
@@ -110223,7 +110226,7 @@
       "to": [
         "modules/office/ui/sheet/session.ts"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Rows and columns that moved are kept for as long as the room lasts (upstream: the last 300), so a change made long ago finds its cell; PAST is SETTLE, only for the workbook itself."
     },
     {
       "from": "modules/office/ui/sheet/tabs.tsx",
@@ -111021,7 +111024,7 @@
       "to": [
         "tests/office-channel.test.ts"
       ],
-      "note": "The goodbye is told from what the window sends when it is asked before it closes, so the test does not depend on timing. Strict lint: typed answers instead of casts."
+      "note": "The goodbye is told from what the window sends when it is asked before it closes, so the test does not depend on timing. Strict lint: typed answers instead of casts. Added: a file saved while it is opened starts from the room's state."
     },
     {
       "from": "tests/office-charts.test.ts",
@@ -111069,7 +111072,7 @@
       "to": [
         "tests/office-sheet.test.ts"
       ],
-      "note": "Imports from the fork's cut sheet files. Strict lint: typed operations and parsed values instead of casts. Same tests."
+      "note": "Imports from the fork's cut sheet files. Strict lint: typed operations and parsed values instead of casts. Same tests. Added: a change made long ago finds its cell, however many rows were inserted since."
     },
     {
       "from": "tests/office-tables.test.ts",

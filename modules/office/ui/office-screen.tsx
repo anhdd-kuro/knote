@@ -14,7 +14,7 @@ import { Avatar, downloadBlob } from "@/modules/ui/ui/ui";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { showToast } from "@/modules/ui/ui/toast";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
-import { askToStay, isOffline, OfficeChannel, OfficeError, officeContent, openOffice, type ChannelStatus, type OfficePeer } from "@/modules/office/office-channel";
+import { askToStay, isOffline, OfficeChannel, OfficeError, openOffice, type ChannelStatus, type OfficePeer } from "@/modules/office/office-channel";
 import { cursorColor } from "@/modules/document-model/cursor-protocol";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -80,10 +80,7 @@ function openFile({ fileId, fresh, t, entitle, handle, mounted, saved, setPlace,
       const edit = opened.mode === "edit";
       const made = (channel = new OfficeChannel(fileId, opened.room?.generation ?? null, edit, opened.file.version));
       saved.current = opened.room?.savedSeq ?? 0;
-      const state = await made.loadState();
-      const start = state
-        ? { state }
-        : { file: await (await officeContent(opened.file)).arrayBuffer() };
+      const start = await made.loadStart(opened.file);
       if (!current) return;
       // Of an earlier session, in the state but not in the file.
       if (edit && made.seq > saved.current) setSaving("changed");
