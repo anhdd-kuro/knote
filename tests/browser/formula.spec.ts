@@ -269,7 +269,8 @@ test("formula diagnostics, lazy evaluation, date examples and locked previews wo
     patch: { locked: true },
   });
   await page.reload();
-  edit = await f.open("legacy");
+  // Nothing to change on a locked page: the header opens the property itself.
+  await page.locator('th[data-field-id="legacy"] > button').first().click();
   input = edit.getByLabel("Formel", { exact: true });
   await expect(input).toBeDisabled();
   await expect(
