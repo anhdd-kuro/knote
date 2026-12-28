@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { z } from "zod";
+import { officeTool } from "./office-tools";
 
 // The presentation editor (#1664): a presentation made in a folder opens in
 // Flowplan's own editor, takes a title and a second slide, keeps both after a
@@ -65,7 +66,7 @@ test("a presentation: made in a folder, written by two people, presented", async
   await ready(tab);
 
   await write(tab, title(tab), "Unser Plan");
-  await tab.getByRole("button", { name: "Neue Folie" }).click();
+  await (await officeTool(tab, "Neue Folie")).click();
   await tab.getByRole("menuitem", { name: "Titel und Inhalt" }).click();
   await expect(tab.locator(".os-slide-button")).toHaveCount(2);
   await write(tab, title(tab), "Zweite Folie");
@@ -125,7 +126,7 @@ async function made(page: Page, name: string) {
 async function twoSlides(tab: Page) {
   await write(tab, title(tab), "Erste Folie");
   await tab.getByLabel("Notizen zu dieser Folie").fill("Alle begrüßen");
-  await tab.getByRole("button", { name: "Neue Folie" }).click();
+  await (await officeTool(tab, "Neue Folie")).click();
   await tab.getByRole("menuitem", { name: "Titel und Inhalt" }).click();
   await write(tab, title(tab), "Zweite Folie");
   await tab.locator(".os-slide-button").first().click();
@@ -166,6 +167,42 @@ test("the toolbar shows the look at the caret after undo and after typing in ano
   });
   await expect(editor(page)).toHaveText("Erste FolieFextt");
   await expect(bold).toHaveAttribute("aria-pressed", "true");
+  await tidy();
+});
+
+test("keys and a narrower window leave alone what an open menu of the toolbar works on", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a keyboard and a window that changes its width");
+  const { tidy } = await made(page, "Menü");
+  await write(page, title(page), "Erste Folie");
+  // Escape left the text and its frame is chosen.
+  const entry = await officeTool(page, "Duplizieren");
+  await entry.focus();
+  await page.keyboard.press("Delete");
+  await expect(room(page)).toContainText("Erste Folie");
+  await page.keyboard.press("Escape");
+
+  await title(page).click({ force: true });
+  if (!(await editor(page).isVisible())) await title(page).click({ force: true });
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.setViewportSize({ width: 1700, height: 900 });
+  const bar = page.locator(".office-tools");
+  await bar.locator(".fp-select", { has: page.getByRole("combobox", { name: "Schriftgröße" }) }).click();
+  await page.locator(".fp-select-option", { hasText: /^32$/ }).click();
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type(" weiter");
+  await expect(editor(page)).toHaveText("Erste Folie weiter");
+
+  const colour = bar.getByRole("button", { name: "Füllung", exact: true });
+  await colour.click();
+  const own = page.getByRole("menuitem", { name: /^Eigene Farbe/ });
+  await expect(own).toBeVisible();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect(own).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(colour).toHaveCount(0);
+  await expect.poll(() => bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await tidy();
 });
 
@@ -218,7 +255,7 @@ test("transitions: chosen for a slide, for all of them, taken back and played", 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const { tidy } = await made(page, "Übergänge");
   await twoSlides(page);
-  const menu = page.getByRole("button", { name: "Übergang zu dieser Folie" });
+  const menu = { click: async () => (await officeTool(page, "Übergang zu dieser Folie")).click() };
   const entry = (name: string) => page.getByRole("menuitem", { name });
   // Nothing on the slide is chosen: the bar is the slide's.
   await room(page).focus();
@@ -309,7 +346,7 @@ test("a presentation downloads as pictures and as pages for a PDF", async ({ pag
   const one = await file(/^Bilder der Folien/);
   expect(one.name).toBe("Planung.png");
   expect([one.data.readUInt32BE(16), one.data.readUInt32BE(20)]).toEqual([1920, 1080]);
-  await page.getByRole("button", { name: "Neue Folie" }).click();
+  await (await officeTool(page, "Neue Folie")).click();
   await page.getByRole("menuitem", { name: "Titel und Inhalt" }).click();
   await expect(page.locator(".os-slide-button")).toHaveCount(2);
   const both = await file(/^Bilder der Folien/);

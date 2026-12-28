@@ -2773,16 +2773,6 @@
     {
       "from": "modules/platform/db.ts",
       "names": [
-        "SQLITE_TUNING"
-      ],
-      "to": [
-        "modules/platform/db.ts"
-      ],
-      "note": "Adds PRAGMA journal_size_limit (64 MB; 16 MB slowed commits of 24 to 30 MB): the scheduled backup copies in a thread while others save, and the WAL file gives the space back afterwards. Keep it when upstream changes the other pragmas."
-    },
-    {
-      "from": "modules/platform/db.ts",
-      "names": [
         "statement",
         "sqliteAll",
         "migrateCardDavFields",
@@ -5054,7 +5044,7 @@
       "to": [
         "tests/css-tokens.test.ts"
       ],
-      "note": "Tailwind: \"the runtime list is current\" also counts a property as read when converted code (the @source files of modules/ui/ui/tailwind.css) reads it in its classes (convertedReads): the viewers' --viewcube-transform, --viewer3d-menu-x, --dimension-x/-y, --sheet-before/-after/-width and --w are no longer read by a style sheet. Unit U4+ (comments): a folder @source counts its .ts/.tsx files too (the comment margin's --card-top, --margin-extent and the popover's --popover-left/-top, --popover-max-height, --sheet-bottom, --sheet-height; U4+ ai: the Ask panel’s --ask-field-height, --ask-vv-height, --ask-vv-top). Port an upstream edit of that test keeping convertedReads. The side panel's path is modules/settings-kit/ui/side-panel.tsx (pushed below the shell), the resize handle's modules/ui/ui/sidebar-resize.tsx. Partial migrations register utilities such as left-(--list-title-edge) with @source inline(). Keep the regression and count shorthand and var() reads in emitted utilities, skipping excluded and invalid candidates. The block menu sets --float-x and --float-y in modules/ui/ui/block-menu.tsx and its flyout's max-height directly (no --float-max-height). The view settings panel's top edge (--view-settings-top) is set from script. The compact comment composer sets --comment-placeholder while empty. The calendar grid sets --calendar-span at runtime for multi-day entries. Keep the K-Note toolbar and upstream scale token coverage together. Sync ee1381b1: Exempts modules/displays/web/client/display.css, a bundle of its own with its own tokens; upstream's file lies outside the folders the test reads. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Tailwind: \"the runtime list is current\" also counts a property as read when converted code (the @source files of modules/ui/ui/tailwind.css) reads it in its classes (convertedReads): the viewers' --viewcube-transform, --viewer3d-menu-x, --dimension-x/-y, --sheet-before/-after/-width and --w are no longer read by a style sheet. Unit U4+ (comments): a folder @source counts its .ts/.tsx files too (the comment margin's --card-top, --margin-extent and the popover's --popover-left/-top, --popover-max-height, --sheet-bottom, --sheet-height; U4+ ai: the Ask panel’s --ask-field-height, --ask-vv-height, --ask-vv-top). Port an upstream edit of that test keeping convertedReads. The side panel's path is modules/settings-kit/ui/side-panel.tsx (pushed below the shell), the resize handle's modules/ui/ui/sidebar-resize.tsx. Partial migrations register utilities such as left-(--list-title-edge) with @source inline(). Keep the regression and count shorthand and var() reads in emitted utilities, skipping excluded and invalid candidates. The block menu sets --float-x and --float-y in modules/ui/ui/block-menu.tsx and its flyout's max-height directly (no --float-max-height). The view settings panel's top edge (--view-settings-top) is set from script. The compact comment composer sets --comment-placeholder while empty. The calendar grid sets --calendar-span at runtime for multi-day entries. Keep the K-Note toolbar and upstream scale token coverage together. Sync ee1381b1: Exempts modules/displays/web/client/display.css, a bundle of its own with its own tokens; upstream's file lies outside the folders the test reads. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Notion style: --office-ink of modules/office/ui/tool-colours.tsx replaces --sheet-swatch, --picked and --os-ink; the office screen sets no --peer."
     },
     {
       "from": "modules/workflows/engine.ts",
@@ -8578,20 +8568,6 @@
       "note": "Drizzle: the SQL of this declaration is the query builder (modules/platform/orm.ts); COALESCE(u.disabled,0)=0 is an sql fragment. Raw: candidates' SELECT * FROM pages (read as a Page for propertiesOf()). Port an upstream SQL change into the query; the column names are the SQL's."
     },
     {
-      "from": "modules/admin/scheduled-backup.ts",
-      "names": [
-        "lastRun",
-        "backupRuns",
-        "remember",
-        "purgeDeleted",
-        "backupOnce"
-      ],
-      "to": [
-        "modules/admin/scheduled-backup.ts"
-      ],
-      "note": "backupOnce: without an active SFTP target the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts) and moved with moveFileAsync. With one, the copy and its place in the backups folder stay synchronous on the main thread, as upstream has them, so that no file is deleted and no other SFTP backup runs in between. stop (StopHold) keeps a stopping process until the backup is stored; the encryption and the uploads to S3 and SFTP are outside. PostgreSQL keeps the synchronous moveFile and no hold. A killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
-    },
-    {
       "from": "modules/admin/instance-move.ts",
       "names": [
         "readSetting",
@@ -11038,29 +11014,6 @@
         "modules/platform/server-metrics.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts); ROW_COLUMNS is a Drizzle selection object, the sample upsert takes excluded.* columns. Port an upstream SQL change into the query; the column names are the SQL's. For cpuByArea, use the CPU area list plus other for both aggregation passes and keep malformed stored value handling."
-    },
-    {
-      "from": "modules/platform/storage.ts",
-      "names": [
-        "scheduledBackupsOn",
-        "drain",
-        "fetchLocal",
-        "settleDownload",
-        "localUploadNames",
-        "publishUpload",
-        "unpublishUpload",
-        "confirmedInBucket",
-        "pruneUploadCache",
-        "recordCacheStats",
-        "flushStorage",
-        "hydrate",
-        "storageStatus",
-        "storageEncryption"
-      ],
-      "to": [
-        "modules/platform/storage.ts"
-      ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts), with the helpers sealedKeyId, noteSealed, forgetSealed, fileExists and queued. Raw: setupStorage and ensureStorageTriggers (run while the database opens, triggers, bulk re-queue), claimStorageJobs (row lock inside a subquery), the INSERT … SELECT of confirmedInBucket and encryptExistingObjects (bulk). Port an upstream SQL change into the query; the column names are the SQL's. For settleDownload, flushStorage, type multipart buffers and stream handling, preserve three attempts and backoff, retain cleanup and deadline behavior and use opt-in debug output for failed shutdown counts. With the schedule off, drain lets a deletion wait as \"delete:<id of the run>\" while a scheduled backup runs (lastBackup, new; its two minutes are STALE_MS of modules/admin/run-lock.ts), then keeps the object if that run noted `stored` in its row or a later run has replaced the row."
     },
     {
       "from": "app/globals.css",
@@ -36332,21 +36285,6 @@
       "note": "The standalone launcher and Start development server share a memoized Node bootstrap that registers data and worker hooks, opens the database, loads the default locale and starts singleton jobs before accepting requests."
     },
     {
-      "from": "modules/platform/cluster/runtime.ts",
-      "names": [
-        "SHUTDOWN_PHASE",
-        "startInstance",
-        "holdExit",
-        "stopInstance",
-        "State"
-      ],
-      "to": [
-        "modules/platform/cluster/runtime.ts",
-        "scripts/start-server.mjs"
-      ],
-      "note": "Node owns the HTTP drain and bounded shutdown phases, so SIGTERM and SIGINT finish requests before releasing background jobs and connections. For stopInstance, carry shutdown task results generically and snapshot closers before callback mutations. stopInstance marks the instance as stopping and stops new duties at once, then waits for State.holds (stopHold, new: a running SQLite backup until it is stored) before its time limit starts, and once more before the exit. It notes the clean stop (noteStopSignal) after that wait; stopHold takes the mark back (withdrawStopSignal, new in restarts/tracker.ts) while a later backup is waited for. A mark that cannot be written or removed is logged and never keeps a hold open."
-    },
-    {
       "from": "modules/platform/worker-pool.ts",
       "names": [
         "spawn"
@@ -42567,14 +42505,6 @@
       "note": "Drop redundant casts because TypeScript already infers the success and failure variants. Remove the redundant cast through unknown for SetupConfig while retaining the target type. Separate malformed text from JSON fixtures and narrow setup proposals and exported module settings before reading fields."
     },
     {
-      "from": "tests/sftp-backup.test.ts",
-      "names": [],
-      "to": [
-        "tests/sftp-backup.test.ts"
-      ],
-      "note": "Drop the redundant cast because TypeScript already infers PromiseRejectedResult. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type login overrides, capture the skipped-backup warning with a scoped test mock and pass both statvfs fixtures directly to sftpSpace using the narrower ssh2 contract. Adds tests that nothing else runs between the scheduled copy for an SFTP target and its place in the backups folder (a file deleted for good, a manual backup of the same minute)."
-    },
-    {
       "from": "tests/subspace-order.test.ts",
       "names": [],
       "to": [
@@ -43686,7 +43616,7 @@
       "to": [
         "tests/browser/formula.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Fork: added a check that accepting a completion which leaves the text unchanged still moves the caret past the property name (Codex review of PR #5). A click on a column header opens the column menu; Edit property opens the property dialog the test used to reach with the click, and the + at the header end opens the type popover (chooseNewPropertyType). A header click opens the column menu; its \"Eigenschaft bearbeiten\" opens the property dialog."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Fork: added a check that accepting a completion which leaves the text unchanged still moves the caret past the property name (Codex review of PR #5). A click on a column header opens the column menu; Edit property opens the property dialog the test used to reach with the click, and the + at the header end opens the type popover (chooseNewPropertyType). A header click opens the column menu; its \"Eigenschaft bearbeiten\" opens the property dialog. On a locked page the click opens it directly."
     },
     {
       "from": "tests/browser/group-levels-filters.spec.ts",
@@ -68924,6 +68854,21 @@
     {
       "from": "modules/platform/cluster/runtime.ts",
       "names": [
+        "SHUTDOWN_PHASE",
+        "startInstance",
+        "holdExit",
+        "stopInstance",
+        "State"
+      ],
+      "to": [
+        "modules/platform/cluster/runtime.ts",
+        "scripts/start-server.mjs"
+      ],
+      "note": "Node owns the HTTP drain and bounded shutdown phases, so SIGTERM and SIGINT finish requests before releasing background jobs and connections. For stopInstance, carry shutdown task results generically and snapshot closers before callback mutations. stopInstance marks the instance as stopping and stops new duties at once, then waits for State.holds (stopHold, new: a running SQLite backup until it is stored) before its time limit starts, and once more before the exit. It notes the clean stop (noteStopSignal) after that wait; stopHold takes the mark back (withdrawStopSignal, new in restarts/tracker.ts) while a later backup is waited for. A mark that cannot be written or removed is logged and never keeps a hold open."
+    },
+    {
+      "from": "modules/platform/cluster/runtime.ts",
+      "names": [
         "state"
       ],
       "to": [
@@ -69425,16 +69370,6 @@
       "note": "Type the stored incident defaults and serialize checks after either outcome while returning each original task and retaining timer intervals."
     },
     {
-      "from": "modules/admin/move-file.ts",
-      "names": [
-        "moveFile"
-      ],
-      "to": [
-        "modules/admin/move-file.ts"
-      ],
-      "note": "Check the thrown code structurally and retain the copy and cleanup fallback only for EXDEV. copyIntoPlace (new) is its copy step, also used beside an SFTP target. moveFileAsync (new) is the same move without holding the event loop, only for the scheduled backup without an SFTP target."
-    },
-    {
       "from": "modules/admin/run-lock.ts",
       "names": [
         "parse"
@@ -69454,6 +69389,20 @@
         "modules/admin/scheduled-backup.ts"
       ],
       "note": "Type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
+    },
+    {
+      "from": "modules/admin/scheduled-backup.ts",
+      "names": [
+        "lastRun",
+        "backupRuns",
+        "remember",
+        "purgeDeleted",
+        "backupOnce"
+      ],
+      "to": [
+        "modules/admin/scheduled-backup.ts"
+      ],
+      "note": "backupOnce: without an active SFTP target the SQLite copy is made in a worker thread (snapshotInThread in modules/platform/snapshot-thread.ts, handed to databaseCopy in backup-copy.ts) and moved with moveFileAsync. With one, the copy and its place in the backups folder stay synchronous on the main thread, as upstream has them, so that no file is deleted and no other SFTP backup runs in between. stop (StopHold) keeps a stopping process until the backup is stored; the encryption and the uploads to S3 and SFTP are outside. PostgreSQL keeps the synchronous moveFile and no hold. A killed run's .part file is removed before the space is checked (sweepHalfCopies, new). Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (instance_state, files, storage_queue in modules/platform/db-schema); stateValue() and storeState() (new) read and upsert an instance_state key (ON CONFLICT DO UPDATE SET value=excluded.value). Raw: nothing; the copy itself is backup-copy.ts (VACUUM INTO, pg_dump). Port an upstream SQL change into the query; the column names are the SQL's. For lastRun, backupRuns, type history and follow-up results, preserve cause formatting, await lock settlement and retain backup timing and retention."
     },
     {
       "from": "modules/admin/setup-restore.ts",
@@ -100135,6 +100084,29 @@
       "note": "Sync 59fc4c9c: Typed queries."
     },
     {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "scheduledBackupsOn",
+        "drain",
+        "fetchLocal",
+        "settleDownload",
+        "localUploadNames",
+        "publishUpload",
+        "unpublishUpload",
+        "confirmedInBucket",
+        "pruneUploadCache",
+        "recordCacheStats",
+        "flushStorage",
+        "hydrate",
+        "storageStatus",
+        "storageEncryption"
+      ],
+      "to": [
+        "modules/platform/storage.ts"
+      ],
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts), with the helpers sealedKeyId, noteSealed, forgetSealed, fileExists and queued. Raw: setupStorage and ensureStorageTriggers (run while the database opens, triggers, bulk re-queue), claimStorageJobs (row lock inside a subquery), the INSERT … SELECT of confirmedInBucket and encryptExistingObjects (bulk). Port an upstream SQL change into the query; the column names are the SQL's. For settleDownload, flushStorage, type multipart buffers and stream handling, preserve three attempts and backoff, retain cleanup and deadline behavior and use opt-in debug output for failed shutdown counts. With the schedule off, drain lets a deletion wait as \"delete:<id of the run>\" while a scheduled backup runs (lastBackup, new; its two minutes are STALE_MS of modules/admin/run-lock.ts), then keeps the object if that run noted `stored` in its row or a later run has replaced the row."
+    },
+    {
       "from": "modules/publishing/publication-copy.ts",
       "names": [
         "copyPublication"
@@ -107705,6 +107677,16 @@
       "note": "Sync fd6f308e: The vocabulary_marks step reads the columns with pragmaColumnNames."
     },
     {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "SQLITE_TUNING"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Adds PRAGMA journal_size_limit (64 MB; 16 MB slowed commits of 24 to 30 MB): the scheduled backup copies in a thread while others save, and the WAL file gives the space back afterwards. Keep it when upstream changes the other pragmas."
+    },
+    {
       "from": "modules/ui/ui/confirm-button.tsx",
       "names": [
         "useConfirm",
@@ -107937,7 +107919,7 @@
       "to": [
         "modules/office/ui/slides/present.tsx"
       ],
-      "note": "Sync fd6f308e: enterFullscreen/leaveFullscreen/fullscreenElement take the document (modules/shared/fullscreen.ts)."
+      "note": "Sync fd6f308e: enterFullscreen/leaveFullscreen/fullscreenElement take the document (modules/shared/fullscreen.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/database-panel.tsx",
@@ -107947,7 +107929,7 @@
       "to": [
         "modules/office/ui/sheet/database-panel.tsx"
       ],
-      "note": "Sync fd6f308e: Texts name K-Note."
+      "note": "Sync fd6f308e: Texts name K-Note. Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/toolbar.tsx",
@@ -107957,7 +107939,7 @@
       "to": [
         "modules/office/ui/sheet/toolbar.tsx"
       ],
-      "note": "Sync fd6f308e: Texts name K-Note. Toolbar: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Sync fd6f308e: Texts name K-Note. Toolbar: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "instrumentation-client.ts",
@@ -109335,7 +109317,7 @@
       "to": [
         "tests/browser/office-slides.spec.ts"
       ],
-      "note": "Strict lint: answers are parsed, animations are noted on the document element instead of a window property. Same tests. The longer timeouts of single tests are one for the file. Added: the toolbar shows the look at the caret after undo and after typing in another place."
+      "note": "Strict lint: answers are parsed, animations are noted on the document element instead of a window property. Same tests. The longer timeouts of single tests are one for the file. Added: the toolbar shows the look at the caret after undo and after typing in another place. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. Added: keys and a narrower window leave alone what an open menu of the toolbar works on."
     },
     {
       "from": "app/vocabulary.css",
@@ -109382,7 +109364,7 @@
       "to": [
         "modules/office/office-channel.ts"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) loadStart: the state is asked for again once the file is there, so a file saved meanwhile is not the start for updates it already has."
     },
     {
       "from": "modules/office/office-doc-page.ts",
@@ -109507,7 +109489,7 @@
       "to": [
         "modules/office/ui/document-editor.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) What opened the document in an effect is the function openDocument."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) What opened the document in an effect is the function openDocument. Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/awareness.ts",
@@ -109557,7 +109539,7 @@
       "to": [
         "modules/office/ui/document/find-bar.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/formats.ts",
@@ -109605,9 +109587,9 @@
         "Run"
       ],
       "to": [
-        "modules/office/ui/document/menu.tsx"
+        "modules/office/ui/document/run.ts"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: Run and backToText are in run.ts, the menus are ToolMenu of tools.tsx."
     },
     {
       "from": "modules/office/ui/document/notes.ts",
@@ -109629,7 +109611,7 @@
       "to": [
         "modules/office/ui/document/outline.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/page-dialog.tsx",
@@ -109640,7 +109622,7 @@
       "to": [
         "modules/office/ui/document/page-dialog.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/page.ts",
@@ -109665,7 +109647,7 @@
       "to": [
         "modules/office/ui/document/pointer-menu.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/print.ts",
@@ -109696,7 +109678,7 @@
       "to": [
         "modules/office/ui/document/review.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/shared.ts",
@@ -109722,7 +109704,7 @@
       "to": [
         "modules/office/ui/document/shell.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/toolbar.tsx",
@@ -109738,9 +109720,11 @@
         "Tables"
       ],
       "to": [
-        "modules/office/ui/document/toolbar.tsx"
+        "modules/office/ui/document/toolbar.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/tool-colours.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. execute is the typed call of the library (Id, Plain). (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. execute is the typed call of the library (Id, Plain). (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/document/view.ts",
@@ -109772,7 +109756,7 @@
       "to": [
         "modules/office/ui/download.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/office-screen.tsx",
@@ -109784,7 +109768,7 @@
       "to": [
         "modules/office/ui/office-screen.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) What opened the file in an effect is the function openFile."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) What opened the file in an effect is the function openFile. Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx). The start comes from OfficeChannel.loadStart."
     },
     {
       "from": "modules/office/ui/print-view.ts",
@@ -109809,7 +109793,7 @@
       "to": [
         "modules/office/ui/sheet-editor.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. Opening is openSession, the grid for the tools gridOf; the class sheet-grid is office-sheet-grid. (Sync fd6f308e) The way to draw the grid is given anew, with the light or dark page, when the theme changes. CellMenu: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. Opening is openSession, the grid for the tools gridOf; the class sheet-grid is office-sheet-grid. (Sync fd6f308e) The way to draw the grid is given anew, with the light or dark page, when the theme changes. CellMenu: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/book.ts",
@@ -109884,7 +109868,7 @@
       "to": [
         "modules/office/ui/sheet/chart-layer.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Charts: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Charts: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/chart-names.ts",
@@ -109917,7 +109901,7 @@
       "to": [
         "modules/office/ui/sheet/chart-panel.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Form: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Form: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/chart-xml.ts",
@@ -110014,7 +109998,7 @@
       "to": [
         "modules/office/ui/sheet/find-bar.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) FindBar: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) FindBar: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/find.ts",
@@ -110045,7 +110029,7 @@
       "to": [
         "modules/office/ui/sheet/list-arrow.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/list-panel.tsx",
@@ -110055,7 +110039,7 @@
       "to": [
         "modules/office/ui/sheet/list-panel.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/lists.ts",
@@ -110103,7 +110087,7 @@
       "to": [
         "modules/office/ui/sheet/overlay.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. Presence is what presenceOf parses. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. Presence is what presenceOf parses. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/own.ts",
@@ -110145,7 +110129,7 @@
       "to": [
         "modules/office/ui/sheet/panel.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/pen.ts",
@@ -110221,7 +110205,7 @@
       "to": [
         "modules/office/ui/sheet/rules-panel.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) RulesPanel: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) RulesPanel: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/rules.ts",
@@ -110242,6 +110226,9 @@
     {
       "from": "modules/office/ui/sheet/session.ts",
       "names": [
+        "PAST",
+        "SessionInfo",
+        "Order",
         "Step",
         "encode",
         "decodeMessage",
@@ -110252,7 +110239,7 @@
       "to": [
         "modules/office/ui/sheet/session.ts"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Rows and columns that moved are kept for as long as the room lasts (upstream: the last 300), so a change made long ago finds its cell; PAST is SETTLE, only for the workbook itself. Order.behind has only what was fitted to a person's last change; the rest comes from Order.past, so the state has each move once."
     },
     {
       "from": "modules/office/ui/sheet/tabs.tsx",
@@ -110263,7 +110250,7 @@
       "to": [
         "modules/office/ui/sheet/tabs.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Tabs: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Tabs: Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/terms.ts",
@@ -110284,7 +110271,7 @@
       "to": [
         "modules/office/ui/sheet/toolbar.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/typing.ts",
@@ -110334,7 +110321,7 @@
       "to": [
         "modules/office/ui/slides-editor.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) The look at the caret is state (seeLook) instead of being read from the text editor while drawing."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) The look at the caret is state (seeLook) instead of being read from the text editor while drawing. Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/canvas.tsx",
@@ -110349,7 +110336,7 @@
       "to": [
         "modules/office/ui/slides/canvas.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/codec.ts",
@@ -110442,7 +110429,7 @@
       "to": [
         "modules/office/ui/slides/pictures.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/presenter-link.ts",
@@ -110465,7 +110452,7 @@
       "to": [
         "modules/office/ui/slides/presenter.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/rail.tsx",
@@ -110476,7 +110463,7 @@
       "to": [
         "modules/office/ui/slides/rail.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/shapes.ts",
@@ -110546,9 +110533,11 @@
         "FormatBar"
       ],
       "to": [
-        "modules/office/ui/slides/tools.tsx"
+        "modules/office/ui/slides/tools.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/tool-colours.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/transition.ts",
@@ -110580,7 +110569,7 @@
       "to": [
         "modules/office/ui/slides/view.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. Shape is the figure of FigureEl. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. Shape is the figure of FigureEl. (Sync fd6f308e) Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/slides/xml.ts",
@@ -110786,9 +110775,17 @@
         ".office-doc-badge"
       ],
       "to": [
-        "modules/office/ui/office-document.css"
+        "modules/office/ui/document/toolbar.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/document/shell.tsx",
+        "modules/office/ui/document/find-bar.tsx",
+        "modules/office/ui/document/review.tsx",
+        "modules/office/ui/document/outline.tsx",
+        "modules/office/ui/document/page-dialog.tsx",
+        "modules/office/ui/document/insert-menu.tsx",
+        "modules/office/ui/document/pointer-menu.tsx"
       ],
-      "note": "The fork's colour and size tokens instead of upstream's (--badge-text, --shade-14, --warn-text, --warn-soft, --white are not in the fork). (Sync fd6f308e)"
+      "note": "Tailwind: toolbar, search, columns and dialogs are utilities; only what the document library draws keeps rules."
     },
     {
       "from": "modules/office/ui/office-slides.css",
@@ -110796,9 +110793,16 @@
         ".os-here > span"
       ],
       "to": [
-        "modules/office/ui/office-slides.css"
+        "modules/office/ui/slides/tools.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/slides/rail.tsx",
+        "modules/office/ui/slides/canvas.tsx",
+        "modules/office/ui/slides/present.tsx",
+        "modules/office/ui/slides/presenter.tsx",
+        "modules/office/ui/slides/view.tsx",
+        "modules/office/ui/slides-editor.tsx"
       ],
-      "note": "The fork's colour and size tokens instead of upstream's (--badge-text, --shade-14, --warn-text, --warn-soft, --white are not in the fork). (Sync fd6f308e)"
+      "note": "Tailwind: toolbar, rail, stage, presentation and presenter view are utilities; only what paint() draws and the transitions keep rules."
     },
     {
       "from": "modules/office/ui/office.css",
@@ -110807,13 +110811,14 @@
         ".office-note[data-tone=\"warn\"]"
       ],
       "to": [
-        "modules/office/ui/office.css"
+        "modules/office/ui/office-screen.tsx",
+        "modules/office/ui/frame.tsx"
       ],
-      "note": "The fork's colour and size tokens instead of upstream's (--badge-text, --shade-14, --warn-text, --warn-soft, --white are not in the fork). (Sync fd6f308e)"
+      "note": "Tailwind: the bar, the notes, the wait and the failure are utilities."
     },
     {
       "from": "modules/office/ui/office-sheet.css",
-      "selectors": [
+      "names": [
         ".sheet-digits",
         ".sheet-swatch",
         ".sheet-swatch[data-highlighted]",
@@ -110821,12 +110826,24 @@
         ".sheet-sample",
         ".sheet-choice",
         ".sheet-color > span",
-        ".sheet-peer > span"
+        ".sheet-peer > span",
+        ".sheet-swatch[data-highlighted], .sheet-swatch[data-active]"
       ],
       "to": [
-        "modules/office/ui/office-sheet.css"
+        "modules/office/ui/sheet/toolbar.tsx",
+        "modules/office/ui/sheet/menu.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/sheet/panel.tsx",
+        "modules/office/ui/sheet/rules-panel.tsx",
+        "modules/office/ui/sheet/chart-panel.tsx",
+        "modules/office/ui/sheet/chart-layer.tsx",
+        "modules/office/ui/sheet/overlay.tsx",
+        "modules/office/ui/sheet/tabs.tsx",
+        "modules/office/ui/sheet/list-arrow.tsx",
+        "modules/office/ui/sheet/find-bar.tsx",
+        "modules/office/ui/sheet-editor.tsx"
       ],
-      "note": "The fork's colour and size tokens instead of upstream's (--badge-text, --shade-14, --warn-text, --warn-soft, --white are not in the fork). The classes sheet-grid, sheet-tabs and sheet-letters are office-sheet-…: the fork's table and sheet dialogs use the short names. (Sync fd6f308e)"
+      "note": "Tailwind: toolbar, search, panels, tabs and layers are utilities; only the grid library keeps rules."
     },
     {
       "from": "app/onboarding-migrate.css",
@@ -110916,7 +110933,7 @@
       "to": [
         "tests/browser/office-document.spec.ts"
       ],
-      "note": "Imports from the fork's office files and strict lint: typed values and parsed answers instead of casts. Same tests. The page break entry is found with the Mac's shortcut too."
+      "note": "Imports from the fork's office files and strict lint: typed values and parsed answers instead of casts. Same tests. The page break entry is found with the Mac's shortcut too. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. style() picks a paragraph style in the bar or, on a phone, in \"More tools\"."
     },
     {
       "from": "tests/browser/office-sheet.spec.ts",
@@ -110924,7 +110941,7 @@
       "to": [
         "tests/browser/office-sheet.spec.ts"
       ],
-      "note": "Imports from the fork's office files and strict lint: typed values and parsed answers instead of casts. Same tests. The database panel says K-Note. Own test: the cell field and the toolbar follow the chosen cell."
+      "note": "Imports from the fork's office files and strict lint: typed values and parsed answers instead of casts. Same tests. The database panel says K-Note. Own test: the cell field and the toolbar follow the chosen cell. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions."
     },
     {
       "from": "tests/browser/record-icon-gallery.spec.ts",
@@ -111020,7 +111037,7 @@
       "to": [
         "tests/office-channel.test.ts"
       ],
-      "note": "The goodbye is told from what the window sends when it is asked before it closes, so the test does not depend on timing. Strict lint: typed answers instead of casts."
+      "note": "The goodbye is told from what the window sends when it is asked before it closes, so the test does not depend on timing. Strict lint: typed answers instead of casts. Added: a file saved while it is opened starts from the room's state."
     },
     {
       "from": "tests/office-charts.test.ts",
@@ -111068,7 +111085,7 @@
       "to": [
         "tests/office-sheet.test.ts"
       ],
-      "note": "Imports from the fork's cut sheet files. Strict lint: typed operations and parsed values instead of casts. Same tests."
+      "note": "Imports from the fork's cut sheet files. Strict lint: typed operations and parsed values instead of casts. Same tests. Added: a change made long ago finds its cell, however many rows were inserted since; the state has an inserted row once, however many people wrote and left."
     },
     {
       "from": "tests/office-tables.test.ts",
@@ -111494,7 +111511,7 @@
       "to": [
         "modules/office/ui/sheet-editor.tsx"
       ],
-      "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/list-arrow.tsx",
@@ -111504,7 +111521,7 @@
       "to": [
         "modules/office/ui/sheet/list-arrow.tsx"
       ],
-      "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
     },
     {
       "from": "modules/office/ui/sheet/panel.tsx",
@@ -111514,7 +111531,739 @@
       "to": [
         "modules/office/ui/sheet/panel.tsx"
       ],
-      "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+      "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts). Notion style: utilities instead of the classes of the office style sheets, shared tools (tools.tsx) and frame (frame.tsx)."
+    },
+    {
+      "from": "modules/office/ui/document/insert-menu.tsx",
+      "names": [
+        "InsertMenu",
+        "NoteDialog"
+      ],
+      "to": [
+        "modules/office/ui/document/insert-menu.tsx",
+        "modules/office/ui/tools.tsx"
+      ],
+      "note": "Notion style: the menu is a ToolMenu of the shared toolbar with Item, Line and SizeGrid; the footnote dialog has utilities."
+    },
+    {
+      "from": "modules/office/ui/document/keys.ts",
+      "names": [
+        "shortcutLabel"
+      ],
+      "to": [
+        "modules/office/ui/document/keys.ts"
+      ],
+      "note": "Notion style: shortcut(key) gives only the keys; the shared Tool puts them behind the name."
+    },
+    {
+      "from": "modules/office/ui/document/page-dialog.tsx",
+      "names": [
+        "PageDialog"
+      ],
+      "to": [
+        "modules/office/ui/document/page-dialog.tsx"
+      ],
+      "note": "Notion style: utilities instead of the classes of office-document.css."
+    },
+    {
+      "from": "modules/office/ui/document/print.ts",
+      "names": [
+        "printDocx"
+      ],
+      "to": [
+        "modules/office/ui/document/print.ts"
+      ],
+      "note": "Notion style: the hidden document has the class office-doc-print only."
+    },
+    {
+      "from": "modules/office/ui/document/toolbar.tsx",
+      "names": [
+        "COLS",
+        "Picture",
+        "ROWS"
+      ],
+      "to": [
+        "modules/office/ui/document/toolbar.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/tool-colours.tsx"
+      ],
+      "note": "Notion style: the tools are Tool, ToolMenu and ToolSelect of the shared toolbar, in groups that move into \"More tools\" when there is no room; colours and the table grid come from tool-colours.tsx."
+    },
+    {
+      "from": "modules/office/ui/sheet/chart-layer.tsx",
+      "names": [
+        "HANDLES",
+        "Picture"
+      ],
+      "to": [
+        "modules/office/ui/sheet/chart-layer.tsx"
+      ],
+      "note": "Notion style: utilities; HANDLES also says where each handle is."
+    },
+    {
+      "from": "modules/office/ui/sheet/panel.tsx",
+      "names": [
+        "Field",
+        "Tick"
+      ],
+      "to": [
+        "modules/office/ui/sheet/panel.tsx"
+      ],
+      "note": "Notion style: utilities; Field gives inputs and Selects one height (CONTROL); FORM, Note, Group and Row are shared by the four panels."
+    },
+    {
+      "from": "modules/office/ui/sheet/rules-panel.tsx",
+      "names": [
+        "Sample"
+      ],
+      "to": [
+        "modules/office/ui/sheet/rules-panel.tsx",
+        "modules/office/ui/sheet/panel.tsx"
+      ],
+      "note": "Notion style: utilities and the shared parts of panel.tsx."
+    },
+    {
+      "from": "modules/office/ui/sheet/toolbar.tsx",
+      "names": [
+        "COLOURS",
+        "ColourButton",
+        "Colours",
+        "Digits",
+        "Grid",
+        "Item",
+        "Label",
+        "Line",
+        "Menu",
+        "SortItems",
+        "Tint",
+        "swatch"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx",
+        "modules/office/ui/sheet/menu.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/tool-colours.tsx"
+      ],
+      "note": "Notion style: Grid, COLOURS, Menu, Colours and ColourButton are in sheet/menu.tsx; Item, Line, Label and the tools are the shared ones of tools.tsx, swatches and Tint are Swatches and Tinted of tool-colours.tsx."
+    },
+    {
+      "from": "modules/office/ui/slides/canvas.tsx",
+      "names": [
+        "Rim"
+      ],
+      "to": [
+        "modules/office/ui/slides/canvas.tsx"
+      ],
+      "note": "Notion style: utilities; a handle is the component Handle, its place is in PLACES."
+    },
+    {
+      "from": "modules/office/ui/slides/present.tsx",
+      "names": [
+        "Layer"
+      ],
+      "to": [
+        "modules/office/ui/slides/present.tsx"
+      ],
+      "note": "Notion style: utilities instead of the classes of office-slides.css."
+    },
+    {
+      "from": "modules/office/ui/slides/tools.tsx",
+      "names": [
+        "ColourMenu",
+        "Format",
+        "Item",
+        "Menu",
+        "SlideTools",
+        "TableGrid",
+        "keep",
+        "mix",
+        "useLayoutName"
+      ],
+      "to": [
+        "modules/office/ui/slides/tools.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/tool-colours.tsx"
+      ],
+      "note": "Notion style: InsertBar, FormatBar and SlideTools are one Toolbar: insert, format of what is chosen, the slide; menus, entries, colours and the table grid are the shared ones of tools.tsx and tool-colours.tsx."
+    },
+    {
+      "from": "modules/office/ui/slides/view.tsx",
+      "names": [
+        "Miniature"
+      ],
+      "to": [
+        "modules/office/ui/slides/view.tsx"
+      ],
+      "note": "Notion style: utilities on the miniature; what paint() draws keeps its rules in office-slides.css."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "ownDocument",
+        "ownOffice",
+        "ownSheet",
+        "ownSlides"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Notion style: covers name the files of the shared toolbar and frame; a tool is found in the bar or in \"More tools\" (tests/browser/office-tools.ts)."
+    },
+    {
+      "from": "modules/office/ui/office.css",
+      "names": [
+        ".office-bar",
+        ".office-bar > svg",
+        ".office-bar h1",
+        ".office-beta, .office-mode",
+        ".office-state",
+        ".office-state > svg",
+        ".office-state > span",
+        ".office-bar-end",
+        ".office-peer",
+        ".office-peer + .office-peer",
+        ".office-peers-more",
+        ".office-note",
+        ".office-note > svg",
+        ".office-note > span",
+        ".office-body",
+        ".office-loading, .office-failed",
+        ".office-failed",
+        ".office-failed p",
+        ".office-failed-actions",
+        "@media (max-width: 767.98px) › .office-bar",
+        "@media (max-width: 767.98px) › .office-state > span, .office-beta",
+        "@media (max-width: 767.98px) › .office-state[data-state=\"offline\"] > span"
+      ],
+      "to": [
+        "modules/office/ui/office-screen.tsx",
+        "modules/office/ui/frame.tsx"
+      ],
+      "note": "Tailwind: the bar, the notes, the wait and the failure are utilities."
+    },
+    {
+      "from": "modules/office/ui/office.css",
+      "selectors": [
+        ".main-scroll:has(> .office-screen)",
+        ".office-screen"
+      ],
+      "to": [
+        "modules/office/ui/office.css"
+      ],
+      "note": "Notion style: the bar, the notes, the wait and the failure are utilities."
+    },
+    {
+      "from": "modules/office/ui/office-document.css",
+      "names": [
+        ".office-doc",
+        "[data-theme=\"dark\"] .office-doc",
+        ".office-doc-tools",
+        ".office-doc-tools-scroll",
+        ".office-doc-tools-scroll::-webkit-scrollbar",
+        ".office-doc-group",
+        ".office-doc-tools-scroll > .office-doc-group:first-child",
+        ".office-doc-tools-scroll > .office-doc-group + .office-doc-group",
+        ".office-doc-tools-scroll > .office-doc-group + .office-doc-group::before",
+        ".office-doc-tools-end",
+        ".office-doc-tools-scroll + .office-doc-tools-end",
+        ".office-doc-select",
+        ".office-doc-style",
+        ".office-doc-font",
+        ".office-doc-size",
+        ".office-doc-menu",
+        ".office-doc-menu > svg.office-doc-caret",
+        ".office-doc-color",
+        ".office-doc-color::after",
+        ".office-doc-color:not([style*=\"--picked\"])::after",
+        ".office-doc-review-toggle",
+        ".office-doc-dropdown",
+        ".office-doc-dropdown-wide",
+        ".office-doc-check",
+        ".office-doc-line",
+        ".office-doc-swatches",
+        ".office-doc-swatch",
+        ".office-doc-swatch:is([data-highlighted], :focus-visible)",
+        ".office-doc-swatch[data-active]",
+        ".office-doc-link",
+        ".office-doc-link > div",
+        ".office-doc-grid",
+        ".office-doc-grid > button",
+        ".office-doc-grid > button[data-on]",
+        ".office-doc-grid-size",
+        ".office-doc-pointer",
+        ".office-doc-page-form",
+        ".office-doc-page-form .sd-row-control > .fp-select",
+        ".office-doc-page-sides",
+        ".office-doc-page-sides > label",
+        ".office-doc-page-sides input",
+        ".office-doc-footnote",
+        ".office-doc-footnote textarea",
+        ".office-doc-footnote > p",
+        ".office-doc-main",
+        ".office-doc-stage",
+        ".office-doc .office-doc-view .super-editor",
+        ".office-doc-outline",
+        ".office-doc-outline > header",
+        ".office-doc-outline h2",
+        ".office-doc-outline > p",
+        ".office-doc-outline > ul",
+        ".office-doc-outline li > button",
+        ".office-doc-outline button[data-level=\"1\"]",
+        ".office-doc-outline button[data-level=\"2\"]",
+        ".office-doc-outline button[data-level=\"3\"]",
+        ".office-doc-outline button[data-level=\"4\"]",
+        ".office-doc-outline button[data-level=\"5\"]",
+        "@media (hover: hover) › .office-doc-outline li > button:hover",
+        ".office-doc-outline li > button[aria-current]",
+        ".office-doc-find",
+        "@media (min-width: 768px) › .office-doc-main:has(> .office-doc-review) > .office-doc-find",
+        ".office-doc-find-row",
+        ".office-doc-find-row input",
+        ".office-doc-find-count",
+        ".office-doc-case",
+        ".office-doc-case[aria-pressed=\"true\"]",
+        ".office-doc-review",
+        ".office-doc-review > header",
+        ".office-doc-review h2",
+        ".office-doc-review-list",
+        ".office-doc-review h3",
+        ".office-doc-review ul",
+        ".office-doc-review-empty",
+        ".office-doc-note",
+        ".office-doc-note[data-active]",
+        ".office-doc-note .office-doc-note",
+        ".office-doc-quote",
+        ".office-doc-by",
+        ".office-doc-by b",
+        ".office-doc-by time",
+        ".office-doc-comment",
+        ".office-doc-comment p",
+        ".office-doc-comment-remove",
+        ".office-doc-note-tools",
+        ".office-doc-compose .office-doc-note-tools",
+        ".office-doc-compose textarea",
+        ".office-doc-change",
+        ".office-doc-change > svg",
+        ".office-doc-change > span",
+        ".office-doc-change :is(ins, del)",
+        ".office-doc-change ins",
+        ".office-doc-change del",
+        ".office-doc-change del + ins::before",
+        ".office-doc-foot",
+        ".office-doc-suggesting",
+        ".office-doc-zoom",
+        ".office-doc-zoom-value",
+        "@media (hover: hover) › .office-doc-zoom-value:hover",
+        "@media (any-pointer: coarse) › .office-doc-tools :is(.ui-icon-button, .office-doc-select)",
+        "@media (any-pointer: coarse) › .office-doc-tools .ui-icon-button:not(.office-doc-menu)",
+        "@media (any-pointer: coarse) › .office-doc-tools .office-doc-menu",
+        "@media (any-pointer: coarse) › .office-doc-color::after",
+        "@media (any-pointer: coarse) › .office-doc-foot :is(.ui-icon-button, .office-doc-zoom-value), .office-doc-find :is(.ui-icon-button, .office-doc-case, .ui-button), :is(.office-doc-review, .office-doc-outline) :is(.ui-icon-button, .ui-button)",
+        "@media (any-pointer: coarse) › .office-doc-outline li > button",
+        "@media (any-pointer: coarse) › .office-doc-swatches",
+        "@media (any-pointer: coarse) › .office-doc-swatch",
+        "@media (any-pointer: coarse) › .office-doc-grid",
+        "@media (any-pointer: coarse) › .office-doc-grid > button",
+        "@media (max-width: 767.98px) › .office-doc-host",
+        "@media (max-width: 767.98px) › :is(.office-doc-review, .office-doc-outline)",
+        "@media (max-width: 767.98px) › .office-doc-find",
+        "@media (max-width: 767.98px) › .office-doc-link",
+        "@media (max-width: 767.98px) › .office-doc-page-sides"
+      ],
+      "to": [
+        "modules/office/ui/document/toolbar.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/document/shell.tsx",
+        "modules/office/ui/document/find-bar.tsx",
+        "modules/office/ui/document/review.tsx",
+        "modules/office/ui/document/outline.tsx",
+        "modules/office/ui/document/page-dialog.tsx",
+        "modules/office/ui/document/insert-menu.tsx",
+        "modules/office/ui/document/pointer-menu.tsx"
+      ],
+      "note": "Tailwind: toolbar, search, columns and dialogs are utilities; only what the document library draws keeps rules."
+    },
+    {
+      "from": "modules/office/ui/office-document.css",
+      "selectors": [
+        ".office-doc-host",
+        ".office-doc-view:not([data-shown])",
+        ".office-doc-print"
+      ],
+      "to": [
+        "modules/office/ui/office-document.css"
+      ],
+      "note": "Notion style: toolbar, search, columns and dialogs are utilities; only what the document library draws keeps rules."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        ".sheet-editor",
+        ".sheet-editor .sheet-part.ic-border-picker, .sheet-menus.ic-border-picker",
+        ".sheet-toolbar",
+        ".sheet-rule",
+        ".sheet-opener",
+        ".sheet-opener > svg:first-child, .sheet-tint > svg",
+        ".sheet-opener.wide",
+        ".sheet-opener[data-state=\"open\"]",
+        "@media (hover: hover) › .sheet-opener:hover",
+        ".sheet-opener .sheet-caret",
+        ".sheet-tint",
+        ".sheet-tint::after",
+        ".sheet-tint[data-none]::after",
+        ".sheet-toolbar .ui-icon-button > svg",
+        ".sheet-toolbar .ui-icon-button .sheet-digits svg",
+        ".sheet-menu .dropdown-item > span:first-of-type",
+        ".sheet-menu-narrow",
+        ".sheet-menu-hint",
+        ".dropdown-item svg.sheet-menu-check",
+        ".sheet-menu-colours",
+        ".sheet-swatches",
+        ".sheet-own-colour",
+        ".sheet-own-colour .color-picker-hex",
+        ".sheet-own-colour .color-picker-recent-label",
+        ".sheet-own-colour .ink-swatch",
+        ".sheet-borders",
+        ".sheet-border",
+        ".sheet-border[data-highlighted]",
+        ".sheet-border svg",
+        ".sheet-find",
+        ".sheet-find:not(:has(> :nth-child(3)))",
+        ".sheet-find-row",
+        ".sheet-find-row input",
+        ".sheet-find-count",
+        ".sheet-find-option",
+        ".sheet-find-option[aria-pressed=\"true\"]",
+        "@media (hover: hover) › .sheet-find-option:hover:not([aria-pressed=\"true\"])",
+        ".sheet-work",
+        ".sheet-panel",
+        ".sheet-panel > header",
+        ".sheet-panel > header:has(> :first-child:not(h2))",
+        ".sheet-panel h2",
+        ".sheet-panel-body",
+        ".sheet-panel > footer",
+        ".sheet-panel-text",
+        ".sheet-form",
+        ".sheet-field, .sheet-field > label",
+        ".sheet-field",
+        ".sheet-field input, .sheet-point input",
+        ".sheet-field textarea",
+        ".sheet-field small[data-wrong], .sheet-wrong",
+        ".sheet-tick",
+        ".sheet-tick input",
+        ".sheet-rules",
+        ".sheet-rules > li",
+        ".sheet-rules > li[data-here]",
+        ".sheet-rules > li > button:first-child",
+        ".sheet-rules > li > button > span:last-child",
+        ".sheet-rules b, .sheet-rules small",
+        ".sheet-rules b",
+        ".sheet-rules small",
+        ".sheet-signs",
+        ".sheet-signs svg",
+        ".sheet-rules .sheet-signs",
+        ".sheet-rules .sheet-signs svg",
+        ".sheet-choices",
+        ".sheet-choice[aria-pressed=\"true\"]",
+        ".sheet-look",
+        ".sheet-look legend",
+        ".sheet-color",
+        ".sheet-color .sheet-caret",
+        ".sheet-preview",
+        ".sheet-preview .sheet-sample",
+        ".sheet-point",
+        ".sheet-point > :first-child",
+        ".sheet-point > input",
+        ".sheet-body",
+        ".sheet-name",
+        ".sheet-name:focus",
+        ".sheet-name[aria-invalid=\"true\"], .sheet-naming[aria-invalid=\"true\"]",
+        "@media (hover: hover) › .sheet-name:hover:not(:focus)",
+        ".sheet-charts",
+        ".sheet-charts-pane",
+        ".sheet-charts-pane > div",
+        ".sheet-charts-pane > [data-x]",
+        ".sheet-charts-pane > [data-y]",
+        ".sheet-chart",
+        ".sheet-chart[data-paper=\"none\"]",
+        ".sheet-chart > svg",
+        ".sheet-chart[data-on]",
+        ".sheet-chart:focus-visible",
+        ".sheet-chart > i",
+        ".sheet-chart > i::after",
+        ".sheet-chart > i:is([data-pull=\"n\"], [data-pull=\"s\"])",
+        ".sheet-chart > i:is([data-pull=\"e\"], [data-pull=\"w\"])",
+        ".sheet-chart > i:is([data-pull=\"nw\"], [data-pull=\"se\"])",
+        ".sheet-chart > i:is([data-pull=\"ne\"], [data-pull=\"sw\"])",
+        ".sheet-chart > i[data-pull^=\"n\"]",
+        ".sheet-chart > i[data-pull^=\"s\"]",
+        ".sheet-chart > i:is([data-pull=\"w\"], [data-pull$=\"w\"])",
+        ".sheet-chart > i:is([data-pull=\"e\"], [data-pull$=\"e\"])",
+        ".sheet-chart-tools",
+        ".sheet-chart-colours",
+        ".sheet-chart-colours .sheet-color",
+        ".sheet-color > span + span",
+        ".sheet-overlay",
+        ".sheet-peer, .sheet-cut",
+        ".sheet-peer[data-below] > span",
+        ".sheet-cut",
+        ".sheet-arrow",
+        ".sheet-arrow:active:active",
+        ".sheet-arrow[hidden]",
+        ".sheet-arrow svg",
+        ".sheet-arrow[data-state=\"open\"]",
+        "@media (hover: hover) › .sheet-arrow:hover",
+        ".sheet-choose",
+        ".sheet-foot",
+        ".sheet-naming",
+        ".sheet-sum",
+        ".sheet-sum b",
+        "@media (max-width: 767.98px) › .sheet-toolbar",
+        "@media (max-width: 767.98px) › .sheet-opener",
+        "@media (max-width: 767.98px) › .sheet-foot",
+        "@media (max-width: 767.98px) › .sheet-sum > span:not(:first-child)",
+        "@media (max-width: 767.98px) › .sheet-name, .sheet-naming",
+        "@media (max-width: 767.98px) › .sheet-name",
+        "@media (max-width: 767.98px) › .sheet-overlay, .sheet-charts",
+        "@media (max-width: 767.98px) › .sheet-find, .sheet-find:not(:has(> :nth-child(3)))",
+        "@media (max-width: 767.98px) › .sheet-find :is(.ui-icon-button, .ui-button, .sheet-find-option)",
+        "@media (max-width: 767.98px) › .sheet-find input",
+        "@media (max-width: 767.98px) › .sheet-find-options",
+        "@media (max-width: 767.98px) › .sheet-panel",
+        "@media (max-width: 767.98px) › .sheet-field input, .sheet-point input",
+        "@media (max-width: 767.98px) › .sheet-field textarea",
+        "@media (max-width: 767.98px) › .sheet-arrow",
+        "@media (max-width: 767.98px) › .sheet-swatches",
+        "@media (max-width: 767.98px) › .sheet-swatches .sheet-swatch",
+        "@media (max-width: 767.98px) › .sheet-menu-colours",
+        ".sheet-swatch[data-highlighted], .sheet-swatch[data-active]"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx",
+        "modules/office/ui/sheet/menu.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/sheet/panel.tsx",
+        "modules/office/ui/sheet/rules-panel.tsx",
+        "modules/office/ui/sheet/chart-panel.tsx",
+        "modules/office/ui/sheet/chart-layer.tsx",
+        "modules/office/ui/sheet/overlay.tsx",
+        "modules/office/ui/sheet/tabs.tsx",
+        "modules/office/ui/sheet/list-arrow.tsx",
+        "modules/office/ui/sheet/find-bar.tsx",
+        "modules/office/ui/sheet-editor.tsx"
+      ],
+      "note": "Tailwind: toolbar, search, panels, tabs and layers are utilities; only the grid library keeps rules."
+    },
+    {
+      "from": "modules/office/ui/office-slides.css",
+      "names": [
+        ".slides",
+        ".os-bar",
+        ".os-bar-scroll",
+        ".os-bar-scroll::-webkit-scrollbar",
+        ".os-bar-scroll > *",
+        ".os-bar-end",
+        ".os-gap",
+        ".os-bar .ui-button-ghost",
+        ".os-menu-button",
+        ".os-menu-button > svg:first-child:not(.os-caret)",
+        ".os-bar .os-insert > svg:first-child",
+        ".os-menu-button .os-caret",
+        ".os-menu-button[data-state=\"open\"]",
+        ".os-zoom",
+        ".os-bar .os-font",
+        ".os-bar .os-size",
+        ".os-bar .os-font, .os-bar .os-size, .os-bar .os-font select, .os-bar .os-size select",
+        ".os-colour-icon",
+        ".os-colour-icon > svg",
+        ".os-colour-icon::after",
+        ".os-menu",
+        ".os-item-name",
+        ".os-swatches",
+        ".os-swatch",
+        ".os-swatch[data-highlighted], .os-swatch[data-on]",
+        ".os-own-colour",
+        ".os-widths",
+        ".os-widths .dropdown-item[data-on]",
+        ".os-shapes",
+        ".os-shape",
+        ".os-shape svg",
+        ".os-shape path",
+        ".os-shape[data-highlighted]",
+        ".os-shape[data-highlighted] path",
+        ".os-grid",
+        ".os-grid-cell",
+        ".os-grid-cell[data-in]",
+        ".os-layouts",
+        ".os-layout",
+        ".os-layout > span:last-child",
+        ".os-layout[data-highlighted]",
+        ".os-mini",
+        ".os-main",
+        ".os-rail",
+        ".os-rail ol",
+        ".os-rail li",
+        ".os-rail li[data-dragged]",
+        ".os-rail li[data-drop]::before",
+        ".os-rail li[data-drop=\"after\"]::before",
+        ".os-slide-button",
+        ".os-number",
+        ".os-shot",
+        ".os-shot[data-hidden]",
+        ".os-near",
+        ".os-slide-button[aria-current] .os-shot",
+        ".os-slide-button[aria-current] .os-number",
+        ".os-slide-menu",
+        ".os-rail li:hover .os-slide-menu, .os-slide-menu:focus-visible, .os-slide-menu[data-state=\"open\"]",
+        ".os-here",
+        ".os-work",
+        ".os-room",
+        ".os-sheet",
+        ".os-list",
+        ".os-scaled",
+        ".os-over",
+        ".os-frame",
+        ".os-frame[data-kind=\"line\"]",
+        ".os-frame[data-editing]",
+        ".os-frame[data-fixed]",
+        ".os-frame > i",
+        ".os-frame > i::after",
+        ".os-frame > :is([data-handle=\"nw\"], [data-handle=\"n\"], [data-handle=\"ne\"])",
+        ".os-frame > :is([data-handle=\"sw\"], [data-handle=\"s\"], [data-handle=\"se\"])",
+        ".os-frame > :is([data-handle=\"w\"], [data-handle=\"e\"])",
+        ".os-frame > :is([data-handle=\"nw\"], [data-handle=\"w\"], [data-handle=\"sw\"])",
+        ".os-frame > :is([data-handle=\"ne\"], [data-handle=\"e\"], [data-handle=\"se\"])",
+        ".os-frame > :is([data-handle=\"n\"], [data-handle=\"s\"])",
+        ".os-frame > :is([data-handle=\"nw\"], [data-handle=\"se\"])",
+        ".os-frame > :is([data-handle=\"ne\"], [data-handle=\"sw\"])",
+        ".os-frame > [data-handle=\"turn\"]",
+        ".os-frame > :is([data-handle=\"start\"], [data-handle=\"end\"])",
+        ".os-peer",
+        ".os-peer > span",
+        ".os-guide",
+        ".os-guide[data-way=\"down\"]",
+        ".os-guide[data-way=\"across\"]",
+        ".os-mark",
+        ".os-notes",
+        ".os-notes-head",
+        ".os-notes textarea",
+        ".os-present",
+        ".os-present[data-quiet]",
+        ".os-view",
+        ".os-screen",
+        ".os-layer",
+        ".os-spoken",
+        ".os-spoken p",
+        ":is(.os-spoken, .osp-notes) p[data-empty]",
+        ".os-told",
+        ".os-told p",
+        ".os-told button",
+        ".os-end",
+        ".os-present-bar",
+        ".os-present-bar button",
+        ".os-present[data-quiet] .os-present-bar:not(:focus-within)",
+        "@media (hover: hover) › .os-slide-button:hover",
+        "@media (hover: hover) › .os-notes-head:hover",
+        "@media (hover: hover) › .os-present-bar button:hover:not(:disabled)",
+        "@media (prefers-reduced-motion: reduce) › .os-present-bar",
+        "@media (pointer: coarse) › .os-slide-menu",
+        "@media (pointer: coarse) › .os-frame > i",
+        "@media (pointer: coarse) › .os-frame > i::after",
+        "@media (pointer: coarse) › .os-frame > [data-handle=\"turn\"]",
+        ".osp",
+        ".osp-empty",
+        ".osp-head",
+        ".osp-time, .osp-clock",
+        ".osp-time",
+        ".osp-clock",
+        ".osp-hint",
+        ".osp-now",
+        ".osp-room",
+        ".osp .os-screen",
+        ".osp-steps",
+        ".osp-steps .button",
+        ".osp-count",
+        ".osp-next",
+        ".osp h2",
+        ".osp-notes",
+        ".osp-notes:focus-visible",
+        ".osp-notes p",
+        "@media (max-width: 760px) › .osp",
+        "@media (max-width: 1100px) › .os-bar .os-insert .ui-button-label",
+        "@media (max-width: 700px) › .os-bar",
+        "@media (max-width: 700px) › .os-bar :is(.ui-button, .ui-icon-button, .os-font, .os-size)",
+        "@media (max-width: 700px) › .os-present-button .ui-button-label, .os-zoom",
+        "@media (max-width: 700px) › .os-main",
+        "@media (max-width: 700px) › .os-rail",
+        "@media (max-width: 700px) › .os-rail ol",
+        "@media (max-width: 700px) › .os-slide-button",
+        "@media (max-width: 700px) › .os-number",
+        "@media (max-width: 700px) › .os-slide-menu",
+        "@media (max-width: 700px) › .os-slide-menu > svg",
+        "@media (max-width: 700px) › .os-rail li[data-drop]::before",
+        "@media (max-width: 700px) › .os-here",
+        "@media (max-width: 700px) › .os-notes textarea",
+        "@media (max-width: 700px) › .os-notes-head",
+        "@media (max-width: 700px) › .os-layouts",
+        "@media (max-width: 700px) › .os-swatches",
+        "@media (max-width: 700px) › .os-swatch",
+        "@media (max-width: 700px) › .os-shapes",
+        "@media (max-width: 700px) › .os-grid",
+        "@media (max-width: 700px) › .os-grid-cell",
+        "@media (max-width: 700px) › .slides[data-writing] :is(.os-rail, .os-notes)",
+        ".os-out-of-sight"
+      ],
+      "to": [
+        "modules/office/ui/slides/tools.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/slides/rail.tsx",
+        "modules/office/ui/slides/canvas.tsx",
+        "modules/office/ui/slides/present.tsx",
+        "modules/office/ui/slides/presenter.tsx",
+        "modules/office/ui/slides/view.tsx",
+        "modules/office/ui/slides-editor.tsx"
+      ],
+      "note": "Tailwind: toolbar, rail, stage, presentation and presenter view are utilities; only what paint() draws and the transitions keep rules."
+    },
+    {
+      "from": "modules/office/ui/office-slides.css",
+      "selectors": [
+        ".os-slide",
+        ".os-native",
+        ".os-screen[data-way=\"l\"]"
+      ],
+      "to": [
+        "modules/office/ui/office-slides.css"
+      ],
+      "note": "Notion style: toolbar, rail, stage, presentation and presenter view are utilities; only what paint() draws and the transitions keep rules."
+    },
+    {
+      "from": "app/new-page-dialog.css",
+      "selectors": [
+        ".modal.np-dialog"
+      ],
+      "to": [
+        "app/new-page-dialog.css"
+      ],
+      "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
+    },
+    {
+      "from": "tests/sftp-backup.test.ts",
+      "names": [],
+      "to": [
+        "tests/sftp-backup.test.ts"
+      ],
+      "note": "Drop the redundant cast because TypeScript already infers PromiseRejectedResult. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type login overrides, capture the skipped-backup warning with a scoped test mock and pass both statvfs fixtures directly to sftpSpace using the narrower ssh2 contract. Adds tests that nothing else runs between the scheduled copy for an SFTP target and its place in the backups folder (a file deleted for good, a manual backup of the same minute)."
+    },
+    {
+      "from": "modules/admin/move-file.ts",
+      "names": [
+        "moveFile"
+      ],
+      "to": [
+        "modules/admin/move-file.ts"
+      ],
+      "note": "Check the thrown code structurally and retain the copy and cleanup fallback only for EXDEV. copyIntoPlace (new) is its copy step, also used beside an SFTP target. moveFileAsync (new) is the same move without holding the event loop, only for the scheduled backup without an SFTP target."
     },
     {
       "from": "modules/admin/backup-copy.ts",
