@@ -1,0 +1,45 @@
+/* The screen of the office editors (modules/office/ui/office-screen.tsx): the
+   room around it, and the bar that runs while a file opens. */
+.main-scroll:has(> .office-screen) {
+  overflow: hidden;
+}
+/* The room it keeps at its end for the home indicator is the screen's own
+   here: as something below, the whole screen could be moved up by it. */
+.main-scroll:has(> .office-screen)::after {
+  display: none;
+}
+.office-screen {
+  padding-bottom: var(--safe-bottom, 0px);
+}
+/* The tab bar already keeps it (globals.css, phones). */
+@media (max-width: 767.98px) {
+  .app-shell:not(.keyboard-open, .focus-mode) .office-screen {
+    padding-bottom: 0;
+  }
+}
+.office-loading-bar {
+  position: relative;
+  width: 160px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--border);
+}
+.office-loading-bar::after {
+  position: absolute;
+  inset: 0 60% 0 0;
+  border-radius: inherit;
+  background: var(--blue);
+  content: "";
+  animation: office-loading 1.2s ease-in-out infinite alternate;
+}
+@keyframes office-loading {
+  to {
+    transform: translateX(150%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .office-loading-bar::after {
+    animation: none;
+  }
+}

@@ -13,7 +13,7 @@ keywords: media library, media, reuse, existing image, existing file, duplicate,
 - **With @**: the [mention dialog](/links-and-mentions) also finds files by name and inserts a link to the file.
 - **From Media**: every file's menu (right-click, long-press on touch screens) has **As a record in a database …** – a new record named after the file, with the file in a Files property, as when you [drop files onto a database](/databases#drop-files-onto-a-database) – and **Insert into page …**, which adds the file's block at the end of a page.
 
-Media, its duplicates and the dialogs that pick a file from it show photos as [small pictures](/folders#find-and-view-files); documents, covers and downloads use the original. {since=0.17.0}
+Media, its duplicates and the dialogs that pick a file from it show photos as [small pictures](/folders#find-and-view-files); documents, covers and downloads use the original. {since=0.17.1}
 
 For files from a [folder](/folders), Media names the folder and opens it with a click. Their menu has **Move …**, and every file's menu has **Copy to folder …**. {since=0.17.0}
 
@@ -54,7 +54,7 @@ When a file has changed, upload it as a new version instead of a second file. **
 **Versions …** shows who uploaded which version when, and how large it is. You can view, download and **restore** each one. Restoring makes a new version; the one so far is kept too.
 
 - **The same kind**: a PDF replaces a PDF, a picture a picture. The name stays, the extension follows the new content.
-- **Annotations on PDFs** stay with the version they were made on. The new one starts without them; Flowplan tells you before the upload. When you restore the old version, they are back.
+- **Annotations on PDFs** stay with the version they were made on. The new one starts without them; Flowplan tells you before the upload. When you restore the old version, they are back. If a new version arrives while you are still writing, your strokes can no longer be saved: Flowplan tells you, and **Download with annotations** gives you the PDF you wrote on together with them.
 - **Who may do it?** Everyone who may edit the file's page. People who can only read always see the current version, and so does everyone with a share link.
 - **How long?** Normally the last 20 earlier versions are kept, each for 90 days. They count towards the [storage](/account-limits). Administrators [change both](/administration#limits-retention) – with 0 versions, a new version replaces the content for good – and see under **Storage & backup** how much space they take.
 

@@ -1,0 +1,40 @@
+/* Text documents in Flowplan's own editor (modules/office/ui/document/): what
+   is around the pages has its look on its own elements; here is what the
+   library draws, and what code puts into the page without React. */
+
+/* The pages are the library's: they keep their paper white, also in the dark
+   look. */
+.office-doc-host {
+  --sd-layout-page-shadow: none;
+}
+.office-doc-view :is(.superdoc__layers, .presentation-editor__viewport) {
+  margin: 0 auto;
+}
+.office-doc-view .superdoc__layers {
+  width: 100%;
+}
+/* Zoomed out it is higher than its pages; "hidden" it was what scrolled to a
+   place in the text, out of reach for the person. */
+.office-doc-view .superdoc .super-editor {
+  overflow: clip;
+}
+/* The library's own buttons and window for comments: document/review.tsx. */
+.office-doc-view :is(.superdoc__tools, .superdoc__compact-comment-popover) {
+  display: none;
+}
+/* A view is made by document/view.ts: behind the shown one until it is ready. */
+.office-doc-view:not([data-shown]) {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+}
+/* All pages for the print dialog (document/print.ts), and a document opened
+   once more after it was left (document-editor.tsx): laid out, not seen. */
+.office-doc-print {
+  position: fixed;
+  top: 0;
+  left: -20000px;
+  width: 4000px;
+  visibility: hidden;
+  pointer-events: none;
+}

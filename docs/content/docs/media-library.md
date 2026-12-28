@@ -13,7 +13,7 @@ keywords: mediathek, medien, wiederverwenden, vorhandenes bild, vorhandene datei
 - **Mit @**: Der [Erwähnen-Dialog](/links-and-mentions) findet auch Dateien nach ihrem Namen und fügt einen Link auf die Datei ein.
 - **Aus Medien**: Das Menü jeder Datei (Rechtsklick, auf Touchscreens lange drücken) hat **Als Eintrag in Datenbank …** – ein neuer Eintrag mit dem Namen der Datei, die Datei in einer Dateien-Eigenschaft, wie wenn du [Dateien auf eine Datenbank ziehst](/databases#dateien-auf-eine-datenbank-ziehen) – und **In Seite einfügen …**, das den Block der Datei ans Ende einer Seite setzt.
 
-Medien, seine Duplikate und die Dialoge, die daraus eine Datei auswählen, zeigen Fotos als [kleine Bilder](/folders#dateien-finden-und-ansehen); Dokumente, Cover und Downloads nehmen das Original. {since=0.17.0}
+Medien, seine Duplikate und die Dialoge, die daraus eine Datei auswählen, zeigen Fotos als [kleine Bilder](/folders#dateien-finden-und-ansehen); Dokumente, Cover und Downloads nehmen das Original. {since=0.17.1}
 
 Bei Dateien aus einem [Ordner](/folders) nennt Medien den Ordner und öffnet ihn mit einem Klick. Ihr Menü hat **Verschieben …**, das Menü jeder Datei **In Ordner kopieren …**. {since=0.17.0}
 
@@ -54,7 +54,7 @@ Hat sich eine Datei geändert, lade sie als neue Version hoch statt als zweite D
 **Versionen …** zeigt, wer wann welche Version hochgeladen hat und wie groß sie ist. Du kannst jede ansehen, herunterladen und **wiederherstellen**. Wiederherstellen legt eine neue Version an; auch die bisherige bleibt erhalten.
 
 - **Dieselbe Art**: Ein PDF ersetzt ein PDF, ein Bild ein Bild. Der Name bleibt, die Endung folgt dem neuen Inhalt.
-- **Anmerkungen in PDFs** bleiben bei der Version, auf der sie entstanden sind. Die neue beginnt ohne; Flowplan sagt es dir vor dem Hochladen. Stellst du die alte Version wieder her, sind sie wieder da.
+- **Anmerkungen in PDFs** bleiben bei der Version, auf der sie entstanden sind. Die neue beginnt ohne; Flowplan sagt es dir vor dem Hochladen. Stellst du die alte Version wieder her, sind sie wieder da. Kommt eine neue Version, während du noch schreibst, lassen sich deine Striche nicht mehr speichern: Flowplan sagt es dir, und **Mit Anmerkungen herunterladen** gibt dir das PDF, auf dem du geschrieben hast, mit ihnen.
 - **Wer darf das?** Alle, die die Seite der Datei bearbeiten dürfen. Wer nur liest, sieht immer die aktuelle Version, ebenso alle mit einem Freigabelink.
 - **Wie lange?** Normalerweise bleiben die letzten 20 früheren Versionen, jede 90 Tage lang. Sie zählen zum [Speicher](/account-limits). Administratoren [ändern beides](/administration#grenzen-aufbewahrung) – 0 Versionen heißt, dass eine neue Version den Inhalt endgültig ersetzt – und sehen unter **Speicher & Sicherung**, wie viel Platz sie belegen.
 
