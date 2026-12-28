@@ -1,6 +1,6 @@
 import { serverError } from "@/modules/platform/request-context";
 import { publicFile } from "@/modules/publishing/publication";
-import { fileResponse } from "@/modules/files/file-response";
+import { shownFileResponse } from "@/modules/files/file-thumb-response";
 import { HttpError } from "@/modules/platform/http-error";
 import { withShareRequest } from "@/modules/publishing/share-access";
 export async function GET(
@@ -9,7 +9,7 @@ export async function GET(
 ) {
   try {
     const { token, fileId } = await params;
-    return await fileResponse(req, await withShareRequest(req, async () => await publicFile(token, fileId)));
+    return await shownFileResponse(req, await withShareRequest(req, async () => await publicFile(token, fileId)));
   } catch (e) {
     return Response.json(
       { error: e instanceof HttpError ? e.message : "Datei nicht verfügbar." },

@@ -84,6 +84,7 @@ One process uses essentially one core for requests. With `FLOWPLAN_PROCESSES=aut
 
 - **When:** a host with spare cores and more than about 100 people working at the same moment. Below that, keep the default `1`.
 - **Memory:** about 300–450 MB more per process.
+- **Small pictures** of photos in folders and in Media take up to 64 MB of it in each process. They are drawn again after a restart. {since=0.17.0}
 - **SQLite and Litestream** stay safe: the processes share the database file; backups work as before.
 - **In a cluster**, each process counts as an instance of its own, with its own PostgreSQL pool and Redis connection.
 - **Moving an instance** to another server: switch back to one process for it.

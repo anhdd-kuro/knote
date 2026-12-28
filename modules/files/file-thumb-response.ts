@@ -1,26 +1,29 @@
 import { createHash } from "node:crypto";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { sharpModule } from "@/modules/platform/sharp-module";
 import { contentKey, contentSource } from "@/modules/platform/storage";
 import { FILE_CACHE_CONTROL, fileResponse, tagNamed } from "./file-response";
-import { FILE_THUMB_WIDTH } from "./file-thumb-url";
+import { asksForThumb, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH } from "./file-thumb-url";
 import { MAX_REQUEST_VIEW_PIXELS } from "./image-view-render";
 
 const ENCODER = 1;
 const RUNNING = 2;
 const WAITING = 256;
 const CACHE_BYTES = 64 * 1024 * 1024;
+const UNDRAWABLE = 5000;
 const MIN_SOURCE_BYTES = 100_000;
-const MAX_SOURCE_BYTES = 50_000_000;
+const MAX_SOURCE_BYTES = 32_000_000;
+const MAX_WHOLE_PIXELS = 20_000_000;
 const DRAWABLE = /^image\/(png|jpeg|webp)$/;
 
 type StoredPicture = { id: string; name: string; mime: string; content_key?: string | null };
 type Thumb = { bytes: Uint8Array<ArrayBuffer>; mime: "image/jpeg" | "image/webp" };
-type Thumbs = { cache: Map<string, Thumb>; bytes: number; drawing: Map<string, Promise<Thumb | null>>; running: number; waiting: (() => void)[] };
+type Drawing = { wanted: number; result: Promise<Thumb | null> };
+type Thumbs = { cache: Map<string, Thumb>; bytes: number; undrawable: Set<string>; drawing: Map<string, Drawing>; running: number; waiting: (() => void)[] };
 declare global {
   var flowplanFileThumbs: Thumbs | undefined;
 }
-const thumbs = (): Thumbs => (globalThis.flowplanFileThumbs ??= { cache: new Map(), bytes: 0, drawing: new Map(), running: 0, waiting: [] });
+const thumbs = (): Thumbs => (globalThis.flowplanFileThumbs ??= { cache: new Map(), bytes: 0, undrawable: new Set(), drawing: new Map(), running: 0, waiting: [] });
 
 function kept(key: string) {
   const { cache } = thumbs();
@@ -42,32 +45,68 @@ function keep(key: string, thumb: Thumb) {
   }
 }
 
-async function draw(file: StoredPicture): Promise<Thumb | null> {
+function rememberUndrawable(key: string) {
+  const { undrawable } = thumbs();
+  undrawable.add(key);
+  for (const oldest of undrawable) {
+    if (undrawable.size <= UNDRAWABLE) break;
+    undrawable.delete(oldest);
+  }
+}
+
+export function animatedPng(bytes: Buffer) {
+  if (bytes.length < 8 || bytes.readUInt32BE(0) !== 0x89504e47) return false;
+  for (let at = 8; at + 8 <= bytes.length; at += 12 + bytes.readUInt32BE(at)) {
+    const type = bytes.toString("latin1", at + 4, at + 8);
+    if (type === "acTL") return true;
+    if (type === "IDAT") return false;
+  }
+  return false;
+}
+
+async function smallPicture(sharp: NonNullable<Awaited<ReturnType<typeof sharpModule>>>, bytes: Buffer): Promise<Thumb | null> {
   try {
-    const path = await contentSource(file);
-    const { size } = await stat(path);
-    if (size < MIN_SOURCE_BYTES || size > MAX_SOURCE_BYTES) return null;
-    const sharp = await sharpModule();
-    if (!sharp) return null;
-    const picture = sharp(path, { limitInputPixels: MAX_REQUEST_VIEW_PIXELS, failOn: "error" });
-    if (((await picture.metadata()).pages ?? 1) > 1) return null;
-    const small = picture.autoOrient().resize({ width: FILE_THUMB_WIDTH, withoutEnlargement: true });
-    const jpeg = file.mime === "image/jpeg";
+    if (animatedPng(bytes)) return null;
+    const picture = sharp(bytes, { limitInputPixels: MAX_REQUEST_VIEW_PIXELS, failOn: "error" });
+    const { format, pages = 1, isProgressive, width, height } = await picture.metadata();
+    if (!DRAWABLE.test(`image/${format}`) || pages > 1) return null;
+    const decodedWhole = isProgressive || format === "webp";
+    if (decodedWhole && width * height > MAX_WHOLE_PIXELS) return null;
+    const small = picture.autoOrient().resize({ width: FILE_THUMB_WIDTH, height: FILE_THUMB_HEIGHT, fit: "outside", withoutEnlargement: true });
+    const jpeg = format === "jpeg";
     const drawn = await (jpeg ? small.jpeg({ quality: 80 }) : small.webp({ quality: 80 })).toBuffer();
-    return drawn.length < size ? { bytes: new Uint8Array(drawn), mime: jpeg ? "image/jpeg" : "image/webp" } : null;
+    return drawn.length < bytes.length ? { bytes: new Uint8Array(drawn), mime: jpeg ? "image/jpeg" : "image/webp" } : null;
   } catch {
     return null;
   }
 }
 
-async function drawInTurn(key: string, file: StoredPicture) {
+async function storedBytes(file: StoredPicture) {
+  try {
+    const path = await contentSource(file);
+    const { size } = await stat(path);
+    return size < MIN_SOURCE_BYTES || size > MAX_SOURCE_BYTES ? null : await readFile(path);
+  } catch {
+    return null;
+  }
+}
+
+async function draw(key: string, file: StoredPicture) {
+  const sharp = await sharpModule();
+  const bytes = sharp && (await storedBytes(file));
+  if (!bytes) return null;
+  const thumb = await smallPicture(sharp, bytes);
+  if (thumb) keep(key, thumb);
+  else rememberUndrawable(key);
+  return thumb;
+}
+
+async function inTurn(work: () => Promise<Thumb | null>) {
   const t = thumbs();
   if (t.running < RUNNING) t.running++;
   else await new Promise<void>((resolve) => t.waiting.push(resolve));
   try {
-    const thumb = await draw(file);
-    if (thumb) keep(key, thumb);
-    return thumb;
+    return await work();
   } finally {
     const next = t.waiting.shift();
     if (next) next();
@@ -75,30 +114,60 @@ async function drawInTurn(key: string, file: StoredPicture) {
   }
 }
 
-function drawnOnce(key: string, file: StoredPicture): Promise<Thumb | null> {
-  const t = thumbs();
-  const running = t.drawing.get(key);
-  if (running) return running;
-  if (t.waiting.length >= WAITING) return Promise.resolve(null);
-  const drawing = drawInTurn(key, file).finally(() => t.drawing.delete(key));
-  t.drawing.set(key, drawing);
-  return drawing;
+function startDrawing(key: string, file: StoredPicture) {
+  const { drawing } = thumbs();
+  const started: Drawing = { wanted: 1, result: Promise.resolve(null) };
+  drawing.set(key, started);
+  const done = () => {
+    if (drawing.get(key) === started) drawing.delete(key);
+  };
+  started.result = inTurn(async () => {
+    if (started.wanted > 0) return await draw(key, file);
+    done();
+    return null;
+  }).finally(done);
+  return started;
 }
 
-export async function fileThumbResponse(req: Request, file: StoredPicture): Promise<Response> {
+async function drawn(key: string, file: StoredPicture, signal: AbortSignal): Promise<Thumb | null> {
+  const t = thumbs();
+  const known = t.drawing.get(key);
+  if (!known && t.waiting.length >= WAITING) return null;
+  if (known) known.wanted++;
+  const drawing = known ?? startDrawing(key, file);
+  const left = Promise.withResolvers<null>();
+  const leave = () => {
+    drawing.wanted--;
+    left.resolve(null);
+  };
+  signal.addEventListener("abort", leave, { once: true });
+  try {
+    return await Promise.race([drawing.result, left.promise]);
+  } finally {
+    signal.removeEventListener("abort", leave);
+  }
+}
+
+const GONE = 499;
+
+async function thumbResponse(req: Request, file: StoredPicture): Promise<Response> {
   if (!DRAWABLE.test(file.mime)) return await fileResponse(req, file);
   const content = file.content_key === undefined ? await contentKey(file.id) : (file.content_key ?? file.id);
-  const key = [content, file.mime, FILE_THUMB_WIDTH, ENCODER].join("\n");
+  const key = [content, file.mime, `${FILE_THUMB_WIDTH}x${FILE_THUMB_HEIGHT}`, ENCODER].join("\n");
+  if (thumbs().undrawable.has(key)) return await fileResponse(req, file);
   const tag = `"t-${createHash("sha256").update(`${key}\n${file.name}`).digest("base64url").slice(0, 27)}"`;
   const headers = {
     "Cache-Control": FILE_CACHE_CONTROL,
     ETag: tag,
+    "Accept-Ranges": "none",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+    "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
     "Cross-Origin-Resource-Policy": "same-origin",
   };
   if (tagNamed(req.headers.get("if-none-match"), tag)) return new Response(null, { status: 304, headers });
-  const thumb = kept(key) ?? (await drawnOnce(key, file));
+  if (req.signal.aborted) return new Response(null, { status: GONE });
+  const thumb = kept(key) ?? (await drawn(key, file, req.signal));
+  if (req.signal.aborted) return new Response(null, { status: GONE });
   if (!thumb) return await fileResponse(req, file);
   const name = `${file.name.replace(/\.[a-z0-9]{2,5}$/i, "")}-${FILE_THUMB_WIDTH}.${thumb.mime === "image/jpeg" ? "jpg" : "webp"}`;
   return new Response(req.method === "HEAD" ? null : thumb.bytes, {
@@ -110,3 +179,6 @@ export async function fileThumbResponse(req: Request, file: StoredPicture): Prom
     },
   });
 }
+
+export const shownFileResponse = (req: Request, file: StoredPicture) =>
+  asksForThumb(new URL(req.url, "http://localhost").searchParams) ? thumbResponse(req, file) : fileResponse(req, file);

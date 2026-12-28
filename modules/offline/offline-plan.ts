@@ -4,7 +4,7 @@
 // Background Sync (tests/offline-plan.test.ts checks both agree).
 
 import { z } from "zod";
-import { FILE_KEY, FILE_REF, PAGE_EXACT, ROW_EXACT, STUDY_KEY, fileOfKey, pageOfKey, rowOfKey, type OfflineFailed } from "@/modules/shared/offline-keys";
+import { FILE_KEY, FILE_REF, PAGE_EXACT, ROW_EXACT, STUDY_KEY, fileOfKey, originalOfSmall, pageOfKey, rowOfKey, type OfflineFailed } from "@/modules/shared/offline-keys";
 
 export const pageUrl = (id: string) => `/api/pages/${id}`;
 export const rowUrl = (pageId: string, rowId: string) => `/api/pages/${pageId}/rows/${rowId}`;
@@ -12,6 +12,7 @@ export const fileUrl = (id: string) => `/api/files/${id}`;
 export const isPageKey = (key: string) => PAGE_EXACT.test(key);
 export const isRowKey = (key: string) => ROW_EXACT.test(key);
 export const isFileKey = (key: string) => FILE_KEY.test(key);
+export const cachedFileIds = (keys: string[]) => new Set(keys.flatMap((key) => (originalOfSmall(key) ? [] : (fileOfKey(key) ?? []))));
 
 // Files (/api/files/<id>) a stored answer refers to: images in documents,
 // file cells, covers, the page's file list.
@@ -116,7 +117,7 @@ export function planFiles({ keys, referenced, includeRecords, cards = [], kept =
   for (const key of keys) {
     const file = fileOfKey(key);
     if (!file) continue;
-    if (!wanted.has(file)) drop.push(key);
+    if (!wanted.has(file) || originalOfSmall(key)) drop.push(key);
     else stored.add(file);
   }
   const missing = [...wanted].filter((id) => !stored.has(id) && (includeRecords || always.has(id)));

@@ -215,7 +215,7 @@ async function networkFirst(request, cacheName, key, anyCache = false) {
       return response;
     }
     const rows = appRows(key);
-    const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : key;
+    const keptAs = smallPicture(cacheKey(request)) ? null : rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : key;
     if (response.ok && response.type === "basic" && keptAs) await store(cacheName, keptAs, response);
     return response;
   } catch (error) {
@@ -271,6 +271,8 @@ async function drawioFile(request, url) {
 // `v` in a file's address (components/file-live-names.ts) only makes an open
 // page load a new version (#1659): the copy is kept under the plain address.
 function fileKey(url) {
+  const original = smallPicture(url.pathname + url.search);
+  if (original) return original;
   if (!url.pathname.startsWith("/api/files/") || !url.searchParams.has("v")) return url.pathname + url.search;
   const search = url.search.slice(1).split("&").filter((part) => !part.startsWith("v=")).join("&");
   return url.pathname + (search ? `?${search}` : "");
@@ -333,6 +335,8 @@ const PAGE_EXACT = new RegExp(`^/api/pages/(${UUID})$`, "i");
 const ROW_KEY = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})(?:[/?]|$)`, "i");
 const ROW_EXACT = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})$`, "i");
 const FILE_KEY = new RegExp(`^/api/files/(${UUID})(?:[/?]|$)`, "i");
+const SMALL_PICTURE = new RegExp(`^(/api/files/${UUID})\\?(?:v=[^&]*&)?w=\\d+(?:&v=[^&]*)?$`, "i");
+const smallPicture = (key) => SMALL_PICTURE.exec(key)?.[1] ?? null;
 const FILE_REF = new RegExp(`/api/files/(${UUID})`, "gi");
 // Flashcard decks studied in the last 14 days, whole (lib/offline-plan.ts planStudy).
 const STUDY_KEY = new RegExp(`^/api/pages/(${UUID})/study\\?offline=1$`, "i");
@@ -423,7 +427,7 @@ const offlinePlan = {
     for (const key of keys) {
       const file = FILE_KEY.exec(key)?.[1]?.toLowerCase();
       if (!file) continue;
-      if (!wanted.has(file)) drop.push(key);
+      if (!wanted.has(file) || smallPicture(key)) drop.push(key);
       else stored.add(file);
     }
     const missing = [...wanted].filter((id) => !stored.has(id) && (includeRecords || always.has(id)));

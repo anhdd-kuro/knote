@@ -14,13 +14,12 @@
 //   not say whether it was saved.
 import { z } from "zod";
 import { exportName } from "@/modules/shared/export-name";
-import { fileOfKey } from "@/modules/shared/offline-keys";
 import { nativeApp, nativeSaveFile } from "@/modules/ui/native-app";
 import { offlineMarker, offlineSupported, store } from "@/modules/ui/offline-marker";
 import { DATA_CACHE, type OfflineCache } from "@/modules/ui/offline-store";
 import { downloadBlob } from "@/modules/ui/ui/ui";
 import { queueKeys } from "../offline-queue";
-import { fileUrl, isFileKey, isStudyKey, pageUrl, rowUrl } from "../offline-plan";
+import { cachedFileIds, fileUrl, isStudyKey, pageUrl, rowUrl } from "../offline-plan";
 import {
   listOf,
   offlineNotebook,
@@ -241,7 +240,7 @@ export async function exportOfflineCopy(job: RescueJob): Promise<RescueOutcome> 
     onProgress({ phase: "pages", done: i + 1, total: ids.length });
   }
   const keys = await data.keys();
-  const cachedFiles = new Set(keys.filter(isFileKey).map((k) => fileOfKey(k) ?? "").filter(Boolean));
+  const cachedFiles = cachedFileIds(keys);
 
   // This person's waiting work on this device.
   const lists = queueKeys(userId);

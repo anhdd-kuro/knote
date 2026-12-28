@@ -13,6 +13,8 @@ keywords: mediathek, medien, wiederverwenden, vorhandenes bild, vorhandene datei
 - **Mit @**: Der [Erwähnen-Dialog](/links-and-mentions) findet auch Dateien nach ihrem Namen und fügt einen Link auf die Datei ein.
 - **Aus Medien**: Das Menü jeder Datei (Rechtsklick, auf Touchscreens lange drücken) hat **Als Eintrag in Datenbank …** – ein neuer Eintrag mit dem Namen der Datei, die Datei in einer Dateien-Eigenschaft, wie wenn du [Dateien auf eine Datenbank ziehst](/databases#dateien-auf-eine-datenbank-ziehen) – und **In Seite einfügen …**, das den Block der Datei ans Ende einer Seite setzt.
 
+Medien, seine Duplikate und die Dialoge, die daraus eine Datei auswählen, zeigen Fotos als [kleine Bilder](/folders#dateien-finden-und-ansehen); Dokumente, Cover und Downloads nehmen das Original. {since=0.17.0}
+
 Bei Dateien aus einem [Ordner](/folders) nennt Medien den Ordner und öffnet ihn mit einem Klick. Ihr Menü hat **Verschieben …**, das Menü jeder Datei **In Ordner kopieren …**. {since=0.17.0}
 
 Beim Wiederverwenden wird die Datei nicht kopiert: Sie bleibt eine Datei ihrer Seite, belegt den Speicher einmal und behält ihre Adresse. Wer die Seite lesen kann, in die du sie eingefügt hast, sieht sie dort – solange die Seite sie zeigt, auch über einen Freigabelink oder eine Veröffentlichung dieser Seite. Sonst bekommt niemand so Zugriff: Eine Datei einer privaten Seite bleibt allen verborgen, die weder diese Seite noch eine Seite lesen können, die sie zeigt. In [verschlüsselten Bereichen](/encrypted-spaces) lassen sich Dateien nicht wiederverwenden. Eine Datei im Papierkorb fehlt überall, wo sie gezeigt wird.

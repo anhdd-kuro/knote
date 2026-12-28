@@ -36,18 +36,18 @@ test("a small picture from the cache still needs the right to read the file", as
   const boot = await bootstrap(ada.user);
   const page = z.object({ id: z.string() }).parse(await command(ada.user, { action: "page.create", workspaceId: wid, spaceId: boot.spaces[0].id, title: "Fotos" }));
   const fid = id();
-  const photo = await sharp(randomBytes(800 * 600 * 3), { raw: { width: 800, height: 600, channels: 3 } }).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+  const photo = await sharp(randomBytes(1600 * 1200 * 3), { raw: { width: 1600, height: 1200, channels: 3 } }).withMetadata({ orientation: 6 }).jpeg().toBuffer();
   mkdirSync(join(dir, "uploads"), { recursive: true });
   const stored = join(dir, "uploads", fid);
   writeFileSync(stored, photo);
   await run("INSERT INTO files(id,page_id,name,mime,size,created_by) VALUES(?,?,?,?,?,?)", fid, page.id, "foto.jpg", "image/jpeg", photo.length, ada.uid);
-  const ask = (cookie: string, headers: Record<string, string> = {}) => handleHttp(new Request(`https://app.example.org/api/files/${fid}?w=360`, { headers: { cookie, ...headers } }), async () => new Response("page"));
+  const ask = (cookie: string, headers: Record<string, string> = {}) => handleHttp(new Request(`https://app.example.org/api/files/${fid}?w=640`, { headers: { cookie, ...headers } }), async () => new Response("page"));
 
   const drawn = await ask(ada.cookie);
   assert.equal(drawn.status, 200);
   const small = Buffer.from(await drawn.arrayBuffer());
   const { width, height } = await sharp(small).metadata();
-  assert.deepEqual([width, height], [360, 480]);
+  assert.deepEqual([width, height], [640, 853]);
   const tag = drawn.headers.get("etag") ?? "";
 
   rmSync(stored);

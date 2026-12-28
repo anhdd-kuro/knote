@@ -15,6 +15,7 @@ import { Modal, api } from "@/modules/ui/ui/ui";
 import { errorMessage } from "@/modules/platform/error-message";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { fileThumbUrl } from "@/modules/files/file-thumb-url";
 import type { MediaItem, MediaKind } from "@/modules/files/media-library";
 
 export type MediaPick = { id: string; url: string; name: string; mime: string; size: number };
@@ -163,7 +164,7 @@ export function MediaPickerList({
             >
               <span className="media-picker-thumb flex items-center justify-center aspect-4/3 bg-surface text-secondary-text overflow-hidden">
                 {item.kind === "image" ? (
-                  <img src={item.url} alt="" loading="lazy" />
+                  <img src={fileThumbUrl(item.url)} alt="" loading="lazy" />
                 ) : item.kind === "pdf" ? (
                   <FilePdf size={34} weight="duotone" />
                 ) : (

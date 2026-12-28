@@ -3226,6 +3226,21 @@ const pages: Scene[] = [
   { id: "graph", group: "Pages", title: "Graph", path: "#graph" },
   { id: "trash", group: "Pages", title: "Trash", path: "#trash" },
   { id: "media", group: "Pages", title: "Media library", path: "#media", covers: ["modules/files/ui/media-library.tsx", "modules/files/ui/file-thumb.tsx", "modules/ui/ui/item-menu.ts"] },
+  {
+    id: "media-duplicates",
+    group: "Pages",
+    title: "Media library: duplicates",
+    covers: ["modules/files/ui/media-duplicates.tsx"],
+    steps: async (page, ctx) => {
+      const id = await ctx.fixture({ html: RICH_HTML, title: "Kitchen plans" });
+      const { diagramPng } = await import("../../tests/helpers/png");
+      for (const name of ["Kitchen wall.png", "Kitchen wall copy.png"])
+        await ctx.api.post("/api/upload", { headers: { origin: ctx.origin }, multipart: { pageId: id, file: { name, mimeType: "image/png", buffer: diagramPng() } } });
+      await ctx.open("#media");
+      await page.getByRole("radio", { name: /Duplicates/ }).click();
+      await page.locator(".media-duplicate-group img").first().waitFor();
+    },
+  },
   // A space shown as a library (#329): "New book" asks for a name only.
   {
     id: "library-new-book",
@@ -4076,6 +4091,20 @@ const editorScenes: Scene[] = [
       await pageAction(page, "Change cover");
       await page.getByText("Not used").first().waitFor();
       await page.getByRole("dialog").last().waitFor();
+    },
+  },
+  {
+    id: "media-picker",
+    group: "Documents & editor",
+    title: "Cover picker: media library",
+    devices: ["desktop"],
+    covers: ["modules/files/ui/media-picker.tsx"],
+    steps: async (page, ctx) => {
+      await editorWith(page, ctx, RICH_HTML);
+      await pageAction(page, "Change cover");
+      await waitDialog(page, "Choose cover");
+      await page.getByRole("tab", { name: "Media library" }).click();
+      await page.locator(".media-picker-grid img").first().waitFor();
     },
   },
   {

@@ -106156,6 +106156,119 @@
         "tests/mime-parse.test.ts"
       ],
       "note": "Measure the synchronous parser budget with CPU time so scheduler stalls do not exhaust it."
+    },
+    {
+      "from": "app/api/[...path]/handler.ts",
+      "names": [
+        "handleGET",
+        "handleUserGET"
+      ],
+      "to": [
+        "app/api/[...path]/handler.ts",
+        "modules/files/file-thumb-response.ts"
+      ],
+      "note": "File answers go through shownFileResponse, which draws a small picture for ?w=640 after the same rights check. Route a new address that shows a file inside the app through it as well; WOPI and WebDAV keep fileResponse."
+    },
+    {
+      "from": "app/api/share/[token]/files/[fileId]/handler.ts",
+      "names": [
+        "GET"
+      ],
+      "to": [
+        "app/api/share/[token]/files/[fileId]/handler.ts",
+        "modules/files/file-thumb-response.ts"
+      ],
+      "note": "The answer goes through shownFileResponse (?w=640) after withShareRequest(publicFile)."
+    },
+    {
+      "from": "modules/files/file-response.ts",
+      "names": [
+        "tagNamed"
+      ],
+      "to": [
+        "modules/files/file-response.ts",
+        "modules/files/file-thumb-response.ts"
+      ],
+      "note": "Exported for the small pictures. A header added to a file answer that protects it (CSP, CORP, nosniff, Cache-Control) is added to thumbResponse as well."
+    },
+    {
+      "from": "modules/files/ui/file-thumb.tsx",
+      "names": [
+        "FileThumb"
+      ],
+      "to": [
+        "modules/files/ui/file-thumb.tsx",
+        "modules/files/file-thumb-url.ts"
+      ],
+      "note": "The tile asks for the small picture (fileThumbUrl)."
+    },
+    {
+      "from": "modules/files/ui/media-picker.tsx",
+      "names": [
+        "MediaPickerList"
+      ],
+      "to": [
+        "modules/files/ui/media-picker.tsx",
+        "modules/files/file-thumb-url.ts"
+      ],
+      "note": "The list asks for small pictures (fileThumbUrl)."
+    },
+    {
+      "from": "modules/files/ui/media-duplicates.tsx",
+      "names": [
+        "Group"
+      ],
+      "to": [
+        "modules/files/ui/media-duplicates.tsx",
+        "modules/files/file-thumb-url.ts"
+      ],
+      "note": "The list asks for small pictures (fileThumbUrl)."
+    },
+    {
+      "from": "public/sw.js",
+      "names": [
+        "networkFirst",
+        "fileKey",
+        "offlinePlan"
+      ],
+      "to": [
+        "public/sw.js",
+        "modules/shared/offline-keys.ts"
+      ],
+      "note": "A small picture (?w=…) is never kept and never counts as the original. Offline its plain address answers. Mirrors originalOfSmall and planFiles."
+    },
+    {
+      "from": "modules/offline/offline-plan.ts",
+      "names": [
+        "planFiles"
+      ],
+      "to": [
+        "modules/offline/offline-plan.ts",
+        "modules/shared/offline-keys.ts"
+      ],
+      "note": "A small picture is dropped and never counts as stored (originalOfSmall); cachedFileIds lists the originals a copy holds. public/sw.js mirrors it."
+    },
+    {
+      "from": "modules/offline/offline-app.ts",
+      "names": [
+        "appOfflineFetch"
+      ],
+      "to": [
+        "modules/offline/offline-app.ts",
+        "modules/shared/offline-keys.ts"
+      ],
+      "note": "A small picture is never kept; offline the kept original answers for it (originalOfSmall)."
+    },
+    {
+      "from": "modules/offline/ui/offline-rescue.ts",
+      "names": [
+        "exportOfflineCopy"
+      ],
+      "to": [
+        "modules/offline/ui/offline-rescue.ts",
+        "modules/offline/offline-plan.ts"
+      ],
+      "note": "The stored files are the originals only (cachedFileIds)."
     }
   ]
 }

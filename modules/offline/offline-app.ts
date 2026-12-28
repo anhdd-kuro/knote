@@ -21,6 +21,7 @@ import {
   type AppOfflineBridge,
   type OfflineStore,
 } from "@/modules/ui/offline-store";
+import { originalOfSmall } from "@/modules/shared/offline-keys";
 
 export type AppOfflineFetch = {
   fetch: typeof fetch;
@@ -61,10 +62,11 @@ export function appOfflineFetch(
     if (!kind || !(await on())) return original(input, init);
     const url = new URL(request.url);
     const key = url.pathname + url.search;
+    const small = originalOfSmall(key);
     // A page asked for with the app's records (modules/offline/offline-kind.ts appRowsKeys).
     const rows = appRowsKeys(key);
     const stored = async () => {
-      for (const lookupKey of rows ? rows.lookups : [key]) {
+      for (const lookupKey of rows ? rows.lookups : [small ?? key]) {
         const hit = await lookup(kind, lookupKey).catch(() => false as const);
         if (hit) return hit;
       }
@@ -76,7 +78,7 @@ export function appOfflineFetch(
     }
     try {
       const response = await original(input, init);
-      const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : key;
+      const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : small ? null : key;
       if (kind === "data" && keptAs && response.ok && response.status === 200) {
         keep(keptAs, response.clone()).catch(() => console.warn("Offline copy write failed"));
       }
@@ -98,7 +100,7 @@ export function appOfflineFetch(
     if (!kind || !(await on())) return false;
     tried.add(img);
     const url = new URL(src, origin);
-    const stored = await lookup(kind, url.pathname + url.search).catch(() => false as const);
+    const stored = await lookup(kind, originalOfSmall(url.pathname + url.search) ?? url.pathname + url.search).catch(() => false as const);
     if (!stored || !stored.ok) return false;
     img.removeAttribute("srcset");
     img.src = createUrl(await stored.blob());

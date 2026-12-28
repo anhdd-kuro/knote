@@ -49,6 +49,7 @@ Manches braucht den Server. Offline sagt Flowplan dann **Geht nur mit Verbindung
 - {since=0.11.0} neue Journale, Dashboards und Workflows, Seiten in verschlüsselten Bereichen, neue Bereiche und Sammlungen
 - gespeicherte Vorlagen und das Duplizieren einer Seite
 - {since=0.11.0} Dateien über 25 MB, Titelbilder und Seiten-Icons hochladen, Bilder auf Whiteboards und in Notizbüchern, PDFs in Notizbücher
+- {since=0.17.0} ein Foto eines Dokuments, das du nur als kleines Bild unter Medien gesehen hast: Das Gerät speichert es, sobald du das Foto oder das Dokument öffnest, oder wenn die Seite [offline behalten](#offline-behalten) wird oder **Auch Eintragsinhalte und Dateien speichern** an ist
 - Importe (Export-ZIP, Notion, BookStack, Jira, Trello und andere)
 - Antworten über das Formular einer Datenbank
 - Änderungen am Schema einer Datenbank (Eigenschaften und Ansichten)

@@ -77,9 +77,7 @@ import {
 } from "@/modules/notifications/push";
 import { sendTestPush } from "@/modules/notifications/push-test";
 import { listPageTemplates } from "@/modules/templates/page-templates";
-import { fileResponse } from "@/modules/files/file-response";
-import { fileThumbResponse } from "@/modules/files/file-thumb-response";
-import { asksForThumb } from "@/modules/files/file-thumb-url";
+import { shownFileResponse } from "@/modules/files/file-thumb-response";
 import { requestedFile } from "@/modules/file-versions/file-versions";
 import { MAX_PLACEHOLDER_IDS, placeholderForUpload, placeholdersFor } from "@/modules/files/image-placeholders";
 import { publicFile } from "@/modules/publishing/publication";
@@ -334,7 +332,7 @@ async function handleGET(
     }
     // Keep public asset authorization identical when the catch-all handles the URL.
     if (path.length === 4 && path[0] === "share" && path[2] === "files")
-      return await fileResponse(req, await withShareRequest(req, async () => await publicFile(path[1], path[3])));
+      return await shownFileResponse(req, await withShareRequest(req, async () => await publicFile(path[1], path[3])));
     // A shared folder's files as one ZIP (#1660, modules/folders/folder-zip.ts).
     if (path.length === 5 && path[0] === "share" && path[2] === "folders" && path[4] === "zip") {
       const { publicFolderZip } = await import("@/modules/folders/folder-zip");
@@ -1975,7 +1973,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
     if (path[0] === "files" && path[1]) {
       // ?fileVersion=<id>: an earlier version (#1659), for those who may change the file.
       const file = await requestedFile(req, user, path[1]);
-      const response = await (asksForThumb(url.searchParams) ? fileThumbResponse : fileResponse)(req, file);
+      const response = await shownFileResponse(req, file);
       // Files of protected pages (#950) stay out of the offline copy.
       return file.page_id && (await noOfflineCopy(file.page_id)) ? withNoCopy(response) : response;
     }

@@ -34,6 +34,7 @@ The progress is at the bottom edge, and you can go on working. **Cancel** stops 
 ## Find and view files {since=0.17.0}
 
 - **List or tiles**: the switch at the top right changes the layout. Your device remembers it, as well as the order by name, date, size, kind or person.
+- **Previews**: photos (JPEG, PNG and WebP) arrive in the list and the tiles as small pictures, so a folder with many photos opens quickly. The preview and the download always use the original. Small files under 100 KB, files over 32 MB, pictures over 40 megapixels (WebP and progressive pictures over 20) and animated pictures show the original here too.
 - **Filter**: by part of the name, by kind and – if several people uploaded files – by person.
 - **Open**: a click shows images, PDFs, spreadsheets, Office files and 3D models in the usual [preview](/file-previews).
 - **Edit**: with an office server you can [edit office files right here](/office-editing) and create new ones.

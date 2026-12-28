@@ -13,6 +13,8 @@ export const PAGE_EXACT = new RegExp(`^/api/pages/(${UUID})$`, "i");
 const ROW_KEY = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})(?:[/?]|$)`, "i");
 export const ROW_EXACT = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})$`, "i");
 export const FILE_KEY = new RegExp(`^/api/files/(${UUID})(?:[/?]|$)`, "i");
+const SMALL_PICTURE = new RegExp(`^(/api/files/${UUID})\\?(?:v=[^&]*&)?w=\\d+(?:&v=[^&]*)?$`, "i");
+export const originalOfSmall = (key: string) => SMALL_PICTURE.exec(key)?.[1] ?? null;
 // Every file a stored answer refers to (images, file cells, covers).
 export const FILE_REF = new RegExp(`/api/files/(${UUID})`, "gi");
 export const STUDY_KEY = new RegExp(`^/api/pages/(${UUID})/study\\?offline=1$`, "i");
