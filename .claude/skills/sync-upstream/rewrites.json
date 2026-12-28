@@ -100107,6 +100107,16 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts), with the helpers sealedKeyId, noteSealed, forgetSealed, fileExists and queued. Raw: setupStorage and ensureStorageTriggers (run while the database opens, triggers, bulk re-queue), claimStorageJobs (row lock inside a subquery), the INSERT … SELECT of confirmedInBucket and encryptExistingObjects (bulk). Port an upstream SQL change into the query; the column names are the SQL's. For settleDownload, flushStorage, type multipart buffers and stream handling, preserve three attempts and backoff, retain cleanup and deadline behavior and use opt-in debug output for failed shutdown counts. With the schedule off, drain lets a deletion wait as \"delete:<id of the run>\" while a scheduled backup runs (lastBackup, new; its two minutes are STALE_MS of modules/admin/run-lock.ts), then keeps the object if that run noted `stored` in its row or a later run has replaced the row."
     },
     {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "ensureStorageTriggers"
+      ],
+      "to": [
+        "modules/platform/storage.ts"
+      ],
+      "note": "Backup in a thread: the trigger that queues a deletion writes the id of the backup running at that moment into the row, so the file is kept for that backup also with the schedule off."
+    },
+    {
       "from": "modules/publishing/publication-copy.ts",
       "names": [
         "copyPublication"
