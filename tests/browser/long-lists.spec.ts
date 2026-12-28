@@ -793,6 +793,31 @@ for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while other
     expect(app.errors).toEqual([]);
   });
 
+test("Shift and a click on the title selects from the record clicked before, also when the browser is late", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse of the desktop.");
+  const app = await start(page);
+  await open(page, await sprints(app, "Titel"), SPRINT);
+  await scrollToRow(page, SPRINT, 900);
+  await row(page, SPRINT, 900).locator(".sprint-row-status").click();
+  await frames(page);
+  await scrollPane(page, "start");
+  await expect(page.locator(".page-title").first()).toBeInViewport();
+  await frames(page);
+  await page.evaluate(() =>
+    window.addEventListener(
+      "selectionchange",
+      (event) => {
+        event.stopImmediatePropagation();
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => document.dispatchEvent(new Event("selectionchange")))));
+      },
+      { capture: true, once: true },
+    ),
+  );
+  await page.locator(".page-title").first().click({ modifiers: ["Shift"], position: { x: 12, y: 12 } });
+  await expect.poll(() => page.evaluate(() => getSelection()!.toString().match(/false/g)?.length ?? 0)).toBe(899);
+  expect(app.errors).toEqual([]);
+});
+
 test("a selection keeps its start while its group or another one is folded", async ({ page, context }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);

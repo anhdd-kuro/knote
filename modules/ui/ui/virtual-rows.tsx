@@ -432,7 +432,7 @@ export function VirtualRows({
   const endsNow = () => {
     const box = top.current?.parentElement;
     const selection = window.getSelection();
-    if (as !== "li" || !box || !selection?.rangeCount || typesIn(document.activeElement)) return [];
+    if (as !== "li" || !box || !selection?.rangeCount) return [];
     return [endIn(box, attribute, selection.anchorNode, selection.anchorOffset), endIn(box, attribute, selection.focusNode, selection.focusOffset)];
   };
   const readEnds = () => {
@@ -441,7 +441,9 @@ export function VirtualRows({
   const placeEnds = () => {
     const box = top.current?.parentElement;
     const selection = window.getSelection();
-    if (!box || !selection?.rangeCount) return;
+    const typing = selection?.isCollapsed && typesIn(document.activeElement);
+    placing.current = false;
+    if (!box || !selection?.rangeCount || typing) return;
     const rows = new Map(drawnRows().map((el) => [keyOf(el, attribute), el]));
     const place = (end: End, node: Node | null, offset: number) => {
       if (!end?.after) return { node, offset };
