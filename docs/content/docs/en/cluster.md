@@ -158,7 +158,7 @@ The **System** section under **Settings → Instance → Monitoring** shows how 
 | `FLOWPLAN_INSTANCE_ID` | host name + random | Name of the instance in the overview and in the `application_name` of its database connections. The Helm chart uses the pod name. |
 | `FLOWPLAN_REDIS_PREFIX` | `flowplan:` | Prefix for keys and channels when several installations share one Redis. |
 | `FLOWPLAN_LEADER_INTERVAL` | `5000` | How often (ms) instances check the lead; decides how fast a failed leader is replaced. |
-| `FLOWPLAN_SHUTDOWN_SECONDS` | `20` | How long stopping on `SIGTERM` may take (running jobs, uploads, handing over the lead) – a few seconds below the platform's grace period. Applies to the single container too. The Helm chart sets `terminationGracePeriodSeconds` less the pause less 5. {since=0.10.0} With SQLite, a scheduled backup that is running is stored first; live connections stay open until then too, and the time only starts afterwards. {since=0.17.0} |
+| `FLOWPLAN_SHUTDOWN_SECONDS` | `20` | How long stopping on `SIGTERM` may take (running jobs, uploads, handing over the lead) – a few seconds below the platform's grace period. Applies to the single container too. The Helm chart sets `terminationGracePeriodSeconds` less the pause less 5. {since=0.10.0} With SQLite, a scheduled backup that is running is stored first; live connections stay open until then too, and the time only starts afterwards. {since=0.17.1} |
 | `FLOWPLAN_CACHE_MAX_MB` | *empty* | Size (MB) above which an instance in a cluster removes the longest unused files from its cache; they stay in the bucket. Empty: no limit. The Helm chart sets 70 % of `cluster.cacheSizeLimit`. {since=0.10.0} |
 
 ## Workflows in a cluster
