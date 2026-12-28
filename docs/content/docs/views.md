@@ -66,7 +66,7 @@ Monats-, Wochen- und Tagesansicht nach einem Datumsfeld.
 - In Woche und Tag verschiebt ++Alt ↑/↓++ um 15 Minuten.
 - **Kopfzeile:** links der Monat, rechts **Abonnieren** und **‹ Heute ›**. Die **Kalenderoptionen** halten Ansicht (Monat, Woche, Tag), Datumseigenschaft, Öffnen als, Wochenenden, Symbole, **Titel umbrechen**, Wochenbeginn, **Gehe zu Datum**, Zeitzone und **Meeting planen**. {since=0.15.1}
 - Neue Einträge: **+** eines Monatstags (beim Darüberfahren oder per Tastatur), eine Stunde oder **Ganztägig +**. Mehrtägige Einträge sind ein Balken je Woche; ein Rechtsklick öffnet ihr Menü mit **Termin bearbeiten …**. {since=0.15.1}
-- Einträge ohne Datum stehen unter dem Kalender in Schritten von 100; **Weitere … anzeigen** holt die nächsten. {since=0.17.0}
+- Einträge ohne Datum stehen unter dem Kalender in Schritten von 100; **Weitere … anzeigen** holt die nächsten. {since=0.17.1}
 - **Auf dem Smartphone** {since=0.11.0}: Der Monat zeigt alle sieben Tage mit den Titeln als kurze Balken. Ein Tipp auf einen Tag listet seine Einträge darunter – mit Griff ⋮⋮ zum Verschieben, dem Kalendersymbol für den Termin und **+ Neu**. Die Woche zeigt drei Tage auf einmal und lässt sich seitlich wischen.
 
 ### Kalender abonnieren
