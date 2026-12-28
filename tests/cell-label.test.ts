@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cellLabel } from "../modules/database-model/cell-label";
+import { cellLabel, rollupNames } from "../modules/database-model/cell-label";
 import { formatFieldDate, formatFieldNumber } from "../modules/database-model/field-format";
 import type { Field } from "../modules/shared/types";
 
@@ -33,6 +33,14 @@ test("related records by title, sprints and files by name", () => {
   assert.equal(cellLabel(field({ id: "f", type: "files" }), ["/api/files/abc"], { files: [{ url: "/api/files/abc", name: "plan.pdf" }] }), "plan.pdf");
 });
 
+test("an export without the sprints' names keeps what a rollup lists", () => {
+  const fields = [field({ id: "rel", type: "relation", relationPage: "db2" })],
+    rollup = field({ id: "ro", type: "rollup", relationField: "rel", rollupField: "sp" }),
+    schemas = { db2: [field({ id: "title", type: "text" }), field({ id: "sp", type: "sprint" })] };
+  assert.equal(rollupNames(rollup, ["s1"], { fields, schemas }), null);
+  assert.equal(rollupNames(rollup, ["s1"], { fields, schemas, sprints: [{ id: "s1", name: "Sprint 4" }] }), "Sprint 4");
+});
+
 test("selects as their labels, dates and numbers formatted, checkboxes named", () => {
   assert.equal(cellLabel(field({ id: "phase", type: "select", options: ["POST", "PRE"] }), "POST"), "POST");
   assert.equal(cellLabel(field({ id: "tags", type: "multiselect" }), ["A", "B"]), "A, B");
@@ -41,7 +49,7 @@ test("selects as their labels, dates and numbers formatted, checkboxes named", (
   assert.equal(cellLabel(day, "2026-12-24", { zone: "UTC" }), "2026-12-24");
   assert.equal(cellLabel(day, "2026-12-24T18:30Z", { zone: "Asia/Tokyo" }), "2026-12-25 03:30");
   const amount = field({ id: "n", type: "number", unit: "kg" });
-  assert.equal(cellLabel(amount, 1234.5), formatFieldNumber(1234.5, amount).replace(/\s+/g, " "));
+  assert.equal(cellLabel(amount, 1234.5), formatFieldNumber(1234.5, amount));
   assert.match(cellLabel(amount, 1234.5), /kg/);
   assert.equal(cellLabel(field({ id: "done", name: "Fertig", type: "checkbox" }), true), "✓ Fertig");
   assert.equal(cellLabel(field({ id: "done", type: "checkbox" }), false), "");

@@ -5,6 +5,7 @@ import { databaseError, reportDatabaseError } from "@/modules/databases/ui/datab
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { displayWeekdayDate, displayTimeZoneSnapshot, subscribeDisplayTimeZone } from "@/modules/shared/display-date";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { fieldWritable, scheduleEdge, scheduleWritable, type ScheduleEdge } from "@/modules/database-model/record-rights";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import {
@@ -191,7 +192,10 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     today = dateInZone(zone),
     // Placed by a formula (#1385): the dates are computed, so entries are
     // not dragged, resized, unscheduled or created on a day.
-    canEdit = editable && !!start && !invalidEnd && !computed,
+    rights = useMemo(() => ({ editable, readOnlyFields }), [editable, readOnlyFields]),
+    // Entries can be placed at all: the start property is writable. Which
+    // one may be moved: `movable`.
+    canEdit = editable && !!start && !invalidEnd && !computed && fieldWritable(rights, start),
     weekends = config.showWeekends !== false,
     showIcons = config.showIcons !== false,
     wrapTitles = !!config.wrapTitles,
@@ -253,13 +257,10 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   // A dated record loses its date (#970) – dragged into the list of records
   // without a date, or "Termin entfernen" – with the rights a change of
   // both date properties needs; not a repeating entry's occurrence.
-  const locked = new Set(readOnlyFields || []);
+  const placed = editable && !!start && !invalidEnd && !computed;
+  const movable = (row: Row, edge: ScheduleEdge = "move") => placed && !occurrence(row.id) && scheduleWritable(rights, row, start, end, edge);
   const clearable = (row: Row) =>
-    canEdit &&
-    !occurrence(row.id) &&
-    row.role !== "viewer" &&
-    !locked.has(start?.id || "") &&
-    !(end && locked.has(end.id)) &&
+    movable(row) &&
     [start, end].some((f) => !!f && isCellText(row.cells[f.id]) && row.cells[f.id] !== "");
   // The list of records without a date (or, without one, a drop zone in
   // its place) while a dated entry is dragged; `over`: the pointer is on it.
@@ -375,7 +376,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     change: CalendarSchedule["change"],
     close = false,
   ) {
-    if (pending.current || !canEdit || occurrence(row.id)) return;
+    if (pending.current || !movable(row, scheduleEdge(change.operation))) return;
     pending.current = true;
     setBusy(true);
     setError("");
@@ -410,7 +411,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   if (editDateRequest !== seenEditRequest) {
     setSeenEditRequest(editDateRequest);
     const row = editDateRequest && baseRows.find((r) => r.id === editDateRequest.rowId);
-    if (row && canEdit) edit(row);
+    if (row && movable(row)) edit(row);
   }
   function begin(
     event: ReactPointerEvent<HTMLButtonElement>,
@@ -419,10 +420,9 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     operation: Drag["operation"],
   ) {
     if (
-      !canEdit ||
+      !movable(segment.row, scheduleEdge(operation)) ||
       pending.current ||
-      event.button !== 0 ||
-      occurrence(segment.row.id)
+      event.button !== 0
     )
       return;
     const column = event.currentTarget.closest(".calendar-hours-day")!;
@@ -572,7 +572,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     row: Row,
     day: CalendarDay,
   ) {
-    if (!canEdit || busy || occurrence(row.id)) return;
+    if (!movable(row) || busy) return;
     const chip = event.currentTarget.closest<HTMLElement>(
       ".calendar-chip, .calendar-agenda-item",
     );
@@ -615,7 +615,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     join?: ReturnType<CalendarLanes["joins"]>,
   ) {
     const range = ranges.get(row.id),
-      tools = variant !== "mini" && canEdit && !occurrence(row.id),
+      tools = variant !== "mini" && movable(row),
       spans = variant === "grid" && !!join && (join.before || join.after);
     const style: CSSProperties & { "--calendar-span"?: number } = { ...tint(row), ...(spans && !join.rowBefore && { "--calendar-span": join.span }) };
     return (
@@ -644,7 +644,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
           }}
           onKeyDown={(e) => {
             // Alt + ←/→ moves the entry by a day, Alt + ↑/↓ by a week.
-            if (!e.altKey || !canEdit || busy || occurrence(row.id)) return;
+            if (!e.altKey || !movable(row) || busy) return;
             const days = {
               ArrowLeft: -1,
               ArrowRight: 1,
@@ -663,7 +663,13 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
         >
           {range?.timed && variant !== "mini" && (
             <span className="calendar-event-time">
-              {calendarClock(range.start, zone)}{" "}
+              {/* A later day of an entry over midnight: when it ends, not
+                  the start again. */}
+              {range.startMs >= day.start
+                ? calendarClock(range.start, zone)
+                : range.endMs <= day.end
+                  ? t(`bis ${calendarClock(range.end, zone)}`, `until ${calendarClock(range.end, zone)}||time`)
+                  : "…"}{" "}
             </span>
           )}
           {parseRecurrence(row.recurrence) && (
@@ -705,11 +711,20 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
       </div>
     );
   }
-  const onDay = (day: CalendarDay) =>
-    rows.filter((row) => {
+  const onDay = (day: CalendarDay) => {
+    const shown = rows.filter((row) => {
       const range = ranges.get(row.id);
       return range && rangeOnDay(range, day);
     });
+    // In "Alle Kalender" by time: what goes on from the day before after
+    // the whole days and before what starts that day.
+    if (!overview) return shown;
+    const at = (row: Row) => {
+      const range = ranges.get(row.id);
+      return range?.timed ? Math.max(range.startMs, day.start) : 0;
+    };
+    return shown.sort((a, b) => at(a) - at(b));
+  };
   const rowById = new Map(rows.map((row) => [row.id, row]));
   // Entries of several days as bars across each week row of the month.
   const monthLanes = calendarLanes(
@@ -1205,7 +1220,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                   // a record on that day.
                                   onCreate(start.noTime ? { [start.id]: day.date } : {
                                     [start.id]: at.toString(),
-                                    ...(!!end && { [end.id]: at.add({ hours: 1 }).toString() }),
+                                    ...(!!end && fieldWritable(rights, end) && { [end.id]: at.add({ hours: 1 }).toString() }),
                                   })
                                 }
                               >
@@ -1296,7 +1311,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                   aria-disabled={busy}
                                   title={label}
                                   style={{
-                                    touchAction: canEdit ? "none" : "auto",
+                                    touchAction: movable(actual) ? "none" : "auto",
                                   }}
                                   onPointerDown={(e) =>
                                     begin(e, gesture, day, "move-time")
@@ -1316,7 +1331,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                       return;
                                     }
                                     if (
-                                      !canEdit ||
+                                      !movable(actual) ||
                                       busy ||
                                       !e.altKey ||
                                       ![
@@ -1354,7 +1369,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                     {calendarClock(segment.range.end, zone)}
                                   </span>
                                 </button>
-                                {canEdit && (
+                                {movable(actual) && (
                                   <button
                                     className="calendar-edit shrink-0 display-grid place-items-center min-w-fixed-24 p-fixed-2"
                                     disabled={busy}
@@ -1364,10 +1379,10 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                     <CalendarBlank size={14} />
                                   </button>
                                 )}
-                                {canEdit &&
-                                  end &&
+                                {end &&
                                   (["start", "end"] as const).map(
                                     (edge) =>
+                                      movable(actual, edge) &&
                                       (edge === "start"
                                         ? segment.start ===
                                           segment.range.startMs
@@ -1438,7 +1453,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 .map((r) => (
                   <div className="calendar-unscheduled flex items-center gap-fixed-12" key={r.id}>
                     <button onClick={() => openRow(r.id)}>{title(r)}</button>
-                    {canEdit && (
+                    {movable(r) && (
                       <button
                         className="button compact"
                         disabled={busy}
@@ -1504,7 +1519,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                   value={draft.end}
                   timeZone={draft.zone}
                   commit="change"
-                  disabled={busy || !canEdit}
+                  disabled={busy || !fieldWritable(rights, end)}
                   allowTime={!end.noTime}
                   onChange={(end) => setDraft({ ...draft, end })}
                 />

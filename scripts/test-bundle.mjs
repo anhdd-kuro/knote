@@ -7,8 +7,9 @@
 //   node scripts/test-bundle.mjs tests/a.test.ts    these files
 //
 // Left unbundled, and run through tsx by scripts/test.mjs: a test that uses
-// node's mock.module or imports by a computed path (both need the real module
-// files), and the ones in OWN_PATH.
+// node's mock.module, imports by a computed path or draws views with
+// tests/helpers/render-database.ts, which puts a module of its own in the place
+// of lazy-view (all three need the real module files), and the ones in OWN_PATH.
 import { build } from "esbuild";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -21,7 +22,7 @@ export const BUNDLE_DIR = ".test-bundle";
 const outdir = join(root, BUNDLE_DIR);
 const requireFromRoot = createRequire(join(root, "package.json"));
 
-const UNBUNDLED = /\bmock\.module\(|\bimport\(\s*[^"'\s)]/;
+const UNBUNDLED = /\bmock\.module\(|\bimport\(\s*[^"'\s)]|\/helpers\/render-database"/;
 // Tests that check their own file name in a stack trace.
 const OWN_PATH = ["tests/error-details.test.ts"];
 
@@ -132,10 +133,12 @@ export async function bundleTests(tests = allTests()) {
   const bundled = tests.filter((test) => !unbundled.includes(test));
   rmSync(outdir, { recursive: true, force: true });
   const started = Date.now();
+  const entryPoints = [...bundled, "tests/helpers/cleanup.mjs"];
+  if (bundled.includes("tests/processes.test.ts")) entryPoints.push("tests/helpers/process-worker.ts");
   const result = await build({
     absWorkingDir: root,
-    // The preload too: it and the tests share their modules' state.
-    entryPoints: [...bundled, "tests/helpers/cleanup.mjs"],
+    entryPoints,
+    define: { "process.env.FLOWPLAN_TEST_PROCESS_WORKER": JSON.stringify(bundledPath("tests/helpers/process-worker.ts")) },
     outdir,
     outbase: root,
     bundle: true,
@@ -145,6 +148,7 @@ export async function bundleTests(tests = allTests()) {
     target: "node26",
     jsx: "automatic",
     sourcemap: "linked",
+    sourcesContent: false,
     outExtension: { ".js": ".mjs" },
     chunkNames: "chunks/[name]-[hash]",
     external: EXTERNAL,
