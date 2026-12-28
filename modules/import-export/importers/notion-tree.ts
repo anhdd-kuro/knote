@@ -27,6 +27,12 @@ export function folderPages(keys: Iterable<string>) {
   return (folder: string): string[] => (known.has(folder) ? [folder] : byName.get(`${folderOf(folder)}\u0000${fold(baseOf(folder))}`) || []);
 }
 
+// The records' pages of a database matched to the rows of its CSV, by row
+// index. `ids`: Notion's ids of the rows in the order of the database's
+// HTML table, used where it lists the same rows as the CSV. Otherwise by
+// title; of several with the same title the one whose properties say what
+// the row says (filled and empty ones), then the next in order. What matches
+// no row is returned.
 export type RecordPage = { key: string; title: string; properties: () => Map<string, string> };
 const plain = (text: string) =>
   text
@@ -91,14 +97,17 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
     const few = (pages: RecordPage[]) => pages.length + rows.length > 2 && pages.length * rows.length <= 10_000;
     const byProperties = (page: RecordPage) => {
       let best = rows[0],
-        most = 0,
+        most = -Infinity,
         tied = false;
       const properties = page.properties();
       for (const row of rows) {
         let score = 0;
         for (let c = 1; c < header.length; c++) {
-          const cell = plain(records[row][c] || "");
-          if (cell && cell === plain(properties.get(header[c]) || "")) score++;
+          const cell = plain(records[row][c] || ""),
+            property = plain(properties.get(header[c]) || "");
+          // Filled on one side only: against this row.
+          if (!cell !== !property) score--;
+          else if (cell && cell === property) score++;
         }
         if (score > most) [best, most, tied] = [row, score, false];
         else if (score === most) tied = true;

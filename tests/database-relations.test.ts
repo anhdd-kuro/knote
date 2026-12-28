@@ -55,6 +55,17 @@ test("rollups distinguish blanks, zeroes, unique values, booleans and dates acro
     ["range", 20],
   ] as const)
     assert.equal(aggregateRollup(values, op), result, op);
+  // Unchecked boxes count as empty, stored or never touched, as in the
+  // table's footer; the original values keep them.
+  const boxes = [false, true, undefined, false];
+  for (const [op, result] of [
+    ["count_empty", 3],
+    ["count_not_empty", 1],
+    ["percent_empty", 0.75],
+    ["percent_not_empty", 0.25],
+  ] as const)
+    assert.equal(aggregateRollup(boxes, op, "checkbox"), result, op);
+  assert.deepEqual(aggregateRollup(boxes, "show_original", "checkbox"), [false, true, false]);
   assert.equal(aggregateRollup([2, 4], "median"), 3);
   assert.equal(aggregateRollup([], "average"), null);
   assert.equal(aggregateRollup([], "sum"), 0);
@@ -94,18 +105,16 @@ test("rollups distinguish blanks, zeroes, unique values, booleans and dates acro
   );
 });
 
-test("rollup emptiness treats an unchecked box like a missing box and keeps false in original values", () => {
-  const aggregates = ["count_empty", "count_not_empty", "percent_empty", "percent_not_empty", "show_original"] as const;
-  const fields: Field[] = [
+test("a rollup over a checkbox counts unchecked records as empty", () => {
+  const projects: Field[] = [
+    { id: "title", name: "Project", type: "text" },
     { id: "tasks", name: "Tasks", type: "relation", relationPage: "tasks" },
-    ...aggregates.map((aggregate) => ({
-      id: aggregate, name: aggregate, type: "rollup" as const, relationField: "tasks", rollupField: "done", aggregate,
-    })),
+    { id: "empty", name: "Empty", type: "rollup", relationField: "tasks", rollupField: "done", aggregate: "count_empty" },
+    { id: "filled", name: "Filled", type: "rollup", relationField: "tasks", rollupField: "done", aggregate: "percent_not_empty" },
   ];
-  const project = makeRow("p", "projects", { tasks: ["a", "b", "c"] });
-  const tasks = [makeRow("a", "tasks", { done: false }), makeRow("b", "tasks", { done: true }), makeRow("c", "tasks", {})];
-  const result = computedCells(project, fields, { tasks }, { tasks: [{ id: "done", name: "Done", type: "checkbox" }] });
-  assert.deepEqual(aggregates.map((key) => result[key]), [2, 1, 2 / 3, 1 / 3, [false, true]]);
+  const tasks = [makeRow("a", "tasks", { done: true }), makeRow("b", "tasks", { done: false }), makeRow("c", "tasks", {}), makeRow("d", "tasks", { done: false })];
+  const cells = computedCells(makeRow("p", "projects", { tasks: ["a", "b", "c", "d"] }), projects, { tasks }, { tasks: [{ id: "done", name: "Done", type: "checkbox" }] });
+  assert.deepEqual([cells.empty, cells.filled], [3, 0.25]);
 });
 
 test("nested rollups resolve formula dependencies, preserve filtering, and stop cycles or inaccessible targets", () => {

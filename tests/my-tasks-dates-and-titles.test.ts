@@ -13,6 +13,7 @@ const { htmlState } = await import("../modules/document-model/document-server");
 const { reminderLocalDate } = await import("../modules/tasks/task-reminder-parse");
 const { listPageReminders } = await import("../modules/notifications/page-reminders");
 const { dueCells } = await import("../modules/tasks/due-move");
+const { valueOnDay } = await import("../modules/shared/postpone-options");
 const { crossRecords } = await import("../modules/tasks/cross-records");
 const user = { id: id(), name: "Anna", email: "anna@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", user.id, user.id, user.name, user.email);
@@ -63,11 +64,11 @@ test("the bell uses the due instant, a local time as written, or 09:00 on an all
 });
 
 test("moving a timed calendar range by day keeps both times", () => {
-  assert.deepEqual(dueCells("end", "2031-01-05T01:00", "2031-01-07", { field: "start", value: "2031-01-04T22:00" }), {
+  assert.deepEqual(dueCells("end", "2031-01-05T01:00", valueOnDay("2031-01-07", { due: "2031-01-05", dueAt: "2031-01-05T01:00", canTime: true }, "UTC"), { field: "start", value: "2031-01-04T22:00" }), {
     start: "2031-01-06T22:00", end: "2031-01-07T01:00",
   });
   const record = { dueAt: "2031-01-04T23:30:00Z", dueRange: { field: "start", value: "2031-01-04T22:00:00Z" } };
-  assert.deepEqual(dueCells("end", record.dueAt, "2031-01-07", record.dueRange, "Asia/Tokyo"), {
+  assert.deepEqual(dueCells("end", record.dueAt, valueOnDay("2031-01-07", { due: "2031-01-05", dueAt: record.dueAt, canTime: true }, "Asia/Tokyo"), record.dueRange, "Asia/Tokyo"), {
     start: "2031-01-06T22:00:00Z", end: "2031-01-06T23:30:00Z",
   });
 });

@@ -10,7 +10,7 @@ import { api, reportError } from "@/modules/ui/ui/ui";
 import type { TaskStatus } from "@/modules/document-model/task-status";
 import { localToday } from "@/modules/document-model/task-due";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
-import { myTasksUrl, recordDay, recordsFilter, type MyTasksFilters } from "@/modules/tasks/my-tasks-filter";
+import { myTasksUrl, recordsFilter, type MyTasksFilters } from "@/modules/tasks/my-tasks-filter";
 import { prefetchedOr } from "@/modules/ui/tab-prefetch";
 import type { TaskTarget } from "@/modules/tasks/my-task-target";
 import type { TaskPropertiesOfDatabase } from "@/modules/tasks/my-task-properties";
@@ -173,8 +173,8 @@ export function useMyTasksData({
     const turn = ++recordsTurn.current;
     try {
       // The same address as myRecordsUrl builds (recordsFilter puts the day
-      // last), so the sidebar's request asked for ahead is found.
-      const filter = { ...recordFilter, ...recordDay(today()) };
+      // and the zone last), so the sidebar's request asked for ahead is found.
+      const filter = { ...recordFilter, today: today(), zone: deviceZone() };
       const url = `/api/records?workspace=${workspaceId}&filter=${encodeURIComponent(JSON.stringify(filter))}`;
       const ask = () => api<RecordsResult>(url, undefined, {}, signal);
       const first = !recordsAsked.current;
@@ -193,7 +193,7 @@ export function useMyTasksData({
     if (!ready) return;
     const turn = ++allTurn.current;
     try {
-      const { databases: _databases, query: _query, ...filter } = recordsFilter({ person, range, done }, today());
+      const { databases: _databases, query: _query, ...filter } = recordsFilter({ person, range, done }, today(), { zone: deviceZone() });
       const result = await api<AllResult>(
         `/api/tasks/all?workspace=${workspaceId}${done ? "&done=1" : ""}&records=${wantRecords ? 1 : 0}` +
           `&workspaces=${chosenKey}&filter=${encodeURIComponent(JSON.stringify(filter))}`,

@@ -46,17 +46,20 @@ export function editTaskLine(paragraph: PMNode, line: string, next: string): PMN
   if (shown.map((u) => u.ch).join("") !== line) return null;
   const text = cleanTaskText(next);
   if (text === line) return paragraph;
-  const charsNext = [...text];
+  // The common start and end, by whole characters as `shown` counts them:
+  // an emoji is one, though two units of the string.
+  const old = shown.map((u) => u.ch),
+    fresh = [...text];
   let start = 0;
-  while (start < shown.length && shown[start].ch === charsNext[start]) start++;
+  while (start < old.length && start < fresh.length && old[start] === fresh[start]) start++;
   let end = 0;
-  while (end < shown.length - start && end < charsNext.length - start && shown[shown.length - 1 - end].ch === charsNext[charsNext.length - 1 - end]) end++;
+  while (end < old.length - start && end < fresh.length - start && old[old.length - 1 - end] === fresh[fresh.length - 1 - end]) end++;
   let from = start,
-    to = shown.length - end;
+    to = old.length - end;
   // Never half a mention: the whole node is in the changed part.
   while (from > 0 && from < shown.length && shown[from - 1].at === shown[from].at && items[shown[from].at].kind === "node") from--;
   while (to > 0 && to < shown.length && shown[to - 1].at === shown[to].at && items[shown[to].at].kind === "node") to++;
-  let replacement = charsNext.slice(from, charsNext.length - (shown.length - to)).join("");
+  let replacement = fresh.slice(from, fresh.length - (old.length - to)).join("");
   // The items replaced: from the first shown character changed to the last
   // one, with the white space folded into it.
   const first = from < shown.length ? shown[from].at : shown.length ? shown[shown.length - 1].at + 1 : items.length;

@@ -5,12 +5,9 @@
 import { z } from "zod";
 import { isConfigText } from "./node-schema";
 import { CATALOG_LOCALES, textLanguage } from "@/modules/i18n/i18n";
-import type { Field, Filter, Row } from "@/modules/shared/types";
-import { isEmpty, renderCompare, valueText, type RenderScope } from "./placeholders";
-import type { WorkflowCondition } from "./catalog";
-import { absoluteDateOperators, isZonedDateCondition, multiValueOperators } from "@/modules/database-model/database-filters";
-import { isCellNumber } from "@/modules/database-model/empty-value";
-import { dateOnly, isTimed } from "@/modules/shared/date-values";
+import type { Field, Row } from "@/modules/shared/types";
+import { isEmpty, valueText } from "./placeholders";
+import { dateOnly } from "@/modules/shared/date-values";
 import { personCell } from "@/modules/database-model/person-values";
 
 export class ValueError extends Error {
@@ -63,30 +60,6 @@ export function compareNumberText(op: string, text: string, numeric = false): st
   if (!NUMBER_OPS.has(op) && !(numeric && (op === "eq" || op === "neq"))) return text;
   const n = toNumber(text);
   return n === null ? text : String(n);
-}
-
-export function conditionFilter(c: WorkflowCondition, scope: RenderScope, field: Field, cell: Row["cells"][string], zone = scope.timeZone): Filter {
-  const timeZone = c.timeZone || zone;
-  const absolute = absoluteDateOperators.has(c.op);
-  const isLocalTime = absolute && isTimed(cell) && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(cell);
-  const filter: Filter = { field: field.id, op: c.op, value: "", timeZone: isLocalTime ? undefined : timeZone, days: c.days };
-  if (multiValueOperators.has(c.op)) {
-    const values = c.values?.length ? c.values : c.value ? [c.value] : [];
-    filter.values = values.map((v) => renderCompare(v, scope));
-    return filter;
-  }
-  const numeric = field.type === "number" || isCellNumber(cell);
-  const comparesDays = isZonedDateCondition(c, field) || (absolute && c.op !== "eq" && c.op !== "neq");
-  const operand = (v: string) => {
-    const text = renderCompare(v, scope);
-    return compareNumberText(c.op, comparesDays ? dateOnly(text.replace(/(T.*[+-]\d{2})(\d{2})$/, "$1:$2"), timeZone) : text, numeric);
-  };
-  filter.value = operand(c.value);
-  if (c.op === "between" && filter.value.trim() && c.to) {
-    const to = operand(c.to);
-    if (to.trim()) filter.to = to;
-  }
-  return filter;
 }
 const list = (value: Row["cells"][string]): Row["cells"][string][] =>
   Array.isArray(value) ? value : isEmpty(value) ? [] : isConfigText(value) ? value.split(",").map((s) => s.trim()).filter(Boolean) : [value];

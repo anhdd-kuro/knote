@@ -22,6 +22,7 @@ import { primeDiscoveryPanels, setDiscoveryPanelsFromServer } from "@/modules/do
 import { primeDiscoveryFolds, setDiscoveryFoldsFromServer } from "@/modules/document-model/discovery-folds-client";
 import { setQuoteShortcutLocal } from "@/modules/documents/quote-shortcut-pref-client";
 import { setNextcloudConsent } from "@/modules/nextcloud/nextcloud-consent";
+import { configureVocabulary } from "@/modules/vocabulary/ui/vocabulary-store";
 import { setOfficeOffer } from "@/modules/files/office-client";
 import { setEmbedConsent } from "@/modules/document-model/embed-consent";
 import { setFormattingToolbarLocal } from "@/modules/documents/toolbar-pref-client";
@@ -215,6 +216,10 @@ export function useShellPreferences({ core, env }: { core: PageDataState; env: S
     if (!previous || previous.postponeKey !== postponeKey) setPostponeOptionsLocal(JSON.parse(postponeKey));
     // "Beim Öffnen auf dem Handy" (modules/shared/start-screen.ts): the settings show it.
     if (!previous || previous.boot.startScreen !== boot.startScreen) setStartScreenLocal(boot.startScreen);
+    // Vocabulary terms marked in texts (#1799, modules/vocabulary/ui/vocabulary-store.ts):
+    // nothing is loaded where there is no vocabulary to read.
+    if (!previous || previous.boot.vocabulary !== boot.vocabulary || previous.boot.workspace.id !== boot.workspace.id || previous.boot.vocabularyMarks !== boot.vocabularyMarks)
+      configureVocabulary({ workspaceId: boot.vocabulary ? boot.workspace.id : null, marks: boot.vocabularyMarks !== false });
     appliedPreferences.current = { boot, myTasksFolded, postponeKey };
     return subscribeToAppCacheClear(() => {
       appliedPreferences.current = null;

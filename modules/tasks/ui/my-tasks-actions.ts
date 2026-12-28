@@ -11,15 +11,15 @@ import { showUndo } from "@/modules/ui/ui/toast";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/modules/ui/motion";
 import { isClosedStatus, type TaskStatus } from "@/modules/document-model/task-status";
 import { formatTaskRepeat, type TaskRepeat } from "@/modules/document-model/task-repeat";
+import { dueDay } from "@/modules/database-model/task-order";
 import { dueCells } from "@/modules/tasks/due-move";
-import { targetOfValue } from "@/modules/shared/postpone-options";
 import { optimistic } from "@/modules/tasks/optimistic";
 import { recordRuleOf } from "@/modules/tasks/my-task-repeat";
 import type { RemovedTask } from "@/modules/tasks/doc-task-remove";
 import { taskTicked } from "@/modules/notifications/task-done-sound-client";
 import { PAGE_REMINDERS_CHANGED } from "@/modules/notifications/ui/page-reminder-open";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { recordKey, sameRecord, sameTask, taskKey, today, type Others, type Task } from "./my-tasks-data";
+import { deviceZone, recordKey, sameRecord, sameTask, taskKey, today, type Others, type Task } from "./my-tasks-data";
 import type { RecordsResult, TaskRecord } from "./my-records";
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -93,7 +93,7 @@ export function useTaskActions({
   // Erinnerungen" show a done task's reminder paused (#1025), after the reload.
   const send = async <Result>(
     key: string,
-    step: { apply: () => void; undo: () => void; commit: () => Promise<Result>; reload: () => Promise<void>; leaving?: boolean; sent?: (result: Result) => void; reminders?: boolean },
+    step: { apply: () => void; undo: () => void; commit: () => Promise<Result>; reload: () => Promise<void>; leaving?: boolean; sent?: () => void; reminders?: boolean },
   ) => {
     const leaving = !!step.leaving;
     setBusy(key);
@@ -108,7 +108,7 @@ export function useTaskActions({
       },
       onError: (e) => onError(errorText(e)),
     });
-    if (sent) step.sent?.(sent);
+    if (sent) step.sent?.();
     try {
       if (sent) {
         if (leaving) await foldAway(key);
@@ -123,16 +123,6 @@ export function useTaskActions({
   };
   const taskTarget = (task: Task) => ({ pageId: task.pageId, rowId: task.rowId, index: task.index, text: task.text });
 
-  const complete = async (item: { kind: "record"; pageId: string; rowId: string } | ({ kind: "task" } & ReturnType<typeof taskTarget>), status?: "cancelled") => {
-    const result = await api<{ skipped: number; reason?: string; undo: unknown[] }>("/api/command", {
-      action: "tasks.batch",
-      items: [item],
-      op: { kind: "done", today: today(), ...(status && { status }) },
-    });
-    if (result.skipped) throw new Error(result.reason || t("Aufgabe konnte nicht geändert werden.", "Could not change the task."));
-    return result;
-  };
-
   const change = async (task: Task, patch: { checked?: boolean; due?: string | null; status?: TaskStatus }) => {
     // A state (#882) decides whether it is closed, as in the document.
     const applied = patch.status ? { ...patch, checked: isClosedStatus(patch.status) } : patch.checked !== undefined ? { ...patch, status: patch.checked ? "done" as const : "open" as const } : patch;
@@ -146,17 +136,23 @@ export function useTaskActions({
       leaving: applied.checked === true && !done && !task.checked,
       // Done or open again: "Meine Erinnerungen" shows its reminder paused or not (#1025).
       reminders: applied.checked !== undefined && applied.checked !== task.checked,
-      sent: (result) => {
+      // #1026: back to its state from before (modules/api/my-tasks-batch.ts taskStep).
+      sent: () => {
         if (!ticking) return;
-        const steps = result.undo ?? [{ kind: "task.update", ...taskTarget(task), status: task.status ?? "open" }];
-        if (steps.length) undo.remember(task.text || t("Ohne Text", "No text"), [key], steps);
+        const where = taskTarget(task);
+        const back = { kind: "task.update", ...where, status: task.status ?? "open", ...(!!task.repeat && { repeat: task.repeat }) };
+        undo.remember(task.text || t("Ohne Text", "No text"), [key], task.repeat ? [{ kind: "task.delete", ...where, index: task.index + 1 }, back] : [back]);
       },
       apply: () => putTask(task, applied),
       undo: () => putTask(task, { checked: task.checked, due: task.due, status: task.status }),
       commit: () =>
-        ticking && patch.due === undefined
-          ? complete({ kind: "task", ...taskTarget(task) }, applied.status === "cancelled" ? "cancelled" : undefined)
-          : api<{ undo?: unknown[] }>("/api/command", { action: "task.update", ...taskTarget(task), ...patch }),
+        api("/api/command", {
+          action: "task.update",
+          ...taskTarget(task),
+          ...patch,
+          // A task repeating "nach Erledigung" counts from my today.
+          ...((patch.checked || patch.status === "done") && !!task.repeat && { today: today() }),
+        }),
       reload: reloadTasks,
     });
   };
@@ -195,14 +191,16 @@ export function useTaskActions({
     await send(key, {
       leaving: checked && !done && !record.done,
       reminders: checked !== record.done,
-      sent: (result) => {
-        if (result.undo?.length) undo.remember(record.title || t("Ohne Titel", "Untitled"), [key], result.undo);
+      // #1026: its status or checkbox back to the value from before.
+      sent: () => {
+        if (checked && !record.done && record.doneState)
+          undo.remember(record.title || t("Ohne Titel", "Untitled"), [key], [
+            { kind: "row.cells", pageId: record.pageId, rowId: record.rowId, cells: { [record.doneState.field]: record.doneState.value } },
+          ]);
       },
       apply: () => putRecord(record, { done: checked }),
       undo: () => putRecord(record, { done: record.done }),
-      commit: () => checked
-        ? complete({ kind: "record", pageId: record.pageId, rowId: record.rowId })
-        : api<{ undo?: unknown[] }>("/api/home/action", { action: "task.complete", source: "row", pageId: record.pageId, rowId: record.rowId, done: false }),
+      commit: () => api("/api/home/action", { action: "task.complete", source: "row", pageId: record.pageId, rowId: record.rowId, done: checked }),
       reload: reloadRecords,
     });
   };
@@ -212,14 +210,12 @@ export function useTaskActions({
   const moveRecord = async (record: TaskRecord, due: string | null) => {
     const { dueField } = record;
     if (!dueField) return;
-    const cells = dueCells(dueField, record.dueAt ?? record.due, due, record.dueRange, zone());
-    const value = cells[dueField];
     await send(recordKey(record), {
       // A date with a time of day (#1031): its day groups it, the time orders it.
-      apply: () => putRecord(record, { due: targetOfValue(value, zone())?.day ?? null, dueAt: value.includes("T") ? value : null }),
+      apply: () => putRecord(record, { due: due ? dueDay(due, deviceZone()) : null, dueAt: due && due.includes("T") ? due : null }),
       undo: () => putRecord(record, { due: record.due, dueAt: record.dueAt }),
       commit: () =>
-        api("/api/command", { action: "row.update", pageId: record.pageId, rowId: record.rowId, version: record.version, cells }),
+        api("/api/command", { action: "row.update", pageId: record.pageId, rowId: record.rowId, version: record.version, cells: dueCells(dueField, record.dueAt ?? record.due, due, record.dueRange, deviceZone()) }),
       reload: reloadRecords,
     });
   };

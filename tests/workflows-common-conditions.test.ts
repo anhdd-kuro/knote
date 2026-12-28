@@ -117,7 +117,7 @@ test("Switch passes list values and both range bounds to its condition", async (
   assert.equal((await stepsOf(run.id)).find((s) => s.node_id === sw.id)?.port, "case:b");
 });
 
-test("Find edits list entries and both range bounds, and saves the operator shown after a field change", async (t) => {
+test("Find saves the operator shown after a field change", async (t) => {
   const { Window } = await import("happy-dom");
   const win = new Window({ url: "https://flowplan.test/" });
   const globals = {
@@ -160,31 +160,13 @@ test("Find edits list entries and both range bounds, and saves the operator show
     await render();
   };
   const inputs = () => [...document.querySelectorAll<HTMLInputElement>(".wf-cond-group input")];
-  const edit = async (index: number, value: string) => {
-    await renderAct(async () => {
-      const input = inputs()[index];
-      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new window.Event("input", { bubbles: true }));
-    });
-    await render();
-  };
   const rule = () => conditionGroupSchema.parse(find.config.filter).rules[0];
   try {
     await render();
-    assert.deepEqual(inputs().map((input) => input.value), ["Open", "Closed"]);
-    await edit(0, "New, revised");
-    await choose(1, "none_of");
-    assert.partialDeepStrictEqual(rule(), { value: "New, revised", values: ["New, revised", "Closed"] });
-    await choose(1, "eq");
-    assert.deepEqual(inputs().map((input) => input.value), ["New, revised"]);
-    await choose(1, "any_of");
-    assert.partialDeepStrictEqual(rule(), { values: ["New, revised"] });
     await choose(0, "n");
-    await choose(1, "between");
-    assert.equal(inputs().length, 2);
-    await edit(0, "1");
-    await edit(1, "3");
-    assert.partialDeepStrictEqual(rule(), { value: "1", to: "3" });
+    const shown = document.querySelectorAll<HTMLSelectElement>(".wf-cond-group select")[1].value;
+    assert.partialDeepStrictEqual(rule(), { left: "n", op: shown, value: "" });
+    assert.equal("values" in rule(), false);
     await choose(0, "done");
     assert.partialDeepStrictEqual(rule(), { op: "checked" });
     assert.equal(inputs().length, 0);

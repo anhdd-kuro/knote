@@ -261,7 +261,7 @@ const collator = new Intl.Collator("de", { numeric: true });
 // multi-select by their options' order, everything else by the text the
 // table shows), then the saved row order, then the position.
 // A value that sorts as empty: nothing, an empty text or an empty list.
-const sortsEmpty = (v: Row["cells"][string]) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+export const sortsEmpty = (v: Row["cells"][string]) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
 // `cells` are the computed cells, at least those of the sorted properties.
 // `population`: the records the comparator will see (their cells); text
 // sorts then compare collation ranks worked out once – the distinct texts

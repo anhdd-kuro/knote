@@ -35,6 +35,17 @@ const applicationName = () => `flowplan${process.env.FLOWPLAN_INSTANCE_ID ? `:${
 // restore is loaded, the object storage queue set up), on both the data
 // steps (modules/api/data-steps.ts). Every call waits for that; the calls they
 // make themselves do not.
+// How far the opening steps are, for readiness (modules/platform/cluster/health.ts): an
+// instance is ready only once they are done; when they failed, it stays
+// unready with the error (requests are still answered, as before) until a
+// retry succeeds: OPENING_RETRY_MS after a failure (doubling up to a minute)
+// a timer runs the opening again, and queries wait for it like for the first
+// one. A database that did not accept connections yet
+// (the app started before PostgreSQL, a database restart) otherwise left
+// the schema and the data steps undone until the process restarted. Data
+// steps that are not registered (modules/platform/data-steps-registry.ts)
+// fail every query on that database handle instead; the handle does not try
+// the opening again (closeDatabase() drops it, the next one opens anew).
 export type OpeningState = { state: "pending" | "running" | "done" | "failed"; error?: string; since?: number };
 const opening: typeof globalThis & { flowplanOpening?: OpeningState } = globalThis;
 export const openingState = (): OpeningState => opening.flowplanOpening ?? { state: "pending" };

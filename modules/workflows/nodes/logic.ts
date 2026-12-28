@@ -4,9 +4,10 @@ import { matches } from "@/modules/database-model/database-filters";
 import { isFormattedText } from "@/modules/shared/inline-markdown";
 import type { Field, Row } from "@/modules/shared/types";
 import { conditionGroupSchema, durationMs, switchCaseSchema, type WorkflowCondition, type WorkflowConditionGroup } from "../catalog";
+import { comparedValues, conditionCount, conditionFilter } from "../conditions";
 import { conditionField } from "../legacy";
 import { isEmpty, renderText, renderValue, type RenderScope } from "../placeholders";
-import { conditionFilter, toNumber } from "../values";
+import { toNumber } from "../values";
 import { databaseFields, isNumericCell, isWorkflowText, personValue, refId } from "./data";
 import { dryRun, FAR, StepError, type NodeImpl, type NodeRun } from "./types";
 import { and, eq, isNull } from "drizzle-orm";
@@ -47,7 +48,6 @@ function scopeRecord(scope: RenderScope, node: string) {
 // this node compares like a view filter on that property (computed values,
 // formatted text, time zones); any other left side is compared as a value
 // of its own type. And/or as matchesFilterGroup() does it.
-const conditionCount = (g: WorkflowConditionGroup): number => g.rules.reduce((n, r) => n + (r.kind === "group" ? conditionCount(r) : 1), 0);
 export async function evaluateConditions(group: WorkflowConditionGroup, scope: RenderScope, timeZone: string): Promise<boolean> {
   const fieldCache = new Map<string, Field[]>();
   const now = new Date();
@@ -64,8 +64,8 @@ export async function evaluateConditions(group: WorkflowConditionGroup, scope: R
       if (!field) return false;
       const fields = record?.fields;
       const cell = z.util.isObject(fields) ? fields[target.field] : undefined;
-      const filter = conditionFilter(c, scope, field, cell, timeZone);
-      return matches({ [field.id]: cell }, filter, field, now, isFormattedText(field, dbFields));
+      const at = { ...field, id: "x" };
+      return matches({ x: cell }, conditionFilter(c, scope, timeZone, at, cell), at, now, isFormattedText(field, dbFields));
     }
     let value = cellOf(renderValue(c.left, scope));
     let type = inferredType(value);
@@ -73,8 +73,8 @@ export async function evaluateConditions(group: WorkflowConditionGroup, scope: R
       value = toNumber(value);
       type = "number";
     }
-    const field = { id: "x", name: "x", type };
-    return matches({ x: value }, conditionFilter(c, scope, field, value, timeZone), field, now);
+    const at: Field = { id: "x", name: "x", type };
+    return matches({ x: value }, conditionFilter(c, scope, timeZone, at, value), at, now);
   };
   const evaluate = async (g: WorkflowConditionGroup): Promise<boolean> => {
     const results: boolean[] = [];
@@ -144,8 +144,8 @@ export const logicSwitch: NodeImpl = async (ctx) => {
   const left = template.parse(ctx.config.value);
   for (const item of cases) {
     const kase = switchCaseSchema.parse(item);
-    const group: WorkflowConditionGroup = { kind: "group", join: "and", rules: [{ kind: "condition", left, ...kase }] };
-    if (await evaluateConditions(group, ctx.scope, ctx.scope.timeZone)) return { port: `case:${kase.id}`, output: { case: kase.label || kase.value } };
+    const group: WorkflowConditionGroup = { kind: "group", join: "and", rules: [{ kind: "condition", left, op: kase.op, value: kase.value, values: kase.values, to: kase.to, days: kase.days }] };
+    if (await evaluateConditions(group, ctx.scope, ctx.scope.timeZone)) return { port: `case:${kase.id}`, output: { case: kase.label || kase.value || comparedValues(kase).join(", ") } };
   }
   return { port: "default", output: { case: null } };
 };

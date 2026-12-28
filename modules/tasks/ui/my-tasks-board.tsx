@@ -19,8 +19,8 @@ import { ROW_CHECK, ROW_DRAGGABLE, ROW_DRAGGING, ROW_FLASH, ROW_SELECTED } from 
 import type { TaskMenuRow } from "./my-task-menu";
 import { dueLabel, dueState, localToday } from "@/modules/document-model/task-due";
 import { dueGroupName } from "@/modules/tasks/due-groups";
-import { dayWithOwnTime, type PostponeItem } from "@/modules/shared/postpone-options";
-import { browserZone } from "@/modules/shared/date-values";
+import { valueOnDay, type PostponeItem } from "@/modules/shared/postpone-options";
+import { deviceZone } from "@/modules/shared/person-day";
 import { TASK_DRAG_TYPE, BOARD_COLUMNS, DROP_TARGETS, canDrag, columnOf, dropDue } from "@/modules/tasks/board-due";
 
 export type BoardCard = {
@@ -71,6 +71,7 @@ const CARD =
 export function MyTasksBoard({ cards, touch }: { cards: BoardCard[]; touch: boolean }) {
   const t = useT();
   const today = localToday();
+  const zone = deviceZone() ?? "UTC";
   const [over, setOver] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const move = useMoveMenu();
@@ -85,9 +86,10 @@ export function MyTasksBoard({ cards, touch }: { cards: BoardCard[]; touch: bool
   const moveTo = (card: BoardCard, column: string) => {
     const due = dropDue(column, card.due, today);
     if (due === undefined) return;
-    const valueOf = (item: PostponeItem) => due && dayWithOwnTime(due, item, browserZone());
-    if (card.onMoveEach) card.onMoveEach(valueOf);
-    else card.onMove(valueOf({ due: card.due, dueAt: card.dueAt, canTime: !!card.canTime }));
+    // Each with its own time of day (#1031).
+    const value = (item: PostponeItem) => (due === null ? null : valueOnDay(due, item, zone));
+    if (card.onMoveEach) card.onMoveEach(value);
+    else card.onMove(value({ due: card.due, dueAt: card.dueAt ?? null, canTime: !!card.canTime }));
   };
   const drop = (column: string) => (e: React.DragEvent) => {
     e.preventDefault();

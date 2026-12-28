@@ -15,17 +15,8 @@
 // each change back, in the order to run it (the reverse); tasks.batch.undo
 // runs it – one "Rückgängig" for the whole batch.
 import { z } from "zod";
-import { and, eq, inArray } from "drizzle-orm";
-import { rowsTable } from "@/modules/platform/db-schema/rows";
-import { parseZone } from "@/modules/shared/person-day";
+import { and, eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
-import { openSecret, sealSecret, signValue } from "@/modules/platform/secret-box";
-import { moveDateReminders, trackCompletion } from "@/modules/database-model/repeat-records";
-import { documentFingerprint } from "@/modules/databases/database-operations";
-import { moveRecordReminders, reminderMoves, restoreReminders, trackReminderMoves } from "@/modules/notifications/page-reminder-shift";
-import { parseRepeat } from "@/modules/shared/recurrence";
-import { dayWithOwnTime } from "@/modules/shared/postpone-options";
-import { taskDoneLogTable } from "@/modules/platform/db-schema/task-done-log";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { docTasksTable } from "@/modules/platform/db-schema/doc-tasks";
 import { membersTable } from "@/modules/platform/db-schema/members";
@@ -33,21 +24,23 @@ import { usersTable } from "@/modules/platform/db-schema/users";
 import { HttpError } from "@/modules/platform/http-error";
 import { ct } from "@/modules/platform/content-locale";
 import { requireRow } from "@/modules/record-access/require-row";
-import { doneRule, dueDates, recordDueField, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
+import { doneRule, dueDates, isDone, recordDueField, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
 import { isClosedStatus, TASK_STATUSES } from "@/modules/document-model/task-status";
 import { dueCells, rangeOther } from "@/modules/tasks/due-move";
 import { unwritableFieldIds } from "@/modules/record-access/field-access";
+import { parseZone } from "@/modules/shared/person-day";
+import { valueOnDay } from "@/modules/shared/postpone-options";
+import { isCellText } from "@/modules/database-model/empty-value";
 import { TASK_TEXT_MAX } from "@/modules/tasks/task-text-max";
 import { ISO_DAY } from "@/modules/shared/due-range";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import type { Field, Identity, Row, View } from "@/modules/shared/types";
 import { mayHear } from "@/modules/document-model/comment-recipients";
 import { ASSIGN_MAX, recordAssignment } from "@/modules/tasks/my-task-assign";
-import { nodeAtPath, taskItemPath, type RemovedTask } from "@/modules/tasks/doc-task-remove";
-import { extractTasks, NOT_READABLE_MESSAGE, trackDoneLog, writableTaskDocument } from "@/modules/tasks/doc-tasks";
-import { rewriteDocument } from "@/modules/document-model/document-rewrite";
-import { nextRepeatTask } from "@/modules/document-model/task-repeat-node";
-import { localToday } from "@/modules/document-model/task-due";
+import type { RemovedTask } from "@/modules/tasks/doc-task-remove";
+import { NOT_READABLE_MESSAGE, undoDocTaskCompletion } from "@/modules/tasks/doc-tasks";
+import { CompletionKept, undoRecordCompletion } from "@/modules/database-model/completion-undo";
+import { recordPageEdit } from "@/modules/document-model/page-activity";
 import { isMultiPerson, ONE_PERSON_MESSAGE, personCell, personIds } from "@/modules/database-model/person-values";
 
 const uuid = z.uuid();
@@ -73,8 +66,9 @@ export const tasksBatchInput = z.object({
   items: z.array(item).min(1).max(BATCH_MAX),
   op: z.discriminatedUnion("kind", [
     // The new due date (null: none); an item's own `due` wins.
+    // `zone`: the person's, so that a range keeps its times of day.
     z.object({ kind: z.literal("due"), due: day.nullable().optional(), zone: z.string().max(100).optional() }),
-    z.object({ kind: z.literal("done"), today: day.optional(), status: z.enum(["done", "cancelled"]).optional() }),
+    z.object({ kind: z.literal("done"), today: day.optional() }),
     z.object({ kind: z.literal("delete") }),
     // A journal as `targetId`: its today's day (#1037) – `today`/`zone` say which.
     z.object({ kind: z.literal("move"), targetId: uuid, today: day.optional(), zone: z.string().max(100).optional() }),
@@ -85,18 +79,17 @@ export const tasksBatchInput = z.object({
 type Item = z.infer<typeof item>;
 
 const taskStatus = z.enum(TASK_STATUSES);
-const childState = z.object({ index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), status: taskStatus });
 const deletedTask = z.object({ removed: z.record(z.string(), z.unknown()) });
 const moveUndo = z.object({ from: z.record(z.string(), z.unknown()), to: z.record(z.string(), z.unknown()) });
 const movedTask = z.object({ undo: moveUndo });
 
 // One step back; run in the order of the list.
 const undoStep = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("task.update"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), due: day.nullable().optional(), status: taskStatus.optional(), repeat: z.string().max(60).nullable().optional(), assignees: z.array(uuid).max(ASSIGN_MAX).optional(), children: z.array(childState).max(5000).optional(), closedAs: taskStatus.optional(), logged: z.array(uuid).max(5000).optional() }),
-  z.object({ kind: z.literal("task.delete"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), occurrence: z.string().optional() }),
+  z.object({ kind: z.literal("task.update"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX), due: day.nullable().optional(), status: taskStatus.optional(), repeat: z.string().max(60).nullable().optional(), assignees: z.array(uuid).max(ASSIGN_MAX).optional() }),
+  z.object({ kind: z.literal("task.delete"), pageId: uuid, rowId: uuid.nullable().optional(), index: z.number().int().min(0).max(5000), text: z.string().max(TASK_TEXT_MAX) }),
   deletedTask.extend({ kind: z.literal("task.restore"), pageId: uuid, rowId: uuid.nullable().optional() }),
   moveUndo.extend({ kind: z.literal("task.move.undo") }),
-  z.object({ kind: z.literal("row.cells"), pageId: uuid, rowId: uuid, cells: z.record(z.string(), z.unknown()), successor: z.string().optional() }),
+  z.object({ kind: z.literal("row.cells"), pageId: uuid, rowId: uuid, cells: z.record(z.string(), z.unknown()) }),
   z.object({ kind: z.literal("row.restore"), rowId: uuid }),
 ]);
 export type BatchUndoStep = z.infer<typeof undoStep>;
@@ -201,40 +194,14 @@ async function taskStep(user: Identity, task: Extract<Item, { kind: "task" }>, o
   if (op.kind === "done") {
     const before = await stored(task);
     const status = taskStatus.parse(before?.status ?? (before && Number(before.checked) ? "done" : "open"));
-    const cancelled = op.status === "cancelled";
     if (before && isClosedStatus(status)) {
       if (before.text !== task.text) throw new HttpError(409, "Die Aufgabe wurde inzwischen geändert. Bitte neu laden.");
-      if (!cancelled || status === "cancelled") return null;
-    }
-    await writableTaskDocument(user, where.pageId, where.rowId);
-    const children: z.infer<typeof childState>[] = [];
-    let successor: ReturnType<typeof nextRepeatTask> = null;
-    await rewriteDocument(where.pageId, where.rowId, user.id, (doc) => {
-      const path = taskItemPath(doc, task.index);
-      const parent = path && nodeAtPath(doc, path);
-      if (parent) {
-        for (const child of extractTasks(parent.toJSON()).slice(1))
-          children.push({ index: task.index + child.index, text: child.text.slice(0, TASK_TEXT_MAX), status: child.status });
-        if (!cancelled && before?.repeat) successor = nextRepeatTask(parent, op.today || localToday());
-      }
       return null;
-    });
-    const { result: { moves: reminders }, logged } = await trackDoneLog(() =>
-      trackReminderMoves(where.pageId, where.rowId, () =>
-        command(user, { action: "task.update", ...where, ...(cancelled ? { status: "cancelled" } : { checked: true }), ...(!!op.today && { today: op.today }) }, true),
-      ),
-    );
-    if (isClosedStatus(status)) return [];
-    const changed = children.filter((child) => !isClosedStatus(child.status));
-    const back: BatchUndoStep = { kind: "task.update", ...where, status, ...(!!before?.repeat && { repeat: before.repeat }), ...(changed.length && { children: changed }), ...(cancelled && { closedAs: "cancelled" }), ...(logged.length && { logged }) };
-    if (!successor) return [back];
-    const index = task.index + children.length + 1;
-    const occurrence = sealSecret(
-      JSON.stringify({ task: signValue("task-occurrence", JSON.stringify(successor)), reminders }),
-      `task-undo:${user.id}:${where.pageId}:${where.rowId}:${index}`,
-    );
+    }
+    await command(user, { action: "task.update", ...where, checked: true, ...(!!op.today && { today: op.today }) }, true);
+    const back: BatchUndoStep = { kind: "task.update", ...where, status, ...(!!before?.repeat && { repeat: before.repeat }) };
     // A recurring task put its next occurrence right after it: that goes first.
-    return [{ kind: "task.delete", ...where, index, occurrence }, back];
+    return before?.repeat ? [{ kind: "task.delete", ...where, index: task.index + 1 }, back] : [back];
   }
   if (op.kind === "delete") {
     const { removed } = deletedTask.parse(await command(user, { action: "task.delete", ...where }, true));
@@ -281,39 +248,24 @@ async function recordStep(user: Identity, record: Extract<Item, { kind: "record"
     const field = recordDueField(dates, cells);
     if (!field) throw new HttpError(400, ct("Eigenschaft fehlt.", "Property missing."));
     const zone = parseZone(op.zone);
-    const current = z.string().safeParse(cells[field.id]);
-    const due = record.due !== undefined ? record.due : op.due ? dayWithOwnTime(op.due, { due: null, dueAt: current.data, canTime: true }, zone ?? "UTC") : null;
+    const current = cells[field.id];
+    const dueAt = isCellText(current) && current.includes("T") ? current : null;
+    const due = record.due !== undefined ? record.due : op.due ? valueOnDay(op.due, { due: null, dueAt, canTime: true }, zone ?? "UTC") : null;
     // The range's other end comes along (#1776), if the person may write it.
     const range = rangeOther(views, field, fields, dates?.start);
     const other = range && !(await unwritableFieldIds(user, page, fields)).has(range.id) ? { field: range.id, value: cells[range.id] } : null;
-    const next = dueCells(field.id, cells[field.id], due, other, zone);
+    const next = dueCells(field.id, cells[field.id], due, other, zone ?? undefined);
     await command(user, { action: "row.update", pageId: page.id, rowId: row.id, version, cells: next }, true);
     return [{ kind: "row.cells", pageId: page.id, rowId: row.id, cells: Object.fromEntries(Object.keys(next).map((id) => [id, cells[id] ?? ""])) }];
   }
   if (op.kind === "done") {
-    if (op.status === "cancelled") throw new HttpError(400, ct("Einträge lassen sich so nicht abbrechen.", "Records cannot be cancelled this way."));
     const { fields, settings } = await recordFields(page.id);
     const rule = doneRule(fields, settings);
     if (!rule) throw new HttpError(400, ct("Diese Datenbank kennt kein „Erledigt“.", "This database has no “done” state."));
     const value = rule.field.type === "checkbox" ? true : rule.values[0];
     if (cells[rule.field.id] === value || (rule.field.type !== "checkbox" && rule.values.includes(String(cells[rule.field.id] ?? "")))) return null;
-    const { result: next, moves: reminders } = await trackReminderMoves(page.id, row.id, () =>
-      trackCompletion(row.id, () =>
-        command(user, { action: "row.update", pageId: page.id, rowId: row.id, version, cells: { [rule.field.id]: value } }, true),
-      ),
-    );
-    const back: BatchUndoStep = { kind: "row.cells", pageId: page.id, rowId: row.id, cells: { [rule.field.id]: cells[rule.field.id] ?? (rule.field.type === "checkbox" ? false : "") } };
-    if (next) {
-      const rows = await orm.select({ id: rowsTable.id, version: rowsTable.version })
-        .from(rowsTable).where(and(eq(rowsTable.page_id, page.id), inArray(rowsTable.id, [row.id, next.id])));
-      const current = rows.find((r) => r.id === row.id);
-      const successor = rows.find((r) => r.id === next.id);
-      if (current && successor) {
-        const snapshot = { ...next, version: current.version, nextVersion: successor.version, document: await documentFingerprint(next), reminders };
-        back.successor = sealSecret(JSON.stringify(snapshot), `task-undo:${user.id}:${page.id}:${row.id}`);
-      }
-    }
-    return [back];
+    await command(user, { action: "row.update", pageId: page.id, rowId: row.id, version, cells: { [rule.field.id]: value } }, true);
+    return [{ kind: "row.cells", pageId: page.id, rowId: row.id, cells: { [rule.field.id]: cells[rule.field.id] ?? (rule.field.type === "checkbox" ? false : "") } }];
   }
   if (op.kind === "delete") {
     await command(user, { action: "row.delete", pageId: page.id, rowId: row.id }, true);
@@ -325,74 +277,54 @@ async function recordStep(user: Identity, record: Extract<Item, { kind: "record"
   return [{ kind: "task.move.undo", ...moved.undo }];
 }
 
-const occurrenceUndo = z.object({ task: z.string(), reminders: reminderMoves });
-const completion = z.object({ id: uuid, reminders: reminderMoves, version: z.number().int(), nextVersion: z.number().int(), document: z.string() });
-
-async function undoRepeat(user: Identity, pageId: string, row: Row, token: string, command: CommandRunner) {
-  const conflict = new HttpError(409, "Der Eintrag wurde inzwischen geändert. Bitte erneut versuchen.");
-  let next: z.infer<typeof completion>;
-  try {
-    next = completion.parse(JSON.parse(openSecret(token, `task-undo:${user.id}:${pageId}:${row.id}`)));
-  } catch {
-    throw conflict;
-  }
-  if (row.version !== next.version || row.repeat) throw conflict;
-  const { row: successor } = await requireRow(user, pageId, next.id, true);
-  const repeat = parseRepeat(successor.repeat);
-  if (!repeat || successor.version !== next.nextVersion) throw conflict;
-  const raw = z.string().safeParse(row.cells);
-  await moveDateReminders(pageId, next.id, row.id, raw.success ? JSON.parse(raw.data) : row.cells);
-  await moveRecordReminders(pageId, next.id, row.id, 0);
-  await restoreReminders(next.reminders);
-  await command(user, { action: "rows.bulk", pageId, operation: "delete", rows: [{ id: next.id, version: next.nextVersion, document: next.document }] }, true);
-  await command(user, { action: "row.repeat", pageId, rowId: row.id, version: row.version, repeat }, true);
-}
-
-// "Rückgängig" for a whole batch: every step, in order.
-export async function undoTasksBatch(user: Identity, raw: Parameters<CommandRunner>[1], command: CommandRunner) {
+// "Rückgängig" for a whole batch: every step, in order. A step that opens a
+// task or record again takes back everything its completion did, as the
+// server noted it (modules/database-model/completion-undo.ts) – the step only says which one.
+// One whose next occurrence was worked on meanwhile stays completed; the
+// others are still undone, and `reason` says why.
+type ReopenStep = Extract<BatchUndoStep, { kind: "task.update" }>;
+const opens = (step?: BatchUndoStep): step is ReopenStep => step?.kind === "task.update" && !!step.status && !isClosedStatus(step.status);
+export async function undoTasksBatch(user: Identity, raw: Parameters<CommandRunner>[1], command: CommandRunner, afterCommit: (() => void)[]) {
   const { undo } = tasksBatchUndoInput.parse(raw);
-  for (const step of undo) {
+  const run = (body: Parameters<CommandRunner>[1]) => command(user, body, true);
+  let undone = 0;
+  // The completions that stay, with why.
+  const kept: CompletionKept[] = [];
+  // Whether the completion's note put the task or record back (or refused).
+  const reopened = async (takeBack: () => Promise<boolean>) => {
+    try {
+      return await takeBack();
+    } catch (e) {
+      if (!(e instanceof CompletionKept)) throw e;
+      kept.push(e);
+      undone--;
+      return true;
+    }
+  };
+  const reopenTask = (step: ReopenStep) =>
+    reopened(async () => {
+      const publish = await undoDocTaskCompletion(user, step);
+      if (!publish) return false;
+      afterCommit.push(publish);
+      await recordPageEdit(user, step.pageId);
+      return true;
+    });
+  for (let i = 0; i < undo.length; i++) {
+    const step = undo[i];
+    const next = undo.at(i + 1);
+    undone++;
     if (step.kind === "task.update") {
-      const { kind: _kind, children = [], closedAs = "done", logged, ...rest } = step;
-      let restored = children;
-      if (children.length) {
-        await writableTaskDocument(user, step.pageId, step.rowId ?? null);
-        await rewriteDocument(step.pageId, step.rowId ?? null, user.id, (doc) => {
-          const now = extractTasks(doc.toJSON());
-          if (children.some((child) => now[child.index]?.text.slice(0, TASK_TEXT_MAX) !== child.text))
-            throw new HttpError(409, "Die Aufgabe wurde inzwischen geändert. Bitte neu laden.");
-          restored = children.filter((child) => now[child.index].status === closedAs);
-          return null;
-        });
-      }
+      if (opens(step) && (await reopenTask(step))) continue;
+      const { kind: _kind, ...rest } = step;
       await command(user, { action: "task.update", ...rest }, true);
-      for (const child of restored)
-        await command(user, { action: "task.update", pageId: step.pageId, rowId: step.rowId, ...child }, true);
-      const l = taskDoneLogTable;
-      if (logged?.length)
-        await orm.delete(l).where(and(inArray(l.id, logged), eq(l.page_id, step.pageId), eq(l.row_id, step.rowId || ""), eq(l.user_id, user.id)));
     } else if (step.kind === "task.delete") {
-      const { kind: _kind, occurrence, ...rest } = step;
-      if (occurrence) {
-        const rowId = step.rowId ?? null;
-        const conflict = new HttpError(409, "Die Aufgabe wurde inzwischen geändert. Bitte neu laden.");
-        let undone: z.infer<typeof occurrenceUndo>;
-        try {
-          undone = occurrenceUndo.parse(JSON.parse(openSecret(occurrence, `task-undo:${user.id}:${step.pageId}:${rowId}:${step.index}`)));
-        } catch {
-          throw conflict;
-        }
-        await writableTaskDocument(user, step.pageId, rowId);
-        await rewriteDocument(step.pageId, rowId, user.id, (doc) => {
-          const path = taskItemPath(doc, step.index);
-          const next = path && nodeAtPath(doc, path);
-          if (!next || undone.task !== signValue("task-occurrence", JSON.stringify(next))) throw conflict;
-          return null;
-        });
-        await command(user, { action: "task.delete", ...rest }, true);
-        await restoreReminders(undone.reminders);
+      // The next occurrence of the recurring task the following step opens again.
+      if (opens(next) && next.pageId === step.pageId && (next.rowId || null) === (step.rowId || null) && next.index === step.index - 1 && (await reopenTask(next))) {
+        i++;
         continue;
       }
+      undone--;
+      const { kind: _kind, ...rest } = step;
       try {
         await command(user, { action: "task.delete", ...rest }, true);
       } catch (e) {
@@ -402,10 +334,21 @@ export async function undoTasksBatch(user: Identity, raw: Parameters<CommandRunn
     } else if (step.kind === "task.restore") await command(user, { action: "task.restore", pageId: step.pageId, rowId: step.rowId, removed: step.removed }, true);
     else if (step.kind === "task.move.undo") await command(user, { action: "task.move.undo", from: step.from, to: step.to }, true);
     else if (step.kind === "row.cells") {
-      const { row } = await requireRow(user, step.pageId, step.rowId, true);
-      if (step.successor) await undoRepeat(user, step.pageId, row, step.successor, command);
-      await command(user, { action: "row.update", pageId: step.pageId, rowId: step.rowId, version: Number(row.version) + (step.successor ? 1 : 0), cells: step.cells }, true);
+      const { page } = await requireRow(user, step.pageId, step.rowId, true);
+      const { fields, settings } = await recordFields(page.id);
+      const rule = doneRule(fields, settings);
+      if (rule && rule.field.id in step.cells && !isDone(rule, step.cells)) {
+        const { [rule.field.id]: _state, ...others } = step.cells;
+        if (await reopened(() => undoRecordCompletion(user, { pageId: page.id, rowId: step.rowId, field: rule.field.id }, run))) {
+          if (!Object.keys(others).length) continue;
+          step.cells = others;
+        }
+      }
+      const { row } = await requireRow(user, page.id, step.rowId, true);
+      await command(user, { action: "row.update", pageId: page.id, rowId: step.rowId, version: Number(row.version), cells: step.cells }, true);
     } else await command(user, { action: "row.trash.restore", trashId: step.rowId }, true);
   }
-  return { ok: true };
+  const [first] = kept;
+  if (first && undone <= 0) throw first;
+  return { ok: true, ...(!!first && { skipped: kept.length, reason: first.message }) };
 }

@@ -973,7 +973,7 @@
               "selectable", "no-select", "loading", "multiline", "open", "chosen", "phone", "nodrag", "template-grid", "rich-text-input",
               "selected", "wf-inline", "workflow-page", "wf-dialog", "wf-head", "wf-side", "wf-panel", "wf-palette", "wf-canvas", "wf-card", "wf-port", "wf-port-label",
               "wf-handle-in", "wf-handle-out", "wf-mark-added", "wf-mark-changed", "wf-tapbar", "wf-template", "wf-group", "wf-cond-group",
-              "wf-chip", "wf-filter-pop", "wf-check-state", "wf-testbar", "wf-changesbar", "wf-list-node", "wf-step-error", "wf-run-list",
+              "wf-chip", "wf-filter-pop", "wf-check-state", "wf-draft-state", "wf-testbar", "wf-changesbar", "wf-list-node", "wf-step-error", "wf-run-list",
               "wf-run-head", "wf-run-graph", "wf-timeline", "wf-approval", "wf-ai-nodes", "wf-version-graph", "wf-diff",
               "automation-list", "automation-editor", "automation-task", "automation-word"
             ]
@@ -1235,13 +1235,13 @@
       }
     },
     {
-      "files": ["modules/office/ui/**", "modules/files/ui/office-edit-link.tsx", "modules/settings/ui/admin/office-server.tsx", "modules/settings/ui/user/drive.tsx"],
+      "files": ["modules/files/ui/office-edit-link.tsx", "modules/settings/ui/admin/office-server.tsx", "modules/settings/ui/user/drive.tsx"],
       "rules": {
         "shadcn/no-unknown-classes": [
           "error",
           {
             "allow": [
-              "office-page-frame", "file-preview-button", "office-card-edit", "office-edit-tool", "button", "primary", "compact", "danger", "icon-button",
+              "file-preview-button", "office-card-edit", "office-edit-tool", "button", "primary", "compact", "danger", "icon-button",
               "admin-text-setting", "multiline", "admin-text-actions", "setting-row", "setting-note", "wide", "integration-secret", "integration-list",
               "api-token-name", "api-token-badges", "api-token-form"
             ]
@@ -1250,10 +1250,43 @@
         "shadcn/no-raw-colors": "error",
         "shadcn/no-arbitrary-values": [
           "error",
-          { "allow": ["*-[*rem]", "*-[max(*--desktop-*", "m-[0]", "p-[0]", "min-w-[0]", "[list-style:none]"] }
+          { "allow": ["*-[*rem]", "m-[0]", "p-[0]", "min-w-[0]", "[list-style:none]"] }
         ],
         "shadcn/require-static-classes": "error",
         "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+      }
+    },
+    // The office editors. Allowed names: the shared classes of menus and their sheets, of buttons
+    // and dialogs, and the hooks that tests, the print view or the drawing style sheets find
+    // elements by (office-*, sheet-menus, ic-*, os-*).
+    {
+      "files": ["modules/office/ui/**"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "office-*", "os-*", "ic-*", "sheet-menus", "context-anchor", "sr-only", "spin", "ui-button", "ui-button-secondary", "ui-button-label", "ui-icon-button", "ui-size-md", "button", "compact", "primary", "muted", "error", "field-error", "text-button", "segmented", "dropdown", "dropdown-item", "dropdown-item-label", "dropdown-shortcut", "dropdown-check", "dropdown-separator", "danger",
+              "menu-label", "page-menu-sub-trigger", "page-menu-sub-caret"
+            ]
+          }
+        ],
+        "shadcn/no-raw-colors": "error",
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["*:content-['']", "*-[*rem]", "[scrollbar-width:none]", "*-[max(*--desktop-*", "m-[0]", "p-[0]", "min-w-[0]", "[list-style:none]"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              { "pattern": "^(Sub)?Content$", "allow": ["layout", "dropdown"] },
+              { "pattern": "^(Checkbox)?Item$", "allow": ["layout", "dropdown-item", "danger"] },
+              { "pattern": "^SubTrigger$", "allow": ["dropdown-item", "page-menu-sub-trigger"] },
+              { "pattern": "^Label$", "allow": ["menu-label"] },
+              { "pattern": "^Separator$", "allow": ["dropdown-separator"] }
+            ]
+          }
+        ]
       }
     },
     {
@@ -1285,8 +1318,44 @@
         "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
       }
     },
+    // A theme's colours in small, a dashboard tile's look and its page links. Allowed names: the shared
+    // classes of buttons and dashboard tiles, the option colours (option-swatch, opt-*)
+    // and the hooks of the gallery (tile-look-rule, tile-look-add, dashboard-link-row).
     {
-      "files": ["modules/folders/ui/**", "modules/encrypted-folders/ui/**", "modules/file-versions/ui/**", "modules/unsent/ui/**"],
+      "files": ["modules/appearance/ui/theme-swatch.tsx", "modules/home/ui/dashboard-links.tsx", "modules/home/ui/tile-look-fields.tsx", "modules/ui/ui/color-swatch.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          {
+            "allow": [
+              "button", "text-button", "icon-button", "dashboard-check", "dashboard-muted", "option-swatch", "opt-*",
+              "tile-look-rule", "tile-look-add", "dashboard-link-row"
+            ]
+          }
+        ],
+        "shadcn/no-raw-colors": ["error", { "allow": ["text-button"] }],
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["grid-cols-[*"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+      }
+    },
+    // Vocabularies: a term's card, adding one, the database's settings. Allowed names: the shared classes of
+    // buttons, notes and the previews of links, and what vocabulary-marks.css styles in the card.
+    {
+      "files": ["modules/vocabulary/ui/**"],
+      "rules": {
+        "shadcn/no-unknown-classes": [
+          "error",
+          { "allow": ["button", "primary", "muted", "error", "modal-actions", "link-preview", "vocabulary-preview", "vocabulary-preview-text"] }
+        ],
+        "shadcn/no-raw-colors": "error",
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["*:*-[*rem*]"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+      }
+    },
+    {
+      "files": ["modules/folders/ui/**", "modules/encrypted-folders/ui/**", "modules/file-versions/ui/**", "modules/unsent/ui/**", "modules/ui/ui/menu-switch.tsx"],
       "rules": {
         "shadcn/no-unknown-classes": [
           "error",
@@ -1295,7 +1364,7 @@
               "icon-button", "field-error", "segmented", "sr-only", "ui-button", "ui-button-secondary", "ui-icon-button", "ui-size-sm",
               "folder-page-link", "folder-file-link", "folder-picture", "folder-date", "folder-effects", "as-tiles",
               "folder-tree-upload", "folder-tree-summary", "folder-tree-names", "folder-tree-notes", "file-page-uploads", "file-page-uploads-head",
-              "upload-placeholder-status", "file-version", "file-version-notes", "unsent-note-button", "unsent-list"
+              "upload-placeholder-status", "file-version", "file-version-notes", "unsent-note-button", "unsent-list", "menu-switch", "group/switch"
             ]
           }
         ],
@@ -2490,7 +2559,7 @@
       "rules": {
         "shadcn/no-unknown-classes": ["error", { "allow": ["all-calendars", "utility-content", "utility-title", "text-button", "icon-button", "calendar-list", "calendar-list-row", "calendar-list-color"] }],
         "shadcn/no-raw-colors": ["error", { "allow": ["text-button"] }],
-        "shadcn/no-arbitrary-values": ["error", { "allow": ["max-w-[90rem]", "text-[1.75rem]", "leading-[1.2]", "phone-sheet:text-[1.5rem]", "@min-[62.5rem]/main:grid-cols-[*", "[&_.calendar-hours-scroll.week_.calendar-hours]:*", "[background:color-mix(*"] }],
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["max-w-[90rem]", "text-[1.75rem]", "leading-[1.2]", "phone-sheet:text-[1.5rem]", "@min-[62.5rem]/main:grid-cols-[*", "[&_.calendar-hours-scroll.week_.calendar-hours]:*", "[background:color-mix(*", "[background:var(--swatch)]", "supports-[color:color-mix(*"] }],
         "shadcn/require-static-classes": "error",
         "shadcn/no-restyle": "error"
       }

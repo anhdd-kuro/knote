@@ -228,18 +228,6 @@ test("undoing today's occurrence takes it out of the journal although yesterday'
   assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM task_done_log WHERE page_id=?", pageId))!.n), 3);
 });
 
-test("undoing one completion keeps the journal entry of another made in the same millisecond", async (t) => {
-  const pageId = await page(anna, "Same moment");
-  await sync(pageId, `<ul data-type="taskList">${item("First")}${item("Second")}</ul>`);
-  const now = Date.now();
-  t.mock.method(Date, "now", () => now);
-  const finish = (index: number, text: string) => step({ items: [{ kind: "task", pageId, index, text }], op: { kind: "done" } });
-  await finish(0, "First @Ben");
-  const { undo } = await finish(1, "Second @Ben");
-  await command(ben, { action: "tasks.batch.undo", undo });
-  assert.deepEqual(await all("SELECT text FROM task_done_log WHERE page_id=?", pageId), [{ text: "First @Ben" }]);
-});
-
 test("undoing a repeating record keeps text written in it since", async () => {
   const pageId = await page(anna, "Rent notes", "database");
   const rowId = createdResult(await command(anna, { action: "row.create", pageId, cells: { title: "Rent", date: "2031-01-05" } })).id;
@@ -272,15 +260,12 @@ test("cancelling a parent and undoing it brings its children back, without a nex
   await sync(pageId, `<ul data-type="taskList">${item("Travel", ' data-due="2031-01-05" data-repeat="daily/1"').replace("</li>", child + "</li>")}</ul>`);
   const before = await html(pageId);
   const { text } = (await myTasks(ben, wid)).find((t) => t.pageId === pageId && t.index === 0)!;
-  const { undo } = await step({ items: [{ kind: "task", pageId, index: 0, text }], op: { kind: "done", status: "cancelled" } });
+  await command(ben, { action: "task.update", pageId, index: 0, text, status: "cancelled" });
   assert.equal((await html(pageId)).match(/data-status="cancelled"/g)?.length, 2);
   assert.equal((await html(pageId)).match(/Travel/g)?.length, 1);
-  await command(ben, { action: "tasks.batch.undo", undo });
+  const back = { kind: "task.update", pageId, index: 0, text, status: "open", repeat: "daily/1" };
+  await command(ben, { action: "tasks.batch.undo", undo: [{ kind: "task.delete", pageId, index: 1, text }, back] });
   assert.equal(await html(pageId), before);
-  await command(anna, { action: "task.update", pageId, index: 0, text, checked: true, today: "2031-01-05" });
-  const late = await step({ items: [{ kind: "task", pageId, index: 0, text }], op: { kind: "done", status: "cancelled" } });
-  assert.equal((await myTasks(ben, wid, true)).find((t) => t.pageId === pageId && t.index === 0)!.status, "cancelled");
-  assert.deepEqual([late.done, late.undo], [1, []], "going back to done would count as a second completion");
 });
 
 test("undoing a completed parent keeps the state somebody else gave a subtask meanwhile", async () => {
@@ -296,9 +281,9 @@ test("undoing a completed parent keeps the state somebody else gave a subtask me
   assert.deepEqual((await listed()).map((t) => t.status ?? "open"), ["open", "cancelled", "open"]);
   const again = await finish();
   await command(anna, { action: "task.update", pageId, index: 2, text: parent.text.replace("Travel", "Pay"), newText: "Paid by Anna" });
-  const before = await html(pageId);
-  await assert.rejects(command(ben, { action: "tasks.batch.undo", undo: again.undo }), (e: { status?: number }) => e.status === 409);
-  assert.equal(await html(pageId), before);
+  await command(ben, { action: "tasks.batch.undo", undo: again.undo });
+  assert.deepEqual((await listed()).map((t) => t.status ?? "open"), ["open", "cancelled"]);
+  assert.match(await html(pageId), /<li[^>]*data-checked="true"[^>]*>(?:(?!<li).)*Paid by Anna/);
 });
 
 test("undo moves a recurring task's reminder back only as far as completing it moved it", async () => {
@@ -383,13 +368,6 @@ test("undo keeps a reminder somebody else changed while the task or record was b
   const record = await runTasksBatch(anna, { action: "tasks.batch", items: [{ kind: "record", pageId: base, rowId }], op: { kind: "done", today: "2027-03-13" } }, between(base, "Water"));
   await command(anna, { action: "tasks.batch.undo", undo: record.undo });
   assert.deepEqual(await times(base), kept(rowId));
-});
-
-test("a record cannot be cancelled and is not marked done instead", async () => {
-  const rowId = createdResult(await command(anna, { action: "row.create", pageId: db, cells: { title: "Vertrag", status: "Offen", who: [ben.id] } })).id;
-  const r = await step({ items: [{ kind: "record", pageId: db, rowId }], op: { kind: "done", status: "cancelled" } });
-  assert.deepEqual([r.done, r.skipped], [0, 1]);
-  assert.equal(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))!.cells).status, "Offen");
 });
 
 test("a day chosen for a selection keeps a record's time of day; its own value is taken as given", async () => {

@@ -4,13 +4,7 @@
 // modules/import-export/markdown-records.ts).
 import { ct } from "@/modules/platform/content-locale";
 import type { Field } from "@/modules/shared/types";
-
-export const needsApostrophe = (value: string) => {
-  if (/^[\t\r\n]/.test(value)) return true;
-  let start = 0;
-  while (value.charCodeAt(start) <= 32) start++;
-  return /[=+\-@]/.test(value.charAt(start));
-};
+import { yesNoWord } from "@/modules/shared/checkbox-words";
 
 export const NOTION_ID = /\s+([0-9a-f]{32})$/i;
 // The title in an entry's name; empty where the name holds none (Notion
@@ -88,7 +82,7 @@ export function inferField(
   if (index === 0 || !filled.length) return { id: fid, name, type: "text" };
   if (filled.every((v) => /^-?\d+(?:[.,]\d+)?$/.test(v)))
     return { id: fid, name, type: "number" };
-  if (filled.every((v) => /^(yes|no|ja|nein|true|false)$/i.test(v)))
+  if (filled.every((v) => yesNoWord(v) !== null))
     return { id: fid, name, type: "checkbox" };
   if (filled.every((v) => importDate(v)))
     return { id: fid, name, type: "date" };

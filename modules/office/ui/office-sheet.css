@@ -1,0 +1,109 @@
+/* The spreadsheet editor (modules/office/ui/sheet-editor.tsx): only what
+   IronCalc draws, which no class can be put on. The rest is Tailwind in
+   sheet-editor.tsx and sheet/. */
+
+/* Where the menus go (menu-host.ts): the class keeps the grid from taking the
+   focus back; none of the look it has in IronCalc's own style sheet. */
+.sheet-menus.ic-border-picker {
+  display: contents;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* IronCalc's colours and fonts, from the tokens. */
+.office-sheet-grid.ic-root {
+  --typography-font-family: var(--font-ui);
+  --typography-font-size: var(--text-md);
+  --palette-common-black: var(--text);
+  --palette-common-white: var(--bg);
+  --palette-primary-main: var(--blue);
+  --palette-primary-light: var(--blue-light);
+  --palette-primary-dark: var(--accent-strong);
+  --palette-primary-contrast-text: var(--on-accent);
+  --palette-secondary-main: var(--blue);
+  --palette-error-main: var(--danger);
+  --palette-grey-50: var(--surface);
+  --palette-grey-100: var(--surface);
+  --palette-grey-200: var(--hover);
+  --palette-grey-300: var(--border);
+  --palette-grey-400: var(--border);
+  --palette-grey-500: var(--muted);
+  --palette-grey-600: var(--muted);
+  --palette-grey-700: var(--secondary);
+  --palette-grey-800: var(--secondary);
+  --palette-grey-900: var(--text);
+  --palette-surface-elevated: var(--bg);
+  --palette-surface-elevated-border: var(--border);
+  --palette-input-background: var(--bg);
+  --palette-input-border: var(--border);
+  --shadow-md: var(--shadow);
+  --palette-sheet-header-corner-background: var(--surface);
+  --palette-sheet-header-background: var(--surface);
+  --palette-sheet-header-text-color: var(--secondary);
+  --palette-sheet-header-selected-background: var(--blue-light);
+  --palette-sheet-header-full-selected-background: var(--blue-light);
+  --palette-sheet-header-global-selector-color: var(--border);
+  --palette-sheet-header-selected-color: var(--blue);
+  --palette-sheet-header-border-color: var(--border);
+  --palette-sheet-grid-color: var(--border);
+  --palette-sheet-grid-separator-color: var(--border);
+  --palette-sheet-default-text-color: var(--text);
+  --palette-sheet-outline-color: var(--blue);
+  --palette-sheet-outline-editing-color: var(--blue-light);
+  --palette-sheet-outline-background-color: var(--cell-selection);
+  --palette-sheet-cell-array-structure-color: var(--blue);
+  --palette-sheet-default-cell-font-family: var(--font-ui);
+  --palette-sheet-header-font: 500 12px var(--font-ui);
+}
+/* 0px: the bars it keeps room for are not shown (below). */
+.office-sheet-grid .ic-widget {
+  --toolbar-height: 0px;
+  --navigation-height: 0px;
+  --formula-bar-height: 36px;
+}
+/* Its own tools and tabs. */
+.office-sheet-grid :is(.ic-toolbar-wrapper, .ic-sheet-tab-bar-container, .ic-right-drawer, .ic-formula-bar-address, .ic-formula-bar-button, .ic-worksheet-link-tooltip-actions, .ic-fh-link) {
+  display: none;
+}
+/* The grid counts their borders in addition (globals.css does not). */
+.office-sheet-grid :is(.ic-worksheet-cell-outline, .ic-worksheet-area-outline, .ic-worksheet-extend-to-outline, .ic-worksheet-editor-wrapper, .ironcalc-cell-handle) {
+  box-sizing: content-box;
+}
+/* Room for the name box (sheet-editor.tsx, NameBox) at its start. */
+.office-sheet-grid .ic-formula-bar-root {
+  padding-left: calc(92px + var(--space-3));
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+}
+.office-sheet-grid .ic-formula-bar-divider {
+  margin: 0 var(--space-2);
+}
+.office-sheet-grid .ic-formula-bar-editor-wrapper,
+.office-sheet-grid .ic-worksheet-editor-wrapper {
+  font-family: var(--font-ui);
+}
+/* While only a cell is selected its field takes what is typed (sheet/typing.ts):
+   there, but not to be seen. */
+@media (pointer: fine) {
+  .office-sheet-grid .ic-worksheet-editor-wrapper .ic-editor-container--hidden {
+    display: block;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.office-sheet-grid .ic-worksheet-wrapper {
+  scrollbar-color: var(--border) transparent;
+}
+
+/* A finger needs a higher line for formulas (its name box, and what lies over
+   the cells, follow: tasks-field-touch in sheet-editor.tsx, overlay.tsx). */
+@media (max-width: 767.98px), (pointer: coarse) {
+  .office-sheet-grid .ic-widget {
+    --formula-bar-height: 44px;
+  }
+}
+@media (max-width: 767.98px) {
+  .office-sheet-grid .ic-formula-bar-root {
+    padding-left: calc(76px + var(--space-1));
+  }
+}

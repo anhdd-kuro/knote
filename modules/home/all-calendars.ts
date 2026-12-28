@@ -74,8 +74,10 @@ export async function allCalendars(user: Identity, body: Parameters<typeof allCa
   let capped = found.length > sources.length;
   const colors = await deviceCalendarColors(sources.map((s) => s.pageId));
   const calendars = new Map<string, AllCalendars["calendars"][number]>();
+  // A record two views show is one entry, also when only one of them knows
+  // the end: then with the entered end.
   const events = new Map<string, AllCalendarsEvent>();
-  const implicitEnds = new Set<string>();
+  const open = new Set<string>();
   for (const source of sources) {
     const color = colors.get(source.pageId);
     calendars.set(source.pageId, { id: source.pageId, name: source.database, ...(color && { color }) });
@@ -88,16 +90,19 @@ export async function allCalendars(user: Identity, body: Parameters<typeof allCa
     if (entries.length > ALL_CALENDARS_PER_SOURCE) capped = true;
     for (const e of entries.slice(0, ALL_CALENDARS_PER_SOURCE)) {
       const id = `${e.rowId}:${e.start}`;
-      const existing = events.get(id);
-      if (existing) {
-        if (!e.implicitEnd && implicitEnds.delete(id)) existing.end = e.end;
+      const there = events.get(id);
+      if (there) {
+        if (open.has(id) && !e.openEnd) {
+          there.end = e.end;
+          open.delete(id);
+        }
         continue;
       }
       if (events.size >= ALL_CALENDARS_EVENTS) {
         capped = true;
         break;
       }
-      if (e.implicitEnd) implicitEnds.add(id);
+      if (e.openEnd) open.add(id);
       events.set(id, { id, title: e.title, start: e.start, end: e.end, timed: e.timed, pageId: e.pageId, rowId: e.rowId });
     }
   }

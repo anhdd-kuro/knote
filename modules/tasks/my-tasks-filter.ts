@@ -4,7 +4,6 @@
 // records My tasks shows with "Fällig: Heute", and the two cannot drift.
 // No dependencies on the server: it runs in the browser as well.
 import { inDueRange, type DueRange } from "@/modules/shared/due-range";
-import { deviceZone } from "@/modules/shared/person-day";
 
 export type TaskSource = "all" | "documents" | "databases";
 // "mine": what the server gives me as mine – for documents every task it
@@ -28,29 +27,27 @@ export const wantsRecords = (f: Pick<MyTasksFilters, "source" | "person">) => f.
 export const docTaskShown = (task: { due: string | null; checked: boolean; own?: boolean }, f: MyTasksFilters, today: string) =>
   f.source !== "databases" && (f.person !== "own" || !!task.own) && inDueRange(task.due, task.checked, f.range, today);
 
-export const recordDay = (today: string, zone = globalThis.window && today ? deviceZone() : null) => ({
-  today,
-  ...(zone && { zone }),
-});
-
 // The records' side is filtered by the server (modules/tasks/cross-records.ts): its
 // filter for these choices. `tasks`: only databases whose records can be
-// done (a status or checkbox).
-export const recordsFilter = (f: Pick<MyTasksFilters, "person" | "range" | "done">, today: string, extra: { databases?: string[]; query?: string; zone?: string | null } = {}) => ({
+// done (a status or checkbox). `zone`: the reader's, for the day a date with
+// a time falls on – `today` is a day of that zone.
+type RecordsExtra = { databases?: string[]; query?: string; zone?: string | null };
+export const recordsFilter = (f: Pick<MyTasksFilters, "person" | "range" | "done">, today: string, extra: RecordsExtra = {}) => ({
   mine: f.person === "mine",
   open: !f.done,
   due: f.range,
   databases: extra.databases ?? [],
   query: extra.query ?? "",
   tasks: true,
-  ...recordDay(today, extra.zone),
+  today,
+  ...(!!extra.zone && { zone: extra.zone }),
 });
 
 // The requests of My tasks' list for one workspace (modules/tasks/ui/my-tasks.tsx)
 // – also asked for ahead by the sidebar's Aufgaben tab (modules/ui/tab-prefetch.ts),
 // so both must build the same address.
 export const myTasksUrl = (workspaceId: string, done: boolean) => `/api/tasks?workspace=${workspaceId}${done ? "&done=1" : ""}`;
-export const myRecordsUrl = (workspaceId: string, f: Pick<MyTasksFilters, "person" | "range" | "done">, today: string, extra: { databases?: string[]; query?: string } = {}) =>
+export const myRecordsUrl = (workspaceId: string, f: Pick<MyTasksFilters, "person" | "range" | "done">, today: string, extra: RecordsExtra = {}) =>
   `/api/records?workspace=${workspaceId}&filter=${encodeURIComponent(JSON.stringify(recordsFilter(f, today, extra)))}`;
 // The sidebar's Aufgaben tab (modules/tasks/ui/sidebar-tasks.tsx): due in the next
 // seven days.
