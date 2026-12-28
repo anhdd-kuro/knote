@@ -278,14 +278,30 @@ function fileKey(url) {
   const search = url.search.slice(1).split("&").filter((part) => !part.startsWith("v=")).join("&");
   return url.pathname + (search ? `?${search}` : "");
 }
+const originalsLoading = new Map();
 async function askedRequest(request, url) {
   const original = smallPicture(url.pathname + url.search);
   if (!original) return request;
   try {
-    if (!(await caches.match(original, { cacheName: DATA_CACHE }))) return request;
+    if (!originalsLoading.has(original) && !(await caches.match(original, { cacheName: DATA_CACHE }))) return request;
   } catch {}
   const { mode, credentials, cache, redirect, signal } = request;
   return new Request(original, { mode, credentials, cache, redirect, signal });
+}
+async function dataAnswer(request, url) {
+  const key = request.mode === "navigate" ? "/" : fileKey(url);
+  const asked = await askedRequest(request, url);
+  const original = FILE_EXACT.test(key) && !smallPicture(cacheKey(asked));
+  if (original) originalsLoading.set(key, (originalsLoading.get(key) ?? 0) + 1);
+  try {
+    return await networkFirst(asked, DATA_CACHE, key);
+  } finally {
+    if (original) {
+      const left = originalsLoading.get(key) - 1;
+      if (left) originalsLoading.set(key, left);
+      else originalsLoading.delete(key);
+    }
+  }
 }
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
@@ -295,8 +311,9 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       if (!(await offlineReady())) return fetch(event.request);
       if (kind === "drawio") return drawioFile(event.request, url);
+      if (kind === "data") return dataAnswer(event.request, url);
       return networkFirst(
-        kind === "data" ? await askedRequest(event.request, url) : event.request,
+        event.request,
         kind === "static" ? await currentStaticCache() : DATA_CACHE,
         event.request.mode === "navigate" ? "/" : fileKey(url),
         kind === "static",

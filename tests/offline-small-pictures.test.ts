@@ -202,6 +202,34 @@ async function device(server: Server, tileQuery: string, source?: string) {
 }
 type Device = Awaited<ReturnType<typeof device>>;
 
+test("a tile asks for the original while that is still loading for the first time", async () => {
+  const server: Server = { content: "A", status: 200, noCopy: false, online: true };
+  for (const order of [[0, 0], [1, 0]]) {
+    server.content = "A";
+    const small = await device(server, "?w=640");
+    small.open();
+    await settle();
+    server.content = "B";
+    small.tile();
+    await settle();
+    assert.deepEqual(small.downloads, [file(kept), file(kept)]);
+    for (const index of order) {
+      await small.release(index);
+      await settle();
+    }
+    assert.equal(await small.kept(), order[0] ? "original A" : "original B");
+    assert.equal(small.shown[1].text, "original B");
+  }
+  const fresh = await device(server, "?w=640");
+  fresh.open();
+  await settle();
+  await fresh.release(0, "broken");
+  await settle();
+  fresh.tile();
+  await settle();
+  assert.equal(fresh.downloads.at(-1), file(kept, "?w=640"), "a load that failed no longer counts");
+});
+
 async function devices() {
   const server: Server = { content: "A", status: 200, noCopy: false, online: true };
   const [plain, small] = [await device(server, ""), await device(server, "?w=640")];
