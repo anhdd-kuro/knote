@@ -8197,7 +8197,10 @@ function DatabaseViewBody({
                       }
                       // The column's menu opens under it (Edit property,
                       // Change type, Filter, Sort …), as on a right click.
+                      // On a locked page it has no entries: the property itself
+                      // opens, to read e.g. its formula.
                       onClick={(e) => {
+                        if (!optionsEditable && !viewEditable) return openFieldSettings(f);
                         const box = e.currentTarget.getBoundingClientRect();
                         setHeaderMenu({ x: box.left, y: box.bottom + 4, id: f.id });
                       }}
