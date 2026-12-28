@@ -98,7 +98,7 @@ export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; gr
   return (
     <section aria-label={t("Läufe", "Runs")}>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="mx-0 my-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("Filter||noun", "Filter||noun")}>
+        <div className="mx-0 my-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("Filter", "Filter||noun")}>
           {FILTERS.map(([v, de, en]) => (
             <button key={v} type="button" className={cn("button compact aria-pressed:[background:var(--blue-light)] aria-pressed:border-primary aria-pressed:text-accent-strong", filter === v && "chosen")} aria-pressed={filter === v} onClick={() => setFilter(v)}>
               {t(de, en)}
@@ -254,7 +254,7 @@ export function RunView({
                   <span className="muted">
                     {" "}
                     · {stepStatus(s.status, t)}
-                    {s.status === "waiting" && s.dueAt && s.dueAt < 7_000_000_000_000_000 ? t(` bis ${displayDateTime(s.dueAt)}`, ` until ${displayDateTime(s.dueAt)}`) : ""}
+                    {s.status === "waiting" && s.dueAt && s.dueAt < 7_000_000_000_000_000 ? ` ${t(`bis ${displayDateTime(s.dueAt)}`, `until ${displayDateTime(s.dueAt)}`)}` : ""}
                     {s.attempt > 0 ? t(` · Versuch ${s.attempt + 1}`, ` · attempt ${s.attempt + 1}`) : ""}
                     {s.startedAt && s.finishedAt ? ` · ${duration(s.finishedAt - s.startedAt, locale)}` : ""}
                   </span>

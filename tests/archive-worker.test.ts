@@ -135,6 +135,23 @@ test("the archive read in a worker thread equals the one read on the request thr
   assert.deepEqual(warned.mock.calls.map((call) => String(call.arguments[0])).filter((line) => /tried to write/.test(line)), []);
 });
 
+test("a dashboard leaves the server without what its reader may not know, in a worker thread too", async () => {
+  const dashboard = await page(team, "Übersicht", "dashboard");
+  const tiles = [
+    { id: "l", type: "links", size: "medium", title: "", links: [{ page: text, label: "Offen" }, { page: inner, label: "Übernahme" }, { page: secret, label: "Gehälter" }] },
+    { id: "n", type: "number", size: "medium", title: "", source: inner, view: "", aggregate: "sum", field: "umsatz", target: 5 },
+  ];
+  await run("INSERT INTO dashboards(page_id,tiles) VALUES(?,?) ON CONFLICT(page_id) DO UPDATE SET tiles=excluded.tiles", dashboard, JSON.stringify(tiles));
+  const labels = { owner: ["Offen", "Übernahme", "Gehälter"], editor: ["Offen"] };
+  for (const [user, shown] of [[owner, labels.owner], [editor, labels.editor]] as const)
+    for (const where of [there, here]) {
+      const { manifest } = await contents(await where(async () => await bytesOf(await exportArchiveStream(user, wid))));
+      const [links, number] = manifest.pages.find((p: { id: string }) => p.id === dashboard).dashboard;
+      assert.deepEqual(links.links.map((l: { label: string }) => l.label), shown);
+      assert.equal(number.field, user === owner ? "umsatz" : "");
+      assert.equal(number.target, user === owner ? 5 : null);
+    }
+});
 test("an archive made in a worker thread is imported with its files", async () => {
   const zip = await there(() => exportArchive(owner, wid));
   const target = await createWorkspace(owner.id, "Ziel");
