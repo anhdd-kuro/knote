@@ -40,7 +40,7 @@ import { studyDecks } from "@/modules/study/study-stats";
 import { studyOptimize } from "@/modules/study/study-optimize";
 import { registeredCommandRunner } from "@/modules/platform/command-runner";
 import { database } from "@/modules/databases/database-row";
-import { relatedData } from "@/modules/database-model/related-data";
+import { relatedForRows } from "@/modules/database-model/related-data";
 import { computedCells } from "@/modules/database-model/database";
 import { queryDatabaseRows } from "@/modules/databases/database-query";
 import { cellText } from "@/modules/shared/cell-text";
@@ -509,10 +509,10 @@ async function getRecord(user: Identity, args: { databaseId: string; recordId: s
   const { page, row } = await requireRow(user, args.databaseId, args.recordId);
   await requireUnlocked(user, page);
   const schema = await readableDatabase(user, page, await database(page.id));
-  const { related, relatedSchemas } = await relatedData(user, page);
   const [parsed]: Row[] = await stripHiddenCells(user, page, [
     { ...row, cells: isText(row.cells) ? JSON.parse(row.cells) : row.cells },
   ]);
+  const { related, relatedSchemas } = await relatedForRows(user, page, schema.fields, [parsed]);
   const cells = computedCells(parsed, schema.fields, related, relatedSchemas);
   const [stored] = await orm
     .select({ html: rowDocumentsTable.html, state: rowDocumentsTable.state })
@@ -931,7 +931,7 @@ async function trashRecord(user: Identity, args: { databaseId: string; recordId:
   const { page, row } = await requireRow(user, args.databaseId, args.recordId, true);
   await requireUnlocked(user, page);
   await requirePlaintext(page);
-  if (page.locked) throw new HttpError(409, "Diese Seite ist gesperrt.");
+  if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
   await registeredCommandRunner()(user, { action: "row.delete", pageId: page.id, rowId: row.id });
   return {
     ok: true,
@@ -1365,7 +1365,7 @@ const tools: Tool[] = [
     write: false,
     thirdParty: true,
     run: async (user: Identity, args: { databaseId: string; recordId: string; before?: string; limit?: number }) =>
-      await rowActivity(user, args.databaseId, args.recordId, { before: args.before, limit: args.limit ?? 50 }),
+      await rowActivity(user, args.databaseId, args.recordId, { before: args.before, limit: args.limit ?? 50, plain: true }),
   },
   {
     name: "my_tasks",
