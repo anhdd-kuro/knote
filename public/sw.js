@@ -278,53 +278,14 @@ function fileKey(url) {
   const search = url.search.slice(1).split("&").filter((part) => !part.startsWith("v=")).join("&");
   return url.pathname + (search ? `?${search}` : "");
 }
-const CONTENT = "X-Flowplan-Content",
-  ORIGINAL_TIMEOUT = 5 * 60_000;
-const wantedContent = new Map();
-let originalLoads = Promise.resolve();
-async function currentOriginal(key, small) {
-  const content = small.get("X-Flowplan-No-Copy") === "1" ? "" : small.get(CONTENT);
-  if (content === null) return;
-  const running = wantedContent.has(key);
-  wantedContent.set(key, content);
-  if (running) return;
+async function askedRequest(request, url) {
+  const original = smallPicture(url.pathname + url.search);
+  if (!original) return request;
   try {
-    const cache = await caches.open(DATA_CACHE);
-    const kept = await cache.match(key);
-    const mark = kept?.headers.get(CONTENT);
-    if (!kept || mark === wantedContent.get(key)) return;
-    if (mark) await cache.delete(key);
-    const load = originalLoads.then(() => loadOriginal(cache, key, mark ? null : kept));
-    originalLoads = Promise.allSettled([load]);
-    await load;
-  } finally {
-    wantedContent.delete(key);
-  }
-}
-async function loadOriginal(cache, key, unmarked) {
-  const tag = unmarked?.headers.get("ETag");
-  let content, response, body;
-  do {
-    content = wantedContent.get(key);
-    response = await fetch(key, {
-      cache: "no-store",
-      credentials: "same-origin",
-      headers: { "x-flowplan-offline": "1", ...(tag && { "If-None-Match": tag }) },
-      signal: typeof AbortSignal !== "undefined" ? AbortSignal.timeout(ORIGINAL_TIMEOUT) : undefined,
-    });
-    body = response.ok ? await response.blob() : null;
-  } while (wantedContent.get(key) !== content);
-  if ((await cache.match(key))?.headers.get(CONTENT) || !(await offlineMarker())) return;
-  const mark = response.headers.get(CONTENT);
-  if (response.status === 304 && mark) {
-    const same = new Response(await unmarked.blob(), { headers: unmarked.headers });
-    same.headers.set(CONTENT, mark);
-    await cache.put(key, same);
-    return;
-  }
-  if (!response.ok && ![403, 404, 410, 423].includes(response.status)) return;
-  await cache.delete(key);
-  if (body && response.headers.get("X-Flowplan-No-Copy") !== "1") await cache.put(key, new Response(body, { headers: response.headers }));
+    if (!(await caches.match(original, { cacheName: DATA_CACHE }))) return request;
+  } catch {}
+  const { mode, credentials, cache, redirect, signal } = request;
+  return new Request(original, { mode, credentials, cache, redirect, signal });
 }
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
@@ -334,15 +295,12 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       if (!(await offlineReady())) return fetch(event.request);
       if (kind === "drawio") return drawioFile(event.request, url);
-      const response = await networkFirst(
-        event.request,
+      return networkFirst(
+        kind === "data" ? await askedRequest(event.request, url) : event.request,
         kind === "static" ? await currentStaticCache() : DATA_CACHE,
         event.request.mode === "navigate" ? "/" : fileKey(url),
         kind === "static",
       );
-      const original = kind === "data" ? smallPicture(url.pathname + url.search) : null;
-      if (original) event.waitUntil(currentOriginal(original, response.headers).catch(() => console.warn("Offline original not loaded")));
-      return response;
     })(),
   );
 });

@@ -170,20 +170,6 @@ test("a file that never gets a small picture does not wait for the drawings of o
   assert.equal(state().waiting.length, 1);
 });
 
-test("the small picture, the original and their 304 name the same content", async () => {
-  const file = picture(photo);
-  const mark = (answer: Response) => answer.headers.get("x-flowplan-content");
-  const answers = [await ask(file), await ask(file, "")];
-  for (const query of ["?w=640", ""]) answers.push(await ask(file, query, { headers: { "If-None-Match": answers[query ? 0 : 1].headers.get("etag") ?? "" } }));
-  assert.deepEqual(answers.map(({ status }) => status), [200, 200, 304, 304]);
-  assert.match(mark(answers[0]) ?? "", /^[\w-]{27}$/);
-  assert.equal(new Set(answers.map(mark)).size, 1);
-  assert.equal(mark(await ask({ ...file, name: "Strand.jpg" })), mark(answers[0]));
-  const key = randomUUID();
-  put(key, photo);
-  for (const query of ["?w=640", ""]) assert.notEqual(mark(await ask({ ...file, content_key: key }, query)), mark(answers[0]));
-});
-
 test("a file that could not be read is tried again", async () => {
   const file = picture(null);
   await assert.rejects(ask(file), (cause) => rejectionStatus(cause) === 404);

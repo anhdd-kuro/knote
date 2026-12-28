@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { sharpModule } from "@/modules/platform/sharp-module";
-import { CONTENT_HEADER } from "@/modules/shared/offline-keys";
 import { contentKey, contentSource, type StoredContent } from "@/modules/platform/storage";
 import { FILE_CACHE_CONTROL, fileResponse, tagNamed } from "./file-response";
 import { asksForThumb, FILE_THUMB_HEIGHT, FILE_THUMB_WIDTH } from "./file-thumb-url";
@@ -193,8 +192,7 @@ async function thumbResponse(req: Request, file: StoredPicture): Promise<Respons
 }
 
 export async function shownFileResponse(req: Request, stored: Omit<StoredPicture, "content_key"> & StoredContent) {
+  if (!asksForThumb(new URL(req.url, "http://localhost").search)) return await fileResponse(req, stored);
   const file = { ...stored, content_key: stored.content_key === undefined ? await contentKey(stored.id) : stored.content_key || stored.id };
-  const response = await (asksForThumb(new URL(req.url, "http://localhost").search) ? thumbResponse(req, file) : fileResponse(req, file));
-  response.headers.set(CONTENT_HEADER, createHash("sha256").update(file.content_key).digest("base64url").slice(0, 27));
-  return response;
+  return await thumbResponse(req, file);
 }

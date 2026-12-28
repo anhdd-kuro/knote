@@ -112312,7 +112312,7 @@
         "public/sw.js",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "A small picture (?w=640) is never kept and never counts as the original. Offline its plain address answers. After a small picture, currentOriginal compares X-Flowplan-Content with the kept original and replaces an outdated one. Mirrors originalOfSmall, planFiles and offline-app.ts. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
+      "note": "A small picture (?w=640) is never kept and never counts as the original. Offline its plain address answers. For a file whose original is kept, the tile asks for the original (askedRequest), so everything about a kept file goes the way of networkFirst. Mirrors originalOfSmall and planFiles. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
     },
     {
       "from": "modules/offline/offline-plan.ts",
@@ -112334,7 +112334,7 @@
         "modules/offline/offline-app.ts",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "A small picture is never kept; offline the kept original answers for it (originalOfSmall). currentOriginal replaces an outdated original as public/sw.js does, and an answer with X-Flowplan-No-Copy removes the kept one."
+      "note": "A small picture is never kept; offline the kept original answers for it (originalOfSmall). A file whose original is kept is asked for by its original address, as in public/sw.js."
     },
     {
       "from": "modules/offline/ui/offline-rescue.ts",

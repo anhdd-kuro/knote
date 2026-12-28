@@ -71,7 +71,7 @@ test("the service worker never keeps a small picture and shows the kept original
   assert.equal(await get(file(tile, "?w=640")), "small");
   assert.deepEqual(await keys(), []);
   assert.equal(await get(file(kept)), "original");
-  assert.equal(await get(file(kept, "?w=640&v=2")), "small");
+  assert.equal(await get(file(kept, "?w=640&v=2")), "original");
   assert.deepEqual(await keys(), [file(kept)]);
 
   online = false;
@@ -80,7 +80,7 @@ test("the service worker never keeps a small picture and shows the kept original
 
   online = true;
   noCopy = true;
-  assert.equal(await get(file(kept, "?w=640")), "small");
+  assert.equal(await get(file(kept, "?w=640")), "original");
   assert.deepEqual(await keys(), [], "a protected page's file leaves the copy");
 });
 
@@ -142,174 +142,202 @@ test("the iPhone app keeps no small picture and shows the kept original in its p
   assert.equal(shown.src, "blob:flowplan/1");
 });
 
-const NO_COPY = "X-Flowplan-No-Copy";
-type Server = { content: string; noCopy: boolean; failing: boolean; online: boolean; before?: () => Promise<void> | void; asked: string[] };
-type Device = { get: (path: string) => Promise<string>; keep: (path: string, response: Response) => Promise<void>; kept: () => Promise<Record<string, string>>; mark: (path: string) => Promise<string | null | undefined>; settled: () => Promise<void> };
-function answering(server: Server) {
-  return async (request: Request) => {
-    if (!server.online) throw new TypeError("Failed to fetch");
-    const small = new URL(request.url).searchParams.has("w");
-    const { content } = server;
-    const headers = { ETag: `"${small ? "t" : "f"}-${content}"`, "X-Flowplan-Content": content, ...(server.noCopy && { [NO_COPY]: "1" }) };
-    if (small) return picture(`small ${content}`, headers);
-    const same = request.headers.get("If-None-Match") === headers.ETag;
-    server.asked.push(same ? "304" : content);
-    await server.before?.();
-    if (server.failing) throw new TypeError("Failed to fetch");
-    return same ? new Response(null, { status: 304, headers }) : picture(`original ${content}`, headers);
-  };
+type Asked = { path: string; content: string; body: "whole" | "broken"; release: () => void };
+type Server = { content: string; status: 200 | 304 | 404 | 500; noCopy: boolean; online: boolean };
+type Shown = { text?: string };
+const settle = async () => {
+  for (let i = 0; i < 12; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+function broken(content: string) {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(content));
+      controller.error(new TypeError("Failed to fetch"));
+    },
+  });
 }
-async function browserDevice(server: Server): Promise<Device> {
-  const worker = installWorker(answering(server));
+
+async function device(server: Server, tileQuery: string, source?: string) {
+  const asked: Asked[] = [];
+  const downloads: string[] = [];
+  const shown: Shown[] = [];
+  const worker = installWorker(async (request) => {
+    const { pathname, search } = new URL(request.url);
+    downloads.push(pathname + search);
+    const { content, status, noCopy, online } = server;
+    if (!online) throw new TypeError("Failed to fetch");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const waiting: Asked = { path: pathname + search, content, body: "whole", release: resolve };
+    asked.push(waiting);
+    await promise;
+    const headers = { "content-type": "image/gif", ...(noCopy && { "X-Flowplan-No-Copy": "1" }) };
+    if (status !== 200) return new Response(null, { status, headers });
+    const text = `${search.includes("w=") ? "small" : "original"} ${content}`;
+    return new Response(waiting.body === "broken" ? broken(text) : text, { headers });
+  }, source);
   await worker.use("u1");
-  const data = await worker.caches.open(DATA);
+  const show = (path: string) => {
+    const picture: Shown = {};
+    shown.push(picture);
+    const load = async () => await (await worker.fetch(new Request(`https://flowplan.test${path}`))).text();
+    load().then(
+      (text) => (picture.text = text),
+      () => (picture.text = "failed"),
+    );
+  };
   return {
-    get: async (path) => await (await worker.fetch(new Request(`https://flowplan.test${path}`))).text(),
-    keep: data.put,
-    kept: async () => Object.fromEntries(await Promise.all((await data.keys()).map(async (key) => [key.replace("https://flowplan.test", ""), (await (await data.match(key))?.text()) ?? ""]))),
-    mark: async (path) => (await data.match(path))?.headers.get("X-Flowplan-Content"),
-    settled: worker.settled,
+    asked,
+    downloads,
+    shown,
+    use: worker.use,
+    tile: () => show(file(kept, tileQuery)),
+    open: () => show(file(kept)),
+    release: async (index: number, body: Asked["body"] = "whole") => {
+      const [waiting] = asked.splice(index, 1);
+      waiting.body = body;
+      waiting.release();
+    },
+    kept: async () => await (await worker.caches.match(file(kept), { cacheName: DATA }))?.text(),
   };
 }
-async function appDevice(server: Server): Promise<Device> {
+type Device = Awaited<ReturnType<typeof device>>;
+
+async function devices() {
+  const server: Server = { content: "A", status: 200, noCopy: false, online: true };
+  const [plain, small] = [await device(server, ""), await device(server, "?w=640")];
+  const both = async (step: (each: Device) => Promise<void> | void) => {
+    await Promise.all([plain, small].map(async (each) => await step(each)));
+    await settle();
+    const copy = await plain.kept();
+    assert.equal(await small.kept(), copy, "the same original is kept");
+    assert.deepEqual(small.shown, plain.shown, "the same picture is shown");
+    assert.deepEqual(small.downloads, plain.downloads, "the same addresses are asked for");
+    return copy;
+  };
+  await both((each) => each.open());
+  assert.equal(await both((each) => each.release(0)), "original A");
+  return { server, small, both };
+}
+
+test("a tile brings the kept original up to date, also for offline", async () => {
+  const { server, small, both } = await devices();
+  server.content = "B";
+  await both((each) => each.tile());
+  assert.equal(await both((each) => each.release(0)), "original B");
+  server.online = false;
+  await both((each) => each.tile());
+  assert.equal(small.shown.at(-1)?.text, "original B");
+});
+
+test("a tile takes the kept original of a protected page off the device", async () => {
+  for (const status of [200, 304] as const) {
+    const { server, both } = await devices();
+    server.content = "B";
+    await both((each) => each.tile());
+    await both((each) => each.release(0));
+    server.noCopy = true;
+    server.status = status;
+    await both((each) => each.tile());
+    assert.equal(await both((each) => each.release(0)), undefined, String(status));
+  }
+});
+
+test("late and interrupted answers leave what the original's own address leaves", async () => {
+  const { server, small, both } = await devices();
+  await both((each) => each.tile());
+  server.content = "B";
+  await both((each) => each.tile());
+  await both((each) => each.release(1));
+  await both((each) => each.release(0));
+  const before = small.downloads.length;
+  server.content = "C";
+  await both((each) => each.tile());
+  const copy = await small.kept();
+  assert.equal(await both((each) => each.release(0, "broken")), copy);
+  await both((each) => each.tile());
+  assert.equal(await both((each) => each.release(0)), "original C");
+  assert.deepEqual(small.downloads.slice(before), [file(kept), file(kept)], "one download for each time it is shown");
+});
+
+test("signing out or another account while a tile loads ends as with the original's own address", async () => {
+  for (const user of [null, "u2"]) {
+    const { server, both } = await devices();
+    server.content = "B";
+    await both((each) => each.tile());
+    assert.equal(await both((each) => each.use(user)), undefined);
+    await both((each) => each.release(0));
+  }
+});
+
+test("random steps keep the same original as with the original's own address", async () => {
+  const ends = { kept: 0, gone: 0 };
+  for (let seed = 1; seed <= 150; seed++) {
+    let state = seed * 2654435761;
+    const random = (below: number) => {
+      state = (Math.imul(state ^ (state >>> 15), 2246822519) + 0x9e3779b9) >>> 0;
+      return (state >>> 8) % below;
+    };
+    const { server, small, both } = await devices();
+    const steps: string[] = [];
+    let signedIn = true;
+    try {
+      for (let step = 0; step < 40; step++) {
+        const there = signedIn && (await small.kept()) !== undefined;
+        const choice = random(100);
+        if (choice < 34 && there) {
+          steps.push("tile");
+          await both((each) => each.tile());
+        } else if (choice < 38) {
+          steps.push("open");
+          await both((each) => each.open());
+        } else if (choice < 72 && small.asked.length) {
+          const index = random(small.asked.length);
+          const body = random(5) ? "whole" : "broken";
+          steps.push(`release ${index} ${body}`);
+          await both((each) => each.release(index, body));
+        } else if (choice < 82) {
+          server.content = `${step}`;
+          steps.push(`content ${step}`);
+        } else if (choice < 88) {
+          server.online = !server.online;
+          steps.push(`online ${server.online}`);
+        } else if (choice < 94) {
+          server.status = ([200, 200, 304, 404, 500] as const)[random(5)];
+          steps.push(`status ${server.status}`);
+        } else if (choice < 97) {
+          server.noCopy = !server.noCopy;
+          steps.push(`protected ${server.noCopy}`);
+        } else if (choice === 97) {
+          const user = random(2) ? "u2" : null;
+          signedIn = user !== null;
+          steps.push(`account ${user}`);
+          await both((each) => each.use(user));
+        }
+      }
+    } catch (error) {
+      throw new Error(`seed ${seed}: ${steps.join(", ")}`, { cause: error });
+    }
+    ends[(await small.kept()) === undefined ? "gone" : "kept"]++;
+  }
+  assert.ok(ends.kept > 20 && ends.gone > 20, JSON.stringify(ends));
+});
+
+test("the iPhone app asks for the original of a kept file and keeps the new one", async () => {
   const origin = "https://flowplan.example";
   const bridge = new Bridge();
   await bridge.put("flowplan-settings", "/__flowplan-offline", await responseEntry(Response.json({ user: "u1", since: 1 })));
-  const network = answering(server);
-  const shim = appOfflineFetch(bridge, async (input, init) => await network(input instanceof Request ? input : new Request(new URL(input, origin), init)), origin);
-  const data = appStore(bridge);
-  return {
-    get: async (path) => await (await shim.fetch(`${origin}${path}`)).text(),
-    keep: async (path, response) => await (await data.open(DATA)).put(path, response),
-    kept: async () => Object.fromEntries(await Promise.all((await bridge.keys(DATA)).map(async (key) => [key, (await (await data.match(key))?.text()) ?? ""]))),
-    mark: async (path) => (await data.match(path))?.headers.get("X-Flowplan-Content"),
-    settled: async () => {
-      for (let i = 0; i < 200; i++) await new Promise((resolve) => setImmediate(resolve));
-    },
+  await bridge.put(DATA, file(kept), await responseEntry(picture("original A")));
+  const asked: string[] = [];
+  const network: typeof fetch = async (input) => {
+    asked.push(input instanceof Request ? input.url : String(input));
+    return picture("original B");
   };
-}
-
-for (const [name, device] of [["the service worker", browserDevice], ["the iPhone app", appDevice]] as const) {
-  const start = async () => {
-    const server: Server = { content: "A", noCopy: false, failing: false, online: true, asked: [] };
-    return { server, ...(await device(server)) };
-  };
-  const old = (content: string) => picture(`original ${content}`, { ETag: `"f-${content}"` });
-  const small = file(kept, "?w=640");
-
-  test(`${name}: a small picture of new content replaces the kept original`, async () => {
-    const { server, get, keep, kept: copy, settled } = await start();
-    assert.equal(await get(file(kept)), "original A");
-    await settled();
-    server.asked = [];
-    for (let i = 0; i < 3; i++) await get(small);
-    await settled();
-    assert.deepEqual(server.asked, [], "the same content is not asked for again");
-    server.content = "B";
-    assert.deepEqual(await Promise.all([get(small), get(small), get(`${small}&v=2`)]), ["small B", "small B", "small B"]);
-    await settled();
-    assert.deepEqual(server.asked, ["B"]);
-    assert.deepEqual(await copy(), { [file(kept)]: "original B" });
-    await keep(file(gone), picture("other"));
-    server.online = false;
-    for (const query of ["", "?w=640", "?w=640&v=2"]) assert.equal(await get(file(kept, query)), "original B", query);
-  });
-
-  test(`${name}: the old original does not stay when the new one cannot be loaded`, async () => {
-    const { server, get, kept: copy, settled } = await start();
-    await get(file(kept));
-    await settled();
-    server.content = "B";
-    server.failing = true;
-    let during: Record<string, string> | undefined;
-    server.before = async () => {
-      during = await copy();
-    };
-    await get(small);
-    await settled();
-    assert.deepEqual(during, {}, "it is gone before the load starts");
-    assert.deepEqual(await copy(), {});
-    server.online = false;
-    await assert.rejects(get(small), TypeError);
-  });
-
-  test(`${name}: originals kept by the version before are checked once and not loaded again`, async () => {
-    const { server, get, keep, kept: copy, mark, settled } = await start();
-    const ids = Array.from({ length: 50 }, (_, i) => `f1f1f1f1-f1f1-4f1f-8f1f-${String(i).padStart(12, "0")}`);
-    for (const id of ids) await keep(file(id), old("A"));
-    for (let round = 0; round < 2; round++) {
-      await Promise.all(ids.map((id) => get(file(id, "?w=640"))));
-      await settled();
-    }
-    assert.deepEqual(server.asked, ids.map(() => "304"));
-    assert.deepEqual(await copy(), Object.fromEntries(ids.map((id) => [file(id), "original A"])));
-    assert.equal(await mark(file(ids[0])), "A");
-  });
-
-  test(`${name}: an outdated original of the version before is replaced, and stays only while nobody can tell`, async () => {
-    const { server, get, keep, kept: copy, settled } = await start();
-    await keep(file(kept), old("A"));
-    server.content = "B";
-    server.failing = true;
-    await get(small);
-    await settled();
-    assert.deepEqual(await copy(), { [file(kept)]: "original A" });
-    server.failing = false;
-    await get(small);
-    await settled();
-    assert.deepEqual(await copy(), { [file(kept)]: "original B" });
-  });
-
-  test(`${name}: content that changes while the original loads is loaded again`, async () => {
-    const { server, get, kept: copy, settled } = await start();
-    await get(file(kept));
-    await settled();
-    server.asked = [];
-    server.content = "B";
-    server.before = async () => {
-      server.before = undefined;
-      server.content = "C";
-      await get(small);
-    };
-    await get(small);
-    await settled();
-    assert.deepEqual(server.asked, ["B", "C"]);
-    assert.deepEqual(await copy(), { [file(kept)]: "original C" });
-  });
-
-  test(`${name}: the original of a protected page leaves the device, also while it loads`, async () => {
-    const { server, get, kept: copy, settled } = await start();
-    await get(file(kept));
-    await settled();
-    server.noCopy = true;
-    assert.equal(await get(small), "small A");
-    await settled();
-    assert.deepEqual(await copy(), {});
-    assert.equal(await get(file(kept)), "original A");
-    await settled();
-    assert.deepEqual(await copy(), {}, "the original is not kept either");
-
-    server.noCopy = false;
-    await get(file(kept));
-    await settled();
-    server.content = "B";
-    server.before = async () => {
-      server.before = undefined;
-      server.noCopy = true;
-      await get(small);
-    };
-    await get(small);
-    await settled();
-    assert.deepEqual(await copy(), {});
-  });
-
-  test(`${name}: a file that is not on the device is not loaded for its small picture`, async () => {
-    const { server, get, kept: copy, settled } = await start();
-    await get(small);
-    await settled();
-    assert.deepEqual([server.asked, await copy()], [[], {}]);
-  });
-}
+  const shim = appOfflineFetch(bridge, network, origin);
+  assert.equal(await (await shim.fetch(`${origin}${file(kept, "?w=640")}`)).text(), "original B");
+  await settle();
+  assert.deepEqual(asked, [`${origin}${file(kept)}`]);
+  assert.equal(await (await appStore(bridge).match(file(kept)))?.text(), "original B");
+});
 
 test("the service worker says that it knows small pictures", () => {
   const worker = installWorker(async () => new Response());

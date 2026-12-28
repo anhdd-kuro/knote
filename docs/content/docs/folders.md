@@ -34,7 +34,7 @@ Auf einmal gehen 20.000 Dateien und 2.000 Ordner, höchstens 20 ineinander. Brow
 ## Dateien finden und ansehen {since=0.17.0}
 
 - **Liste oder Kacheln**: Der Umschalter rechts oben wechselt die Darstellung. Das Gerät merkt sie sich, ebenso die Sortierung nach Name, Datum, Größe, Art oder Person.
-- **Vorschaubilder**: Fotos (JPEG, PNG und WebP) kommen in der Liste und in den Kacheln als kleine Bilder an, damit ein Ordner mit vielen Fotos schnell aufgeht. Vorschau und Download nehmen immer das Original. Dateien unter 100 KB, Dateien über 32 MB, Bilder über 40 Megapixel (WebP und progressive Bilder über 20), sehr lange oder hohe Bilder, die auch klein noch über 1 MB groß wären, und animierte Bilder zeigen auch hier das Original. {since=0.17.1}
+- **Vorschaubilder**: Fotos (JPEG, PNG und WebP) kommen in der Liste und in den Kacheln als kleine Bilder an, damit ein Ordner mit vielen Fotos schnell aufgeht. Vorschau und Download nehmen immer das Original. Dateien unter 100 KB, Dateien über 32 MB, Bilder über 40 Megapixel (WebP und progressive Bilder über 20), sehr lange oder hohe Bilder, die auch klein noch über 1 MB groß wären, und animierte Bilder zeigen auch hier das Original. Auch ein Foto, dessen Original dein Gerät für die Offline-Nutzung gespeichert hat, lädt das Original, damit die gespeicherte Fassung aktuell bleibt. {since=0.17.1}
 - **Filtern**: nach einem Teil des Namens, nach der Art und – wenn mehrere Leute hochgeladen haben – nach der Person.
 - **Öffnen**: Ein Klick zeigt Bilder, PDFs, Tabellen, Office-Dateien und 3D-Modelle in der gewohnten [Vorschau](/file-previews).
 - **Bearbeiten**: [Office-Dateien](/office-editing) bearbeitest du direkt hier und legst neue an.
