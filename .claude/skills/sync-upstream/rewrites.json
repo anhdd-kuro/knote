@@ -65370,6 +65370,17 @@
       "note": "Use the shared global holder and discriminate move and signal messages in the board bus subscription."
     },
     {
+      "from": "modules/whiteboards/whiteboard-presence.ts",
+      "names": [
+        "Listener",
+        "watchBoard"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-presence.ts"
+      ],
+      "note": "A listener also gets the board's change signal, so the open stream sends the new content itself instead of making every client ask for it."
+    },
+    {
       "from": "modules/whiteboards/whiteboard-private-mode.ts",
       "names": [
         "Routing",
@@ -65552,6 +65563,16 @@
         "modules/whiteboards/whiteboard.ts"
       ],
       "note": "Type stored map projections and sync inputs, use the shared text guard for mentions and ID mapping, and rewrite strings recursively in nested preview and comment data."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard.ts",
+      "names": [
+        "boardChanged"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard.ts"
+      ],
+      "note": "Signals the board's open streams with the change, which then send the content that the client does not have."
     },
     {
       "from": "modules/auth/account-deletion.ts",
