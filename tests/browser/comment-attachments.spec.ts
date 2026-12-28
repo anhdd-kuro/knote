@@ -124,3 +124,27 @@ test("a reply to a text comment with an image", async ({ page }, testInfo) => {
   await command({ action: "page.delete", pageId: p.id });
   await command({ action: "page.delete", pageId: target.id });
 });
+
+test("letters typed while the composer still loads are kept", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "The comments panel's phone layout has its own specs.");
+  const { p } = await setup(page, `Langsam ${Date.now()}`);
+  await page.goto(`/#page=${p.id}`);
+  const panel = await openComments(page);
+  const plain = panel.getByPlaceholder("Kommentar hinzufügen …");
+  await expect(plain).toBeVisible({ timeout: LOAD });
+  // The editor's code arrives in the middle of the sentence.
+  const arrival = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**", async (route) => {
+    await arrival.promise;
+    await route.continue();
+  });
+  const text = "Alles bleibt da, vom ersten Buchstaben an.";
+  await plain.click();
+  await page.keyboard.type(text.slice(0, 20), { delay: 60 });
+  arrival.resolve();
+  await page.keyboard.type(text.slice(20), { delay: 60 });
+  const field = panel.locator(".comment-input");
+  await expect(field).toBeFocused({ timeout: LOAD });
+  await expect(field).toHaveText(text);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
