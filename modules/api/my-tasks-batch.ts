@@ -29,6 +29,8 @@ import { isClosedStatus, TASK_STATUSES } from "@/modules/document-model/task-sta
 import { dueCells, rangeOther } from "@/modules/tasks/due-move";
 import { unwritableFieldIds } from "@/modules/record-access/field-access";
 import { parseZone } from "@/modules/shared/person-day";
+import { valueOnDay } from "@/modules/shared/postpone-options";
+import { isCellText } from "@/modules/database-model/empty-value";
 import { TASK_TEXT_MAX } from "@/modules/tasks/task-text-max";
 import { ISO_DAY } from "@/modules/shared/due-range";
 import type { CommandRunner } from "@/modules/platform/command-runner";
@@ -109,7 +111,7 @@ async function recordFields(pageId: string): Promise<{ fields: Field[]; settings
 async function stored(task: Extract<Item, { kind: "task" }>) {
   const t = docTasksTable;
   const [row] = await orm
-    .select({ status: t.status, checked: t.checked, due: t.due, repeat: t.repeat })
+    .select({ text: t.text, status: t.status, checked: t.checked, due: t.due, repeat: t.repeat })
     .from(t)
     .where(and(eq(t.page_id, task.pageId), eq(t.row_id, task.rowId || ""), eq(t.idx, task.index)))
     .limit(1);
@@ -192,7 +194,10 @@ async function taskStep(user: Identity, task: Extract<Item, { kind: "task" }>, o
   if (op.kind === "done") {
     const before = await stored(task);
     const status = taskStatus.parse(before?.status ?? (before && Number(before.checked) ? "done" : "open"));
-    if (isClosedStatus(status)) return null;
+    if (before && isClosedStatus(status)) {
+      if (before.text !== task.text) throw new HttpError(409, "Die Aufgabe wurde inzwischen geändert. Bitte neu laden.");
+      return null;
+    }
     await command(user, { action: "task.update", ...where, checked: true, ...(!!op.today && { today: op.today }) }, true);
     const back: BatchUndoStep = { kind: "task.update", ...where, status, ...(!!before?.repeat && { repeat: before.repeat }) };
     // A recurring task put its next occurrence right after it: that goes first.
@@ -242,11 +247,14 @@ async function recordStep(user: Identity, record: Extract<Item, { kind: "record"
     const dates = dueDates(fields, settings, views);
     const field = recordDueField(dates, cells);
     if (!field) throw new HttpError(400, ct("Eigenschaft fehlt.", "Property missing."));
-    const due = record.due !== undefined ? record.due : (op.due ?? null);
+    const zone = parseZone(op.zone);
+    const current = cells[field.id];
+    const dueAt = isCellText(current) && current.includes("T") ? current : null;
+    const due = record.due !== undefined ? record.due : op.due ? valueOnDay(op.due, { due: null, dueAt, canTime: true }, zone ?? "UTC") : null;
     // The range's other end comes along (#1776), if the person may write it.
     const range = rangeOther(views, field, fields, dates?.start);
     const other = range && !(await unwritableFieldIds(user, page, fields)).has(range.id) ? { field: range.id, value: cells[range.id] } : null;
-    const next = dueCells(field.id, cells[field.id], due, other, parseZone(op.zone) ?? undefined);
+    const next = dueCells(field.id, cells[field.id], due, other, zone ?? undefined);
     await command(user, { action: "row.update", pageId: page.id, rowId: row.id, version, cells: next }, true);
     return [{ kind: "row.cells", pageId: page.id, rowId: row.id, cells: Object.fromEntries(Object.keys(next).map((id) => [id, cells[id] ?? ""])) }];
   }

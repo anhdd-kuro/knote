@@ -2424,7 +2424,7 @@
         "modules/platform/db-driver/connection.ts",
         "modules/platform/data-steps-provider.ts"
       ],
-      "note": "wait() passes a DataStepsNotRegisteredError of the opening hook (isDataStepsNotRegistered, code DATA_STEPS_NOT_REGISTERED) to the waiting queries and keeps that rejected ready promise with the opening failed and not done, so every later query on that database handle rejects with it and the hook never runs again for it (closeDatabase()/reopenDatabase() drop the handle; the next one has an opening of its own); every other error is logged, marks the opening failed and done (in finally) as upstream does. The hook in modules/platform/db.ts (dbContext.hooks.open, a statement) takes registeredDataSteps() first, before the PostgreSQL steps. Share readiness probe completion with startOpening while keeping opening failure state, message precedence, retry context and delay."
+      "note": "wait() passes a DataStepsNotRegisteredError of the opening hook (isDataStepsNotRegistered, code DATA_STEPS_NOT_REGISTERED) to the waiting queries and keeps that rejected ready promise with the opening failed and not done, so every later query on that database handle rejects with it and the hook never runs again for it (closeDatabase()/reopenDatabase() drop the handle; the next one has an opening of its own); every other error is logged, marks the opening failed and done (in finally) as upstream does. The hook in modules/platform/db.ts (dbContext.hooks.open, a statement) takes registeredDataSteps() first, before the PostgreSQL steps. Share readiness probe completion with startOpening while keeping opening failure state, message precedence, retry context and delay. The retry timer alone makes the opening due (no retryAt compared with Date.now()): a timer can fire about 1 ms before the wall clock has reached its time, and the only retry was then skipped."
     },
     {
       "from": "modules/platform/worker-pool.ts",
@@ -4096,6 +4096,20 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). task_reminders is in modules/tasks/db-schema; taskRows' joins of the journal and the own task page are alias()es j and o. Raw: the notification INSERTs (NOTIFICATION_FIELDS), processDueTasks' SELECT (notificationOn() builds text with ? placeholders), indexPageTasks, backfillDocTasks (one-time bulk step reading pages as a Page) and every SELECT * FROM pages or rows (read as a Page or Row). Port an upstream SQL change into the query; the column names are the SQL's."
     },
     {
+      "from": "modules/tasks/doc-tasks.ts",
+      "names": [
+        "syncTasksForActor",
+        "moveRecurringReminders",
+        "changeDocTask",
+        "undoDocTaskCompletion",
+        "DocNote"
+      ],
+      "to": [
+        "modules/tasks/doc-tasks.ts"
+      ],
+      "note": "A rename through task.update moves the renaming person's own reminder to the new text when it is unambiguous. moveRecurringReminders answers the texts whose repeating task was completed in this save, so each occurrence is logged once although an earlier one of the same text is still done. The log entries a completion wrote are kept in its note (next.logged) and go with its undo. shiftTaskReminders is a static import."
+    },
+    {
       "from": "modules/tasks/unassigned-tasks-pref.ts",
       "names": [
         "userUnassignedTasks",
@@ -5372,6 +5386,16 @@
     {
       "from": "modules/workflows/nodes/records.ts",
       "names": [
+        "recordFind"
+      ],
+      "to": [
+        "modules/workflows/nodes/records.ts"
+      ],
+      "note": "Passes the row's cell to conditionFilter."
+    },
+    {
+      "from": "modules/workflows/nodes/records.ts",
+      "names": [
         "legacyCreate",
         "applyTemplateOnce"
       ],
@@ -5410,6 +5434,17 @@
         "modules/workflows/nodes/logic.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts); the approval reads select the columns of ApprovalRow (a new helper approvalRow replaces two SELECT *); nothing stays raw. Port an upstream SQL change into the query."
+    },
+    {
+      "from": "modules/workflows/nodes/logic.ts",
+      "names": [
+        "evaluateConditions",
+        "logicSwitch"
+      ],
+      "to": [
+        "modules/workflows/nodes/logic.ts"
+      ],
+      "note": "Pass the left value to conditionFilter."
     },
     {
       "from": "modules/workflows/nodes/ai.ts",
@@ -7557,6 +7592,16 @@
         "modules/import-export/zip-import.ts"
       ],
       "note": "Drizzle: the page, record, database, document, file and record-document writes of importEntries() are the query builder (modules/platform/orm.ts) over the generated schema (modules/platform/db-schema), through updatePage(), updateRow() and updateDatabase() (new); the record times' COALESCE(?, column) leaves an absent time out of the update. Raw: importZip's SELECT * FROM spaces (the whole row as a Space for spaceRole()). Port an upstream SQL change into the query; the column names are the SQL's. Retain the in-memory reader buffer type and shared nested archive budget. Check extensions and frontmatter titles, use the Notion converters for relations and timestamps, and keep abort before rethrow."
+    },
+    {
+      "from": "modules/import-export/zip-import.ts",
+      "names": [
+        "importEntries"
+      ],
+      "to": [
+        "modules/import-export/zip-import.ts"
+      ],
+      "note": "A record title that itself starts with an apostrophe before = or @ keeps it: the exported page's title decides."
     },
     {
       "from": "modules/import-export/archive.ts",
@@ -9755,6 +9800,18 @@
         "modules/api/my-tasks-batch.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (modules/platform/db-schema). Raw: nothing. Port an upstream SQL change into the query; the column names are the SQL's."
+    },
+    {
+      "from": "modules/api/my-tasks-batch.ts",
+      "names": [
+        "stored",
+        "taskStep",
+        "recordStep"
+      ],
+      "to": [
+        "modules/api/my-tasks-batch.ts"
+      ],
+      "note": "A tick on a place that another, closed task has taken answers 409 instead of being passed over. A day for the whole selection keeps a record's own time of day (valueOnDay in the given zone)."
     },
     {
       "from": "modules/api/data-steps.ts",
@@ -40858,7 +40915,7 @@
       "to": [
         "tests/my-tasks-batch.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate batch counts and undo entries without stripping their payloads, and check documented action literals. Sync cbe065cc: the date range test reads typed answers and builds its settings without an empty spread."
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate batch counts and undo entries without stripping their payloads, and check documented action literals. Sync cbe065cc: the date range test reads typed answers and builds its settings without an empty spread. Added: undo of parents, repeating tasks and records, their journal entries and reminders, a tick on a moved task and a day for timed records."
     },
     {
       "from": "tests/nested-tags-1045.test.ts",
@@ -42000,6 +42057,16 @@
         "modules/workflows/ui/config-form.tsx"
       ],
       "note": "useResources now queries by page and revision, and PageTemplateSelect and TagPicker query by workspace through usePanelQuery in place of the three module caches."
+    },
+    {
+      "from": "modules/workflows/ui/config-form.tsx",
+      "names": [
+        "GroupEditor"
+      ],
+      "to": [
+        "modules/workflows/ui/config-form.tsx"
+      ],
+      "note": "Changing the property starts the rule anew when its operator is not offered for the new one, so that the saved operator is the one shown."
     },
     {
       "from": "modules/workflows/ui/config-form.tsx",
@@ -47489,6 +47556,16 @@
       "note": "Keep SQL collection callbacks void, report connection cleanup failures and rethrow the original import rejection even when it is falsy. For schemaSql, loadData, provide pg catalog result types, retain numeric and bigint SQL literals and match the exact client encoding prefix before accepting dump settings."
     },
     {
+      "from": "modules/import-export/importers/notion-tree.ts",
+      "names": [
+        "matchRecordPages"
+      ],
+      "to": [
+        "modules/import-export/importers/notion-tree.ts"
+      ],
+      "note": "Pages with one title are matched by the properties first, then by the page id of the HTML table, because Notion's sorted CSV and its table view can have different orders. Above 10,000 comparisons only values that one row alone has are used (propertyKeys, rowsByProperties, new). The scoring is upstream's."
+    },
+    {
       "from": "modules/platform/request-body.ts",
       "names": [
         "readBodyLimited",
@@ -47498,6 +47575,16 @@
         "modules/platform/request-body.ts"
       ],
       "note": "Cancel oversized request bodies without delaying the HTTP 413 response. Preserve immediate rejection and body cancellation, report cancellation failures only through opt-in debug logging and type JSON roots and duplex initialization."
+    },
+    {
+      "from": "modules/tasks/ui/my-tasks-actions.ts",
+      "names": [
+        "useTaskActions"
+      ],
+      "to": [
+        "modules/tasks/ui/my-tasks-actions.ts"
+      ],
+      "note": "A rename reloads the reminders, which moved to the new text on the server."
     },
     {
       "from": "modules/platform/safe-fetch.ts",
@@ -51631,6 +51718,16 @@
         "modules/api/openapi.ts"
       ],
       "note": "Remove redundant string escapes without changing the generated descriptions. For commandActions, pass ALL_SHORTCUTS directly to the Zod enum for binding changes and resets."
+    },
+    {
+      "from": "modules/api/openapi.ts",
+      "names": [
+        "commandActions"
+      ],
+      "to": [
+        "modules/api/openapi.ts"
+      ],
+      "note": "tasks.batch: says that a day for the whole selection keeps a record's time of day."
     },
     {
       "from": "modules/database-model/capture-parse.ts",
@@ -56702,6 +56799,16 @@
         "modules/workflows/values.ts"
       ],
       "note": "Use the row cell contract and validate IDs, text and finite numbers. Keep date-zone handling and distinguish locale tags used for dates and translated checkbox text."
+    },
+    {
+      "from": "modules/workflows/values.ts",
+      "names": [
+        "compareNumberText"
+      ],
+      "to": [
+        "modules/workflows/values.ts"
+      ],
+      "note": "Also normalizes the operand of eq and neq when the left side is a number."
     },
     {
       "from": "modules/workflows/queue.ts",
@@ -94300,6 +94407,16 @@
       "note": "Sync 2778fd2c: Batches, parameters and results are typed as JSON and command answers parsed with zod instead of cast; fingerprints, statuses and messages stay as upstream's."
     },
     {
+      "from": "modules/mobile/watch-actions.ts",
+      "names": [
+        "taskPostpone"
+      ],
+      "to": [
+        "modules/mobile/watch-actions.ts"
+      ],
+      "note": "Sends the day for the selection with the watch's zone, so that a timed record keeps its time."
+    },
+    {
       "from": "modules/mobile/watch-pins.ts",
       "names": [
         "view",
@@ -105971,7 +106088,7 @@
       "to": [
         "tests/browser/all-calendars.spec.ts"
       ],
-      "note": "Sync cbe065cc: K-Note's tab is called Meetings, dates read YYYY-MM-DD; requests are parsed with zod; no test.setTimeout."
+      "note": "Sync cbe065cc: K-Note's tab is called Meetings, dates read YYYY-MM-DD; requests are parsed with zod; no test.setTimeout. Checks the overnight event's end in the phone agenda."
     },
     {
       "from": "tests/browser/offline-missed.spec.ts",
@@ -107447,6 +107564,16 @@
         "modules/workflows/conditions.ts"
       ],
       "note": "Sync fd6f308e: same results, optional properties are set only when present instead of spread conditionally (lint)."
+    },
+    {
+      "from": "modules/workflows/conditions.ts",
+      "names": [
+        "conditionFilter"
+      ],
+      "to": [
+        "modules/workflows/conditions.ts"
+      ],
+      "note": "Takes the compared cell: a number is compared as a number for eq and neq, a time without a zone is read on its written day instead of being moved into the workflow's zone."
     },
     {
       "from": "modules/notifications/mail.ts",

@@ -2959,7 +2959,7 @@
     },
     "tests/browser/all-calendars.spec.ts": {
       "upstream": "58f8258ce837650842d5348280b6751218f1bef4",
-      "fork": "1dbcfc58dad2bc226a4a8221cb45c9e908152fce"
+      "fork": "57670704fcd5cd7d1ad15abd2b20ac1d4c094558"
     },
     "tests/browser/android-ime-chip.spec.ts": {
       "upstream": "1e00a8db7f0535c3b935abfcc2a49bf54e975342",
@@ -8403,7 +8403,7 @@
     },
     "tests/my-tasks-batch.test.ts": {
       "upstream": "2501fdeed58df39bde5b141065b3bfa82926630d",
-      "fork": "6afa61dfe369894aab5ad025b717aef597407489"
+      "fork": "4e762d0b3d5b89ce3fbade87b57dafbeba2ddca6"
     },
     "tests/my-tasks-fold-edit.test.ts": {
       "upstream": "d34eece2adde68d4fb2b1e38d0d4b9bdc21ae1c7",
