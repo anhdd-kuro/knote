@@ -52856,6 +52856,16 @@
       "note": "Filter live payload fields individually, pair browser timers with cancellation, preserve notice tokens and subscriber snapshots during reentrant delivery, and report unexpected lock failures without private details. Derive the lock request result from LockManager.request so adapters can still return arbitrary values."
     },
     {
+      "from": "modules/ui/ui/workspace-live.ts",
+      "names": [
+        "LivePart"
+      ],
+      "to": [
+        "modules/ui/ui/workspace-live.ts"
+      ],
+      "note": "\"contents\": pages changed that the tree does not show, so the tab does not ask for the bootstrap."
+    },
+    {
       "from": "modules/import-export/importers/notion-api.ts",
       "names": [
         "checkNotionToken"
@@ -109580,6 +109590,16 @@
         "modules/workspaces/workspace-live.ts"
       ],
       "note": "Sync fd6f308e: Lint: the global holder is typed once."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "LivePart"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "\"contents\": pages changed that the tree does not show, so the tab does not ask for the bootstrap."
     },
     {
       "from": "scripts/gallery/scenes.ts",
