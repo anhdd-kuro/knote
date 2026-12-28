@@ -151,20 +151,10 @@ export async function runScheduledBackup(now = Date.now()): Promise<BackupRun> {
   const lock = await acquireRun(RUN, { trigger: "backup", stored: false }, "Eine Sicherung läuft schon.");
   const stop = stopHold();
   let result: BackupRun | null = null;
-  let stored = false;
   try {
-    result = await backupOnce(now, stop, () => {
-      stored = true;
-      lock.update({ stored }, true);
-    });
+    result = await backupOnce(now, stop, () => lock.update({ stored: true }, true));
     return result;
   } finally {
-    if (stored)
-      await orm
-        .update(storageQueueTable)
-        .set({ op: `delete:${lock.state.id}` })
-        .where(eq(storageQueueTable.op, "delete"))
-        .catch((error) => console.error("Backups: waiting deletions not kept for this backup:", errorMessage(error)));
     await Promise.allSettled([lock.finish(result ? result.error : "Abgebrochen.")]);
     stop.release();
   }

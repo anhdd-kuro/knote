@@ -101,6 +101,9 @@ const copySource = (config: StorageConfig, key: string) =>
 const scheduledBackupsOn = async () =>
   (await orm.select({ value: instanceSettingsTable.value }).from(instanceSettingsTable).where(eq(instanceSettingsTable.key, "backupSchedule")).limit(1))[0]?.value !== "false";
 const BACKUP_RUN = z.object({ id: z.string(), running: z.boolean(), heartbeat: z.number(), stored: z.boolean().optional() });
+const RUNNING_BACKUP = `FROM instance_state WHERE key='scheduledBackupRun' AND value LIKE '{"id":"%","running":true,%'`;
+const SQLITE_DELETE = `'delete'||COALESCE((SELECT ':'||substr(value,8,instr(substr(value,8),'"')-1) ${RUNNING_BACKUP}),'')`;
+const POSTGRES_DELETE = `'delete'||COALESCE((SELECT ':'||split_part(substr(value,8),'"',1) ${RUNNING_BACKUP}),'')`;
 const BACKUP_STALE_MS = 120_000;
 const BACKUP_WAIT_MS = 5_000;
 const lastBackup = async () => {
@@ -213,6 +216,7 @@ export async function setupStorage(d?: DatabaseSync) {
     // sqlite-only
     d.exec(`DROP TRIGGER IF EXISTS storage_file_insert;
       DROP TRIGGER IF EXISTS storage_file_delete;
+      DROP TRIGGER IF EXISTS storage_version_delete;
       CREATE TRIGGER storage_file_insert AFTER INSERT ON files BEGIN
         INSERT INTO storage_queue(key,op) VALUES(COALESCE(NEW.content_key,NEW.id),'put') ON CONFLICT(key) DO UPDATE SET op='put',attempts=0,next_at=0;
         SELECT storage_kick();
@@ -222,15 +226,15 @@ export async function setupStorage(d?: DatabaseSync) {
         SELECT storage_kick();
       END;
       CREATE TRIGGER storage_file_delete AFTER DELETE ON files BEGIN
-        INSERT INTO storage_queue(key,op) VALUES(COALESCE(OLD.content_key,OLD.id),'delete') ON CONFLICT(key) DO UPDATE SET op='delete',attempts=0,next_at=0;
+        INSERT INTO storage_queue(key,op) VALUES(COALESCE(OLD.content_key,OLD.id),${SQLITE_DELETE}) ON CONFLICT(key) DO UPDATE SET op=excluded.op,attempts=0,next_at=0;
         SELECT storage_kick();
       END;
       CREATE TRIGGER IF NOT EXISTS storage_version_insert AFTER INSERT ON file_versions WHEN NOT EXISTS(SELECT 1 FROM storage_sealed WHERE key=NEW.content_key) BEGIN
         INSERT INTO storage_queue(key,op) VALUES(NEW.content_key,'put') ON CONFLICT(key) DO NOTHING;
         SELECT storage_kick();
       END;
-      CREATE TRIGGER IF NOT EXISTS storage_version_delete AFTER DELETE ON file_versions BEGIN
-        INSERT INTO storage_queue(key,op) VALUES(OLD.content_key,'delete') ON CONFLICT(key) DO UPDATE SET op='delete',attempts=0,next_at=0;
+      CREATE TRIGGER storage_version_delete AFTER DELETE ON file_versions BEGIN
+        INSERT INTO storage_queue(key,op) VALUES(OLD.content_key,${SQLITE_DELETE}) ON CONFLICT(key) DO UPDATE SET op=excluded.op,attempts=0,next_at=0;
         SELECT storage_kick();
       END;`);
   } else if (postgres) await ensureStorageTriggers();
@@ -305,7 +309,7 @@ export async function ensureStorageTriggers() {
     BEGIN
       IF TG_OP='DELETE' THEN
         item := COALESCE(OLD.content_key,OLD.id);
-        INSERT INTO storage_queue(key,op) VALUES(item,'delete') ON CONFLICT(key) DO UPDATE SET op='delete',attempts=0,next_at=0;
+        INSERT INTO storage_queue(key,op) VALUES(item,${POSTGRES_DELETE}) ON CONFLICT(key) DO UPDATE SET op=excluded.op,attempts=0,next_at=0;
         PERFORM pg_notify('${QUEUE_CHANNEL}_' || current_schema(), 'delete:' || item);
       ELSE
         item := COALESCE(NEW.content_key,NEW.id);
@@ -417,13 +421,12 @@ async function drain() {
             let keep = await scheduledBackupsOn();
             if (!keep) {
               const last = await lastBackup(),
-                backup = job.op.split(":")[1] ?? (last?.running ? last.id : undefined);
+                backup = job.op.split(":")[1] ?? (sql.name === "postgres" && last?.running ? last.id : undefined);
               if (last?.running && last.id === backup) {
                 await orm.update(queueT).set({ op: `delete:${backup}`, next_at: Date.now() + BACKUP_WAIT_MS }).where(thisJob);
                 return;
               }
               keep = !!backup && (last?.id !== backup || !!last.stored);
-              if (!keep && !(await found(orm.select({ one: dsql`1` }).from(queueT).where(thisJob).limit(1)))) return;
             }
             if (keep) {
               const copy = await aws(config).fetch(objectUrl(config, deletedName(job.key, Date.now()), DELETED_UPLOADS), {

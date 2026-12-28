@@ -56,7 +56,7 @@ Object.assign(process.env, {
   S3_SECRET_ACCESS_KEY: "secret",
 });
 delete process.env.FLOWPLAN_ENCRYPTION_KEY;
-const { one, run, id } = await import("../modules/platform/db");
+const { one, run, id, transaction } = await import("../modules/platform/db");
 const { kickStorage, storageSettled } = await import("../modules/platform/storage");
 const { runScheduledBackup } = await import("../modules/admin/scheduled-backup");
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -84,7 +84,12 @@ async function remove(file: string) {
   await run("DELETE FROM files WHERE id=?", file);
   await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
 }
-async function deletedDuring(options: { now: number; schedule: boolean; scheduleAfter: boolean; fails?: "upload" | "listing" }) {
+const deleteLate = (file: string) =>
+  transaction(async () => {
+    await run("DELETE FROM files WHERE id=?", file);
+    await run("UPDATE storage_queue SET next_at=? WHERE key=?", Date.now() + 600_000, file);
+  });
+async function deletedDuring(options: { now: number; schedule: boolean; scheduleAfter: boolean; late?: boolean; fails?: "upload" | "listing" }) {
   await backups(options.schedule);
   const file = await mirrored();
   const elsewhere = mkdtempSync(join(tmpdir(), "flowplan-bucket-cwd-")),
@@ -108,7 +113,8 @@ parentPort.postMessage("done");`,
     const copied = once(answered, "copied");
     const backup = runScheduledBackup(options.now);
     await copied;
-    await run("DELETE FROM files WHERE id=?", file);
+    if (options.late) await deleteLate(file);
+    else await run("DELETE FROM files WHERE id=?", file);
     kickStorage();
     await storageSettled();
     await backups(options.scheduleAfter);
@@ -223,26 +229,38 @@ for (const [what, minute, stays] of [
     assert.equal(kept(file), stays);
   });
 
-for (const [what, minute, stays] of [
-  ["stored", 20, 1],
-  ["did not store", 30, 0],
+for (const [what, minute, fails, stays] of [
+  ["stored", 20, undefined, 1],
+  ["did not store", 30, "upload", 0],
 ] as const)
-  test(`a deletion still queued at the end of a backup that ${what} its copy ${stays ? "keeps" : "removes"} the file`, { timeout: 60_000 }, async () => {
-    await backups(false);
-    await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
-    const file = await mirrored();
-    await run("INSERT INTO storage_queue(key,op,next_at) VALUES(?,'delete',?)", file, Date.now() + 600_000);
-    refusesBackups = !stays;
-    try {
-      const { error } = await runScheduledBackup(Date.UTC(2026, 11, 2, 7, minute));
-      assert.equal(!error, !!stays, error ?? "");
-    } finally {
-      refusesBackups = false;
-    }
-    await run("UPDATE storage_queue SET next_at=0 WHERE key=?", file);
-    await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
+  test(`a deletion whose turn comes only after a backup that ${what} its copy ${stays ? "keeps" : "removes"} the file`, inThread, async () => {
+    const { file } = await deletedDuring({ now: Date.UTC(2026, 11, 2, 7, minute), schedule: false, scheduleAfter: false, late: true, fails });
     assert.equal(kept(file), stays);
   });
+
+test("a file deleted before a backup starts, whose turn comes after it, leaves the bucket for good", { timeout: 60_000 }, async () => {
+  await backups(false);
+  await run("DELETE FROM instance_state WHERE key='scheduledBackupRun'");
+  const file = await mirrored();
+  await deleteLate(file);
+  assert.equal((await runScheduledBackup(Date.UTC(2026, 11, 2, 7, 40))).error, null);
+  await run("UPDATE storage_queue SET next_at=0 WHERE key=?", file);
+  await until(() => !objects.has(`/bucket/flowplan/uploads/${file}`));
+  assert.equal(kept(file), 0);
+});
+
+test("a file version deleted while a backup runs carries the backup too", { timeout: 60_000 }, async () => {
+  await backups(false);
+  const file = await mirrored(),
+    version = id();
+  await backupRow({ id: "first", running: true });
+  await transaction(async () => {
+    await run("INSERT INTO file_versions(id,file_id,version,content_key,name,mime,created_at,replaced_at) VALUES(?,?,1,?,?,?,'2026-12-02 00:00:00',0)", id(), file, version, "brief.txt", "text/plain");
+    await run("DELETE FROM file_versions WHERE content_key=?", version);
+    assert.equal((await one<{ op: string }>("SELECT op FROM storage_queue WHERE key=?", version))?.op, "delete:first");
+    await run("DELETE FROM storage_queue WHERE key=?", version);
+  });
+});
 
 test("with the schedule off and no backup running, or one that died, a deleted file goes at once", { timeout: 60_000 }, async () => {
   await backups(false);
