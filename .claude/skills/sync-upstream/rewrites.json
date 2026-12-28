@@ -68922,6 +68922,16 @@
       "note": "Carry shutdown task results generically and snapshot closers before callback mutations."
     },
     {
+      "from": "modules/platform/cluster/runtime.ts",
+      "names": [
+        "state"
+      ],
+      "to": [
+        "modules/platform/cluster/runtime.ts"
+      ],
+      "note": "Holds the running backups that a stop waits for (stopHold) and the reason of the stop."
+    },
+    {
       "from": "modules/platform/cluster/single-instance.ts",
       "names": [
         "records"
@@ -68998,6 +69008,16 @@
         "modules/platform/restarts/tracker.ts"
       ],
       "note": "Limit file helpers to heartbeat and exit records and narrow thrown values before message and stack redaction."
+    },
+    {
+      "from": "modules/platform/restarts/tracker.ts",
+      "names": [
+        "writeExit"
+      ],
+      "to": [
+        "modules/platform/restarts/tracker.ts"
+      ],
+      "note": "Says in the log when the exit marker could not be written."
     },
     {
       "from": "modules/platform/server-metrics.ts",
@@ -111495,6 +111515,17 @@
         "modules/office/ui/sheet/panel.tsx"
       ],
       "note": "Says \"use no memo\": it is drawn again by a store whose value it does not use and reads the workbook itself, which the React Compiler would keep (tests/react-compiler-store-value.test.ts)."
+    },
+    {
+      "from": "modules/admin/backup-copy.ts",
+      "names": [
+        "sweepCopies",
+        "databaseCopy"
+      ],
+      "to": [
+        "modules/admin/backup-copy.ts"
+      ],
+      "note": "The copy can be made by another function (snapshotInThread, modules/platform/snapshot-thread.ts) and its left over -journal file is swept too."
     }
   ]
 }
