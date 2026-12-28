@@ -9,6 +9,7 @@ import * as Y from "yjs";
 import type { Identity } from "../modules/shared/types";
 import { onPostgres } from "./helpers/backend";
 import { createdResult } from "./helpers/created-result";
+import { beforeStatements } from "./helpers/statement-hook";
 import { inRequestScope } from "./helpers/next-request";
 import { tokenResult } from "./helpers/token-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-wbpush-"));
@@ -336,7 +337,10 @@ async function streams(pageId: string, who: Identity, headers?: Record<string, s
     assert.equal(value.status, 200);
     assert.ok(value.body);
     const reader = value.body.pipeThrough(new TextDecoderStream()).getReader();
-    const next = async () => (await reader.read()).value;
+    const early: string[] = [];
+    const named = query.startsWith(`?account=${who.id}`) && !headers.Authorization;
+    if (named) for (let chunk = (await reader.read()).value; chunk !== undefined && !chunk.startsWith(": ping"); chunk = (await reader.read()).value) early.push(chunk);
+    const next = async () => early.shift() ?? (await reader.read()).value;
     const end = async () => {
       leave.abort();
       const events: Signal[] = [];
@@ -549,4 +553,64 @@ test("many changes of rights in a row cost an open board one check", async (t) =
   assert.equal(chunks.filter((chunk) => chunk.startsWith(": ping")).length, 1);
   const signals = chunks.map(parse).filter((event) => event?.type === "changed");
   assert.deepEqual(signals, [{ type: "changed", from: "unchecked" }, { type: "changed", from: "checked", ...change }]);
+});
+
+test("who loses access while the board opens gets no content", async (t) => {
+  const eve = await user("Eve");
+  await run("INSERT INTO members VALUES(?,?,?)", wid, eve.id, "editor");
+  const pageId = await create();
+  const open = await streams(pageId, eve);
+  let removed = false;
+  t.after(
+    beforeStatements(async (statement) => {
+      if (removed || !statement.startsWith('select 1 from "pages"')) return;
+      removed = true;
+      await run("DELETE FROM members WHERE workspace_id=? AND user_id=?", wid, eve.id);
+      await tick();
+    }),
+  );
+  const stream = await open(`?account=${eve.id}`);
+  assert.ok(removed);
+  signalBoard(pageId, { type: "changed", from: "after" }, undefined, { update: "AAA=", generation: "g" });
+  assert.deepEqual(await stream.end(), []);
+});
+
+test("a check still running when the board closes leaves the board opened next alone", async (t) => {
+  const pageId = await create();
+  const open = await streams(pageId, ben);
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const first = await open(`?account=${ben.id}`);
+  await tick();
+  const move = async (role: string) => {
+    await run("UPDATE members SET role=? WHERE workspace_id=? AND user_id=?", role, wid, ben.id);
+    await tick();
+  };
+  await move("viewer");
+  const reached = Promise.withResolvers<undefined>(),
+    gate = Promise.withResolvers<undefined>();
+  let checks = 0,
+    held = false;
+  t.after(
+    beforeStatements(async (statement) => {
+      if (statement.includes('"members"')) checks++;
+      if (held) return;
+      held = true;
+      reached.resolve(undefined);
+      await gate.promise;
+    }),
+  );
+  t.mock.timers.tick(2 * RECHECK_MS);
+  await reached.promise;
+  await move("editor");
+  await first.end();
+  const second = await open(`?account=${ben.id}`);
+  gate.resolve(undefined);
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  checks = 0;
+  t.mock.timers.tick(2 * RECHECK_MS);
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate);
+  assert.equal(checks, 0);
+  const change = { update: "AAA=", generation: "g" };
+  signalBoard(pageId, { type: "changed", from: "later" }, undefined, change);
+  assert.deepEqual(await second.end(), [{ type: "changed", from: "later", ...change }]);
 });

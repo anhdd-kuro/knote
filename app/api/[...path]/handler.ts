@@ -1814,7 +1814,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       });
     }
     if (path.length === 3 && path[0] === "whiteboards" && path[2] === "cursors") {
-      let checked = Date.now();
+      let checked = 0;
       const page = await requirePage(user, z.uuid().parse(path[1]));
       // Notebooks share the channel: presenting and following (modules/notebooks/ui).
       if (page.kind !== "whiteboard" && page.kind !== "notebook") throw new HttpError(400, "Kein Whiteboard.");
@@ -1847,12 +1847,15 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
           );
           // The instance stops: the browser reconnects to another one.
           const forget = onShutdown(() => stop());
-          let changes = 0;
+          let changes = 0,
+            over = false;
           const look = async () => {
             const asked = Date.now();
             const seen = changes;
             try {
-              if (!(await withOwnReadMemo(boardAllowed, false))) return stop();
+              const allowed = await withOwnReadMemo(boardAllowed, false);
+              if (over) return;
+              if (!allowed) return stop();
               if (seen === changes) checked = asked;
               send(": ping\n\n");
             } catch {
@@ -1866,7 +1869,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
               const seen = changes;
               await look();
               recheck = undefined;
-              if (seen !== changes) lookSoon();
+              if (!over && seen !== changes) lookSoon();
             }, RECHECK_MS * (1 + Math.random()));
           };
           const unfollow = watchChanges(({ trees }) => {
@@ -1876,6 +1879,8 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             lookSoon();
           });
           stop = () => {
+            if (over) return;
+            over = true;
             clearInterval(ping);
             clearTimeout(recheck);
             unfollow();
@@ -1887,6 +1892,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             } catch {}
           };
           req.signal.addEventListener("abort", () => stop());
+          if (named) look().catch(() => stop());
         },
         cancel() {
           stop();
