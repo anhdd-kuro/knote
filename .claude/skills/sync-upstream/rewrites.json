@@ -110226,7 +110226,7 @@
       "to": [
         "modules/office/ui/sheet/session.ts"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Rows and columns that moved are kept for as long as the room lasts (upstream: the last 300), so a change made long ago finds its cell; PAST is SETTLE, only for the workbook itself."
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Rows and columns that moved are kept for as long as the room lasts (upstream: the last 300), so a change made long ago finds its cell; PAST is SETTLE, only for the workbook itself. Order.behind has only what was fitted to a person's last change; the rest comes from Order.past, so the state has each move once."
     },
     {
       "from": "modules/office/ui/sheet/tabs.tsx",
@@ -111072,7 +111072,7 @@
       "to": [
         "tests/office-sheet.test.ts"
       ],
-      "note": "Imports from the fork's cut sheet files. Strict lint: typed operations and parsed values instead of casts. Same tests. Added: a change made long ago finds its cell, however many rows were inserted since."
+      "note": "Imports from the fork's cut sheet files. Strict lint: typed operations and parsed values instead of casts. Same tests. Added: a change made long ago finds its cell, however many rows were inserted since; the state has an inserted row once, however many people wrote and left."
     },
     {
       "from": "tests/office-tables.test.ts",

@@ -126,6 +126,21 @@ test("a change made long ago finds its cell, however many rows were inserted sin
   assert.deepEqual([at(b, 311, 1), at(c, 312, 1)], ["from b", "from c"]);
 });
 
+test("the state has an inserted row once, however many people wrote and left", () => {
+  const net = new Net(),
+    a = net.join("a");
+  for (let i = 0; i < 20; i++) {
+    net.join(`left ${i}`).change([type(20, 1, String(i))]);
+    net.all();
+    net.people.pop();
+  }
+  for (let i = 0; i < 30; i++) a.change([row("ir", 1)]);
+  net.all();
+  const { past, behind } = a.capture().info.order;
+  assert.equal(past.length, 30);
+  assert.deepEqual(behind, {});
+});
+
 test("a download has what is still on its way, the state for the server does not", () => {
   const net = new Net(),
     a = net.join("a");

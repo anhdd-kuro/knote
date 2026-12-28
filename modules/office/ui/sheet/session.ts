@@ -14,9 +14,9 @@ import { movedArea, movedSpan, structural, type Area, type Structural } from "./
 type Message = { v: 1; w: string; b: number; o: Op[] };
 type Past = { q: number; w: string; ops: Structural[] };
 // What a joining person needs besides the workbook itself: rows and columns
-// that moved, and for everybody writing what they do not know yet. All of it
-// for as long as the room lasts: a change made long ago would else land in
-// another cell.
+// that moved, for as long as the room lasts (a change made long ago would else
+// land in another cell), and for everybody writing what they did not know with
+// their last change, fitted to it. What came later is in `past` alone.
 export type Order = { past: Past[]; behind: Record<string, Past[]> };
 export type SessionInfo = BookInfo & { order: Order };
 type Captured = { bytes: Uint8Array; info: SessionInfo };
@@ -194,23 +194,19 @@ export class Session {
   // What a change is where it stands in the order.
   private place(seq: number, { w, b, o }: Message): Op[] {
     const { past, behind } = this.order;
-    const list = (behind[w] ?? past.filter((p) => p.w !== w).map((p) => ({ ...p }))).filter((p) => p.q > b);
+    const fitted = behind[w] ?? [],
+      last = fitted.at(-1)?.q ?? 0;
+    const list = [...fitted, ...past.filter((p) => p.w !== w && p.q > last).map((p) => ({ ...p }))].filter((p) => p.q > b);
     let ops = o;
     for (const p of list) {
       const both = cross(ops, p.ops, this.name);
       ops = both.ops;
       p.ops = both.theirs;
     }
-    behind[w] = list;
+    if (list.length) behind[w] = list;
+    else delete behind[w];
     const moves = ops.filter(structural);
-    if (moves.length) {
-      const entry = { q: seq, w, ops: moves };
-      past.push(entry);
-      for (const other of Object.keys(behind)) {
-        if (other === w) continue;
-        behind[other].push({ ...entry });
-      }
-    }
+    if (moves.length) past.push({ q: seq, w, ops: moves });
     return ops;
   }
   // The confirmed workbook, and the own changes on top of it.

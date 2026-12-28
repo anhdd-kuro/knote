@@ -8587,7 +8587,7 @@
     },
     "tests/office-sheet.test.ts": {
       "upstream": "c57a57479d07ebb6376208c14cdbcd283a11deb0",
-      "fork": "cfdd8e26480097720499698e4ffa0da6c413d4ea"
+      "fork": "7739a2c69a1ff3a8a9f0e5c53e12ca8da91442e1"
     },
     "tests/office-slides.test.ts": {
       "upstream": "c46a95152ed99d1401cd66f82b11d07863fc22d6",
