@@ -51,7 +51,7 @@ const SIGNALS = {
   reviewsDue: VERSION, recordParents: VERSION, sampleSpace: VERSION,
   workspaces: EVERYBODY, workspace: EVERYBODY, look: EVERYBODY, uiTheme: EVERYBODY, branding: EVERYBODY, linkRules: EVERYBODY, printPresets: EVERYBODY,
   discoveryPanels: EVERYBODY, modules: EVERYBODY, navigation: EVERYBODY, taxonomy: EVERYBODY, collections: EVERYBODY, home: EVERYBODY, pageCounts: EVERYBODY,
-  journalSidebar: EVERYBODY, journalDayTitle: EVERYBODY, journalDayTitleCustom: EVERYBODY,
+  vocabulary: EVERYBODY, journalSidebar: EVERYBODY, journalDayTitle: EVERYBODY, journalDayTitleCustom: EVERYBODY,
   captureInbox: PERSON, favorites: PERSON, todayFavorites: PERSON, favoriteRows: PERSON, gettingStarted: PERSON, newTasks: PERSON, dueTasks: PERSON, overdueTasks: PERSON,
   ai: PERSON,
   notifications: NOTIFICATION, notificationsMore: NOTIFICATION, notificationsUnread: NOTIFICATION,
@@ -60,7 +60,7 @@ const SIGNALS = {
       "lookChoice", "plainLook", "personalLook", "uiFont", "textSize", "hiddenSidebarTools", "textMenu", "print", "pageIcon", "externalLinkIcon", "discoveryFolds", "quoteShortcut",
       "googleEmbedsAuto", "nextcloudEmbedsAuto", "formattingToolbar", "toolbarLayout", "toolbarLayoutDefault", "toolbarLayoutCustom", "motion", "corners", "installHint", "fullWidthPages",
       "commentMargin", "subpageList", "pageComments", "strikeDoneTasks", "whiteboardCanvas", "pageOpen", "sidebarTabs", "sidebarTabLayout", "sidebarLayout", "pageMode", "notificationSound",
-      "taskDoneSound", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts",
+      "taskDoneSound", "vocabularyMarks", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts",
     ].map((field) => [field, OWN_SETTING]),
   ),
   localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, updateNotes: MINUTE, trashDays: EVERYBODY,
@@ -168,6 +168,8 @@ test("what everybody in the workspace sees asks every tab for the bootstrap", as
     ["shared again", "collections", () => act({ action: "collection.update", collectionId: collection, shared: true })],
     ["deleted", "collections", () => act({ action: "collection.delete", collectionId: collection })],
     ["restored", "collections", () => act({ action: "collection.restore", collectionId: collection })],
+    ["a database becomes a vocabulary", "vocabulary", () => act({ action: "database.settings", pageId: base, settings: { vocabulary: {} } })],
+    ["no longer a vocabulary", "vocabulary", () => act({ action: "database.settings", pageId: base, settings: { vocabulary: null } })],
     ["a page closed to the AI", null, () => act({ action: "ai.block", targetId: page, kind: "page", blocked: true })],
   ]);
 });

@@ -82,8 +82,19 @@ export function loadView<Props extends object>(
     }
     let loaded: ComponentType<Props> | null = null;
     let pending: Promise<void> | null = null;
+    // Files that were still failing when the connection came back take an
+    // attempt with them: online, it tries a few more times by itself.
+    const persistent = async () => {
+      for (let attempt = 1; ; attempt++)
+        try {
+          return await load();
+        } catch (error) {
+          if (attempt === 4 || !online()) throw error;
+          await wait(attempt * 700);
+        }
+    };
     const again = () =>
-      (pending ??= load()
+      (pending ??= persistent()
         .then((mod) => {
           loaded = mod.default;
         })
@@ -95,13 +106,13 @@ export function loadView<Props extends object>(
       const [busy, setBusy] = useState(false);
       const retry = () => {
         setBusy(true);
-        // A reconnect may arrive while the offline request is still settling.
-        // If that request fails, give the restored connection its own attempt.
-        const attempt = pending && online() ? pending.catch(again) : again();
         const finish = () => {
           setBusy(false);
           setVersion((v) => v + 1);
         };
+        // A reconnect may arrive while the offline request is still settling.
+        // If that request fails, give the restored connection its own attempt.
+        const attempt = pending && online() ? pending.catch(again) : again();
         attempt.then(finish, finish);
       };
       if (loaded) return createElement(loaded, props);
