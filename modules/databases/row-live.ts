@@ -1,4 +1,6 @@
-import { all, sql } from "@/modules/platform/db";
+import { all, one, sql } from "@/modules/platform/db";
+import { doneRule, guessDueField, rangeEndOf, type RangeView } from "@/modules/shared/done-rule";
+import type { Field } from "@/modules/shared/types";
 import { bootstrapChangedOnCommit, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 
 export async function recordNamesChanged(rowIds: Iterable<string>) {
@@ -22,4 +24,18 @@ export async function manyRecordsAdded(pageIds: Iterable<string>) {
   if (!ids.length) return;
   const workspaces = await all<{ workspace_id: string }>(`SELECT DISTINCT workspace_id FROM pages WHERE id IN ${sql.jsonValues()}`, JSON.stringify(ids));
   for (const { workspace_id } of workspaces) treeChangedOnCommit(workspace_id);
+}
+
+type TaskProperties = { fields: Field[]; views?: readonly RangeView[] };
+const TASK_TYPES = new Set(["person", "select", "checkbox", "date"]);
+function taskRules({ fields, views }: TaskProperties) {
+  const done = doneRule(fields, undefined),
+    due = guessDueField(fields);
+  const properties = fields.filter((f) => TASK_TYPES.has(f.type)).map((f) => [f.id, f.type, f.access, rangeEndOf(views, f.id, fields)?.id]);
+  return JSON.stringify([done && [done.field.id, done.values], due?.id, properties]);
+}
+export async function taskRulesChanged(pageId: string, before: TaskProperties, after: TaskProperties) {
+  if (taskRules(before) === taskRules(after)) return;
+  const page = await one<{ workspace_id: string }>("SELECT workspace_id FROM pages WHERE id=?", pageId);
+  if (page) treeChangedOnCommit(page.workspace_id);
 }

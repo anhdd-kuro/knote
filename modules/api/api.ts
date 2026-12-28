@@ -3575,6 +3575,7 @@ async function runCommand(
           .update(databasesTable)
           .set({ fields: JSON.stringify(fields), views: JSON.stringify(views), version: dsql`${databasesTable.version} + 1` })
           .where(eq(databasesTable.page_id, pid()));
+        await taskRulesChanged(pid(), d, { fields, views });
         await dropCells(pid(), (key) => deletedFields.has(key), [...deletedFields]);
         // "Rückgängig" of a removal (modules/app-shell/undo.ts): the values come back
         // from the version kept above.
@@ -3897,7 +3898,8 @@ async function runCommand(
         // modules/databases/import-mapping.ts) – with the right database.update needs to
         // add one: writing the database page (above); an embedding never
         // changes its source's properties (modules/databases/linked-databases.ts).
-        const newFields = importNewFields((await database(pid())).fields, b.newFields);
+        const fieldsBefore = (await database(pid())).fields;
+        const newFields = importNewFields(fieldsBefore, b.newFields);
         if (newFields.length) {
           await autoDatabaseSnapshot(user, await write());
           const fields = [...(await database(pid())).fields, ...newFields];
@@ -3966,6 +3968,7 @@ async function runCommand(
             .set({ fields: JSON.stringify(importFields), version: dsql`${databasesTable.version} + 1` })
             .where(eq(databasesTable.page_id, pid()));
         }
+        await taskRulesChanged(pid(), { fields: fieldsBefore }, { fields: importFields });
         // Optional: each record's document (HTML, sanitized), by the
         // index of its record – the AI flashcards of a deck that reads a
         // side from the documents (modules/ai/flashcards.ts, #342).
@@ -6041,6 +6044,7 @@ import { addSsoMapping, deleteSsoMapping } from "@/modules/auth/sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "@/modules/notifications/mail";
 import { documentChanged, publishDocumentUpdate, threadsChanged } from "@/modules/document-model/document-live";
 import { documentKey } from "@/modules/shared/live-key";
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { bootstrapChangedOnCommit, notificationsChanged, pagesChanged, profileChanged, treeChanged, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { setDateReminder } from "@/modules/databases/date-reminders";
 import { deletePageReminder, listPageReminders, setPageReminder } from "@/modules/notifications/page-reminders";

@@ -2,6 +2,7 @@
 // properties (new ones are created, renamed ones keep their answers; a
 // changed answer type gets a new property so earlier answers stay), and the
 // form settings follow the survey (order, required, hidden, hints).
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { translate, type Locale } from "@/modules/i18n/i18n";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
@@ -101,6 +102,7 @@ export async function saveSurvey(page: Pick<Page, "id">, raw: Parameters<typeof 
     .update(databasesTable)
     .set({ fields: JSON.stringify(stored), version: sql`${databasesTable.version} + 1` })
     .where(eq(databasesTable.page_id, page.id));
+  await taskRulesChanged(page.id, { fields: before }, { fields: stored });
 
   // Form settings follow the survey, so other places show the same questions.
   const previous = await formSettings(page.id);

@@ -7,13 +7,13 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import type { onBus } from "../modules/platform/cluster/bus";
 import * as Y from "yjs";
-import type { Identity, Page } from "../modules/shared/types";
+import type { Field, Identity, Page, View } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 import { onPostgres, sqliteOnly } from "./helpers/backend";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-tree-signal-"));
 const { id, run, one, all, db, migrateFile, transaction } = await import("../modules/platform/db");
 const { database } = await import("../modules/platform/db-driver");
-const { bootstrap, command } = await import("../modules/api/api");
+const { bootstrap, command, database: databaseOf } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { tick, state } = await import("../modules/workspaces/workspace-live");
 const { watchWorkspace } = await import("../modules/app-shell/watch-workspace");
@@ -545,5 +545,48 @@ test("renames, edits and new pages at the same time do not deadlock, each moves 
   );
   await settled(mine);
   assert.ok(partsOf(mine.take()).includes("tree"));
+  mine.stop();
+});
+
+test("a property change that alters what counts as a task asks the tabs of the workspace", async () => {
+  const base = await create({ title: "Regeln", kind: "database" });
+  const read = () => databaseOf(base);
+  const change = async (patch: (d: Awaited<ReturnType<typeof read>>) => { fields?: Field[]; views?: View[] }) => {
+    const d = await read();
+    await command(owner, { action: "database.update", pageId: base, version: d.version, fields: d.fields, views: d.views, ...patch(structuredClone(d)) });
+  };
+  const status = "stand";
+  await change(({ fields }) => ({
+    fields: [
+      fields[0],
+      { id: status, name: "Status", type: "select", options: ["Offen"] },
+      { id: "wer", name: "Wer", type: "person" },
+      { id: "termin", name: "Fällig", type: "date" },
+      { id: "ende", name: "Ende", type: "date" },
+      { id: "text", name: "Text", type: "text" },
+    ],
+    views: [{ id: "kal", name: "Kalender", type: "calendar", filters: [], sorts: [], dateField: "termin" }],
+  }));
+  await command(owner, { action: "row.create", pageId: base, cells: { title: "A", [status]: "Offen", wer: member.id, termin: "2020-01-01" } });
+  const mine = tab(member);
+  const asks = async <Result>(label: string, expected: boolean, work: () => Promise<Result>) => {
+    const [got] = await heard(work, [mine]);
+    assert.equal(partsOf(got).includes("tree"), expected, label);
+  };
+  const badge = async () => (await bootstrap(member, wid)).dueTasks;
+  const none = await badge();
+  await asks("an option that is no done word", false, () => change(({ fields }) => ({ fields: fields.map((f) => (f.id === status ? { ...f, options: ["Offen", "Geplant"] } : f)) })));
+  await asks("an import without a new option", false, () => command(owner, { action: "rows.import", pageId: base, rows: [{ title: "B", [status]: "Offen" }] }));
+  await asks("an import that brings the done option", true, () => command(owner, { action: "rows.import", pageId: base, rows: [{ title: "C", [status]: "Erledigt" }] }));
+  assert.equal(await badge(), none + 1);
+  await asks("the done option goes", true, () => change(({ fields }) => ({ fields: fields.map((f) => (f.id === status ? { ...f, options: ["Offen"] } : f)) })));
+  await asks("the end date of the calendar", true, () => change(({ views }) => ({ views: views.map((v) => ({ ...v, endDateField: "ende" })) })));
+  await asks("the name of a view", false, () => change(({ views }) => ({ views: views.map((v) => ({ ...v, name: "Plan" })) })));
+
+  const other = await create({ title: "Quelle", kind: "database" });
+  const source = await databaseOf(other);
+  await command(owner, { action: "database.update", pageId: other, version: source.version, views: source.views, fields: [source.fields[0], { id: "zustand", name: "Status", type: "select", options: ["Erledigt"] }] });
+  const row = createdResult(await command(owner, { action: "row.create", pageId: other, cells: { title: "D", zustand: "Erledigt" } })).id;
+  await asks("a moved record that brings the done option", true, () => command(owner, { action: "rows.transfer", pageId: other, targetPageId: base, rowIds: [row], mode: "copy" }));
   mine.stop();
 });
