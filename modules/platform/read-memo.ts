@@ -49,7 +49,7 @@ export async function withTrackedReads<T>(fn: () => Promise<T>): Promise<{ value
 // them (modules/workspaces/permissions.ts, withSteadyRights).
 export async function withOwnReadMemo<T>(fn: () => Promise<T>, remember = true): Promise<T> {
   const outer = store.getStore();
-  return await store.run({ generation: -1, since: 0, values: new Map(), tables: outer?.tables, until: outer?.until, forget: !remember }, fn);
+  return await store.run({ generation: -1, since: 0, values: new Map(), tables: outer?.tables, until: outer?.until, forget: !remember || outer?.forget }, fn);
 }
 // Inside withTrackedReads: what is being built is valid only until `at`
 // (ms) – e.g. when someone shown as present drops out of the window.

@@ -84512,6 +84512,16 @@
       "note": "The fork updates permissions to check declared types at their source."
     },
     {
+      "from": "modules/workspaces/permissions.ts",
+      "names": [
+        "workspaceRoles"
+      ],
+      "to": [
+        "modules/workspaces/permissions.ts"
+      ],
+      "note": "The roles kept across requests are computed in a read memo of their own (withOwnReadMemo), never from a membership, group or guest flag the request remembered, and kept only while the stored version \"roles\" is still the one read before. Tests: tests/workspace-roles-kept.test.ts."
+    },
+    {
       "from": "modules/workspaces/space-manage.ts",
       "names": [
         "canManageSpace"

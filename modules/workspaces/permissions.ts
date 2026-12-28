@@ -525,8 +525,10 @@ export async function workspaceRoles(user: Identity, workspace: string): Promise
     if (kept) return kept;
     let links = keptLinks.get(workspace, version);
     if (!links) keptLinks.set(workspace, version, (links = await pageLinks(workspace)));
-    const roles = await computeWorkspaceRoles(user, workspace, links);
-    keptAcross.set(key, version, roles);
+    const pages = links;
+    const compute = async () => await computeWorkspaceRoles(user, workspace, pages);
+    const roles = inReadMemo() ? await withOwnReadMemo(compute) : await compute();
+    if ((await readCacheVersion("roles")) === version) keptAcross.set(key, version, roles);
     return roles;
   });
 }
