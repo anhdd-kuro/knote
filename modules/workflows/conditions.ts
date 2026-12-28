@@ -2,7 +2,8 @@
 // filter it stands for (modules/database-model/database-filters.ts). Client-safe.
 import { isZonedDateCondition, multiValueOperators } from "@/modules/database-model/database-filters";
 import { isRelativeOperator, relativeCellDay } from "@/modules/database-model/relative-dates";
-import type { Field, Filter } from "@/modules/shared/types";
+import { isCellNumber, isCellText } from "@/modules/database-model/empty-value";
+import type { Field, Filter, Row } from "@/modules/shared/types";
 import type { WorkflowCondition, WorkflowConditionGroup } from "./catalog";
 import { renderCompare, type RenderScope } from "./placeholders";
 import { compareNumberText } from "./values";
@@ -35,19 +36,22 @@ export function withOperator<C extends Comparison>(c: C, op: string): C {
 
 const DAY = 86_400_000;
 const DATE_ORDER = new Set(["before", "after", "on_or_before", "on_or_after", "between"]);
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
 // The filter of a condition, its placeholders filled in. Dates are compared
 // by the day in the workflow's time zone (or the condition's own), a point
 // in time on the right-hand side too.
-export function conditionFilter(c: Omit<WorkflowCondition, "kind" | "left">, scope: RenderScope, timeZone: string, field: Pick<Field, "id" | "type">): Filter & { kind: "condition" } {
+export function conditionFilter(c: Omit<WorkflowCondition, "kind" | "left">, scope: RenderScope, timeZone: string, field: Pick<Field, "id" | "type">, cell: Row["cells"][string]): Filter & { kind: "condition" } {
   const zone = c.timeZone || timeZone;
   const byDay = DATE_ORDER.has(c.op) || isZonedDateCondition(c, field);
+  const numeric = field.type === "number" || isCellNumber(cell);
   const text = (template: string) => {
-    const rendered = compareNumberText(c.op, renderCompare(template, scope));
+    const rendered = compareNumberText(c.op, renderCompare(template, scope), numeric);
     if (!byDay || rendered.length <= 10) return rendered;
+    if (LOCAL_TIME.test(rendered.trim())) return rendered.trim().slice(0, 10);
     const day = relativeCellDay(rendered.trim(), zone);
     return Number.isFinite(day) ? new Date(day * DAY).toISOString().slice(0, 10) : rendered;
   };
-  const filter: Filter & { kind: "condition" } = { kind: "condition", field: field.id, op: c.op, value: text(c.value || ""), timeZone: zone };
+  const filter: Filter & { kind: "condition" } = { kind: "condition", field: field.id, op: c.op, value: text(c.value || ""), timeZone: byDay && isCellText(cell) && LOCAL_TIME.test(cell) ? undefined : zone };
   if (multiValueOperators.has(c.op)) filter.values = comparedValues(c).filter((v) => v.trim()).map((v) => renderCompare(v, scope));
   if (c.to !== undefined) filter.to = text(c.to);
   if (c.days !== undefined) filter.days = c.days;

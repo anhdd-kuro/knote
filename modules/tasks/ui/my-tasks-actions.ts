@@ -161,6 +161,7 @@ export function useTaskActions({
   // meanwhile) puts the old text back.
   const renameTask = (task: Task, newText: string) =>
     send(taskKey(task), {
+      reminders: true,
       apply: () => putTask(task, { text: newText }),
       undo: () => putTask(task, { text: task.text }),
       commit: () => api("/api/command", { action: "task.update", ...taskTarget(task), newText }),
