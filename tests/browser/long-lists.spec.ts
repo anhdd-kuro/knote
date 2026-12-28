@@ -597,6 +597,12 @@ test("text selected over the records of a long backlog is copied whole", async (
   expect(app.errors).toEqual([]);
 });
 
+const idle = async (page: Page) => {
+  for (let n = 0; n < 3; n++) {
+    await frames(page);
+    await page.evaluate(() => new Promise((r) => requestIdleCallback(r)));
+  }
+};
 const planned = z.object({
   database: z.object({
     version: z.number(),
@@ -704,8 +710,8 @@ async function others({ app, id, page, whole }: Pair, [what, line, to]: Step) {
     const cells = what === "hide" ? { area: "West" } : { [field]: changed.cells[field] === sprint ? "" : sprint };
     await app.command({ action: "row.update", pageId: id, rowId: changed.id, version: changed.version, cells });
   }
-  await Promise.all(seen);
-  for (const on of [page, whole]) await frames(on);
+  for (const answer of await Promise.all(seen)) await answer.finished();
+  for (const on of [page, whole]) await idle(on);
   for (const on of [page, whole])
     await on.evaluate(() => {
       const { anchorNode, anchorOffset, focusNode, focusOffset } = getSelection()!;
@@ -764,10 +770,13 @@ for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while other
     await open(page, id, SPRINT);
     const whole = await context.newPage();
     await open(whole, id, SPRINT);
-    for (const on of [page, whole]) await openFind(on);
+    for (const on of [page, whole]) {
+      await openFind(on);
+      await on.addStyleTag({ content: ".find-count { display: none }" });
+    }
     await whole.locator(".find-bar").getByRole("searchbox").fill("gibt es nicht");
     await expect(whole.locator(SPRINT)).toHaveCount(COUNT);
-    const text = (on: Page) => on.evaluate(() => getSelection()!.toString().replace("Keine Treffer", "").trimEnd());
+    const text = (on: Page) => on.evaluate(() => getSelection()!.toString().trimEnd());
     const pair = { app, id, page, whole };
     for (const steps of walks) {
       await take(pair, ["off"]);
