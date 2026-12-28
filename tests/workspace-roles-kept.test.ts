@@ -297,9 +297,11 @@ test("rights that change all the time never end in an error", async () => {
 
 test("with stable rights the second request answers from what is kept", async () => {
   const who = await member("stable");
-  const counted = async (fn: () => Promise<unknown>) => {
+  const counted = async <T>(fn: () => Promise<T>) => {
     const read: string[] = [];
-    beforeStatement = (sql) => void read.push(sql);
+    beforeStatement = (sql) => {
+      read.push(sql);
+    };
     await request(fn);
     beforeStatement = null;
     return read;
