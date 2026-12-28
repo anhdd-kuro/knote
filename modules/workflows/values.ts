@@ -56,8 +56,8 @@ export function toNumber(value: Row["cells"][string]): number | null {
 // The compare value of a number condition (greater, less, between) with the
 // separators toNumber() accepts, as the filters read numbers ("1000,5" → "1000.5").
 const NUMBER_OPS = new Set(["gt", "gte", "lt", "lte", "between"]);
-export function compareNumberText(op: string, text: string): string {
-  if (!NUMBER_OPS.has(op)) return text;
+export function compareNumberText(op: string, text: string, numeric = false): string {
+  if (!NUMBER_OPS.has(op) && !(numeric && (op === "eq" || op === "neq"))) return text;
   const n = toNumber(text);
   return n === null ? text : String(n);
 }
