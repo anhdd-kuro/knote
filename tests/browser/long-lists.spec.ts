@@ -9,6 +9,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const COUNT = 1200;
 const BOUND = 200;
 const name = (n: number) => `Zeile ${String(n).padStart(4, "0")}`;
+const LONG = " mit einem Titel, der auf dem Handy und in der schmalen Spalte über mehrere Zeilen geht".repeat(2);
 const AREAS = ["Nord", "Süd", "West"];
 
 const created = z.object({ id: z.string() });
@@ -33,7 +34,7 @@ async function start(page: Page) {
   const read = async (id: string) => stored.parse(await (await page.request.get(`/api/pages/${id}`)).json());
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const database = async (title: string, view: JsonMembers, { count = COUNT, done = () => false, long = () => false }: { count?: number; done?: (n: number) => boolean; long?: (n: number) => boolean } = {}) => {
+  const database = async (title: string, view: JsonMembers, { count = COUNT, done = () => false, long = () => false, text = LONG, areas = AREAS }: { count?: number; done?: (n: number) => boolean; long?: (n: number) => boolean; text?: string; areas?: string[] } = {}) => {
     const { id } = created.parse(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "database", title: `${title} ${Date.now()}` }));
     await command({
       action: "database.update",
@@ -42,7 +43,7 @@ async function start(page: Page) {
       fields: [
         { id: "title", name: "Name", type: "text" },
         { id: "done", name: "Erledigt", type: "checkbox" },
-        { id: "area", name: "Bereich", type: "select", options: AREAS },
+        { id: "area", name: "Bereich", type: "select", options: areas },
         { id: "qty", name: "Menge", type: "text" },
       ],
       views: [{ id: "view", name: "Ansicht", filters: [], sorts: [], ...view }],
@@ -51,15 +52,15 @@ async function start(page: Page) {
       action: "rows.import",
       pageId: id,
       rows: Array.from({ length: count }, (_, i) => ({
-        title: name(i + 1) + (long(i + 1) ? " mit einem Titel, der auf dem Handy und in der schmalen Spalte über mehrere Zeilen geht".repeat(2) : ""),
+        title: name(i + 1) + (long(i + 1) ? text : ""),
         done: done(i + 1),
-        area: AREAS[Math.floor((i * AREAS.length) / count)],
+        area: areas[Math.floor((i * areas.length) / count)],
         qty: i % 4 ? "" : `${i} Stück`,
       })),
     });
     return id;
   };
-  return { command, read, database, errors };
+  return { page, command, read, database, errors };
 }
 type App = Awaited<ReturnType<typeof start>>;
 
@@ -560,6 +561,180 @@ test("text selected over the records of a long backlog is copied whole", async (
   expect(await page.locator(SPRINT).count()).toBeLessThan(BOUND);
   await row(page, SPRINT, 600).locator(".sprint-row-status").evaluate((el) => getSelection()!.extend(el, 1));
   await expect.poll(words).toBe(598);
+  expect(app.errors).toEqual([]);
+});
+
+async function twoSprints(app: App, title: string) {
+  const id = await sprints(app, title);
+  const page = z.object({ database: z.object({ version: z.number(), views: z.array(z.json()), fields: z.array(z.object({ id: z.string(), type: z.string() }).catchall(z.json())), settings: z.object({ sprints: z.array(z.object({ id: z.string() })) }) }), rows: z.array(z.object({ id: z.string(), version: z.number(), cells: z.object({ title: z.string() }) })) });
+  const read = async () => page.parse(await (await app.page.request.get(`/api/pages/${id}`)).json());
+  const { database } = await read();
+  await app.command({ action: "database.update", pageId: id, version: database.version, views: database.views, fields: [...database.fields, { id: "nr", name: "Nummer", type: "id", prefix: `N${randomUUID().slice(0, 5).toUpperCase()}` }] });
+  const { rows } = await read();
+  const sprint = database.fields.find((f) => f.type === "sprint")!.id;
+  const first = rows.filter((r) => Number(r.cells.title.slice(6)) <= COUNT / 2).map(({ id, version }) => ({ id, version }));
+  for (let at = 0; at < first.length; at += 200)
+    await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: first.slice(at, at + 200), cells: { [sprint]: database.settings.sprints[0].id } });
+  return id;
+}
+async function openFind(page: Page) {
+  await page.locator(".page-title").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(page.locator(".toolbar-chip-search input")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(page.locator(".find-bar").getByRole("searchbox")).toBeFocused();
+}
+const TITLE = 0;
+const BETWEEN = -1;
+type Step = ["click" | "double" | "shift" | "scroll", number] | ["press", string] | ["all"] | ["off"];
+const PRESSES = ["Shift+ArrowDown", "Shift+ArrowUp", "Shift+ArrowRight", "Shift+ArrowLeft", "Shift+PageDown", "Shift+PageUp", "Shift+Home", "Shift+End", "Alt+Shift+ArrowDown", "Alt+Shift+ArrowUp", "ControlOrMeta+Shift+ArrowDown", "ControlOrMeta+Shift+ArrowUp", "ControlOrMeta+Shift+ArrowRight"];
+function randomSteps(seed: number): Step[] {
+  const random = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const one = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+  const where = () => (random() < 0.12 ? one([TITLE, BETWEEN]) : 1 + Math.floor(random() * COUNT));
+  const steps: Step[] = [[one(["click", "double"]), where()]];
+  while (steps.length < 7) {
+    const dice = random();
+    if (dice < 0.3) steps.push(["scroll", 1 + Math.floor(random() * COUNT)]);
+    else if (dice < 0.5) steps.push(["shift", where()]);
+    else if (dice < 0.82) steps.push(["press", one(PRESSES)]);
+    else if (dice < 0.92) steps.push([one(["click", "double"]), where()]);
+    else steps.push(dice < 0.96 ? ["all"] : ["off"]);
+  }
+  return steps;
+}
+async function take(page: Page, [what, where]: Step) {
+  if (what === "press") await page.keyboard.press(where);
+  else if (what === "all") await page.keyboard.press("ControlOrMeta+a");
+  else if (what === "off") await page.evaluate(() => getSelection()!.removeAllRanges());
+  else if (what === "scroll") await scrollToRow(page, SPRINT, Number(where));
+  else {
+    const line = Number(where);
+    const text = line > 0 ? row(page, SPRINT, line).locator(".sprint-row-status") : page.locator(line === TITLE ? ".page-title" : ".sprint-backlog h3").first();
+    if (line > 0) await scrollToRow(page, SPRINT, line);
+    else await text.scrollIntoViewIfNeeded();
+    const box = (await text.boundingBox())!;
+    if (what === "shift") await page.keyboard.down("Shift");
+    await page.mouse.click(box.x + Math.min(box.width / 2, 12), box.y + box.height / 2, { clickCount: what === "double" ? 2 : 1 });
+    if (what === "shift") await page.keyboard.up("Shift");
+  }
+  await frames(page);
+}
+const SELECTIONS: Step[][] = [
+  [["click", 300], ["scroll", 550], ["shift", 550]],
+  [["click", 300], ["scroll", 900], ["shift", 900], ["shift", 20]],
+  [["double", 1000], ["scroll", 40], ["press", "Shift+ArrowDown"], ["press", "Shift+ArrowDown"]],
+  [["double", 604], ["scroll", 1190], ["press", "Shift+ArrowUp"]],
+  [["double", 30], ["scroll", 1190], ["press", "ControlOrMeta+Shift+ArrowDown"], ["off"], ["shift", 400]],
+];
+for (const [what, walks] of [["after scrolling away", SELECTIONS], ["in mixed order", [1, 2, 3].map(randomSteps)], ["in another mixed order", [4, 5, 6].map(randomSteps)]] as const)
+  test(`text clicked and pressed ${what} is selected as in a list drawn whole`, async ({ page, context }, info) => {
+    test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
+    const app = await start(page);
+    const id = await twoSprints(app, "Auswahl");
+    await open(page, id, SPRINT);
+    const whole = await context.newPage();
+    await open(whole, id, SPRINT);
+    for (const on of [page, whole]) await openFind(on);
+    await whole.locator(".find-bar").getByRole("searchbox").fill("gibt es nicht");
+    await expect(whole.locator(SPRINT)).toHaveCount(COUNT);
+    const text = (on: Page) => on.evaluate(() => getSelection()!.toString().replace("Keine Treffer", "").trimEnd());
+    for (const steps of walks) {
+      for (const on of [page, whole]) await take(on, ["off"]);
+      const done: Step[] = [];
+      for (const step of steps) {
+        done.push(step);
+        for (const on of [page, whole]) await take(on, step);
+        const [selected, expected] = await Promise.all([page, whole].map(text));
+        expect(selected === expected, `${JSON.stringify(done)}: ${selected.length} characters, ${expected.length} in a list drawn whole`).toBe(true);
+      }
+    }
+    await take(page, ["off"]);
+    await expect.poll(() => page.locator(SPRINT).count()).toBeLessThan(BOUND);
+    expect(app.errors).toEqual([]);
+  });
+
+const listHeight = (page: Page) => page.locator(".checklist-items").evaluateAll((lists) => lists.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0));
+const firstSeen = (page: Page) =>
+  page.evaluate((rows) => {
+    const pane = document.querySelector(".main-scroll")!.getBoundingClientRect();
+    const first = [...document.querySelectorAll(rows)].find((el) => el.getBoundingClientRect().bottom > pane.top);
+    return { n: Number(first?.textContent?.match(/Zeile (\d{4})/)?.[1]), top: first?.getBoundingClientRect().top ?? NaN };
+  }, CHECK);
+async function measureAll(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(page.locator(CHECK)).toHaveCount(COUNT);
+  const height = await listHeight(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await expect.poll(() => page.locator(CHECK).count()).toBeLessThan(BOUND);
+  return height;
+}
+for (const what of ["width", "text size"])
+  test(`another ${what} counts the lines anew, the line being read stays and a record leads back to it`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Window and find bar of the desktop.");
+    await page.setViewportSize({ width: what === "width" ? 780 : 1000, height: 800 });
+    const app = await start(page);
+    const id = await app.database("Breite", { type: "checklist", recordOpen: "full" }, { long: (n) => n % 3 === 0, text: " mit einem Titel, der nur in der schmalen Spalte umbricht" });
+    await open(page, id, CHECK);
+    const narrow = await measureAll(page);
+    await scrollToRow(page, CHECK, 300);
+    const was = await firstSeen(page);
+    if (what === "width") await page.setViewportSize({ width: 1300, height: 800 });
+    else {
+      const { textSizeCss } = await import("../../modules/appearance/text-size-css");
+      await page.addStyleTag({ content: textSizeCss("x-large") });
+    }
+    await expect.poll(async () => Math.abs((await listHeight(page)) - narrow)).toBeGreaterThan(narrow / 20);
+    const now = await firstSeen(page);
+    expect(now.n).toBe(was.n);
+    expect(Math.abs(now.top - was.top)).toBeLessThan(15);
+    const counted = await listHeight(page);
+    await scrollToRow(page, CHECK, 600);
+    await row(page, CHECK, 600).locator(".checklist-title").hover();
+    await frames(page);
+    const { n } = await firstSeen(page);
+    await row(page, CHECK, 600).locator(".checklist-title").click();
+    await expect(page.locator(".record-page")).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(CHECK).first()).toBeAttached();
+    await expect.poll(async () => Math.abs((await firstSeen(page)).n - n)).toBeLessThan(6);
+    const whole = await measureAll(page);
+    expect(Math.abs(counted - whole)).toBeLessThan(whole / 20);
+    expect(app.errors).toEqual([]);
+  });
+
+test("a hundred groups: scrolling compares each list with the focus once, not with every other list", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const areas = Array.from({ length: 100 }, (_, i) => `Gruppe ${i + 1}`);
+  const id = await app.database("Gruppen", { type: "checklist", groupBy: "area" }, { areas });
+  await open(page, id, CHECK);
+  await expect(page.locator(".virtual-spacer").first()).toBeAttached();
+  await page.locator(".checklist-group-header button").nth(2).focus();
+  await frames(page);
+  const compared = await page.evaluate(async () => {
+    const next = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const contains = Node.prototype.contains;
+    let calls = 0;
+    Node.prototype.contains = function (other) {
+      calls++;
+      return contains.call(this, other);
+    };
+    document.querySelector(".main-scroll")!.scrollTop += 40;
+    await next();
+    Node.prototype.contains = contains;
+    return calls;
+  });
+  expect(compared).toBeGreaterThan(0);
+  expect(compared).toBeLessThan(1000);
+  await page.locator(".checklist-group-header button").nth(49).focus();
+  await scrollPane(page, "start");
+  await frames(page);
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate((line) => document.activeElement?.closest(line)?.textContent, CHECK)).toContain(name(589));
   expect(app.errors).toEqual([]);
 });
 

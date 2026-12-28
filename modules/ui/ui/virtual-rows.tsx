@@ -24,7 +24,7 @@ import { memo, useEffectEvent, useMemo, useRef, useState, type ReactNode, type R
 import { flushSync } from "react-dom";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { nextWindow, rowOffsets, rowRuns } from "@/modules/ui/virtual-rows";
+import { nextWindow, rowAt, rowOffsets, rowRuns } from "@/modules/ui/virtual-rows";
 
 // Tables with at least this many records draw only the visible ones; all
 // others keep drawing their rows in steps (MoreRows, modules/screens/ui/database-view.tsx).
@@ -49,6 +49,7 @@ type Instance = {
   /** The element of a row, drawn if it is not. */
   element: (index: number) => HTMLElement | null;
   update: () => void;
+  now: () => void;
   records: boolean;
 };
 const instances = new Set<Instance>();
@@ -183,7 +184,8 @@ function restAnchoring(el: HTMLElement) {
 // `held`: the keys drawn beside the window (the focused row, a held one).
 type Window = { start: number; end: number; held: string };
 // The heights measured so far, and the height the other rows count with.
-type Sizes = { heights: ReadonlyMap<string, number>; average: number };
+type Sizes = { heights: ReadonlyMap<string, number>; average: number; look: string };
+const NONE: Sizes = { heights: new Map(), average: 0, look: "" };
 // What a drawing was made from: any change of it draws, and is measured.
 type Drawing = { render: (index: number) => ReactNode; keys: string[]; count: number; range: Window; all: number; sizes: Sizes };
 
@@ -202,26 +204,51 @@ export function rowMemory() {
 export type RowMemory = ReturnType<typeof rowMemory>;
 
 const precedes = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-function besideFocus(anchor: Element, keys: string[]) {
+let beside: { focus: Element | null; before?: Element; after?: Element } | null = null;
+function listsBesideFocus() {
   const focus = document.activeElement;
-  if (!focus || focus === document.body || anchor.parentElement?.contains(focus)) return [];
-  const others = [...instances].flatMap((i) => i.anchor() ?? []).filter((o) => o !== anchor && !o.parentElement?.contains(focus));
-  const ahead = precedes(focus, anchor);
-  if (others.some((o) => (ahead ? precedes(focus, o) && precedes(o, anchor) : precedes(anchor, o) && precedes(o, focus)))) return [];
-  return [ahead ? keys[0] : keys.at(-1)];
+  if (beside?.focus === focus) return beside;
+  if (!beside) requestAnimationFrame(() => (beside = null));
+  beside = { focus };
+  if (!focus || focus === document.body) return beside;
+  for (const i of instances) {
+    const list = i.anchor();
+    if (!list || list.parentElement?.contains(focus)) continue;
+    if (precedes(focus, list)) {
+      if (!beside.after || precedes(list, beside.after)) beside.after = list;
+    } else if (!beside.before || precedes(beside.before, list)) beside.before = list;
+  }
+  return beside;
 }
-function selectedRange(list: Element | null | undefined) {
+function rowAround(node: Node | null | undefined, list: Element | null | undefined, attribute: RowAttribute) {
+  const row = (node instanceof Element ? node : node?.parentElement)?.closest(`[${attribute}]`);
+  return row && row.parentElement === list ? keyOf(row, attribute) : null;
+}
+let extending = false;
+function selectsRows(list: Element | null | undefined, attribute: RowAttribute) {
   const selection = window.getSelection();
-  if (!list || !selection?.rangeCount || selection.isCollapsed) return null;
+  if (!list || !selection?.rangeCount || selection.isCollapsed) return false;
   const range = selection.getRangeAt(0);
   const inside = range.commonAncestorContainer;
   const editor = (inside instanceof HTMLElement ? inside : inside.parentElement)?.isContentEditable;
-  return !editor && range.intersectsNode(list) ? range : null;
+  return !editor && range.intersectsNode(list) && !rowAround(inside, list, attribute);
 }
-function selectedRow(list: Element | null | undefined, attribute: RowAttribute) {
-  const inside = selectedRange(list)?.commonAncestorContainer;
-  const row = (inside instanceof Element ? inside : inside?.parentElement)?.closest(`[${attribute}]`);
-  return row && row.parentElement === list ? keyOf(row, attribute) : null;
+function onSelection() {
+  if (window.getSelection()?.isCollapsed !== false) extending = false;
+  for (const i of instances) i.all(0);
+}
+const EXTENDS = /^(Arrow|Page|Home$|End$)/;
+function onKey(event: KeyboardEvent) {
+  if (event.key === "Tab") {
+    beside = null;
+    for (const i of instances) i.now();
+  } else if (event.shiftKey && EXTENDS.test(event.key) && window.getSelection()?.rangeCount) {
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input:not([type=checkbox]), textarea, select"))) return;
+    extending = true;
+    for (const i of instances) i.all(0);
+    requestAnimationFrame(onSelection);
+  }
 }
 
 const DrawnRow = memo(function DrawnRow({ render, index }: { render: (index: number) => ReactNode; index: number }) {
@@ -286,13 +313,13 @@ export function VirtualRows({
 }) {
   const top = useRef<SpacerElement>(null);
   const bottom = useRef<SpacerElement>(null);
-  const [sizes, setSizes] = useState<Sizes>(() => memory?.get(list, name) ?? { heights: new Map(), average: 0 });
+  const [sizes, setSizes] = useState<Sizes>(() => memory?.get(list, name) ?? NONE);
   const resize = (now: Sizes) => {
     setSizes(now);
     memory?.set(list, name, now);
   };
   const [range, setRange] = useState<Window>(() => ({ start: 0, end: Math.min(total, first), held: "" }));
-  const whole = (limit: number, selecting = false) => (as === "li" ? (limit || finding || selecting ? Infinity : 0) : limit);
+  const whole = (limit: number, selecting = false) => (as === "li" ? (limit || finding || extending || selecting ? Infinity : 0) : limit);
   const [all, setAll] = useState(() => whole(0));
   const count = Math.max(total, keys.length);
   const index = useMemo(() => new Map(keys.map((k, i) => [k, i])), [keys]);
@@ -310,6 +337,7 @@ export function VirtualRows({
   const asked = useRef("");
   const spacers = useRef<IntersectionObserver | null>(null);
   const rounds = useRef(0);
+  const seenTop = useRef(0);
 
   const drawnRows = () => {
     const list: HTMLElement[] = [];
@@ -347,12 +375,30 @@ export function VirtualRows({
     scrollBy(by);
     corrections.set(pane(), correctedIn(pane()) + scrollTop() - from);
   };
+  const look = () => {
+    const box = as === "li" && top.current?.parentElement;
+    return box && box.clientWidth ? JSON.stringify([list, box.clientWidth, getComputedStyle(box).fontSize]) : sizes.look;
+  };
+  const beyond = (anchor: Element) => {
+    const box = anchor.parentElement;
+    const focused = index.get(rowAround(document.activeElement, box, attribute) ?? "");
+    const around = focused === undefined ? [] : [keys[focused - 1], keys[focused], keys[focused + 1]];
+    if (as === "li") {
+      const near = listsBesideFocus();
+      const selection = window.getSelection();
+      if (near.after === anchor) around.push(keys[0]);
+      if (near.before === anchor) around.push(keys[keys.length - 1]);
+      for (const end of [selection?.anchorNode, selection?.focusNode]) around.push(rowAround(end, box, attribute) ?? "");
+    }
+    return [...around, held, wanted.current].filter((k) => k && index.has(k)).join(" ");
+  };
   const update = useEffectEvent(() => {
     const anchor = top.current;
     if (all || !anchor || !anchor.isConnected) return;
     clip.current ??= clippers(anchor);
     const band = visibleBand(clip.current);
     const listTop = anchor.getBoundingClientRect().top;
+    seenTop.current = listTop;
     const { next, end } = nextWindow(offsets, range, band.top - listTop, band.bottom - listTop, marginOf(band));
     // A window of a large database: more records as the drawn rows near the loaded end.
     if (onNeed && total > keys.length && end > keys.length - 20) {
@@ -367,14 +413,33 @@ export function VirtualRows({
     }
     // The focused row of this list stays drawn (an open editor, a lifted
     // handle), a dragged one too.
-    const focused = document.activeElement?.closest<HTMLElement>(`[${attribute}]`);
-    const at = focused && focused.parentElement === anchor.parentElement ? index.get(keyOf(focused, attribute)) : undefined;
-    const beside = [...(at === undefined ? [] : [keys[at - 1], keys[at], keys[at + 1]]), ...(as === "li" ? [...besideFocus(anchor, keys), selectedRow(anchor.parentElement, attribute)] : []), held, wanted.current];
-    const now = beside.filter((k) => k && index.has(k)).join(" ");
+    const now = beyond(anchor);
     if (range.start === next.start && range.end === next.end && range.held === now) return;
     note();
     setRange({ ...next, held: now });
   });
+  const measure = () => {
+    const now = look();
+    const known = sizes.look === now ? sizes : NONE;
+    const measured = new Map<string, number>();
+    for (const el of drawnRows()) {
+      const key = keyOf(el, attribute);
+      // A drag renders the view on its way: only rows not measured yet.
+      if (held && known.heights.has(key)) continue;
+      const h = heightOf(el);
+      const before = known.heights.get(key);
+      if (h > 0 && (before === undefined ? Math.abs(known.average - h) > 0.01 : Math.abs(before - h) > 0.5)) measured.set(key, h);
+    }
+    for (let el: Element | null = top.current; el; el = el === bottom.current ? null : el.nextElementSibling)
+      if (el.classList.contains("virtual-spacer")) spacers.current?.observe(el);
+    if (!measured.size && (known === sizes || !sizes.heights.size)) return update();
+    note();
+    // The window follows once the new heights count.
+    const heights = new Map([...known.heights, ...measured]);
+    let sum = 0;
+    if (!known.average) for (const h of heights.values()) sum += h;
+    resize({ heights, average: known.average || sum / (heights.size || 1), look: now });
+  };
   // Measured after every drawing: the rows' heights, then the window.
   const drew = useEffectEvent((_drawing: Drawing) => {
     settle();
@@ -386,24 +451,17 @@ export function VirtualRows({
       requestAnimationFrame(() => update());
       return;
     }
-    const measured = new Map<string, number>();
-    for (const el of drawnRows()) {
-      const key = keyOf(el, attribute);
-      // A drag renders the view on its way: only rows not measured yet.
-      if (held && sizes.heights.has(key)) continue;
-      const h = heightOf(el);
-      const known = sizes.heights.get(key);
-      if (h > 0 && (known === undefined ? Math.abs(sizes.average - h) > 0.01 : Math.abs(known - h) > 0.5)) measured.set(key, h);
-    }
-    for (let el: Element | null = top.current; el; el = el === bottom.current ? null : el.nextElementSibling)
-      if (el.classList.contains("virtual-spacer")) spacers.current?.observe(el);
-    if (!measured.size) return update();
-    note();
-    // The window follows once the new heights count.
-    const heights = new Map([...sizes.heights, ...measured]);
-    let sum = 0;
-    if (!sizes.average) for (const h of heights.values()) sum += h;
-    resize({ heights, average: sizes.average || sum / heights.size });
+    measure();
+  });
+  const relaid = useEffectEvent(() => {
+    const anchor = top.current;
+    if (all || !anchor || !sizes.heights.size || look() === sizes.look) return;
+    clip.current ??= clippers(anchor);
+    const above = visibleBand(clip.current).top - seenTop.current;
+    const read = rowAt(offsets, above);
+    const row = above > 0 && drawnRows().find((el) => keyOf(el, attribute) === keys[read]);
+    measure();
+    if (row) pin.current = { row, top: seenTop.current + offsets[read], scroll: scrollTop(), corrected: correctedIn(pane()) };
   });
   const backToWindow = () => {
     const anchor = top.current;
@@ -412,12 +470,11 @@ export function VirtualRows({
     const measured = rowOffsets(count, (i) => heights.get(keys[i]) || sizes.average || ESTIMATE);
     const band = visibleBand(clip.current);
     const listTop = anchor.getBoundingClientRect().top;
-    resize({ heights, average: sizes.average });
-    setRange({ ...nextWindow(measured, range, band.top - listTop, band.bottom - listTop, marginOf(band)).next, held: range.held });
+    resize({ heights, average: sizes.average, look: look() });
+    setRange({ ...nextWindow(measured, range, band.top - listTop, band.bottom - listTop, marginOf(band)).next, held: beyond(anchor) });
   };
   const draw = useEffectEvent((limit: number) => {
-    const list = top.current?.parentElement;
-    const next = whole(limit, !!selectedRange(list) && !selectedRow(list, attribute));
+    const next = whole(limit, selectsRows(top.current?.parentElement, attribute));
     if (as === "li" && next !== all) {
       if (top.current) clip.current ??= clippers(top.current);
       note();
@@ -442,15 +499,16 @@ export function VirtualRows({
     };
     const resized = () => {
       clip.current = null;
+      relaid();
       schedule();
     };
     window.addEventListener("scroll", schedule, { capture: true, passive: true });
     window.addEventListener("resize", resized);
-    const beforeTab = (event: KeyboardEvent) => {
-      if (event.key === "Tab") update();
-    };
     document.addEventListener("focusin", schedule);
-    document.addEventListener("keydown", beforeTab, true);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("selectionchange", onSelection);
+    const width = as === "li" && "ResizeObserver" in globalThis ? new ResizeObserver(() => relaid()) : null;
+    if (top.current?.parentElement) width?.observe(top.current.parentElement);
     // A gap that comes into view without scrolling: something above the
     // table folded, a pane grew, a hidden tab shown.
     const gaps = "IntersectionObserver" in globalThis ? new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && schedule()) : null;
@@ -467,6 +525,7 @@ export function VirtualRows({
       anchor: () => top.current,
       keys: () => live.current?.keys ?? [],
       update: schedule,
+      now: () => update(),
       records: attribute === "data-row-id",
       has: (row) => !!row.parentElement && row.parentElement === top.current?.parentElement && row instanceof HTMLElement && drawnRow(keyOf(row, attribute)) === row,
       element: (i) => {
@@ -495,15 +554,14 @@ export function VirtualRows({
       },
     };
     instances.add(instance);
+    beside = null;
     const beforePrint = () => flushSync(() => draw(PRINT_ROWS_MAX));
     const redraw = () => draw(0);
     if (as === "li") {
-      document.addEventListener("selectionchange", redraw);
       window.addEventListener("beforeprint", beforePrint);
       window.addEventListener("afterprint", redraw);
     }
     return () => {
-      document.removeEventListener("selectionchange", redraw);
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
       cancelAnimationFrame(frame);
@@ -512,8 +570,12 @@ export function VirtualRows({
       window.removeEventListener("scroll", schedule, { capture: true });
       window.removeEventListener("resize", resized);
       document.removeEventListener("focusin", schedule);
-      document.removeEventListener("keydown", beforeTab, true);
+      width?.disconnect();
       instances.delete(instance);
+      beside = null;
+      if (instances.size) return;
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("selectionchange", onSelection);
     };
   }, [live, attribute, as]);
 

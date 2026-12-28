@@ -11,7 +11,7 @@ export function rowOffsets(count: number, heightAt: (index: number) => number) {
 }
 
 /** The last row starting at or above `y` (0 above the list). */
-function rowAt(offsets: Float64Array, y: number) {
+export function rowAt(offsets: Float64Array, y: number) {
   let low = 0,
     high = offsets.length - 1;
   while (low < high) {
