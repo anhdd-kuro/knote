@@ -68804,7 +68804,7 @@
       "to": [
         "modules/platform/read-memo.ts"
       ],
-      "note": "Memo.forget (withOwnReadMemo(fn, false)): current() answers null, nothing is remembered; a withOwnReadMemo inside such a scope inherits forget. primeMemo takes `since`, writeGeneration() before the bulk lookup, and remembers nothing after a write since then (a revoke while the lookup waited)."
+      "note": "Memo.forget (withOwnReadMemo(fn, false)): current() answers null, nothing is remembered. primeMemo takes `since`, writeGeneration() before the bulk lookup, and remembers nothing after a write since then (a revoke while the lookup waited)."
     },
     {
       "from": "modules/platform/search-store.ts",
@@ -84514,12 +84514,24 @@
     {
       "from": "modules/workspaces/permissions.ts",
       "names": [
-        "workspaceRoles"
+        "workspaceRoles",
+        "computeWorkspaceRoles"
       ],
       "to": [
         "modules/workspaces/permissions.ts"
       ],
-      "note": "The roles kept across requests are computed in a read memo of their own (withOwnReadMemo), never from a membership, group or guest flag the request remembered, and answered and kept only while the stored version \"roles\" is still the one read before; otherwise they are computed again, up to three times, then RightsChangedError (HTTP 503). Tests: tests/workspace-roles-kept.test.ts."
+      "note": "A request answers with the rights it remembers, as upstream. The roles are kept for later requests only when a read in a memo of its own (confirmedAfresh) finds the same membership, guest flag and roles of the pages looked up on their own; computeWorkspaceRoles returns these beside the answer. Tests: tests/workspace-roles-kept.test.ts."
+    },
+    {
+      "from": "modules/workspaces/bootstrap-pages.ts",
+      "names": [
+        "fromBits",
+        "sidebarPages"
+      ],
+      "to": [
+        "modules/workspaces/bootstrap-pages.ts"
+      ],
+      "note": "The version \"roles\" is read before the version of the pages. The bits, the list, the page index and the tag are kept only when the kept roles of that version (keptRolesConfirm) have every stored page in the same place with the same readability; otherwise the list answers this request with the tag null. Bits whose index lacks a page are built again instead of asking about that page. Tests: tests/workspace-roles-kept.test.ts."
     },
     {
       "from": "modules/workspaces/space-manage.ts",

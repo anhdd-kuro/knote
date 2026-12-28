@@ -33,7 +33,7 @@ import { usersTable } from "@/modules/platform/db-schema/users";
 import { workspaceGuestsTable } from "@/modules/platform/db-schema/workspace-guests";
 import { cacheVersion, VersionedCache } from "@/modules/platform/cache-versions";
 import { contentTag, jsonWithTag, tagMatches } from "@/modules/platform/etag";
-import { callSharedPages, storedPageRole, workspaceRoles } from "./permissions";
+import { callSharedPages, keptRolesConfirm, storedPageRole, workspaceRoles } from "./permissions";
 import type { Identity, Page, Role } from "@/modules/shared/types";
 
 export type Member = { id: string; name: string; email: string; disabled: number; avatar: string | null; role: Role; guest: number };
@@ -90,18 +90,14 @@ function readableBits(pages: readonly Page[], index: ReadonlyMap<string, number>
   }
   return { index, bits };
 }
-// The stored pages a person reads, by the kept bits. A page without a
-// place in the index (none appears without moving "roles"; should one, it
-// is not guessed) is asked about on its own.
-async function fromBits(user: Identity, stored: readonly Page[], kept: Readable, guest: boolean) {
-  const out: Page[] = [];
-  for (const p of stored) {
-    if (!forGuest(p, guest)) continue;
+// The stored pages a person reads, by the kept bits.
+function fromBits(stored: readonly Page[], kept: Readable, guest: boolean) {
+  return stored.filter((p) => {
     const i = kept.index.get(p.id);
-    if (i === undefined ? await storedPageRole(user, p) : kept.bits[i >> 3] & (1 << (i & 7))) out.push(p);
-  }
-  return out;
+    return i !== undefined && forGuest(p, guest) && !!(kept.bits[i >> 3] & (1 << (i & 7)));
+  });
 }
+const placesAll = (index: ReadonlyMap<string, number> | undefined, stored: readonly Page[]) => !!index && stored.every((p) => index.has(p.id));
 
 // The kept list with the pages a running call shares with a signed-in
 // person (pageRole(); never for an API token), in the workspace's order,
@@ -122,7 +118,7 @@ async function withCallShares(user: Identity, stored: readonly Page[], pages: Pa
 }
 
 // The pages of the workspace this person may read, in their order, and
-// where they are kept (null: not kept, inside a transaction).
+// where they are kept (null: not kept).
 // `stored`: all stored pages of the workspace but synced blocks.
 export async function sidebarPages(user: Identity, workspaceId: string, guest: boolean): Promise<{ pages: Page[]; stored: readonly Page[]; tag: PartTag | null }> {
   if (inTransaction()) {
@@ -130,8 +126,8 @@ export async function sidebarPages(user: Identity, workspaceId: string, guest: b
     return { ...(await withCallShares(user, stored, (await readable(user, stored, workspaceId)).filter((p) => forGuest(p, guest)), guest, null)), stored };
   }
   // The versions before anything is read (modules/platform/cache-versions.ts).
-  const pagesVersion = await cacheVersion(`pages:${workspaceId}`);
   const rolesVersion = await cacheVersion("roles");
+  const pagesVersion = await cacheVersion(`pages:${workspaceId}`);
   const version = `${pagesVersion}|${rolesVersion}`;
   const key = `${workspaceId}:${user.id}:${guest ? 1 : 0}`;
   let stored = workspacePages.get(workspaceId, pagesVersion);
@@ -140,12 +136,13 @@ export async function sidebarPages(user: Identity, workspaceId: string, guest: b
   if (kept) return { ...(await withCallShares(user, stored, kept.list, guest, { key, version })), stored };
   const bits = readablePages.get(key, rolesVersion);
   let pages: Page[];
-  if (bits) pages = await fromBits(user, stored, bits, guest);
+  if (bits && placesAll(bits.index, stored)) pages = fromBits(stored, bits, guest);
   else {
     const read = await readable(user, stored, workspaceId);
     pages = read.filter((p) => forGuest(p, guest));
+    if (!keptRolesConfirm(user, workspaceId, rolesVersion, stored, new Set(read.map((p) => p.id)))) return { ...(await withCallShares(user, stored, pages, guest, null)), stored };
     let index = pageIndexes.get(workspaceId, rolesVersion);
-    if (!index) pageIndexes.set(workspaceId, rolesVersion, (index = new Map(stored.map((p, i) => [p.id, i]))));
+    if (!index || !placesAll(index, stored)) pageIndexes.set(workspaceId, rolesVersion, (index = new Map(stored.map((p, i) => [p.id, i]))));
     readablePages.set(key, rolesVersion, readableBits(read, index));
   }
   pageLists.set(key, version, { list: pages });
