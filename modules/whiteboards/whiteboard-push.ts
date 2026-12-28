@@ -4,6 +4,7 @@ import { isCellText } from "@/modules/database-model/empty-value";
 export const PUSH_LIMIT = 65_536;
 export const PUSH_BACKLOG = 4 * PUSH_LIMIT;
 export const ACCESS_CHECK_MS = 15_000;
+export const RECHECK_MS = 1000;
 
 export function applyPushedChange(doc: Y.Doc, generation: string, signal: { update?: unknown; generation?: unknown }) {
   if (!isCellText(signal.update) || signal.generation !== generation) return false;

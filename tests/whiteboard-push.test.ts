@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -32,9 +33,11 @@ const { createWorkspace } = await import("../modules/workspaces/seed");
 const { syncWhiteboard, restoreWhiteboardSnapshot } = await import("../modules/whiteboards/whiteboard");
 const { facilitate } = await import("../modules/whiteboards/whiteboard-facilitation");
 const { signalBoard, watchBoard } = await import("../modules/whiteboards/whiteboard-presence");
-const { applyPushedChange, PUSH_LIMIT } = await import("../modules/whiteboards/whiteboard-push");
+const { applyPushedChange, PUSH_LIMIT, RECHECK_MS } = await import("../modules/whiteboards/whiteboard-push");
 const { installPrivateRouting, newClientId, privateUpdate, setPrivateRouting, withoutClients } = await import("../modules/whiteboards/whiteboard-private-mode");
 const { tick } = await import("../modules/workspaces/workspace-live");
+const { requirePage } = await import("../modules/workspaces/permissions");
+const { withReadMemo } = await import("../modules/platform/read-memo");
 const { syncSharedBoard, watchSharedBoard } = await import("../modules/publishing/share-canvas");
 
 async function user(name: string): Promise<Identity> {
@@ -491,4 +494,59 @@ test("who loses access gets no content as soon as the change of rights is seen",
     if (event?.type === "changed") signals.push(event);
   }
   assert.deepEqual(signals, [{ type: "changed", from: "member", ...change }, { type: "changed", from: "outsider" }]);
+});
+
+test("a check after a change of rights reads them again, also what another process changed", { skip: onPostgres }, async (t) => {
+  const dan = await user("Dan");
+  await run("INSERT INTO members VALUES(?,?,?)", wid, dan.id, "editor");
+  const pageId = await create();
+  const open = await streams(pageId, dan);
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  await withReadMemo(async () => {
+    const stream = await open(`?account=${dan.id}`);
+    await tick();
+    await requirePage(dan, pageId);
+    const database = await one<{ file: string }>("SELECT file FROM pragma_database_list WHERE name='main'");
+    const other = new DatabaseSync(String(database?.file));
+    other.prepare("DELETE FROM members WHERE workspace_id=? AND user_id=?").run(wid, dan.id);
+    other.close();
+    await requirePage(dan, pageId);
+    process.emit("message", { fp: "bus", t: "workspace", o: "another-process", p: { trees: ["*"], people: [], pages: [] } }, undefined);
+    await tick();
+    t.mock.timers.tick(2 * RECHECK_MS);
+    let chunk = await stream.next();
+    while (chunk !== undefined && !chunk.startsWith(": ping")) chunk = await stream.next();
+    assert.equal(chunk, undefined);
+  });
+});
+
+test("many changes of rights in a row cost an open board one check", async (t) => {
+  const pageId = await create();
+  const open = await streams(pageId, ben);
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const stream = await open(`?account=${ben.id}`);
+  const change = { update: "AAA=", generation: "g" };
+  await tick();
+  for (let i = 0; i < 20; i++) {
+    await run("UPDATE members SET role=? WHERE workspace_id=? AND user_id=?", i % 2 ? "editor" : "viewer", wid, ben.id);
+    await tick();
+  }
+  signalBoard(pageId, { type: "changed", from: "unchecked" }, undefined, change);
+  t.mock.timers.tick(2 * RECHECK_MS);
+  const chunks: string[] = [];
+  const until = async (found: (chunk: string) => boolean) => {
+    for (;;) {
+      const chunk = (await stream.next()) ?? "";
+      chunks.push(chunk);
+      if (found(chunk)) return;
+    }
+  };
+  await until((chunk) => chunk.startsWith(": ping"));
+  signalBoard(pageId, { type: "changed", from: "checked" }, undefined, change);
+  t.mock.timers.tick(2 * RECHECK_MS);
+  await until((chunk) => parse(chunk)?.from === "checked");
+  await stream.end();
+  assert.equal(chunks.filter((chunk) => chunk.startsWith(": ping")).length, 1);
+  const signals = chunks.map(parse).filter((event) => event?.type === "changed");
+  assert.deepEqual(signals, [{ type: "changed", from: "unchecked" }, { type: "changed", from: "checked", ...change }]);
 });

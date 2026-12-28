@@ -46,7 +46,7 @@ import { requireBodySize } from "@/modules/files/upload-safety";
 import { uploadsDir } from "@/modules/platform/storage";
 import { readMultipartStream, sweepIncoming } from "@/modules/files/multipart-stream";
 import { boardCursors, moveCursor, watchBoard } from "@/modules/whiteboards/whiteboard-presence";
-import { ACCESS_CHECK_MS, PUSH_BACKLOG } from "@/modules/whiteboards/whiteboard-push";
+import { ACCESS_CHECK_MS, PUSH_BACKLOG, RECHECK_MS } from "@/modules/whiteboards/whiteboard-push";
 import { notebookPeers, sheetTrash } from "@/modules/notebooks/notebook-organize";
 import { storageOverview } from "@/modules/admin/storage-overview";
 import { backendDiagnostics, installMethod } from "@/modules/admin/diagnostics";
@@ -239,7 +239,7 @@ import { filterAsync, mapAsync } from "@/modules/shared/each-async";
 import { onShutdown } from "@/modules/platform/cluster/runtime";
 import { workflowGet } from "@/modules/workflows/commands";
 import { workflowPost } from "@/modules/workflows/rest";
-import { withReadMemo } from "@/modules/platform/read-memo";
+import { withOwnReadMemo, withReadMemo } from "@/modules/platform/read-memo";
 import { managedNames, ownerRenameRefusals } from "@/modules/auth/member-name";
 import { inviteLinksEnabled, inviteLinksForcedOff, listInviteLinks } from "@/modules/workspaces/invite-links";
 import { inviteGroupNames, workspaceGroupMap } from "@/modules/workspaces/invite-groups";
@@ -1852,7 +1852,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             const asked = Date.now();
             const seen = changes;
             try {
-              if (!(await boardAllowed())) return stop();
+              if (!(await withOwnReadMemo(boardAllowed, false))) return stop();
               if (seen === changes) checked = asked;
               send(": ping\n\n");
             } catch {
@@ -1860,14 +1860,24 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             }
           };
           const ping = setInterval(look, ACCESS_CHECK_MS);
+          let recheck: ReturnType<typeof setTimeout> | undefined;
+          const lookSoon = () => {
+            recheck ??= setTimeout(async () => {
+              const seen = changes;
+              await look();
+              recheck = undefined;
+              if (seen !== changes) lookSoon();
+            }, RECHECK_MS * (1 + Math.random()));
+          };
           const unfollow = watchChanges(({ trees }) => {
             if (!trees.has("*")) return;
             changes++;
             checked = 0;
-            look().catch(() => stop());
+            lookSoon();
           });
           stop = () => {
             clearInterval(ping);
+            clearTimeout(recheck);
             unfollow();
             guard?.forget();
             unwatch();
