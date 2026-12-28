@@ -33,7 +33,7 @@ const { identityFromToken } = await import("../modules/auth/auth");
 const { command, bootstrap } = await import("../modules/api/api");
 const { aiStatus } = await import("../modules/ai/resolve");
 const { dashboardTiles } = await import("../modules/document-model/dashboard-tiles");
-const { MAX_TILES } = await import("../modules/shared/dashboard-schema");
+const { MAX_TILES } = await import("../modules/document-model/dashboard-schema");
 const quota = await import("../modules/ai/quota");
 const { proposeDashboard, sanitizeDashboardProposal, cleanTileText, dashboardAnswerSchema, DASHBOARD_SYSTEM } = await import("../modules/ai/dashboard-builder");
 const { startOllamaMock } = await import("./helpers/ai.test-utils");
@@ -41,7 +41,7 @@ const { createdResult } = await import("./helpers/created-result");
 const { HttpError } = await import("../modules/platform/http-error");
 import type { Field, Identity } from "../modules/shared/types";
 import type { DashboardMeta } from "../modules/ai/dashboard-builder";
-import type { Tile } from "../modules/shared/dashboard-schema";
+import type { Tile } from "../modules/document-model/dashboard-schema";
 
 async function person(name: string, groups: string[] = []): Promise<Identity> {
   const uid = id();
@@ -247,6 +247,13 @@ test("validation: at most 48 tiles, ids kept only for current tiles, locked tile
   assert.deepEqual(omitted.tiles.at(-1), locked);
   assert.equal(cleanTileText("<b>fett</b> [a](javascript:alert(1))"), "fett a");
   assert.doesNotMatch(cleanTileText("<scr<script>ipt>alert(1)</scr</script>ipt>"), /[<>]/);
+});
+
+test("validation: a metric keeps the look the person gave it (#1809)", () => {
+  const source = meta.databases[0].id;
+  const metric: Tile = { id: "m1", type: "number", size: "small", title: "Offen", source, view: "", aggregate: "count", field: "", target: null, look: { color: "red" } };
+  const refined = sanitizeDashboardProposal(dashboardAnswerSchema.parse({ tiles: [{ id: "m1", type: "number", title: "Tickets", source }, { type: "number", title: "Neu", source }] }), meta, { tiles: [metric], locked: [] });
+  assert.deepEqual(refined.tiles.map((t) => (t.type === "number" ? t.look : null)), [{ color: "red" }, undefined]);
 });
 
 test("follow-up: the current tiles go back, kept tiles keep their ids, locked ones stay out of the prompt", async () => {
