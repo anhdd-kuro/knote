@@ -108,6 +108,39 @@ test("what is on its way moves with rows somebody else inserts or deletes", () =
   assert.equal(text(a), text(b));
 });
 
+test("a change made long ago finds its cell, however many rows were inserted since", () => {
+  const net = new Net(),
+    a = net.join("a"),
+    b = net.join("b");
+  b.change([type(20, 1, "earlier")]);
+  net.all();
+  // One without a change before, one with: both wait while a goes on.
+  const c = net.join("c", "en", { ...a.capture(), seq: 1 });
+  b.change([type(10, 1, "from b")]);
+  c.change([type(11, 1, "from c")]);
+  const late = net.up.splice(0);
+  for (let i = 0; i < 301; i++) a.change([row("ir", 1)]);
+  net.up.push(...late);
+  net.all();
+  assert.deepEqual([at(a, 310, 1), at(a, 311, 1), at(a, 312, 1)], ["91", "from b", "from c"]);
+  assert.deepEqual([at(b, 311, 1), at(c, 312, 1)], ["from b", "from c"]);
+});
+
+test("the state has an inserted row once, however many people wrote and left", () => {
+  const net = new Net(),
+    a = net.join("a");
+  for (let i = 0; i < 20; i++) {
+    net.join(`left ${i}`).change([type(20, 1, String(i))]);
+    net.all();
+    net.people.pop();
+  }
+  for (let i = 0; i < 30; i++) a.change([row("ir", 1)]);
+  net.all();
+  const { past, behind } = a.capture().info.order;
+  assert.equal(past.length, 30);
+  assert.deepEqual(behind, {});
+});
+
 test("a download has what is still on its way, the state for the server does not", () => {
   const net = new Net(),
     a = net.join("a");

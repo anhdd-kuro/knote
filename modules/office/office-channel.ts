@@ -168,6 +168,16 @@ export class OfficeChannel {
     this.seq = this.known = Number(response.headers.get("x-office-seq"));
     return new Uint8Array(await response.arrayBuffer());
   }
+  // The state, or else the stored file. Saving puts the state there before the
+  // file: a file fetched with changes in it has its state now, and those
+  // changes are not to come once more as updates.
+  async loadStart(file: Parameters<typeof officeContent>[0]): Promise<{ state: Uint8Array } | { file: ArrayBuffer }> {
+    const state = await this.loadState();
+    if (state) return { state };
+    const content = await (await officeContent(file)).arrayBuffer();
+    const since = await this.loadState();
+    return since ? { state: since } : { file: content };
+  }
   // Everything there is, without following what comes.
   async read(): Promise<void> {
     await this.catchUp();
