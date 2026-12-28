@@ -296,6 +296,7 @@ test("undoing a completed parent keeps the state somebody else gave a subtask me
   await command(ben, { action: "tasks.batch.undo", undo: again.undo });
   assert.deepEqual((await listed()).map((t) => t.status ?? "open"), ["open", "cancelled"]);
   assert.match(await html(pageId), /<li[^>]*data-checked="true"[^>]*>(?:(?!<li).)*Paid by Anna/);
+  assert.deepEqual(await all("SELECT text FROM task_done_log WHERE page_id=?", pageId), [{ text: "Paid by Anna" }]);
 });
 
 test("undo moves a recurring task's reminder back only as far as completing it moved it", async () => {

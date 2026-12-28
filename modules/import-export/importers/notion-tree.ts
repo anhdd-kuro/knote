@@ -63,6 +63,8 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
   const matched = new Map<number, string>();
   const left = new Set(pages);
   const title = (i: number) => plain(records[i][0] || "");
+  const agrees = (properties: Map<string, string>, row: number, complete = false) =>
+    header.every((name, c) => !c || (properties.has(name) ? plain(properties.get(name) || "") === plain(records[row][c] || "") : !complete));
   const rowsByTitle = new Map<string, Set<number>>();
   records.forEach((_, i) => {
     const same = rowsByTitle.get(title(i));
@@ -102,7 +104,7 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
         most = -Infinity,
         tied = false;
       const properties = page.properties();
-      if (own !== undefined && rows.has(own) && header.every((name, c) => !c || !properties.has(name) || plain(properties.get(name) || "") === plain(records[own][c] || ""))) return { best: own, unique: false };
+      if (own !== undefined && rows.has(own) && agrees(properties, own)) return { best: own, unique: false };
       for (const row of rows) {
         let score = 0;
         for (let c = 1; c < header.length; c++) {
@@ -125,7 +127,11 @@ export function matchRecordPages(header: string[], records: string[][], pages: R
       }
     };
     const linked = same.filter((page) => tableRow.has(page));
-    takeUnique(linked);
+    for (const page of linked) {
+      const own = tableRow.get(page);
+      if (own !== undefined && rows.has(own) && agrees(page.properties(), own, true)) take(page, own);
+    }
+    takeUnique(linked.filter((page) => left.has(page)));
     if (few(same) && rows.size > 1)
       for (const page of linked) {
         if (!rows.size) break;

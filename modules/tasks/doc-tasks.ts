@@ -621,7 +621,9 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
   const key = docKey(page.id, rowId, input.index, input.text);
   const note = await readNote<DocNote>(key);
   if (!note) return null;
+  const reopened = new Set<string>();
   const result = await rewriteDocument(page.id, rowId, user.id, (doc) => {
+    reopened.clear();
     const path = taskItemPath(doc, input.index);
     const item = path && nodeAtPath(doc, path);
     if (!item || !sameTask(lineText(item), { text: input.text }) || !sameState(item.attrs, note.after)) return null;
@@ -641,10 +643,15 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
       if (node.isText || node.isLeaf) return node;
       let attrs = node.attrs;
       if (node.type.name === "taskItem" && ++index >= input.index && index <= last) {
-        if (index === input.index) attrs = { ...attrs, ...note.before, ...(!!note.next && { repeat: note.next.repeat }) };
-        else {
+        if (index === input.index) {
+          attrs = { ...attrs, ...note.before, ...(!!note.next && { repeat: note.next.repeat }) };
+          reopened.add(taskKey(lineText(node)));
+        } else {
           const closed = note.subtasks.find((s) => s.at === index - input.index);
-          if (closed && sameState(attrs, closed.after) && taskKey(lineText(node)) === closed.key) attrs = { ...attrs, ...closed.before };
+          if (closed && sameState(attrs, closed.after) && taskKey(lineText(node)) === closed.key) {
+            attrs = { ...attrs, ...closed.before };
+            reopened.add(closed.key);
+          }
         }
       }
       const children: PMNode[] = [];
@@ -656,7 +663,13 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
   if (!result) return null;
   await syncDocTasks(user, page, rowId, result.ydoc);
   if (note.next) await returnReminders(note.next.reminders);
-  if (note.logged?.length) await orm.delete(taskDoneLogTable).where(inArray(taskDoneLogTable.id, note.logged));
+  if (note.logged?.length) {
+    const l = taskDoneLogTable;
+    const entries = await orm.select({ id: l.id, text: l.text }).from(l).where(inArray(l.id, note.logged));
+    const done = new Set(extractTasks(taskDocumentJson(result.ydoc)).filter((task) => task.status === "done").map((task) => taskKey(task.text)));
+    const taken = entries.filter((entry) => reopened.has(taskKey(entry.text)) || !done.has(taskKey(entry.text))).map((entry) => entry.id);
+    if (taken.length) await orm.delete(l).where(inArray(l.id, taken));
+  }
   await dropNote(key);
   return result.publish;
 }

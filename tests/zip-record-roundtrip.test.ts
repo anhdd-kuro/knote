@@ -66,6 +66,18 @@ test("a Notion page without some properties keeps the record its page id names",
   }
 });
 
+test("a Notion page that contradicts its own record cannot take one another page fully agrees with", () => {
+  const header = ["Name", "Team", "Status", "Code"];
+  const rows = [["M", "Red", "Open", "A"], ["M", "Blue", "Closed", "B"], ["M", "Red", "Open", "C"]];
+  const pages = rows.map((row, i) => ({
+    key: "M " + "abc"[i].repeat(32),
+    title: "M",
+    properties: () => new Map([["Team", row[1]], ["Status", row[2]], ["Code", i ? row[3] : "B"]]),
+  }));
+  const { matched } = matchRecordPages(header, rows, pages, pages.map(({ key, title }) => ({ id: key.slice(-32), title })));
+  assert.deepEqual([0, 1, 2].map((i) => matched.get(i)), pages.map((x) => x.key));
+});
+
 test("shared Notion properties cannot take a later unique match or displace an explicit page id", () => {
   const page = (id: string, project: string) => ({
     key: "Meeting " + id.repeat(32),
