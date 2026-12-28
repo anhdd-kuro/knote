@@ -78,6 +78,8 @@ import {
 import { sendTestPush } from "@/modules/notifications/push-test";
 import { listPageTemplates } from "@/modules/templates/page-templates";
 import { fileResponse } from "@/modules/files/file-response";
+import { fileThumbResponse } from "@/modules/files/file-thumb-response";
+import { asksForThumb } from "@/modules/files/file-thumb-url";
 import { requestedFile } from "@/modules/file-versions/file-versions";
 import { MAX_PLACEHOLDER_IDS, placeholderForUpload, placeholdersFor } from "@/modules/files/image-placeholders";
 import { publicFile } from "@/modules/publishing/publication";
@@ -1973,7 +1975,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
     if (path[0] === "files" && path[1]) {
       // ?fileVersion=<id>: an earlier version (#1659), for those who may change the file.
       const file = await requestedFile(req, user, path[1]);
-      const response = await fileResponse(req, file);
+      const response = await (asksForThumb(url.searchParams) ? fileThumbResponse : fileResponse)(req, file);
       // Files of protected pages (#950) stay out of the offline copy.
       return file.page_id && (await noOfflineCopy(file.page_id)) ? withNoCopy(response) : response;
     }
