@@ -83,6 +83,23 @@ test("no connection has a status of its own", async () => {
   await assert.rejects(officeContent({ id: FILE, version: 1 }), isOffline);
 });
 
+test("a file saved while it is opened starts from the room's state, not from the file with its changes", async () => {
+  let state = false;
+  const office = (action: string) => {
+    if (action === "state") return state ? new Response("state", { headers: { "x-office-seq": "2" } }) : new Response(null, { status: 204 });
+    if (action !== FILE) return undefined;
+    // Somebody else's first save: the state, then the file.
+    state = true;
+    return new Response("file with both changes");
+  };
+  answer = office;
+  const late = new OfficeChannel(FILE, ROOM, true);
+  assert.deepEqual([await late.loadStart({ id: FILE, version: 1 }), late.seq], [{ state: bytes("state") }, 2]);
+  answer = (action) => (action === "state" ? new Response(null, { status: 204 }) : office(action));
+  const first = new OfficeChannel(FILE, ROOM, true);
+  assert.deepEqual([await first.loadStart({ id: FILE, version: 1 }), first.seq], [{ file: bytes("file with both changes").buffer }, 0]);
+});
+
 test("what is on its way when the editor is left still arrives, and only then the window says goodbye", async () => {
   const channel = new OfficeChannel(FILE, ROOM, true);
   await channel.start();

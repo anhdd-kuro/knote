@@ -86,6 +86,8 @@ test("a seeded filter condition removed again does not come back with the view",
   await page.goto(`/#page=${db.id}`);
   await page.locator('.data-table thead th[data-field-id="notes"]').click({ button: "right" });
   await page.getByRole("menu", { name: "Spalte „Notizen“" }).getByRole("menuitem", { name: "Filtern" }).click();
+  // Saved once it has a value (#1793).
+  await page.getByRole("textbox", { name: "Filterwert" }).fill("Eins");
   await expect.poll(() => rules("alpha"), { timeout: 15_000 }).toBe(1);
   const row = page.getByRole("group", { name: "Aktive Filter" });
   await expect(row.getByRole("button", { name: /Notizen/ })).toHaveCount(1);
@@ -143,7 +145,8 @@ test("a phone's column filter stays in its view's filter sheet", async ({ page }
   await expect(page.locator(".data-table tbody tr")).toHaveCount(1, { timeout: 30_000 });
   await page.locator('.data-table thead th[data-field-id="notes"]').locator("button").first().tap();
   await page.getByRole("menu", { name: "Spalte „Notizen“" }).getByRole("menuitem", { name: "Filtern" }).tap();
-  // The sheet shows the condition on Notizen and saves it to Alpha.
+  // Saved once it has a value (#1793).
+  await page.getByRole("textbox", { name: "Filterwert" }).fill("Eins");
   await expect.poll(() => rules("alpha"), { timeout: 15_000 }).toBe(1);
   await page.getByRole("button", { name: "Fertig", exact: true }).tap();
   await openView(page, "Beta");
@@ -191,6 +194,8 @@ test("a phone's seeded filter removed again stays removed across a turn of the s
   await expect(page.locator(".data-table tbody tr")).toHaveCount(1, { timeout: 30_000 });
   await page.locator('.data-table thead th[data-field-id="notes"]').locator("button").first().tap();
   await page.getByRole("menu", { name: "Spalte „Notizen“" }).getByRole("menuitem", { name: "Filtern" }).tap();
+  // Saved once it has a value (#1793).
+  await page.getByRole("textbox", { name: "Filterwert" }).fill("Eins");
   await expect.poll(rules, { timeout: 15_000 }).toBe(1);
   await page.getByRole("button", { name: "Bedingung 1 entfernen", exact: true }).tap();
   await expect.poll(rules, { timeout: 15_000 }).toBe(0);
