@@ -330,7 +330,7 @@ export const recordFind: NodeImpl = async (ctx) => {
       const cond = rule;
       const field = fields.find((f) => f.id === cond.left.trim());
       if (!field) return false;
-      return matches(cells, conditionFilter(cond, ctx.scope, ctx.scope.timeZone, field), field, now, isFormattedText(field, fields));
+      return matches(cells, conditionFilter(cond, ctx.scope, ctx.scope.timeZone, field, cells[field.id]), field, now, isFormattedText(field, fields));
     });
     if (!results.length) return true;
     return g.join === "or" ? results.some(Boolean) : results.every(Boolean);

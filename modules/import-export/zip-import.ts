@@ -1250,6 +1250,9 @@ async function importEntries(user: Identity, workspaceId: string, spaceId: strin
         }),
       );
       await forEachAsync(records, async (record, i) => {
+        const pageKey = pagesByRow.get(i);
+        const original = pageKey && layout?.recordTitles.get(pageKey);
+        if (original && original === "'" + record[0]) record[0] = original;
         const relationCells: { field: string; items: RelationItem[] }[] = [];
         let created: string | null = null,
           updated: string | null = null;
@@ -1270,7 +1273,6 @@ async function importEntries(user: Identity, workspaceId: string, spaceId: strin
           }),
         );
         const title = String(cells.title || "");
-        const pageKey = pagesByRow.get(i);
         // Flowplan's record documents: properties in the frontmatter (and
         // the CSV), the text below the heading.
         // A Notion HTML record page: its body (the properties are above it).

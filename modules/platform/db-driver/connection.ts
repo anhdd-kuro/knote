@@ -39,8 +39,8 @@ const applicationName = () => `flowplan${process.env.FLOWPLAN_INSTANCE_ID ? `:${
 // instance is ready only once they are done; when they failed, it stays
 // unready with the error (requests are still answered, as before) until a
 // retry succeeds: OPENING_RETRY_MS after a failure (doubling up to a minute)
-// a timer, or the next query, runs the opening again, and queries wait for
-// it like for the first one. A database that did not accept connections yet
+// a timer runs the opening again, and queries wait for it like for the first
+// one. A database that did not accept connections yet
 // (the app started before PostgreSQL, a database restart) otherwise left
 // the schema and the data steps undone until the process restarted. Data
 // steps that are not registered (modules/platform/data-steps-registry.ts)
@@ -63,20 +63,12 @@ function opened(inner: Db): Db {
   const store = new AsyncLocalStorage<boolean>();
   let ready: Promise<void> | null = null;
   let done = false;
-  // After a failed opening: when it may run again (0: no retry due), and
-  // how many failed in a row (for the backoff).
-  let retryAt = 0;
   let failures = 0;
   let closed = false;
   const wait = (): Promise<void> | null => {
     // The main thread opens the database; a worker thread only reads it.
     if (store.getStore() || currentTx() || readerThread()) return null;
-    if (done) {
-      if (!retryAt || Date.now() < retryAt || closed) return null;
-      retryAt = 0;
-      done = false;
-      ready = null;
-    }
+    if (done) return null;
     return (ready ??= store.run(true, async () => {
       opening.flowplanOpening = { state: "running", since: Date.now() };
       // An entry point that did not register the data steps: the opening
@@ -96,11 +88,15 @@ function opened(inner: Db): Db {
         opening.flowplanOpening = { state: "failed", error: String(driverError(error)?.message || error).slice(0, 300), since: Date.now() };
         if (unregistered) throw error;
         const delay = Math.min(OPENING_RETRY_MAX_MS, OPENING_RETRY_MS * 2 ** failures++);
-        retryAt = Date.now() + delay;
         // Also without traffic: a query of its own starts the retry (it
         // fails or succeeds like any other; the opening reports itself),
         // outside this opening's context, which the gate lets through.
-        setTimeout(() => store.exit(() => waitForProbe(gate(() => inner.one("SELECT 1")))), delay).unref?.();
+        setTimeout(async () => {
+          if (closed) return;
+          done = false;
+          ready = null;
+          await store.exit(() => waitForProbe(gate(() => inner.one("SELECT 1"))));
+        }, delay).unref?.();
       } finally {
         if (!unregistered) done = true;
       }
