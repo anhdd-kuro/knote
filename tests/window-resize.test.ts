@@ -36,7 +36,7 @@ test("another height places again, another width closes", () => {
 
 test("no other place closes on a window's resize", () => {
   const found: string[] = [];
-  for (const name of [...files("components"), ...files("lib")]) {
+  for (const name of [...files("modules"), ...files("app"), ...files("src")]) {
     if (name === "modules/ui/ui/window-resize.ts") continue;
     const text = readFileSync(join(root, name), "utf8");
     for (const m of text.matchAll(/addEventListener\("resize",\s*([^,)]+)/g)) {

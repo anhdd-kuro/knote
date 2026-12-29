@@ -193,7 +193,7 @@ test("a rejected write keeps Markdown choices for retry, and a rejected completi
     async onDone() { completed++; throw new Error(privateText); },
   });
   const render = mount(t, node);
-  replies.push(async () => Response.json({ records: 1, existing: 0, matched: [], missing: [], skipped: [] }), refused, async () => Response.json({ created: 1, updated: 0 }));
+  replies.push(async () => Response.json({ records: 1, existing: 0, matched: [], missing: [], skipped: [], unread: [] }), refused, async () => Response.json({ created: 1, updated: 0 }));
   await render;
   await submit(true);
   assert.deepEqual(messages, ["Choose a writable space."]);

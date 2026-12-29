@@ -92,9 +92,10 @@ test("no component of the editor keeps a document position as a number", () => {
     "editor.tsx:sheetToTable": "looks for the card again (modules/import-export/ui/sheet-to-table.tsx findCard)",
     "editor.tsx:slash": "modules/editor-kit/slash-follow.ts",
     "shared-editor.tsx:slash": "modules/editor-kit/slash-follow.ts",
+    "touch-shield.tsx:press": "`at` is the time a press began, no position",
     "rich-text-editor.tsx:mention": "a small field of one person, read again on every change",
   };
-  const root = join(import.meta.dirname, "..", "components");
+  const root = join(import.meta.dirname, "..", "modules");
   const found: string[] = [];
   for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {
     if (!entry.endsWith(".tsx")) continue;

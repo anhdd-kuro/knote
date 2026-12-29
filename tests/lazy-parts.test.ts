@@ -23,9 +23,10 @@ const walk = (dir: string): string[] =>
 
 test("every part loaded on demand goes through loadView", () => {
   // The page itself, whose code comes with it: without it there is no page.
-  const page = new Set(["modules/app-shell/ui/app-entry.tsx", "modules/auth/ui/sign-in-entry.tsx"]);
+  // lazyView itself gets the loadView() call of its callers.
+  const page = new Set(["modules/app-shell/ui/app-entry.tsx", "modules/auth/ui/sign-in-entry.tsx", "modules/ui/ui/lazy-view.tsx"]);
   let seen = 0;
-  for (const file of [...walk("components"), ...walk("app")]) {
+  for (const file of [...walk("modules"), ...walk("app"), ...walk("src")]) {
     if (page.has(file)) continue;
     const source = readFileSync(file, "utf8");
     for (const m of source.matchAll(/^(?!\s*(?:\/\/|\*)).*(?<![\w.])(?:dynamic|lazy)\(/gm)) {

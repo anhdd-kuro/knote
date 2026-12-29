@@ -27,7 +27,7 @@ test("the interface's requests use the query parameters the API documents", () =
   const ignored = new Set(["v", "download"]);
   let checked = 0;
   const wrong: string[] = [];
-  for (const file of walk("components")) {
+  for (const file of walk("modules")) {
     // `/api/…?name=…&name=…`, values in ${…} left out.
     for (const [, path, query] of readFileSync(file, "utf8").replace(/\$\{[^{}]*\}/g, "~").matchAll(/["`](\/api\/[^"`?\s]*)\?([^"`\s]*)["`]/g)) {
       const spec = specs.find((s) => s.match.test(path));

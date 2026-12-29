@@ -68,8 +68,8 @@ test("every widget that names pages shows them; an ordinary page's row stays as 
 });
 
 test("tree, favourites and document list use the same component, and the mark never shrinks", () => {
-  for (const [file, at] of [["page-tree-row", "p"], ["workspace-app", "p"], ["document-list", "p"]])
-    assert.ok(readFileSync(`components/${file}.tsx`, "utf8").includes(`<PageMarks page={${at}} />`), file);
+  for (const file of ["page-tree-row", "sidebar/favorites-section", "sidebar/recents-section", "document-list"])
+    assert.ok(readFileSync(`modules/app-shell/ui/${file}.tsx`, "utf8").includes("<PageMarks page={p} />"), file);
   const css = readFileSync("app/globals.css", "utf8");
   assert.match(css, /svg\.page-mark \{\s*flex: none;/);
   assert.match(css, /\.home-marked > span \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/);

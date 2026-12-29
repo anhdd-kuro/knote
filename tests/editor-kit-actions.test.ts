@@ -54,6 +54,7 @@ const { mountWorkflowButton } = await import("../modules/editor-kit/ui/workflow-
 const { mountMetric } = await import("../modules/editor-kit/ui/metric-view");
 const { mountPluginBlock } = await import("../modules/flowlets/ui/plugin-block");
 const { default: ExpandViewer } = await import("../modules/editor-kit/ui/expand-viewer");
+const { Toaster } = await import("../modules/ui/ui/toast");
 const { PublishDialog, MarketplaceReceiver, openTemplateFile } = await import("../modules/editor-kit/ui/marketplace");
 const issues = await import("../modules/editor-kit/ui/issue-links-store");
 const icons = await import("../modules/editor-kit/ui/page-link-icons-store");
@@ -214,11 +215,12 @@ test("diagram copy and export failures stay private and a late result cannot mar
   permission.state = "denied";
   const url = "data:image/svg+xml,%3Csvg%2F%3E";
   const first = { kind: "diagram", url, source: "secret", title: "First", exportUrl: failed } as const;
-  await render(h(ExpandViewer, { items: [first, { ...first, title: "Second" }], onClose() {} }));
+  await render([h(ExpandViewer, { key: "viewer", items: [first, { ...first, title: "Second" }], onClose() {} }), h(Toaster, { key: "toast" })]);
   await click("Download SVG");
   assert.equal(document.querySelector('[role="alert"]')?.textContent, "That didn't work.");
   await click("Copy source");
-  assert.equal(document.querySelector('[role="alert"]')?.textContent, "Copying did not work. Please allow access to the clipboard.");
+  assert.equal(document.querySelector(".toast-text > span")?.textContent, "Copying did not work. Select the text:");
+  assert.equal(document.querySelector<HTMLTextAreaElement>(".copy-by-hand")?.value, "secret");
   permission.state = "granted";
   await act(async () => {
     button("Copy source").click();
@@ -226,7 +228,7 @@ test("diagram copy and export failures stay private and a late result cannot mar
   });
   assert.equal(await win.navigator.clipboard.readText(), "secret");
   assert.ok(button("Copy source"));
-  assert.equal(document.querySelector('[role="alert"]'), null);
+  assert.equal(document.querySelector('[role="dialog"] [role="alert"]'), null);
 });
 
 const publish = {

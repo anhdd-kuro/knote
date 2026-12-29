@@ -173,7 +173,7 @@ const ColumnHeaderMenu = lazy(() => loadView(() => import("@/modules/databases/u
 const loadColumnHeaderMenu = () => import("@/modules/databases/ui/column-header-menu");
 // The "+" at the end of the header and "Insert left / right": a popover with
 // the property types, loaded when first opened.
-const PropertyTypePicker = lazy(() => import("@/modules/databases/ui/property-type-picker"));
+const PropertyTypePicker = lazy(() => loadView(() => import("@/modules/databases/ui/property-type-picker")));
 // The Excel import (#779) loads with the first workbook chosen.
 const SheetRecordsImport = lazy(() => loadView(() => import("@/modules/import-export/ui/sheet-records-import")));
 // Which column goes where (#779): loads with the first CSV or sheet.

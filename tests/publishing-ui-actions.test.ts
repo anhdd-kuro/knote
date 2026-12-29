@@ -57,6 +57,7 @@ const { act, createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryBoundary } = await import("../modules/ui/ui/query-boundary");
 const { ApiError } = await import("../modules/ui/ui/ui");
+const { Toaster } = await import("../modules/ui/ui/toast");
 const { PublicationCopy } = await import("../modules/publishing/ui/publication-copy");
 const { SharePasswordForm } = await import("../modules/publishing/ui/share-password-form");
 const { ShareLinks } = await import("../modules/publishing/ui/share-links");
@@ -157,15 +158,15 @@ test("protection saves once, retains new typing and leaves refused drafts editab
 test("failed link creation is retryable and clipboard denial reveals the manual copy field", async (t) => {
   const render = mount(t);
   let attempts = 0;
-  await render(h(ShareLinks, {
-    pageId: "page", links: [{ token, name: "Guest", role: "viewer", password: false, expires_at: null }],
+  await render([h(ShareLinks, {
+    key: "links", pageId: "page", links: [{ token, name: "Guest", role: "viewer", password: false, expires_at: null }],
     act: async () => {
       if (++attempts === 1) throw new ApiError("Creation refused.", 409);
       return true;
     },
-  }));
+  }), h(Toaster, { key: "toast" })]);
   await click("Copy link Guest");
-  assert.ok(field('input[readonly]').value.endsWith(token));
+  assert.ok(field(".copy-by-hand").value.endsWith(token));
   await click("New link");
   const name = field('[aria-label="Link name"]');
   await edit(name, "Feedback");

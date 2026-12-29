@@ -36,6 +36,6 @@ test("what is hidden by default is not called the person's own choice", async ()
   const own = await shows({ hidden: ["calendar"], own: true, standard: ["calendar"] });
   for (const text of [standard, own]) assert.doesNotMatch(text, /Du hast|You hid/);
   assert.doesNotMatch(own, /voreingestellt|default/);
-  assert.match(await shows({ hidden: [], own: false, standard: [], workspaceOff: ["calendar"] }), /Arbeitsbereich|workspace/);
+  assert.match(await shows({ hidden: [], own: false, standard: [], workspaceOff: ["calendar"] }), /Arbeitsbereich|workspace|ワークスペース/);
   await act(async () => root.unmount());
 });

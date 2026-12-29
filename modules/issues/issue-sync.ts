@@ -71,7 +71,7 @@ import {
   type People,
 } from "./issue-connections";
 import { optionOf, parseMapState, publicMapState, repoNames, repositoryOption, reposOf, sameRepo, type MapState, type PublicMapState, type RepoState } from "./issue-sync-repos";
-import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 const MINUTE = 60_000;
 const POLL_EVERY = 10 * MINUTE;
@@ -101,8 +101,8 @@ const hash = (value: LocalView | (RemoteView[keyof RemoteView] | undefined)[]) =
 const sorted = (list: string[]) => [...new Set(list)].sort();
 const statusLabels = (config: IssueSyncConfig) => new Set((config.status?.map || []).map((m) => m.label).filter(Boolean));
 
-// Null: the document has no Markdown form (a table over 1,000 rows), and
-// the record is not pushed – an empty body would blank the issue.
+// Null: the document has no Markdown form (a table over 1,000 rows) or no
+// database, and the record is not pushed – an empty body would blank the issue.
 async function documentMarkdown(rowId: string): Promise<string | null> {
   const [stored] = await orm
     .select({ html: rowDocumentsTable.html, page_id: rowsTable.page_id })
@@ -110,8 +110,11 @@ async function documentMarkdown(rowId: string): Promise<string | null> {
     .innerJoin(rowsTable, eq(rowsTable.id, rowDocumentsTable.row_id))
     .where(eq(rowDocumentsTable.row_id, rowId))
     .limit(1);
+  if (!stored) return "";
+  // Without the database nobody can say who reads the record.
+  if (!stored.page_id) return null;
   // Links name only pages every reader of the record may open.
-  const html = stored?.html && stored.page_id ? await withLinkLabels(stored.html, commonLabels({ pageId: stored.page_id, rowId }, { quick: true })) : "";
+  const html = stored.html ? await withLinkLabels(stored.html, commonLabels({ pageId: stored.page_id, rowId }, { quick: true })) : "";
   if (!html.trim()) return "";
   try {
     return markdownSource(html).markdown.trim();

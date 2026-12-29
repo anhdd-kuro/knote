@@ -1,7 +1,7 @@
 // A page link stores one text for everybody who reads the document. Whoever
 // may not open the linked page never learns its title from it, nor what it
 // is called after a rename; whoever may sees the current title. Text the
-// author typed stays (modules/document-model/link-labels.ts, modules/documents/link-labels-server.ts,
+// author typed stays (modules/document-model/link-labels.ts, modules/document-model/link-labels-server.ts,
 // modules/documents/link-titles.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,8 +26,11 @@ const { ensureRowDocument, rowDocumentData } = await import("../modules/document
 const { htmlState } = await import("../modules/document-model/document-server");
 const { whiteboardSnapshotItems } = await import("../modules/whiteboards/whiteboard");
 const { identityFromApiToken } = await import("../modules/auth/api-tokens");
-const { everyReaderMayOpen } = await import("../modules/documents/link-labels-server");
+const { everyReaderMayOpen } = await import("../modules/document-model/link-labels-server");
 const { HIDDEN_LINK_LABELS } = await import("../modules/document-model/link-labels");
+const { enterContentLocale } = await import("../modules/platform/content-locale");
+// German texts expected: content outside of a request in German, not in the default language.
+enterContentLocale("de");
 
 const NEUTRAL = HIDDEN_LINK_LABELS.de;
 const chip = (page: string, title: string, more = "") => `<a href="/#page=${page}${more}" data-page-link="">${title}</a>`;

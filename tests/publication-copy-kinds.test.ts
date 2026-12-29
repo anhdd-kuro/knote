@@ -19,6 +19,9 @@ const { all, one, run, id } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, bootstrap } = await import("../modules/api/api");
 const { copiedBoardItem } = await import("../modules/publishing/publication-copy");
+const { enterContentLocale } = await import("../modules/platform/content-locale");
+// German texts expected: content outside of a request in German, not in the default language.
+enterContentLocale("de");
 
 async function account(name: string): Promise<Identity> {
   const uid = id();

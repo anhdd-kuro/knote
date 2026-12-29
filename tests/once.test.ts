@@ -36,13 +36,17 @@ test("work that fails lets the next click try again", async () => {
 
 test("the create forms run through it", () => {
   const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  const app = read("modules/app-shell/ui/workspace-app.tsx");
-  for (const [action, guard] of [["space.create", "creatingSpace.run("], ["template.save", "savingTemplate.run("], ["page.create", "creatingPage.run("]] as const) {
+  for (const [action, guard, where] of [["space.create", "creatingSpace.run(", "new-space-dialog"], ["template.save", "savingTemplate.run(", "templates/save-template-dialog"], ["page.create", "creatingPage.run(", "new-page/new-page-dialogs"]] as const) {
+    const app = read(`modules/app-shell/ui/${where}.tsx`);
     const form = app.slice(app.lastIndexOf("onSubmit={", app.lastIndexOf(`action: "${action}"`)), app.lastIndexOf(`action: "${action}"`));
     assert.ok(form.includes(guard), `${action} is guarded`);
   }
-  for (const file of ["modules/screens/ui/editor.tsx", "modules/screens/ui/database-view.tsx", "modules/databases/ui/row-document.tsx", "modules/tasks/ui/my-records.tsx", "modules/auth/ui/sso-mappings.tsx", "modules/chat/ui/channel-settings.tsx", "modules/calls/ui/call-features.tsx", "modules/settings/ui/user/groups.tsx", "modules/settings/ui/admin/branding.tsx"])
+  for (const file of ["modules/screens/ui/editor.tsx", "modules/screens/ui/database-view.tsx", "modules/tasks/ui/my-records.tsx", "modules/auth/ui/sso-mappings.tsx", "modules/chat/ui/channel-settings.tsx", "modules/settings/ui/user/groups.tsx", "modules/settings/ui/admin/branding.tsx"])
     assert.match(read(file), /useOnce\(\)/, file);
+  // The fork's own guards of the same kind.
+  assert.match(read("modules/databases/ui/row-document.tsx"), /\{ busy, run \} = useDatabaseAction\(/);
+  assert.match(read("modules/databases/ui/database-action.ts"), /if \(pending\.current\) return;\s*pending\.current = true;/);
+  assert.match(read("modules/calls/ui/call-features.tsx"), /if \(sending \|\| [^\n]*\) return;\s*setSending\(true\);\s*run\("poll"/);
   // A closing dialog still stands there for its animation.
   assert.match(read("modules/ui/ui/ui.tsx"), /onSubmitCapture=\{open \? undefined : swallow\}/);
 });

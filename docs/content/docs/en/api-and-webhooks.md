@@ -47,13 +47,13 @@ Instead of `pageId`, `spaceId` exports a whole [space](/export#export-a-whole-sp
 
 {since=0.14.1} **Large databases:** `GET /api/pages/{pageId}?rows=slim` sends a database's records without what each one repeats or leaves empty (no `page_id`, no empty texts, `access` only when not `inherit` …), plus `rowsCursor`; with `&rowsSince=<cursor>` the answer has only what changed since (`rowsDelta`: changed records and the IDs of removed ones), or all records again when the cursor is too old. `GET /api/pages/{pageId}/rows?view=…&offset=…&limit=…` gives a view's records in windows, with its filters, sorts and search `q` applied on the server; `select=ids`, `all=1` and `format=csv` cover every record. Without `rows`, `GET /api/pages/{pageId}` keeps its full shape.
 
-Tokens never get administrator rights and cannot create further tokens. You can revoke them at any time in the same list; locked accounts lose their tokens automatically.
+Tokens never get administrator rights and cannot create further tokens. Revoke them at any time in the same list; locked accounts lose their tokens automatically.
 
 To connect Claude, ChatGPT or other AI assistants, use the [MCP server](/mcp) with a token like this.
 
 ## Idempotency-Key: retries without doubles
 
-A request can fail without an answer – the connection drops, a proxy times out – although Flowplan already applied it. So that a script can simply try again, every changing request takes the header `Idempotency-Key`: one key per logical action (e.g. a UUID v4, 8–128 characters of `A–Z a–z 0–9 _ -`), sent again **unchanged** with every retry of that action.
+A request can fail without an answer – the connection drops, a proxy times out – although Flowplan already applied it. For safe retries every changing request takes the header `Idempotency-Key`: one key per logical action (e.g. a UUID v4, 8–128 characters of `A–Z a–z 0–9 _ -`), sent again **unchanged** with every retry of that action.
 
 ```bash
 KEY=$(uuidgen)

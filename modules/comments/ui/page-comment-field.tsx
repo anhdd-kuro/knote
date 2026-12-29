@@ -19,8 +19,8 @@ import type { CommandAnswer } from "@/modules/shared/command-answer";
 import type { FieldTakeOver } from "@/modules/editor-kit/ui/comment-composer";
 import type { JsonValue } from "@/modules/shared/json-value";
 
-const loadForm = () => loadView(() => import("./page-comment-form"));
-const PageCommentForm = dynamic(loadForm, { ssr: false });
+const loadForm = () => import("./page-comment-form");
+const PageCommentForm = dynamic(() => loadView(loadForm), { ssr: false });
 let formLoaded: Promise<unknown> | null = null;
 
 export function PageCommentField({
@@ -73,7 +73,7 @@ export function PageCommentField({
     },
   }));
   const use = () => {
-    formLoaded ??= loadForm();
+    formLoaded ??= loadView(loadForm);
     formLoaded
       .then(() => {
         if (autoStart || field.current?.value || pressed.current) setFormShown(true);

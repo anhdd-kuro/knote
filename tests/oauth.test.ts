@@ -302,7 +302,8 @@ test("a wrong request is a page and never a way on: nobody is redirected on an e
   // Sent twice counts as not sent.
   assert.equal(oauth.requestFields({ redirect_uri: [BACK, "https://evil.test/cb"], client_id: client, other: "x" }).redirect_uri, undefined);
   // The page itself holds no redirect at all.
-  assert.doesNotMatch(readFileSync(new URL("../app/oauth/authorize/page.tsx", import.meta.url), "utf8"), /from "next\/navigation"|redirect\(/);
+  for (const file of ["../src/routes/oauth.authorize.tsx", "../src/server/connect-app.ts"])
+    assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /from "next\/navigation"|redirect\(/i, file);
 });
 
 test("refusing leads back with an error and without a code; the state and the app's own query survive", async () => {

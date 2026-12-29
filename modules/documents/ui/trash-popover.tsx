@@ -14,6 +14,7 @@ import { Modal, PageIcon } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { useEscapeLayer } from "@/modules/ui/ui/escape-layers";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type Act = (body: Record<string, JsonValue | undefined>) => Promise<CommandAnswer | null>;
 // A long trash lists its newest pages; the search reaches the rest.
@@ -72,6 +73,8 @@ export function TrashPopover({
     event.preventDefault();
     closeToTool();
   });
+  // The confirmation is a dialog opened later: back closes that one first.
+  useBackLayer(open, closeToTool);
   // The trashed sub-pages that go with the page.
   const below = (page: Page) => {
     const set = new Set<string>([page.id]);

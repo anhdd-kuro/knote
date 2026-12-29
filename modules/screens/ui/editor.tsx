@@ -3726,6 +3726,9 @@ function TiptapSession({
     // keyboard only then.
     if (menu.mode === "button") flushSync(() => setSlash(null));
     else setSlash(null);
+    // Closed for the deletion below too: of a bare query nothing stays, and
+    // following it would open the menu again.
+    slashState.current = null;
     setSlashRecents(rememberSlashCommand(item.id));
     if (menu.mode === "inline" && editor) {
       // The command is an undo step of its own (#464): less than half a

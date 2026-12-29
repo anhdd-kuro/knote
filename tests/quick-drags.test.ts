@@ -34,6 +34,7 @@ Object.assign(globalThis, {
   getComputedStyle: win.getComputedStyle.bind(win),
   requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
   cancelAnimationFrame: (handle: number) => clearTimeout(handle),
+  CSS: win.CSS,
   ResizeObserver: Watcher,
   IntersectionObserver: Watcher,
 });
@@ -87,8 +88,8 @@ const size = { width: 1000, height: 1000 };
 
 test("picture masks: a quickly drawn rectangle is there, as large as drawn", async () => {
   const view = await mount(h(OcclusionEditor, { src: "/a.png", alt: "", value: null, onSave: () => {}, onClose: () => {} }));
-  await act(async () => void document.querySelector(".occlusion-edit-frame img")!.dispatchEvent(new Event("load")));
-  await quickDrag(document.querySelector(".occlusion-edit-frame svg"), [100, 100], [400, 300]);
+  await act(async () => void document.querySelector(".annotator-stage img")!.dispatchEvent(new Event("load")));
+  await quickDrag(document.querySelector(".occlusion-edit-layer"), [100, 100], [400, 300]);
   const mask = document.querySelector(".occlusion-edit-mask rect");
   assert.ok(mask);
   assert.deepEqual(["x", "y", "width", "height"].map((name) => Math.round(Number(mask.getAttribute(name)))), [100, 100, 300, 200]);
@@ -122,7 +123,7 @@ test("frames of a board: a quickly dragged row changes the order", async () => {
       onFly: nothing, onRename: nothing, onToggleHidden: nothing, onMove: (from, to) => void moves.push([from, to]), onStep: nothing, onNotes: nothing, linkTo: () => "", onExport: nothing, onPresent: nothing, onClose: nothing,
     }),
   );
-  await quickDrag(view.host.querySelector(".wb-frame-grip"), [10, 50], [10, 240]);
+  await quickDrag(view.host.querySelector(".wb-frame-row button"), [10, 50], [10, 240]);
   assert.deepEqual(moves, [[0, 2]]);
   await view.done();
 });
@@ -145,11 +146,11 @@ test("a picture among the ink: quickly moved, the new place is stored", async ()
 const deck = { w: 1000, h: 1000 };
 test("a slide: a frame quickly drawn around elements chooses them", async () => {
   const chosen: string[][] = [];
-  const line = { id: "e1", kind: "line", x: 200, y: 200, w: 100, h: 100 } as unknown as El;
+  const line = { id: "e1", kind: "line", prst: "line", x: 200, y: 200, w: 100, h: 100 } as unknown as El;
   const slide: Slide = { id: "s1", layout: "l", notes: "", els: [line] };
   const nothing = () => {};
   const view = await mount(
-    h(Canvas, { slide, layout: undefined, frame: { deck, pt: 2, number: 1, mode: "edit" }, zoom: 1, readOnly: false, chosen: [], editing: null, slot: null, peers: [], onChoose: (ids: string[]) => void chosen.push(ids), onEdit: nothing, onChange: nothing, onFiles: nothing, onScale: nothing } as unknown as React.ComponentProps<typeof Canvas>),
+    h(Canvas, { slide, layout: undefined, frame: { deck, pt: 2, number: 1, mode: "edit" }, zoom: 1, readOnly: false, chosen: [], editing: null, slot: null, peers: [], onChoose: (ids: string[]) => void chosen.push(ids), onEdit: nothing, onChange: nothing, onFiles: nothing, onFit: nothing } as unknown as React.ComponentProps<typeof Canvas>),
   );
   await quickDrag(view.host.querySelector(".os-room"), [100, 100], [500, 500]);
   assert.deepEqual(chosen.at(-1), ["e1"]);

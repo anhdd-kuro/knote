@@ -37,8 +37,8 @@ import {
 import { PasswordInput } from "@/modules/ui/ui/password-input";
 import { isAccountTabKey } from "@/modules/shared/tab-storage";
 
-const PlainHttpNote = lazy(() => import("./plain-http-note").then((m) => ({ default: m.PlainHttpNote })));
-const SetupTokenNote = lazy(() => import("./plain-http-note").then((m) => ({ default: m.SetupTokenNote })));
+const PlainHttpNote = lazy(() => loadView(() => import("./plain-http-note").then((m) => ({ default: m.PlainHttpNote })), { quiet: true }));
+const SetupTokenNote = lazy(() => loadView(() => import("./plain-http-note").then((m) => ({ default: m.SetupTokenNote })), { quiet: true }));
 
 // Only for "Link erneut senden": it is not part of the first load of the sign-in page.
 const ConfirmButton = lazy(() => loadView(() => import("@/modules/ui/ui/confirm-button").then((m) => ({ default: m.ConfirmButton }))));

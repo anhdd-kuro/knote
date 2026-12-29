@@ -5,17 +5,20 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const dir = join(import.meta.dirname, "..", "app");
-const sheets = readdirSync(dir)
+const root = join(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(join(root, file), "utf8");
+const sheets = ["app", "modules"]
+  .flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).map((file) => `${dir}/${file}`))
   .filter((f) => f.endsWith(".css"))
-  .map((file) => ({ file: `app/${file}`, css: readFileSync(join(dir, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")) }));
+  .map((file) => ({ file, css: read(file).replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")) }));
 const line = (css: string, at: number) => css.slice(0, at).split("\n").length;
 
 test("what a finger needs does not wait for (hover: none) alone", () => {
   // An iPad with a trackpad and some Android phones report a hover while the
   // person taps: `(hover: none), (any-pointer: coarse)` (#1354, #1567).
   const found = sheets.flatMap(({ file, css }) =>
-    [...css.matchAll(/@media ([^{]+)\{/g)].filter((m) => /\(hover: none\)/.test(m[1]) && !/pointer: coarse/.test(m[1])).map((m) => `${file}:${line(css, m.index)}`),
+    // touch-hover only lets a tap show the hover's look where hover: does not.
+    [...css.replace(/@custom-variant touch-hover \{\s*@media \(hover: none\)/, "").matchAll(/@media ([^{]+)\{/g)].filter((m) => /\(hover: none\)/.test(m[1]) && !/pointer: coarse/.test(m[1])).map((m) => `${file}:${line(css, m.index)}`),
   );
   assert.deepEqual(found, []);
 });
@@ -25,7 +28,13 @@ test("rows right above the keyboard end before the button that hides it", () => 
   // button of the AI's and a call's chat.
   const css = sheets.find((s) => s.file === "app/globals.css")!.css;
   const rule = /html\.keyboard-docked:has\(\.hide-keyboard-fab\) :is\(([^{]*)\) \{\s*padding-right: calc\(var\(--control-touch\)/.exec(css)?.[1] ?? "";
-  for (const row of [".chat-composer-bar", ".mail-compose-foot", ".ai-ask-tools", ".call-chat-form"]) assert.ok(rule.includes(row), row);
+  for (const row of [".mail-compose-foot", ".call-chat-form"]) assert.ok(rule.includes(row), row);
+  // The chat's and the AI's rows carry it as a utility.
+  for (const [file, name] of [["modules/chat/ui/chat-composer.tsx", "DOCKED_BAR"], ["modules/ai/ui/ai-ask.tsx", "DOCKED_TOOLS"]]) {
+    const code = read(file);
+    assert.match(code, new RegExp(`const ${name} = "\\[html\\.keyboard-docked:has\\(\\.hide-keyboard-fab\\)_[^"]*:focus-within_&\\]:pr-\\[calc\\(var\\(--control-touch\\)`), file);
+    assert.match(code, new RegExp(`className=\\{cn\\([^\\n]*\\b${name}\\b`), file);
+  }
 });
 
 test("nothing is as tall as the screen without its toolbars", () => {
@@ -57,7 +66,8 @@ test("nothing is as tall as the screen without its toolbars", () => {
 test("safe areas come from --safe-*, not from env()", () => {
   // The Android app keeps the page clear of the system bars itself and sets
   // --safe-* to 0 there; env() still reports them, and the room doubled (#61).
-  const found = sheets.flatMap(({ file, css }) =>
+  // (The displays' own page runs in a television's browser, without --safe-*.)
+  const found = sheets.filter(({ file }) => !file.startsWith("modules/displays/web/")).flatMap(({ file, css }) =>
     [...css.matchAll(/^(.*)env\(safe-area-inset/gm)].filter((m) => !/^\s*--safe-(top|right|bottom|left):/.test(m[1])).map((m) => `${file}:${line(css, m.index)}`),
   );
   assert.deepEqual(found, []);

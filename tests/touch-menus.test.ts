@@ -20,7 +20,7 @@ const WAYS: Record<string, [number, string]> = {
   "modules/mail/ui/mail-view.tsx": [1, PRESS],
   "modules/tasks/ui/my-records.tsx": [1, "a tap does the same"],
   "modules/tasks/ui/my-task-menu.tsx": [2, PRESS],
-  "modules/tasks/ui/my-tasks.tsx": [1, "a tap does the same"],
+  "modules/tasks/ui/my-tasks-row.tsx": [1, "a tap does the same"],
   "modules/notebooks/ui/notebook-overview.tsx": [1, "no menu, only keeps the browser's away"],
   "modules/notebooks/ui/notebook-presentation.tsx": [1, "no menu, only keeps the browser's away"],
   "modules/office/ui/document/pointer-menu.tsx": [1, "the toolbar has the same commands"],
@@ -36,13 +36,16 @@ const WAYS: Record<string, [number, string]> = {
   "modules/documents/ui/text-menu.tsx": [1, "selecting text"],
   "modules/whiteboards/ui/mindmap.tsx": [1, "the mind map's bar (not: delete only this topic, a finger held on a topic moves it)"],
   "modules/whiteboards/ui/whiteboard.tsx": [1, "modules/whiteboards/ui/mindmap.tsx"],
-  "modules/app-shell/ui/workspace-app.tsx": [5, PRESS],
+  "modules/app-shell/ui/sidebar/favorites-section.tsx": [2, PRESS],
+  "modules/app-shell/ui/sidebar/recents-section.tsx": [1, PRESS],
+  "modules/app-shell/ui/sidebar/sidebar-rows.tsx": [2, `the "…" beside a section's heading; while customising ${PRESS} shows the row's tools`],
+  "modules/app-shell/ui/sidebar/use-space-tree.tsx": [1, PRESS],
   "modules/document-model/document-schema.ts": [1, PRESS],
 };
 
 test("every menu of a right click has a way by touch", () => {
   const found: Record<string, number> = {};
-  for (const dir of ["components", "lib"])
+  for (const dir of ["modules", "app", "src"])
     for (const entry of readdirSync(join(root, dir), { recursive: true }) as string[]) {
       if (!/\.tsx?$/.test(entry)) continue;
       const file = `${dir}/${entry}`;

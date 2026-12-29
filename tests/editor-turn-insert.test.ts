@@ -114,7 +114,7 @@ test("chips keep their text where a block becomes plain", () => {
 test("every editor has the safe commands", () => {
   const root = join(import.meta.dirname, "..");
   const without: string[] = [];
-  for (const folder of ["components", "lib"])
+  for (const folder of ["modules", "app", "src"])
     for (const entry of readdirSync(join(root, folder), { recursive: true, encoding: "utf8" })) {
       if (!/\.tsx?$/.test(entry)) continue;
       const text = readFileSync(join(root, folder, entry), "utf8");

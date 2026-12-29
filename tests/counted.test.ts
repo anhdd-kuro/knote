@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-counted-"));
 const { counted, COUNTED, importedLine } = await import("../modules/i18n/counted");
 const { excerpt } = await import("../modules/shared/excerpt");
@@ -53,8 +55,8 @@ test("an excerpt ends at a word", () => {
 });
 
 test("what a cell has no room for is a number with the names as its title", () => {
-  const more = MoreValues({ names: ["Mia", "Bo"] });
-  assert.equal(more?.props.title, "Mia, Bo");
+  // Compiled by the React Compiler: only a render gives it its memo.
+  assert.match(renderToStaticMarkup(createElement(MoreValues, { names: ["Mia", "Bo"] })), /title="Mia, Bo"/);
 });
 
 test("no count is put before a noun that only has its plural", () => {
@@ -63,9 +65,9 @@ test("no count is put before a noun that only has its plural", () => {
   // Always more than one, and "3 / 7 files".
   const fine = /=== 1 \?|die ersten 100 von|\} \/ \{/;
   const found: string[] = [];
-  for (const file of readdirSync("components", { recursive: true, encoding: "utf8" })) {
+  for (const file of readdirSync("modules", { recursive: true, encoding: "utf8" })) {
     if (!file.endsWith(".tsx")) continue;
-    readFileSync(join("components", file), "utf8")
+    readFileSync(join("modules", file), "utf8")
       .split("\n")
       .forEach((line, i) => noun.test(line) && !fine.test(line) && found.push(`${file}:${i + 1}: ${line.trim().slice(0, 120)}`));
   }

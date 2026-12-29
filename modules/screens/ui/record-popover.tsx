@@ -7,6 +7,7 @@ import { Popover } from "@base-ui/react/popover";
 import { useRef, type ReactNode } from "react";
 import { useEscapeLayer } from "@/modules/ui/ui/escape-layers";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export function RecordPopover({
   open,
@@ -37,6 +38,7 @@ export function RecordPopover({
     escaped.current = true;
     onClose();
   });
+  useBackLayer(open, onClose);
   return (
     <Popover.Root
       open={open}

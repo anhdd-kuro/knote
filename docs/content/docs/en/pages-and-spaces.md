@@ -128,7 +128,7 @@ Clicking a space's name, **Favourites** or **Collections** folds or unfolds its 
 
 Flowplan remembers what you expanded and collapsed – in your account, per workspace, on all your devices: pages, spaces, favourites, collections and the year and month folders of journals. Others do not see your choice.
 
-- **Open page:** opening a page expands its space and the pages above it to show it; nothing else collapses. This lasts for the visit only.
+- **Open page:** its space and the pages above it expand; nothing else collapses. This lasts for the visit only.
 - **Expand all / Collapse all:** in a space's **…** menu.
 - While filtering the page tree, everything with matches is open.
 - Deleted pages and spaces drop out of what is remembered.
@@ -141,7 +141,7 @@ At the top, a button closes the sidebar on the left; **Inbox** (with its count) 
 
 ### Focus a branch in the sidebar {since=0.9.8}
 
-With many nested pages the tree gets long. Right-click a page with sub-pages (a long press on a phone) → **Focus in sidebar**, or `⋯` on the open page → **Focus in sidebar**: the page tree then shows only this page and its sub-pages, the page itself at the top and always expanded.
+Right-click a page with sub-pages (a long press on a phone) or use `⋯` on the open page → **Focus in sidebar**: the page tree then shows only this page and its sub-pages, the page itself at the top and always expanded.
 
 - Above the tree, **←** goes up one level, and the path shows where you are: a click on a page above focuses it, a click on the space shows the whole tree. **×** (or <kbd>Esc</kbd> in the tree) ends the focus.
 - Opening a page outside the branch – via search, a link or back/forward – shows the whole tree again, with a short note and **Focus again**.

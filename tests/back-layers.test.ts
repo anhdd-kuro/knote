@@ -36,6 +36,8 @@ function jsxLayers(text: string) {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) return node.forEach(visit);
     if (node.type === "JSXOpeningElement") {
+      // Base UI's popover: a dialog without aria-modal or data-state.
+      if (node.name.type === "JSXMemberExpression" && node.name.object.name === "Popover" && node.name.property.name === "Popup") found.push(node.loc.start.line);
       const value = (wanted: string): string => {
         const at = node.attributes.find((a: any) => a.type === "JSXAttribute" && a.name.name === wanted)?.value;
         return at ? text.slice(at.start, at.end) : "";
@@ -50,13 +52,13 @@ function jsxLayers(text: string) {
   return found;
 }
 
-const all = [...files("components"), ...files("lib")].map((name) => ({ name: relative(root, join(root, name)), text: readFileSync(join(root, name), "utf8") }));
+const all = [...files("modules"), ...files("app"), ...files("src")].map((name) => ({ name: relative(root, join(root, name)), text: readFileSync(join(root, name), "utf8") }));
 
 test("every dialog and menu made by hand tells back that it is open", () => {
   const missing: string[] = [];
   const used = new Set<string>();
   for (const { name, text } of all) {
-    const lines = name.endsWith(".tsx") && text.includes("role=") ? jsxLayers(text) : [];
+    const lines = name.endsWith(".tsx") && /role=|<Popover\.Popup/.test(text) ? jsxLayers(text) : [];
     // Built with the DOM's own means (the editor's node views).
     for (const m of text.matchAll(/setAttribute\("role", "(?:dialog|menu|alertdialog)"\)/g)) lines.push(text.slice(0, m.index).split("\n").length);
     if (!lines.length || REGISTERS.test(text)) continue;
@@ -81,6 +83,7 @@ test("what closes on a press elsewhere and on Escape closes on back too", () => 
     "modules/office/ui/sheet/typing.ts": "typing in a cell",
     "modules/pdf/ui/pdf-panel.tsx": "choosing a region of the PDF",
     "modules/ui/ui/pointer-drag.ts": "a drag",
+    "modules/ui/ui/escape-layers.ts": "the Escape and press helpers of the Base UI parts, no layer of its own",
     "modules/document-model/toggle-view.ts": "the field of a title",
   };
   const missing = all
@@ -93,7 +96,7 @@ test("what closes on a press elsewhere and on Escape closes on back too", () => 
 test("the options of every whiteboard tool close on back and lie over the title card", () => {
   // They are groups, not menus: the search above does not find them.
   const board = readFileSync(join(root, "modules/whiteboards/ui/whiteboard.tsx"), "utf8");
-  assert.match(board, /useBackLayer\(menuFor === tool && TOOL_MENUS\.has\(tool\) && !shapeMenuOpen, \(\) => setMenuFor\(null\)\)/);
+  assert.match(board, /useBackLayer\(menuFor === tool && TOOL_MENUS\.has\(tool\) && !figureMenuOpen, \(\) => setMenuFor\(null\)\)/);
   const layer = (file: string, selector: string) => {
     const css = readFileSync(join(root, file), "utf8");
     const at = css.indexOf(`\n${selector} {\n  position: absolute;`);

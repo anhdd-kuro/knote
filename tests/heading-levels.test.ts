@@ -34,6 +34,6 @@ test("a document without level 1 headings already fits below the title", () => {
 });
 
 test("every editor of a page's text has them, and the open page's heading says its title", () => {
-  for (const file of ["editor", "encrypted-editor", "shared-editor"]) assert.match(readFileSync(`components/${file}.tsx`, "utf8"), /^\s+HeadingLevels,$/m, file);
+  for (const file of ["screens/ui/editor", "screens/ui/encrypted-editor", "publishing/ui/shared-editor"]) assert.match(readFileSync(`modules/${file}.tsx`, "utf8"), /^\s+HeadingLevels,$/m, file);
   assert.match(readFileSync("modules/documents/ui/read-only-document.tsx", "utf8"), /applyHeadingLevels\(root\)/);
 });
