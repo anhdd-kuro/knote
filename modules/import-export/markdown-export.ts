@@ -754,7 +754,7 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     const plain =
       names !== null
         ? names
-        : field.type === "checkbox" || (field.type === "formula" && typeof value === "boolean")
+        : field.type === "checkbox" || (field.type === "formula" && (value === true || value === false))
         ? value
           ? ct("Ja", "Yes")
           : ct("Nein", "No")

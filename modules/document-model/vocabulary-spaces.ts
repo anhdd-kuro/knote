@@ -15,7 +15,7 @@ import type { Identity, Page, Space } from "@/modules/shared/types";
 import type { ShownVocabularySettings } from "./vocabulary";
 import type { VocabularySettings } from "@/modules/shared/vocabulary-schema";
 
-const encrypted = (space: Space) => !!(space as Space & { encrypted?: number }).encrypted;
+const encrypted = (space: Space) => !!space.encrypted;
 
 // Where the terms are marked for this person: the chosen spaces with
 // everything below them, as far as they see them. undefined: everywhere.

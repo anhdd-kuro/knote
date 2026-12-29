@@ -125,7 +125,7 @@ async function sendPart(userId: string, entry: UnsentEntry): Promise<SendResult>
     // A version of the board was restored: kept as a version of its own.
     const rescued = await request(userId, "/api/command", { action: "document.rescue", pageId, update: base64(update), device: deviceLabel(navigator.userAgent).slice(0, 100) });
     if (!rescued.ok) return rescued.status === 409 ? { refused: "replaced" } : rescued.result;
-    announceRescue(rescued.body.outcome as RescueOutcome);
+    announceRescue(rescued.body.outcome ?? "none");
     return { done: true };
   }
   if (entry.kind === "ink") {

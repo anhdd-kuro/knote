@@ -12,7 +12,7 @@ export function inlineText(node: PMNode): string {
   if (name === "mathInline") return String(node.attrs.expression ?? "");
   if (spec.leafText) return spec.leafText(node);
   // Tiptap keeps an extension's renderText() as toText.
-  const toText = spec.toText as ((props: { node: PMNode }) => string) | undefined;
+  const toText: ((props: { node: PMNode }) => string) | undefined = spec.toText;
   return toText?.({ node }) ?? "";
 }
 export const blockPlainText = (block: PMNode) => {

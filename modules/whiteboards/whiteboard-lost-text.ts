@@ -12,7 +12,7 @@ const written = (item: Y.Map<unknown>) => z.string().safeParse(item.get("text"))
 function builtOn(doc: Y.Doc, entry: Y.Item, id: Y.ID) {
   for (let origin = entry.origin; origin; ) {
     if (origin.client === id.client && origin.clock >= id.clock) return true;
-    const before = Y.getItem(doc.store, origin) as Y.Item | Y.GC;
+    const before = Y.getItem(doc.store, origin);
     if (!(before instanceof Y.Item)) return true;
     origin = before.origin;
   }

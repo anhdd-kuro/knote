@@ -300,7 +300,7 @@ export default function ContentManager({
             <span>{selected.size ? t(`${selected.size} ausgewählt`, `${selected.size} selected`) : t("Alle auswählen", "Select all")}</span>
           </label>
         )}
-        {failed !== null && <LoadFailed size="sm" error={failed} onRetry={() => void load(0)} />}
+        {failed !== null && <LoadFailed size="sm" error={failed} onRetry={() => { load(0).catch(documentFailed); }} />}
         {!error && failed === null && !loading && !items.length && <p className="muted content-manager-empty">{empty}</p>}
         {loading && !items.length && <p className="muted content-manager-empty">{t("Wird geladen …", "Loading …")}</p>}
         {items.length > 0 && (

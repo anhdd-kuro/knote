@@ -17,7 +17,7 @@ export function namedBy(name: string, term: string) {
   const wanted = term.trim().toLowerCase(),
     lower = name.toLowerCase();
   for (let at = lower.indexOf(wanted); wanted && at >= 0; at = lower.indexOf(wanted, at + 1))
-    if (!at || !/[\p{L}\p{N}]/u.test([...lower.slice(0, at)].at(-1)!)) return true;
+    if (!at || !/[\p{L}\p{N}]/u.test(Array.from(lower.slice(0, at)).at(-1)!)) return true;
   return false;
 }
 

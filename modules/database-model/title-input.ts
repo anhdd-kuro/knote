@@ -268,11 +268,11 @@ export function titleEditText(field: TitleField, value: Row["cells"][string], co
 export function titleDisplayText(field: TitleField, value: Row["cells"][string], context: { zone?: string; members?: Member[] } & CellLabelContext = {}): string {
   // Results as their cells say them: a yes/no in words, a rollup in the
   // currency of what it sums up.
-  if (field.type === "formula" || field.type === "rollup") return cellLabel(field as Field, value, context);
+  if (field.type === "formula" || field.type === "rollup") return cellLabel({ id: "", ...field }, value, context);
   if (field.type === "date" && isCellText(value) && value) return formatFieldDate(value, field, context.zone);
   if (field.type === "person" || field.type === "created_by" || field.type === "updated_by") return peopleNames(value, context.members);
   // A linked record by its title, not its id.
-  if (field.type === "relation") return cellLabel(field as Field, value, context);
+  if (field.type === "relation") return cellLabel({ id: "", ...field }, value, context);
   if (field.type === "multiselect" && Array.isArray(value)) return value.map((v) => cellText(v)).join(", ");
   if (field.type === "number" && (value === null || value === "")) return "";
   if (field.type === "checkbox") return value ? "✓" : "";

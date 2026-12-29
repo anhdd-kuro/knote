@@ -165,7 +165,7 @@ export async function valueText(field: Field, value: Row["cells"][string], where
       return isWidgetNumber(value) ? formatFieldNumber(value, field, field.decimals, tag) : cellText(value);
     case "formula":
       if (isFormulaDate(field) && dateText(value, undefined, format)) return dateText(value, undefined, format);
-      if (typeof value === "boolean") return cellLabel(field, value, { tag, t: ct });
+      if (value === true || value === false) return cellLabel(field, value, { tag, t: ct });
       return formulaNumberText(field, value, tag) ?? (z.util.isObject(value) ? "" : cellText(value));
     case "time":
       return isWidgetNumber(value) ? `${Math.round((value / 3600) * 10) / 10} h` : "";

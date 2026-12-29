@@ -71,7 +71,7 @@ import {
   type PageTagColor,
   type WorkspaceTaxonomy,
 } from "@/modules/document-model/page-properties";
-import type { Field, Page, User } from "@/modules/shared/types";
+import type { Field, Page, Row, User } from "@/modules/shared/types";
 import { docsLanguage } from "@/modules/i18n/i18n";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { useLinkedDatabasesOf } from "@/modules/databases/ui/linked-database-registry";
@@ -453,7 +453,7 @@ function PropertyRow({
             onChange={async (next, from) => {
               if (JSON.stringify(next ?? "") === JSON.stringify(value ?? "")) return undefined;
               // Somebody else changed it while this one was typed.
-              const text = (v: unknown) => cellLabel(field, v, { t });
+              const text = (v: Row["cells"][string]) => cellLabel(field, v, { t });
               if (from && changedMeanwhile({ value }, from, { value: next }).length && !(await mineCounts(def.name, text(next), text(value)))) return undefined;
               return onChange(parsedJson.optional().parse(next === "" ? null : next));
             }}

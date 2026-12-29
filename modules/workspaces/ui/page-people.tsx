@@ -212,7 +212,7 @@ export function PagePeople({
           </li>
         ))}
         {shares?.pending.map(({ inviteToken, ...p }) => (
-          <li className="sh-row flex items-center gap-fixed-11 p-[theme(--spacing-fixed-7)_theme(--spacing-fixed-6)] m-[0_calc(-1*theme(--spacing-fixed-6))] rounded-control" key={p.email}>
+          <li className="sh-row flex items-center gap-fixed-11 p-[theme(--spacing-fixed-7)_theme(--spacing-fixed-6)] m-[0_calc(-1*theme(--spacing-fixed-6))] rounded-control sh-invited" key={p.email}>
             <Avatar name={p.email} userId={null} />
             <span className="sh-who flex min-w-[0]">
               <strong>{p.email}</strong>

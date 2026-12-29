@@ -106,7 +106,7 @@ export function ShareLinks({
       });
       if (result && !signal.aborted) {
         // What comes next: its row offers to copy it, in words.
-        setFresh(typeof result === "object" && "token" in result ? (result.token ?? null) : null);
+        setFresh(result !== true && "token" in result ? (result.token ?? null) : null);
         setMessage(t(`Link „${name}“ erstellt.`, `Link “${name}” created.`));
         reset();
         setAdding(false);

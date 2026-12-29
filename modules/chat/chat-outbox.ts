@@ -32,7 +32,7 @@ export const onUnsentChange = (listener: () => void) => {
 
 function stored(key: string, store: Store | null, now: number): ChatMessage[] {
   try {
-    const list = JSON.parse(store?.getItem(key) ?? "[]") as unknown;
+    const list: unknown = JSON.parse(store?.getItem(key) ?? "[]");
     if (!Array.isArray(list)) return [];
     return list.filter(
       (m): m is ChatMessage => !!m && typeof m.id === "string" && typeof m.text === "string" && typeof m.seq === "number" && Array.isArray(m.attachments) && now - m.createdAt < UNSENT_DAYS * 86_400_000,

@@ -19,6 +19,7 @@
 //
 // Client-safe and free of the DOM apart from the parse rule.
 import { Node } from "@tiptap/core";
+import { z } from "zod";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
 export const RECORD_VALUE = "recordValue";
@@ -32,7 +33,8 @@ const REF = new RegExp(`^/?#page=(${UUID})&row=(${UUID})$`, "i");
 const FIELD = /^[\w-]{1,64}$/;
 const HIDDEN = /^\/share\/[\w-]+\/hidden\/[0-9a-f]{24}$/;
 
-export const isRecordValueField = (value: unknown): value is string => typeof value === "string" && FIELD.test(value);
+const fieldId = z.string().regex(FIELD);
+export const isRecordValueField = <T>(value: T): value is T & string => fieldId.safeParse(value).success;
 export const recordValueHref = (ref: Pick<RecordValueRef, "pageId" | "rowId">) => `/#page=${encodeURIComponent(ref.pageId)}&row=${encodeURIComponent(ref.rowId)}`;
 export const recordValueKey = (ref: RecordValueRef) => `${ref.pageId}:${ref.rowId}:${ref.fieldId}`;
 
@@ -46,8 +48,8 @@ export function cleanRecordValue(href: string | null | undefined, field: string 
   return { href: recordValueHref({ pageId: match[1].toLowerCase(), rowId: match[2].toLowerCase() }), field };
 }
 // The property the attributes name; null for the forms without one.
-export function recordValueRef(href: unknown, field: unknown): RecordValueRef | null {
-  const match = typeof href === "string" ? REF.exec(href) : null;
+export function recordValueRef<Href, FieldId>(href: Href, field: FieldId): RecordValueRef | null {
+  const match = REF.exec(z.string().safeParse(href).data ?? "");
   if (!match || !isRecordValueField(field)) return null;
   return { pageId: match[1].toLowerCase(), rowId: match[2].toLowerCase(), fieldId: field };
 }
@@ -146,12 +148,12 @@ export const RecordValue = Node.create({
   parseHTML: () => [
     {
       tag: "span[data-record-value]",
-      getAttrs: (element) => cleanRecordValue((element as HTMLElement).getAttribute("data-record-value"), (element as HTMLElement).getAttribute("data-record-field")) ?? false,
+      getAttrs: (element) => cleanRecordValue(element.getAttribute("data-record-value"), element.getAttribute("data-record-field")) ?? false,
     },
   ],
   renderHTML: ({ node }) => {
     const value = cleanRecordValue(String(node.attrs.href ?? ""), String(node.attrs.field ?? "")) ?? { href: "", field: "" };
-    return ["span", { class: "live-value", "data-record-value": value.href, ...(value.field ? { "data-record-field": value.field } : {}) }, RECORD_VALUE_TEXT];
+    return ["span", { class: "live-value", "data-record-value": value.href, ...(!!value.field && { "data-record-field": value.field }) }, RECORD_VALUE_TEXT];
   },
   renderText: ({ node }) => shownRecordValue(node),
   extendNodeSchema: (extension) => (extension.name === RECORD_VALUE ? { leafText: () => RECORD_VALUE_TEXT } : {}),

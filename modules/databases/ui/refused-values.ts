@@ -2,29 +2,37 @@
 // Values of records the server failed to save (an error of its own, not a
 // refusal with a reason): the field goes back to what is stored, so what was
 // typed stands in a message that stays, with another try for all of them.
+import { z } from "zod";
 import { tr } from "@/modules/i18n/locale-tag";
+import type { CommandRunner } from "@/modules/platform/command-runner";
+import type { Row } from "@/modules/shared/types";
 import { currentToast, dismissToast, showToast } from "@/modules/ui/ui/toast";
 
 const STAYS_MS = 24 * 3_600_000;
-type Command = Record<string, unknown>;
-type Cells = Record<string, unknown>;
-type Context = { retry: (b: Command) => void; describe: (cells: Cells) => string };
+type RowCommand = Parameters<CommandRunner>[1];
+type Cells = Row["cells"];
+type Context = { retry: (b: RowCommand) => void; describe: (cells: Cells) => string };
+type Connection = { context: Context | null };
+
+const cellsSchema = z.custom<Cells>((value) => z.util.isObject(value));
+const cellsOf = (b: RowCommand) => cellsSchema.safeParse(b.cells).data;
 
 export function createRefusedValues() {
   // Per record: the values typed last.
-  const kept = new Map<string, Command & { cells: Cells }>();
+  const kept = new Map<string, RowCommand & { cells: Cells }>();
   let shown: number | null = null;
+  const connection: Connection = { context: null };
   const self = {
-    context: null as Context | null,
+    ...connection,
     // How to send a change again and to put it in words. Kept when the view
     // goes: the message stays, and "Save again" in it must still work.
     connect(context: Context) {
       self.context = context;
       return () => {};
     },
-    keep(b: Command, reason: string) {
+    keep(b: RowCommand, reason: string) {
       const rowId = String(b.rowId);
-      const cells = b.cells as Cells | undefined;
+      const cells = cellsOf(b);
       if (!cells) {
         showToast({ text: reason, tone: "error" });
         return;
@@ -51,11 +59,11 @@ export function createRefusedValues() {
       });
     },
     // A later change of the same property went through: nothing to try again.
-    sent(b: Command) {
+    sent(b: RowCommand) {
       const rowId = String(b.rowId);
       const one = kept.get(rowId);
       if (!one) return;
-      for (const id of Object.keys((b.cells as Cells | undefined) ?? {})) delete one.cells[id];
+      for (const id of Object.keys(cellsOf(b) ?? {})) delete one.cells[id];
       if (!Object.keys(one.cells).length) kept.delete(rowId);
       if (!kept.size && shown !== null) {
         dismissToast(shown);

@@ -53,6 +53,7 @@ import { readerZone, shownDateChip } from "@/modules/document-model/date-chip-sh
 import type { RecordProperty } from "@/modules/database-model/record-value";
 import { cn } from "@/modules/ui/cn";
 import { currentClockHours } from "@/modules/ui/clock";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { chipClass, recordValueText } from "@/modules/editor-kit/ui/record-value-text";
 import { mentionOrder, mentionPeople, namedBy, type MentionPart } from "@/modules/editor-kit/mention-people";
@@ -170,10 +171,6 @@ export function MentionPicker({
   // Back to the records: the search is still there.
   const back = () => setChosen(null);
   useBackLayer(open && !!chosen, back);
-  // On opening, not on closing: the closing dialog keeps what it shows.
-  useLayoutSync(() => {
-    if (open) setChosen(null);
-  }, [open]);
   const term = query.trim().toLowerCase();
   // Pages match by title or by an alias ("Chauffage · PAC"). Only while the
   // dialog is open: a workspace with years of journal days has thousands.
@@ -214,7 +211,7 @@ export function MentionPicker({
   // At the caret people stand before the pages, whatever is typed.
   const named = popover || (!!term && people.some((u) => namedBy(u.name, term)));
   const order: MentionPart[] = only ? ["records"] : mentionOrder({ peopleFirst, named, dates: place });
-  const itemsOf: Record<MentionPart, Item[]> = {
+  const itemsOf = {
     people: peopleItems,
     dates: dateItems,
     day: day && dayOpen ? [{ key: "day", pick: () => onPick({ kind: "day", date: day.date }) }] : [],
@@ -229,7 +226,7 @@ export function MentionPicker({
     })),
     passages: extra?.items || [],
     files: fileHits.map((file) => ({ key: `file:${file.id}`, pick: () => onPick({ kind: "file", file }) })),
-  };
+  } satisfies Record<MentionPart, Item[]>;
   // "Neue Seite" only before a search: the new page has no title yet.
   const offerNewPage = popover && !!onCreatePage && !term && !only;
   const items: Item[] = [...order.flatMap((part) => itemsOf[part]), ...(offerNewPage ? [{ key: "new-page", pick: () => onCreatePage() }] : [])];
@@ -245,6 +242,8 @@ export function MentionPicker({
   if (activeFor.open !== open || activeFor.query !== query) {
     setActiveFor({ open, query });
     setActive(null);
+    // On opening, not on closing: the closing dialog keeps what it shows.
+    if (open && !activeFor.open) setChosen(null);
   }
   const gone = active !== null && activeFound < 0;
   if (gone) setActive(null);
@@ -292,7 +291,7 @@ export function MentionPicker({
       ))}
     </div>
   );
-  const groups: Record<MentionPart, ReactNode> = {
+  const groups = {
     people: peopleGroup,
     dates: dateGroup,
     day: day && (
@@ -342,7 +341,7 @@ export function MentionPicker({
         ))}
       </div>
     ),
-  };
+  } satisfies Record<MentionPart, ReactNode>;
   const activeRecord = properties ? records.find((r) => items[index]?.key === `record:${r.rowId}`) : undefined;
   const chosenName = chosen?.title || untitled;
   const heading = only ? t("Eigenschaft eines Eintrags", "Property of a record") : t("Seite, Eintrag oder Person erwähnen", "Mention a page, record or person");
@@ -483,15 +482,17 @@ function RecordProperties({ record, popover, onBack, onPick }: { record: RecordH
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  useSubscription(() => {
-    let current = true;
-    api<{ properties: RecordProperty[] }>(`/api/record-values?${new URLSearchParams({ page: record.id, row: record.rowId, zone: readerZone(), hours: String(currentClockHours()) })}`)
-      .then((answer) => current && setFound(answer.properties))
-      .catch(() => current && setFailed(true));
-    return () => {
-      current = false;
-    };
-  }, [record.id, record.rowId]);
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      api<{ properties: RecordProperty[] }>(
+        `/api/record-values?${new URLSearchParams({ page: record.id, row: record.rowId, zone: readerZone(), hours: String(currentClockHours()) })}`,
+        undefined,
+        {},
+        signal,
+      ),
+    [record.id, record.rowId],
+  );
+  useAbortableTask(load, { onSuccess: (answer) => setFound(answer.properties), onError: () => setFailed(true) });
   const term = query.trim().toLowerCase();
   const shown = (found || []).filter((p) => !term || p.property.toLowerCase().includes(term));
   const index = Math.min(active, Math.max(0, shown.length - 1));

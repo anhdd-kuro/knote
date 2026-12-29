@@ -290,7 +290,7 @@ async function movable(user: Identity, ids: string[], target: Page): Promise<Mov
         if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
         // Taking files away for good is not for a right that ends with a call.
         await assertSharingRight(user, page);
-        await requireTakeOut(user, page.space_id as string, target.space_id as string);
+        await requireTakeOut(user, page.space_id, target.space_id);
       } else page = owner;
       if (page.workspace_id !== target.workspace_id) throw new HttpError(409, OTHER_WORKSPACE);
       if (!(await shieldsCover(page.id, target.id))) throw new HttpError(409, SHIELDED_FILE);

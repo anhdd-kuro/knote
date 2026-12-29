@@ -17,7 +17,6 @@
 // The instance never contacts the marketplace: everything goes through
 // this browser.
 import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { loadView } from "@/modules/ui/ui/load-view";
 import { DownloadSimple, PaperPlaneTilt, PlugsConnected, Storefront, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Modal } from "@/modules/ui/ui/ui";

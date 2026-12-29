@@ -3041,7 +3041,8 @@ function DatabaseViewBody({
       (f) => f.id === inverseField,
     )?.name;
   useWorkspaceChanges(() => setTargetChanges((n) => n + 1), [targetPage], !!targetPage);
-  const targetId = targetPage;
+  // A text of its own ("" for none), so the compiler keeps loadTarget memoized.
+  const targetId = `${targetPage ?? ""}`;
   const loadTarget = useCallback(async (signal: AbortSignal) => {
     if (!targetId) return;
     try {

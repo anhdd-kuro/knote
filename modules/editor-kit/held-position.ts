@@ -23,7 +23,7 @@ type SyncState = {
   prevSnapshot?: unknown;
 };
 function syncOf(state: EditorState) {
-  const sync = ySyncPluginKey.getState(state) as SyncState | undefined;
+  const sync: SyncState | undefined = ySyncPluginKey.getState(state);
   return sync?.binding?.mapping.size && !sync.snapshot && !sync.prevSnapshot ? { ...sync, mapping: sync.binding.mapping } : null;
 }
 
@@ -32,7 +32,7 @@ export function holdRange(state: EditorState, { from, to }: Range = state.select
   let anchors: HeldRange["anchors"] = null;
   if (sync)
     try {
-      const at = (pos: number) => absolutePositionToRelativePosition(pos, sync.type, sync.mapping) as Y.RelativePosition;
+      const at = (pos: number): Y.RelativePosition => absolutePositionToRelativePosition(pos, sync.type, sync.mapping);
       anchors = { from: at(from), to: at(to) };
     } catch {}
   return { from, to, anchors };

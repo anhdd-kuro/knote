@@ -165,7 +165,7 @@ export function usesMovingDate(f: Pick<Filter, "op"> & Partial<Pick<Filter, "val
 export function withoutMovingDates<F extends Filter>(f: F, field: Pick<Field, "type"> | undefined, now: Date): F {
   if (!usesMovingDate(f, field)) return f;
   const day = (value: string) => (isMovingDate(value) ? (movingDate(value, f.timeZone || "UTC", now) ?? value) : value);
-  return { ...f, value: day(f.value), ...(f.to !== undefined && { to: day(f.to) }) } as F;
+  return Object.assign({ ...f }, { value: day(f.value), ...(f.to !== undefined && { to: day(f.to) }) });
 }
 // Another operator: what becomes of a period or a moving date. A comparison
 // keeps its moving date, "within this week" and "before the start of the

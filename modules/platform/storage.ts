@@ -766,13 +766,13 @@ export function cacheLimitBytes(env: Record<string, string | undefined> = proces
 // S3_LOCAL_CACHE_MAX_AGE (#1896): "7d", "24h", "90m", "2w", counted from the
 // last use. Empty or 0: no limit (0); not understood: null (then ignored,
 // with a log line).
-const AGE_UNITS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000 };
+const AGE_UNITS = new Map([["m", 60_000], ["h", 3_600_000], ["d", 86_400_000], ["w", 7 * 86_400_000]]);
 export function parseCacheAge(value: string | undefined): number | null {
   const text = (value ?? "").trim();
   if (!text || text === "0") return 0;
   const match = /^(\d+(?:[.,]\d+)?)\s*([mhdw])$/i.exec(text);
   if (!match) return null;
-  return Math.floor(Number(match[1].replace(",", ".")) * AGE_UNITS[match[2].toLowerCase()]);
+  return Math.floor(Number(match[1].replace(",", ".")) * AGE_UNITS.get(match[2].toLowerCase())!);
 }
 export const cacheMaxAgeMs = (env: Record<string, string | undefined> = process.env) => parseCacheAge(env.S3_LOCAL_CACHE_MAX_AGE) || 0;
 // Whether the uploads folder is only a cache of the bucket: cluster mode, or

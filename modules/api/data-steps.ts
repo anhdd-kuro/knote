@@ -520,7 +520,7 @@ export async function runDataSteps(only?: string[]) {
       const message = (z.util.isObject(error) || Array.isArray(error) || error instanceof Function) && "message" in error ? error.message : undefined;
       failedDataSteps().set(step.name, String(message || error).slice(0, 200));
       // Only the lock was in the way: again soon, whoever asks for readiness.
-      if (isLocked(error)) setTimeout(() => void runDataSteps([step.name]).catch((again) => console.error(`Datenschritt ${step.name} fehlgeschlagen`, again)), 5_000).unref();
+      if (isLocked(error)) setTimeout(() => { runDataSteps([step.name]).catch((again) => console.error(`Datenschritt ${step.name} fehlgeschlagen`, again)); }, 5_000).unref();
     }
   }
 }

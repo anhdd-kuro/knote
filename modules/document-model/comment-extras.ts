@@ -218,7 +218,9 @@ export function commentPresenter(user: Identity, workspaceId: string) {
 // notification): pages it names they may not open have no title.
 export async function commentBodyFor(recipient: string, workspaceId: string, content: CommentNode | null | undefined, body: string) {
   if (!content || !commentPageMentions(content).length) return body;
-  return (await commentPresenter({ id: recipient } as Identity, workspaceId)(content, body)).body;
+  // Their rights go by the id alone.
+  const reader: Identity = { id: recipient, name: "", email: "", disabled: 0, created_at: "", groups: [], isAdmin: false };
+  return (await commentPresenter(reader, workspaceId)(content, body)).body;
 }
 // The same for everybody (the search index): without titles of pages.
 export function commentIndexText(content: CommentNode) {

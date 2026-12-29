@@ -45,7 +45,7 @@ function write(sync: Sync, block: Y.XmlElement, run: (transaction: Y.Transaction
 }
 
 function syncOf(state: EditorState) {
-  const sync = ySyncPluginKey.getState(state) as Sync | undefined;
+  const sync: Sync | undefined = ySyncPluginKey.getState(state);
   return sync?.binding && !sync.isChangeOrigin && !sync.snapshot && !sync.prevSnapshot ? { ...sync, binding: sync.binding } : null;
 }
 

@@ -2261,7 +2261,7 @@ function migrate(d: DatabaseSync) {
   // Full width for a folder's subfolders as well (#1899,
   // modules/shared/folder-width.ts): pages.full_width_below. An older version ignores
   // the column and shows the subfolders at their own width, so the number stays.
-  if (!(d.prepare("PRAGMA table_info(pages)").all() as { name: string }[]).some((c) => c.name === "full_width_below"))
+  if (!d.prepare("PRAGMA table_info(pages)").all().some((c) => c.name === "full_width_below"))
     d.exec("ALTER TABLE pages ADD COLUMN full_width_below INTEGER NOT NULL DEFAULT 0");
   // Schema 226 – apps that connect to /api/mcp by signing in (#1862,
   // modules/auth/oauth.ts). A connection has its row in api_tokens; an older version
@@ -5289,12 +5289,13 @@ function finishOpening(d: DatabaseSync) {
   // After the open, through the asynchronous helpers (also on PostgreSQL,
   // dbContext.hooks.openPostgres below): uploads whose deletion was queued,
   // the object storage queue.
-  void startStorage(d);
+  startStorage(d).catch(storageFailed);
 }
 // Another process may hold the write lock for longer than the busy timeout
 // (Litestream, a second server process): each step on its own, and the setup
 // again until it worked, or nothing would reach the bucket until a restart.
 const STORAGE_RETRY = 5_000;
+const storageFailed = (cause: unknown) => console.error("Dateispeicher: Einrichtung fehlgeschlagen", cause);
 async function startStorage(d: DatabaseSync, clean = true) {
   if (clean) await cleanDeletedFiles().catch((error) => console.error("Upload cleanup failed", error));
   if (globalDb.flowplanDb !== d) return;
@@ -5305,7 +5306,7 @@ async function startStorage(d: DatabaseSync, clean = true) {
     if (isDataStepsNotRegistered(error)) return console.error("Dateispeicher: Einrichtung fehlgeschlagen", error);
     console.error("Dateispeicher: Einrichtung fehlgeschlagen, neuer Versuch folgt", error);
     setTimeout(() => {
-      if (globalDb.flowplanDb === d) void startStorage(d, false);
+      if (globalDb.flowplanDb === d) startStorage(d, false).catch(storageFailed);
     }, STORAGE_RETRY).unref();
   }
 }

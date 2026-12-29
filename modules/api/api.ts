@@ -449,6 +449,7 @@ const str = z.string().min(1).max(500),
 const commandSchema = z.object({ action: str }).passthrough();
 const createdPage = z.object({ id: z.string() });
 type CommandBody = Parameters<CommandRunner>[1];
+type TicketAnswer = { ticketNumbers?: Awaited<ReturnType<typeof takeOverTicketNumbers>>; copyField?: string };
 type CommandResult = Awaited<ReturnType<CommandRunner>>;
 type CommandTask<Result = unknown> = () => Result;
 type CreatedRow = { id: string; status?: "created"; number?: number };
@@ -3411,7 +3412,7 @@ async function runCommand(
           );
         // Another type: the database as it was stays a version "Rückgängig"
         // brings the values back from (modules/databases/type-undo.ts).
-        let ticketAnswer: { ticketNumbers?: Awaited<ReturnType<typeof takeOverTicketNumbers>>; copyField?: string } = {};
+        let ticketAnswer: TicketAnswer = {};
         const typeVersion = await versionBeforeTypes(pid(), d.fields, fields);
         const typesBack =
           b.undoTypes === undefined ? null : await valuesBeforeTypes(user, pid(), uuid.parse(b.undoTypes), d.fields, fields);

@@ -2,6 +2,7 @@
 // a sub-space where other people read it is up to whoever manages the space
 // and may see it. Who only writes there, or in a single page shared from it,
 // changes the content but does not decide who else gets it.
+import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { one } from "@/modules/platform/db";
 import { isGuest, pageRole, spaceRole } from "./permissions";
@@ -9,6 +10,7 @@ import type { Identity, Page, Space } from "@/modules/shared/types";
 import { canManageSpace, storedAncestors } from "@/modules/workspaces/space-manage";
 
 const spaceOf = async (spaceId: string) => await one<Space>("SELECT * FROM spaces WHERE id=?", spaceId);
+const isSpace = (space: Space | string): space is Space => z.util.isObject(space);
 const writes = (role: string | null) => role === "editor" || role === "owner";
 
 // The private space whose access decides here: the space itself, or for a
@@ -20,8 +22,8 @@ export async function privateSpaceOf(space: Space): Promise<Space | null> {
 
 // Whether content of `from` may go to `to` (spaces; null: the top level).
 export async function mayTakeOut(user: Identity, from: Space | string, to: Space | string | null) {
-  const source = typeof from === "string" ? await spaceOf(from) : from;
-  const target = typeof to === "string" ? await spaceOf(to) : to;
+  const source = isSpace(from) ? from : await spaceOf(from);
+  const target = to === null || isSpace(to) ? to : await spaceOf(to);
   if (!source || source.id === target?.id) return true;
   const inside = await privateSpaceOf(source);
   const goal = target && (await privateSpaceOf(target));
@@ -39,7 +41,7 @@ export async function requireTakeOut(user: Identity, from: Space | string, to: S
 // A copy next to a page of a private space ("page.duplicate"): by who writes
 // in that place, not by somebody the single page is shared with.
 export async function requireCopyBeside(user: Identity, page: Page) {
-  const space = await spaceOf(page.space_id as string);
+  const space = await spaceOf(page.space_id);
   if (!space || !(await privateSpaceOf(space))) return;
   const parent = page.parent_id ? await one<Page>("SELECT * FROM pages WHERE id=?", page.parent_id) : null;
   if (!writes(parent ? await pageRole(user, parent) : await spaceRole(user, space)))

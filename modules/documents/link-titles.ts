@@ -148,7 +148,7 @@ export async function followRename(user: Identity, workspaceId: string, target: 
   const openTo = async (source: Target) => (await everyReaderMayOpen(source, target, { quick: true })) || (asked++ < 10 && (await everyReaderMayOpen(source, target)));
   for (const source of sources) {
     try {
-      const open = await openTo({ pageId: source.page_id, ...(source.row_id ? { rowId: source.row_id } : {}) });
+      const open = await openTo({ pageId: source.page_id, ...(!!source.row_id && { rowId: source.row_id }) });
       if (!open) {
         const page = (await one<Page>("SELECT * FROM pages WHERE id=?", source.page_id))!;
         if (page.kind === "whiteboard" && !source.row_id) {

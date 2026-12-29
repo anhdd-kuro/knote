@@ -90,7 +90,9 @@ function copySerializer(schema: Schema) {
   const nodes = DOMSerializer.nodesFromSchema(schema);
   const element = nodes[RECORD_VALUE];
   nodes[RECORD_VALUE] = (node) => {
-    const [tag, attrs] = element(node) as [string, Record<string, string>, string];
+    const spec = element(node);
+    if (!Array.isArray(spec)) return spec;
+    const [tag, attrs] = spec;
     return [tag, attrs, shownRecordValue(node)];
   };
   return new DOMSerializer(nodes, DOMSerializer.marksFromSchema(schema));

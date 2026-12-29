@@ -20,7 +20,7 @@ export const TITLE_PLACEHOLDER = "…";
 // "Seite ohne Zugriff" of the catalogues (tests/link-labels.test.ts holds
 // them equal); here for all languages, because a stored one is recognised
 // whatever the reader's language is.
-export const HIDDEN_LINK_LABELS: Record<Locale, string> = {
+export const HIDDEN_LINK_LABELS = {
   de: "Seite ohne Zugriff",
   en: "Page without access",
   "en-US": "Page without access",
@@ -33,7 +33,7 @@ export const HIDDEN_LINK_LABELS: Record<Locale, string> = {
   ru: "Страница без доступа",
   zh: "无权访问的页面",
   "zh-Hant": "無權存取的頁面",
-};
+} satisfies Record<Locale, string>;
 const PLACEHOLDERS = new Set([TITLE_PLACEHOLDER, ...Object.values(HIDDEN_LINK_LABELS)]);
 export const isLabelPlaceholder = (text: string) => PLACEHOLDERS.has(text.trim().split(BLOCK_LINK_SEPARATOR, 1)[0]);
 
@@ -75,7 +75,7 @@ const HREF = /\bhref="([^"]*)"/i;
 function linkOf(attrs: string, inner: string, origin?: string): LinkInHtml | null {
   const at = linkLocation(decode(HREF.exec(attrs)?.[1] || ""), origin);
   const text = decode(inner);
-  return at && plain(text) ? { pageId: at.pageId, ...(at.rowId ? { rowId: at.rowId } : {}), text } : null;
+  return at && plain(text) ? { pageId: at.pageId, ...(!!at.rowId && { rowId: at.rowId }), text } : null;
 }
 // The links to pages and records in a document's stored HTML.
 export function pageLinksIn(html: string, origin?: string): LinkInHtml[] {

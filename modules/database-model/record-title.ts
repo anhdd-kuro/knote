@@ -8,9 +8,9 @@ import { one } from "@/modules/platform/db";
 import { mapAsync } from "@/modules/shared/each-async";
 import { localeTag, type Locale } from "@/modules/i18n/i18n";
 import { personIds } from "./person-values";
-import type { Field } from "@/modules/shared/types";
+import type { Field, Row } from "@/modules/shared/types";
 
-export async function recordTitle(fields: Field[], cells: Record<string, unknown>, locale: Locale = contentLocale()): Promise<string> {
+export async function recordTitle(fields: Field[], cells: Row["cells"], locale: Locale = contentLocale()): Promise<string> {
   const field: Field = fields[0] ?? { id: "title", name: "", type: "text" };
   const value = cells[field.id];
   if (field.type === "person")

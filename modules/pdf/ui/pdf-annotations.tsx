@@ -380,7 +380,7 @@ export function AnnotateBar({ ann, onDone }: { ann: PdfAnnotations; onDone?: () 
   const keyHints = useKeyboardHints();
   const placeMenu = useMenuPlacement();
   const { editor, versions } = ann;
-  useBackLayer(!!versions, () => void ann.showVersions());
+  useBackLayer(!!versions, () => { ann.showVersions().catch(() => console.warn("PDF annotation action failed")); });
   return (
     <InkToolbar editor={editor}>
       <span className="ink-status text-sm whitespace-nowrap" role="status">

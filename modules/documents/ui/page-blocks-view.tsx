@@ -16,7 +16,7 @@ import { createRoot } from "react-dom/client";
 import type { Editor } from "@tiptap/core";
 import { GearSix } from "@phosphor-icons/react";
 import { LocaleProvider, useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { useLinkTargetsVersion } from "@/modules/editor-kit/ui/page-link-icons-store";
+import { subscribeLinkTargets } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { relativeTime } from "@/modules/ui/ui/format";
@@ -63,11 +63,8 @@ function readHeadings(max: number, editor?: Editor | null, root?: HTMLElement | 
 
 function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | null, self?: HTMLElement | null): Heading[] {
   const [headings, setHeadings] = useState(() => readHeadings(max, editor, root, self));
-  // Who may read what is behind a link in a heading.
-  const links = useLinkTargetsVersion();
   useSubscription(() => {
     setHeadings(readHeadings(max, editor, root, self));
-    if (!editor) return () => {};
     let timer: number | null = null;
     const update = () => {
       if (timer !== null) return;
@@ -76,12 +73,15 @@ function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | n
         setHeadings(readHeadings(max, editor, root, self));
       }, 200);
     };
-    editor.on("update", update);
+    editor?.on("update", update);
+    // Who may read what is behind a link in a heading.
+    const linksDone = subscribeLinkTargets(update);
     return () => {
-      editor.off("update", update);
+      editor?.off("update", update);
+      linksDone();
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [editor, max, root, self, links]);
+  }, [editor, max, root, self]);
   return headings;
 }
 

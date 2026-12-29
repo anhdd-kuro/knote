@@ -33,8 +33,9 @@ import { HttpError } from "@/modules/platform/http-error";
 import { all, id, lockFor, one, run, transaction } from "@/modules/platform/db";
 import { instanceSettings } from "@/modules/instance/instance-settings";
 import { connectedAppsOn, issuer, mcpResource, secureAddress } from "./oauth-address";
-import { clientOf, OAuthError, redirectAllowed, redirectHost, type ClientProblem, type OAuthClient } from "./oauth-clients";
+import { clientOf, isClientProblem, OAuthError, redirectAllowed, redirectHost, type ClientProblem, type OAuthClient } from "./oauth-clients";
 import { securityEvent } from "./security-events";
+import type { JsonValue } from "@/modules/shared/json-value";
 import type { Identity } from "@/modules/shared/types";
 
 export { connectedAppsOn } from "./oauth-address";
@@ -119,14 +120,19 @@ export type CheckedRequest =
 
 // The request's own fields from an address; one that comes twice counts as
 // none, so no two readers can take different ones.
-export function requestFields(params: Record<string, string | string[] | undefined>): RawRequest {
-  return Object.fromEntries(REQUEST_FIELDS.flatMap((name) => (typeof params[name] === "string" ? [[name, params[name]]] : []))) as RawRequest;
+export function requestFields(params: Record<string, string | string[] | undefined>) {
+  const fields: RawRequest = {};
+  for (const name of REQUEST_FIELDS) {
+    const value = params[name];
+    if (value !== undefined && !Array.isArray(value)) fields[name] = value;
+  }
+  return fields;
 }
 
 export async function checkRequest(raw: RawRequest, user: Pick<Identity, "id">, now = Date.now()): Promise<CheckedRequest> {
   if (!(await connectedAppsOn())) return { ok: false, problem: "off" };
   const client = await clientOf(raw.client_id, user.id, now);
-  if (typeof client === "string") return { ok: false, problem: `client-${client}` };
+  if (isClientProblem(client)) return { ok: false, problem: `client-${client}` };
   if (!redirectAllowed(raw.redirect_uri, client.redirectUris)) return { ok: false, problem: "redirect" };
   const wrong = (detail: string): CheckedRequest => ({ ok: false, problem: "request", detail });
   if (raw.response_type !== "code") return wrong("response_type=code");
@@ -138,7 +144,7 @@ export async function checkRequest(raw: RawRequest, user: Pick<Identity, "id">, 
     ok: true,
     client,
     host: redirectHost(raw.redirect_uri),
-    request: { client_id: client.id, redirect_uri: raw.redirect_uri, code_challenge: raw.code_challenge!, ...(raw.state !== undefined ? { state: raw.state } : {}) },
+    request: { client_id: client.id, redirect_uri: raw.redirect_uri, code_challenge: raw.code_challenge!, ...(raw.state !== undefined && { state: raw.state }) },
   };
 }
 
@@ -151,7 +157,7 @@ const decision = z.object({
 });
 // The person's decision; answers the address to go on to. The caller made
 // sure of the session and that the request is the page's own (checkOrigin).
-export async function decide(user: Identity, input: unknown, headers?: Headers, now = Date.now()): Promise<{ redirect: string }> {
+export async function decide(user: Identity, input: JsonValue, headers?: Headers, now = Date.now()): Promise<{ redirect: string }> {
   if (user.apiScope || user.twoFactorSetup) throw new HttpError(403, "Bitte melde dich zuerst im Browser an.");
   if (user.demo) throw new HttpError(403, "In der Demo nicht verfügbar.");
   const b = decision.parse(input);

@@ -12,10 +12,10 @@ import { foldName } from "@/modules/shared/fold-name";
 import { tagListing } from "@/modules/documents/page-properties-server";
 import { spaceRole } from "@/modules/workspaces/permissions";
 import { managedTags, type TagResult } from "@/modules/documents/tag-bulk-server";
-import { isUnused, tagUsage } from "@/modules/documents/tag-usage-server";
+import { isUnused, tagUsage, type TagUsage } from "@/modules/documents/tag-usage-server";
 import type { Identity, Space } from "@/modules/shared/types";
 
-type TagTool = {
+type TagTool<Result> = {
   name: string;
   title: string;
   description: string;
@@ -23,8 +23,23 @@ type TagTool = {
   write: boolean;
   destructive?: boolean;
   thirdParty?: boolean;
-  run: (user: Identity, args: never) => unknown;
+  run: (user: Identity, args: never) => Result;
 };
+const manageAnswer = z.object({
+  changed: z.number(),
+  results: z.array(
+    z.looseObject({
+      tagId: z.string(),
+      name: z.string().optional(),
+      result: z.enum(["merged", "deleted", "changed", "in_use", "refused"]),
+      error: z.string().optional(),
+      pages: z.number().optional(),
+      records: z.number().optional(),
+      elsewhere: z.number().optional(),
+      below: z.number().optional(),
+    }) satisfies z.ZodType<TagResult>,
+  ),
+});
 const id = (what: string) => z.uuid().describe(what);
 const LIST_DEFAULT = 200,
   LIST_MAX = 500,
@@ -35,8 +50,9 @@ async function listTags(user: Identity, args: { workspaceId: string; query?: str
   const { tags } = await tagListing(user, args.workspaceId);
   // … and for those they manage every use, as the settings show it before a
   // change. A read token changes nothing but may look.
-  const managed = await managedTags({ ...user, apiScope: "write" } as Identity, args.workspaceId, tags);
-  const usage = managed.size ? await tagUsage(args.workspaceId) : new Map();
+  const writer: Identity = { ...user, apiScope: "write" };
+  const managed = await managedTags(writer, args.workspaceId, tags);
+  const usage = managed.size ? await tagUsage(args.workspaceId) : new Map<string, TagUsage>();
   const words = foldName(args.query ?? "");
   const unused = (t: PageTag) => managed.has(t.id) && isUnused(usage.get(t.id)!);
   const found = tags
@@ -53,22 +69,22 @@ async function listTags(user: Identity, args: { workspaceId: string; query?: str
       if (scopes.has(space.id) && (await spaceRole(user, space))) names.set(space.id, space.name);
   return {
     total: tags.length,
-    ...(found.length !== tags.length ? { matching: found.length } : {}),
+    ...(found.length !== tags.length && { matching: found.length }),
     offset,
-    ...(next < found.length ? { nextOffset: next } : {}),
+    ...(next < found.length && { nextOffset: next }),
     tags: shown.map((t) => {
-      const all = usage.get(t.id);
-      const mine = managed.has(t.id) && all;
-      const uses = mine ? all : { pages: t.pages, records: t.records, elsewhere: 0, below: 0 };
+      const mine = managed.has(t.id) ? usage.get(t.id) : undefined;
+      const uses = mine ?? { pages: t.pages, records: t.records, elsewhere: 0, below: 0 };
       return {
         id: t.id,
         name: t.name,
-        ...(t.spaceId ? { spaceId: t.spaceId, ...(names.has(t.spaceId) ? { space: names.get(t.spaceId) } : {}) } : {}),
+        ...(!!t.spaceId && { spaceId: t.spaceId, ...(names.has(t.spaceId) && { space: names.get(t.spaceId) }) }),
         pages: uses.pages,
         records: uses.records,
-        ...(uses.elsewhere ? { elsewhere: uses.elsewhere } : {}),
-        ...(uses.below ? { usedTagsBelow: uses.below } : {}),
-        ...(mine ? (unused(t) ? { unused: true } : {}) : { readOnly: true }),
+        ...(!!uses.elsewhere && { elsewhere: uses.elsewhere }),
+        ...(!!uses.below && { usedTagsBelow: uses.below }),
+        ...(!!mine && isUnused(mine) && { unused: true }),
+        ...(!mine && { readOnly: true }),
       };
     }),
   };
@@ -79,7 +95,7 @@ async function manageTags(
   args: { workspaceId: string; action: "merge" | "delete" | "scope"; tagIds: string[]; into?: string; deleteUsed?: boolean; spaceId?: string | null; otherSpaces?: "refuse" | "copy" | "remove"; mergeSameName?: boolean },
 ) {
   const { workspaceId, tagIds } = args;
-  const answer = (await registeredCommandRunner()(
+  const answer = manageAnswer.parse(await registeredCommandRunner()(
     user,
     args.action === "merge"
       ? { action: "tag.mergeMany", workspaceId, tagIds, into: args.into }
@@ -93,15 +109,15 @@ async function manageTags(
             resolve: args.otherSpaces === "refuse" ? "block" : args.otherSpaces,
             mergeSameName: args.mergeSameName,
           },
-  )) as { changed: number; results: TagResult[] };
+  ));
   return {
     changed: answer.changed,
     unchanged: answer.results.filter((r) => r.result === "in_use" || r.result === "refused").length,
-    results: answer.results.map(({ tagId, error, below, ...r }) => ({ id: tagId, ...r, ...(below ? { usedTagsBelow: below } : {}), ...(error ? { reason: englishMessage(error) } : {}) })),
+    results: answer.results.map(({ tagId, error, below, ...r }) => ({ id: tagId, ...r, ...(!!below && { usedTagsBelow: below }), ...(!!error && { reason: englishMessage(error) }) })),
   };
 }
 
-export const tagTools: TagTool[] = [
+export const tagTools = [
   {
     name: "list_tags",
     title: "List tags",
@@ -116,7 +132,7 @@ export const tagTools: TagTool[] = [
     }),
     write: false,
     thirdParty: true,
-    run: listTags as TagTool["run"],
+    run: listTags,
   },
   {
     name: "manage_tags",
@@ -140,6 +156,6 @@ export const tagTools: TagTool[] = [
     write: true,
     destructive: true,
     thirdParty: true,
-    run: manageTags as TagTool["run"],
+    run: manageTags,
   },
-];
+] satisfies TagTool<Promise<object>>[];

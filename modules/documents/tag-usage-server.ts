@@ -18,20 +18,24 @@
 // pages do not count: a restored one brings no tags back.
 //
 // Only numbers leave this module: what names a tag may be private.
+import { z } from "zod";
 import { all, sql } from "@/modules/platform/db";
+import { isCellText } from "@/modules/database-model/empty-value";
 import { conditions, parseQuery } from "@/modules/database-model/collection-query";
 import { cleanTagName, type PageTag } from "@/modules/shared/page-properties";
 import { isTagField } from "@/modules/shared/tag-field";
 import { foldName } from "@/modules/shared/fold-name";
 import { workspaceTags } from "./page-properties-server";
 import { tagCredits } from "@/modules/shared/tag-paths";
-import type { Field } from "@/modules/shared/types";
+import type { Field, Row } from "@/modules/shared/types";
 import { tagPlaces } from "./tag-places";
 
 export type TagUsage = { pages: number; records: number; elsewhere: number; below: number };
 export const isUnused = (u: TagUsage) => !u.pages && !u.records && !u.elsewhere && !u.below;
 
-const parsed = (text: string | null | undefined): unknown => {
+// What a place stores, as it was parsed.
+type Stored = Row["cells"][string];
+const parsed = <Kept = Stored>(text: string | null | undefined): Kept | null => {
   try {
     return JSON.parse(text || "null");
   } catch {
@@ -45,10 +49,10 @@ const inHtml = (html: string) => MARKERS.some((m) => html.includes(m));
 
 // The tags (ids or names) one place names. `fields`: the tag-backed
 // properties; what is stored for one of them are names of tags.
-function namedIn(value: unknown, fields: ReadonlySet<string>, out = new Set<string>()): Set<string> {
-  const strings = (v: unknown): void => {
-    if (typeof v === "string") out.add(v);
-    else if (v && typeof v === "object") for (const x of Object.values(v)) strings(x);
+function namedIn(value: Stored, fields: ReadonlySet<string>, out = new Set<string>()): Set<string> {
+  const strings = (v: Stored): void => {
+    if (isCellText(v)) out.add(v);
+    else if (Array.isArray(v) || z.util.isObject(v)) for (const x of Object.values(v)) strings(x);
   };
   const query = (text: string) => {
     for (const c of conditions(parseQuery(text).node)) if (c.type === "tag") out.add(c.value);
@@ -57,24 +61,23 @@ function namedIn(value: unknown, fields: ReadonlySet<string>, out = new Set<stri
     for (const m of text.matchAll(/data-tag=["']([^"']+)["']/g)) out.add(m[1]);
     for (const m of text.matchAll(/data-(?:query-block|sub-pages)=(?:"([^"]*)"|'([^']*)')/g)) walk(parsed(unescape(m[1] ?? m[2] ?? "")));
   };
-  const walk = (v: unknown): void => {
-    if (typeof v === "string") {
+  const walk = (v: Stored): void => {
+    if (isCellText(v)) {
       if (inHtml(v)) html(v);
       return;
     }
     if (Array.isArray(v)) return v.forEach(walk);
-    if (!v || typeof v !== "object") return;
-    const entry = v as Record<string, unknown>;
+    if (!z.util.isObject(v)) return;
     // A condition or an action on a tag-backed property.
-    if (typeof entry.field === "string" && fields.has(entry.field)) strings(entry);
-    for (const [key, inner] of Object.entries(entry)) {
+    if (isCellText(v.field) && fields.has(v.field)) strings(v);
+    for (const [key, inner] of Object.entries(v)) {
       if (fields.has(key)) strings(inner);
-      else if (key === "query" && typeof inner === "string") query(inner);
-      else if (key === "tag" && typeof inner === "string") out.add(inner);
+      else if (key === "query" && isCellText(inner)) query(inner);
+      else if (key === "tag" && isCellText(inner)) out.add(inner);
       else if (key === "tags" && Array.isArray(inner))
         for (const tag of inner) {
-          if (typeof tag === "string") out.add(tag);
-          else if (typeof (tag as { name?: unknown } | null)?.name === "string") out.add((tag as { name: string }).name);
+          if (isCellText(tag)) out.add(tag);
+          else if (isCellText(tag?.name)) out.add(tag.name);
         }
       else walk(inner);
     }
@@ -113,31 +116,31 @@ export async function tagUsage(workspaceId: string, tags?: PageTag[]): Promise<M
   const databases = (await all<{ page_id: string; space_id: string; fields: string; views: string; settings: string | null }>(
     "SELECT d.page_id,p.space_id,d.fields,d.views,d.settings FROM databases d JOIN pages p ON p.id=d.page_id WHERE p.workspace_id=?",
     workspaceId,
-  )).map((d) => ({ ...d, list: (parsed(d.fields) ?? []) as Field[] }));
+  )).map((d) => ({ ...d, list: parsed<Field[]>(d.fields) ?? [] }));
   const fields = new Set(databases.flatMap((d) => d.list.filter(isTagField).map((f) => f.id)));
   for (const d of databases) {
     const own = d.list.filter(isTagField).map((f) => f.id);
     // The options of a tag-backed property are all tags there are; the rest
     // (a relation's picker filter) may name some.
     place(namedIn(d.list.filter((f) => !isTagField(f)), fields));
-    for (const view of (parsed(d.views) ?? []) as unknown[]) place(namedIn(view, fields));
+    for (const view of parsed<Stored[]>(d.views) ?? []) place(namedIn(view, fields));
     place(namedIn(parsed(d.settings), fields));
     if (!own.length) continue;
     for (const row of await all<{ cells: string }>("SELECT cells FROM rows WHERE page_id=?", d.page_id)) {
-      const cells = (parsed(row.cells) ?? {}) as Record<string, unknown>;
+      const cells = parsed<Row["cells"]>(row.cells) ?? {};
       const ids = new Set<string>();
       for (const fieldId of own) {
         const value = cells[fieldId];
         if (!Array.isArray(value)) continue;
         for (const v of value)
-          if (typeof v === "string") for (const t of byName.get(foldName(v)) ?? []) if (!t.spaceId || t.spaceId === d.space_id) ids.add(t.id);
+          if (isCellText(v)) for (const t of byName.get(foldName(v)) ?? []) if (!t.spaceId || t.spaceId === d.space_id) ids.add(t.id);
       }
       for (const id of ids) usage.get(id)!.records++;
     }
     for (const trashed of await all<{ payload: string }>("SELECT payload FROM row_trash WHERE page_id=?", d.page_id)) {
-      const payload = parsed(trashed.payload) as { row?: { cells?: unknown } } | null;
+      const payload = parsed<{ row?: { cells?: Stored } }>(trashed.payload);
       const cells = payload?.row?.cells;
-      place(namedIn([typeof cells === "string" ? parsed(cells) : cells, payload], fields));
+      place(namedIn([isCellText(cells) ? parsed(cells) : cells, payload], fields));
     }
   }
 
@@ -167,7 +170,7 @@ export async function tagUsage(workspaceId: string, tags?: PageTag[]): Promise<M
     place(namedIn(parsed(d.tiles), fields));
   // A template stores names; its database's properties are its own.
   for (const t of await all<{ payload: string }>("SELECT payload FROM templates WHERE workspace_id=?", workspaceId)) {
-    const payload = parsed(t.payload) as { database?: { fields?: Field[] } } | null;
+    const payload = parsed<{ database?: { fields?: Field[] } }>(t.payload);
     const own = (payload?.database?.fields ?? []).filter(isTagField).map((f) => f.id);
     const value = own.length ? { ...payload, database: { ...payload!.database, fields: payload!.database!.fields!.filter((f) => !isTagField(f)) } } : payload;
     place(namedIn(value, own.length ? new Set([...fields, ...own]) : fields));

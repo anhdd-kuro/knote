@@ -569,7 +569,11 @@ function DocumentEditor(props: DocumentEditorProps) {
   const { pageId, rowId, generation, pages, members, place, html } = props;
   // The link texts this person may read, as the server sent them
   // (modules/document-model/link-labels.ts) – before the text is drawn.
-  useMemo(() => keepLinkTexts(html), [html]);
+  const [keptHtml, setKeptHtml] = useState<string | null>(null);
+  if (keptHtml !== html) {
+    keepLinkTexts(html);
+    setKeptHtml(html);
+  }
   const liveKey = documentKey(pageId, rowId, generation);
   const host = pages.find((p) => p.id === pageId);
   const names = new Map(members.map((m) => [m.id, m.name]));

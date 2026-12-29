@@ -10,6 +10,7 @@
 // pass over each tag-backed database and one version of it kept.
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
+import type { CommandRunner } from "@/modules/platform/command-runner";
 import { all, audit, inSavepoint, run, sql } from "@/modules/platform/db";
 import { changeScope, type ScopeBatch } from "./meta-scope-server";
 import { MAX_TAGS } from "@/modules/shared/page-properties";
@@ -31,7 +32,7 @@ export type TagResult = {
 } & Partial<TagUsage>;
 
 const NOT_FOUND = "Schlagwort (Tag) nicht gefunden.";
-const refusal = (tagId: string, e: HttpError, name?: string): TagResult => ({ tagId, ...(name ? { name } : {}), result: "refused", error: e.message });
+const refusal = (tagId: string, e: HttpError, name?: string): TagResult => ({ tagId, ...(!!name && { name }), result: "refused", error: e.message });
 
 // The tags named and, for those that cannot be managed, why. The rights are
 // asked once per scope.
@@ -88,7 +89,7 @@ async function chosenTags(user: Identity, workspaceId: string, ids: string[]) {
   };
 }
 
-export async function tagBulkCommand(user: Identity, action: string, input: Record<string, unknown>): Promise<unknown> {
+export async function tagBulkCommand(user: Identity, action: string, input: Parameters<CommandRunner>[1]) {
   switch (action) {
     // { workspaceId, tagIds? }: how much each tag is used – of those named, or
     // of all, the ones the person manages. Changes nothing.

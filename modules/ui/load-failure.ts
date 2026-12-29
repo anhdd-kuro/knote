@@ -2,6 +2,7 @@
 // (modules/ui/ui/load-state.tsx): offline and not kept on this device, no
 // answer, a server error – or the server's own reason, where trying again
 // does not help.
+import { z } from "zod";
 import { classifyError, describeError, type Translate } from "@/modules/shared/error-kinds";
 
 export type LoadFailure = {
@@ -16,11 +17,9 @@ export type LoadFailure = {
 export const SLOW_LOAD_MS = 8000;
 
 type LoadError = Parameters<typeof classifyError>[0];
+const refusal = z.object({ status: z.literal([403, 404]) });
 // The server said no: asking again does not change that.
-export function refused(error: LoadError) {
-  const status = (error as { status?: unknown } | null | undefined)?.status;
-  return status === 403 || status === 404;
-}
+export const refused = (error: LoadError) => refusal.safeParse(error).success;
 
 export function loadFailure(error: LoadError, deviceOffline: boolean, t: Translate): LoadFailure {
   if (deviceOffline)

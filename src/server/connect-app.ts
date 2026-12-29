@@ -38,7 +38,7 @@ async function page() {
   const checked = await checkRequest(raw, user)
   if (!checked.ok) return { kind: "problem" as const, props: { problem: checked.problem, detail: checked.detail, ...frame } }
   const request: Record<string, string> = {}
-  for (const [key, value] of Object.entries(raw)) if (typeof value === "string") request[key] = value
+  for (const [key, value] of Object.entries(raw)) if (value !== undefined) request[key] = value
   return {
     kind: "consent" as const,
     props: { name: checked.client.name, host: checked.host, account: { id: user.id, name: user.name, email: user.email }, request, ...frame },

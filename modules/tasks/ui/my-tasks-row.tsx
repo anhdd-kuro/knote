@@ -171,7 +171,7 @@ export function TaskRow({
     >
       <input
         type="checkbox"
-        className={`${ROW_CHECK} ${ROW_CHECK_FINGER} ${compact ? "row-1 col-1 tasks-narrow:-mr-1" : "tasks-narrow:row-1 tasks-narrow:col-1 tasks-narrow:[align-self:start] tasks-narrow:mr-0.75"}`}
+        className={`${ROW_CHECK} ${ROW_CHECK_FINGER} ${compact ? "row-1 col-1 tasks-narrow:-mr-px" : "tasks-narrow:row-1 tasks-narrow:col-1 tasks-narrow:[align-self:start] tasks-narrow:mr-0.75"}`}
         aria-label={t(`${task.text} erledigt`, `${task.text} completed`)}
         checked={checked}
         disabled={busy}

@@ -65,6 +65,7 @@ import { englishMessage } from "@/modules/i18n/i18n-errors";
 import { buildInfo } from "@/modules/platform/build-info";
 import { backendDiagnostics } from "@/modules/admin/diagnostics";
 import type { Field, Identity, Page, Row, Space, View } from "@/modules/shared/types";
+import type { JsonValue } from "@/modules/shared/json-value";
 import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { workflowTools } from "@/modules/workflows/mcp-tools";
 import { featureTools } from "@/modules/feature-modules/feature-assistant/mcp-tools";
@@ -2015,10 +2016,10 @@ export async function handleMcpMessage(user: Identity, input: Parameters<typeof 
 export const mcpToolNames = (user: Identity) => tools.filter((t) => may(user, t)).map((t) => t.name);
 // Whether a message calls a tool that changes content (refused while the
 // instance moves, modules/instance/instance-read-only.ts).
-export const mcpChanges = (input: unknown) => !!calledTool(input)?.write;
+export const mcpChanges = (input: JsonValue) => !!calledTool(input)?.write;
 // Whether it calls one that this token may not, because it may only read: a
 // connected app then hears which access to ask for (app/api/mcp/handler.ts).
-export function mcpLacksWrite(user: Identity, input: unknown) {
+export function mcpLacksWrite(user: Identity, input: JsonValue) {
   const tool = calledTool(input);
   return !!tool && !mayWrite(user, tool);
 }

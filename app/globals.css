@@ -638,13 +638,14 @@ a.icon-button {
   font-size: var(--text-sidebar);
 }
 /* Keep the server's column width and divider while the workspace loads.
-   Show navigation controls only once they accept focus and touches. */
+   Show navigation controls only once they accept focus and touches.
+   (Not by [inert]: a phone's closed drawer is inert too and still slides.) */
 @media (scripting: enabled) {
-  .app-shell > .sidebar[inert],
+  .app-shell > .sidebar[data-pending],
   .app-shell .topbar[inert] .mobile-menu {
     visibility: hidden;
   }
-  .app-shell:not(.desktop-collapsed) > .sidebar[inert]::before {
+  .app-shell:not(.desktop-collapsed) > .sidebar[data-pending]::before {
     content: "";
     visibility: visible;
     position: absolute;

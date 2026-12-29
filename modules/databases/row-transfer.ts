@@ -153,7 +153,7 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
   await requireUnlocked(user, source);
   await requireUnlocked(user, target);
   if (target.locked || (b.mode === "move" && source.locked)) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
-  if (b.mode === "move") await requireTakeOut(user, source.space_id as string, target.space_id as string);
+  if (b.mode === "move") await requireTakeOut(user, source.space_id, target.space_id);
   const sourceFields = await fieldsOf(source.id);
   const targetFields = await fieldsOf(target.id);
   const targetBefore = structuredClone(targetFields);

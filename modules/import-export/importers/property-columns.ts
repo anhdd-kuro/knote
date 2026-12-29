@@ -10,6 +10,7 @@ import type { Field, FieldType } from "@/modules/shared/types";
 import type { FrontmatterValue } from "../frontmatter";
 import { guessPropertyType, type PropertyHints } from "../frontmatter-types";
 import { cleanName, isComputedProperty, MAX_OPTION_LENGTH, MAX_OPTIONS, MAX_PROPERTY_NAME, MAX_TEXT_VALUE } from "@/modules/document-model/page-properties";
+import { isCellNumber, isCellText } from "@/modules/database-model/empty-value";
 import { columnReading, readColumnDate, readColumnNumber, type ColumnReading } from "@/modules/database-model/table-database";
 import { foldName } from "@/modules/shared/fold-name";
 import { NOT_PROPERTIES } from "@/modules/documents/page-properties-server";
@@ -92,15 +93,15 @@ export function propertyColumns(
   // How the notes together write a property's numbers and days. A property
   // with a value that is none becomes text, so nothing is lost.
   const readings = new Map<Column, ColumnReading>();
-  const numberOf = (v: unknown, reading: ColumnReading = {}) => (typeof v === "number" ? v : typeof v === "string" ? readColumnNumber(v, reading) : null);
-  const dateOf = (v: unknown, reading: ColumnReading = {}) => (validDateValue(v) ? v : typeof v === "string" ? readColumnDate(v, reading) : null);
+  const numberOf = (v: FrontmatterValue, reading: ColumnReading = {}) => (isCellNumber(v) ? v : isCellText(v) ? readColumnNumber(v, reading) : null);
+  const dateOf = (v: FrontmatterValue, reading: ColumnReading = {}) => (validDateValue(v) ? v : isCellText(v) ? readColumnDate(v, reading) : null);
   for (const [folded, column] of columns) {
     const { field } = column;
     if (field.type !== "number" && field.type !== "date") continue;
     const values = pages
       .flatMap((page) => Object.entries(page.properties || {}).flatMap(([key, raw]) => (foldName(plainName(key)) === folded && usable(raw) ? [scalar(raw)] : [])))
       .filter((v) => v !== null && v !== undefined && String(v).trim());
-    const reading = columnReading(values.filter((v) => typeof v === "string"));
+    const reading = columnReading(values.filter((v) => isCellText(v)));
     readings.set(column, reading);
     if (values.every((v) => (field.type === "number" ? numberOf(v, reading) : dateOf(v, reading)) !== null)) continue;
     field.type = "text";

@@ -14,6 +14,7 @@ import { englishMessage } from "@/modules/i18n/i18n-errors";
 import { serverError } from "@/modules/platform/request-context";
 import { readTextLimited } from "@/modules/platform/request-body";
 import { ipKey } from "@/modules/calls/tokens";
+import type { JsonValue } from "@/modules/shared/json-value";
 import { withRequestLocale } from "@/modules/platform/content-locale";
 import { z } from "zod";
 
@@ -25,7 +26,7 @@ const MAX_BODY = 32 * 1024;
 // provider ask for all of its people, and the tokens cannot be guessed.
 const PER_MINUTE = 600;
 
-const reply = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+const reply = (status: number, body: JsonValue, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store", Pragma: "no-cache", ...headers } });
 
 const type = (req: Request) => (req.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -37,7 +38,7 @@ async function form(req: Request): Promise<Record<string, string | undefined>> {
   // Without a value counts as left out (RFC 6749 §3.2).
   return Object.fromEntries([...params].filter(([, value]) => value));
 }
-async function json(req: Request): Promise<unknown> {
+async function json(req: Request): Promise<JsonValue> {
   if (type(req) !== "application/json") throw new HttpError(415, "Ungültige Eingabe.");
   try {
     return JSON.parse(await readTextLimited(req, MAX_BODY));
@@ -97,11 +98,11 @@ async function handleGET(req: Request, { params }: Context) {
     return refusal(e, "apps");
   }
 }
-function refusal(e: unknown, action: string) {
-  if (e instanceof HttpError) return reply(e.status, { error: e.message });
-  if (e instanceof z.ZodError) return reply(400, { error: "Ungültige Eingabe." });
-  console.error(`OAuth ${action} failed`, e);
-  return reply(serverError(e), { error: "Interner Fehler" });
+function refusal(cause: unknown, action: string) {
+  if (cause instanceof HttpError) return reply(cause.status, { error: cause.message });
+  if (cause instanceof z.ZodError) return reply(400, { error: "Ungültige Eingabe." });
+  console.error(`OAuth ${action} failed`, cause);
+  return reply(serverError(cause), { error: "Interner Fehler" });
 }
 export const GET = withRequestLocale(handleGET);
 export const POST = withRequestLocale(handlePOST);

@@ -84,7 +84,7 @@ export async function rescuePageDocument(user: Identity, page: Page, body: { upd
 // A whiteboard's changes of an older generation: only what the server did
 // not have, on top of the version they were made on (kept when the board was
 // restored, modules/whiteboards/whiteboard.ts) as a version of its own.
-async function rescueWhiteboard(user: Identity, page: Page, body: Record<string, unknown>): Promise<Rescued> {
+async function rescueWhiteboard(user: Identity, page: Page, body: Parameters<typeof rescuePageDocument>[2]): Promise<Rescued> {
   if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
   const b = input.parse(body);
   const [board] = await orm

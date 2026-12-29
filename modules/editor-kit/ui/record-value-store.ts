@@ -48,7 +48,7 @@ async function load() {
       body: JSON.stringify({ values: asked.map(([, ref]) => ({ page: ref.pageId, row: ref.rowId, field: ref.fieldId })), zone: readerZone(), hours: currentClockHours() }),
     });
     if (!response.ok) throw new Error(String(response.status));
-    const { values } = (await response.json()) as { values: (RecordValue | null)[] };
+    const { values }: { values: (RecordValue | null)[] } = await response.json();
     const at = Date.now();
     asked.forEach(([key], i) => known.set(key, { value: values[i] ?? null, at }));
   } catch {
@@ -75,7 +75,7 @@ export function recordValue(ref: RecordValueRef): RecordValue | null | undefined
 
 export function subscribeRecordValues(listener: () => void) {
   listeners.add(listener);
-  return () => void listeners.delete(listener);
+  return () => { listeners.delete(listener); };
 }
 
 // Text a person takes out of the document (copied as plain text, a table
@@ -97,7 +97,7 @@ function stale(pageIds: readonly string[]) {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("flowplan:workspace-changed", (event) => {
-    const detail = (event as CustomEvent<unknown>).detail;
+    const detail = event instanceof CustomEvent ? event.detail : undefined;
     stale(Array.isArray(detail) ? detail.filter((p): p is string => typeof p === "string") : []);
   });
   window.addEventListener("online", () => {

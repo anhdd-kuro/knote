@@ -16,6 +16,8 @@ import { z } from "zod";
 import { allow } from "@/modules/platform/action-limits";
 import { one, run } from "@/modules/platform/db";
 import { safeSend } from "@/modules/platform/safe-fetch";
+import { isOneOf } from "@/modules/shared/is-one-of";
+import type { JsonValue } from "@/modules/shared/json-value";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -53,21 +55,26 @@ export class OAuthError extends Error {
 export type OAuthClient = { id: string; name: string; redirectUris: string[]; registered: boolean };
 
 const LOOPBACK = new Set(["127.0.0.1", "[::1]", "localhost"]);
+const CONTROL_CHARACTER_END = " ";
+const DELETE_CHARACTER = "\u007f";
+const hasControlCharacter = (text: string) => [...text].some((char) => char < CONTROL_CHARACTER_END || char === DELETE_CHARACTER);
+const uriText = z.string().max(MAX_URI);
 export const isLoopback = (url: URL) => LOOPBACK.has(url.hostname);
 // https, or http on the person's own device ("All redirect URIs MUST be
 // either localhost or use HTTPS"): no app schemes, credentials or fragments.
-function redirectUrl(value: unknown): URL | null {
-  if (typeof value !== "string" || value.length > MAX_URI || /[\s\\\u0000-\u001f\u007f]/.test(value) || value.includes("#")) return null;
+function redirectUrl<T>(value: T): URL | null {
+  const text = uriText.safeParse(value).data;
+  if (text === undefined || /[\s\\]/.test(text) || hasControlCharacter(text) || text.includes("#")) return null;
   let url: URL;
   try {
-    url = new URL(value);
+    url = new URL(text);
   } catch {
     return null;
   }
   if (url.username || url.password || !url.hostname) return null;
   return url.protocol === "https:" || (url.protocol === "http:" && isLoopback(url)) ? url : null;
 }
-export const validRedirect = (value: unknown): value is string => !!redirectUrl(value);
+export const validRedirect = <T>(value: T): value is T & string => !!redirectUrl(value);
 // Where a redirect address leads, for people: its host, or null for a
 // program on their own device.
 export function redirectHost(uri: string): string | null {
@@ -77,37 +84,39 @@ export function redirectHost(uri: string): string | null {
 // The address an app asks for is one it named, character for character. Only
 // a program on the person's device may take another port, which it gets from
 // the system each time (RFC 8252 §7.3).
-export function redirectAllowed(asked: unknown, named: readonly string[]): asked is string {
+export function redirectAllowed<T>(asked: T, named: readonly string[]): asked is T & string {
   const url = redirectUrl(asked);
   if (!url) return false;
-  if (named.includes(asked as string)) return true;
+  if (named.some((uri) => uri === asked)) return true;
   if (url.protocol !== "http:") return false;
-  const withoutPort = (value: string) => {
+  const withoutPort = <V>(value: V) => {
     const u = redirectUrl(value);
     if (!u || u.protocol !== "http:") return null;
     u.port = "";
     return u.href;
   };
-  const wanted = withoutPort(asked as string);
+  const wanted = withoutPort(asked);
   return named.some((uri) => withoutPort(uri) === wanted);
 }
 // A name for people: one line without invisible or direction-changing
 // characters; the host when nothing is left.
-export function cleanName(value: unknown, fallback: string) {
-  const name = typeof value === "string" ? [...value.replace(/[\p{C}\p{Z}]+/gu, " ").trim()].slice(0, MAX_NAME).join("").trim() : "";
+export function cleanName(value: string | undefined, fallback: string) {
+  const name = [...(value ?? "").replace(/[\p{C}\p{Z}]+/gu, " ").trim()].slice(0, MAX_NAME).join("").trim();
   return name || fallback;
 }
-const nameFor = (value: unknown, redirectUris: string[]) => cleanName(value, redirectHost(redirectUris[0]) ?? "MCP");
+const nameFor = (value: string | undefined, redirectUris: string[]) => cleanName(value, redirectHost(redirectUris[0]) ?? "MCP");
 
 // ---- Registration (RFC 7591) ----
 
+// An address that is no text becomes "", which validRedirect refuses.
+const redirectUriList = z.array(z.string().catch("")).min(1);
 const registration = z.object({
-  redirect_uris: z.array(z.unknown()).min(1).max(MAX_REDIRECTS),
-  client_name: z.unknown().optional(),
+  redirect_uris: redirectUriList.max(MAX_REDIRECTS),
+  client_name: z.string().optional().catch(undefined),
   grant_types: z.array(z.string()).optional(),
   response_types: z.array(z.string()).optional(),
 });
-export async function registerClient(input: unknown, address: string, now = Date.now()) {
+export async function registerClient(input: JsonValue, address: string, now = Date.now()) {
   if ((address && !allow(`oauth-register:${address}`, REGISTRATIONS_PER_ADDRESS, HOUR, now)) || !allow("oauth-register", REGISTRATIONS_PER_HOUR, HOUR, now))
     throw new OAuthError(429, "temporarily_unavailable", "Too many registrations. Please try again later.");
   const parsed = registration.safeParse(input);
@@ -124,7 +133,7 @@ export async function registerClient(input: unknown, address: string, now = Date
     now - FORGOTTEN,
   );
   const id = `app_${randomBytes(18).toString("base64url")}`;
-  const redirectUris = [...new Set(uris as string[])];
+  const redirectUris = [...new Set(uris)];
   const name = nameFor(parsed.data.client_name, redirectUris);
   await run("INSERT INTO oauth_clients(id,name,redirect_uris,created_at) VALUES(?,?,?,?)", id, name, JSON.stringify(redirectUris), now);
   return {
@@ -166,7 +175,10 @@ function documentTtl(header: string | undefined) {
   const age = /\bmax-age=(\d{1,9})\b/i.exec(header);
   return age ? Math.min(Number(age[1]) * 1000, DOCUMENT_MAX_TTL) : DOCUMENT_TTL;
 }
-export type ClientProblem = "unknown" | "unreachable" | "invalid" | "busy";
+const CLIENT_PROBLEMS = ["unknown", "unreachable", "invalid", "busy"] as const;
+export type ClientProblem = (typeof CLIENT_PROBLEMS)[number];
+export const isClientProblem = (found: OAuthClient | ClientProblem): found is ClientProblem => isOneOf(CLIENT_PROBLEMS, found);
+const appDocument = z.object({ client_id: z.string(), client_name: z.string(), redirect_uris: redirectUriList.max(100) });
 async function documentClient(clientId: string, userId: string, now: number): Promise<OAuthClient | ClientProblem> {
   const kept = documents.get(clientId);
   if (kept && kept.until > now) return kept.client;
@@ -180,18 +192,16 @@ async function documentClient(clientId: string, userId: string, now: number): Pr
   // Redirects are not followed: the address has to hold the document itself.
   if (answer.status !== 200) return "unreachable";
   if (Buffer.byteLength(answer.body) > DOCUMENT_BYTES) return "invalid";
-  let document: Record<string, unknown>;
+  let document: z.output<typeof appDocument> | undefined;
   try {
-    document = JSON.parse(answer.body) as Record<string, unknown>;
+    document = appDocument.safeParse(JSON.parse(answer.body)).data;
   } catch {
     return "invalid";
   }
-  if (!document || typeof document !== "object" || document.client_id !== clientId || typeof document.client_name !== "string") return "invalid";
-  const uris = document.redirect_uris;
-  if (!Array.isArray(uris) || !uris.length || uris.length > 100) return "invalid";
+  if (!document || document.client_id !== clientId) return "invalid";
   // Addresses Flowplan does not send anybody to (an app's own scheme) are
   // left out; the others still work.
-  const redirectUris = uris.filter(validRedirect);
+  const redirectUris = document.redirect_uris.filter(validRedirect);
   if (!redirectUris.length) return "invalid";
   const client = { id: clientId, name: nameFor(document.client_name, redirectUris), redirectUris, registered: false };
   const ttl = documentTtl(answer.headers["cache-control"]);
@@ -204,10 +214,12 @@ async function documentClient(clientId: string, userId: string, now: number): Pr
 
 // The app behind a client_id. userId: who is asking, signed in – nobody
 // else makes this server fetch an address.
-export async function clientOf(clientId: unknown, userId: string, now = Date.now()): Promise<OAuthClient | ClientProblem> {
-  if (typeof clientId !== "string") return "unknown";
+export async function clientOf(clientId: string | undefined, userId: string, now = Date.now()): Promise<OAuthClient | ClientProblem> {
+  if (clientId === undefined) return "unknown";
   if (clientId.includes(":")) return documentAddress(clientId) ? await documentClient(clientId, userId, now) : "unknown";
   if (!/^app_[A-Za-z0-9_-]{24}$/.test(clientId)) return "unknown";
   const row = await one<{ id: string; name: string; redirect_uris: string }>("SELECT id,name,redirect_uris FROM oauth_clients WHERE id=?", clientId);
-  return row ? { id: row.id, name: row.name, redirectUris: JSON.parse(row.redirect_uris) as string[], registered: true } : "unknown";
+  if (!row) return "unknown";
+  const redirectUris: string[] = JSON.parse(row.redirect_uris);
+  return { id: row.id, name: row.name, redirectUris, registered: true };
 }

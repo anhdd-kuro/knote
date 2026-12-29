@@ -49,7 +49,7 @@ const rpcError = (status: number, code: number, message: string, headers?: Recor
 
 // The call's id, so an answer made before the protocol layer still names it.
 const callId = z.object({ id: z.union([z.string(), z.number()]) });
-function requestId(input: unknown) {
+function requestId(input: JsonValue) {
   const read = callId.safeParse(input);
   return read.success ? read.data.id : null;
 }
@@ -91,7 +91,7 @@ async function handlePOST(req: Request) {
     recordOpsEvent("rate_limited");
     return rpcError(429, -32000, "Too many requests. Please wait a minute.", { "Retry-After": "60" });
   }
-  let input: unknown;
+  let input: JsonValue;
   try {
     input = JSON.parse(await readBody(req));
   } catch (e) {

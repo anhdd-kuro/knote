@@ -37,7 +37,7 @@ const LINE_LIMIT = 500;
 // below 0.4 s with 1,000. JSON is never slow (50,000 characters: 0.05 s) and
 // is what comes in one line, so it has no limit of its own.
 const LINE_LENGTH = 3000;
-const LINE_LENGTHS: Record<string, number> = { kdl: 1000, reg: 1000, json: Infinity, jsonc: Infinity, jsonl: Infinity, json5: Infinity };
+const LINE_LENGTHS = new Map<string, number>([["kdl", 1000], ["reg", 1000], ["json", Infinity], ["jsonc", Infinity], ["jsonl", Infinity], ["json5", Infinity]]);
 // A grammar's expressions compile where a text first needs them: the first
 // line of a language takes 50 to 1000 times as long as the next one, past the
 // limit in Safari and on slow devices (C++: about a second). That time must not
@@ -48,7 +48,7 @@ const LINE_LENGTHS: Record<string, number> = { kdl: 1000, reg: 1000, json: Infin
 const PASSES = 3;
 const compiled = new Set<string>();
 function tokenLines(language: string, text: string) {
-  const longest = LINE_LENGTHS[language] ?? LINE_LENGTH;
+  const longest = LINE_LENGTHS.get(language) ?? LINE_LENGTH;
   // Shiki leaves out lines of this length and longer; 0 is no limit.
   const tokenizeMaxLineLength = Number.isFinite(longest) ? longest + 1 : 0;
   const read = (code: string, tokenizeTimeLimit: number) => highlighter.codeToTokensBase(code, { lang: language, theme: THEME, tokenizeTimeLimit, tokenizeMaxLineLength });

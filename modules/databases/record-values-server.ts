@@ -33,7 +33,7 @@ import { stripCells } from "@/modules/record-access/field-access";
 import { visibleFields } from "@/modules/database-model/visible-fields";
 import { localeTag } from "@/modules/i18n/i18n";
 import { journalLocked } from "@/modules/workspaces/page-lock-check";
-import { hasOwnOptions, optionColor, type OptionColor } from "@/modules/shared/option-colors";
+import { hasOwnOptions, optionColor } from "@/modules/shared/option-colors";
 import { isTagField } from "@/modules/shared/tag-field";
 import { contextTags } from "@/modules/document-model/page-meta-read";
 import { pageRole } from "@/modules/workspaces/permissions";
@@ -71,21 +71,25 @@ async function readableDatabase(user: Identity, pageId: string): Promise<Databas
   if (!page || !(await pageRole(user, page)) || (await isEncryptedPage(page)) || (await journalLocked(user, page))) return null;
   const stored = await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id);
   if (!stored) return null;
-  const every = JSON.parse(stored.fields) as Field[];
+  const every: Field[] = JSON.parse(stored.fields);
   const fields = await visibleFields(user, page, every);
   return { page, fields, title: fields.find((f) => f.id === every[0]?.id) };
 }
+type StoredRow = Omit<Row, "cells"> & { cells: string };
 // The records among `ids` this person may read, without the cells of
 // properties they do not see.
 async function readableRows(user: Identity, { page, fields }: Database, ids: readonly string[]): Promise<Row[]> {
   const unique = [...new Set(ids)];
-  const rows: (Row & { cells: string })[] = [];
+  const rows: StoredRow[] = [];
   for (let i = 0; i < unique.length; i += 500) {
     const part = unique.slice(i, i + 500);
-    rows.push(...(await all<Row & { cells: string }>(`SELECT * FROM rows WHERE page_id=? AND id IN (${part.map(() => "?").join(",")})`, page.id, ...part)));
+    rows.push(...(await all<StoredRow>(`SELECT * FROM rows WHERE page_id=? AND id IN (${part.map(() => "?").join(",")})`, page.id, ...part)));
   }
-  const seen = await visibleRows(user, page, rows.map((r) => ({ ...r, cells: JSON.parse(r.cells) as Row["cells"] })));
-  return seen.map((r) => ({ ...r, cells: stripCells(r.cells, new Set(), fields) })) as Row[];
+  const seen = await visibleRows(user, page, rows.map((r): Row => {
+    const cells: Row["cells"] = JSON.parse(r.cells);
+    return { ...r, cells };
+  }));
+  return seen.map((r) => ({ ...r, cells: stripCells(r.cells, new Set(), fields) }));
 }
 
 const idList = (value: Row["cells"][string]) => (Array.isArray(value) ? value : [value]).filter((v): v is string => isCellText(v) && !!v);
@@ -105,12 +109,14 @@ function listsRecords(field: Field, ctx: CellLabelContext): boolean {
 async function valuesOf(user: Identity, database: Database, rows: Row[], wanted: readonly Field[], options: RecordValueOptions) {
   const { page, fields, title } = database;
   const ctx: CellLabelContext = { fields, zone: options.zone, hours: options.hours, tag: localeTag(contentLocale()), t: ct };
-  const names: Record<string, { id: string; cells: Record<string, unknown> }[]> = {};
+  const names: Record<string, { id: string; cells: Row["cells"] }[]> = {};
   const shown = [...new Set([...(title ? [title] : []), ...wanted])];
   let cells = new Map(rows.map((r) => [r.id, r.cells]));
   if (shown.some((f) => f.type !== "text")) {
     const computes = shown.some((f) => COMPUTED.has(f.type));
-    let { related, relatedSchemas } = computes ? await relatedForRows(user, page, fields, rows) : { related: {} as Record<string, Row[]>, relatedSchemas: {} as Record<string, Field[]> };
+    let related: Record<string, Row[]> = {},
+      relatedSchemas: Record<string, Field[]> = {};
+    if (computes) ({ related, relatedSchemas } = await relatedForRows(user, page, fields, rows));
     ctx.schemas = relatedSchemas;
     const lists = shown.some((f) => f.type === "rollup" && listsRecords(f, ctx));
     // Titles of records two databases away: the whole readable graph.
@@ -141,7 +147,7 @@ async function valuesOf(user: Identity, database: Database, rows: Row[], wanted:
       ctx.members = await all<{ id: string; name: string }>("SELECT u.id,u.name FROM members m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=?", page.workspace_id);
     if (shown.some((f) => f.type === "sprint")) ctx.sprints = (await databaseSettings(page.id)).sprints || [];
   }
-  const tagColors = shown.some(isTagField) ? new Map((await contextTags(page.workspace_id, page.space_id)).map((tag) => [tag.name, tag.color as OptionColor])) : null;
+  const tagColors = shown.some(isTagField) ? new Map((await contextTags(page.workspace_id, page.space_id)).map((tag) => [tag.name, tag.color])) : null;
   const text = (field: Field, value: Row["cells"][string]) => {
     // In a sentence an unticked box says "No", not nothing.
     const line = field.type === "checkbox" ? (value === true ? ct("Ja", "Yes") : ct("Nein", "No")) : cellLabel(field, value, ctx);

@@ -152,7 +152,7 @@ export function ensureTimer() {
   state.timer.unref?.();
   // The first look at once, not a tick later: the shorter the gap, the
   // rarer a write falls into it (versionChanges).
-  if (!state.versions && !state.running) void tick();
+  if (!state.versions && !state.running) tick().catch((error) => console.error("Workspace live tick failed", error));
 }
 
 // The content of these pages changed (records, comments, its settings).

@@ -289,7 +289,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
         onScroll={onScroll}
         // Reached with Tab, so the arrows scroll the pages.
         tabIndex={0}
-        role="group"
+        role="region"
         aria-label={t("Seiten", "Pages")}
       >
         {error ? (

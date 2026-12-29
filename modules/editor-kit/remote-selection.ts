@@ -64,11 +64,12 @@ const HEARD_WITHIN = 1000;
 export function clickedSelection(view: EditorView): TextSelection | null {
   const { state, dom } = view;
   if (view.composing || !(state.selection instanceof TextSelection) || dom.ownerDocument.activeElement !== dom) return null;
-  const root = view.root as Document & { getSelection?: () => globalThis.Selection | null };
+  const root: (Document | ShadowRoot) & { getSelection?: () => globalThis.Selection | null } = view.root;
   const at = (root.getSelection?.() ?? dom.ownerDocument.getSelection?.()) || null;
   if (!at?.isCollapsed || !at.focusNode || !dom.contains(at.focusNode)) return null;
   // The caret ProseMirror itself has set or read last is no click.
-  const heard = (view as unknown as { domObserver?: { currentSelection?: { focusNode: Node | null; focusOffset: number } } }).domObserver?.currentSelection;
+  const observed: EditorView & { domObserver?: { currentSelection?: { focusNode: Node | null; focusOffset: number } } } = view;
+  const heard = observed.domObserver?.currentSelection;
   if (heard && heard.focusNode === at.focusNode && heard.focusOffset === at.focusOffset) return null;
   try {
     const $pos = state.doc.resolve(view.posAtDOM(at.focusNode, at.focusOffset));

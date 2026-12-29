@@ -231,7 +231,7 @@ export function projectItem(raw: Props, ctx: BoardContext) {
         }));
     } else if (key === "stamps" && isCanvasObject(value)) {
       out.stamps = Object.fromEntries(Object.entries(value).map(([who, stamp]) => [who.startsWith("guest:") ? who : pseudonym(ctx.token, who), stamp]));
-    } else if (key === "text" && typeof value === "string") out.text = ctx.text ? ctx.text(value) : value;
+    } else if (key === "text" && isText(value)) out.text = ctx.text ? ctx.text(value) : value;
     else out[key] = value;
   }
   return out;

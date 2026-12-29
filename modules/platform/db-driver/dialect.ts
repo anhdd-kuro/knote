@@ -290,7 +290,8 @@ export function sqliteOnly(sql: string): string | null {
 }
 // SQLite's write lock was held for longer than the busy timeout (another
 // process, Litestream): the same step can work a moment later.
-export function isLocked(error: unknown) {
-  const e = error as { errcode?: number; message?: string } | null;
-  return !!e && ((typeof e.errcode === "number" && [5, 6].includes(e.errcode & 0xff)) || (typeof e.message === "string" && /database (table )?is locked/.test(e.message)));
+const sqliteFailure = z.object({ errcode: z.number().optional().catch(undefined), message: z.string().optional().catch(undefined) });
+export function isLocked(cause: unknown) {
+  const { errcode, message } = sqliteFailure.safeParse(cause).data ?? {};
+  return (errcode !== undefined && [5, 6].includes(errcode & 0xff)) || (message !== undefined && /database (table )?is locked/.test(message));
 }

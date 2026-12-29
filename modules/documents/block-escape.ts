@@ -5,6 +5,7 @@
 //   menu that word opened, also when the menu has closed by itself because
 //   nothing matched: that Escape changes nothing, the next one chooses.
 // – Whoever types on with a block chosen writes at its end.
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
@@ -25,14 +26,15 @@ export const blockEscapeKey = new PluginKey<number | null>("blockSelectionEscape
 // `choose` chooses the block with the caret (false: there is none).
 export function escapeChoosesBlock(choose: (view: EditorView) => boolean) {
   // The text at the last Escape and at the one before it, whoever took them.
-  let now: unknown = null,
-    before: unknown = null;
+  let now: PMNode | null = null,
+    before: PMNode | null = null;
   return new Plugin<number | null>({
     key: blockEscapeKey,
     state: {
       init: () => null,
       apply: (tr, value, old) => {
-        const theirs = (tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin;
+        const sync: { isChangeOrigin?: boolean } | undefined = tr.getMeta(ySyncPluginKey);
+        const theirs = sync?.isChangeOrigin;
         if (tr.docChanged && !theirs) return tr.selection.from;
         // Somebody else's change moves the caret, not its reader.
         const stays = value === old.selection.from && (tr.docChanged || tr.selection.from === value);
@@ -93,7 +95,7 @@ export function writingPlace(state: EditorState, positions: number[], visible: (
 // The caret there, with the focus, at once: called from the key press, so
 // the browser writes that very key into the text.
 export function writeAt(view: EditorView, place: number) {
-  (view.dom as HTMLElement).focus({ preventScroll: true });
+  view.dom.focus({ preventScroll: true });
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, place)).scrollIntoView());
   view.focus();
 }

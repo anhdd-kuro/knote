@@ -136,11 +136,14 @@ const CONTENT_VARS = {
   "--radix-dropdown-menu-trigger-height": "var(--anchor-height)",
 };
 
-// Radix: Tab inside a menu does nothing (focus does not leave it).
-function keepTab(event: React.KeyboardEvent<HTMLDivElement>) {
+// Radix: Tab inside a menu does nothing (focus does not leave it). Base UI
+// closes the menu on Shift+Tab.
+function keepTab(event: React.KeyboardEvent<HTMLDivElement> & { preventBaseUIHandler?: () => void }) {
   if (event.key !== "Tab") return;
   const own = elementOf(event.target)?.closest("[data-fp-menu-content]");
-  if (own === event.currentTarget) event.preventDefault();
+  if (own !== event.currentTarget) return;
+  event.preventDefault();
+  event.preventBaseUIHandler?.();
 }
 
 // ---------------------------------------------------------------------------

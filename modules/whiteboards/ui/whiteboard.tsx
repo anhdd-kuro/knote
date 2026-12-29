@@ -577,7 +577,12 @@ export default function Whiteboard({
     };
   }, [localBoard, userId, pageId, doc]);
   // Before the texts are drawn: which mentions keep their wording.
-  useMemo(() => keepLinkTexts(html || ""), [html]);
+  const linkHtml = html || "";
+  const [keptHtml, setKeptHtml] = useState<string | null>(null);
+  if (keptHtml !== linkHtml) {
+    keepLinkTexts(linkHtml);
+    setKeptHtml(linkHtml);
+  }
   const itemNow = (id: string) => {
     const map = itemsMap.get(id);
     return map == null ? undefined : storedItem(map, id);

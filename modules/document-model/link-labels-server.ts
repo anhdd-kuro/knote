@@ -19,7 +19,7 @@ import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { pageShields } from "@/modules/workspaces/page-locks";
 import { HIDDEN_LINK_LABELS, isLabelPlaceholder, labelWithTitle, pageLinksIn, relabelLinks, showsTitle } from "./link-labels";
 import { documentPreview, type DocumentPreview } from "./document-preview";
-import type { Identity, Page } from "@/modules/shared/types";
+import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { registeredServedPages } from "./served-pages";
 
 export type LabelTarget = { pageId: string; rowId?: string };
@@ -31,8 +31,9 @@ type RowPart = { id: string; access: string; created_by: string | null; cells: s
 export const targetKey = (t: LabelTarget) => `${t.pageId}:${t.rowId || ""}`.toLowerCase();
 async function rowTitle(pageId: string, cells: string) {
   try {
-    const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", pageId))?.fields || "[]") as { id: string }[];
-    return cellText((JSON.parse(cells) as Record<string, unknown>)[fields[0]?.id || "title"]);
+    const fields: Pick<Field, "id">[] = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", pageId))?.fields || "[]");
+    const values: Row["cells"] = JSON.parse(cells);
+    return cellText(values[fields[0]?.id || "title"]);
   } catch {
     return "";
   }

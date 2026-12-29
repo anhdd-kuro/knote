@@ -453,10 +453,10 @@ export function toggleEdgeKeys(viewOf: () => EditorView): Record<string, () => b
   };
   const back = go(backToTitle),
     forward = go(toggleBelow, 0);
-  return {
-    ...Object.fromEntries(["Backspace", "Mod-Backspace", "Shift-Backspace", ...(isMacOS() ? ["Ctrl-h", "Alt-Backspace", "Ctrl-Alt-Backspace"] : [])].map((key) => [key, back])),
-    ...Object.fromEntries(["Delete", "Mod-Delete", ...(isMacOS() ? ["Ctrl-d", "Alt-Delete", "Alt-d"] : [])].map((key) => [key, forward])),
-  };
+  return Object.fromEntries([
+    ...["Backspace", "Mod-Backspace", "Shift-Backspace", ...(isMacOS() ? ["Ctrl-h", "Alt-Backspace", "Ctrl-Alt-Backspace"] : [])].map((key) => [key, back] as const),
+    ...["Delete", "Mod-Delete", ...(isMacOS() ? ["Ctrl-d", "Alt-Delete", "Alt-d"] : [])].map((key) => [key, forward] as const),
+  ]);
 }
 
 const CARET =

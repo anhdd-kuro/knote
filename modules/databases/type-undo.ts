@@ -14,12 +14,16 @@ import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 const TABLES = ["rows", "row_templates"] as const;
 type Cells = Row["cells"];
 type Prints = Record<string, Record<string, string>>;
+type KeptVersion = { database: { fields: Field[] }; rows: { id: string; cells: Cells }[]; rowTemplates: { id?: string; cells: Cells }[]; typeChange?: Prints; relationPairs?: unknown };
 const print = (value: Cells[string]) => createHash("sha256").update(JSON.stringify(value) ?? "").digest("base64url").slice(0, 16);
 // What a value depends on to be read as before: its type, rules and target.
 const reading = (f: Partial<Field>) => JSON.stringify([f.type ?? null, f.access ?? null, f.relationPage ?? null]);
 const eachRecord = async (pageId: string, step: (table: (typeof TABLES)[number], id: string, cells: Cells) => Promise<void> | void) => {
   for (const table of TABLES)
-    for (const row of await all<{ id: string; cells: string }>(`SELECT id,cells FROM ${table} WHERE page_id=?`, pageId)) await step(table, row.id, JSON.parse(row.cells || "{}") as Cells);
+    for (const row of await all<{ id: string; cells: string }>(`SELECT id,cells FROM ${table} WHERE page_id=?`, pageId)) {
+      const cells: Cells = JSON.parse(row.cells || "{}");
+      await step(table, row.id, cells);
+    }
 };
 
 export const retypedFields = (before: Field[], after: Field[]) =>
@@ -53,7 +57,7 @@ export async function valuesBeforeTypes(user: Identity, pageId: string, versionI
     "SELECT html,html_gzip FROM snapshots WHERE id=? AND page_id=? AND created_by=?",
     versionId, pageId, user.id,
   );
-  const data = stored && (JSON.parse(versionHtml(stored)) as { database: { fields: Field[] }; rows: { id: string; cells: Cells }[]; rowTemplates: { id?: string; cells: Cells }[]; typeChange?: Prints; relationPairs?: unknown });
+  const data: KeptVersion | null | undefined = stored && JSON.parse(versionHtml(stored));
   const back = new Map<string, Cells>();
   let fields: string[] = [];
   if (data?.typeChange) {

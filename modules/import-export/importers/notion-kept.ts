@@ -15,10 +15,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
+import type { JsonValue } from "@/modules/shared/json-value";
 
 export const NOTION_KEPT_MS = 24 * 3_600_000;
 const root = () => resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "tmp", "notion-read");
 const digest = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+
+const requestBody = z.record(z.string(), z.unknown());
+const signedFile = z.object({ url: z.string(), expiry_time: z.string() });
 
 export type NotionItem = Record<string, z.JSONType> & { created_time?: string; last_edited_time?: string };
 export type KeptFile = { path: string; size: number; mime: string };
@@ -72,8 +76,8 @@ export function notionKept(userId: string, token: string) {
   };
   // The page size is left out: it may have shrunk on a slow answer, and the
   // cursor of the next page says where it goes on.
-  const answerPath = (method: string, path: string, body: unknown) => {
-    const { page_size: _size, ...rest } = z.util.isObject(body) ? body : {};
+  const answerPath = <Body>(method: string, path: string, body: Body) => {
+    const { page_size: _size, ...rest } = requestBody.safeParse(body).data ?? {};
     return resolve(dir, `${digest("answer", method, path, JSON.stringify(rest))}.json`);
   };
   // A file's address is signed anew with every answer; its path stays.
@@ -92,19 +96,21 @@ export function notionKept(userId: string, token: string) {
   };
   // An answer naming a file that was not downloaded yet is of no use once
   // the file's address has run out. Files in properties are not downloaded.
-  const usable = (value: unknown): boolean => {
+  const usable = (value: JsonValue | undefined): boolean => {
     if (Array.isArray(value)) return value.every(usable);
     if (!z.util.isObject(value)) return true;
-    const { url, expiry_time: until } = value;
-    if (typeof url === "string" && typeof until === "string" && !(Date.parse(until) - Date.now() > 60_000) && !file(url)) return false;
+    const signed = signedFile.safeParse(value).data;
+    if (signed && !(Date.parse(signed.expiry_time) - Date.now() > 60_000) && !file(signed.url)) return false;
     return Object.entries(value).every(([key, part]) => key === "properties" || usable(part));
   };
   return {
-    answer(method: string, path: string, body: unknown) {
+    answer<Body>(method: string, path: string, body: Body) {
       const data = read<NotionItem>(answerPath(method, path, body));
       return data && usable(data) ? data : null;
     },
-    keepAnswer: (method: string, path: string, body: unknown, data: unknown) => void write(answerPath(method, path, body), JSON.stringify(data)),
+    keepAnswer<Body, Data>(method: string, path: string, body: Body, data: Data) {
+      write(answerPath(method, path, body), JSON.stringify(data));
+    },
     file,
     keepFile(url: string, data: Buffer, mime: string): KeptFile | null {
       const path = filePath(url);

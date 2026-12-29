@@ -226,7 +226,8 @@ export function headingFoldsPlugin(key: string) {
         // The caret never stays in a folded part: what it got into opens.
         // Also when a change carried it in without setting it (⌫ in the
         // heading below a folded section joins it to the hidden text).
-        const remote = !!(trn.getMeta("y-sync$") as { isChangeOrigin?: boolean } | undefined)?.isChangeOrigin;
+        const sync: { isChangeOrigin?: boolean } | undefined = trn.getMeta("y-sync$");
+        const remote = !!sync?.isChangeOrigin;
         const carried = !trn.selectionSet && trn.docChanged && !remote;
         if ((trn.selectionSet || carried) && !meta) {
           // A selected block counts where it starts (a selected heading
