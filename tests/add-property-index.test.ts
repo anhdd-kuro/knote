@@ -15,6 +15,8 @@ const { syncCellSearch } = await import("../modules/databases/cell-search");
 const { searchWorkspace, drainSearchIndex, processSearchIndex } = await import("../modules/search/search-index");
 const { removeCellSearch } = await import("../modules/platform/search-store");
 const { createdResult } = await import("./helpers/created-result");
+const { HttpError } = await import("../modules/platform/http-error");
+const { PROTECTED_LOCKED } = await import("../modules/workspaces/page-lock-check");
 const { onPostgres } = await import("./helpers/backend");
 
 const uid = id();
@@ -314,7 +316,7 @@ test("random changes queue the records by the same rule as before, and the datab
 });
 
 const needsPostgres = { skip: !onPostgres && "SQLite has one writer at a time" };
-async function bothSucceed<A, B>(first: () => Promise<A>, pauseAfter: (sql: string, params: Param[]) => boolean, second: () => Promise<B>) {
+async function bothSucceed<A, B>(first: () => Promise<A>, pauseAfter: (sql: string, params: Param[]) => boolean, second: () => Promise<B>, secondEnds = "fulfilled") {
   let begin = () => {};
   const other = new Promise<void>((done) => (begin = done)).then(second);
   const db = connection();
@@ -332,7 +334,7 @@ async function bothSucceed<A, B>(first: () => Promise<A>, pauseAfter: (sql: stri
   };
   try {
     const results = await Promise.allSettled([first().finally(() => begin()), other]);
-    assert.deepEqual(results.map((r) => (r.status === "rejected" ? String(r.reason) : r.status)), ["fulfilled", "fulfilled"]);
+    assert.deepEqual(results.map((r) => (r.status === "rejected" ? (r.reason instanceof HttpError ? `${r.reason.status} ${r.reason.message}` : String(r.reason)) : r.status)), ["fulfilled", secondEnds]);
   } finally {
     db.run = original;
   }
@@ -351,7 +353,7 @@ test("a cell is edited while a property leaves the search and every record is qu
   assert.deepEqual(await everywhere("Singdrossel"), [ids[1]]);
 });
 
-test("a property is added while a page above the database is protected: no deadlock", needsPostgres, async () => {
+test("a property is added while a page above the database is protected: no deadlock, and it is refused", needsPostgres, async () => {
   const { pid, ids } = await newDatabase([TITLE], [{ title: "Amsel" }]);
   const parent = createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Oben", kind: "document" })).id;
   await run("UPDATE pages SET parent_id=? WHERE id=?", parent, pid);
@@ -362,8 +364,12 @@ test("a property is added while a page above the database is protected: no deadl
     () => command(ana, { action: "protection.page", pageId: parent, protected: true }),
     (sql) => sql.includes("INSERT INTO search_dirty SELECT page_id,id FROM rows"),
     () => setFields(pid, [...d.fields, CODE]),
+    // Protected while it waited: the right is asked for again, nothing is saved.
+    `423 ${PROTECTED_LOCKED}`,
   );
-  assert.deepEqual(await marked("ai_embed_dirty", pid), ["", ...ids]);
+  assert.deepEqual(await database(pid), d);
+  // The protection's own entry; the refused save queues no record.
+  assert.deepEqual(await marked("ai_embed_dirty", pid), [""]);
   assert.deepEqual(await everywhere("Amsel").then((found) => found.filter((row) => row === ids[0])), []);
 });
 
