@@ -152,14 +152,11 @@ async function currentServiceWorker() {
   const registration = await registerServiceWorker();
   if (!registration) return;
   await registration.update();
-  const worker = registration.installing ?? registration.waiting ?? registration.active;
-  await new Promise<void>((resolve) => {
-    const settled = () => {
-      if (!worker || worker.state === "activated" || worker.state === "redundant") resolve();
-    };
-    worker?.addEventListener("statechange", settled);
-    settled();
-  });
+  for (;;) {
+    const worker = [registration.installing, registration.waiting, registration.active].find((one) => one && one.state !== "redundant");
+    if (!worker || worker.state === "activated") return;
+    await new Promise((resolve) => worker.addEventListener("statechange", resolve, { once: true }));
+  }
 }
 async function writeMarker(marker: OfflineMarker) {
   await (await store().open(SETTINGS_CACHE)).put(
