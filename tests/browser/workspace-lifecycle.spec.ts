@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
+import { autosaveWrites } from "./document-saves";
 import { openSidebarTool } from "./sidebar-tools";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -151,17 +152,13 @@ test("space owners rename, trash, restore and purge with stale-draft protection 
     });
     await page.route("**/api/command", async (route) => {
       const data = route.request().postDataJSON();
-      if (
-        data.action === "document.sync" &&
-        data.html?.includes("Draft before area deletion")
-      )
-        await gate;
+      if (autosaveWrites(data, "Draft before area deletion")) await gate;
       await route.continue();
     });
     const pending = page.waitForRequest(
       (req) =>
         req.url().endsWith("/api/command") &&
-        req.postDataJSON()?.html?.includes("Draft before area deletion"),
+        autosaveWrites(req.postDataJSON(), "Draft before area deletion"),
     );
     await page.getByLabel("Dokumentinhalt", { exact: true }).click();
     await page.keyboard.insertText("Draft before area deletion");

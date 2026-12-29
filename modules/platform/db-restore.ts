@@ -164,7 +164,7 @@ export async function loadSqliteFile(path: string) {
   const file = new DatabaseSync(path);
   try {
     migrateFile(file);
-    const tables = schema.tables.filter((t) => t.name !== "search_index" && t.name !== "cell_search");
+    const tables = schema.tables.filter((t) => t.name !== "search_index" && t.name !== "cell_search" && t.name !== "file_numbers");
     const names = tables.map((t) => quoteIdent(t.name));
     await transaction(async () => {
       await untimed();

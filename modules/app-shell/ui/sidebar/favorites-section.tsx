@@ -6,6 +6,7 @@ import type { useWorkspaceLayout } from "../use-workspace-layout";
 import type { useFrameTabs } from "../frame-tabs";
 import { type PageLocation, pageLocationHash } from "@/modules/ui/page-location";
 import { CaretRight, CalendarDot, Key, Lock } from "@phosphor-icons/react";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { Collapse } from "@/modules/ui/ui/motion";
 import { runWorkspaceAction } from "../background-tasks";
 import { HeldKeyBadge } from "../held-keys";
@@ -65,6 +66,7 @@ export function FavoritesSection({
   sort?: SidebarSectionSort;
 }) {
   const favFolded = !inTab && groupFolded("favorites");
+  useEditedTimes(sort === "edited" && !favFolded);
   // Page favourites and journals' "Heute" links (#537), then the favourite
   // records: one list, numbered for the favourite chord.
   const manual: Favorite[] = [

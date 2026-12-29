@@ -1243,6 +1243,7 @@ function migrate(d: DatabaseSync) {
       d.exec(`ALTER TABLE ${table} ADD COLUMN seq INTEGER; UPDATE ${table} SET seq=rowid;`);
   for (const table of SEQ_TABLES)
     d.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_seq AFTER INSERT ON ${table} WHEN NEW.seq IS NULL BEGIN UPDATE ${table} SET seq=NEW.rowid WHERE rowid=NEW.rowid; END;`);
+  migrateFileNumbers(d);
   // Pages too, in the update that already gives a new page its created_at
   // (one statement per insert, as before).
   if (!pragmaColumnNames(d, "PRAGMA table_info(pages)").includes("seq"))
@@ -1646,8 +1647,6 @@ function migrate(d: DatabaseSync) {
   migrateNotebookAttachments(d);
   // Schema 117 – the AI model per person, group and role (modules/ai/model-policy.ts).
   migrateAiModelRules(d);
-  // Schema 118 – a change of a space (order, name, icon) moves its
-  // workspace's "pages:" version: the live signal tells the other tabs.
   migrateSpaceVersions(d);
   // Schema 119 – a pending change of the e-mail address (#405,
   // modules/auth/email-change.ts): the new address on its links in auth_tokens.
@@ -2253,6 +2252,7 @@ function migrate(d: DatabaseSync) {
   // office_updates, there only while somebody edits a file. An older version
   // ignores them, so no new number.
   migrateOfficeLive(d);
+  migrateTreeVersions(d);
   // A database from a newer version keeps its number.
   if (Number(d.prepare("PRAGMA user_version").get()!.user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
@@ -3747,13 +3747,6 @@ function migrateEmailChange(d: DatabaseSync) {
   if (!pragmaColumnNames(d, "PRAGMA table_info(auth_tokens)").includes("email"))
     d.exec("ALTER TABLE auth_tokens ADD COLUMN email TEXT");
 }
-// Schema 118 – what the sidebar shows of a space (its place in the order,
-// name, icon, colour, …) moves "pages:<workspace>" (modules/platform/cache-versions.ts)
-// like a page does: the workspace's live signal (modules/workspaces/workspace-live.ts) then
-// tells the other members' tabs to fetch the sidebar again. Before, a space
-// moved or renamed by someone else showed up only with the minute's safety
-// refresh. An older version does not move the version (the others then wait
-// for that refresh), hence the number.
 function migrateSpaceVersions(d: DatabaseSync) {
   const pages = (workspace: string) =>
     `INSERT INTO cache_versions(name,version) SELECT 'pages:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='pages:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='pages:'||COALESCE(${workspace},'');`;
@@ -3900,6 +3893,22 @@ function migrateCacheVersions(d: DatabaseSync) {
     CREATE TRIGGER IF NOT EXISTS cache_users_update AFTER UPDATE OF name,email,avatar,disabled ON users
       WHEN NEW.name IS NOT OLD.name OR NEW.email IS NOT OLD.email OR NEW.avatar IS NOT OLD.avatar OR NEW.disabled IS NOT OLD.disabled BEGIN ${bump("'people'")} END;
     CREATE TRIGGER IF NOT EXISTS cache_users_delete AFTER DELETE ON users BEGIN ${bump("'people'")} END;`);
+}
+function migrateTreeVersions(d: DatabaseSync) {
+  const tree = (workspace: string) =>
+    `INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(${workspace},'');`;
+  d.exec(`CREATE INDEX IF NOT EXISTS row_favorites_row ON row_favorites(row_id);
+    CREATE INDEX IF NOT EXISTS capture_targets_page ON capture_targets(page_id);`);
+  d.exec(`CREATE TRIGGER IF NOT EXISTS cache_tree_pages_insert AFTER INSERT ON pages BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_pages_delete AFTER DELETE ON pages BEGIN ${tree("OLD.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_pages_moved AFTER UPDATE OF workspace_id ON pages WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN ${tree("OLD.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_insert AFTER INSERT ON spaces BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_update AFTER UPDATE ON spaces BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_delete AFTER DELETE ON spaces BEGIN ${tree("OLD.workspace_id")} END;`);
+  const columns = pragmaColumnNames(d, "PRAGMA table_info(pages)").filter((c) => c !== "updated_at").sort();
+  const update = `CREATE TRIGGER cache_tree_pages_update AFTER UPDATE OF ${columns.join(",")} ON pages WHEN ${columns.map((c) => `NEW.${c} IS NOT OLD.${c}`).join(" OR ")} BEGIN ${tree("NEW.workspace_id")} END`;
+  if (d.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='cache_tree_pages_update'").get()?.sql !== update)
+    d.exec(`DROP TRIGGER IF EXISTS cache_tree_pages_update; ${update};`);
 }
 // Schema 110 – row_previews: a record's preview (modules/document-model/document-preview.ts)
 // as JSON, with the format it was made in; row_preview_dirty the records
@@ -4513,6 +4522,24 @@ export function migrateFolders(d: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS files_folder_date ON files(page_id,created_at,id) WHERE in_folder=1 AND deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS files_folder_size ON files(page_id,size,id) WHERE in_folder=1 AND deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS files_folder_kind ON files(page_id,mime,lower(name),id) WHERE in_folder=1 AND deleted_at IS NULL;`);
+}
+function migrateFileNumbers(d: DatabaseSync) {
+  const nested = d.isTransaction;
+  d.exec(nested ? "SAVEPOINT file_numbers" : "BEGIN IMMEDIATE");
+  try {
+    d.exec(`CREATE TABLE IF NOT EXISTS file_numbers(one INTEGER PRIMARY KEY CHECK(one=1),last INTEGER NOT NULL);
+      INSERT INTO file_numbers(one,last) SELECT 1,COALESCE(MAX(seq),0) FROM files WHERE true ON CONFLICT(one) DO UPDATE SET last=MAX(last,excluded.last);`);
+    if (!/file_numbers/.test(String(d.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_seq'").get()?.sql || "")))
+      d.exec(`DROP TRIGGER IF EXISTS files_seq;
+        CREATE TRIGGER files_seq AFTER INSERT ON files WHEN NEW.seq IS NULL BEGIN
+          UPDATE file_numbers SET last=last+1;
+          UPDATE files SET seq=(SELECT last FROM file_numbers) WHERE rowid=NEW.rowid;
+        END;`);
+    d.exec(nested ? "RELEASE file_numbers" : "COMMIT");
+  } catch (error) {
+    if (d.isTransaction) d.exec(nested ? "ROLLBACK TO file_numbers; RELEASE file_numbers" : "ROLLBACK");
+    throw error;
+  }
 }
 // Schema 219 – versions of a file (#1659, modules/file-versions/file-versions.ts).
 // files.content_key: the name of the current content in the uploads folder

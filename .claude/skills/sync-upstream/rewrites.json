@@ -526,14 +526,6 @@
       "note": "The exact UI settings include displayTimeZone set to null when no instance time zone is configured. Use createdResult to verify a string id on workspace.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
     },
     {
-      "from": "tests/media-reuse.test.ts",
-      "names": [],
-      "to": [
-        "tests/media-reuse.test.ts"
-      ],
-      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content."
-    },
-    {
       "from": "modules/whiteboards/file-duplicates.ts",
       "names": [
         "duplicateGroups"
@@ -3450,6 +3442,17 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Port an upstream SQL change into the query. Check the table with satisfies over its key union instead of widening it. (anti-slop/no-known-value-widening)"
     },
     {
+      "from": "modules/editor-kit/auto-link-rules.ts",
+      "names": [
+        "saveWorkspaceLinkRules",
+        "importLinkRules"
+      ],
+      "to": [
+        "modules/editor-kit/auto-link-rules.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/offline/offline-changes.ts",
       "names": [
         "offlineChanges"
@@ -4501,16 +4504,6 @@
         "modules/marketplace/plugins.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over modules/platform/db-schema (plugins stays in platform: document-model, admin and feature-modules read it); pluginAt (new) is the SELECT * FROM plugins WHERE workspace_id AND url of registerPlugin, workspacePlugins (new) the list of listPlugins and pluginsForPage; updatePlugin's UPDATE plugins SET … per field is one helper. Raw: checkGrantable's SELECT * FROM pages (read as a Page). Port an upstream SQL change into the query. Bind raw inputs to schema and command contracts, check the HTTPS prefix and carry stored field and cell types through existing access filters."
-    },
-    {
-      "from": "modules/files/file-access.ts",
-      "names": [
-        "readableFile"
-      ],
-      "to": [
-        "modules/files/file-access.ts"
-      ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). The file row is read with every column (select()). Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. Expose the size and deletion metadata from the existing full-row lookup to file linking without changing the chat, page or linked-read decision."
     },
     {
       "from": "modules/files/file-credits.ts",
@@ -8093,6 +8086,27 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Port an upstream SQL change into the query; the column names are the SQL's. Project the stored role through the share row contract and use the page kind default. The fork also shares this projection with shareOf."
     },
     {
+      "from": "modules/calls/page-share.ts",
+      "names": [
+        "startPageShare"
+      ],
+      "to": [
+        "modules/calls/page-share.ts"
+      ],
+      "note": "Fork: a started share calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/calls/page-share.ts",
+      "names": [
+        "endPageShare",
+        "sharePeopleChanged"
+      ],
+      "to": [
+        "modules/calls/page-share-state.ts"
+      ],
+      "note": "Fork: an ended share calls treeChangedOnCommit(). sharePeopleChanged() asks the tabs of who joined or left a call with a share for the bootstrap."
+    },
+    {
       "from": "modules/calls/history.ts",
       "names": [
         "present",
@@ -10727,6 +10741,16 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (modules/platform/db-schema); Raw: u.* in pageReaders; in recordPageEdit SELECT * FROM pages, the followers' u.* with notificationOn() and the notification insert whose columns come from notification-fields (NOTIFICATION_FIELDS). Port an upstream SQL change into the query; the column names are the SQL's."
     },
     {
+      "from": "modules/document-model/page-activity.ts",
+      "names": [
+        "visitPage"
+      ],
+      "to": [
+        "modules/document-model/page-activity.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/documents/page-tree.ts",
       "names": [
         "placeCopies",
@@ -12751,6 +12775,14 @@
         "tests/comment-attachments.test.ts"
       ],
       "note": "Untangle comments: a comment with neither text nor files is refused as too short (the expected error is named). Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Use a guarded spread to include optional comment attributes. Require a string action in comment-attachments create input while preserving fields for page.create, row.create, comment.create. Validate the string id returned by successful page.create, comment.create, row.create commands with createdResult before reading it."
+    },
+    {
+      "from": "tests/comment-attachments.test.ts",
+      "names": [],
+      "to": [
+        "tests/comment-attachments.test.ts"
+      ],
+      "note": "Use CommentNode for rich inputs and check the first Zod issue for empty comments. Inspect unfiltered page responses for attachment metadata, private rows and redacted mentions. Also reads a text comment's attachment on a private record and asks fileHidden about every file (tests/helpers/same-hidden-files.ts)."
     },
     {
       "from": "tests/comment-edit.test.ts",
@@ -40044,14 +40076,6 @@
       "note": "Keep the exact match for 完了, the default Japanese task database’s Done option, when updating automatic status detection. 未完了 must remain open. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
     },
     {
-      "from": "tests/access-audit.test.ts",
-      "names": [],
-      "to": [
-        "tests/access-audit.test.ts"
-      ],
-      "note": "Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Type database fields and views, narrow page variants and check raw journal, CalDAV and webhook results before testing private records and locks."
-    },
-    {
       "from": "tests/account-confirm-delete.test.ts",
       "names": [],
       "to": [
@@ -40434,6 +40458,14 @@
         "tests/field-access.test.ts"
       ],
       "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+    },
+    {
+      "from": "tests/field-access.test.ts",
+      "names": [],
+      "to": [
+        "tests/field-access.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). New test: a file of a hidden property is served only to who may read the property."
     },
     {
       "from": "tests/field-defaults.test.ts",
@@ -41078,14 +41110,6 @@
         "tests/print-options.test.ts"
       ],
       "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate DOM elements and print results, retain raw last options and verify no presets leak even if the non-owner import is refused."
-    },
-    {
-      "from": "tests/private-record-file-reference.test.ts",
-      "names": [],
-      "to": [
-        "tests/private-record-file-reference.test.ts"
-      ],
-      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Narrow the page file list and validate the destination ID with the original pageId and id fallback before checking copied files."
     },
     {
       "from": "tests/protected-database-lock.test.ts",
@@ -43866,7 +43890,7 @@
       "to": [
         "tests/browser/markdown-export.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77 follow-up: phones open the sheet's Mehr level (menuLevel) before the export entry."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77 follow-up: phones open the sheet's Mehr level (menuLevel) before the export entry. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
     },
     {
       "from": "tests/browser/marketplace-import-workspaces.spec.ts",
@@ -51612,6 +51636,34 @@
       "note": "Read SQLite result columns directly and validate numeric sequences and column names. Pass the unique violation predicate directly and retain the actual foreign key rejection as unknown for both classifier checks. no-fixed-sleep: Signals instead of sleeps: the update inside the transaction, pg_locks for the waiting lock (at least two pool connections, a 10 s deadline inside the transaction), the next turn on SQLite. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Fork schema 208 (users.sidebar_layout, sidebar_layout_set: the Notion-style sidebar layout): the migrated version is 208; port an upstream number change as the fork's next one. Schema 212: upstream 208-211 come after the fork migrations (sync 80bc1288). Sync f8bbb720: all of upstream's new lines are in."
     },
     {
+      "from": "tests/db-driver.test.ts",
+      "names": [],
+      "to": [
+        "tests/db-driver.test.ts"
+      ],
+      "note": "The schema 93 test drops the fork's trigger cache_tree_pages_update before it drops pages.seq, which the trigger names; the migration makes it anew."
+    },
+    {
+      "from": "modules/document-model/journal-options.ts",
+      "names": [
+        "setJournalOptions"
+      ],
+      "to": [
+        "modules/document-model/journal-options.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/admin/instance-settings-events.ts",
+      "names": [
+        "instanceSettingsChanged"
+      ],
+      "to": [
+        "modules/admin/instance-settings-events.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() for all workspaces when trashDays changes, for admin.settings and the import of the settings file alike."
+    },
+    {
       "from": "tests/number-unit.test.ts",
       "names": [],
       "to": [
@@ -53341,6 +53393,16 @@
         "modules/ui/ui/workspace-live.ts"
       ],
       "note": "Filter live payload fields individually, pair browser timers with cancellation, preserve notice tokens and subscriber snapshots during reentrant delivery, and report unexpected lock failures without private details. Derive the lock request result from LockManager.request so adapters can still return arbitrary values."
+    },
+    {
+      "from": "modules/ui/ui/workspace-live.ts",
+      "names": [
+        "LivePart"
+      ],
+      "to": [
+        "modules/ui/ui/workspace-live.ts"
+      ],
+      "note": "\"contents\": pages changed that the tree does not show, so the tab does not ask for the bootstrap."
     },
     {
       "from": "modules/import-export/importers/notion-api.ts",
@@ -55946,14 +56008,6 @@
       "note": "Infer alias fixtures, check command IDs and share tokens, and narrow page HTML and copied previews before comparing their original values."
     },
     {
-      "from": "tests/comment-attachments.test.ts",
-      "names": [],
-      "to": [
-        "tests/comment-attachments.test.ts"
-      ],
-      "note": "Use CommentNode for rich inputs and check the first Zod issue for empty comments. Inspect unfiltered page responses for attachment metadata, private rows and redacted mentions."
-    },
-    {
       "from": "tests/comment-edit.test.ts",
       "names": [],
       "to": [
@@ -56939,6 +56993,16 @@
         "modules/ai/access.ts"
       ],
       "note": "Share rule validation with the reader, retain authorization before request parsing and keep permission-filtered titles in database order."
+    },
+    {
+      "from": "modules/ai/access.ts",
+      "names": [
+        "setAiBlock"
+      ],
+      "to": [
+        "modules/ai/access.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/ai/actions.ts",
@@ -59526,6 +59590,16 @@
       "note": "Use stored row cells, parsed mobile actions and inferred selections. Preserve ownership, version checks, due times, approval outcomes and unread counts."
     },
     {
+      "from": "modules/notifications/notification-actions.ts",
+      "names": [
+        "notificationAction"
+      ],
+      "to": [
+        "modules/notifications/notification-actions.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/notifications/notification-display.ts",
       "names": [
         "notificationParams",
@@ -59739,17 +59813,6 @@
       "note": "Keep raw template identifiers and names at their existing validation points. Preserve null and default selection, stored placeholders and unwritable cells."
     },
     {
-      "from": "modules/databases/row-files.ts",
-      "names": [
-        "hiddenFileIds",
-        "hiddenRowFileIds"
-      ],
-      "to": [
-        "modules/databases/row-files.ts"
-      ],
-      "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks."
-    },
-    {
       "from": "modules/databases/row-order-server.ts",
       "names": [
         "schema"
@@ -59901,6 +59964,26 @@
       "note": "Use row cell contracts and shared text and number guards. Preserve tag creation rights, guest restrictions, option order and copied values."
     },
     {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "rewriteTagValues"
+      ],
+      "to": [
+        "modules/databases/tag-fields-sync.ts"
+      ],
+      "note": "Fork: a renamed, merged or deleted tag calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "prepareTagFields"
+      ],
+      "to": [
+        "modules/databases/tag-fields.ts"
+      ],
+      "note": "Fork: a property that comes, goes, is renamed, moved in the order, gets another type or other field access calls treeChangedOnCommit(): the titles, the tags of guests and the My tasks badge follow the properties."
+    },
+    {
       "from": "modules/databases/linked-databases.ts",
       "names": [
         "mutateLinkedDatabase"
@@ -60044,6 +60127,17 @@
         "modules/databases/row-appearance.ts"
       ],
       "note": "Derive both command inputs from their existing parsers. Preserve row permissions, version checks, image validation and recurrence semantics."
+    },
+    {
+      "from": "modules/databases/row-appearance.ts",
+      "names": [
+        "setRowAppearance"
+      ],
+      "to": [
+        "modules/databases/row-appearance.ts",
+        "modules/databases/row-live.ts"
+      ],
+      "note": "Fork: a changed icon calls recordNamesChanged()."
     },
     {
       "from": "modules/databases/file-pages.ts",
@@ -61512,6 +61606,19 @@
       "note": "Validate stored breakout fields and removed IDs, use schema input types and infer transaction results. Preserve per-device identity, tick registration and recipient rights."
     },
     {
+      "from": "modules/calls/store.ts",
+      "names": [
+        "sweep",
+        "joinCall",
+        "leaveCall",
+        "keepalive"
+      ],
+      "to": [
+        "modules/calls/store.ts"
+      ],
+      "note": "Fork: who joins or leaves the call goes to sharePeopleChanged(). A new upstream way out of call_members needs it too."
+    },
+    {
       "from": "modules/calls/tokens.ts",
       "names": [
         "readToken",
@@ -62704,6 +62811,18 @@
       "note": "Infer projected root columns and treat a protected root without a space as locked. Keep descendant traversal and per-space caching."
     },
     {
+      "from": "modules/page-locks/protected-pages.ts",
+      "names": [
+        "setSpaceProtection",
+        "unlockFor",
+        "lockSpaceNow"
+      ],
+      "to": [
+        "modules/page-locks/protected-pages.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/workspaces/unlock-streams.ts",
       "names": [
         "hub",
@@ -63677,6 +63796,81 @@
         "modules/import-export/archive.ts"
       ],
       "note": "Consume the renamed manifest fragments. Infer database results, handle nullable snapshot timestamps, check the ZIP stream and chat references and use schema types for cells, relation pairs and errors without changing visibility, quotas, entry accounting or rollback."
+    },
+    {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "fileDigest",
+        "snapshotFor",
+        "exportArchiveStream",
+        "exportArchive"
+      ],
+      "to": [
+        "modules/import-export/archive.ts"
+      ],
+      "note": "The workspace export no longer holds the request thread: snapshotFor() reads the database and encodes flowplan.json without the files' sizes and hashes in the job export.archive (archiveSnapshot(), modules/platform/worker-pool.ts); archiveEntries() then looks at, hashes (sha256File) and opens the files on the request thread, outside the transaction. requireSameContent() asks after hashing (200 files per query) and again, with the content open, before it is sent (openContent()): a file is its id, its seq and its content key, and the content must still be the file's current one or one of its earlier versions, else 409. files.seq is never given again on SQLite either (migrateFileNumbers() in modules/platform/db.ts). A workspace with little in it is read on the request thread (smallWorkspace()). On PostgreSQL the outermost transaction is REPEATABLE READ. exportEntries() then checks once more that the person is a member and not disabled. fileDigest() is gone. The number of files and the size of the records are checked while reading. chat-files carry no hash, because the import reads none. Port an upstream change to what a page or record exports into snapshotFor(), one to a file's checks into archiveEntries()."
+    },
+    {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "zipFile",
+        "writeZip"
+      ],
+      "to": [
+        "modules/platform/zip-write.ts"
+      ],
+      "note": "zipFile() also takes entries that are opened when their turn comes (StreamedEntry); an error of the ZIP ends its output stream and a closed output stream closes the file being read."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard.ts",
+      "names": [
+        "stored"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard.ts"
+      ],
+      "note": "The state of an empty board is emptyBoard() (new), shared with whiteboardArchive() (new): the workspace export reads a never opened board without storing a row, because it runs in a read-only worker thread."
+    },
+    {
+      "from": "modules/api/worker-jobs.ts",
+      "names": [
+        "workerJobs"
+      ],
+      "to": [
+        "modules/api/worker-jobs.ts"
+      ],
+      "note": "One more job: export.archive (modules/import-export/archive.ts archiveSnapshot)."
+    },
+    {
+      "from": "modules/files/file-hashes.ts",
+      "names": [
+        "sha256File"
+      ],
+      "to": [
+        "modules/files/file-hashes.ts"
+      ],
+      "note": "Reads up to 1 MB at a time into one buffer per file, never larger than the file, instead of a stream of 64 KB pieces: the workspace export hashes its files beside other requests, and every read waits for its turn."
+    },
+    {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "ensureLocal",
+        "fetchLocal"
+      ],
+      "to": [
+        "modules/platform/storage.ts"
+      ],
+      "note": "A transaction never joins a download that somebody outside it started, and nobody joins its own: that download may wait for the connection the transaction holds. fetchLocal() asks whose content the key is before and after the download (contentOwner(), new) and puts it into the uploads folder only while that is the same and nothing is there yet: a file deleted for good meanwhile does not come back, and a new upload under its id is not overwritten."
+    },
+    {
+      "from": "modules/platform/db-driver/context.ts",
+      "names": [
+        "afterCommit"
+      ],
+      "to": [
+        "modules/platform/db-driver/context.ts"
+      ],
+      "note": "A reader thread leaves the upload cleanup to the request thread: its connection is read-only."
     },
     {
       "from": "modules/import-export/export-clipboard.ts",
@@ -68206,6 +68400,16 @@
       "note": "Use the existing save and layout schemas and narrow note and inline widgets. Keep member and owner checks, scope precedence, note redaction and strict config parsing."
     },
     {
+      "from": "modules/home/home-layout.ts",
+      "names": [
+        "setTeamDefault"
+      ],
+      "to": [
+        "modules/home/home-layout.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/home/home-widgets.ts",
       "names": [
         "Builder",
@@ -68259,6 +68463,17 @@
         "modules/home/ui/home.tsx"
       ],
       "note": "In the workspace-scoped WorkspaceHome, refresh stale batches on bootstrap and visibility changes and respond to customization signals without a raw effect. Share the widget error callback contract."
+    },
+    {
+      "from": "modules/home/ui/home.tsx",
+      "names": [
+        "WorkspaceHome"
+      ],
+      "to": [
+        "modules/home/ui/home.tsx",
+        "modules/home/ui/use-widget-loads.ts"
+      ],
+      "note": "Fork: loads the widgets with useWidgetLoads() (modules/home/ui/use-widget-loads.ts): also on useContentChanges(), at most every 20 s. A new bootstrap stops a load older than 20 s, as upstream. Within the 20 s, and for a content signal, one load is planned and the running one goes on."
     },
     {
       "from": "modules/home/ui/look.ts",
@@ -68432,6 +68647,16 @@
       "note": "Use the command runner input and retain only recognized numeric completion timestamps from stored JSON."
     },
     {
+      "from": "modules/onboarding/getting-started.ts",
+      "names": [
+        "setCompletion"
+      ],
+      "to": [
+        "modules/onboarding/getting-started.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/onboarding/onboarding-goals.ts",
       "names": [
         "GOAL_STARTERS"
@@ -68493,6 +68718,16 @@
         "modules/templates/page-templates.ts"
       ],
       "note": "Type raw command fields and row cells, preserve the default flag decoder, and validate tag names, relation IDs, icons and option text without changing scope checks or remaps."
+    },
+    {
+      "from": "modules/templates/page-templates.ts",
+      "names": [
+        "applyPageTemplate"
+      ],
+      "to": [
+        "modules/templates/page-templates.ts"
+      ],
+      "note": "Fork: replacing the records of a database calls treeChangedOnCommit(), because deleted records are not in the activity queue: tags of guests, the My tasks badge, favourite records and the inbox count follow it."
     },
     {
       "from": "modules/templates/template-catalog-client.ts",
@@ -70326,6 +70561,16 @@
         "modules/search/ui/collection-view.tsx"
       ],
       "note": "Remove the unused T alias. Key the shared abortable task by collection ID, bootstrap identity and query. Keep the loaded count across refreshes, reset it on collection switches and cancel obsolete page loads on refresh or unmount. CollectionView defines tags, items directly and leaves optional caching to the React Compiler."
+    },
+    {
+      "from": "modules/search/ui/collection-view.tsx",
+      "names": [
+        "CollectionView"
+      ],
+      "to": [
+        "modules/search/ui/collection-view.tsx"
+      ],
+      "note": "Fork: reads its results again with useContentChanges(), through the follow option of useAbortableTask(): a content signal never stops a reading or a page of Load more. A new bootstrap does, as upstream. A page of results asked for in vain for 60 s is asked for again (untilAnswered())."
     },
     {
       "from": "modules/forms/ui/database-form.tsx",
@@ -72853,6 +73098,29 @@
       "note": "Refresh with the latest callback without restarting the stream or throttle, release the gate on either outcome and cancel queued work on cleanup."
     },
     {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "wantedFor",
+        "useWorkspaceSignals"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts",
+        "modules/ui/ui/edited-times.ts"
+      ],
+      "note": "Fork: a signal about changed pages loads the bootstrap only in a tab that shows a list with edited times (edited-times.ts, useEditedTimes())."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "useWorkspaceSignals"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts",
+        "modules/ui/ui/content-changes.ts"
+      ],
+      "note": "Fork: a signal about changed pages that does not load the bootstrap is passed on as CONTENT_CHANGED_EVENT. A new upstream view that reads its own data again when the bootstrap changes needs useContentChanges() (content-changes.ts) too."
+    },
+    {
       "from": "modules/ui/ui/view-fallback.tsx",
       "names": [
         "loadView"
@@ -75008,7 +75276,7 @@
       "to": [
         "modules/screens/ui/editor.tsx"
       ],
-      "note": "The editor hook types remote hits with the block search API response. Name the uploaded file type and check the toolbar button tables with satisfies. (anti-slop/no-known-value-widening) Test the mailto: prefix of a link with startsWith (unicorn/prefer-string-starts-ends-with)."
+      "note": "The editor hook types remote hits with the block search API response. Name the uploaded file type and check the toolbar button tables with satisfies. (anti-slop/no-known-value-widening) Test the mailto: prefix of a link with startsWith (unicorn/prefer-string-starts-ends-with). A save (document.sync, row.document.sync) sends no HTML: the server renders its own; it still refreshes the page's HTML before the request (currentHtml), which copy, export and presentation read."
     },
     {
       "from": "modules/app-shell/ui/workspace-app.tsx",
@@ -78983,7 +79251,7 @@
       "to": [
         "tests/browser/space-copy.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Await pending route handlers during teardown and settle route removal separately so cleanup preserves the scenario outcome. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Await pending route handlers during teardown and settle route removal separately so cleanup preserves the scenario outcome. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
     },
     {
       "from": "tests/browser/sprints.spec.ts",
@@ -80126,6 +80394,16 @@
         "modules/import-export/print-settings.ts"
       ],
       "note": "Type parameters that took unknown with their real input (anti-slop/no-unknown-parameters): stored or received JSON as JsonValue, total helpers and guards as generics, request bodies as z.core.$loose input."
+    },
+    {
+      "from": "modules/import-export/print-settings.ts",
+      "names": [
+        "setWorkspacePresets"
+      ],
+      "to": [
+        "modules/import-export/print-settings.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/instance/instance-settings.ts",
@@ -82079,6 +82357,16 @@
       "note": "The fork updates document-list to use inferred types and checked values at the assertion sites."
     },
     {
+      "from": "modules/app-shell/ui/document-list.tsx",
+      "names": [
+        "DocumentList"
+      ],
+      "to": [
+        "modules/app-shell/ui/document-list.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
       "from": "modules/app-shell/ui/drawer-swipe.ts",
       "names": [
         "useDrawerSwipe"
@@ -82476,6 +82764,18 @@
       "note": "The fork updates workspace-fonts to validate values before consuming them and check declared types at their source. Stored listings preserve future font formats; file responses use the MIME table to identify supported formats."
     },
     {
+      "from": "modules/appearance/workspace-fonts.ts",
+      "names": [
+        "setStoredTheme",
+        "deleteWorkspaceFont",
+        "renameWorkspaceFont"
+      ],
+      "to": [
+        "modules/appearance/workspace-fonts.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/appearance/workspace-theme.ts",
       "names": [
         "oklchToHex"
@@ -82826,6 +83126,17 @@
       "note": "The fork updates row-activity to validate values before consuming them and check declared types at their source. An unknown activity source retains its raw text, and stored field types, rollup displays and time formats accept future string values so the queue keeps draining."
     },
     {
+      "from": "modules/databases/row-activity.ts",
+      "names": [
+        "drainRowActivity"
+      ],
+      "to": [
+        "modules/databases/row-activity.ts",
+        "modules/databases/row-live.ts"
+      ],
+      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedOnCommit(), because deletes are not noted. The people named on a changed or new record, who keeps a renamed record as a favourite, the workspace of a renamed record with pages below it and who sorts an inbox that got a record are asked for the bootstrap (recordNamesChanged(), recordsAdded())."
+    },
+    {
       "from": "modules/databases/ui/database-toolbar.tsx",
       "names": [
         "SortChipBody"
@@ -83141,6 +83452,16 @@
       "note": "The fork updates meta-scope-server to validate values before consuming them and check declared types at their source."
     },
     {
+      "from": "modules/documents/meta-scope-server.ts",
+      "names": [
+        "changeScope"
+      ],
+      "to": [
+        "modules/documents/meta-scope-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/documents/page-graph.ts",
       "names": [
         "readableRecords",
@@ -83163,6 +83484,50 @@
         "modules/documents/page-properties-server.ts"
       ],
       "note": "The fork updates page-properties-server to use inferred types and checked values at the assertion sites. no-unsafe-dictionary-type: setPageValues takes PageMeta[\"values\"]; the command input is typed Parameters<CommandRunner>[1] like the other command handlers, instead of Record<string, unknown>."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "setPageTags",
+        "syncMetaFromFrontmatter"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Fork: changed tags of a page call treeChangedOnCommit() (modules/workspaces/workspace-live.ts), because touching the page no longer signals \"tree\"."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "resolveTag"
+      ],
+      "to": [
+        "modules/databases/tag-resolve.ts"
+      ],
+      "note": "Fork: a new tag calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "setPageValue"
+      ],
+      "to": [
+        "modules/document-model/page-meta-read.ts"
+      ],
+      "note": "Fork: the first and the last value of a property on a page signal \"tree\" (treeChangedOnCommit() for a space's property, treeChangedForGuests() for the workspace's), because touching the page no longer does. Another value does not."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "pagePropertiesCommand",
+        "applyPortableMeta",
+        "importTaxonomy",
+        "saveTag"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/documents/page-review.ts",
@@ -83675,6 +84040,26 @@
       "note": "The fork updates tag-view to use inferred types and checked values at the assertion sites."
     },
     {
+      "from": "modules/documents/ui/tag-view.tsx",
+      "names": [
+        "TagView"
+      ],
+      "to": [
+        "modules/documents/ui/tag-view.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
+      "from": "modules/documents/ui/tag-view.tsx",
+      "names": [
+        "TagView"
+      ],
+      "to": [
+        "modules/documents/ui/tag-view.tsx"
+      ],
+      "note": "Fork: reads the record counts again with useContentChanges(), through the follow option of useAbortableTask(): a content signal never stops a running reading. A new taxonomy does, as upstream."
+    },
+    {
       "from": "modules/documents/ui/text-menu.tsx",
       "names": [
         "TextMenu"
@@ -84086,6 +84471,16 @@
       "note": "The fork updates file-access to use inferred types and checked values at the assertion sites."
     },
     {
+      "from": "modules/files/file-access.ts",
+      "names": [
+        "readableFile"
+      ],
+      "to": [
+        "modules/files/file-access.ts"
+      ],
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). The file row is read with every column (select()). Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. Expose the size and deletion metadata from the existing full-row lookup to file linking without changing the chat, page or linked-read decision. The hidden check is fileHidden (modules/files/file-containers.ts), upstream's hiddenFileIds(user, owner).has(file.id) about one file."
+    },
+    {
       "from": "modules/files/file-hashes.ts",
       "names": [],
       "to": [
@@ -84430,6 +84825,17 @@
         "modules/publishing/branding.ts"
       ],
       "note": "The fork updates branding to validate values before consuming them."
+    },
+    {
+      "from": "modules/publishing/branding.ts",
+      "names": [
+        "uploadBranding",
+        "removeBrandingAsset"
+      ],
+      "to": [
+        "modules/publishing/branding.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/scheduling/ui/sidebar-calendar.tsx",
@@ -88257,7 +88663,7 @@
       "to": [
         "tests/browser/workspace-lifecycle.spec.ts"
       ],
-      "note": "The fork updates workspace-lifecycle.spec to validate values before consuming them. Close desktop Settings before going to Trash and check the confirmation backdrop inside its own portal when dialogs are nested."
+      "note": "The fork updates workspace-lifecycle.spec to validate values before consuming them. Close desktop Settings before going to Trash and check the confirmation backdrop inside its own portal when dialogs are nested. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
     },
     {
       "from": "tests/browser/workspace.spec.ts",
@@ -91076,6 +91482,16 @@
         "modules/documents/ui/subspace-overview.tsx"
       ],
       "note": "Keeps formatDateValue (ISO, 24 hours) instead of formatDateValueHere (sync 80bc1288)."
+    },
+    {
+      "from": "modules/documents/ui/subspace-overview.tsx",
+      "names": [
+        "SubspaceOverview"
+      ],
+      "to": [
+        "modules/documents/ui/subspace-overview.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
     },
     {
       "from": "modules/documents/ui/page-properties.tsx",
@@ -94587,6 +95003,19 @@
       "note": "BootTheme lives in modules/shared/boot-theme.ts; inputs are parsed with zod; a theme without formattingToolbar leaves K-Note's own default (hidden)."
     },
     {
+      "from": "modules/appearance/ui-themes-server.ts",
+      "names": [
+        "saveTheme",
+        "deleteTheme",
+        "chooseTheme",
+        "setWorkspaceTheme"
+      ],
+      "to": [
+        "modules/appearance/ui-themes-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/appearance/workspace-theme.ts",
       "names": [
         "derivePalette"
@@ -97284,6 +97713,16 @@
         "modules/calls/media.ts"
       ],
       "note": "Sync ee1381b1: Lint rules of the fork (no type assertions, unknown parameters, void or empty handlers); behaviour unchanged."
+    },
+    {
+      "from": "modules/calls/media.ts",
+      "names": [
+        "removeParticipant"
+      ],
+      "to": [
+        "modules/calls/media.ts"
+      ],
+      "note": "Fork: the removed person goes to sharePeopleChanged()."
     },
     {
       "from": "modules/calls/ui/call-people.tsx",
@@ -102378,6 +102817,26 @@
       "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
     },
     {
+      "from": "modules/api/api.ts",
+      "names": [
+        "command"
+      ],
+      "to": [
+        "modules/api/api.ts"
+      ],
+      "note": "Fork: the signal for the own settings (changesOwnSettings()) goes out with bootstrapChangedOnCommit() inside the transaction, because pages.bulk runs the favourite command inside its own. database.settings calls treeChangedOnCommit(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
+    },
+    {
+      "from": "modules/api/api.ts",
+      "names": [
+        "OWN_SETTINGS"
+      ],
+      "to": [
+        "modules/api/api.ts"
+      ],
+      "note": "Fork: also names the commands for favourites, the capture inbox, tasks seen, the checklist, the sample space and the AI settings, so the person's other tabs load the bootstrap. A new command that writes what the bootstrap carries for one person belongs here."
+    },
+    {
       "from": "modules/api/data-steps.ts",
       "names": [
         "sortsByNameForExistingViews",
@@ -103351,6 +103810,18 @@
         "modules/journal/journal-extras.ts"
       ],
       "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
+    },
+    {
+      "from": "modules/journal/journal-extras.ts",
+      "names": [
+        "setJournalLock",
+        "unlockUntil",
+        "lockJournalNow"
+      ],
+      "to": [
+        "modules/journal/journal-extras.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/marketplace/plugins.ts",
@@ -106362,6 +106833,16 @@
       "note": "Sync fd6f308e: the start of an entry is checked instead of asserted; the end over midnight is ported."
     },
     {
+      "from": "modules/home/ui/widgets.tsx",
+      "names": [
+        "RecentWidget"
+      ],
+      "to": [
+        "modules/home/ui/widgets.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes(). A new upstream view that shows pages' updated_at from the bootstrap needs it too."
+    },
+    {
       "from": "modules/publishing/public-value.ts",
       "names": [
         "publicText"
@@ -107466,6 +107947,20 @@
       "note": "Sync fd6f308e: the worked-out value of a record's rollup, formula or progress is workedOut(); recordProperty also returns the field. Upstream's shown texts are ported."
     },
     {
+      "from": "modules/search/collections.ts",
+      "names": [
+        "createCollection",
+        "updateCollection",
+        "deleteCollection",
+        "restoreCollection",
+        "reorderCollections"
+      ],
+      "to": [
+        "modules/search/collections.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/marketplace/marketplace-official-extra/databases.ts",
       "names": [
         "extraDatabases"
@@ -107803,6 +108298,16 @@
       "note": "Sync fd6f308e: 'Beginnen mit' (useOfficeStarts) ported."
     },
     {
+      "from": "modules/folders/ui/folder-view.tsx",
+      "names": [
+        "FolderView"
+      ],
+      "to": [
+        "modules/folders/ui/folder-view.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
       "from": "modules/folders/ui/public-folder.tsx",
       "names": [
         "PublicFolder"
@@ -107961,6 +108466,17 @@
         "modules/platform/db.ts"
       ],
       "note": "Sync fd6f308e: The vocabulary_marks step reads the columns with pragmaColumnNames."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "migrate",
+        "migrateTreeVersions"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Fork: migrateTreeVersions() is the last step of migrate(): triggers cache_tree_* move \"tree:<workspace>\" in cache_versions with everything about a page but updated_at. Keep it after every upstream step that adds a column to pages; the trigger is made anew by itself, and scripts/db-pg-schema.mjs writes it for PostgreSQL. No schema number of its own, so upstream's next number stays free."
     },
     {
       "from": "modules/ui/ui/confirm-button.tsx",
@@ -108908,6 +109424,16 @@
       "note": "Sync fd6f308e: the un-tick check reads the stored cells with storedCells (requireRow answers their JSON text)."
     },
     {
+      "from": "modules/mobile/mobile-widget-actions.ts",
+      "names": [
+        "readAllMentions"
+      ],
+      "to": [
+        "modules/mobile/mobile-widget-actions.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/onboarding/ui/onboarding.tsx",
       "names": [
         "Onboarding"
@@ -109374,6 +109900,33 @@
         "modules/workspaces/workspace-live.ts"
       ],
       "note": "Sync fd6f308e: Lint: the global holder is typed once."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "Changes",
+        "BusMessage",
+        "empty",
+        "remoteChanges",
+        "received",
+        "versionChanges",
+        "round",
+        "deliver"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "Fork: \"tree\" is signalled for \"tree:<workspace>\", not \"pages:<workspace>\"; a workspace of which only \"pages:\" moved goes into `contents` and is signalled as \"pages\" without ids. On the bus it is named under `trees` as well, for instances without `contents`. A new upstream source of the bootstrap that only touches pages.updated_at calls treeChanged()."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "LivePart"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "\"contents\": pages changed that the tree does not show, so the tab does not ask for the bootstrap."
     },
     {
       "from": "scripts/gallery/scenes.ts",
@@ -111046,6 +111599,16 @@
       "note": "Strict lint: typed declarations and zod for stored data instead of casts. Same behaviour. (Sync fd6f308e)"
     },
     {
+      "from": "modules/tasks/doc-tasks.ts",
+      "names": [
+        "syncTasksForActor"
+      ],
+      "to": [
+        "modules/tasks/doc-tasks.ts"
+      ],
+      "note": "Fork: badgesChanged() asks the people a changed task is listed for, for the bootstrap. newCountChanged() adds those whose number of new tasks changed. A new upstream rule in taskRows for who sees a task without a person needs it too."
+    },
+    {
       "from": "modules/office/ui/office-document.css",
       "selectors": [
         ".office-doc-badge"
@@ -112522,6 +113085,42 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
+    },
+    {
+      "from": "tests/media-reuse.test.ts",
+      "names": [],
+      "to": [
+        "tests/media-reuse.test.ts"
+      ],
+      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private."
+    },
+    {
+      "from": "tests/access-audit.test.ts",
+      "names": [],
+      "to": [
+        "tests/access-audit.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Type database fields and views, narrow page variants and check raw journal, CalDAV and webhook results before testing private records and locks. Also asks fileHidden about every file (tests/helpers/same-hidden-files.ts), with trashed records and meeting audio."
+    },
+    {
+      "from": "tests/private-record-file-reference.test.ts",
+      "names": [],
+      "to": [
+        "tests/private-record-file-reference.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Narrow the page file list and validate the destination ID with the original pageId and id fallback before checking copied files. Also asks fileHidden about every file (tests/helpers/same-hidden-files.ts)."
+    },
+    {
+      "from": "modules/databases/row-files.ts",
+      "names": [
+        "hiddenFileIds",
+        "hiddenRowFileIds",
+        "uploadedForHidden"
+      ],
+      "to": [
+        "modules/databases/row-files.ts"
+      ],
+      "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks. rowFileHidden (new) asks the same about one file, for GET /api/files: port an upstream change of hiddenRowFileIds (a new place a record keeps files in, another rule for a shared file) into it as well; tests/row-file-hidden.test.ts compares the two. It reads in a transaction with the option snapshot (modules/platform/db-driver: context.ts TxOptions, BEGIN and the hooks around the commit in sqlite.ts and postgres.ts), keep that when upstream changes the drivers. audioRefs is the audio loop of hiddenRowFileIds. uploadedForHidden reads the grants through one JSON list parameter, as a file can be used by more private records than a statement takes parameters."
     }
   ]
 }

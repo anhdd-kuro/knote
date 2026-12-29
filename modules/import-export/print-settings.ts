@@ -13,6 +13,7 @@ import { usersTable } from "@/modules/platform/db-schema/users";
 import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireMember } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import {
   PRINT_PRESET_LIMITS,
   normalizePreset,
@@ -56,6 +57,7 @@ export async function workspacePrintPresets(workspaceId: string): Promise<Worksp
 
 async function setWorkspacePresets(workspaceId: string, stored: string | null) {
   await orm.update(workspacesTable).set({ print_presets: stored }).where(eq(workspacesTable.id, workspaceId));
+  treeChangedOnCommit(workspaceId);
 }
 
 // A list as sent: every preset valid, unique ids (a repeated or missing one

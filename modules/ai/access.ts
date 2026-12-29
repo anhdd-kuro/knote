@@ -30,6 +30,7 @@ import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { memberRole, pageRole, requirePage, spaceRole } from "@/modules/workspaces/permissions";
 import { canSharePage } from "@/modules/workspaces/page-share";
 import { canManageSpace } from "@/modules/workspaces/space-manage";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import type { Identity, Page, Space } from "@/modules/shared/types";
 import { assertSettingsCaller } from "./settings";
 import { mapAsync } from "@/modules/shared/each-async";
@@ -151,6 +152,7 @@ export async function setAiBlock(user: Identity, raw: Parameters<typeof blockInp
       .values({ target_id: b.targetId, kind: b.kind, workspace_id: target.workspaceId, created_by: user.id, created_at: Date.now() })
       .onConflictDoNothing({ target: aiBlocksTable.target_id });
   else await orm.delete(aiBlocksTable).where(eq(aiBlocksTable.target_id, b.targetId));
+  treeChangedOnCommit(target.workspaceId);
   await audit(user.id, b.blocked ? "ai.block" : "ai.unblock", b.targetId, b.kind);
   return await aiBlockInfo(user, b.targetId, b.kind);
 }

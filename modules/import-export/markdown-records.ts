@@ -2,6 +2,7 @@
 // Obsidian keeps notes): the title from "title:", the first heading or the
 // file name, properties from the frontmatter by name, the rest as the
 // record document. Missing properties can be created with a guessed type.
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { parseCheckbox, readNumber } from "@/modules/database-model/table-database";
 import { isMultiPerson, personCell } from "@/modules/database-model/person-values";
 import { colorOptions } from "@/modules/database-model/option-colors";
@@ -361,6 +362,7 @@ export async function importMarkdownRecords(
         .update(databasesTable)
         .set({ fields: JSON.stringify(next), version: sql`${databasesTable.version} + 1` })
         .where(eq(databasesTable.page_id, page.id));
+    await taskRulesChanged(page.id, { fields }, { fields: next });
     await syncTagFieldOptions(page.workspace_id);
     let updated = 0;
     await forEachAsync(rows, async ({ file, cells }, i) => {

@@ -33,6 +33,7 @@ import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { pageRole, requireMember, spaceRole } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { journalLocked } from "@/modules/page-locks/page-locks";
 import {
   asDef,
@@ -476,6 +477,7 @@ export async function changeScope(user: Identity, kind: MetaKind, input: { works
       await rewriteTagValues(user, b.workspaceId, item.name, null, use.spaceId, dbs);
     } else await relinkValues(pageIds, item, null);
   }
+  treeChangedOnCommit(b.workspaceId);
   if (kind === "tag") await syncTagFieldOptions(b.workspaceId);
   await audit(user.id, `${kind}.scope`, item.id, `${item.name}: ${item.space_id ?? "workspace"} → ${b.spaceId ?? "workspace"}`);
   return { ok: true, id: item.id };

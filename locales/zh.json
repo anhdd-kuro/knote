@@ -7842,6 +7842,7 @@
   "File “{0}” is missing on the server. Backup cancelled.": "服务器上缺少文件“{0}”。备份已取消。",
   "File “{0}” kept as a note": "文件“{0}”保留为便签",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "绘图中的文件“{0}”未导入（仅支持 10 MB 以内的 PNG、JPEG、GIF 和 WebP）",
+  "File “{0}” was changed or deleted during the backup. Please start it again.": "文件“{0}”在备份期间被更改或删除。请重新开始备份。",
   "File (JSON)": "文件（JSON）",
   "File {0} is neither local nor in the bucket.": "文件 {0} 既不在本地，也不在存储桶中。",
   "File {0} of {1} …": "第 {0} 个文件，共 {1} 个…",
