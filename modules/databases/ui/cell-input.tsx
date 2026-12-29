@@ -1163,7 +1163,7 @@ function FilesInput({
                   } catch (e) {
                     const message = e instanceof Error && e.message ? e.message : t("Upload fehlgeschlagen.", "Upload failed.");
                     if (!group.current) return reportError(message);
-                    if (closing()) reportError(message);
+                    if (closing() || (inCell && added.length)) reportError(message);
                     setError(message);
                   }
                   attachUploaded.current(added);

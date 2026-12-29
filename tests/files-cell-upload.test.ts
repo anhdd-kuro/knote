@@ -36,9 +36,11 @@ const { setErrorToaster } = await import("../modules/ui/ui/ui");
 const FIELD: Field = { id: "f", name: "Files", type: "files" };
 const LONGER_THAN_THE_CLOSING = 400;
 
-async function uploadInCell(t: TestContext, leaveTo: "nothing" | "elsewhere", value: string[] = []) {
+async function uploadInCell(t: TestContext, leaveTo: "nothing" | "elsewhere" | "layer", value: string[] = [], later: Promise<string>[] = []) {
   const host = document.body.appendChild(document.createElement("div"));
-  const elsewhere = document.body.appendChild(document.createElement("button"));
+  const layer = document.body.appendChild(document.createElement("div"));
+  if (leaveTo === "layer") layer.setAttribute("data-layer", "");
+  const elsewhere = layer.appendChild(document.createElement("button"));
   const root = createRoot(host);
   const errors: ShownError[] = [];
   const stop = setErrorToaster((view) => errors.push(view));
@@ -46,15 +48,16 @@ async function uploadInCell(t: TestContext, leaveTo: "nothing" | "elsewhere", va
     await act(async () => root.unmount());
     stop();
     host.remove();
-    elsewhere.remove();
+    layer.remove();
   });
   const request = Promise.withResolvers<string>();
   const saved: unknown[] = [];
+  let uploads = 0;
   const save = Promise.withResolvers<boolean>();
   const show = (urls: string[]) => act(async () => {
     const cell = h(CellInput, {
       field: FIELD, value: urls, members: [], related: {},
-      upload: () => request.promise,
+      upload: () => (uploads++ ? later[uploads - 2] : request.promise),
       onChange: (next) => {
         saved.push(next);
         return save.promise;
@@ -65,18 +68,22 @@ async function uploadInCell(t: TestContext, leaveTo: "nothing" | "elsewhere", va
   await show(value);
   const picker = host.querySelector<HTMLInputElement>('input[type="file"]');
   assert.ok(picker);
-  Object.defineProperty(picker, "files", { configurable: true, value: [new win.File([], "a")] });
+  Object.defineProperty(picker, "files", { configurable: true, value: [new win.File([], "a"), ...later.map(() => new win.File([], "b"))] });
   await act(async () => { picker.dispatchEvent(new window.Event("change", { bubbles: true })); });
   await act(async () => {
     if (leaveTo === "elsewhere") elsewhere.focus();
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (leaveTo === "layer") {
+      await wait(LONGER_THAN_THE_CLOSING);
+      elsewhere.focus();
+    }
     await wait(LONGER_THAN_THE_CLOSING);
   });
   const settle = async (done: () => void) => {
     await act(async () => done());
     await act(async () => wait(LONGER_THAN_THE_CLOSING));
   };
-  return { host, errors, saved, show, request, save, settle, open: () => !!host.querySelector(".files-input") };
+  return { host, elsewhere, errors, saved, show, request, save, settle, open: () => !!host.querySelector(".files-input") };
 }
 
 for (const leaveTo of ["nothing", "elsewhere"] as const) {
@@ -105,6 +112,25 @@ test("a failed upload in a left table cell says so once and the cell closes", as
   assert.deepEqual(saved, []);
   assert.equal(errors.length, 1);
   assert.equal(open(), false);
+});
+
+test("a failed upload closes the cell once a menu opened meanwhile is left", async (t) => {
+  const { elsewhere, errors, request, settle, open } = await uploadInCell(t, "layer");
+  await settle(() => request.reject(new Error("upload failed")));
+  assert.equal(errors.length, 1);
+  assert.ok(open());
+  await settle(() => elsewhere.blur());
+  assert.equal(open(), false);
+});
+
+test("the second of two uploads fails: the first is attached and the failure is said", async (t) => {
+  const second = Promise.withResolvers<string>();
+  const { host, errors, saved, request, settle } = await uploadInCell(t, "nothing", [], [second.promise]);
+  await settle(() => request.resolve("https://example.org/a"));
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="url"]')?.focus());
+  await settle(() => second.reject(new Error("too large")));
+  assert.deepEqual(saved, [["https://example.org/a"]]);
+  assert.deepEqual(errors.map((error) => error.title), ["too large"]);
 });
 
 test("a cell that is full by the end of the upload says so once and closes", async (t) => {
