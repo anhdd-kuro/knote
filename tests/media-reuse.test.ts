@@ -29,6 +29,7 @@ const { duplicateGroups } = await import("../modules/whiteboards/file-duplicates
 const { acceptUpload } = await import("../modules/databases/upload-request");
 const { htmlState } = await import("../modules/document-model/document-server");
 const { pageUsesFile } = await import("../modules/workspaces/file-usage");
+const { saveFormSubmission } = await import("../modules/forms/forms");
 const { listFileTrash } = await import("../modules/files/file-trash");
 
 async function user(name: string): Promise<Identity> {
@@ -332,7 +333,7 @@ test("an upload equal to a readable file of the workspace reuses it; otherwise a
 });
 
 test("a reused upload goes into a record's Files property, a file without a link to the database does not", async () => {
-  const source = await page("Quelle der Vorlage");
+  const source = await page("Quelle der Vorlage", privateSpace);
   const db = await page("Unterlagen", team, "database");
   const { record } = z.object({ record: z.object({ rowId: z.string(), fileField: z.string() }) }).parse(
     await command(owner, { action: "media.toRecord", fileId: await file(db, "Erste.pdf", "%PDF-1.4 erste", { mime: "application/pdf" }), pageId: db, createFileField: true }),
@@ -345,6 +346,7 @@ test("a reused upload goes into a record's Files property, a file without a link
   const again = await upload(owner, db, "vorlage.txt", "same template");
   assert.equal(again.id, made.id);
   assert.equal(again.reused, true);
+  assert.equal(await readable(viewer, made.id), false);
   await put([made.id]);
   assert.deepEqual(JSON.parse((await stored()).cells)[record.fileField], [`/api/files/${made.id}`]);
   const own = await upload(editor, db, "eigene.txt", "own file");
@@ -354,6 +356,32 @@ test("a reused upload goes into a record's Files property, a file without a link
   const secret = await file(await page("Nur ich", privateSpace), "privat.txt", "private text", { mime: "text/plain" });
   await assert.rejects(put([made.id, secret], editor), /gehört nicht zu dieser Datenbank/);
   assert.equal(await readable(viewer, secret), false);
+});
+
+test("a form in the app takes a reused upload as a file and as a picture of an answer", async () => {
+  const source = await page("Quelle des Formulars", privateSpace);
+  const db = await page("Anfragen", team, "database");
+  await command(owner, {
+    action: "database.update",
+    pageId: db,
+    version: (await one<{ version: number }>("SELECT version FROM databases WHERE page_id=?", db))!.version,
+    fields: [{ id: "title", name: "Name", type: "text" }, { id: "files", name: "Anhang", type: "files" }, { id: "text", name: "Text", type: "text" }],
+    views: [{ id: "table", name: "Tabelle", type: "table", filters: [], sorts: [] }],
+  });
+  await command(owner, { action: "form.update", pageId: db, enabled: false, config: { questionStyles: { text: "long" }, richText: { text: "document" } } });
+  const submit = async (fid: string) =>
+    createdResult(await command(owner, { action: "form.submit", pageId: db, cells: { title: "Antwort", files: [`/api/files/${fid}`], text: `Bild\n\n![a](/api/files/${fid})` } })).id;
+  const made = await upload(owner, source, "skizze.txt", "same sketch");
+  await assert.rejects(submit(made.id), /Datei nicht gefunden/);
+  const again = await upload(owner, db, "skizze.txt", "same sketch");
+  assert.equal(again.id, made.id);
+  assert.equal(await readable(viewer, made.id), false);
+  await assert.rejects(saveFormSubmission(db, owner, { title: "Öffentlich", files: [`/api/files/${made.id}`] }, false), /Datei nicht gefunden/);
+  const answer = await submit(made.id);
+  const row = (await one<{ cells: string; content: string }>("SELECT cells,content FROM rows WHERE id=?", answer))!;
+  assert.deepEqual(JSON.parse(row.cells).files, [`/api/files/${made.id}`]);
+  assert.match(row.content, new RegExp(made.id));
+  assert.equal(await readable(viewer, made.id), true);
 });
 
 test("media.toRecord and media.toPage use the existing file", async () => {
