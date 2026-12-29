@@ -47972,7 +47972,7 @@
       "to": [
         "modules/ai/ask.ts"
       ],
-      "note": "Log the string message returned by errorMessage or a nonempty fallback while keeping the existing recovery path. The prompt calls the app K-Note instead of Flowplan."
+      "note": "Log the string message returned by errorMessage or a nonempty fallback while keeping the existing recovery path. The prompt calls the app K-Note instead of Flowplan. For \"the last …\" with matching journal days only the two best help sections stay after the ranking, so help text does not crowd out a day (tests/ai-ask-journal.test.ts)."
     },
     {
       "from": "modules/ai/database.ts",

@@ -424,7 +424,15 @@ export async function prepareAsk(user: Identity, raw: AskInput, signal?: AbortSi
       chunkPlain(section.paragraphs.join("\n\n")).forEach((text, index) => passages.push({ key: k, text, title, index, sourceRank: rank }));
     });
   }
-  const chosen = selectPassages(rankPassages(passages, searchTerms), ASK_LIMITS.passageChars, 3, ASK_LIMITS.maxSources);
+  // "The last …" about journal days: only the two best help sections, so that
+  // sections sharing one everyday word with the question do not take the
+  // places of the days. Cut after the ranking: the help's words weigh in it.
+  let ranking = rankPassages(passages, searchTerms);
+  if (recent && datedText.size) {
+    const bestHelp = [...new Set(ranking.filter((p) => help.has(p.key)).map((p) => p.key))].slice(0, 2);
+    ranking = ranking.filter((p) => !help.has(p.key) || bestHelp.includes(p.key));
+  }
+  const chosen = selectPassages(ranking, ASK_LIMITS.passageChars, 3, ASK_LIMITS.maxSources);
   // Passages without a single matching term and without meaning search are
   // noise: better "nothing found" than an answer from unrelated text.
   const useful = chosen.filter((p) => p.matched > 0 || (p.boost || 0) > 0);
