@@ -4155,11 +4155,14 @@ async function runCommand(
         if (
           b.version !== row.version &&
           !patchStillApplies(before, base, given)
-        )
-          throw new HttpError(
+        ) {
+          const conflict = new HttpError(
             409,
             "Datensatz wurde geändert. Bitte neu laden.",
           );
+          conflict.changedWhileWaiting = b.version === seen.version;
+          throw conflict;
+        }
         if (b.content !== undefined)
           throw new HttpError(
             400,

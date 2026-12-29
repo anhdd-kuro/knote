@@ -425,9 +425,9 @@ async function moveCalendarRecord(user: Identity, m: MeetingRow) {
   try {
     await move(row.version);
   } catch (error) {
-    if (!(error instanceof HttpError) || error.status !== 409) return;
+    if (!(error instanceof Error && "changedWhileWaiting" in error && error.changedWhileWaiting)) return;
     const [now] = await orm.select({ version: rowsTable.version }).from(rowsTable).where(eq(rowsTable.id, m.row_id)).limit(1);
-    if (!now || now.version === row.version) return;
+    if (!now) return;
     try {
       await move(now.version);
     } catch {}

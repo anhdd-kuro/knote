@@ -263,3 +263,20 @@ test("a meeting moved while somebody edits its calendar record moves the record 
   assert.equal(cells.title, "Review");
   assert.equal(cells.priority, "Hoch");
 });
+
+test("a meeting whose calendar record is refused for another reason is not written twice", async () => {
+  const owner = await person("Owner11");
+  const { wid, pageId } = await tasks(owner, ["Full"]);
+  await command(owner, { action: "workspace.modules", workspaceId: wid, turnOn: ["scheduling"] });
+  const { fields, views, version } = await database(pageId);
+  const calendar = { id: "plan", name: "Plan", type: "calendar", filters: [], sorts: [] };
+  const board = { id: "limits", name: "Limits", type: "board", filters: [], sorts: [], groupBy: "title", wip: { [JSON.stringify("Full")]: { max: 1, lock: true } } };
+  await command(owner, { action: "database.update", pageId, version, fields, views: [...views, calendar, board] });
+  const start = `${new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)}T10:00`;
+  await command(owner, { action: "scheduling.create", workspaceId: wid, title: "Review", start, timeZone: "UTC", duration: 30, calendar: { pageId, viewId: "plan" } });
+  const meeting = await one<{ id: string; row_id: string }>("SELECT id,row_id FROM sched_meetings WHERE db_page_id=?", pageId);
+  assert.ok(meeting);
+  const made = await stored(meeting.row_id);
+  await command(owner, { action: "scheduling.update", meetingId: meeting.id, title: "Full" });
+  assert.equal((await stored(meeting.row_id)).version, made.version + 1);
+});
