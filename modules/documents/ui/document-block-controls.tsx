@@ -277,8 +277,8 @@ type Measured = { node: object; parent: object | null; width: number; height: nu
 // A handle's key: its block's node. ProseMirror keeps the node objects of
 // the blocks a change did not touch, so typing in one block keeps the
 // handles of all others (keyed by position, every later block's handle was
-// mounted again per keystroke); a block that was added, moved or edited
-// gets its own. The same node twice (a duplicate) counts on.
+// mounted again per keystroke).
+// The same node twice (a duplicate) counts on.
 const nodeKeys = new WeakMap<object, number>();
 let nextNodeKey = 0;
 function blockKeys(blocks: { node: object }[]) {
@@ -543,6 +543,7 @@ export function DocumentBlockControls({
       idleSince = 0;
     // Per element: what is read again only when its block changed.
     let measured = new WeakMap<HTMLElement, Measured>();
+    let placed: PMNode | null = null;
     const now = () => {
       clearTimeout(idle);
       idle = idleSince = 0;
@@ -674,6 +675,7 @@ export function DocumentBlockControls({
         ];
       });
       geometry.current = next;
+      placed = doc;
       // During a glide the handles must start in this very frame.
       if (gliding.size) flushSync(() => setBlocks(next));
       else setBlocks(next);
@@ -708,12 +710,15 @@ export function DocumentBlockControls({
         setSelectionPositions(positions);
         // Typing: the handles' blocks follow the change at once (their
         // positions; the layout is read once typing pauses, #1415).
-        if (typingOnly(tr) && !dragging.current) {
+        if (typingOnly(tr) && !dragging.current && tr.before === placed) {
           geometry.current = geometry.current.flatMap((b) => {
             const pos = tr.mapping.map(b.pos),
               node = tr.doc.nodeAt(pos);
+            const key = nodeKeys.get(b.node);
+            if (node && key !== undefined && !nodeKeys.has(node)) nodeKeys.set(node, key);
             return node ? [{ ...b, pos, node, end: tr.mapping.map(b.end), parentPos: b.parentPos < 0 ? -1 : tr.mapping.map(b.parentPos) }] : [];
           });
+          placed = tr.doc;
           setBlocks(geometry.current);
           return typed();
         }

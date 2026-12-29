@@ -198,7 +198,7 @@ export const TaskDue = Extension.create<TaskDueOptions>({
                     return meta;
                   },
                   {
-                    side: -1,
+                    side: -101,
                     ignoreSelection: true,
                     key: `due-${pos}-${node.attrs.due}-${node.attrs.repeat}-${node.attrs.assignees}-${node.attrs.checked}-${editable()}`,
                   },

@@ -96,6 +96,7 @@ test("menus and outline stay at the text in a scrolled record", async ({ page },
     await page.keyboard.type("/");
     const slash = page.locator(".slash-menu");
     await expect(slash).toBeVisible();
+    await animationsDone(slash);
     const caret = await page.evaluate(() => {
       const r = document.getSelection()!.getRangeAt(0).getClientRects()[0];
       return { left: r.left, top: r.top, bottom: r.bottom };

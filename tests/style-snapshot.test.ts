@@ -3,7 +3,7 @@
 // named for --only that does not exist is refused before the run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffSnapshots as diffUntyped, load, pinLiveAdmin, save, unexpectedErrors, unknownStates } from "../scripts/style-snapshot.mjs";
+import { diffSnapshots as diffUntyped, load, pinLiveAdmin, readSheets, save, sheetName, unexpectedErrors, unknownStates } from "../scripts/style-snapshot.mjs";
 import type { JsonValue } from "../modules/shared/json-value";
 import { z } from "zod";
 
@@ -84,7 +84,7 @@ test("a list item's ::marker is recorded, so a marker colour change shows in the
     const page = await browser.newPage();
     const capture = async (style: string) => {
       await page.setContent(`<style>${style}</style><ol><li>eins</li></ol>`);
-      return page.evaluate(captureInPage);
+      return page.evaluate(captureInPage, false);
     };
     const a = await capture("");
     const b = await capture("li::marker { color: rgb(255, 0, 0) }");
@@ -179,4 +179,113 @@ test("a snapshot is saved as lines and loads again, also in the old one-object f
   assert.deepEqual(await load(join(dir, "new.json.gz")), result);
   writeFileSync(join(dir, "old.json.gz"), gzipSync(JSON.stringify(result)));
   assert.deepEqual(await load(join(dir, "old.json.gz")), result);
+});
+
+test("a style sheet is found in the other build by its name without the hash, and two of one name are refused", async () => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  assert.equal(sheetName("/assets/date-picker-Ce0EE_86.css"), "date-picker");
+  assert.equal(sheetName("/assets/index-a-b_c-12.css"), "index");
+  assert.equal(sheetName("/fonts.css"), "fonts.css");
+  const client = mkdtempSync(join(tmpdir(), "flowplan-swap-"));
+  try {
+    mkdirSync(join(client, "assets"));
+    writeFileSync(join(client, "fonts.css"), "a{}");
+    writeFileSync(join(client, "assets", "index-DQy7s8FD.css"), "b{}");
+    assert.deepEqual(readSheets(client), { "fonts.css": "a{}", index: "b{}" });
+    writeFileSync(join(client, "assets", "index-DQy7s8FE.css"), "c{}");
+    assert.throws(() => readSheets(client), /two style sheets named index/);
+  } finally {
+    rmSync(client, { recursive: true, force: true });
+  }
+});
+
+test("the swap sees a moved ::before and does not call a state it lost the same", async (t) => {
+  const { launchChromium } = await import("../scripts/chromium.mjs");
+  const { changedSheets, swapWith } = await import("../scripts/style-snapshot.mjs");
+  const { browser, error } = await launchChromium();
+  if (!browser) return t.skip(`No Chromium: ${error}`);
+  try {
+    const own = "a::before{content:'x'} button{color:rgb(1,2,3)}";
+    const open = async (focus: boolean) => {
+      const page = await browser.newPage();
+      await page.route("http://swap.test/**", async (route) => {
+        const css = route.request().url().endsWith(".css");
+        await route.fulfill({ contentType: css ? "text/css" : "text/html", body: css ? own : '<!doctype html><html><head><link rel="stylesheet" href="/index-DQy7s8FD.css"></head><body><a style="display:block;width:200px">file</a><button>tile</button></body></html>' });
+      });
+      await page.goto("http://swap.test/");
+      if (focus) await page.keyboard.press("Tab");
+      return page;
+    };
+    const summary = async (base: string, focus = false) => (await swapWith(changedSheets({ index: base }, { index: own }))(await open(focus))).summary;
+    assert.equal(await summary(own), "same");
+    assert.equal(await summary(own, true), "same");
+    assert.match(await summary(`${own} a::before{margin-left:48px}`), /DIFFERENCES/);
+    await assert.rejects(summary(`${own} button:focus-visible{display:none}`, true), /not the same state after the swap/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a state lost by the swap stays a failure until it opens again and compares", async () => {
+  const { untilStill } = await import("../scripts/style-snapshot.mjs");
+  const lost = "not the same state after the swap: color at html";
+  const run = async (...errors: (string | undefined)[]) => {
+    let opened = 0;
+    const { error } = await untilStill(async () => ({ error: errors[opened++] }));
+    return { error, opened };
+  };
+  assert.deepEqual(await run(undefined), { error: undefined, opened: 1 });
+  assert.deepEqual(await run("timeout"), { error: "timeout", opened: 1 });
+  assert.deepEqual(await run(lost, "timeout", "timeout"), { error: lost, opened: 3 });
+  assert.deepEqual(await run(lost, "timeout", undefined), { error: undefined, opened: 3 });
+});
+
+test("only a known restless state may stay out of the comparison after the swap", async () => {
+  const { mustCompare } = await import("../scripts/style-snapshot.mjs");
+  const lost = "not the same state after the swap: color at html";
+  assert.equal(mustCompare("math-popover-results", lost), false);
+  assert.equal(mustCompare("my-tasks-menu-reminder", lost), true);
+  assert.equal(mustCompare("home", lost), true);
+  assert.equal(mustCompare("home", "locator.waitFor: Timeout"), false);
+});
+
+test("a menu that follows its scroller stays at its place in a snapshot", async (t) => {
+  const { launchChromium } = await import("../scripts/chromium.mjs");
+  const { captureInPage } = await import("../scripts/style-snapshot.mjs");
+  const { browser, error } = await launchChromium();
+  if (!browser) return t.skip(`No Chromium: ${error}`);
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<div id="box" style="height:100px;overflow:auto"><div style="height:900px"></div></div><p id="menu" style="position:fixed;top:40px;margin:0">menu</p><p id="fade" style="margin:0">fade</p>');
+    const top = await page.evaluate(() => {
+      const range = { rangeStart: "0px", rangeEnd: "1000000px", fill: "both" };
+      document.querySelector("#menu")!.animate([{ translate: "0px 0px" }, { translate: "0px -1000000px" }], { timeline: new ScrollTimeline({ source: document.querySelector("#box")!, axis: "y" }), ...range } as KeyframeAnimationOptions);
+      document.querySelector("#fade")!.animate([{ opacity: 0 }, { opacity: 1 }], 60_000);
+      return document.querySelector("#menu")!.getBoundingClientRect().top;
+    });
+    await page.evaluate(captureInPage, false);
+    assert.equal(await page.evaluate(() => document.querySelector("#menu")!.getBoundingClientRect().top), top);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#fade")!).opacity), "1");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("SVG text is measured anew without a trace in its style", async (t) => {
+  const { launchChromium } = await import("../scripts/chromium.mjs");
+  const { remeasureSvgText } = await import("../scripts/style-snapshot.mjs");
+  const { browser } = await launchChromium();
+  if (!browser) return t.skip("no Chromium");
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<style>.gone{display:none}</style><svg><text>a</text><text style="fill: red">b</text><text class="gone">c</text></svg>');
+    const before = await page.locator("svg").innerHTML();
+    await page.evaluate(remeasureSvgText);
+    assert.equal(await page.locator("svg").innerHTML(), before);
+    assert.deepEqual(await page.locator("text").evaluateAll((all) => all.map((text) => getComputedStyle(text).display)), ["block", "block", "none"]);
+  } finally {
+    await browser.close();
+  }
 });
