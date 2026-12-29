@@ -3462,11 +3462,6 @@ async function runCommand(
         if (workspaceOffView) throw workspaceModuleOffError(workspaceOffView);
         if (fields.filter((f) => f.type === "aliases").length > 1)
           throw new HttpError(400, "Eine Datenbank hat höchstens eine Alias-Eigenschaft.");
-        // Aliases weigh like the title in the search: index the records again
-        // when the aliases property changes.
-        // INSERT … SELECT: raw (here and below).
-        if (aliasField(fields)?.id !== aliasField(d.fields)?.id)
-          await run("INSERT INTO search_dirty SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
         // Renamed options: records, views, settings and forms follow
         // (before the done rule is copied to progress properties).
         afterCommit.push(...(await applyOptionRenames(user, await write(), d.fields, fields, views, b.optionRenames)));
@@ -3516,21 +3511,17 @@ async function runCommand(
         await validateViewRowOrders(pid(), views);
         // Changed read rules change what search may index, so does "In
         // Suche einbeziehen" (#1170).
-        if (
+        const listChanged =
           JSON.stringify(d.fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true])) !==
-          JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]))
-        ) {
-          // INSERT … SELECT: raw.
-          await run(
-            "INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
-            pid(),
-          );
-          await run(
-            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? UNION ALL SELECT ?,'' WHERE true ON CONFLICT DO NOTHING",
-            pid(),
-            pid(),
-          );
-        }
+          JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
+        // INSERT … SELECT: raw (here and below).
+        if (listChanged)
+          await run("INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
+        // Aliases weigh like the title in the search: index the records again
+        // when the aliases property changes.
+        if (listChanged || aliasField(fields)?.id !== aliasField(d.fields)?.id)
+          await run("INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
+        if (listChanged) await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Another type: values the new one can hold are written its way.
         await convertTypes(user.id, pid(), d.fields, fields, async () => versionKept || databaseSnapshot(user, await write()));
         // Formatted text (#126): a property that becomes or stops being
