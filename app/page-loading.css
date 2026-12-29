@@ -481,6 +481,12 @@ html[data-route-shape="whiteboard"] .route-pending > .route-pending-page[data-sh
   font-size: var(--text-md);
   box-shadow: var(--shadow);
 }
+/* Over a line of text ("Loading…", the chat) it would hide the text: room of
+   its own. */
+.load-slow:has(+ p) {
+  position: static;
+  height: auto;
+}
 /* A dashboard tile is as low as its one line of text: the note gets room of
    its own. */
 .dashboard-tile-body .load-slow:has(.load-slow-card) {
