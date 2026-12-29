@@ -675,10 +675,9 @@ test("the dragged row goes with another reload: the next change shows", async (t
   await type(document.querySelector<HTMLSelectElement>('select[aria-label="Database"]'), "db");
   await list.settle();
   assert.equal(rowsOf(list.host), 0);
-  list.requests();
   await changedElsewhere();
   await list.settle();
-  assert.equal(list.requests(), 1);
+  assert.equal(list.requests(), 2);
 });
 
 for (const kind of ["record", "task"] as const)
