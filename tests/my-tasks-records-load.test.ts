@@ -657,7 +657,7 @@ test("the edited row goes with another reload: the next change shows, and the ro
   assert.equal(list.host.querySelector("textarea.my-task-title-edit"), null);
 });
 
-test("the dragged row goes with another reload: the next change shows", async (t) => {
+test("the dragged row goes with another reload: the next change shows", { timeout: 30_000 }, async (t) => {
   const list = await mount(t);
   await list.render();
   const row = list.host.querySelector("li[data-task-key]");
@@ -674,10 +674,14 @@ test("the dragged row goes with another reload: the next change shows", async (t
   list.server.records = [];
   await type(document.querySelector<HTMLSelectElement>('select[aria-label="Database"]'), "db");
   await list.settle();
-  assert.equal(rowsOf(list.host), 0);
-  await changedElsewhere();
   await list.settle();
+  assert.equal(rowsOf(list.host), 0);
   assert.equal(list.requests(), 2);
+  list.server.records = [{ ...record, title: "Gates", version: 2 }];
+  await changedElsewhere();
+  for (let i = 0; i < 25 && !list.host.textContent.includes("Gates"); i++) await list.settle();
+  assert.equal(rowsOf(list.host), 1);
+  assert.equal(list.requests(), 1);
 });
 
 for (const kind of ["record", "task"] as const)
