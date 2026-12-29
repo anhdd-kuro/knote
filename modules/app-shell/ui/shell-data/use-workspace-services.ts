@@ -1,9 +1,13 @@
 import { tr } from "@/modules/i18n/locale-tag";
 import { STUDY_PENDING, studyPendingFlag } from "@/modules/study/study-pending-flag";
 import { joinRefusalText } from "@/modules/workspaces/ui/join-refusal";
-import { useCallback, useEffectEvent } from "react";
+import { pageLocationHash } from "@/modules/ui/page-location";
+import { useCallback, useEffectEvent, useRef } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
-import { showToast } from "@/modules/ui/ui/toast";
+import { currentToast, dismissToast, showToast } from "@/modules/ui/ui/toast";
+import { backOnline, browserTimers } from "@/modules/app-shell/back-online";
+import { unsentEntries } from "@/modules/unsent/unsent";
+import { unsentStorage } from "@/modules/unsent/ui/unsent-store";
 import { appCache, bootKey, DOCUMENT_PERSIST_BYTES, pageCachePolicy, pageKey, type PolicyData } from "@/modules/shared/swr-cache";
 import { workspaceCookie } from "@/modules/workspaces/last-workspace";
 import { configurePrefetch, installPrefetch } from "../prefetch";
@@ -11,13 +15,15 @@ import { endedSession, heldBySession, setErrorToaster, deviceOffline } from "@/m
 import { loadEditor, loadDatabaseView, loadFolderView, loadWhiteboard } from "../lazy-views";
 import { backgroundFailure, preloadFailed } from "../background-tasks";
 import type { PageDataState } from "./use-page-data";
+import type { ShellDialogs } from "../dialogs/use-shell-dialogs";
 import type { ShellEnvironment } from "../use-shell-environment";
 import type { WorkspaceAppProps } from "../workspace-app-props";
-export function useWorkspaceServices({ core, env, props }: { core: PageDataState; env: ShellEnvironment; props: WorkspaceAppProps }) {
+export function useWorkspaceServices({ core, dialogs, env, props }: { core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; props: WorkspaceAppProps }) {
   "use no memo";
-  const { boot, bootRef, bootState, currentId, dataState, notify } = core;
+  const { boot, bootRef, bootState, currentId, dataState, notify, offlineQueue, online } = core;
   const { t } = env;
-  const { inviteResult, joinResult } = props;
+  const { initial, inviteResult, invitePage, joinResult } = props;
+  const { setOnboarding } = dialogs;
   // Every failure goes through showError()/reportError() in modules/ui/ui/ui.tsx:
   // friendly copy per kind, inline in an open dialog, otherwise this toast.
   useSubscription(
@@ -28,6 +34,7 @@ export function useWorkspaceServices({ core, env, props }: { core: PageDataState
           text: view.title,
           detail: view.detail,
           tone: "error",
+          offline: view.kind === "offline",
           // Errors stay a little longer; one with a retry until it is used.
           duration: retry ? 12000 : 8000,
           ...(!!retry && { action: { label: tr("Erneut versuchen", "Retry"), run: retry } }),
@@ -35,6 +42,33 @@ export function useWorkspaceServices({ core, env, props }: { core: PageDataState
       }),
     [],
   );
+  // Back online: the messages about it go, and once nothing waits on this
+  // device that is said (modules/app-shell/back-online.ts).
+  const waitsHere = useEffectEvent(() => {
+    const notes = unsentStorage();
+    return !!(offlineQueue.queue.length || offlineQueue.failed.length || offlineQueue.syncing) || studyPendingFlag() || !!(notes && unsentEntries(notes, bootState.user.id).length);
+  });
+  const returned = useRef<ReturnType<typeof backOnline> | null>(null);
+  useSubscription(() => {
+    const watch = backOnline({
+      waiting: () => waitsHere(),
+      onSent: () => {
+        if (!currentToast()) showToast({ text: tr("Wieder online, alles übertragen.", "Back online, everything sent."), duration: 4000 });
+      },
+    }, browserTimers);
+    returned.current = watch;
+    return () => {
+      watch.stop();
+      returned.current = null;
+    };
+  }, []);
+  const connectionBack = useCallback(() => returned.current?.back(), []);
+  useSubscription(() => {
+    const shown = online ? currentToast() : null;
+    if (shown?.offline) dismissToast(shown.id);
+    // Offline again: nothing is said until the next return.
+    return () => returned.current?.stop();
+  }, [online]);
   // Flashcard ratings made offline (modules/study/ui/sync.ts): sent once
   // the connection is back. The sending is loaded only while some wait on
   // this device and the device is online (modules/study/study-pending-flag.ts).
@@ -149,20 +183,26 @@ export function useWorkspaceServices({ core, env, props }: { core: PageDataState
     };
   }, []);
   // An invitation link: say what happened and drop it from the address.
-  const announceInvite = useEffectEvent(() => {
-    if (!inviteResult) return false;
+  const announceInvite = useEffectEvent((hash: string) => {
+    // A guest who comes for a page sees that page first; the introduction
+    // waits for a visit that starts elsewhere.
+    if (initial.onboarding && initial.workspace.guest && (invitePage || hash.startsWith("#page="))) setOnboarding(false);
+    if (!inviteResult) return null;
     notify(
       inviteResult === "accepted"
         ? t(`Einladung angenommen – willkommen in „${boot.workspace.name}“.`, `Invitation accepted – welcome to “${boot.workspace.name}”.`)
         : t("Dieser Einladungslink ist ungültig oder wurde schon verwendet.", "This invitation link is invalid or was already used."),
     );
-    return true;
+    // The invitation to a page opens it.
+    return { hash: hash || (invitePage ? pageLocationHash({ pageId: invitePage }) : "") };
   });
   useLayoutSync(() => {
-    if (!announceInvite()) return;
-    const url = new URL(location.href);
+    const url = new URL(window.location.href);
+    const invited = announceInvite(url.hash);
+    if (!invited) return;
     url.searchParams.delete("invite");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (invited.hash !== url.hash) window.location.hash = invited.hash;
   }, []);
   const announceJoin = useEffectEvent(() => {
     if (!joinResult) return false;
@@ -179,6 +219,6 @@ export function useWorkspaceServices({ core, env, props }: { core: PageDataState
     url.searchParams.delete("join");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, []);
-  return { cachePolicy };
+  return { cachePolicy, connectionBack };
 }
 export type WorkspaceServices = ReturnType<typeof useWorkspaceServices>;

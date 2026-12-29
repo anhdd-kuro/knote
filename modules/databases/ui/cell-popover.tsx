@@ -26,6 +26,7 @@ import { listPlacement, type ListPlacement } from "@/modules/ui/ui/select";
 import { useFollowScroll } from "@/modules/ui/scroll-follow";
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { useMedia } from "@/modules/ui/ui/use-media";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const shownFocusable = (root: ParentNode) =>
@@ -125,7 +126,13 @@ export function CellPopover({
     return () => clearTimeout(blurTimer.current);
   }, [placed]);
   const row = () => anchor.current?.closest("tr") ?? null;
-  // Return to the cell so arrow keys can navigate from it.
+  // Return keeps what was typed, as a press elsewhere does.
+  useBackLayer(true, () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && box.current?.contains(active)) active.blur();
+    close();
+  });
+  // Back to the cell so arrow keys can navigate from it.
   const toRow = () => {
     const cell = anchor.current?.closest<HTMLElement>("td[data-keyboard-cell]");
     if (cell) requestAnimationFrame(() => cell.isConnected && cell.focus({ preventScroll: true }));

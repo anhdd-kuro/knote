@@ -20,7 +20,7 @@ import { ZONE_COOKIE, parseZone } from "@/modules/shared/person-day"
 import { requestBrand } from "@/modules/publishing/branding"
 import { maintenanceNotice } from "@/modules/admin/admin-ops"
 import { authFrame } from "@/modules/auth/auth-frame"
-import { loginOptions } from "@/modules/auth/local-auth"
+import { invitationPreview, loginOptions } from "@/modules/auth/local-auth"
 import { marketplaceConfig } from "@/modules/marketplace/marketplace-config"
 
 export async function workspaceData() {
@@ -53,6 +53,8 @@ export async function workspaceData() {
   await rememberLocale(user.id, locale)
   await withContentLocale(locale, () => ensureWorkspace(user.id))
   const account = invite || join ? await one<User>("SELECT * FROM users WHERE id=?", user.id) : null
+  // The page it shares, read before it is used up: the app opens there.
+  const invitePage = invite ? (await invitationPreview(invite))?.page?.id : undefined
   const invited = invite && account ? await acceptInviteToken(account, invite) : null
   const joined = join && !invite && account ? await acceptInviteLink(account, join, clientAddress(head)) : null
   const jar = await cookies()
@@ -74,6 +76,7 @@ export async function workspaceData() {
       initial,
       startGate,
       maintenance: await maintenanceNotice(),
+      invitePage: invited ? invitePage : undefined,
       inviteResult: invite ? (invited ? ("accepted" as const) : ("invalid" as const)) : undefined,
       joinResult: joined ? (joined.status === "refused" ? joined.reason : joined.status) : undefined,
       layout: parseLayout(jar.get(LAYOUT_COOKIE)?.value),

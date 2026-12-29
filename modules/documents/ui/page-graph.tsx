@@ -6,10 +6,12 @@ import { z } from "zod";
 import { elementOf } from "@/modules/ui/dom-target";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { documentError } from "./document-action";
+import { counted } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { Graph, MagnifyingGlass } from "@phosphor-icons/react";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 
@@ -109,6 +111,8 @@ function WorkspaceGraph({
 }) {
   const t = useT();
   const [graph, setGraph] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [parents, setParents] = useState(false);
   const [orphans, setOrphans] = useState(true);
   const [filter, setFilter] = useState("");
@@ -134,7 +138,16 @@ function WorkspaceGraph({
     () => api<{ nodes: Node[]; edges: Edge[] }>(`/api/graph?workspace=${workspaceId}&days=${days}`),
     [workspaceId, days],
   );
-  useAbortableTask(loadGraph, { onSuccess: setGraph, onError: (e) => onError(documentError(e)) });
+  useAbortableTask(loadGraph, {
+    reload: attempt,
+    onStart: () => setFailed(null),
+    onSuccess: setGraph,
+    onError(e) {
+      // Another view of the days did not come: the graph shown stays.
+      if (graph) onError(documentError(e));
+      else setFailed(e);
+    },
+  });
   const edges = (graph?.edges || []).filter((e) => parents || e.kind === "link");
   const nodes = useMemo(() => {
     if (!graph) return [];
@@ -240,19 +253,22 @@ function WorkspaceGraph({
           </Select>
         </label>
         <span className="graph-count ml-auto [font-size:var(--text-md)] text-muted-foreground">
-          {pageCount} {t("Seiten ·", "pages ·")}{" "}
-          {dayCount > 0 && <>{dayCount} {t("Journaltage ·", "journal days ·")}{" "}</>}
-          {edges.filter((e) => e.kind === "link").length} {t("Links", "links")}
+          {counted(t, "pages", pageCount)} ·{" "}
+          {dayCount > 0 && <>{counted(t, "journalDays", dayCount)} ·{" "}</>}
+          {counted(t, "links", edges.filter((e) => e.kind === "link").length)}
         </span>
       </div>
       {!graph ? (
-        <p className="muted">{t("Graph wird berechnet …", "Computing graph …")}</p>
+        <LoadState error={failed} onRetry={() => setAttempt((n) => n + 1)}>
+          <p className="muted">{t("Graph wird berechnet …", "Computing graph …")}</p>
+        </LoadState>
       ) : (
         <svg
           ref={svg}
           className="graph-canvas w-full h-[min(72vh,theme(--spacing-fixed-760))] [background:radial-gradient(circle_at_theme(--spacing-fixed-1)_theme(--spacing-fixed-1),_color-mix(in_srgb,_var(--text)_9%,_transparent)_theme(--spacing-fixed-1),_transparent_0)_0_0_/_theme(--spacing-fixed-22)_theme(--spacing-fixed-22),_var(--surface)] touch-none [user-select:none]"
-          role="img"
-          aria-label={t(`Graph mit ${nodes.length} Seiten`, `Graph with ${nodes.length} pages`)}
+          // A group, not an image: its pages are links.
+          role="group"
+          aria-label={nodes.length === 1 ? t("Graph mit 1 Seite", "Graph with 1 page") : t(`Graph mit ${nodes.length} Seiten`, `Graph with ${nodes.length} pages`)}
           onPointerDown={(e) => {
             if (elementOf(e.target)?.closest("[data-node]")) return;
             drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
@@ -265,6 +281,10 @@ function WorkspaceGraph({
             setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
           }}
           onPointerUp={() => {
+            drag.current = null;
+          }}
+          // The system took the finger (a back swipe, a call): no drag goes on.
+          onPointerCancel={() => {
             drag.current = null;
           }}
         >
@@ -302,7 +322,7 @@ function WorkspaceGraph({
                     node.pageTitle
                       ? `${node.title} · ${node.pageTitle}`
                       : node.kind === "journal-month"
-                        ? t(`${node.title} · ${node.days} Journaltage`, `${node.title} · ${node.days} journal days`)
+                        ? node.days === 1 ? t(`${node.title} · 1 Journaltag`, `${node.title} · 1 journal day`) : t(`${node.title} · ${node.days} Journaltage`, `${node.title} · ${node.days} journal days`)
                         : node.title
                   }
                   onPointerEnter={() => setHover(node.id)}

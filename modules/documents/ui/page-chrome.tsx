@@ -22,10 +22,11 @@ import { PagePropertyBar } from "./page-properties";
 import { PageTitleField } from "./page-title-field";
 import { documentFailed } from "./document-action";
 import { useTitleSave, type SaveTitle, type TitleSaveState } from "./title-save";
+import { titleInField } from "@/modules/shared/untitled";
 import { RelatedPages } from "./related-pages";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { UnlinkedMentions } from "./unlinked-mentions";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useDiscoveryPanels } from "@/modules/document-model/discovery-panels-prefs";
 import { saveDiscoveryFold, useDiscoveryFolds } from "@/modules/document-model/discovery-folds-client";
 import { documentKey, useDocumentLinks, useSubpageList } from "@/modules/ui/page-layout-prefs-client";
@@ -131,7 +132,7 @@ export function PageHeader({
   // A title applied from the popover: the field shows it at once.
   const [applied, setApplied] = useState<{ pageId: string; title: string; n: number } | null>(null);
   const titles = !!aiTitle && !readOnly && !title;
-  const titleSave = useTitleSave({ pageId: page.id, title: page.title, onTitle, onState: onTitleState });
+  const titleSave = useTitleSave({ pageId: page.id, title: page.title, untitled: t("Ohne Titel", "Untitled"), onTitle, onState: onTitleState });
   const [hintFor, setHintFor] = useState(page.id);
   if (hintFor !== page.id) {
     setHintFor(page.id);
@@ -182,7 +183,8 @@ export function PageHeader({
           key={`${page.id}-title-${applied?.pageId === page.id ? applied.n : 0}`}
           className="page-title"
           aria-label={t("Seitentitel", "Page title")}
-          defaultValue={shownTitle}
+          placeholder={t("Ohne Titel", "Untitled")}
+          defaultValue={titleInField(shownTitle)}
           readOnly={readOnly}
           onChange={(e) => {
             if (!readOnly) titleSave.change(e.target.value);
@@ -269,14 +271,14 @@ export function CompactPageTitle({
       : page.locked === 1
         ? t("Diese Seite ist schreibgeschützt.", "This page is read-only.")
         : "";
-  const titleSave = useTitleSave({ pageId: page.id, title: page.title, onTitle, onState: onTitleState });
+  const titleSave = useTitleSave({ pageId: page.id, title: page.title, untitled: t("Ohne Titel", "Untitled"), onTitle, onState: onTitleState });
   const field = useRef<HTMLInputElement>(null);
   // The title when the field took the focus: Escape goes back to it.
-  const before = useRef(page.title);
+  const before = useRef(titleInField(page.title));
   // Renamed elsewhere (the sidebar, another window): shown unless one types here.
   useLayoutSync(() => {
     const el = field.current;
-    if (el && document.activeElement !== el) el.value = page.title;
+    if (el && document.activeElement !== el) el.value = titleInField(page.title);
   }, [page.title]);
   return (
     <div className="compact-page-head flex items-center gap-fixed-4 min-w-[0]">
@@ -287,7 +289,8 @@ export function CompactPageTitle({
           ref={field}
           className="compact-page-title min-w-[0] max-w-full h-fixed-34 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-6)] -ml-fixed-6 [font-weight:650] [letter-spacing:-0.01em] text-ellipsis field-sizing-content"
           aria-label={t("Seitentitel", "Page title")}
-          defaultValue={page.title}
+          placeholder={t("Ohne Titel", "Untitled")}
+          defaultValue={titleInField(page.title)}
           title={page.title}
           // As wide as the title (no `field-sizing` everywhere yet), the
           // row's share at most (app/globals.css).
@@ -308,10 +311,7 @@ export function CompactPageTitle({
           onChange={(e) => {
             if (!readOnly) titleSave.change(e.target.value.trim());
           }}
-          onBlur={(e) => {
-            titleSave.flush();
-            if (!e.target.value.trim()) e.target.value = page.title;
-          }}
+          onBlur={titleSave.flush}
         />
       )}
       {note && (

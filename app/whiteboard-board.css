@@ -660,7 +660,7 @@
   --hover: #29272f;
   --border: #2e2c35;
   --text: #ecebf1;
-  --muted: #8e8a98;
+  --muted: #9995a3;
   --secondary: #b3afbd;
   color: var(--text);
   color-scheme: dark;
@@ -1293,7 +1293,7 @@
   opacity: 1;
 }
 /* Without hover the button is always there. */
-@media (hover: none) {
+@media (hover: none), (any-pointer: coarse) {
   .wb-flowlet-use {
     opacity: 1;
   }

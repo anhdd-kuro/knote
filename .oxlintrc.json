@@ -275,6 +275,7 @@
 //                              as in the other units: the old shorthands and CSS's start
 //   max-w-[*ch], [letter-spacing:normal]  the guest page's hint as wide as the old CSS (in characters)
 //                              and the eyebrow's letter spacing, which the old CSS reset
+//   before:content-[attr(data-letter)]  the letter of a weekday, a mark beside the day's own name
 // Its no-unknown-classes list: the shared classes of unconverted modules (button, input, the
 // configurator's tiles and hints, the step dialog's, sd-danger-button, empty-state …), the summary
 // card shared with "Kalender verbinden" (mw-summary, mw-card, mw-card-title, mw-note, full) and the
@@ -616,6 +617,7 @@
               "button",
               "muted",
               "no-select",
+              "sr-only",
               "viewer-state",
               "html-viewer-frame",
               "viewer3d-format",
@@ -1256,6 +1258,28 @@
         "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
       }
     },
+    // An app asks to be connected: the account pages' shared classes and this screen's hooks; an icon beside its text.
+    {
+      "files": ["modules/auth/ui/connect-app.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": ["error", { "allow": ["button", "primary", "wide", "error", "spin", "auth-screen-text", "connect-app-from", "connect-app-scope", "connect-app-actions"] }],
+        "shadcn/no-raw-colors": "error",
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["grid-cols-[auto_minmax(0,1fr)]"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+      }
+    },
+    // Merging and deleting several tags: the shared classes of dialogs and lists, and its hooks; a list's height is the smaller of a size and a share of the screen.
+    {
+      "files": ["modules/settings/ui/user/tag-bulk.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": ["error", { "allow": ["button", "primary", "danger-solid", "muted", "sr-only", "modal-actions", "checkbox-label", "admin-search", "tag-bulk", "tag-bulk-list", "tag-bulk-search", "tag-bulk-failed"] }],
+        "shadcn/no-raw-colors": "error",
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["max-h-[min(*"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
+      }
+    },
     // The office editors. Allowed names: the shared classes of menus and their sheets, of buttons
     // and dialogs, and the hooks that tests, the print view or the drawing style sheets find
     // elements by (office-*, sheet-menus, ic-*, os-*).
@@ -1458,7 +1482,7 @@
               "*-[min(*", "*:*-[min(*", "*-[calc(*", "*:*-[calc(*", "[--meeting-pad:*]", "*:[--meeting-pad:*]", "grid-cols-[*", "*:grid-cols-[*",
               "flex-[1_1_*", "[align-items:start]", "[justify-self:start]", "[border:0]", "*:[border:0]", "[background:*", "*:[background:*",
               "[font-family:var(--font-mono)]", "[transform:*", "*:[transform:*", "[transition:*", "*:[transition:*",
-              "max-w-[*ch]", "[letter-spacing:normal]", "after:content-['']"
+              "max-w-[*ch]", "[letter-spacing:normal]", "after:content-['']", "before:content-[attr(data-letter)]"
             ]
           }
         ],

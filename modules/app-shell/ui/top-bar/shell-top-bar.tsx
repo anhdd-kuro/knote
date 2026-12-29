@@ -10,7 +10,7 @@ import { OfflineMark } from "@/modules/offline/ui/offline-mark";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { preferredCombo, shortcutHint, type ShortcutAction } from "@/modules/ui/keymap";
 import { openPageReview } from "@/modules/documents/ui/page-review";
-import { Bell, BellSlash, Star, Clock, UsersThree, Trash, BookOpen, PaintBrush, PencilSimple, ListDashes, DotsThree, DotsThreeCircle, LinkSimple, ClipboardText, TextAa, ListBullets, ListNumbers, AppWindow, Desktop, ShareNetwork, ChatCircle, ArrowsDownUp, ArrowRight, FileText, FilePdf, FileZip, Table, Lock, Copy, DownloadSimple, SquaresFour, Flag, ArrowsInLineVertical, ArrowsOutLineVertical, ArrowsOutLineHorizontal, Image as ImageIcon, UserCheck, QrCode, Sparkle, MarkdownLogo, Presentation as PresentIcon, Screencast, SquareSplitHorizontal, CalendarDot, Crosshair, Archive, BellRinging, CloudCheck, ListChecks, Key, LockKey, PencilSimpleLine } from "@phosphor-icons/react";
+import { Bell, BellSlash, Star, Clock, UsersThree, Trash, BookOpen, PaintBrush, PencilSimple, ListDashes, DotsThree, DotsThreeCircle, LinkSimple, ClipboardText, TextAa, ListBullets, ListNumbers, AppWindow, Desktop, ShareNetwork, ChatCircle, ArrowsDownUp, ArrowRight, FileText, FolderSimple, FilePdf, FileZip, Table, Lock, Copy, DownloadSimple, SquaresFour, Flag, ArrowsInLineVertical, ArrowsOutLineVertical, ArrowsOutLineHorizontal, Image as ImageIcon, UserCheck, QrCode, Sparkle, MarkdownLogo, Presentation as PresentIcon, Screencast, SquareSplitHorizontal, CalendarDot, Crosshair, Archive, BellRinging, CloudCheck, ListChecks, Key, LockKey, PencilSimpleLine } from "@phosphor-icons/react";
 import { openPageAliases, AliasIcon } from "@/modules/documents/ui/page-aliases";
 import { requestPrint } from "@/modules/import-export/ui/print-dialog";
 import { downloadPdf } from "@/modules/import-export/ui/export-download";
@@ -22,23 +22,24 @@ import * as PageMenu from "@/modules/documents/ui/page-menu";
 import { MenuSwitch } from "@/modules/ui/ui/menu-switch";
 import { guardChromeTouches } from "../mobile-tab-bar";
 import { Avatar, api } from "@/modules/ui/ui/ui";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { hasListedChildren } from "@/modules/app-shell/document-list";
 import { compactHeaderCommand, compactHeaderOn } from "@/modules/database-model/compact-header";
 import { ReadersButton } from "@/modules/documents/ui/page-activity";
 import { DiscussionsButton } from "@/modules/comments/ui/discussions-popover";
-import { useOutlineOpen } from "@/modules/documents/ui/document-outline";
+import { useOutlineOpen } from "@/modules/documents/ui/outline-open";
 import { countWords } from "@/modules/documents/ui/focus-bar";
 import { setSmallText, useSmallTextPages } from "@/modules/document-model/small-text-client";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { relativeTime } from "@/modules/ui/ui/format";
 import { PROTECTABLE_KINDS } from "@/modules/page-locks/protected-kinds";
 import { openPageReminder } from "@/modules/notifications/ui/page-reminder-open";
-import { showsFullWidth } from "@/modules/document-model/page-width-pref";
 // Calls (#952): the header's button; the call itself loads with the first call (modules/calls/ui/call-host.tsx).
 import { CallButton } from "@/modules/calls/ui/call-button";
 import { showOnDisplay } from "@/modules/ui/ui/show-on-display";
 import { runWorkspaceAction } from "../background-tasks";
 import { BreadcrumbBar } from "../breadcrumb-bar";
+import { ReadOnlyNote } from "../read-only-note";
 import { renamePage } from "../page-context-menu";
 import type { ShellModel } from "../shell-model";
 // Who else has the page open: avatars pop in when someone arrives and
@@ -98,7 +99,7 @@ function PageEdited({ updatedAt, words }: { updatedAt: string; words: (() => str
 }
 export function ShellTopBar({ shell }: { shell: ShellModel }) {
   "use no memo";
-  const { addPageFlow, atRender, addressNav, core, dialogs, docListPlace, env, frames, journalOpeners, offlineSetup, pageOpening, pageView, places, prefs, protectedPages, shortcutActions, shortcutState, sidePanels, spaceTree, treeBranchState, view } = shell;
+  const { addPageFlow, atRender, addressNav, core, dialogs, docListPlace, env, frames, journalOpeners, offlineSetup, pageOpening, pageView, places, prefs, protectedPages, services, shortcutActions, shortcutState, sidePanels, spaceTree, treeBranchState, view } = shell;
   const { downloadFolder } = addPageFlow;
   const { leaveDeleted } = addressNav;
   const { act, boot, busy, data, localOpen, missingPage, notify, notifyError, offlineQueue, online, pageId, readHtml, screen, signedOut, titleOf, unsent } = core;
@@ -118,8 +119,9 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
   const { showCommentsPanel } = sidePanels;
   const { spaceCrumbs } = spaceTree;
   const { hasSubPages, setTreeBranch } = treeBranchState;
+  const { connectionBack } = services;
   const { branchId } = atRender;
-  const { editable, librarySpace, recordFull, recordView, sourceOpen, titledPages, todayJournal } = view;
+  const { editable, librarySpace, openingTitle, recordFull, recordView, showsWide, sourceOpen, titledPages, todayJournal, wideFromAbove } = view;
   const [outlineOpen, setOutline] = useOutlineOpen();
   const smallText = useSmallTextPages().has(data?.page.id ?? "");
   const starred = !!data && boot.favorites.includes(data.page.id);
@@ -127,12 +129,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
   // "Link kopieren": the page's address, as in the share dialog.
   const copyLink = async () => {
     if (!data) return;
-    try {
-      await navigator.clipboard.writeText(`${location.origin}${location.pathname}${pageLocationHash({ pageId: data.page.id })}`);
-      notify(t("Link kopiert", "Link copied"));
-    } catch {
-      notifyError(new Error(t("Der Link konnte nicht kopiert werden. Bitte erlaube den Zugriff auf die Zwischenablage.", "The link could not be copied. Please allow access to the clipboard.")));
-    }
+    if (await copyOrShow(`${location.origin}${location.pathname}${pageLocationHash({ pageId: data.page.id })}`)) notify(t("Link kopiert", "Link copied"));
   };
   // "Seiteninhalt kopieren": the page as Markdown, the text of "Als Markdown bearbeiten".
   const copyContents = async () => {
@@ -142,8 +139,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
       // A block Markdown cannot hold is a marker line in the source text; its content is
       // in `blocks`. Put it back as HTML so the copy keeps it.
       const whole = markdown.replace(/^<!-- flowplan:block (\d{1,5})(?: [^\n]*?)? -->[ \t]*$/gm, (marker, index: string) => blocks[Number(index)]?.html ?? marker);
-      await navigator.clipboard.writeText(whole);
-      notify(t("Seiteninhalt kopiert", "Page contents copied"));
+      if (await copyOrShow(whole)) notify(t("Seiteninhalt kopiert", "Page contents copied"));
     } catch (error) {
       notifyError(error);
     }
@@ -212,12 +208,13 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
           collectionId={collectionId}
           officeShown={officeShown}
           missingPage={missingPage}
+          openingTitle={openingTitle}
           pageId={pageId}
           busy={busy}
         />
         {/* Offline: a small icon instead of a banner over the page (#296),
             after a few seconds offline (#1354). */}
-        <OfflineStatus online={online} />
+        <OfflineStatus online={online} onBack={connectionBack} />
         {/* What is only on this device (#1561), on every screen. */}
         <UnsentNote
           userId={boot.user.id}
@@ -251,7 +248,8 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 report – changes on their way, an error – not while all is
                 saved (nor while a page that just opened checks in). Offline
                 the icon before it is the one indicator (#332). */}
-            <SaveStatusBadge store={saveStatus} online={online} />
+            {/* Whoever may only read has nothing to save: that, in its place. */}
+            {["editor", "owner"].includes(data.role) ? <SaveStatusBadge store={saveStatus} online={online} /> : <ReadOnlyNote />}
             {!recordFull && !data.encrypted && <EditedLabel updatedAt={data.page.updated_at} clock={env.clock} />}
             <PresenceAvatars users={data.present.filter((u) => u.id !== boot.user.id).slice(0, 3)} />
             {!recordFull && !signedOut && <CallButton pageId={data.page.id} self={{ id: boot.user.id, name: boot.user.name }} />}
@@ -301,7 +299,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
               phone || commentsAbove ? (
                 <button
                   title={t("Kommentare", "Comments")}
-                  aria-label={openComments ? t(`Kommentare (${openComments})`, `Comments (${openComments})`) : t("Kommentare", "Comments")}
+                  aria-label={openComments ? `${t("Kommentare", "Comments")}, ${openComments}` : t("Kommentare", "Comments")}
                   className={`icon-button comments-button${comments ? " active" : ""}${openComments ? " has-count" : ""}`}
                   onClick={() => comments ? setComments(false) : showCommentsPanel()}
                 >
@@ -503,8 +501,8 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                     shows as on and locked, and says why. It still
                     applies for everyone else. */}
                 <PageMenu.SwitchItem
-                  checked={showsFullWidth(data.page.full_width, allPagesWide)}
-                  disabled={allPagesWide}
+                  checked={showsWide(data.page)}
+                  disabled={allPagesWide || wideFromAbove.has(data.page.id)}
                   title={
                     allPagesWide
                       ? t(
@@ -517,8 +515,19 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 >
                   <ArrowsOutLineHorizontal />
                   {t("Volle Breite", "Full width")}
-                  {allPagesWide && <small className="dropdown-hint">{t("Deine Einstellung", "Your setting")}</small>}
+                  {allPagesWide ? <small className="dropdown-hint">{t("Deine Einstellung", "Your setting")}</small> : wideFromAbove.has(data.page.id) && <small className="dropdown-hint">{t("Vom Ordner darüber", "From the folder above")}</small>}
                 </PageMenu.SwitchItem>
+                {/* "Auch in Unterordnern" (#1899). */}
+                {data.page.kind === "folder" && mayEdit && (
+                  <PageMenu.SwitchItem
+                    checked={!!data.page.full_width_below || wideFromAbove.has(data.page.id)}
+                    disabled={wideFromAbove.has(data.page.id)}
+                    onChange={() => act({ action: "page.update", pageId, patch: { full_width_below: !data.page.full_width_below } })}
+                  >
+                    <FolderSimple />
+                    {t("Auch in Unterordnern", "Subfolders as well")}
+                  </PageMenu.SwitchItem>
+                )}
                 {data.page.kind === "document" && !sourceOpen && (
                   <PageMenu.SwitchItem checked={outlineOpen} onChange={setOutline} title={t("Gilt für dieses Gerät", "Applies to this device")}>
                     <ListBullets />

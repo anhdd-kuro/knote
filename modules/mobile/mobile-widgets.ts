@@ -12,6 +12,7 @@
 // not entered ("locked") and only a status for end-to-end encrypted spaces,
 // whose content the server cannot read anyway. Titles follow the language
 // of the profile, else the app's (`lang`, Accept-Language).
+import { recordTitle } from "@/modules/database-model/record-title";
 import { serverError } from "@/modules/platform/request-context";
 import { toPlain } from "@/modules/shared/inline-markdown";
 import { createHash } from "node:crypto";
@@ -49,7 +50,8 @@ import { dueDay, priorityField, priorityRank, sortTasks, type OrderedTask } from
 import { rewriteStoredDocument } from "@/modules/document-model/document-rewrite";
 import { visibleFields } from "@/modules/database-model/visible-fields";
 import { calculatedNumberText, formatFieldNumber, formulaNumberText, isFormulaDate } from "@/modules/database-model/field-format";
-import { cellLabel } from "@/modules/database-model/cell-label";
+import { cellLabel, numberField, type CellLabelContext } from "@/modules/database-model/cell-label";
+import { rollupSchemas } from "@/modules/database-model/related-data";
 import { dateText } from "@/modules/displays/render/format";
 import { userClockHours } from "@/modules/notifications/user-clock";
 import { localizedMessage } from "@/modules/i18n/i18n-errors";
@@ -145,8 +147,9 @@ async function personName(id: string) {
   return names.get(id) || "";
 }
 const widgetText = z.string();
-// `where`: the person's zone and clock, the database's sprints.
-export async function valueText(field: Field, value: Row["cells"][string], where: { zone?: string; hour12?: boolean; sprints?: { id: string; name: string }[] } = {}): Promise<string> {
+// `where`: the person's zone and clock, the database's sprints, the
+// properties a rollup is worked out from.
+export async function valueText(field: Field, value: Row["cells"][string], where: { zone?: string; hour12?: boolean; sprints?: { id: string; name: string }[] } & Pick<CellLabelContext, "fields" | "schemas"> = {}): Promise<string> {
   if (value === null || value === undefined || value === "") return "";
   const tag = localeTag(contentLocale());
   const format = { lang: contentLocale(), zone: where.zone || "UTC", hour12: !!where.hour12 };
@@ -156,11 +159,13 @@ export async function valueText(field: Field, value: Row["cells"][string], where
     case "updated_by":
       return (await mapAsync((Array.isArray(value) ? value : [value]), async (v) => await personName(String(v)))).filter(Boolean).join(", ");
     case "checkbox":
-      return value === true ? "✓" : "";
+      // The widget lists values without their names.
+      return cellLabel(field, value);
     case "number":
       return isWidgetNumber(value) ? formatFieldNumber(value, field, field.decimals, tag) : cellText(value);
     case "formula":
       if (isFormulaDate(field) && dateText(value, undefined, format)) return dateText(value, undefined, format);
+      if (value === true || value === false) return cellLabel(field, value, { tag, t: ct });
       return formulaNumberText(field, value, tag) ?? (z.util.isObject(value) ? "" : cellText(value));
     case "time":
       return isWidgetNumber(value) ? `${Math.round((value / 3600) * 10) / 10} h` : "";
@@ -177,7 +182,7 @@ export async function valueText(field: Field, value: Row["cells"][string], where
     case "updated_at":
       return dateText(sqlTimestampToIso(value), field, format);
     case "rollup":
-      return dateText(value, undefined, format) || cellLabel(field, value, { tag, t: ct });
+      return dateText(value, undefined, format) || cellLabel(field, value, { fields: where.fields, schemas: where.schemas, tag, t: ct });
     case "progress":
     case "sla":
       return cellLabel(field, value, { tag, t: ct });
@@ -353,7 +358,7 @@ export async function tasksData(ctx: Context, config: WidgetConfig<"tasks">) {
         source: "row",
         pageId: access.page.id,
         rowId: row.id,
-        text: rowTitle(loaded, row),
+        text: await rowTitle(loaded, row),
         due,
         done: false,
         page: heading,
@@ -563,7 +568,7 @@ async function pinnedData(ctx: Context, config: WidgetConfig<"pinned">) {
   if (access.page.kind === "database") {
     const loaded = await loadView(user, access.page, config.viewId, undefined, undefined, config.max);
     const props = config.properties.map((id) => loaded.shown.find((f) => f.id === id)).filter((f): f is Field => !!f && f !== loaded.fields[0]);
-    const where = { zone: ctx.zone, hour12: (await userClockHours(user.id, contentLocale())) === 12, sprints: sprintSettings.safeParse(loaded.settings).data?.sprints };
+    const where = { zone: ctx.zone, hour12: (await userClockHours(user.id, contentLocale())) === 12, sprints: sprintSettings.safeParse(loaded.settings).data?.sprints, fields: loaded.fields, schemas: await rollupSchemas(user, access.page, loaded.fields, props) };
     return {
       title: heading,
       view: loaded.view.name,
@@ -572,7 +577,7 @@ async function pinnedData(ctx: Context, config: WidgetConfig<"pinned">) {
       properties: props.map((f) => clip(f.name, 30)),
       items: await mapAsync(loaded.rows, async (row) => ({
         id: row.id,
-        title: rowTitle(loaded, row),
+        title: await rowTitle(loaded, row),
         values: await mapAsync(props, async (f) => clip(await valueText(f, row.cells[f.id], where), 40)),
         url: url(access.page.id, row.id),
       })),
@@ -630,10 +635,11 @@ async function counterData(ctx: Context, config: WidgetConfig<"counter">) {
   const rows = loaded.rows.filter(inGroup);
   const numbers = (list: Row[]) => (field ? list.map((r) => numericCell.parse(r.cells[field.id])).filter((n) => Number.isFinite(n)) : []);
   const value = aggregate(numbers(rows), config.aggregate, rows.length);
+  const terms = field && config.aggregate !== "count" ? numberField(field, { fields: loaded.fields, schemas: await rollupSchemas(ctx.user, access.page, loaded.fields, [field]) }) : undefined;
   const format = (v: number | null) =>
     v === null
       ? "–"
-      : calculatedNumberText(v, config.aggregate === "count" ? undefined : field, localeTag(contentLocale()));
+      : calculatedNumberText(v, terms, localeTag(contentLocale()));
   let history: { day: string; value: number | null; estimated?: true }[] | undefined;
   if (config.history) {
     const key = createHash("sha256")
@@ -953,11 +959,11 @@ async function formsData(ctx: Context, config: WidgetConfig<"forms">) {
     new: fresh.length,
     since: new Date(since).toISOString(),
     url: url(access.page.id),
-    items: rows.slice(0, config.max).map((r) => {
+    items: await mapAsync(rows.slice(0, config.max), async (r) => {
       const cells = storedCells(r.cells);
       return {
         id: r.id,
-        title: (fields[0] && shown.includes(fields[0]) ? clip(cellText(cells[fields[0].id])) : "") || untitled(),
+        title: (fields[0] && shown.includes(fields[0]) ? clip(await recordTitle(fields, cells)) : "") || untitled(),
         createdAt: `${String(r.created_at).replace(" ", "T")}Z`,
         new: String(r.created_at) >= sinceSql,
         url: url(access.page.id, r.id),

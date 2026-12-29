@@ -36,6 +36,7 @@ import { addTag, boardTags, itemTags, removeTag, tagColor } from "@/modules/whit
 import { frameSequence } from "@/modules/whiteboards/whiteboard-frames";
 import type { WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type Props = {
   selected: WhiteboardItem[];
@@ -109,6 +110,7 @@ export function ItemTools(props: Props) {
   const t = useT();
   const { selected, items } = props;
   const [open, setOpen] = useState<"link" | "tags" | "more" | null>(null);
+  useBackLayer(!!open, () => setOpen(null));
   const [link, setLink] = useState("");
   const [tag, setTag] = useState("");
   const first = selected[0];

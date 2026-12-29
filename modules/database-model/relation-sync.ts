@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { and, eq, ne, sql as q } from "drizzle-orm";
-import { all, run, nowText, sql } from "@/modules/platform/db";
+import { all, one, run, nowText, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { dbContext } from "@/modules/platform/db-driver/context";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
@@ -146,6 +146,50 @@ export async function restoreRelationPairs(
             right_field: pair.left_field,
           },
     );
+  }
+}
+
+export const pairedFields = async (pageId: string, fieldIds: string[]) =>
+  (await all<{ field_id: string }>("SELECT field_id FROM relation_endpoints WHERE page_id=?", pageId)).some((e) => fieldIds.includes(e.field_id));
+
+// "Rückgängig" of a relation that was removed or became another type: its
+// values are back, and here the two sides follow each other again. `input`:
+// the pairs of the version from before, `fieldIds`: the properties that came
+// back. Links made on the other side meanwhile join in. Left as two
+// independent properties when the other side changed too, or when this person
+// may not write there – their own values are back all the same.
+export async function reconnectPairs(actor: Identity, pageId: string, input: Row["cells"][string], fieldIds: ReadonlySet<string>) {
+  const saved = z.array(relationPairSchema).max(80).safeParse(input);
+  for (const pair of saved.data ?? []) {
+    const flipped = !(pair.left_page === pageId && fieldIds.has(pair.left_field));
+    const here = flipped ? { page: pair.right_page, field: pair.right_field } : { page: pair.left_page, field: pair.left_field },
+      there = flipped ? { page: pair.left_page, field: pair.left_field } : { page: pair.right_page, field: pair.right_field };
+    if (here.page !== pageId || !fieldIds.has(here.field)) continue;
+    if (await one("SELECT id FROM two_way_relations WHERE id=?", pair.id)) continue;
+    if ((await pairedFields(here.page, [here.field])) || (await pairedFields(there.page, [there.field]))) continue;
+    const page = await requirePage(actor, there.page, true).catch((error) => {
+      if (error instanceof HttpError) return null;
+      throw error;
+    });
+    if (!page || page.locked) continue;
+    const other = (await relationFields(there.page)).find((f) => f.id === there.field),
+      own = (await relationFields(pageId)).find((f) => f.id === here.field);
+    if (other?.type !== "relation" || other.relationPage !== pageId || own?.type !== "relation" || own.relationPage !== there.page) continue;
+    const linked = new Map<string, string[]>();
+    const present = new Set<string>();
+    for (const row of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", there.page)) {
+      present.add(row.id);
+      for (const id of ids.safeParse(JSON.parse(row.cells)[there.field] || []).data ?? []) linked.set(id, [...(linked.get(id) ?? []), row.id]);
+    }
+    for (const row of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", pageId)) {
+      const cells = JSON.parse(row.cells);
+      const was = ids.safeParse(cells[here.field] || []).data ?? [];
+      // Records deleted meanwhile cannot be linked again.
+      const now = [...new Set([...was, ...(linked.get(row.id) ?? [])])].filter((id) => present.has(id)).slice(0, 500);
+      if (JSON.stringify(now) !== JSON.stringify(was)) await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ ...cells, [here.field]: now }), row.id);
+    }
+    await insertRelationPair(pair);
+    await initializeRelationPair({ ...pair, left_page: here.page, left_field: here.field, right_page: there.page, right_field: there.field });
   }
 }
 const ids = z.array(z.string().uuid()).max(500);

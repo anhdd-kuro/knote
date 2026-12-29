@@ -39,11 +39,11 @@ import { notificationsTable } from "@/modules/platform/db-schema/notifications";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { pageRemindersTable } from "./db-schema/page-reminders";
+import { contentLocale } from "@/modules/platform/content-locale";
 import { HttpError } from "@/modules/platform/http-error";
 import { pageRole, requirePage } from "@/modules/workspaces/permissions";
 import { journalLocked } from "@/modules/workspaces/page-lock-check";
 import { notificationHooks } from "./notification-hooks";
-import { cellText } from "@/modules/shared/cell-text";
 import { isEncryptedPage } from "@/modules/workspaces/encrypted-space";
 import { validZone } from "@/modules/shared/date-values";
 import { PAGE_REMINDER_NOTE_MAX, STORED, asNote, moveRecordReminders, shiftTaskReminders } from "./page-reminder-shift";
@@ -111,7 +111,7 @@ async function titleOf(page: Page, rowId: string | null) {
   const [row] = await orm.select({ cells: rowsTable.cells }).from(rowsTable).where(and(eq(rowsTable.id, rowId), eq(rowsTable.page_id, page.id))).limit(1);
   const fields: Field[] = JSON.parse((await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, page.id)).limit(1))[0]?.fields || "[]");
   const cells: Row["cells"] = row ? JSON.parse(row.cells || "{}") : {};
-  return (fields[0] && cellText(cells[fields[0].id]).slice(0, 200)) || "";
+  return (await notificationHooks().databases.recordTitle(fields, cells, contentLocale())).slice(0, 200);
 }
 function toPageReminder(r: Stored, title: string, icon: string, paused = false, task = false): PageReminder {
   return {
@@ -159,7 +159,7 @@ export async function setPageReminder(user: Identity, input: Parameters<CommandR
     stored = { id: id(), user_id: user.id, workspace_id: page.workspace_id, page_id: page.id, row_id: rowId, at, time_zone: zone, note, created_at: now };
     await orm.insert(pr).values(stored);
   }
-  return { reminder: toPageReminder(stored, await titleOf(page, rowId), shownPageIcon(page.icon, page.kind), false, !!(await tasksOfReminder(stored)).length) };
+  return { reminder: toPageReminder(stored, (await journalLocked(user, page)) ? "" : await titleOf(page, rowId), shownPageIcon(page.icon, page.kind), false, !!(await tasksOfReminder(stored)).length) };
 }
 
 // Command "pageReminder.delete": only the person's own.
@@ -190,7 +190,7 @@ export async function listPageReminders(user: Identity, input: Parameters<Comman
     .orderBy(asc(pr.at), asc(pr.created_at))
     .limit(MAX_PAGE_REMINDERS);
   const readable = new Map<string, Page | null>();
-  // Databases locked for the person: their records have no title here.
+  // Pages locked for the person (a journal's PIN): no title of theirs here.
   const locked = new Set<string>();
   const done = doneCache();
   const reminders: PageReminder[] = [];
@@ -203,7 +203,7 @@ export async function listPageReminders(user: Identity, input: Parameters<Comman
     }
     const page = readable.get(r.page_id);
     if (!page || (r.row_id && !(await notificationHooks().recordAccess.mayHear(user.id, page, r.row_id)))) continue;
-    reminders.push(toPageReminder(r, r.row_id && locked.has(page.id) ? "" : await titleOf(page, r.row_id || null), shownPageIcon(page.icon, page.kind), await reminderPaused(r, done), !!(await tasksOfReminder(r, done)).length));
+    reminders.push(toPageReminder(r, locked.has(page.id) ? "" : await titleOf(page, r.row_id || null), shownPageIcon(page.icon, page.kind), await reminderPaused(r, done), !!(await tasksOfReminder(r, done)).length));
   }
   return { reminders };
 }

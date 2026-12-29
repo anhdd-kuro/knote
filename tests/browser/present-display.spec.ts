@@ -5,6 +5,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import * as Y from "yjs";
 import type { JsonMembers } from "../../modules/shared/json-value";
 import { fakeDisplay } from "../../scripts/gallery/present-display";
+import { touchDrag } from "./engines";
 import { menuLevel } from "./page-top-bar";
 
 // "Show on a display" (#1479) on desktop and phone: from the page menu to a
@@ -37,6 +38,9 @@ async function person(browser: Browser, name: string, phone: boolean, groups: st
   db.close();
   const context = await browser.newContext({
     locale: "en-GB",
+    // The header of playwright.config.ts asks for German; only Chromium puts
+    // the locale over it.
+    extraHTTPHeaders: { "Accept-Language": "en-GB,en;q=0.9" },
     timezoneId: "Europe/Berlin",
     ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }),
     storageState: { cookies: [], origins: [{ origin, localStorage: [{ name: "flowplan-offline-offer", value: "never" }, { name: "flowplan-app-promo", value: "1" }] }] },
@@ -85,6 +89,11 @@ test("present a page on a display, control it, and hand it over", async ({ brows
   const current = page.locator(".present-remote-current");
   await expect(current.getByText("Where we stand")).toBeVisible();
   await expect(page.locator(".present-remote-notes")).toContainText("Only for me");
+  // The app under the remote takes no focus: Tab stays in the remote.
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest(".app-shell"))).toBe(false);
+  }
   const shown = (await display.get("state")).present;
   expect(shown).toMatchObject({ kind: "slides", title: "Review", by: "Dana Presents", count: 3, index: 0 });
   expect(JSON.stringify(await display.get(`present/${shown.id}/slides/0`))).not.toContain("Only for me");
@@ -103,17 +112,18 @@ test("present a page on a display, control it, and hand it over", async ({ brows
   // The pointer goes out as part of a slide's place, zoom with it.
   const box = (await page.locator(".present-remote-current .present-remote-area").boundingBox())!;
   const pointed = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/api/displays/present/${shown.id}`) && !!r.postDataJSON().pointer);
-  const finger = phone ? await context.newCDPSession(page) : null;
-  if (finger) {
-    // A finger that goes over the slide, not a made-up event.
-    await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 3, y: box.y + box.height / 2 }] });
-    await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: box.x + box.width / 4, y: box.y + box.height / 2 }] });
-  } else await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 3 });
-  const { pointer }: { pointer: { x: number; y: number } } = (await pointed).postDataJSON();
-  expect(pointer.x).toBeGreaterThanOrEqual(0);
-  expect(pointer.x).toBeLessThanOrEqual(1);
-  await page.screenshot({ path: info.outputPath("remote.png") });
-  if (finger) await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const seen = async () => {
+    const { pointer }: { pointer: { x: number; y: number } } = (await pointed).postDataJSON();
+    expect(pointer.x).toBeGreaterThanOrEqual(0);
+    expect(pointer.x).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: info.outputPath("remote.png") });
+  };
+  // A finger that goes over the slide, not a made-up event.
+  if (phone) await touchDrag(page, { x: box.x + box.width / 3, y: box.y + box.height / 2 }, { x: box.x + box.width / 4, y: box.y + box.height / 2 }, seen);
+  else {
+    await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 3 });
+    await seen();
+  }
   const zoomed = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(shown.id) && r.postDataJSON().zoom?.scale === 1.5);
   await page.getByRole("button", { name: "Zoom in" }).click();
   await zoomed;

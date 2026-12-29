@@ -260,7 +260,7 @@ async function measureScreens(page: Page, prefix = "") {
   found.push(...report(`${prefix}database`, await smallTargets(page, "body", dense)));
 
   await page.goto(`/#page=${db.id}&row=${row.id}`);
-  const record = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const record = page.getByRole("dialog", { name: /^Eintrag „/ });
   await expect(record).toBeVisible();
   // The formatting tools above the record's text come with its editor.
   await expect(record.locator(".editor-toolbar")).toBeAttached();
@@ -414,7 +414,7 @@ test("switches, arrows and info buttons reach 44 × 44 px on a phone", async ({ 
   await page.goto("/#settings/features");
   const cards = page.locator(".settings-body .feature-card");
   await expect(cards.first()).toBeVisible({ timeout: 30_000 });
-  await check(cards.locator(".switch").first(), "switch", "38×22");
+  await check(cards.locator(".switch").first(), "switch", "40×24");
   await check(cards.locator(".feature-card-more").first(), "arrow", "40×40");
 
   // A page of its own, not published yet.
@@ -512,7 +512,7 @@ fixedToolbarTest("on a touch screen of desktop width the controls keep their dra
     await checkChips();
     for (const [key, value] of Object.entries(await drawnSizes(page))) all[`database ${key}`] = value;
     await page.goto(`/#page=${db.id}&row=${row.id}`);
-    await expect(page.getByRole("dialog", { name: "Eintrag", exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: /^Eintrag „/ })).toBeVisible();
     await animationsDone(page);
     await checkSidebar();
     await checkChips();

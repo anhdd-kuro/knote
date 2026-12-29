@@ -10,6 +10,7 @@ import { useEscapeLayer } from "@/modules/ui/ui/escape-layers";
 import { layerHost } from "@/modules/ui/ui/layer-host";
 import { caretPopoverSpot, type CaretSpot } from "@/modules/ui/ui/caret-popover-spot";
 import { Modal, PageIcon } from "@/modules/ui/ui/ui";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { usePhone } from "@/modules/ui/ui/use-phone";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LinkBreak, LinkSimple } from "@phosphor-icons/react";
@@ -100,6 +101,7 @@ export function LinkPopover({
     event.stopPropagation();
     onClose();
   });
+  useBackLayer(!phone, onClose);
 
   const body = (
     <>

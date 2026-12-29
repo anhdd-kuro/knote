@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ZipFile } from "yazl";
 import type { Device, Scene, SceneContext } from "./types";
-import type { JsonMembers, JsonValue } from "../../modules/shared/json-value";
+import { jsonMembers, optionalList, type JsonMembers, type JsonValue } from "../../modules/shared/json-value";
 import { GALLERY_MAIL, galleryMailOnce, galleryMailServer, galleryMailVault, galleryTeamInbox, openGalleryMail, routeGallerySharedMailbox, stubPlatformAuthenticator } from "./mail-seed";
 import { AT as DISPLAY_AT, NOTES as DISPLAY_NOTES, PRESENT as DISPLAY_PRESENT, type DisplayServer, CALL_FEATURES, booking as displayBooking, callBooking, joined, joinedSent, room as displayRoom, routeDisplay, routeLive, routeSend, sendList, sent as displaySent, share as displayShare, state as displayState } from "./display-seed";
 import { DIAGRAM_REGIONS, diagramPng } from "../../tests/helpers/png";
@@ -90,6 +90,8 @@ async function lockedJournalWithApp(page: Page, ctx: SceneContext, appUnlock: { 
 
 const dialog = (page: Page, name: string | RegExp) => page.getByRole("dialog", { name, exact: !(name instanceof RegExp) });
 const waitDialog = (page: Page, name: string | RegExp) => dialog(page, name).first().waitFor();
+// An open record; the dialog carries the record's title.
+const RECORD = /^Record “/;
 const menu = (page: Page) => page.getByRole("menu").last();
 const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: !(name instanceof RegExp) });
 const editor = (page: Page) => page.getByLabel("Document content", { exact: true });
@@ -102,6 +104,27 @@ async function loaded(page: Page) {
 async function documentReady(page: Page) {
   await editor(page).waitFor({ timeout: 20_000 });
   await loaded(page);
+}
+
+// A chat channel by its name, with what belongs in it: the first scene or
+// variant that asks makes it, the others wait for that one instead of
+// making it a second time.
+const channelsMade = new Map<string, Promise<{ id: string }>>();
+async function chatChannel(ctx: SceneContext, name: string, topic?: string, fill?: (id: string) => Promise<void>) {
+  await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["chat"] });
+  const known = channelsMade.get(name);
+  if (known) return known;
+  const make = async () => {
+    const { channels } = z.object({ channels: z.array(z.object({ id: z.string(), name: z.string().nullable() })) }).parse(await (await ctx.api.get(`/api/chat/channels?workspace=${ctx.ids.workspaceId}`)).json());
+    const there = channels.find((c) => c.name === name);
+    if (there) return { id: there.id };
+    const { id } = z.object({ id: z.string() }).parse(await ctx.command({ action: "chat.channel.create", spaceId: ctx.ids.spaceId, name, topic }));
+    await fill?.(id);
+    return { id };
+  };
+  const made = make();
+  channelsMade.set(name, made);
+  return made;
 }
 
 // A small glossary (#1799), a vocabulary with three terms: made once, every
@@ -928,6 +951,24 @@ const folderScenes: Scene[] = [
     },
   },
   {
+    // Full width from a folder above (#1899): the subfolder's switches.
+    id: "folder-width-menu",
+    group: "Pages",
+    title: "Subfolder at the full width of the folder above",
+    covers: ["modules/app-shell/ui/workspace-app.tsx", "modules/ui/ui/menu-switch.tsx", "modules/shared/folder-width.ts"],
+    steps: async (page, ctx) => {
+      const { id, contracts } = await folderFixture(ctx, "Renovation (full width)");
+      await folderLook(page, "list");
+      await ctx.command({ action: "page.update", pageId: id, patch: { full_width_below: true } });
+      await ctx.open(`#page=${contracts}`);
+      await page.getByRole("link", { name: "Lease.pdf" }).waitFor();
+      await folderDates(page);
+      await button(page, "Page actions").click();
+      await menu(page).getByRole("menuitem", { name: /^Appearance & layout/ }).click();
+      await menu(page).getByRole("menuitemcheckbox", { name: /Subfolders as well/ }).waitFor();
+    },
+  },
+  {
     id: "folder-tiles",
     group: "Pages",
     title: "Folder as tiles",
@@ -1322,6 +1363,9 @@ const ownSheet = [
   "modules/office/ui/sheet/tabs.tsx",
   "modules/office/ui/sheet/overlay.tsx",
   "modules/office/ui/sheet/list-arrow.tsx",
+  "modules/office/ui/sheet/session.ts",
+  "modules/office/ui/sheet/view.ts",
+  "modules/databases/ui/replaced-draft.ts",
   "modules/office/ui/office-sheet.css",
 ];
 const ownSlides = [
@@ -1331,6 +1375,8 @@ const ownSlides = [
   ...["canvas", "native", "rail", "text-editor", "tools", "view"].map(
     (name) => `modules/office/ui/slides/${name}.tsx`,
   ),
+  "modules/office/ui/slides/model.ts",
+  "modules/databases/ui/replaced-draft.ts",
   "modules/office/ui/office-slides.css",
 ];
 const SHEET_ROWS = [
@@ -1404,6 +1450,7 @@ const ownDocument = [
   ...["find-bar", "insert-menu", "pointer-menu", "review", "shell", "toolbar"].map(
     (name) => `modules/office/ui/document/${name}.tsx`,
   ),
+  "modules/office/ui/document/view.ts",
   "modules/office/ui/office-document.css",
 ];
 async function ownDocumentScene(page: Page, ctx: SceneContext, title: string) {
@@ -1731,7 +1778,7 @@ const officeScenes: Scene[] = [
     id: "office-sheet-viewer-edit",
     group: "Dialogs",
     title: "Preview of a spreadsheet, with Edit",
-    covers: [...officeCovers, "modules/viewers/ui/sheet-viewer-dialog.tsx"],
+    covers: [...officeCovers, "modules/viewers/ui/sheet-viewer-dialog.tsx", "modules/viewers/ui/sheet-viewer.tsx"],
     steps: async (page, ctx) => {
       const id = await ctx.fixture({ kind: "folder", title: "Renovation (sheet)" });
       await officeFiles(ctx, id);
@@ -1936,7 +1983,14 @@ const fileVersionScenes: Scene[] = [
     id: "file-version-viewer",
     group: "Dialogs",
     title: "PDF viewer with annotations and versions",
-    covers: ["modules/pdf/ui/pdf-viewer-dialog.tsx", "modules/pdf/ui/pdf-viewer.tsx", "modules/pdf/ui/pdf-annotations.tsx", "modules/ui/ui/pdf-links.tsx"],
+    covers: [
+      "modules/pdf/ui/pdf-viewer-dialog.tsx",
+      "modules/pdf/ui/pdf-viewer.tsx",
+      "modules/pdf/ui/pdf-annotations.tsx",
+      "modules/ui/ui/pdf-links.tsx",
+      "modules/viewers/ui/html-viewer.tsx",
+      "modules/viewers/ui/model-viewer.tsx",
+    ],
     steps: async (page, ctx) => {
       await versionedPdf(page, ctx, "Offers (viewer)", true);
       await page.getByRole("link", { name: "Offer kitchen.pdf" }).click();
@@ -2116,6 +2170,29 @@ async function accountMenu(page: Page, ctx: SceneContext) {
 }
 
 // A page of its own with the given HTML, opened, the editor ready.
+// #1885: a project whose properties a text shows.
+async function recordValueFixture(ctx: SceneContext) {
+  const db = await ctx.fixture({ kind: "database", title: "Building projects" });
+  const { database } = z.object({ database: z.object({ version: z.number(), views: z.json() }) }).parse(await (await ctx.api.get(`/api/pages/${db}`)).json());
+  await ctx.command({
+    action: "database.update",
+    pageId: db,
+    version: database.version,
+    views: database.views,
+    fields: [
+      { id: "title", name: "Name", type: "text" },
+      { id: "status", name: "Status", type: "select", options: ["In progress", "Done"], optionColors: { "In progress": "blue", Done: "green" } },
+      { id: "due", name: "Opening", type: "date" },
+      { id: "cost", name: "Cost", type: "number", format: "currency", unit: "EUR" },
+      { id: "lead", name: "Contractor", type: "text" },
+    ],
+  });
+  const { id: row } = z.object({ id: z.string() }).parse(await ctx.command({ action: "row.create", pageId: db, cells: { title: "Harbour bridge", status: "In progress", due: "2026-12-08", cost: 125000 } }));
+  const value = (field: string) => `<span class="live-value" data-record-value="/#page=${db}&amp;row=${row}" data-record-field="${field}">…</span>`;
+  return {
+    html: `<p>The bridge is ${value("status")} and opens on ${value("due")}. It costs ${value("cost")}, built by ${value("lead")}, checked by ${value("gone")}.</p>`,
+  };
+}
 async function editorWith(page: Page, ctx: SceneContext, html: string, title = "Draft") {
   const id = await ctx.fixture({ html, title });
   await ctx.open(`#page=${id}`);
@@ -2655,7 +2732,7 @@ const loadingScenes: Scene[] = [
 ];
 
 const pages: Scene[] = [
-  { id: "home", group: "Pages", title: "Start page", path: "#home", covers: ["modules/app-shell/ui/sidebar/shell-sidebar.tsx"] },
+  { id: "home", group: "Pages", title: "Start page", path: "#home", covers: ["modules/app-shell/ui/sidebar/shell-sidebar.tsx", "modules/app-shell/ui/host-registration.ts", "modules/app-shell/ui/lazy-views.tsx", "modules/app-shell/ui/page-view/shell-screens.tsx", "modules/app-shell/ui/preferences/use-shell-preferences.ts", "modules/app-shell/ui/shell-data/use-live-signals.ts", "modules/app-shell/ui/shell-data/use-workspace-services.ts", "modules/app-shell/ui/shell-data/use-workspace-view.ts", "modules/app-shell/ui/use-shell-commands.ts", "modules/app-shell/ui/navigation/use-address-navigation.ts", "modules/app-shell/ui/navigation/use-navigation.ts", "modules/app-shell/ui/top-bar/shell-top-bar.tsx", "modules/app-shell/ui/start-gate.tsx", "modules/ui/ui/use-workspace-signals.ts", "modules/ui/ui/use-back-layer.ts", "modules/ui/ui/use-once.ts", "modules/app-shell/ui/workspace-app-props.ts"] },
   { id: "inbox", group: "Pages", title: "Inbox", path: "#inbox", covers: ["modules/notifications/ui/inbox.tsx"] },
   // The chat (#951): switched on for the seeded workspace first.
   {
@@ -2672,6 +2749,7 @@ const pages: Scene[] = [
     id: "chat-general",
     group: "Pages",
     title: "Chat – a space's General channel with a message",
+    covers: ["modules/chat/ui/use-conversation.ts", "modules/chat/ui/chat-conversation.tsx"],
     steps: async (page, ctx) => {
       await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["chat"] });
       const list = await (await ctx.api.get(`/api/chat/channels?workspace=${ctx.ids.workspaceId}`)).json();
@@ -2764,10 +2842,7 @@ const pages: Scene[] = [
     title: "Chat – channel settings (permissions)",
     covers: ["modules/chat/ui/channel-settings.tsx", "modules/settings-kit/ui/settings-dialog.tsx"],
     steps: async (page, ctx) => {
-      await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["chat"] });
-      const list = await (await ctx.api.get(`/api/chat/channels?workspace=${ctx.ids.workspaceId}`)).json();
-      const known = z.object({ id: z.string() }).optional().parse(list.channels.find((c: { name: string | null }) => c.name === "projekt-alpha"));
-      const channel = known ?? (z.object({ id: z.string() }).parse((await ctx.command({ action: "chat.channel.create", spaceId: ctx.ids.spaceId, name: "projekt-alpha", topic: "Alles rund um das Projekt" }))));
+      const channel = await chatChannel(ctx, "projekt-alpha", "Alles rund um das Projekt");
       await ctx.open(`#chat/${channel.id}`);
       await page.getByRole("button", { name: /Einstellungen der Unterhaltung|Conversation settings/ }).click();
       const dialog = page.getByRole("dialog");
@@ -2784,7 +2859,6 @@ const pages: Scene[] = [
     title: "Chat – channel members with the status from calendars",
     covers: ["modules/chat/ui/channel-settings.tsx", "modules/chat/ui/presence.tsx"],
     steps: async (page, ctx) => {
-      await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["chat"] });
       const me = z.object({ user: z.object({ id: z.string() }).nullish() }).parse(await (await ctx.api.get("/api/bootstrap")).json()).user?.id ?? "";
       await page.route("**/api/chat/presence?*", async (route) => {
         if (route.request().method() !== "GET") return route.fallback();
@@ -2793,9 +2867,7 @@ const pages: Scene[] = [
         // 11:00 in Berlin on the gallery's day.
         await route.fulfill({ response, json: { people: { ...people, [me]: { ...people[me], state: "online", meeting: true, until: Date.UTC(2026, 9, 15, 9) } } } });
       });
-      const list = await (await ctx.api.get(`/api/chat/channels?workspace=${ctx.ids.workspaceId}`)).json();
-      const known = z.object({ id: z.string() }).optional().parse(list.channels.find((c: { name: string | null }) => c.name === "projekt-alpha"));
-      const channel = known ?? z.object({ id: z.string() }).parse(await ctx.command({ action: "chat.channel.create", spaceId: ctx.ids.spaceId, name: "projekt-alpha", topic: "Alles rund um das Projekt" }));
+      const channel = await chatChannel(ctx, "projekt-alpha", "Alles rund um das Projekt");
       await ctx.open(`#chat/${channel.id}`);
       await page.getByRole("button", { name: /Einstellungen der Unterhaltung|Conversation settings/ }).click();
       const dialog = page.getByRole("dialog");
@@ -2811,12 +2883,9 @@ const pages: Scene[] = [
     title: "Chat – channel settings (incoming webhooks)",
     covers: ["modules/chat/ui/channel-settings.tsx"],
     steps: async (page, ctx) => {
-      await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["chat"] });
-      const list = await (await ctx.api.get(`/api/chat/channels?workspace=${ctx.ids.workspaceId}`)).json();
-      const known = z.object({ id: z.string() }).optional().parse(list.channels.find((c: { name: string | null }) => c.name === "monitoring"));
-      const channel = known ?? z.object({ id: z.string() }).parse(await ctx.command({ action: "chat.channel.create", spaceId: ctx.ids.spaceId, name: "monitoring", topic: "Alarme und Deployments" }));
-      const hooks = await (await ctx.api.get(`/api/chat/webhooks?channel=${channel.id}`)).json();
-      if (!hooks.webhooks.length) await ctx.command({ action: "chat.webhook.create", channelId: channel.id, name: "Alertmanager" });
+      const channel = await chatChannel(ctx, "monitoring", "Alarme und Deployments", async (channelId) => {
+        await ctx.command({ action: "chat.webhook.create", channelId, name: "Alertmanager" });
+      });
       await ctx.open(`#chat/${channel.id}`);
       await page.getByRole("button", { name: /Einstellungen der Unterhaltung|Conversation settings/ }).click();
       const dialog = page.getByRole("dialog");
@@ -2831,13 +2900,8 @@ const pages: Scene[] = [
     title: "Chat – a message of an incoming webhook",
     covers: ["modules/chat/ui/chat-message.tsx"],
     steps: async (page, ctx) => {
-      await ctx.command({ action: "workspace.modules", workspaceId: ctx.ids.workspaceId, turnOn: ["chat"] });
-      const list = await (await ctx.api.get(`/api/chat/channels?workspace=${ctx.ids.workspaceId}`)).json();
-      const channelShape = z.object({ id: z.string(), lastSeq: z.number().optional() });
-      const known = channelShape.optional().parse(list.channels.find((c: { name: string | null }) => c.name === "alarme"));
-      const channel = known ?? channelShape.parse(await ctx.command({ action: "chat.channel.create", spaceId: ctx.ids.spaceId, name: "alarme" }));
-      if (!channel.lastSeq) {
-        const made = z.object({ url: z.string() }).parse(await ctx.command({ action: "chat.webhook.create", channelId: channel.id, name: "Alertmanager" }));
+      const channel = await chatChannel(ctx, "alarme", undefined, async (channelId) => {
+        const made = z.object({ url: z.string() }).parse(await ctx.command({ action: "chat.webhook.create", channelId, name: "Alertmanager" }));
         const token = made.url.split("/").pop();
         await ctx.api.post(`/api/chat/webhooks/${token}`, {
           headers: { "Content-Type": "application/json" },
@@ -2858,7 +2922,7 @@ const pages: Scene[] = [
             ],
           },
         });
-      }
+      });
       await ctx.open(`#chat/${channel.id}`);
     },
   },
@@ -2964,6 +3028,7 @@ const pages: Scene[] = [
     id: "call-pre-join",
     group: "Pages",
     title: "Call – device check before joining",
+    covers: ["modules/calls/ui/device-check.tsx"],
     realTime: true,
     steps: async (page, ctx) => {
       await seedMeetings(ctx);
@@ -3283,10 +3348,13 @@ const pages: Scene[] = [
       });
       const row = await ctx.command({ action: "row.create", pageId: db, cells: { title: "Customer workshop", date: "2026-10-15T08:00:00Z" } });
       await ctx.open(`#page=${db}&row=${row.id}`);
-      await waitDialog(page, "Record");
-      // On a phone a record's properties start folded.
-      if (page.viewportSize()!.width < 600) await button(page, /^Expand properties/).click();
-      await page.locator(".record-room").getByRole("button").first().click();
+      await waitDialog(page, RECORD);
+      // On a phone a record's properties may start folded.
+      const room = page.locator(".record-room").getByRole("button").first();
+      const folded = button(page, /^Expand properties/).first();
+      await room.or(folded).first().waitFor();
+      if (await folded.isVisible()) await folded.click();
+      await room.click();
       await page.locator(".room-show").last().waitFor();
     },
   },
@@ -3525,6 +3593,7 @@ const pages: Scene[] = [
       "modules/tasks/ui/sidebar-tasks.tsx",
       "modules/ui/ui/skeleton.tsx",
       "modules/mail/ui/mail-sidebar.tsx",
+      "modules/app-shell/ui/sidebar/use-sidebar-tabs.ts",
     ],
     steps: async (page, ctx) => {
       await page.route("**/api/home/data", (route) => {
@@ -3551,6 +3620,13 @@ const pages: Scene[] = [
       "modules/app-shell/ui/record-tree-item.tsx",
       "modules/search/ui/collections-nav.tsx",
       "modules/tasks/ui/sidebar-tasks.tsx",
+      "modules/app-shell/ui/sidebar/favorites-section.tsx",
+      "modules/app-shell/ui/sidebar/recents-section.tsx",
+      "modules/app-shell/ui/sidebar/use-sidebar-model.tsx",
+      "modules/app-shell/ui/sidebar/use-space-tree.tsx",
+      "modules/app-shell/ui/sidebar/sidebar-spaces.tsx",
+      "modules/app-shell/ui/page-selection/use-page-selection.tsx",
+      "modules/app-shell/ui/page-context-menu.tsx",
     ],
     steps: async (page, ctx) => {
       const id = await ctx.fixture({ title: "Product roadmap" });
@@ -3568,14 +3644,32 @@ const pages: Scene[] = [
       await row.scrollIntoViewIfNeeded();
     },
   },
-  { id: "tasks", group: "Pages", title: "My tasks", path: "#tasks" },
+  { id: "tasks", group: "Pages", title: "My tasks", path: "#tasks", covers: ["modules/tasks/ui/my-records.tsx", "modules/tasks/ui/my-tasks-add.tsx", "modules/tasks/ui/my-tasks-data.ts", "modules/tasks/ui/my-tasks-row.tsx", "modules/tasks/ui/task-classes.ts", "modules/editor-kit/ui/task-status-menu.tsx"] },
+  {
+    id: "tasks-unavailable",
+    group: "Pages",
+    title: "My tasks – could not load",
+    covers: ["modules/tasks/ui/my-tasks.tsx", "modules/tasks/ui/my-tasks-data.ts"],
+    steps: async (page, ctx) => {
+      await page.route("**/api/tasks?**", (route) => route.abort());
+      await ctx.open("#tasks");
+      await page.locator(".my-tasks").getByRole("button", { name: "Try again" }).waitFor();
+    },
+  },
   // "Filters" (#612): a panel below the chip on larger screens, the bottom
   // sheet on phones – the same choices.
   {
     id: "tasks-filters",
     group: "Pages",
     title: "My tasks – filters",
-    covers: ["modules/tasks/ui/my-tasks.tsx", "modules/tasks/ui/my-tasks-filters.tsx", "modules/tasks/ui/my-tasks-search.tsx", "modules/ui/ui/chip-popover.tsx"],
+    covers: [
+      "modules/tasks/ui/my-tasks.tsx",
+      "modules/tasks/ui/my-tasks-actions.ts",
+      "modules/tasks/ui/my-tasks-filters.tsx",
+      "modules/tasks/ui/my-tasks-search.tsx",
+      "modules/ui/ui/chip-popover.tsx",
+      "modules/tasks/ui/task-properties.tsx",
+    ],
     path: "#tasks",
     steps: async (page) => {
       await page.getByRole("button", { name: /^Filters/ }).click();
@@ -3702,7 +3796,7 @@ const pages: Scene[] = [
       await filters.getByRole("group", { name: "Only for records from databases" }).waitFor();
     },
   },
-  { id: "graph", group: "Pages", title: "Graph", path: "#graph" },
+  { id: "graph", group: "Pages", title: "Graph", path: "#graph", covers: ["modules/documents/ui/page-graph.tsx"] },
   { id: "trash", group: "Pages", title: "Trash", path: "#trash" },
   { id: "media", group: "Pages", title: "Media library", path: "#media", covers: ["modules/files/ui/media-library.tsx", "modules/files/ui/file-thumb.tsx", "modules/ui/ui/item-menu.ts"] },
   // A space shown as a library (#329): "New book" asks for a name only.
@@ -3951,6 +4045,25 @@ const pages: Scene[] = [
   },
   // Phones: the search and the list; its first entry leads to the cards.
   { id: "settings-overview", group: "Pages", title: "Settings on a phone: the overview behind the list", path: "#settings/overview", devices: ["phone"], covers: ["modules/settings/ui/start.tsx", "modules/settings-kit/settings-back.ts"] },
+  {
+    // The setting shows once there is more than one space to write in.
+    id: "settings-spaces-default",
+    group: "Settings",
+    title: "Settings → Spaces: the space new pages start in",
+    path: "#home",
+    covers: ["modules/settings/ui/user/spaces.tsx"],
+    steps: async (page, ctx) => {
+      await withBootstrap(page, ctx, ctx.ids.documentId, (boot) => {
+        const [first] = z.array(z.record(z.string(), z.json())).parse(boot.spaces);
+        const more = ["Personal", "Projects"].map((name, i) => ({ ...first, id: `00000000-0000-4000-8000-0000000018${89 + i}`, name, parent_id: null, visibility: i ? "team" : "private" }));
+        return { spaces: [first, ...more], writableSpaces: [first.id, ...more.map((space) => space.id)], defaultSpace: more[0].id };
+      });
+      await page.evaluate(() => {
+        location.hash = "settings/spaces";
+      });
+      await page.locator("#new-pages select, #new-pages [role='combobox']").first().waitFor();
+    },
+  },
   { id: "settings-section", group: "Pages", title: "A settings section – on phones one named arrow back", path: "#settings/appearance", covers: ["modules/settings/ui/shell.tsx", "modules/settings-kit/ui/settings-back.tsx", "modules/settings-kit/ui/history-buttons.tsx", "app/settings-screen.css"] },
   { id: "settings-home", group: "Pages", title: "Settings start page", path: "#settings", covers: ["modules/settings/ui/start.tsx", "modules/settings/ui/nav.tsx", "modules/settings/ui/user/tiles.ts", "modules/settings/ui/settings.tsx", "modules/settings/ui/registry.tsx", "modules/settings/ui/user-context.tsx", "modules/settings/ui/admin-context.tsx"] },
   // #532: the administration's landing page is the start page's "Instanz
@@ -4014,7 +4127,7 @@ const pages: Scene[] = [
     group: "Dialogs",
     title: "Set up a custom domain",
     path: docPath,
-    covers: ["modules/publishing/ui/domain-wizard.tsx", "modules/settings-kit/ui/setup-wizard-parts.tsx"],
+    covers: ["modules/publishing/ui/domain-wizard.tsx", "modules/settings-kit/ui/setup-wizard-parts.tsx", "modules/publishing/ui/publication-domain.tsx"],
     steps: async (page, ctx) => {
       await ctx.command({ action: "admin.settings", settings: { customDomains: true } });
       await ctx.command({ action: "page.publish", pageId: ctx.ids.documentId, enabled: true });
@@ -4032,7 +4145,14 @@ const pages: Scene[] = [
     group: "Pages",
     title: "Settings start page: instance at a glance",
     path: "#settings/instance",
-    covers: ["modules/ui/ui/charts.tsx", "modules/settings/ui/admin/live-panels.tsx", "modules/settings/ui/nav.tsx", "app/settings-screen.css"],
+    covers: [
+      "modules/ui/ui/charts.tsx",
+      "modules/settings/ui/admin/live-panels.tsx",
+      "modules/settings/ui/nav.tsx",
+      "app/settings-screen.css",
+      "modules/settings/ui/admin/tiles.ts",
+      "modules/settings/ui/admin/format.ts",
+    ],
     steps: async (page) => {
       await page.getByRole("heading", { name: "Instance at a glance" }).waitFor();
     },
@@ -4138,6 +4258,47 @@ const pages: Scene[] = [
       );
     },
   },
+  // Lock and key behind the titles of read-only and protected pages (#1880),
+  // a short and a long title. The marks go into this browser's bootstrap only:
+  // a real protection would close the seeded space for other scenes.
+  {
+    id: "home-page-marks",
+    group: "Pages",
+    title: "Start page: read-only and protected pages",
+    covers: ["modules/home/ui/widgets.tsx", "modules/ui/ui/page-marks.tsx"],
+    steps: async (page, ctx) => {
+      const locked = await ctx.fixture({ title: "Travel policy" });
+      const secret = await ctx.fixture({ title: "Salaries and bonuses of the whole team for the coming year" });
+      const both = await ctx.fixture({ title: "Contract" });
+      await withHomeLayout(
+        ctx,
+        [
+          { id: "recent-cards", kind: "recent", size: "full", config: { mode: "edited", style: "cards", max: 4 } },
+          { id: "favorites", kind: "favorites", size: "s", config: { max: 5 } },
+          { id: "recent-list", kind: "recent", size: "m", config: { mode: "edited", style: "list", max: 6 } },
+          { id: "pinned", kind: "pinned", size: "s", config: { pageId: locked, preview: true } },
+        ],
+        async () => {
+          await withBootstrap(page, ctx, ctx.ids.documentId, (boot) => ({
+            favorites: [locked, secret, both],
+            pages: optionalList(boot.pages).map((listed) => {
+              const marked = { ...jsonMembers(listed) };
+              if (marked.id === locked || marked.id === both) marked.locked = 1;
+              if (marked.id === secret || marked.id === both) marked.protected_at = "2026-10-01 09:00:00";
+              // Before the pages other scenes make at the same time.
+              if (marked.locked || marked.protected_at) marked.updated_at = "2099-01-01 00:00:00";
+              return marked;
+            }),
+          }));
+          await page.evaluate(() => {
+            location.hash = "home";
+          });
+          await page.locator(".kind-favorites .page-mark").first().waitFor();
+          await page.locator(".recent-grid .page-mark").first().waitFor();
+        },
+      );
+    },
+  },
   // The Agenda widget as a month and "Recently edited" as a row (#1495):
   // the month's answer is given here around the gallery's fixed day
   // (FIXED_TIME, 2026-10-15), so nothing depends on today's date; a day
@@ -4174,22 +4335,24 @@ const pages: Scene[] = [
       );
     },
   })),
-  { id: "document", group: "Pages", title: "Document", path: docPath, steps: documentReady, covers: ["modules/app-shell/ui/sidebar/shell-sidebar.tsx", "modules/app-shell/ui/page-tree-row.tsx"] },
+  { id: "document", group: "Pages", title: "Document", path: docPath, steps: documentReady, covers: ["modules/app-shell/ui/sidebar/shell-sidebar.tsx", "modules/app-shell/ui/page-tree-row.tsx", "modules/ui/ui/page-marks.tsx", "modules/app-shell/ui/breadcrumb-bar.tsx", "modules/app-shell/ui/frames/split-frames.tsx", "modules/app-shell/ui/split-pane.tsx", "modules/app-shell/ui/navigation/use-open-page.ts", "modules/app-shell/ui/page-view/page-screen.tsx", "modules/app-shell/ui/shell-data/use-page-data.ts", "modules/app-shell/ui/top-bar/shell-top-bar.tsx", "modules/app-shell/ui/read-only-note.tsx", "modules/documents/ui/save-status-badge.tsx", "modules/ui/ui/not-saved.ts", "modules/ui/ui/view-fallback.tsx", "modules/ui/ui/view-fallback.css", "modules/ui/ui/load-view.tsx", "modules/ui/ui/load-state.tsx"] },
   {
     id: "document-reading",
     group: "Pages",
     title: "Document in reading mode",
+    covers: ["modules/documents/ui/read-only-document.tsx", "modules/documents/ui/pdf-node.tsx", "modules/documents/ui/synced-block.tsx"],
     path: docPath,
     steps: async (page, ctx) => {
       await documentReady(page);
       await readingMode(page, ctx);
     },
   },
-  { id: "database-table", group: "Pages", title: "Database (table)", path: dbPath },
+  { id: "database-table", group: "Pages", title: "Database (table)", path: dbPath, covers: ["modules/databases/ui/refused-values.ts", "modules/databases/ui/row-window.ts", "modules/databases/ui/rollup-value.tsx", "modules/databases/ui/list-title-width.tsx", "modules/databases/ui/link-cell.tsx", "modules/databases/ui/inline-cell-editor.tsx", "modules/databases/ui/option-picker.tsx", "modules/ui/ui/option-colors.css", "modules/ui/ui/long-press.ts", "modules/databases/ui/more-values.tsx", "modules/databases/ui/import-summary.ts"] },
   {
     id: "whiteboard",
     group: "Pages",
     title: "Whiteboard",
+    covers: ["modules/whiteboards/ui/text-fit-measure.ts", "modules/databases/ui/replaced-draft.ts"],
     path: (c) => `#page=${c.ids.whiteboardId}`,
     steps: async (page) => {
       await page.locator(".wb-canvas").first().waitFor({ timeout: 20_000 });
@@ -4197,9 +4360,9 @@ const pages: Scene[] = [
     },
   },
   { id: "journal", group: "Pages", title: "Journal", path: (c) => `#page=${c.ids.journalId}`, covers: ["modules/journal/ui/journal-view.tsx", "modules/journal/ui/journal-day.ts"], steps: loaded },
-  { id: "notebook", group: "Pages", title: "Notebook", path: (c) => `#page=${c.ids.notebookId}`, steps: loaded },
+  { id: "notebook", group: "Pages", title: "Notebook", path: (c) => `#page=${c.ids.notebookId}`, steps: loaded, covers: ["modules/notebooks/ui/ink/ink-picture.tsx", "modules/notebooks/ui/ink/ink-toolbar.tsx", "modules/notebooks/ui/sheet-links.tsx", "modules/notebooks/ui/sheet-tapes.tsx"] },
   { id: "dashboard", group: "Pages", title: "Dashboard", path: (c) => `#page=${c.ids.dashboardId}`, steps: loaded },
-  { id: "workflow", group: "Pages", title: "Workflow", path: (c) => `#page=${c.ids.workflowId}`, covers: ["modules/workflows/ui/start.tsx"], steps: loaded },
+  { id: "workflow", group: "Pages", title: "Workflow", path: (c) => `#page=${c.ids.workflowId}`, covers: ["modules/workflows/ui/start.tsx", "modules/workflows/ui/use-draft.ts", "modules/workflows/ui/styles.ts", "modules/workflows/ui/workflow-view.tsx"], steps: loaded },
   {
     id: "record-full-page",
     group: "Pages",
@@ -4220,7 +4383,7 @@ const editorScenes: Scene[] = [
     id: "embed-page",
     group: "Documents & editor",
     title: "Embed a page: choose the page",
-    covers: ["modules/documents/ui/page-embed-view.tsx"],
+    covers: ["modules/documents/ui/page-embed-view.tsx", "modules/documents/ui/page-embed-node.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await caretAfter(page, "Bravo");
@@ -4261,7 +4424,7 @@ const editorScenes: Scene[] = [
     id: "new-database-in-page",
     group: "Documents & editor",
     title: "New database in the page (/kanban)",
-    covers: ["modules/databases/ui/new-database-block.tsx", "modules/databases/ui/linked-database.tsx", "modules/documents/ui/sub-page-create.ts"],
+    covers: ["modules/databases/ui/new-database-block.tsx", "modules/databases/ui/linked-database.tsx", "modules/documents/ui/sub-page-create.ts", "modules/ui/ui/sub-page-create.ts"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await caretAfter(page, "Bravo");
@@ -4372,7 +4535,7 @@ const editorScenes: Scene[] = [
     group: "Documents & editor",
     title: "Block menu",
     devices: ["desktop"],
-    covers: ["modules/ui/ui/block-menu.tsx"],
+    covers: ["modules/ui/ui/block-menu.tsx", "modules/ui/ui/window-resize.ts", "modules/ui/ui/copy-refused.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await blockMenu(page, "Alpha");
@@ -4424,7 +4587,7 @@ const editorScenes: Scene[] = [
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await selectText(page, "We ship the new version in the autumn.");
-      await page.locator(".text-menu.selection").getByRole("button", { name: "React to the paragraph" }).click();
+      await page.locator(".text-menu.selection").getByRole("menuitem", { name: "React to the paragraph" }).click();
       await page.getByRole("menuitem", { name: "React with 🎉" }).waitFor();
     },
   },
@@ -4454,6 +4617,37 @@ const editorScenes: Scene[] = [
     },
   },
   {
+    // #1885: properties of a record in the text: a chip, a date, a number,
+    // an empty one and one that is gone.
+    id: "record-value-text",
+    group: "Documents & editor",
+    title: "A record's properties in the text",
+    covers: ["modules/documents/ui/record-value-view.ts", "app/record-value.css", "modules/editor-kit/ui/record-value-store.ts"],
+    steps: async (page, ctx) => {
+      const { html } = await recordValueFixture(ctx);
+      await editorWith(page, ctx, html);
+      await editor(page).locator('.live-value[data-state="value"] .tag').first().waitFor();
+    },
+  },
+  {
+    // #1885: the mention dialog's second step.
+    id: "mention-picker-properties",
+    group: "Documents & editor",
+    title: "Mention picker: a record's properties",
+    covers: ["modules/editor-kit/ui/mention-picker.tsx", "modules/editor-kit/ui/record-value-text.ts"],
+    steps: async (page, ctx) => {
+      await recordValueFixture(ctx);
+      await editorWith(page, ctx, "<p>Bravo</p>");
+      await caretAfter(page, "Bravo");
+      await page.keyboard.type(" @");
+      await waitDialog(page, "Mention a page, record or person");
+      await page.keyboard.type("Harbour bridge");
+      await page.getByRole("option", { name: /^Harbour bridge/ }).first().waitFor();
+      await page.locator(".reference-record .reference-more").first().click();
+      await page.locator(".reference-property").first().waitFor();
+    },
+  },
+  {
     // #983: a date chip's dialog (change the date, open the journal day).
     id: "date-chip-dialog",
     group: "Documents & editor",
@@ -4470,11 +4664,11 @@ const editorScenes: Scene[] = [
     group: "Documents & editor",
     title: "Insert a link",
     devices: ["desktop"],
-    covers: ["modules/documents/ui/link-popover.tsx"],
+    covers: ["modules/documents/ui/link-popover.tsx", "modules/editor-kit/ui/page-link-icons.tsx", "modules/editor-kit/ui/page-link-icons-store.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await selectText(page, "We ship the new version in the autumn.");
-      await page.getByRole("menu", { name: "Text menu" }).getByRole("button", { name: "Link", exact: true }).click();
+      await page.getByRole("menu", { name: "Text menu" }).getByRole("menuitem", { name: "Link", exact: true }).click();
       await waitDialog(page, "Insert link");
     },
   },
@@ -4483,7 +4677,7 @@ const editorScenes: Scene[] = [
     group: "Documents & editor",
     title: "Page link preview (hover)",
     devices: ["desktop"],
-    covers: ["modules/documents/ui/link-preview.tsx"],
+    covers: ["modules/documents/ui/link-preview.tsx", "modules/documents/ui/page-card-lazy.ts"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, `<p>Everything else is in the <a href="/#page=${ctx.ids.documentId}">Project brief</a>.</p><p>End</p>`);
       await editor(page).getByText("Project brief").hover();
@@ -4527,7 +4721,7 @@ const editorScenes: Scene[] = [
     id: "page-icon-picker",
     group: "Documents & editor",
     title: "Page icon picker (emoji)",
-    covers: ["modules/documents/ui/page-icon-picker.tsx"],
+    covers: ["modules/documents/ui/page-icon-picker.tsx", "modules/ui/ui/emoji-picker.tsx", "modules/ui/ui/icon-choice.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await pageAction(page, "Change icon");
@@ -4577,17 +4771,19 @@ const editorScenes: Scene[] = [
       // cover, marked "Not used" with "Remove" (#396).
       const id = await ctx.fixture({ html: RICH_HTML, title: "Draft" });
       const { diagramPng } = await import("../../tests/helpers/png");
+      // A picture of its own per variant: a file the workspace has already is
+      // used again (modules/files/file-hashes.ts), and then it is another page's cover.
+      const width = 600 + (ctx.phone ? 8 : 0) + (ctx.variant.id.endsWith("dark") ? 4 : 0);
       let url = "";
-      for (const name of ["Old cover.png", "New cover.png"]) {
-        const upload = await ctx.api.post("/api/upload", { headers: { origin: ctx.origin }, multipart: { pageId: id, purpose: "cover", file: { name, mimeType: "image/png", buffer: diagramPng() } } });
+      for (const [i, name] of ["Old cover.png", "New cover.png"].entries()) {
+        const upload = await ctx.api.post("/api/upload", { headers: { origin: ctx.origin }, multipart: { pageId: id, purpose: "cover", file: { name, mimeType: "image/png", buffer: diagramPng(width + i) } } });
         url = (await upload.json()).url;
       }
       await ctx.command({ action: "page.update", pageId: id, patch: { cover: url } });
       await ctx.open(`#page=${id}`);
       await editor(page).waitFor();
       await pageAction(page, "Change cover");
-      await page.getByText("Not used").first().waitFor();
-      await page.getByRole("dialog").last().waitFor();
+      await page.locator(".cover-image-unused").first().waitFor();
     },
   },
   {
@@ -4727,7 +4923,13 @@ const editorScenes: Scene[] = [
     id: "image-crop",
     group: "Documents & editor",
     title: "Crop image",
-    covers: ["modules/files/ui/image-crop.tsx", "modules/documents/ui/image-view-node.ts", "modules/ui/ui/image-placeholder.ts"],
+    covers: [
+      "modules/files/ui/image-crop.tsx",
+      "modules/documents/ui/image-view-node.ts",
+      "modules/ui/ui/image-placeholder.ts",
+      "modules/editor-kit/ui/expand-host.tsx",
+      "modules/editor-kit/ui/image-viewer.tsx",
+    ],
     steps: async (page, ctx) => {
       const { diagramPng } = await import("../../tests/helpers/png");
       const upload = await ctx.api.post("/api/upload", { headers: { origin: ctx.origin }, multipart: { pageId: ctx.ids.documentId, file: { name: "diagram.png", mimeType: "image/png", buffer: diagramPng() } } });
@@ -4872,6 +5074,7 @@ const editorScenes: Scene[] = [
     id: "comments-panel",
     group: "Documents & editor",
     title: "Comments panel",
+    covers: ["modules/editor-kit/ui/comment-body.tsx"],
     path: docPath,
     steps: async (page, ctx) => {
       await documentReady(page);
@@ -4912,7 +5115,7 @@ const editorScenes: Scene[] = [
         // "Reply" opens it (#1332).
         const card = page.locator(".comment-margin-card").first();
         await card.waitFor();
-        if (!(await card.evaluate((el) => el.classList.contains("active")))) await card.locator(".comment-margin-summary").click();
+        if (!(await card.evaluate((el) => el.classList.contains("active")))) await card.locator("button[aria-expanded]").first().click();
         const open = page.locator(".comment-margin-card.active");
         await button(open, "Reply").click();
         await open.getByRole("textbox", { name: "Reply", exact: true }).fill("Three should be enough.");
@@ -4969,7 +5172,14 @@ const editorScenes: Scene[] = [
     id: "page-comments-compose",
     group: "Documents & editor",
     title: "Page comments above the text: writing a comment",
-    covers: ["modules/editor-kit/ui/comment-composer.tsx", "modules/comments/ui/page-comment-form.tsx", "modules/comments/ui/page-comment-field.tsx", "modules/comments/ui/page-comments-inline.tsx"],
+    covers: [
+      "modules/editor-kit/ui/comment-composer.tsx",
+      "modules/comments/ui/page-comment-form.tsx",
+      "modules/comments/ui/page-comment-field.tsx",
+      "modules/comments/ui/page-comments-inline.tsx",
+      "modules/ui/ui/use-send-as-typed.ts",
+      "modules/ui/ui/emoji-suggest.tsx",
+    ],
     steps: async (page, ctx) => {
       const id = await ctx.fixture({ title: "Launch plan", html: "<p>We ship the new version in the autumn, after the beta has run for four weeks.</p>" });
       await ctx.command({ action: "comment.create", pageId: id, body: "Can we move the beta forward by a week?" });
@@ -4986,7 +5196,13 @@ const editorScenes: Scene[] = [
     id: "page-comments-add",
     group: "Documents & editor",
     title: "Page comments above the text: “Add comment” in the header",
-    covers: ["modules/documents/ui/page-chrome.tsx", "modules/documents/ui/title-save.ts", "app/page-icon-inline.css", "modules/comments/ui/page-comments-inline.tsx"],
+    covers: [
+      "modules/documents/ui/page-chrome.tsx",
+      "modules/documents/ui/title-save.ts",
+      "modules/documents/ui/page-title-field.tsx",
+      "app/page-icon-inline.css",
+      "modules/comments/ui/page-comments-inline.tsx",
+    ],
     steps: async (page, ctx) => {
       const id = await ctx.fixture({ title: "Delivery", html: "<p>The delivery arrives on Tuesday.</p>" });
       await commentsAbove(page, ctx, id);
@@ -5001,6 +5217,7 @@ const editorScenes: Scene[] = [
     id: "subpage-list-unlinked",
     group: "Documents & editor",
     title: "Sub-page list: only sub-pages not linked in the text",
+    covers: ["modules/documents/ui/page-blocks-node.tsx", "modules/documents/ui/page-blocks-view.tsx"],
     steps: async (page, ctx) => {
       const id = await ctx.fixture({ title: "Handbook" });
       const child = async (title: string) =>
@@ -5101,7 +5318,7 @@ const editorScenes: Scene[] = [
     id: "page-reminder-calendar",
     group: "Documents & editor",
     title: "Date picker – a custom reminder time",
-    covers: ["modules/ui/ui/date-picker.tsx"],
+    covers: ["modules/ui/ui/date-picker.tsx", "modules/ui/ui/date-picker.css", "modules/ui/ui/date-input.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
       await pageAction(page, "Remind me …");
@@ -5154,7 +5371,7 @@ const editorScenes: Scene[] = [
     group: "Documents & editor",
     title: "Page actions menu (⋯)",
     path: docPath,
-    covers: ["modules/documents/ui/page-menu.tsx", "modules/ui/ui/menu-switch.tsx"],
+    covers: ["modules/documents/ui/page-menu.tsx", "modules/ui/ui/menu-switch.tsx", "modules/ui/ui/dropdown-menu.tsx", "modules/ui/ui/menu-keys.ts"],
     steps: async (page) => {
       await button(page, "Page actions").click();
       await menu(page).waitFor();
@@ -5167,7 +5384,7 @@ const editorScenes: Scene[] = [
     id: "ai-results",
     group: "Dialogs",
     title: "Results from a transcript",
-    covers: ["modules/ai/ui/ai-results.tsx", "app/ai-results.css"],
+    covers: ["modules/ai/ui/ai-results.tsx", "app/ai-results.css", "modules/ai/ui/ai-ask.tsx"],
     steps: async (page, ctx) => {
       const id = await ctx.fixture({ title: "Weekly sync", html: "<p>[00:12] Ben sends the offer by Friday.</p><p>[01:23] We start in May.</p>" });
       const db = "00000000-0000-4000-8000-0000000000d1";
@@ -5568,7 +5785,7 @@ const databaseScenes: Scene[] = [
     id: "database-form-rich-text-design",
     group: "Databases",
     title: "Form designer – formatting and pictures",
-    covers: ["modules/forms/ui/database-form.tsx"],
+    covers: ["modules/forms/ui/database-form.tsx", "modules/databases/ui/rich-text-editor.tsx"],
     steps: async (page, ctx) => {
       const { db } = await richTextForm(ctx);
       await ctx.open(`#page=${db}`);
@@ -5778,6 +5995,32 @@ const databaseScenes: Scene[] = [
     },
   },
   {
+    // Overdue and planned soon (#1863): dates compared with moving values.
+    id: "database-filter-moving-date",
+    group: "Databases",
+    title: "Filter with moving dates",
+    covers: ["modules/databases/ui/moving-date.tsx", "app/moving-date.css", "modules/database-model/moving-dates.ts", "modules/databases/ui/database-filter-editor.tsx"],
+    steps: async (page, ctx) => {
+      const db = await ctx.fixture({ kind: "database", title: "Planned work" });
+      const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();
+      const rule = (op: string, value: string) => ({ kind: "condition", field: "planned", op, value, timeZone: "Europe/Berlin" });
+      await ctx.command({
+        action: "database.update",
+        pageId: db,
+        version: database.version,
+        fields: [
+          { id: "title", name: "Task", type: "text" },
+          { id: "planned", name: "Planned", type: "date" },
+        ],
+        views: [{ id: "table", name: "To reschedule", type: "table", filters: [], sorts: [], default: true, filterGroup: { kind: "group", join: "and", rules: [rule("before", "@today"), rule("on_or_after", "@today-90"), rule("neq", "2026-01-01")] } }],
+      });
+      await ctx.open(`#page=${db}`);
+      if (ctx.phone) await page.locator("main").getByRole("button", { name: /^Filter/ }).first().click();
+      else await page.getByRole("group", { name: "Active filters" }).getByRole("button", { name: /^Planned/ }).first().click();
+      await page.getByLabel("Filter value: fixed or moving", { exact: true }).first().waitFor();
+    },
+  },
+  {
     id: "database-filter-advanced",
     group: "Databases",
     title: "Advanced filter",
@@ -5813,6 +6056,7 @@ const databaseScenes: Scene[] = [
     id: "database-properties-menu",
     group: "Databases",
     title: "Visible properties menu",
+    covers: ["modules/ui/ui/window-resize.ts"],
     path: dbPath,
     steps: async (page, ctx) => {
       const settings = await viewSettings(page, ctx, "Property visibility");
@@ -5836,7 +6080,7 @@ const databaseScenes: Scene[] = [
     id: "database-formula-date-table",
     group: "Databases",
     title: "Formula with the Date format – table",
-    covers: ["modules/screens/ui/database-view.tsx", "modules/database-model/field-format.ts"],
+    covers: ["modules/screens/ui/database-view.tsx", "modules/database-model/field-format.ts", "modules/databases/ui/formula-editor.tsx"],
     steps: async (page, ctx) => {
       const db = await formulaDateExample(ctx);
       await ctx.open(`#page=${db}`);
@@ -5883,6 +6127,51 @@ const databaseScenes: Scene[] = [
       await editProperty(page, "Status");
       await page.getByRole("combobox", { name: "Property type" }).selectOption("select");
       await page.getByText("The records' current values become options").waitFor();
+    },
+  },
+  // People turned into text: the names stay, the link goes – said before.
+  {
+    id: "database-person-to-text",
+    group: "Databases",
+    title: "Property settings – a person property becomes text",
+    devices: ["desktop"],
+    covers: ["modules/screens/ui/database-view.tsx", "modules/ui/ui/confirm-dialog.tsx", "modules/databases/type-conversion.ts"],
+    steps: async (page, ctx) => {
+      const db = await ctx.fixture({ kind: "database", title: "Handover" });
+      const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();
+      await ctx.command({
+        action: "database.update",
+        pageId: db,
+        version: database.version,
+        fields: [
+          { id: "title", name: "Task", type: "text" },
+          { id: "owner", name: "Owner", type: "person" },
+        ],
+        views: [{ id: "table", name: "Table", type: "table", filters: [], sorts: [], default: true }],
+      });
+      await ctx.open(`#page=${db}`);
+      await editProperty(page, "Owner");
+      await page.getByRole("combobox", { name: "Property type" }).selectOption("text");
+      await dialog(page, "Edit property").getByRole("button", { name: "Save" }).click();
+      await page.getByRole("alertdialog").waitFor();
+    },
+  },
+  // Somebody else changed the value while it was typed: which one counts.
+  {
+    id: "database-which-value",
+    group: "Databases",
+    title: "Which value counts? (changed by somebody else meanwhile)",
+    covers: ["modules/ui/ui/confirm-dialog.tsx", "app/confirm-dialog.css", "modules/databases/ui/cell-input.tsx", "modules/databases/row-patch.ts"],
+    steps: async (page, ctx) => {
+      const db = await ctx.fixture({ kind: "database", title: "Orders" });
+      const { id: rowId } = await ctx.command({ action: "row.create", pageId: db, cells: { title: "Paper" } });
+      const read = async () => z.object({ rows: z.tuple([z.object({ version: z.number() })], z.json()) }).parse(await (await ctx.api.get(`/api/pages/${db}`)).json()).rows[0];
+      await ctx.open(`#page=${db}&row=${rowId}&full=1`);
+      const title = page.getByRole("textbox", { name: "Record title" });
+      await title.fill("Paper, 500 sheets");
+      await ctx.command({ action: "row.update", pageId: db, rowId, version: (await read()).version, cells: { title: "Paper A4" } });
+      await title.blur();
+      await page.getByRole("alertdialog").waitFor();
     },
   },
   // A number typed with a decimal comma in a public form (#1411) and one
@@ -6084,12 +6373,30 @@ const databaseScenes: Scene[] = [
     },
   },
   {
+    // #1879: marked in chosen spaces only. A glossary of its own: the other
+    // scenes show marks everywhere.
+    id: "database-vocabulary-spaces",
+    group: "Databases",
+    title: "Vocabulary settings: only in chosen spaces",
+    covers: ["modules/vocabulary/ui/database-vocabulary.tsx"],
+    steps: async (page, ctx) => {
+      const id = await ctx.fixture({ kind: "database", title: "Team terms" });
+      await ctx.command({ action: "database.settings", pageId: id, settings: { vocabulary: { style: "dotted" } } });
+      await ctx.open(`#page=${id}`);
+      await button(page, "More tools").first().click();
+      await menu(page).getByRole("menuitem", { name: /^Vocabulary/ }).click();
+      await waitDialog(page, /^Vocabulary ·/);
+      await page.getByRole("radio", { name: "Only in chosen spaces" }).check();
+      await page.getByRole("group", { name: "Spaces", exact: true }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
     id: "database-automations",
     group: "Databases",
     title: "Automations dialog",
     path: dbPath,
     // The dialogs of the "…" menu load with the first one opened.
-    covers: ["modules/screens/ui/database-tool-panels.tsx"],
+    covers: ["modules/screens/ui/database-tool-panels.tsx", "modules/databases/ui/database-workflow.tsx"],
     steps: async (page) => {
       await button(page, "More tools").first().click();
       await menu(page).getByRole("menuitem", { name: "Automations", exact: true }).click();
@@ -6101,7 +6408,7 @@ const databaseScenes: Scene[] = [
     group: "Databases",
     title: "Edit an automation rule",
     path: dbPath,
-    covers: ["modules/workflows/ui/database-automations.tsx"],
+    covers: ["modules/workflows/ui/database-automations.tsx", "modules/workflows/ui/automation-task.tsx"],
     steps: async (page) => {
       await button(page, "More tools").first().click();
       await menu(page).getByRole("menuitem", { name: "Automations", exact: true }).click();
@@ -6461,9 +6768,10 @@ const databaseScenes: Scene[] = [
     id: "record-dialog",
     group: "Databases",
     title: "Record dialog",
+    covers: ["modules/databases/ui/record-sub-pages.tsx"],
     path: recordPath,
     steps: async (page) => {
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
     },
   },
   // Previous / next record at the top of an open record (#1200), opened
@@ -6482,7 +6790,7 @@ const databaseScenes: Scene[] = [
       await ctx.open(`#page=${notes}`);
       await editor(page).waitFor();
       await page.evaluate((hash) => (location.hash = hash), `#page=${db}&row=${rows[1].id}`);
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.locator(".record-came-from").waitFor();
       await record.getByRole("button", { name: "Next record", exact: true }).waitFor();
@@ -6519,7 +6827,7 @@ const databaseScenes: Scene[] = [
       await ctx.command({ action: "comment.create", pageId: db, rowId: row.id, body: "Draft is in the shared folder." });
       await update({ notes: "Quotes from the beta testers still missing; ask the support team for two short statements before Friday." });
       await ctx.open(`#page=${db}&row=${row.id}`);
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.getByRole("button", { name: "History", exact: true }).click();
       await record.locator(".record-feed-day .activity-entry").first().waitFor();
@@ -6582,7 +6890,7 @@ const databaseScenes: Scene[] = [
     steps: async (page, ctx) => {
       const { db, rows } = await slaExample(ctx);
       await ctx.open(`#page=${db}&row=${rows["Checkout page down"]}`);
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.locator(".sla-chip").waitFor();
     },
@@ -6711,7 +7019,7 @@ const databaseScenes: Scene[] = [
     group: "Dialogs",
     title: "Start page: Flowlets in the widget gallery",
     path: "#home",
-    covers: ["modules/home/ui/home-editor.tsx", "modules/home/ui/meta.ts"],
+    covers: ["modules/home/ui/home-editor.tsx", "modules/home/ui/meta.ts", "modules/ui/ui/screen-heading.tsx"],
     steps: async (page, ctx) => {
       await exampleFlowlet(ctx);
       await button(page, "Customize").click();
@@ -6973,7 +7281,7 @@ const databaseScenes: Scene[] = [
     covers: ["modules/editor-kit/ui/marketplace.tsx", "modules/editor-kit/ui/marketplace-direct.tsx"],
     steps: async (page) => {
       await page.getByRole("button", { name: "Publish to the marketplace …" }).click();
-      await page.locator(".marketplace-direct").scrollIntoViewIfNeeded();
+      await page.getByRole("heading", { name: "Submit straight from here" }).scrollIntoViewIfNeeded();
     },
   },
   {
@@ -6991,8 +7299,8 @@ const databaseScenes: Scene[] = [
         localStorage.setItem(`flowplan-marketplace-grant:${user.id}`, JSON.stringify(grant));
       });
       await publish.click();
-      await page.locator(".marketplace-account").waitFor();
-      await page.locator(".marketplace-actions").scrollIntoViewIfNeeded();
+      await button(page, "Disconnect").waitFor();
+      await page.locator(".modal-actions").last().scrollIntoViewIfNeeded();
     },
   },
   {
@@ -7134,7 +7442,7 @@ const databaseScenes: Scene[] = [
       const { rows } = await (await ctx.api.get(`/api/pages/${db}`)).json();
       await ctx.command({ action: "comment.create", pageId: db, rowId: rows[0].id, body: "Checked: the network cable was unplugged. Will reply to Kim." });
       await ctx.open(`#page=${db}&row=${rows[0].id}`);
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.locator(".record-comment-kind").waitFor();
       await record.locator(".record-feed").scrollIntoViewIfNeeded();
@@ -7173,7 +7481,7 @@ const databaseScenes: Scene[] = [
       } finally {
         await ctx.command({ action: "token.revoke", id: made.id });
       }
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.locator(".comment-system").waitFor();
       await record.locator(".record-feed").scrollIntoViewIfNeeded();
@@ -7232,7 +7540,7 @@ const databaseScenes: Scene[] = [
     path: recordPath,
     covers: ["modules/databases/ui/record-property-value.tsx"],
     steps: async (page) => {
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
       await page.locator("button.record-value").first().click();
       await page.locator(".record-value-popover").first().waitFor();
     },
@@ -7381,7 +7689,7 @@ const databaseScenes: Scene[] = [
     steps: async (page, ctx) => {
       const { db, rowId } = await occlusionDeck(ctx, "Map regions");
       await ctx.open(`#page=${db}&row=${rowId}`);
-      const image = dialog(page, "Record").locator(".ProseMirror img").first();
+      const image = dialog(page, RECORD).locator(".ProseMirror img").first();
       await image.waitFor();
       await image.click();
       await button(page, "More image actions").first().click();
@@ -7524,7 +7832,7 @@ const databaseScenes: Scene[] = [
         repeat: { freq: "weekly", interval: 1, weekdays: [1], field: "date", timeZone: "UTC" },
       });
       await ctx.open(`#page=${db}&row=${row.id}`);
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
     },
   },
   {
@@ -7534,7 +7842,7 @@ const databaseScenes: Scene[] = [
     path: recordPath,
     covers: ["modules/publishing/ui/record-share-dialog.tsx", "modules/publishing/ui/share-links.tsx"],
     steps: async (page, ctx) => {
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       if (ctx.phone) {
         await record.locator(".phone-record-more").click();
         await dialog(page, "Simplify onboarding").getByRole("button", { name: "Share", exact: true }).click();
@@ -7572,8 +7880,22 @@ const databaseScenes: Scene[] = [
     id: "record-date-cell-time",
     group: "Databases",
     title: "Date cell editor with a time",
-    path: dbPath,
     steps: async (page, ctx) => {
+      // A database of its own: the time is saved, and the variants share the seeded one.
+      const db = await ctx.fixture({ kind: "database", title: "Release dates" });
+      const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();
+      await ctx.command({
+        action: "database.update",
+        pageId: db,
+        version: database.version,
+        fields: [
+          { id: "title", name: "Name", type: "text" },
+          { id: "due", name: "Due", type: "date" },
+        ],
+        views: [{ id: "table", name: "Table", type: "table", filters: [], sorts: [], default: true }],
+      });
+      await ctx.command({ action: "row.create", pageId: db, cells: { title: "Simplify onboarding", due: "2026-10-12" } });
+      await ctx.open(`#page=${db}`);
       if (ctx.phone) await button(page, "Show as a table").click();
       await page.locator(".data-table tbody tr").first().getByRole("gridcell", { name: "2026-10-12" }).click();
       await page.locator(".cell-popover").getByRole("button", { name: /^Time|^Add time/ }).click();
@@ -7626,7 +7948,7 @@ const databaseScenes: Scene[] = [
     id: "database-table-wrapped-files-viewer",
     group: "Databases",
     title: "Table with wrapped cells – photos in the viewer",
-    covers: ["modules/databases/ui/file-image-viewer.tsx"],
+    covers: ["modules/databases/ui/file-image-viewer.tsx", "modules/viewers/ui/html-viewer.tsx"],
     steps: async (page, ctx) => {
       await productPhotos(page, ctx);
       await page.locator(".data-table.wrap-cells .file-thumb").nth(1).click();
@@ -7737,6 +8059,8 @@ const databaseScenes: Scene[] = [
       "modules/forms/ui/form-questions.tsx",
       "modules/forms/ui/form-client.tsx",
       "app/form-rich-text.css",
+      "modules/databases/ui/rich-text-editor.tsx",
+      "modules/ui/ui/use-send-as-typed.ts",
     ],
     steps: async (page, ctx) => {
       const { diagramPng } = await import("../../tests/helpers/png");
@@ -7770,6 +8094,7 @@ const whiteboardScenes: Scene[] = [
     id: "whiteboard-insert",
     group: "Whiteboard",
     title: "Insert and more",
+    covers: ["modules/whiteboards/ui/board-mention.tsx"],
     steps: async (page, ctx) => {
       // "Flowlet" is offered where one is installed (as in "Add a view").
       await exampleFlowlet(ctx);
@@ -7794,6 +8119,7 @@ const whiteboardScenes: Scene[] = [
     id: "whiteboard-view",
     group: "Whiteboard",
     title: "View and actions",
+    covers: ["modules/whiteboards/ui/frames-panel.tsx"],
     path: (c) => `#page=${c.ids.whiteboardId}`,
     steps: async (page) => {
       await button(page, "View and actions").click();
@@ -7852,21 +8178,21 @@ const whiteboardScenes: Scene[] = [
   },
   ...(
     [
-      ["media", "Search images and icons", "Images and symbols", "modules/whiteboards/ui/media-search.tsx"],
-      ["embed", "Embed", "Embed", "modules/whiteboards/ui/embed-dialog.tsx"],
-      ["mermaid", "Import Mermaid/PlantUML …", "Import Mermaid/PlantUML", "modules/whiteboards/ui/diagram-panels.tsx"],
-      ["racks", "Racks", "Racks and devices", "modules/whiteboards/ui/rack-panels.tsx"],
-      ["relations", "Relations as diagram …", "Relations as diagram", "modules/whiteboards/ui/relation-graph.tsx"],
-      ["emoji", "Emoji", "Emoji", ""],
-      ["stamp", "Stamp", "Stamps", ""],
+      ["media", "Search images and icons", "Images and symbols", ["modules/whiteboards/ui/media-search.tsx"]],
+      ["embed", "Embed", "Embed", ["modules/whiteboards/ui/embed-dialog.tsx", "modules/whiteboards/ui/embed.tsx"]],
+      ["mermaid", "Import Mermaid/PlantUML …", "Import Mermaid/PlantUML", ["modules/whiteboards/ui/diagram-panels.tsx"]],
+      ["racks", "Racks", "Racks and devices", ["modules/whiteboards/ui/rack-panels.tsx"]],
+      ["relations", "Relations as diagram …", "Relations as diagram", ["modules/whiteboards/ui/relation-graph.tsx"]],
+      ["emoji", "Emoji", "Emoji", []],
+      ["stamp", "Stamp", "Stamps", []],
     ] as const
   ).map(
-    ([id, name, title, cover]): Scene => ({
+    ([id, name, title, covers]): Scene => ({
       id: `whiteboard-${id}`,
       group: "Whiteboard",
       title,
       path: (c) => `#page=${c.ids.whiteboardId}`,
-      ...(!!cover && { covers: [cover] }),
+      covers: [...covers],
       steps: async (page) => {
         await boardInsert(page, name);
         // Stamps and emoji open a panel at the rail, the others a dialog.
@@ -8075,7 +8401,7 @@ const journalScenes: Scene[] = [
     id: "journal-lock-app-unlock",
     group: "Journal",
     title: "Journal locked with a PIN (Face ID in the app)",
-    covers: ["modules/journal/ui/journal-parts.tsx", "modules/auth/ui/app-unlock.tsx"],
+    covers: ["modules/journal/ui/journal-parts.tsx", "modules/auth/ui/app-unlock.tsx", "modules/auth/ui/app-unlock-light.tsx"],
     steps: async (page, ctx) => {
       await lockedJournalWithApp(page, ctx, { allowed: true, key: true, ready: true });
       await button(page, "Unlock with Face ID").waitFor();
@@ -8127,6 +8453,8 @@ const journalScenes: Scene[] = [
   },
 ];
 
+// The settings of many tags at once (#1874), see manyTags.
+const TAG_BULK_COVERS = ["modules/settings/ui/user/tags.tsx", "modules/settings/ui/user/tag-bulk.tsx"];
 const dialogScenes: Scene[] = [
   {
     id: "search-palette",
@@ -8203,7 +8531,7 @@ const dialogScenes: Scene[] = [
     id: "new-page-calm",
     group: "Dialogs",
     title: "New page: a new account, with “More features …”",
-    covers: ["modules/documents/ui/new-page-dialog.tsx"],
+    covers: ["modules/documents/ui/new-page-dialog.tsx", "modules/app-shell/ui/new-page/new-page-dialogs.tsx", "modules/app-shell/ui/new-page/use-add-page.ts"],
     steps: async (page, ctx) => {
       await withBootstrap(page, ctx, await ctx.fixture({ title: "Ideas" }), calmStart);
       await page.evaluate(() => {
@@ -8243,7 +8571,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "New page",
     path: "#new",
-    covers: ["modules/documents/ui/new-page-dialog.tsx"],
+    covers: ["modules/documents/ui/new-page-dialog.tsx", "modules/app-shell/ui/new-page/new-page-dialogs.tsx", "modules/app-shell/ui/new-page/use-add-page.ts"],
     steps: async (page) => {
       await waitDialog(page, "New page");
     },
@@ -8403,7 +8731,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Import",
     path: "#settings/data",
-    covers: ["modules/import-export/ui/import-wizard.tsx", "modules/ui/ui/step-dialog.tsx", "app/mobile-ux.css"],
+    covers: ["modules/import-export/ui/import-wizard.tsx", "modules/ui/ui/step-dialog.tsx", "app/mobile-ux.css", "modules/import-export/ui/import-bookstack.tsx"],
     steps: async (page) => {
       await page.getByRole("button", { name: "Import …" }).click();
       await page.getByRole("dialog", { name: "Import" }).waitFor();
@@ -8485,7 +8813,7 @@ const dialogScenes: Scene[] = [
       const share = dialog(page, "Share page");
       await share.getByLabel("The person's e-mail address").fill("lena@example.com");
       await button(share, "Invite").click();
-      await share.getByRole("button", { name: "Copy the invitation link for lena@example.com" }).waitFor();
+      await share.getByRole("button", { name: "Copy invitation link for lena@example.com" }).waitFor();
     },
   },
   // The Web tab of a page published with its sub-pages: the side bar
@@ -8549,7 +8877,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Move page",
     path: docPath,
-    covers: ["modules/documents/ui/move-page-dialog.tsx"],
+    covers: ["modules/documents/ui/move-page-dialog.tsx", "modules/app-shell/ui/dialogs/page-dialogs.tsx"],
     steps: async (page) => {
       await pageAction(page, "Move");
       await waitDialog(page, "Move page");
@@ -8615,7 +8943,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Keyboard shortcuts",
     path: "#home",
-    covers: ["modules/app-shell/ui/keyboard-shortcuts.tsx", "modules/app-shell/ui/shortcut-labels.ts"],
+    covers: ["modules/app-shell/ui/keyboard-shortcuts.tsx", "modules/app-shell/ui/shortcut-labels.ts", "modules/app-shell/ui/shortcuts/use-shortcut-state.ts", "modules/app-shell/ui/shortcuts/use-shortcuts.tsx"],
     steps: async (page, ctx) => {
       await sidebarTool(page, ctx, "Keyboard shortcuts");
       await waitDialog(page, "Keyboard shortcuts");
@@ -8625,6 +8953,7 @@ const dialogScenes: Scene[] = [
     id: "account-menu",
     group: "Dialogs",
     title: "Account menu",
+    covers: ["modules/auth/ui/sign-out.ts"],
     path: "#home",
     steps: async (page, ctx) => {
       await accountMenu(page, ctx);
@@ -8807,7 +9136,7 @@ const dialogScenes: Scene[] = [
     id: "add-space",
     group: "Dialogs",
     title: "Add a space",
-    covers: ["modules/app-shell/ui/new-space-dialog.tsx"],
+    covers: ["modules/app-shell/ui/new-space-dialog.tsx", "modules/workspaces/ui/space-appearance.tsx"],
     path: "#home",
     steps: async (page, ctx) => {
       if (ctx.phone) await openDrawer(page);
@@ -8820,7 +9149,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Quick capture",
     path: "#capture",
-    covers: ["modules/capture/ui/quick-capture.tsx"],
+    covers: ["modules/capture/ui/quick-capture.tsx", "modules/capture/ui/start-capture.tsx"],
     steps: async (page) => {
       await waitDialog(page, "Capture");
     },
@@ -8829,6 +9158,7 @@ const dialogScenes: Scene[] = [
     id: "trash-toast",
     group: "Dialogs",
     title: "Toast: moved to the trash, with undo",
+    covers: ["modules/ui/ui/toast.tsx"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML, "Throwaway");
       await pageAction(page, "Move to trash");
@@ -8878,7 +9208,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "New collection",
     path: "#home",
-    covers: ["modules/database-model/ui/collection-editor.tsx"],
+    covers: ["modules/database-model/ui/collection-editor.tsx", "modules/search/ui/collection-view.tsx", "app/collections.css"],
     // The quick conditions: a name, a "Type is Document" chip, the picker
     // of "Last changed" open below the chips; "Advanced" folded.
     steps: async (page) => {
@@ -8926,7 +9256,7 @@ const dialogScenes: Scene[] = [
     title: "Switch off a building block",
     path: "#settings/features",
     // The cards themselves, with the mail client's block "Email".
-    covers: ["modules/feature-modules/ui/feature-cards.tsx"],
+    covers: ["modules/feature-modules/ui/feature-cards.tsx", "modules/feature-modules/ui/feature-off.tsx"],
     steps: async (page) => {
       await page.locator("#modules").getByRole("switch", { name: "More views", exact: true }).click();
       await page.getByRole("alertdialog").last().waitFor();
@@ -8985,7 +9315,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Setup link: damaged",
     path: "#setup?config=v1.eyJsZXZlbCI6",
-    covers: ["modules/admin/ui/setup-link-dialog.tsx"],
+    covers: ["modules/admin/ui/setup-link-dialog.tsx", "modules/auth/ui/setup-restore.tsx"],
     steps: async (page) => {
       await dialog(page, "Setup link").waitFor();
     },
@@ -9171,6 +9501,7 @@ const dialogScenes: Scene[] = [
     id: "workflow-add-node",
     group: "Dialogs",
     title: "Workflow: add a node",
+    covers: ["modules/workflows/ui/use-draft.ts"],
     devices: ["desktop"],
     path: (c) => `#page=${c.ids.workflowId}`,
     steps: async (page) => {
@@ -9184,7 +9515,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Workflow: conditions",
     devices: ["desktop"],
-    covers: ["modules/workflows/ui/config-form.tsx"],
+    covers: ["modules/workflows/ui/config-form.tsx", "modules/databases/ui/moving-date.tsx"],
     steps: async (page, ctx) => {
       const db = await ctx.fixture({ kind: "database", title: "Support requests" });
       const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();
@@ -9202,7 +9533,7 @@ const dialogScenes: Scene[] = [
       });
       const id = await ctx.fixture({ kind: "workflow", title: "Remind about open requests" });
       const rule = (left: string, op: string, more: JsonMembers) => ({ kind: "condition", left, op, value: "", ...more });
-      const rules = [rule("status", "none_of", { values: ["Closed"] }), rule("hours", "between", { value: "2", to: "8" }), rule("due", "in_relative", { value: "next_days", days: 14 })];
+      const rules = [rule("status", "none_of", { values: ["Closed"] }), rule("hours", "between", { value: "2", to: "8" }), rule("due", "in_relative", { value: "next_days", days: 14 }), rule("due", "on_or_after", { value: "@today-30" })];
       await ctx.command({
         action: "workflow.draft",
         pageId: id,
@@ -9403,7 +9734,7 @@ const dialogScenes: Scene[] = [
     group: "Dialogs",
     title: "Notebook: pen settings",
     path: (c) => `#page=${c.ids.notebookId}`,
-    covers: ["modules/notebooks/ui/ink/ink-panel.tsx"],
+    covers: ["modules/notebooks/ui/ink/ink-panel.tsx", "modules/notebooks/ui/ink/ink-toolbar.tsx"],
     steps: async (page) => {
       await button(page, "Pen settings").click();
       await page.getByRole("dialog").last().waitFor();
@@ -9463,6 +9794,31 @@ const dialogScenes: Scene[] = [
       },
     }),
   ),
+  // Apps connected by signing in (#1862), with fixed times: a website's and
+  // a program on the person's device.
+  {
+    id: "settings-connected-apps",
+    group: "Settings",
+    title: "API: connected apps",
+    covers: ["modules/auth/ui/connected-apps.tsx", "modules/auth/ui/integration-settings.tsx"],
+    steps: async (page, ctx) => {
+      const at = (day: number, hour: number) => Date.UTC(2026, 9, day, hour, 12);
+      await page.route("**/api/oauth/apps", (route) =>
+        route.fulfill({
+          json: {
+            available: "yes",
+            address: `${ctx.origin}/api/mcp`,
+            apps: [
+              { id: "a1", name: "ChatGPT", scope: "read", host: "chat.example.com", createdAt: at(2, 8), lastUsedAt: at(15, 7) },
+              { id: "a2", name: "Code editor", scope: "write", host: null, createdAt: at(12, 14), lastUsedAt: null },
+            ],
+          },
+        }),
+      );
+      await ctx.open("#settings/api/connected-apps");
+      await page.getByRole("heading", { name: "Connected apps" }).scrollIntoViewIfNeeded();
+    },
+  },
   // A copy button right after its click (#1844): green, with the check mark.
   // It goes back after two seconds, so that timer never fires here.
   {
@@ -9470,7 +9826,13 @@ const dialogScenes: Scene[] = [
     group: "Settings",
     title: "API: a copied address",
     path: "#settings/api",
-    covers: ["modules/ui/ui/confirm-button.tsx", "app/confirm-button.css", "modules/auth/ui/integration-settings.tsx"],
+    covers: [
+      "modules/ui/ui/confirm-button.tsx",
+      "app/confirm-button.css",
+      "modules/auth/ui/integration-settings.tsx",
+      "modules/ui/ui/clipboard-fallback.tsx",
+      "modules/ui/ui/copy-refused.tsx",
+    ],
     steps: async (page) => {
       const copy = page.locator(".confirm-button").first();
       await copy.waitFor();
@@ -9495,7 +9857,80 @@ const dialogScenes: Scene[] = [
       await waitDialog(page, "Delete your account?");
     },
   },
+  // Several tags at once (#1874): chosen in the list, merged into one, and
+  // the unused ones with what counts as used.
+  {
+    id: "settings-tags-selected",
+    group: "Settings",
+    title: "Tags: several selected",
+    covers: TAG_BULK_COVERS,
+    steps: async (page, ctx) => {
+      await manyTags(page, ctx);
+      await pickTags(page);
+      await page.getByRole("region", { name: "Actions for several tags" }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    id: "settings-tags-merge",
+    group: "Settings",
+    title: "Tags: merge several",
+    covers: TAG_BULK_COVERS,
+    steps: async (page, ctx) => {
+      await manyTags(page, ctx);
+      await pickTags(page);
+      await page.getByRole("region", { name: "Actions for several tags" }).getByRole("button", { name: "Merge …", exact: true }).click();
+      await waitDialog(page, "Merge 3 tags");
+      await dialog(page, "Merge 3 tags").getByRole("radio", { name: "Client Workspace", exact: true }).check();
+      await dialog(page, "Merge 3 tags").getByText("Affects:").waitFor();
+    },
+  },
+  {
+    id: "settings-tags-unused",
+    group: "Settings",
+    title: "Tags: delete unused ones",
+    covers: TAG_BULK_COVERS,
+    steps: async (page, ctx) => {
+      await manyTags(page, ctx);
+      await button(page, "Delete unused tags …").click();
+      await waitDialog(page, "Delete unused tags");
+      await button(dialog(page, "Delete unused tags"), "Delete 4 tags").waitFor();
+    },
+  },
 ];
+
+// Settings → Tags & properties with more tags than anybody wants (#1874):
+// tags and how much they are used as stand-ins, in this browser only.
+async function manyTags(page: Page, ctx: SceneContext) {
+  const tags = (
+    [
+      ["Client", "blue", 14, 31],
+      ["client-old", "gray", 0, 0],
+      ["Clients", "blue", 2, 6],
+      ["customer", "teal", 1, 0],
+      ["Health", "green", 5, 0],
+      ["Health/Skin", "green", 3, 2],
+      ["import 2024", "gray", 0, 0],
+      ["import 2025", "gray", 0, 0],
+      ["Idea", "yellow", 9, 4],
+      ["tmp", "red", 0, 0],
+    ] as const
+  ).map(([name, color, pages, records], position) => ({ id: `00000000-0000-4000-8000-0000001874${10 + position}`, name, color, position, spaceId: null, pages, records }));
+  await page.route("**/api/command", async (route) => {
+    const { action, tagIds } = z.object({ action: z.string(), tagIds: z.array(z.string()).nullish() }).parse(route.request().postDataJSON());
+    if (action !== "tag.usage") return route.fallback();
+    const wanted = tagIds ? tags.filter((x) => tagIds.includes(x.id)) : tags;
+    await route.fulfill({ json: { tags: wanted.map(({ id, name, pages, records }) => ({ id, name, spaceId: null, pages, records, elsewhere: 0, below: 0, unused: !pages && !records })) } });
+  });
+  const id = await ctx.fixture({ title: "Many tags" });
+  await withBootstrap(page, ctx, id, (boot) => ({ taxonomy: { ...jsonMembers(boot.taxonomy), tags: tags.map(({ id, name, color, position, spaceId }) => ({ id, name, color, position, spaceId })) } }));
+  await page.evaluate(() => {
+    location.hash = "settings/tags";
+  });
+  await page.locator(".tag-settings-row").nth(9).waitFor();
+}
+const pickTags = async (page: Page) => {
+  for (const name of ["client-old", "Clients", "customer"]) await page.getByRole("checkbox", { name: `Select ${name}`, exact: true }).check();
+};
 
 // One scene per section of the settings and the administration
 // (modules/settings-kit/settings-sections.ts), so a new section shows up by itself.
@@ -9506,30 +9941,35 @@ const SECTION_COVERS = new Map([
   ["admin-mail", ["modules/settings/ui/admin/mail.tsx"]],
   ["admin-push", ["modules/settings/ui/admin/push.tsx"]],
   ["admin-messengers", ["modules/settings/ui/admin/messengers.tsx"]],
-  ["admin-maintenance", ["modules/settings/ui/admin/maintenance.tsx"]],
-  ["admin-monitoring", ["modules/settings/ui/admin/monitoring-errors.tsx", "modules/settings/ui/admin/monitoring-parts.tsx", "modules/settings/ui/admin/monitoring-advice.tsx", "app/admin-monitoring.css"]],
-  ["admin-general", ["modules/settings/ui/admin/branding.tsx", "modules/settings/ui/admin/parts.tsx", "modules/settings/ui/admin/update-check-now.tsx", "modules/settings/ui/diagnostics-copy.tsx"]],
+  ["admin-maintenance", ["modules/settings/ui/admin/maintenance.tsx", "modules/settings/ui/admin/banners.tsx", "modules/settings/ui/admin/instance-move.tsx"]],
+  ["admin-monitoring", ["modules/settings/ui/admin/monitoring-errors.tsx", "modules/settings/ui/admin/monitoring-parts.tsx", "modules/settings/ui/admin/monitoring-advice.tsx", "app/admin-monitoring.css", "modules/settings/ui/admin/format.ts"]],
+  ["admin-general", ["modules/settings/ui/admin/branding.tsx", "modules/settings/ui/admin/parts.tsx", "modules/settings/ui/admin/update-check-now.tsx", "modules/settings/ui/diagnostics-copy.tsx", "modules/settings/ui/admin/modules-default.tsx"]],
   ["admin-extensions", ["modules/settings/ui/admin/flowlets.tsx", "modules/settings/ui/admin/image-library.tsx"]],
   ["admin-users", ["app/admin-users.css", "modules/settings/ui/admin-context.tsx"]],
-  ["admin-signin", ["modules/settings/ui/admin/signin.tsx", "modules/settings/ui/admin-directory.tsx"]],
+  ["admin-signin", ["modules/settings/ui/admin/signin.tsx", "modules/settings/ui/admin-directory.tsx", "modules/auth/ui/sso-mappings.tsx", "modules/settings/ui/admin-contacts-ldap.tsx"]],
   ["admin-storage", ["modules/admin/ui/admin-storage.tsx", "modules/settings/ui/admin/storage.tsx", "modules/settings/ui/admin/sftp-backup.tsx"]],
   ["admin-audit", ["modules/settings/ui/admin/audit.tsx"]],
-  ["admin-ai", ["modules/ai/ui/ai-settings.tsx"]],
+  ["admin-ai", ["modules/ai/ui/ai-settings.tsx", "modules/settings/ui/admin/ai-rule.tsx", "modules/settings/ui/admin/ai-statistics.tsx"]],
   ["settings-security", ["modules/settings/ui/user/security.tsx", "modules/auth/ui/two-factor.tsx"]],
-  ["settings-tags", ["modules/settings/ui/user/tags.tsx"]],
+  ["settings-tags", ["modules/settings/ui/user/tags.tsx", "app/page-properties.css"]],
   ["settings-ai", ["modules/ai/ui/ai-settings.tsx"]],
   // #1374: "Theme" and the whiteboard canvas's three choices; storage
   // without the AI when it is off; the API section; the feature assistant.
   ["settings-appearance", ["modules/settings/ui/user/appearance.tsx"]],
   ["settings-usage", ["modules/settings/ui/user/usage.tsx", "modules/settings/ui/previews.tsx"]],
-  ["settings-api", ["modules/auth/ui/integration-settings.tsx"]],
-  ["settings-features", ["modules/settings/ui/user/feature-modules.tsx"]],
+  ["settings-api", ["modules/auth/ui/integration-settings.tsx", "modules/auth/ui/connected-apps.tsx"]],
+  ["settings-features", ["modules/settings/ui/user/feature-modules.tsx", "modules/feature-modules/ui/hidden-feature-hint.tsx"]],
   ["settings-account", ["modules/settings/ui/user/account.tsx", "modules/auth/ui/emergency-access.tsx"]],
   ["settings-devices", ["modules/offline/ui/offline-settings.tsx", "modules/settings/ui/user/devices.tsx", "modules/settings/ui/user/displays.tsx"]],
   ["settings-connections", ["modules/settings/ui/user/connections.tsx", "modules/issues/ui/issue-sync-settings.tsx"]],
   ["settings-workspace", ["modules/settings/ui/user/workspace.tsx", "modules/capture/ui/inbound-mail-settings.tsx"]],
   ["settings-notifications", ["modules/notifications/ui/messenger-settings.tsx", "modules/notifications/ui/push-test.tsx"]],
   ["settings-drive", ["modules/settings/ui/user/drive.tsx"]],
+  ["admin-limits", ["modules/settings/ui/admin/ai-rule.tsx", "modules/settings/ui/admin/limits-file.tsx"]],
+  ["admin-security", ["modules/admin/ui/encryption-settings.tsx", "modules/settings/ui/admin/security.tsx"]],
+  ["admin-export", ["modules/settings/ui/admin/export.tsx"]],
+  ["settings-print", ["modules/settings/ui/user/print.tsx"]],
+  ["settings-time", ["modules/screens/ui/time-report.tsx"]],
 ]);
 
 // A page's call of its own, joined.
@@ -10290,7 +10730,7 @@ const appointmentScenes: Scene[] = [
 ];
 
 const authScenes: Scene[] = [
-  { id: "sign-in", group: "Auth", title: "Sign-in", path: "/login", signedOut: true, covers: ["modules/auth/ui/login.tsx"] },
+  { id: "sign-in", group: "Auth", title: "Sign-in", path: "/login", signedOut: true, covers: ["modules/auth/ui/login.tsx", "modules/auth/ui/auth-screen.tsx", "app/step-dialog.css"] },
   // The language menu of the sign-in page: a popover, a sheet on phones.
   {
     id: "sign-in-language",
@@ -10317,6 +10757,29 @@ const authScenes: Scene[] = [
       await page.locator("input[name=email]").waitFor();
     },
   },
+  // An app asks to be connected (#1862): the consent for a website and for a
+  // program on the person's device, and a request that leads nowhere.
+  ...(
+    [
+      ["connect-app", "Connect an app – consent", "ChatGPT", "https://chat.example.com/connector/callback"],
+      ["connect-app-device", "Connect an app – program on this device", "Code editor", "http://127.0.0.1/callback"],
+    ] as const
+  ).map(
+    ([id, title, name, uri]): Scene => ({
+      id,
+      group: "Auth",
+      title,
+      fullPage: true,
+      covers: ["modules/auth/ui/connect-app.tsx", "src/routes/oauth.authorize.tsx"],
+      steps: async (page, ctx) => {
+        const { client_id } = await (await ctx.api.post("/api/oauth/register", { data: { client_name: name, redirect_uris: [uri] } })).json();
+        await ctx.open(`/oauth/authorize?${new URLSearchParams({ response_type: "code", client_id, redirect_uri: uri, code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", state: "gallery" })}`);
+        await button(page, "Allow access").waitFor();
+      },
+    }),
+  ),
+  { id: "connect-app-problem", group: "Auth", title: "Connect an app – unknown app", path: "/oauth/authorize?client_id=app_unknown", covers: ["modules/auth/ui/connect-app.tsx"] },
+  { id: "connect-app-sign-in", group: "Auth", title: "Connect an app – sign in first", path: "/oauth/authorize?client_id=app_unknown", signedOut: true, covers: ["modules/auth/ui/login.tsx"] },
   { id: "register", group: "Auth", title: "Register", path: "/register", signedOut: true },
   { id: "reset", group: "Auth", title: "Reset password", path: "/reset", signedOut: true },
   // The links of a change of the e-mail address (#405): nothing happens before the button.
@@ -10421,6 +10884,7 @@ const publicScenes: Scene[] = [
     id: "meet-guest-start",
     group: "Public",
     title: "Meeting guest link: start page",
+    covers: ["modules/scheduling/ui/guest-meeting.tsx", "modules/calls/ui/device-check.tsx"],
     signedOut: true,
     realTime: true,
     steps: openGuestPage,
@@ -10441,9 +10905,9 @@ const publicScenes: Scene[] = [
       await page.locator(".meet-pulse").waitFor();
     },
   },
-  { id: "public-document", group: "Public", title: "Published document", path: (c) => `/share/${c.ids.publicDocToken}`, signedOut: true },
-  { id: "public-database", group: "Public", title: "Published database", path: (c) => `/share/${c.ids.publicDbToken}`, signedOut: true },
-  { id: "share-link", group: "Public", title: "Share link (editor)", path: (c) => `/share/${c.ids.shareLinkToken}`, signedOut: true },
+  { id: "public-document", group: "Public", title: "Published document", path: (c) => `/share/${c.ids.publicDocToken}`, signedOut: true, covers: ["modules/publishing/ui/shared-editor.tsx", "modules/publishing/ui/shared-interactions.tsx"] },
+  { id: "public-database", group: "Public", title: "Published database", path: (c) => `/share/${c.ids.publicDbToken}`, signedOut: true, covers: ["modules/publishing/ui/option-chips.tsx", "modules/publishing/ui/public-record-peek.tsx", "modules/publishing/ui/public-timeline-lazy.tsx"] },
+  { id: "share-link", group: "Public", title: "Share link (editor)", path: (c) => `/share/${c.ids.shareLinkToken}`, signedOut: true, covers: ["modules/publishing/ui/shared-canvas.tsx", "modules/publishing/ui/shared-editor.tsx", "modules/publishing/ui/shared-interactions.tsx"] },
   { id: "public-templates", group: "Public", title: "Template gallery", path: "/templates", signedOut: true },
   // "Inhalt melden" (modules/publishing/content-reports.ts): the form a visitor opens from
   // the link under a published page.
@@ -10562,6 +11026,7 @@ const errorScenes: Scene[] = [
     id: "unknown-page",
     group: "Errors",
     title: "Unknown page link",
+    covers: ["modules/documents/ui/page-missing.tsx"],
     path: "#page=00000000-0000-4000-8000-000000000000",
   },
   {
@@ -10695,7 +11160,14 @@ const mobileScenes: Scene[] = [
     path: "#home",
     devices: ["phone"],
     // The drawer slides and the page dims with the tap (#1314).
-    covers: ["modules/app-shell/ui/mobile-tab-bar.tsx", "modules/ui/ui/phone-new-action.ts", "modules/app-shell/ui/drawer-swipe.ts", "modules/app-shell/ui/drawer-swipe.css", "modules/app-shell/ui/sidebar/shell-sidebar.tsx"],
+    covers: [
+      "modules/app-shell/ui/mobile-tab-bar.tsx",
+      "modules/ui/ui/phone-new-action.ts",
+      "modules/app-shell/ui/drawer-swipe.ts",
+      "modules/app-shell/ui/drawer-swipe.css",
+      "modules/app-shell/ui/sidebar/shell-sidebar.tsx",
+      "modules/mobile/ui/native-app-zoom-lock.tsx",
+    ],
     steps: async (page) => {
       await openDrawer(page);
     },
@@ -10815,7 +11287,7 @@ const mobileScenes: Scene[] = [
     path: recordPath,
     devices: ["phone"],
     steps: async (page) => {
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
     },
   },
   // Databases on phones (#992): a table view as cards and what goes with it.
@@ -10824,7 +11296,7 @@ const mobileScenes: Scene[] = [
     group: "Mobile-only",
     title: "Database as cards",
     devices: ["phone"],
-    covers: ["modules/screens/ui/database-phone.tsx"],
+    covers: ["modules/screens/ui/database-phone.tsx", "modules/databases/ui/more-values.tsx", "modules/ui/ui/long-press.ts"],
     steps: async (page, ctx) => {
       await phoneDatabase(page, ctx);
     },
@@ -10847,7 +11319,7 @@ const mobileScenes: Scene[] = [
     steps: async (page, ctx) => {
       await phoneDatabase(page, ctx);
       await page.locator(".phone-card-main").nth(1).click();
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
       await page.locator(".phone-record-position").waitFor();
     },
   },
@@ -10859,7 +11331,7 @@ const mobileScenes: Scene[] = [
     steps: async (page, ctx) => {
       await phoneDatabase(page, ctx);
       await page.locator(".phone-card-main").first().click();
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
       await button(page, /^Due: .*, change$/).click();
       await waitDialog(page, /Due/);
       await page.locator(".phone-date .dp-day.selected").waitFor();
@@ -10873,7 +11345,7 @@ const mobileScenes: Scene[] = [
     steps: async (page, ctx) => {
       await phoneDatabase(page, ctx);
       await page.locator(".phone-card-main").nth(1).click();
-      await waitDialog(page, "Record");
+      await waitDialog(page, RECORD);
       await button(page, "More actions").click();
       await waitDialog(page, "Final check of the landing page");
     },
@@ -11027,7 +11499,7 @@ const mobileScenes: Scene[] = [
     title: "Pull to refresh (Inbox)",
     path: "#inbox",
     devices: ["phone"],
-    covers: ["modules/ui/ui/pull-to-refresh.tsx"],
+    covers: ["modules/ui/ui/pull-to-refresh.tsx", "modules/ui/ui/pull-to-refresh-lazy.tsx"],
     steps: async (page) => {
       const header = page.locator(".inbox > header");
       await header.waitFor();
@@ -11263,7 +11735,7 @@ const mailScenes: Scene[] = [
       });
       await ctx.command({ action: "row.create", pageId: meetings, cells: { title: "Kick-off workshop", when: "2026-11-12T10:00", contact: [row] } });
       await ctx.open(`#page=${db}&row=${row}`);
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.getByRole("button", { name: "History", exact: true }).click();
       await record.locator(".record-history .history-entry").first().waitFor();
@@ -11281,7 +11753,7 @@ const mailScenes: Scene[] = [
     steps: async (page, ctx) => {
       const { db, row } = await crmContact(ctx);
       await ctx.open(`#page=${db}&row=${row}`);
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       await record.waitFor();
       await record.locator(".record-mail .record-mail-locked").waitFor();
       await record.locator(".record-mail .record-mail-row").first().waitFor();
@@ -12121,6 +12593,18 @@ const themeScenes: Scene[] = [
     },
   },
   {
+    // The person's own theme covers the workspace's look: the page says so (#1905).
+    id: "settings-look-hidden",
+    group: "Settings",
+    title: "Workspace appearance: hidden by the person's own theme",
+    path: "#settings/look",
+    covers: ["modules/settings/ui/user/workspace-look.tsx"],
+    steps: async (page, ctx) => {
+      await withTheme(page, ctx, "atelier", ATELIER_THEME, "settings/look");
+      await page.getByRole("button", { name: "Show it for me" }).waitFor();
+    },
+  },
+  {
     id: "settings-theme-editor",
     group: "Settings",
     title: "Appearance: theme editor with live preview",
@@ -12129,6 +12613,36 @@ const themeScenes: Scene[] = [
     steps: async (page) => {
       await page.locator('.theme-card[data-theme-id="clear"]').getByRole("button", { name: "Duplicate and edit Clear" }).click();
       await page.locator(".theme-editor .theme-preview-pane").first().waitFor();
+    },
+  },
+  // "Same as the workspace" (#1882) for two of the three typefaces: the
+  // look comes with this browser's bootstrap only, as in withTheme.
+  {
+    id: "settings-theme-editor-fonts",
+    group: "Settings",
+    title: "Appearance: theme editor, typefaces of the workspace",
+    covers: ["modules/settings/ui/user/theme-editor.tsx", "modules/settings/ui/user/theme-preview.tsx"],
+    steps: async (page, ctx) => {
+      await page.route("**/api/bootstrap?*", async (route) => {
+        const headers = { ...route.request().headers() };
+        delete headers["if-none-match"];
+        const response = await route.fetch({ headers });
+        if (!response.ok()) return route.fulfill({ response });
+        await route.fulfill({ response, json: { ...(await response.json()), look: { theme: { fonts: { ui: "lora", display: "eb-garamond" } }, fonts: [] } } });
+      });
+      await ctx.open("#tasks");
+      await Promise.all([page.waitForResponse((r) => r.url().includes("/api/bootstrap?")), page.evaluate(() => {
+        location.hash = "home";
+      })]);
+      await page.locator("style[data-workspace-theme]").waitFor({ state: "attached" });
+      await page.evaluate(() => {
+        location.hash = "settings/appearance/theme-gallery";
+      });
+      await page.locator('.theme-card[data-theme-id="clear"]').getByRole("button", { name: "Duplicate and edit Clear" }).click();
+      const fonts = page.locator(".theme-editor fieldset").filter({ has: page.locator("legend", { hasText: "Typefaces" }) });
+      await fonts.locator("select").nth(0).selectOption("workspace");
+      await fonts.locator("select").nth(1).selectOption("workspace");
+      await fonts.evaluate((el) => el.scrollIntoView({ block: "start" }));
     },
   },
   ...SHIPPED_THEMES.flatMap(([id, theme]): Scene[] => [
@@ -12293,7 +12807,7 @@ const secretScenes: Scene[] = [
     id: "encrypted-folder-left",
     group: "Pages",
     title: "Moving out of an encrypted folder: the original was left",
-    covers: ["modules/encrypted-folders/ui/encrypted-transfers.tsx"],
+    covers: ["modules/encrypted-folders/ui/encrypted-transfers.tsx", "modules/screens/ui/encrypted-page.tsx"],
     instanceSettings: {},
     steps: async (page, ctx) => {
       const target = `Shared papers (${ctx.variant.id})`;

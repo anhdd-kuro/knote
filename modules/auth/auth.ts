@@ -3,7 +3,7 @@ import type { groupsClaimMissing } from "./sso-group-report";
 import { cookies, headers } from "@/modules/platform/http-context";
 import { randomBytes, createHash } from "node:crypto";
 import { and, desc, eq, isNull, ne, sql, type AnyColumn } from "drizzle-orm";
-import { all, id, lockMembership, one, transaction } from "@/modules/platform/db";
+import { all, id, lockMembership, one, run, transaction } from "@/modules/platform/db";
 import { db } from "@/modules/platform/db-driver";
 import { changes, orm } from "@/modules/platform/orm";
 import { grantsTable } from "@/modules/platform/db-schema/grants";
@@ -450,6 +450,15 @@ export async function acceptInvite(user: Pick<User, "id">, inv: Invite) {
     // An existing membership is never downgraded to guest by an invite.
     if (added && inv.guest)
       await orm.insert(workspaceGuestsTable).values({ workspace_id: inv.workspace_id, user_id: user.id }).onConflictDoNothing();
+    // Already here as a guest: the role caps what is shared with them
+    // (as modules/workspaces/page-share.ts sharePage), so it follows the invitation.
+    if (!added && inv.guest && inv.role === "editor")
+      await run(
+        "UPDATE members SET role='editor' WHERE workspace_id=? AND user_id=? AND role='viewer' AND EXISTS(SELECT 1 FROM workspace_guests g WHERE g.workspace_id=members.workspace_id AND g.user_id=members.user_id)",
+        inv.workspace_id,
+        user.id,
+      );
+    const by = added ? null : await one<{ id: string; name: string }>("SELECT u.id,u.name FROM invites i JOIN users u ON u.id=i.created_by WHERE i.id=?", inv.id);
     await addInviteGroups(user.id, inv.workspace_id, stored.group_ids, `invite:${inv.id}`);
     // Pages shared before the account existed (modules/workspaces/page-share.ts).
     const ig = inviteGrantsTable, p = pagesTable, g = grantsTable;
@@ -458,16 +467,33 @@ export async function acceptInvite(user: Pick<User, "id">, inv: Invite) {
       .from(ig)
       .where(and(sameAddress(ig.email, inv.email), eq(ig.workspace_id, inv.workspace_id)));
     for (const grant of waiting) {
-      const live = await orm
-        .select({ one: sql`1` })
+      const [page] = await orm
+        .select({ title: p.title })
         .from(p)
         .where(and(eq(p.id, grant.resource_id), eq(p.workspace_id, inv.workspace_id), isNull(p.deleted_at)))
         .limit(1);
-      if (!live.length) continue;
+      if (!page) continue;
       await orm.delete(g).where(and(eq(g.resource_id, grant.resource_id), eq(g.user_id, user.id), eq(g.group_id, "")));
       await orm
         .insert(g)
         .values({ resource_id: grant.resource_id, user_id: user.id, group_id: "", role: grant.role, resource_kind: "page", workspace_id: inv.workspace_id });
+      // Who just joined hears of it with the workspace (above); who was here
+      // already hears of each page, as when it is shared directly.
+      if (!added) {
+        const [actor_id, subtype, severity, params, excerpt] = notificationFields({ actorId: by?.id, subtype: "share", params: { actor: by?.name, page: page.title } });
+        await orm.insert(notificationsTable).values({
+          id: id(),
+          user_id: user.id,
+          body: `${by?.name || "Jemand"} hat „${page.title}“ mit dir geteilt`,
+          page_id: grant.resource_id,
+          kind: "share",
+          actor_id,
+          subtype,
+          severity,
+          params,
+          excerpt,
+        });
+      }
     }
     await orm.delete(ig).where(and(sameAddress(ig.email, inv.email), eq(ig.workspace_id, inv.workspace_id)));
     await orm.delete(iv).where(eq(iv.id, inv.id));

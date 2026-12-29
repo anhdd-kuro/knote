@@ -46,7 +46,7 @@ export function useShortcuts({ core, dialogs, docListPlace, env, frames, journal
   const { openSearch, palette, searchOpen } = paletteHandle;
   const { officeFile, officeShown } = places;
   const { commentsShownRef, featureShown, placeShown, toggleTheme, uiAi } = prefs;
-  const { setShortcuts, toggleReadingRef } = shortcutState;
+  const { mayCreateRef, setShortcuts, toggleReadingRef } = shortcutState;
   const { askRef, openAsk, showCommentsPanel } = sidePanels;
   const { titledPages } = view;
   const runShortcut = (action: ShortcutAction) => {
@@ -60,7 +60,7 @@ export function useShortcuts({ core, dialogs, docListPlace, env, frames, journal
         setFind((f) => ({ open: true, key: f.key + 1 }));
         break;
       case "newPage":
-        setCreate(true);
+        if (mayCreateRef.current) setCreate(true);
         break;
       case "capture":
         openQuickCapture(setCapture);

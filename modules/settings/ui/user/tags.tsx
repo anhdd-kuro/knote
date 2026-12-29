@@ -6,9 +6,13 @@
 // owners – "Geltungsbereich ändern" with where it is used. Workspace owners
 // change everything, space owners their space's; everybody else sees the
 // lists.
+//
+// Several tags at once (#1874): a search, a box per tag, and merging and
+// deleting the chosen ones – or all unused – in dialogs (tag-bulk.tsx). A
+// workspace has up to 1000 tags: the list shows ROWS of them at a time.
 import { useCallback, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { ArrowDown, ArrowUp, ArrowsLeftRight, PencilSimple, Plus, Smiley, Tag as TagIcon, Trash } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, ArrowsLeftRight, MagnifyingGlass, PencilSimple, Plus, Smiley, Tag as TagIcon, Trash, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
@@ -19,17 +23,22 @@ import { PropertyDialog, TYPE_ICONS, typeLabel } from "@/modules/documents/ui/pa
 import { TagChip } from "@/modules/documents/ui/tag-picker";
 import { ScopeBadge } from "@/modules/documents/ui/meta-scope";
 import { PAGE_TAG_COLORS, type PagePropertyDef, type PageTag, type PageTagColor } from "@/modules/document-model/page-properties";
+import { foldName } from "@/modules/shared/fold-name";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 // Loads when it opens (#948): the emoji and symbol pickers.
 const TagLookDialog = dynamic(() => loadView(() => import("@/modules/documents/ui/tag-look-dialog")), { ssr: false });
+const TagBulkDialog = dynamic(() => loadView(() => import("./tag-bulk")), { ssr: false });
 import { settingsError, settingsHandler, useUserSettings, type UserSettingsProps, type SettingsCommand } from "../user-context";
 import { colorLabel } from "@/modules/document-model/ui/color-label";
+
+import type { TagBulkMode } from "./tag-bulk";
 
 type ScopeTarget = { kind: "tag" | "property"; item: PageTag | PagePropertyDef };
 type Usage = { spaceId: string; spaceName: string; pages: number; records: number; titles: string[] };
 
 export { colorLabel };
+const ROWS = 100;
 
 export default function TagsSection() {
   const t = useT();
@@ -46,13 +55,31 @@ export default function TagsSection() {
     [newScope, setNewScope] = useState<string>(manage ? "" : (manageSpaces[0] ?? ""));
   const inFilter = (item: { spaceId?: string | null }) => scope === "all" || (scope === "workspace" ? !item.spaceId : item.spaceId === scope);
   const allTags = taxonomy?.tags ?? [];
-  const tags = allTags.filter(inFilter),
+  const [search, setSearch] = useState(""),
+    [rows, setRows] = useState(ROWS),
+    [picked, setPicked] = useState<ReadonlySet<string>>(new Set()),
+    [bulk, setBulk] = useState<{ mode: TagBulkMode; tags: PageTag[] } | null>(null);
+  const words = foldName(search);
+  const tags = allTags.filter((x) => inFilter(x) && (!words || foldName(x.name).includes(words))),
     properties = (taxonomy?.properties ?? []).filter(inFilter);
   const [busy, setBusy] = useState(false),
     [newTag, setNewTag] = useState(""),
     [newColor, setNewColor] = useState<PageTagColor | "">(""),
     [editing, setEditing] = useState<PagePropertyDef | "new" | null>(null),
     [rescoping, setRescoping] = useState<ScopeTarget | null>(null);
+  const managed = allTags.filter(mayManage);
+  const chosen = managed.filter((x) => picked.has(x.id));
+  // "Alle auswählen": those of the filtered list, also below "Weitere anzeigen".
+  const listed = tags.filter(mayManage);
+  const allListed = listed.length > 0 && listed.every((x) => picked.has(x.id));
+  const pick = (ids: string[], on: boolean) =>
+    setPicked((now) => {
+      const next = new Set(now);
+      for (const id of ids)
+        if (on) next.add(id);
+        else next.delete(id);
+      return next;
+    });
   const counts = new Map<string, number>();
   for (const ids of Object.values(taxonomy?.links ?? {})) for (const id of ids) counts.set(id, (counts.get(id) || 0) + 1);
   const run = async (b: SettingsCommand) => {
@@ -77,17 +104,34 @@ export default function TagsSection() {
   };
   return (
     <>
-      {spaces.length > 0 && (
+      {(spaces.length > 0 || allTags.length > 0) && (
         <div className="tag-settings-scope">
-          <Select aria-label={t("Nach Geltungsbereich filtern", "Filter by scope")} value={scope} onChange={(e) => setScope(e.target.value)}>
-            <option value="all">{t("Alle Geltungsbereiche", "All scopes")}</option>
-            <option value="workspace">{t("Ganzer Arbeitsbereich", "Whole workspace")}</option>
-            {spaces.map((sp) => (
-              <option key={sp.id} value={sp.id}>
-                {t(`Bereich „${sp.name}“`, `Space “${sp.name}”`)}
-              </option>
-            ))}
-          </Select>
+          {allTags.length > 0 && (
+            <span className="admin-search inline-flex items-center gap-fixed-8 p-[0_theme(--spacing-fixed-10)] [background:var(--bg)] text-muted-foreground">
+              <MagnifyingGlass size={16} aria-hidden />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setRows(ROWS);
+                }}
+                aria-label={t("Tags suchen", "Search tags")}
+                placeholder={t("Tags suchen …", "Search tags …")}
+              />
+            </span>
+          )}
+          {spaces.length > 0 && (
+            <Select aria-label={t("Nach Geltungsbereich filtern", "Filter by scope")} value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="all">{t("Alle Geltungsbereiche", "All scopes")}</option>
+              <option value="workspace">{t("Ganzer Arbeitsbereich", "Whole workspace")}</option>
+              {spaces.map((sp) => (
+                <option key={sp.id} value={sp.id}>
+                  {t(`Bereich „${sp.name}“`, `Space “${sp.name}”`)}
+                </option>
+              ))}
+            </Select>
+          )}
         </div>
       )}
       <SettingGroup
@@ -139,30 +183,75 @@ export default function TagsSection() {
             </button>
           </form>
         )}
+        {managed.length > 0 && (listed.length > 0 || chosen.length > 0) && (
+          <div className="tag-settings-bulk flex flex-wrap items-center gap-2 border-t border-border px-fixed-22 py-2.5 data-chosen:sticky data-chosen:top-0 data-chosen:z-4 data-chosen:bg-blue-light max-phone:px-4 max-phone:data-chosen:top-[53px]" role="region" aria-label={t("Aktionen für mehrere Tags", "Actions for several tags")} data-chosen={chosen.length > 0 || undefined}>
+            <label className="checkbox-label m-0 mr-auto max-phone:flex-[1_1_40%] pointer-coarse:min-h-11">
+              <input
+                type="checkbox"
+                checked={allListed}
+                disabled={busy || !listed.length}
+                ref={(el) => {
+                  if (el) el.indeterminate = !allListed && chosen.length > 0;
+                }}
+                onChange={(e) => pick(listed.map((x) => x.id), e.target.checked)}
+              />
+              {t(`Alle auswählen (${listed.length})`, `Select all (${listed.length})`)}
+            </label>
+            {chosen.length > 0 ? (
+              <>
+                <strong className="text-md" aria-live="polite">{chosen.length === 1 ? t("1 ausgewählt", "1 selected") : t(`${chosen.length} ausgewählt`, `${chosen.length} selected`)}</strong>
+                <button type="button" className="icon-button pointer-coarse:min-h-11" aria-label={t("Auswahl aufheben", "Clear selection")} title={t("Auswahl aufheben", "Clear selection")} disabled={busy} onClick={() => setPicked(new Set())}>
+                  <X size={16} />
+                </button>
+                <button type="button" className="button compact pointer-coarse:min-h-11" disabled={busy} onClick={() => setBulk({ mode: "merge", tags: chosen })}>
+                  {t("Zusammenführen …", "Merge …")}
+                </button>
+                <button type="button" className="button compact danger pointer-coarse:min-h-11" disabled={busy} onClick={() => setBulk({ mode: "delete", tags: chosen })}>
+                  {t("Löschen …", "Delete …")}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="button compact danger pointer-coarse:min-h-11" disabled={busy} onClick={() => setBulk({ mode: "unused", tags: [] })}>
+                {t("Unbenutzte Tags löschen …", "Delete unused tags …")}
+              </button>
+            )}
+          </div>
+        )}
         {tags.length ? (
           <ul className="ws-list display-grid m-[0] p-[0] [list-style:none] tag-settings-list" aria-label={t("Tags", "Tags")}>
-            {tags.map((tag, i) => (
+            {tags.slice(0, rows).map((tag, i) => (
               <TagRow
                 key={tag.id}
                 tag={tag}
-                // Merging only into a tag every page of this one may carry.
-                tags={allTags.filter((x) => !x.spaceId || x.spaceId === tag.spaceId)}
+                onMerge={managed.length > 1 ? () => setBulk({ mode: "merge", tags: [tag] }) : undefined}
+                picked={picked.has(tag.id)}
+                onPick={(on) => pick([tag.id], on)}
                 count={counts.get(tag.id) || 0}
                 manage={mayManage(tag)}
                 busy={busy}
                 first={i === 0}
                 last={i === tags.length - 1}
                 run={run}
-                onMove={(delta) => move(tags, i, delta, "tag.reorder")}
+                // Found by a search the list is not in one piece: no order.
+                onMove={words ? undefined : (delta) => move(tags, i, delta, "tag.reorder")}
                 spaces={spaces}
                 onRescope={manage ? () => setRescoping({ kind: "tag", item: tag }) : undefined}
               />
             ))}
           </ul>
+        ) : words ? (
+          <EmptyState icon={<TagIcon size={20} />} title={t("Kein Tag gefunden", "No tag found")}>
+            {t("Ändere die Suche oder den Geltungsbereich.", "Change the search or the scope.")}
+          </EmptyState>
         ) : (
           <EmptyState icon={<TagIcon size={20} />} title={t("Noch keine Tags", "No tags yet")}>
             {t("Unter dem Titel einer Seite fügst du mit „+ Tag“ einen hinzu.", "Add one under a page's title with “+ Tag”.")}
           </EmptyState>
+        )}
+        {tags.length > rows && (
+          <button type="button" className="button compact tag-settings-more mx-fixed-22 mt-2 mb-3.5 pointer-coarse:min-h-11" onClick={() => setRows((n) => n + ROWS)}>
+            {t(`Weitere anzeigen (${tags.length - rows})`, `Show more (${tags.length - rows})`)}
+          </button>
         )}
       </SettingGroup>
       <SettingGroup
@@ -189,7 +278,7 @@ export default function TagsSection() {
                   <span className="ws-item-icon display-grid place-items-center rounded-[theme(--spacing-fixed-10)] [background:var(--surface)] text-secondary-text" aria-hidden>
                     <TypeIcon size={18} />
                   </span>
-                  <div className="ws-item-text display-grid gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
+                  <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
                     <strong className="ws-break wrap-anywhere">
                       {def.name} <ScopeBadge spaceId={def.spaceId} spaces={spaces} />
                     </strong>
@@ -259,6 +348,19 @@ export default function TagsSection() {
           onClose={() => setEditing(null)}
           spaces={creatable}
           scope={{ spaceId: null, space: false, workspace: manage }}
+        />
+      )}
+      {bulk && (
+        <TagBulkDialog
+          mode={bulk.mode}
+          chosen={bulk.tags}
+          tags={managed}
+          spaces={spaces}
+          workspaceId={boot.workspace.id}
+          busy={busy}
+          run={run}
+          onDone={() => pick(bulk.tags.map((x) => x.id), false)}
+          onClose={() => setBulk(null)}
         />
       )}
       {rescoping && (
@@ -407,7 +509,9 @@ function ScopeDialog({
 
 function TagRow({
   tag,
-  tags,
+  onMerge,
+  picked,
+  onPick,
   count,
   manage,
   busy,
@@ -421,14 +525,16 @@ function TagRow({
   spaces: { id: string; name: string }[];
   onRescope?: () => void;
   tag: PageTag;
-  tags: PageTag[];
+  onMerge?: () => void;
+  picked: boolean;
+  onPick: (on: boolean) => void;
   count: number;
   manage: boolean;
   busy: boolean;
   first: boolean;
   last: boolean;
   run: UserSettingsProps["mutate"];
-  onMove: (delta: -1 | 1) => void;
+  onMove?: (delta: -1 | 1) => void;
 }) {
   const t = useT();
   const [name, setName] = useState(tag.name),
@@ -445,6 +551,9 @@ function TagRow({
     );
   return (
     <li className="ws-item [border-top:theme(--spacing-fixed-1)_solid_var(--border)] ws-item-inline tag-settings-row">
+      <label className="hit-check">
+        <input type="checkbox" aria-label={t(`${tag.name} auswählen`, `Select ${tag.name}`)} checked={picked} disabled={busy} onChange={(e) => onPick(e.target.checked)} />
+      </label>
       <TagChip tag={{ name: name || tag.name, color: tag.color, icon: tag.icon }} />
       <ScopeBadge spaceId={tag.spaceId} spaces={spaces} />
       <input
@@ -481,34 +590,20 @@ function TagRow({
         {pages}
       </a>
       <div className="ws-item-controls min-w-[0]">
-        <span className="ws-order-buttons inline-flex gap-(--action-gap)">
-          <button type="button" className="icon-button" aria-label={t(`${tag.name} nach oben`, `Move ${tag.name} up`)} disabled={busy || first} onClick={() => onMove(-1)}>
-            <ArrowUp size={16} />
+        {onMove && (
+          <span className="ws-order-buttons inline-flex gap-(--action-gap)">
+            <button type="button" className="icon-button" aria-label={t(`${tag.name} nach oben`, `Move ${tag.name} up`)} disabled={busy || first} onClick={() => onMove(-1)}>
+              <ArrowUp size={16} />
+            </button>
+            <button type="button" className="icon-button" aria-label={t(`${tag.name} nach unten`, `Move ${tag.name} down`)} disabled={busy || last} onClick={() => onMove(1)}>
+              <ArrowDown size={16} />
+            </button>
+          </span>
+        )}
+        {onMerge && (
+          <button type="button" className="button compact" aria-label={t(`Zusammenführen …: ${tag.name}`, `Merge …: ${tag.name}`)} disabled={busy} onClick={onMerge}>
+            {t("Zusammenführen …", "Merge …")}
           </button>
-          <button type="button" className="icon-button" aria-label={t(`${tag.name} nach unten`, `Move ${tag.name} down`)} disabled={busy || last} onClick={() => onMove(1)}>
-            <ArrowDown size={16} />
-          </button>
-        </span>
-        {tags.length > 1 && (
-          <Select
-            aria-label={t(`${tag.name} zusammenführen mit`, `Merge ${tag.name} into`)}
-            value=""
-            disabled={busy}
-            onChange={settingsHandler(async (e) => {
-              const into = tags.find((x) => x.id === e.target.value);
-              if (into && await confirmDanger(t(`„${tag.name}“ mit „${into.name}“ zusammenführen? Alle Seiten bekommen „${into.name}“, „${tag.name}“ wird gelöscht.`, `Merge “${tag.name}” into “${into.name}”? All its pages get “${into.name}”, “${tag.name}” is deleted.`), t("Zusammenführen", "Merge")))
-                await run({ action: "tag.merge", tagId: tag.id, into: into.id });
-            })}
-          >
-            <option value="">{t("Zusammenführen …", "Merge …")}</option>
-            {tags
-              .filter((x) => x.id !== tag.id)
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-          </Select>
         )}
         {onRescope && (
           <button

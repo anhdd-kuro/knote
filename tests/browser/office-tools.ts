@@ -12,10 +12,12 @@ export async function officeTool(page: Page, name: string | RegExp): Promise<Loc
   await bar.getByRole("button", { name: /^(Weitere Werkzeuge|More tools)$/ }).click();
   // On a phone the menu slides up and its title moves the entries down: a
   // click before that meets another one.
-  const menu = page.getByRole("menu", { name: /^(Weitere Werkzeuge|More tools)$/ });
-  if (await menu.evaluate((el) => el.classList.contains("menu-sheet"))) {
-    await menu.getByRole("button", { name: /^(Schließen|Close)$/ }).waitFor();
-    await menu.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  await page.getByRole("menu", { name: /^(Weitere Werkzeuge|More tools)$/ }).waitFor();
+  // The sheet is around the list of entries (role="menu"), not the list itself.
+  const sheet = page.locator(".menu-sheet").filter({ has: page.getByRole("menu", { name: /^(Weitere Werkzeuge|More tools)$/ }) });
+  if (await sheet.count()) {
+    await sheet.getByRole("button", { name: /^(Schließen|Close)$/ }).waitFor();
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
   }
   return page.getByRole("menuitem", { name, exact }).or(page.getByRole("menuitemcheckbox", { name, exact }));
 }

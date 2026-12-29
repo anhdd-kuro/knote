@@ -42,6 +42,7 @@ import type { NotebookSheet } from "@/modules/notebooks/notebook";
 import { BookmarkRibbon, SheetPicture } from "./sheet-thumb";
 import { NotebookOutline } from "./notebook-outline";
 import { shortcutLetter } from "@/modules/ui/keymap";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export type OverviewActions = {
   show: (sheetId: string, y?: number) => void;
@@ -357,6 +358,8 @@ export function NotebookOverview({
   useEventListener(menu ? globalThis.document : null, "pointerdown", (event) => {
     if (!(event.target instanceof Element && event.target.closest(".notebook-menu-anchor"))) setMenu(null);
   }, true);
+  useBackLayer(true, onClose);
+  useBackLayer(!!menu, () => setMenu(null));
   // Escape: the menu, then the selection, then the overview.
   useWindowListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;

@@ -112,7 +112,7 @@ test("a contact's mails live from the mailbox, attached on purpose, in the histo
     const lena = idRow.parse(await command({ action: "row.create", pageId: contacts.id, cells: { title: "Lena Hoffmann", mail: "lena@partner.test" } }));
     const ids = { db: contacts.id, row: lena.id };
     await page.evaluate((hash) => (location.hash = hash), `#page=${ids.db}&row=${ids.row}`);
-    const record = page.getByRole("dialog", { name: "Eintrag" });
+    const record = page.getByRole("dialog", { name: /^Eintrag „/ });
     await expect(record).toBeVisible();
 
     // "Mail": Lena's two mails and the answer to her in Sent, searched in

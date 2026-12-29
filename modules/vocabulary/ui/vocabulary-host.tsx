@@ -10,14 +10,15 @@
 // explanation is asked for then (GET /api/vocabulary/{database}/{record})
 // and drawn by the app's read-only document.
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { useCallback, useRef, useState, type ComponentType } from "react";
+import { useCallback, useRef, useState, type ComponentType, type MouseEvent } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { createPortal } from "react-dom";
 import { ArrowSquareOut, BookOpenText } from "@phosphor-icons/react";
 import { z } from "zod";
 import { errorMessage } from "@/modules/platform/error-message";
 import { elementOf, nodeOf } from "@/modules/ui/dom-target";
-import { openModeOf, requestOpen } from "@/modules/settings-kit/open-place";
-import { pageLocationHash } from "@/modules/ui/page-location";
+import { pageLocationHash, inAppPageHash } from "@/modules/ui/page-location";
+import { openFromCard } from "@/modules/settings-kit/open-place";
 import { VOCABULARY_ATTRIBUTE, type VocabularyExplanation } from "@/modules/shared/vocabulary-mark";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
@@ -26,31 +27,33 @@ import { InlineText } from "@/modules/ui/ui/inline-text";
 import { layerHost } from "@/modules/ui/ui/layer-host";
 import { safeInsets } from "@/modules/ui/ui/safe-area";
 import { api } from "@/modules/ui/ui/ui";
-import { ADD_TERM_EVENT, knownTerm, openTerm, subscribeVocabulary } from "./vocabulary-store";
+import { ADD_TERM_EVENT, knownTerm, openTerm, subscribeVocabulary, type AddTerm } from "./vocabulary-store";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
-const VocabularyAdd = dynamic(() => import("./vocabulary-add").then((m) => m.VocabularyAdd), { ssr: false });
+const VocabularyAdd = dynamic(() => loadView(() => import("./vocabulary-add").then((m) => m.VocabularyAdd)), { ssr: false });
 
 type Shown = { target: HTMLElement; key: string; data: VocabularyExplanation | null; error?: string };
 const MARK = `[${VOCABULARY_ATTRIBUTE}]`;
 const OPEN_AFTER = 350;
 const CLOSE_AFTER = 200;
 const KEEP = 60_000;
-const askedTerm = z.object({ text: z.string() });
+const askedTerm = z.object({ text: z.string().min(1), space: z.string().optional() });
 
 // The app's read-only document, given by the shell: the documents show marks of
 // vocabularies themselves.
 type DocumentView = ComponentType<{ html: string; className?: string; pageId?: string; rowId?: string; title?: string }>;
 
 export function VocabularyHost({ Document }: { Document: DocumentView }) {
-  const [term, setTerm] = useState<string | null>(null);
+  const [term, setTerm] = useState<AddTerm | null>(null);
   const [used, setUsed] = useState(false);
   useWindowListener(ADD_TERM_EVENT, (event) => {
-    const text = event instanceof CustomEvent ? askedTerm.safeParse(event.detail).data?.text : undefined;
-    if (!text) return;
-    const there = knownTerm(text);
+    const asked = event instanceof CustomEvent ? askedTerm.safeParse(event.detail).data : undefined;
+    if (!asked) return;
+    const { text, space } = asked;
+    const there = knownTerm(text, space);
     if (there) return openTerm(there.list.id, there.term.id);
     setUsed(true);
-    setTerm(text);
+    setTerm({ text, space });
   });
   return (
     <>
@@ -67,6 +70,7 @@ function VocabularyCard({ Document }: { Document: DocumentView }) {
   const current = useRef<HTMLElement | null>(null);
   const cache = useRef(new Map<string, { at: number; data: VocabularyExplanation }>());
   const close = useRef<() => void>(() => {});
+  useBackLayer(!!shown, () => close.current());
   useSubscription(() => {
     let opening: ReturnType<typeof setTimeout> | null = null;
     let closing: ReturnType<typeof setTimeout> | null = null;
@@ -225,6 +229,19 @@ function VocabularyCard({ Document }: { Document: DocumentView }) {
   const [pageId, rowId] = key.split(":");
   const href = `/${pageLocationHash({ pageId, rowId })}`;
   const title = data?.title || target.textContent || "";
+  // "Open record" and the explanation's links to pages and records open here,
+  // in the frame the term stands in: their stored target="_blank" would open
+  // a new tab, in the desktop app a new window (#1876). The page-wide handler
+  // (modules/documents/ui/link-preview.tsx) leaves the cards alone. Other links keep
+  // their new tab.
+  const follow = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button > 1) return;
+    const link = elementOf(event.target)?.closest("a[href]");
+    const hash = link && inAppPageHash(link.getAttribute("href") || "", location.href);
+    if (!hash || !openFromCard(event, hash, target)) return;
+    event.preventDefault();
+    close.current();
+  };
   return createPortal(
     <div
       ref={card}
@@ -234,6 +251,8 @@ function VocabularyCard({ Document }: { Document: DocumentView }) {
       tabIndex={-1}
       data-layer=""
       data-term={rowId}
+      onClick={follow}
+      onAuxClick={follow}
     >
       <div className="display-grid gap-2 px-3.5 pt-3">
         <div className="display-grid gap-0.5">
@@ -255,16 +274,6 @@ function VocabularyCard({ Document }: { Document: DocumentView }) {
           <a
             href={href}
             className="inline-flex flex-none items-center gap-1.25 font-semibold text-primary no-underline hover:underline pointer-coarse:min-h-8"
-            onClick={(event) => {
-              event.preventDefault();
-              close.current();
-              // In the frame the term stands in; ⌘/Ctrl opens a tab.
-              const hash = href.slice(1);
-              const mode = openModeOf(event);
-              if (mode !== "here") {
-                if (!requestOpen(hash, mode, target)) window.open(href, "_blank", "noopener,noreferrer");
-              } else if (!(target.closest(".split-pane") && requestOpen(hash, "here", target))) location.hash = hash;
-            }}
           >
             <ArrowSquareOut size={14} aria-hidden /> {data?.truncated ? t("Weiterlesen im Eintrag", "Read on in the record") : t("Eintrag öffnen", "Open record")}
           </a>

@@ -5,13 +5,14 @@
 // load – a plain text field takes its place; what is typed there is kept
 // as plain text.
 import { lazy, Suspense, useState, useSyncExternalStore } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { plainToRichAnswer, richAnswerPlain } from "@/modules/database-model/form-rich-text";
 
 // The editor's module, shared by every question of the page: the first
 // question that shows starts loading it; a failed load is tried again by
 // the next question that shows. The editor is rendered once it is there.
 const load = () => import("./form-rich-answer-editor");
-const LoadedEditor = lazy(load);
+const LoadedEditor = lazy(() => loadView(load));
 let loaded = false;
 let loading = false;
 const listeners = new Set<() => void>();

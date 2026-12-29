@@ -232,7 +232,7 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
                 <LockKey size={14} />
               </button>
             ) : null}
-            {canCreate && (
+            {writesIn(space.id) && (
               <button
                 className="icon-button"
                 title={t(`Seite in ${space.name} hinzufügen`, `Add page in ${space.name}`)}

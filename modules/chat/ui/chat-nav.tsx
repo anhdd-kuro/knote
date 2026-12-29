@@ -19,6 +19,7 @@ import "@/modules/chat/ui/chat.css";
 import { cn } from "@/modules/ui/cn";
 import { AVATAR_DOT, AVATAR_PRESENCE, STATUS_EMOJI } from "./chat-classes";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
@@ -28,7 +29,8 @@ import { Collapse } from "@/modules/ui/ui/motion";
 import { Avatar } from "@/modules/ui/ui/ui";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
-import { useChatList } from "./chat-store";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { requestChatList, useChatList } from "./chat-store";
 import { useChatWords } from "./chat-names";
 import { badgeOf, chatBadgeTotal, chatHash, conversationTitle } from "@/modules/chat/chat-client";
 import { unreadFirstOrder } from "@/modules/chat/sidebar-tabs";
@@ -39,9 +41,9 @@ import { useHiddenModules } from "@/modules/feature-modules/feature-modules-clie
 import { activeCall, callKey, serverActiveCall, subscribeActiveCall } from "@/modules/calls/ui/call-store";
 import { enterVoiceRoom } from "./voice-room";
 
-const StatusDialog = dynamic(() => import("./chat-dialogs").then((m) => ({ default: m.StatusDialog })), { ssr: false });
+const StatusDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.StatusDialog }))), { ssr: false });
 // The call log with the badge of missed calls (modules/calls/history.ts).
-const CallLogButton = dynamic(() => import("@/modules/calls/ui/call-history-views").then((m) => ({ default: m.CallLogButton })), { ssr: false });
+const CallLogButton = dynamic(() => loadView(() => import("@/modules/calls/ui/call-history-views").then((m) => ({ default: m.CallLogButton })), { quiet: true }), { ssr: false });
 
 // "Keine Unterhaltung heißt so." and "Alle 12 Direktnachrichten" under the rows.
 const NAV_NOTE = cn("mx-3 my-0.5 block text-left text-sm text-muted-foreground");
@@ -87,7 +89,7 @@ export default function ChatNav({
   inTab?: boolean;
 }) {
   const t = useT();
-  const { list } = useChatList(workspaceId, userId);
+  const { list, error } = useChatList(workspaceId, userId);
   // Folded only as a section of the one list, never in the tab.
   const shut = folded && !inTab;
   // Who of the direct conversations is online (#951, modules/chat/ui/presence.tsx).
@@ -128,7 +130,7 @@ export default function ChatNav({
     const unreadText =
       badge.count > 0
         ? c.mentions > 0 && c.kind === "channel"
-          ? t(`${c.mentions} Erwähnungen`, `${c.mentions} mentions`)
+          ? c.mentions === 1 ? t("1 Erwähnung", "1 mention") : t(`${c.mentions} Erwähnungen`, `${c.mentions} mentions`)
           : t(`${badge.count} ungelesen`, `${badge.count} unread`)
         : badge.dot
           ? t("Neue Nachrichten", "New messages")
@@ -329,7 +331,11 @@ export default function ChatNav({
         {!shut ? (
           <div id="chat-nav-list">
             {list && query && !channels.length && !direct.length && <p className={cn("sidebar-empty pl-fixed-25", NAV_NOTE)}>{t("Keine Unterhaltung heißt so.", "No conversation has that name.")}</p>}
-            {!list && <ListSkeleton rows={4} avatar />}
+            {!list && (
+              <LoadState size="sm" error={error} onRetry={() => requestChatList(workspaceId, true)}>
+                <ListSkeleton rows={4} avatar />
+              </LoadState>
+            )}
             {groups.map(([spaceId, items]) => (
               <div key={spaceId} role="group" aria-label={groups.length > 1 ? spaceName(spaceId) : t("Kanäle", "Channels")}>
                 {groups.length > 1 && <div className="collection-nav-heading text-muted-foreground text-sm font-semibold overflow-hidden whitespace-nowrap text-ellipsis mt-1.5">{spaceName(spaceId)}</div>}

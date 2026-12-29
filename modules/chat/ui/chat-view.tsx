@@ -10,11 +10,14 @@ import "@/modules/chat/ui/chat.css";
 import { cn } from "@/modules/ui/cn";
 import { AVATAR_PRESENCE, NAV_EMOJI, NAV_ICON } from "./chat-classes";
 import { useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { At, Hash, Lock, Plus, Smiley, UsersThree } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { Avatar } from "@/modules/ui/ui/ui";
-import { useChatList } from "./chat-store";
+import { requestChatList, useChatList } from "./chat-store";
 import { useChatWords } from "./chat-names";
 import { PresenceDot, usePresence } from "./presence";
 const NO_CHANNELS: ChannelSummary[] = [];
@@ -22,12 +25,12 @@ import { ChatConversation } from "./chat-conversation";
 import { badgeOf, chatHash, conversationTitle, type ChatPlace } from "@/modules/chat/chat-client";
 import type { ChannelSummary } from "@/modules/chat/chat";
 
-const NewChannelDialog = dynamic(() => import("./chat-dialogs").then((m) => ({ default: m.NewChannelDialog })), { ssr: false });
-const NewDirectDialog = dynamic(() => import("./chat-dialogs").then((m) => ({ default: m.NewDirectDialog })), { ssr: false });
-const StatusDialog = dynamic(() => import("./chat-dialogs").then((m) => ({ default: m.StatusDialog })), { ssr: false });
+const NewChannelDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.NewChannelDialog }))), { ssr: false });
+const NewDirectDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.NewDirectDialog }))), { ssr: false });
+const StatusDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.StatusDialog }))), { ssr: false });
 
 // A group of the overview: a space's channels, the direct messages.
-const GROUP_HEADING = cn("mx-0 mt-5 mb-1.5 text-sm text-muted-foreground");
+const GROUP_HEADING = cn("mx-0 mt-5 mb-1.5 text-sm wrap-anywhere text-muted-foreground");
 const GROUP_LIST = cn("m-0 list-none p-0");
 
 export default function ChatView({ ctx, place, pane = false }: { ctx: ChatContext; place: ChatPlace; pane?: boolean }) {
@@ -107,7 +110,11 @@ export function ChatOverview({ ctx }: { ctx: ChatContext }) {
           </button>
         </div>
       </header>
-      {error && <p className="muted">{error}</p>}
+      {!list && (
+        <LoadState error={error} onRetry={() => requestChatList(ctx.workspaceId, true)}>
+          <ListSkeleton rows={4} avatar />
+        </LoadState>
+      )}
       {list && !list.enabled && <p className="muted">{t("Der Chat ist in diesem Arbeitsbereich ausgeschaltet.", "Chat is switched off in this workspace.")}</p>}
       {bySpace.map((g) => (
         <section key={g.space.id}>
@@ -115,10 +122,12 @@ export function ChatOverview({ ctx }: { ctx: ChatContext }) {
           <ul className={GROUP_LIST}>{g.channels.map(row)}</ul>
         </section>
       ))}
-      <section>
-        <h2 className={GROUP_HEADING}>{t("Direktnachrichten", "Direct messages")}</h2>
-        {list && !list.direct.length ? <p className="muted">{t("Noch keine Direktnachrichten.", "No direct messages yet.")}</p> : <ul className={GROUP_LIST}>{(list?.direct ?? []).map(row)}</ul>}
-      </section>
+      {list && (
+        <section>
+          <h2 className={GROUP_HEADING}>{t("Direktnachrichten", "Direct messages")}</h2>
+          {!list.direct.length ? <p className="muted">{t("Noch keine Direktnachrichten.", "No direct messages yet.")}</p> : <ul className={GROUP_LIST}>{list.direct.map(row)}</ul>}
+        </section>
+      )}
       {dialog === "channel" && <NewChannelDialog ctx={ctx} onClose={() => setDialog(null)} />}
       {dialog === "direct" && <NewDirectDialog ctx={ctx} onClose={() => setDialog(null)} />}
       {dialog === "status" && <StatusDialog workspaceId={ctx.workspaceId} onClose={() => setDialog(null)} />}

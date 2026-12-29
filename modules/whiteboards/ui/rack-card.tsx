@@ -12,6 +12,7 @@ import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { deviceKindNames, deviceName, deviceOf, deviceUnits, formatPower, portConnections, zeroU } from "@/modules/whiteboards/whiteboard-rack";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export type CardState = { id: string; via: "hover" | "touch" | "key" } | null;
 const OPEN_DELAY = 550,
@@ -180,6 +181,7 @@ export function DeviceCard({
   useLayoutSync(() => {
     if (focusFirst && placed) ref.current?.focus({ preventScroll: true });
   }, [focusFirst, placed]);
+  useBackLayer(!!device, () => onClose(false));
   if (!device) return null;
   const name = deviceName(item, t);
   const kind = t(...deviceKindNames[device.kind]);
@@ -199,7 +201,7 @@ export function DeviceCard({
   return (
     <div
       ref={ref}
-      className="position-fixed z-40 w-[min(18.75rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-y-auto flex flex-col gap-2 pt-2.5 px-3 pb-3 rounded-[0.75rem] bg-background border border-border shadow-raised text-foreground text-sm-plus leading-[1.4] text-start motion-safe:animate-wb-device-card-in focus:outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
+      className="position-fixed z-40 w-[min(18.75rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] overflow-y-auto flex flex-col gap-2 pt-2.5 px-3 pb-3 rounded-[0.75rem] bg-background border border-border shadow-raised text-foreground text-sm-plus leading-[1.4] text-start motion-safe:animate-wb-device-card-in focus:outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary"
       role="dialog"
       aria-label={t(`Visitenkarte: ${name}`, `Device card: ${name}`)}
       tabIndex={-1}

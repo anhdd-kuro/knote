@@ -24,6 +24,7 @@ import { citeScope } from "@/modules/shared/meeting-cites";
 import { formatTimestamp } from "@/modules/shared/format-timestamp";
 import { exportImageSource } from "@/modules/shared/image-view";
 import { TAG_MENTION, tagMentionText } from "@/modules/document-model/tag-mention";
+import { RECORD_VALUE } from "@/modules/document-model/record-value-node";
 import { taskAssigneesText } from "@/modules/document-model/task-assignee";
 
 export type XhtmlContext = {
@@ -143,6 +144,8 @@ export function documentXhtml(html: string, context: XhtmlContext): string {
     // A status badge (#807): its text bold in its colour.
     if (node.type.name === "statusBadge") return `<strong class="status-badge" style="color:#${STATUS_HEX[statusColor(node.attrs.color)]}">${xml(statusText(node.attrs.text))}</strong>`;
     if (node.type.name === "meetingCite") return `<sup class="meeting-cite">${xml(cites.label(node.attrs))}</sup>`;
+    // A record's property (#1885) is its value already (modules/import-export/export-content.ts).
+    if (node.type.name === RECORD_VALUE) return xml(node.textContent);
     // A date chip (#983): its ISO text.
     if (node.type.name === "dateChip") return `<time datetime="${xml(node.textContent)}">${xml(node.textContent)}</time>`;
     if (node.type.name === "mathInline") return `<code class="math">${xml(String(node.attrs.expression || ""))}</code>`;

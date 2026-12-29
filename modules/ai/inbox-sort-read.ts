@@ -16,6 +16,7 @@ import { requirePage } from "@/modules/workspaces/permissions";
 import { lockedPageIds, requireUnlocked } from "@/modules/page-locks/page-locks";
 import { writable } from "@/modules/record-access/page-writable";
 import { htmlText } from "@/modules/document-model/html-text";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 import { pageTargets } from "@/modules/databases/record-to-page";
 import { cellText } from "@/modules/shared/cell-text";
 import { moveTargets, type MoveTarget } from "@/modules/database-model/move-targets";
@@ -109,7 +110,8 @@ export async function itemOf(inbox: Page, fields: Field[], row: Pick<StoredRow, 
   const cells: Row["cells"] = JSON.parse(row.cells || "{}");
   const title = cellText(cells[fields[0]?.id || "title"]).trim();
   const html = (await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, row.id)).limit(1))[0]?.html ?? row.content ?? "";
-  const text = htmlText(html);
+  // Links name only pages every reader of the record may open.
+  const text = htmlText(await withLinkLabels(html, commonLabels({ pageId: inbox.id, rowId: row.id }, { quick: true })));
   const fileIds = [...new Set([...JSON.stringify(cells).matchAll(FILE_URL), ...html.matchAll(FILE_URL)].map((m) => m[1].toLowerCase()))].slice(0, 20);
   const files: SortFile[] = [];
   for (const fid of fileIds) {

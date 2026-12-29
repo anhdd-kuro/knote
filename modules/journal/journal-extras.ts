@@ -77,6 +77,8 @@ export {
 import { dropLiveProjections } from "@/modules/document-model/shared-live";
 import { JOURNAL_TREE } from "@/modules/page-locks/lock-descendants";
 import { journalLocked, settingsRow } from "@/modules/page-locks/page-locks";
+import { excerpt } from "@/modules/shared/excerpt";
+import { mapAsync } from "@/modules/shared/each-async";
 
 let cachedSchema: Awaited<ReturnType<typeof documentSchema>> | undefined;
 const schema = () => (cachedSchema ??= documentSchema());
@@ -327,8 +329,8 @@ export async function saveDayEntry(journal: Page, day: Page, input: Parameters<t
 
 // The days with what the journal page shows about them: trackers, place,
 // first photo, number of words.
-export async function journalDayDetails(journalId: string) {
-  return (
+export async function journalDayDetails(user: Identity, journalId: string) {
+  return await mapAsync(
     await orm
       .select({
         id: pagesTable.id,
@@ -345,8 +347,8 @@ export async function journalDayDetails(journalId: string) {
       .leftJoin(documentsTable, eq(documentsTable.page_id, pagesTable.id))
       .leftJoin(journalEntriesTable, eq(journalEntriesTable.page_id, pagesTable.id))
       .where(and(eq(pagesTable.parent_id, journalId), isNotNull(pagesTable.journal_date), isNull(pagesTable.deleted_at)))
-      .orderBy(desc(pagesTable.journal_date))
-  ).map(({ html, data, place, ...day }) => {
+      .orderBy(desc(pagesTable.journal_date)),
+    async ({ html, data, place, ...day }) => {
     let values: Record<string, number | boolean> = {};
     try {
       values = data ? JSON.parse(data) : {};
@@ -357,7 +359,7 @@ export async function journalDayDetails(journalId: string) {
       place: place || "",
       image: html?.match(imagePattern)?.[1] || null,
       words: words(html || ""),
-      excerpt: plainText(html || "").slice(0, 160),
+      excerpt: excerpt(plainText(await (await import("@/modules/document-model/link-labels-server")).labelsFor(user, html || "")), 160),
     };
   });
 }

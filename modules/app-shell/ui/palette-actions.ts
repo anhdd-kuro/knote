@@ -83,11 +83,12 @@ import { pageOpen as pageOpenPref } from "@/modules/database-model/page-open-pre
 import { snippetHit, jumpTo, byText } from "@/modules/app-shell/jump";
 import { openQuickCapture } from "./open-quick-capture";
 import type { Command } from "@/modules/app-shell/optimistic-commands";
-export function paletteActions({ screen, data, t, addPage, newCollection, setCapture, journalsByUse, openJournalToday, boot, setFind, setOnboardingStep, setOnboarding, mutate, openTemplates, setImportWizard, go, setCustomizeHome, chatShown, mailShown, meetingsShown, setPlanning, hasLibrary, openLibraryHome, setStudyDeck, uiAi, featureShown, setAiCards, setNewWorkspace, setShortcuts, feedback, toPlace, dark, toggleTheme, toggleCollapsed, docList, toggleDocList, wide, splitShown, tabs, openSplitSearch, setFocusMode, canRead, reading, toggleReading, act, todayJournal, toggleTodayFavorite, commentsShown, showCommentsPanel, setPageExport, printOpenPage, setPageQr, startPresentation, presentDisplays, setSourcePage, setHistory, setShare, canAsk, openAsk, placeShown, commandTab, openSplit, besideRoom, openPageAs, openPage }: {
+export function paletteActions({ screen, data, t, addPage, canCreate, newCollection, setCapture, journalsByUse, openJournalToday, boot, setFind, setOnboardingStep, setOnboarding, mutate, openTemplates, setImportWizard, go, setCustomizeHome, chatShown, mailShown, meetingsShown, setPlanning, hasLibrary, openLibraryHome, setStudyDeck, uiAi, featureShown, setAiCards, setNewWorkspace, setShortcuts, feedback, toPlace, dark, toggleTheme, toggleCollapsed, docList, toggleDocList, wide, splitShown, tabs, openSplitSearch, setFocusMode, canRead, reading, toggleReading, act, todayJournal, toggleTodayFavorite, commentsShown, showCommentsPanel, setPageExport, printOpenPage, setPageQr, startPresentation, presentDisplays, setSourcePage, setHistory, setShare, canAsk, openAsk, placeShown, commandTab, openSplit, besideRoom, openPageAs, openPage }: {
   screen: Screen;
   data: PageData | null;
   t: ReturnType<typeof useT>;
   addPage: (kind?: PageKind, parentId?: string | null, sid?: string, rowId?: string | null) => void;
+  canCreate: boolean;
   newCollection: () => void;
   setCapture: Dispatch<SetStateAction<boolean>>;
   journalsByUse: () => Page[];
@@ -153,11 +154,20 @@ export function paletteActions({ screen, data, t, addPage, newCollection, setCap
   const paletteCommands = (query: string, paletteDecks: readonly PaletteDeck[]): CommandAction[] => {
     const openPageData = screen === "page" && data ? data : null;
     const commandActions: CommandAction[] = [
-      { label: t("Neue Seite", "New page"), keywords: t("dokument anlegen erstellen notiz", "dokument anlegen erstellen notiz document new create note page"), icon: FileText, run: () => addPage() },
+      // New pages only for who may make them (viewers and guests may not).
+      ...(canCreate
+        ? [
+            { label: t("Neue Seite", "New page"), keywords: t("dokument anlegen erstellen notiz", "dokument anlegen erstellen notiz document new create note page"), icon: FileText, run: () => addPage() },
+          ]
+        : []),
       { label: t("Erfassen", "Capture"), keywords: t("eingang inbox notiz schnell erfassen", "eingang inbox notiz schnell erfassen inbox note quick capture"), icon: Tray, run: () => openQuickCapture(setCapture) },
-      { label: t("Neue Datenbank", "New database"), keywords: t("tabelle projekt anlegen", "tabelle projekt anlegen table project create database"), icon: Table, run: () => addPage("database") },
-      { label: t("Neues Whiteboard", "New whiteboard"), keywords: "board canvas zeichnen", icon: PresentationChart, run: () => addPage("whiteboard"), module: PAGE_KIND_MODULE.whiteboard },
-      { label: t("Neues Journal", "New journal"), keywords: t("tagebuch tag", "tagebuch tag diary day journal"), icon: Notebook, run: () => addPage("journal"), module: PAGE_KIND_MODULE.journal },
+      ...(canCreate
+        ? [
+            { label: t("Neue Datenbank", "New database"), keywords: t("tabelle projekt anlegen", "tabelle projekt anlegen table project create database"), icon: Table, run: () => addPage("database") },
+            { label: t("Neues Whiteboard", "New whiteboard"), keywords: "board canvas zeichnen", icon: PresentationChart, run: () => addPage("whiteboard"), module: PAGE_KIND_MODULE.whiteboard },
+            { label: t("Neues Journal", "New journal"), keywords: t("tagebuch tag", "tagebuch tag diary day journal"), icon: Notebook, run: () => addPage("journal"), module: PAGE_KIND_MODULE.journal },
+          ]
+        : []),
       // "Journal: Heute" – with several journals one per journal, the last used first.
       ...journalsByUse().map((journal, _, list) => ({
         label: list.length > 1 ? t(`Journal: Heute – ${journal.title || t("Ohne Titel", "Untitled")}`, `Journal: Today – ${journal.title || t("Ohne Titel", "Untitled")}`) : t("Journal: Heute", "Journal: Today"),
@@ -167,10 +177,14 @@ export function paletteActions({ screen, data, t, addPage, newCollection, setCap
         module: "journal" as const,
         place: "journal" as const,
       })),
-      { label: t("Neues Notizbuch", "New notebook"), keywords: t("handschrift stift zeichnen heft goodnotes pdf", "handschrift stift zeichnen heft goodnotes pdf handwriting pencil notebook sketch"), icon: NotePencil, run: () => addPage("notebook"), module: PAGE_KIND_MODULE.notebook },
-      ...(boot.workspace.guest ? [] : [{ label: t("Neuer Workflow", "New workflow"), keywords: t("automation ablauf regel auslöser", "automation ablauf regel auslöser automation flow rule trigger workflow"), icon: FlowArrow, run: () => addPage("workflow"), module: PAGE_KIND_MODULE.workflow }]),
-      { label: t("Neues Dashboard", "New dashboard"), keywords: t("übersicht kennzahlen kacheln", "übersicht kennzahlen kacheln overview metrics tiles dashboard"), icon: Gauge, run: () => addPage("dashboard"), module: PAGE_KIND_MODULE.dashboard },
-      { label: t("Neuer Ordner", "New folder"), keywords: t("dateien ablage hochladen", "dateien ablage hochladen files storage upload folder"), icon: FolderSimple, run: () => addPage("folder"), module: PAGE_KIND_MODULE.folder },
+      ...(canCreate
+        ? [
+            { label: t("Neues Notizbuch", "New notebook"), keywords: t("handschrift stift zeichnen heft goodnotes pdf", "handschrift stift zeichnen heft goodnotes pdf handwriting pencil notebook sketch"), icon: NotePencil, run: () => addPage("notebook"), module: PAGE_KIND_MODULE.notebook },
+            { label: t("Neuer Workflow", "New workflow"), keywords: t("automation ablauf regel auslöser", "automation ablauf regel auslöser automation flow rule trigger workflow"), icon: FlowArrow, run: () => addPage("workflow"), module: PAGE_KIND_MODULE.workflow },
+            { label: t("Neues Dashboard", "New dashboard"), keywords: t("übersicht kennzahlen kacheln", "übersicht kennzahlen kacheln overview metrics tiles dashboard"), icon: Gauge, run: () => addPage("dashboard"), module: PAGE_KIND_MODULE.dashboard },
+            { label: t("Neuer Ordner", "New folder"), keywords: t("dateien ablage hochladen", "dateien ablage hochladen files storage upload folder"), icon: FolderSimple, run: () => addPage("folder"), module: PAGE_KIND_MODULE.folder },
+          ]
+        : []),
       { label: t("Neue Sammlung", "New collection"), keywords: t("sammlungen suche filter speichern", "sammlungen suche filter speichern collections saved search"), icon: FunnelSimple, run: () => newCollection() },
       { label: t("Auf der Seite suchen", "Find on page"), keywords: t("finden text treffer strg f", "finden text treffer strg f find text match ctrl f"), icon: MagnifyingGlass, run: () => setFind((f) => ({ open: true, key: f.key + 1 })) },
       { label: t("Einführung ansehen", "Show introduction"), keywords: t("onboarding tour hilfe willkommen", "onboarding tour hilfe willkommen help welcome"), icon: Compass, run: () => { setOnboardingStep(undefined); setOnboarding(true); } },

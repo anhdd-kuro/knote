@@ -6,6 +6,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { TableMap } from "@tiptap/pm/tables";
 import { captionText } from "../document-model/block-captions";
 import type { TableCell } from "@/modules/database-model/table-database";
+import { RECORD_VALUE, shownRecordValue } from "@/modules/document-model/record-value-node";
 import { escapeInline, safeHref, serializeInline, type InlineRun } from "@/modules/shared/inline-markdown";
 import type { JsonValue } from "@/modules/shared/json-value";
 import { z } from "zod";
@@ -14,6 +15,8 @@ function leafText(node: PMNode) {
   if (node.type.name === "hardBreak") return "\n";
   const attrs: Record<string, JsonValue | undefined> = node.attrs;
   if (node.type.name === "mention" && attrs.label) return `@${String(attrs.label)}`;
+  // A record's property (#1885): its value as the person sees it now.
+  if (node.type.name === RECORD_VALUE) return shownRecordValue(node);
   for (const key of ["label", "title", "expression"])
     {
       const text = z.string().safeParse(attrs[key]).data;

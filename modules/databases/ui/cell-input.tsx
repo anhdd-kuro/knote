@@ -48,6 +48,7 @@ import { FileNameField } from "@/modules/files/ui/file-name-field";
 import { onFileRenamed as subscribeFileRenamed } from "@/modules/files/ui/file-rename";
 import { openFileVersions } from "@/modules/files/ui/file-version-requests";
 import { OfficeEditLink } from "@/modules/files/ui/office-edit-link";
+import { sameCell } from "@/modules/databases/row-patch";
 type RelationRow = Pick<Row, "id" | "cells" | "icon">;
 // The records of a relation's database that can be made in its picker (#1517):
 // the database's name and what creates one there; true once it is there. The
@@ -100,29 +101,61 @@ export function FieldLabel({ field, children }: { field: Pick<Field, "type" | "t
 // that would clear it anyway (a text deleted) is not saved: the field
 // shows the value again with the server's message. Values already empty
 // may stay so. Forms and bulk changes leave it out.
-export function CellInput({ keepRequired, ...props }: ComponentProps<typeof CellInputBody> & { keepRequired?: boolean }) {
+export function CellInput({ keepRequired, ...props }: Omit<ComponentProps<typeof CellInputBody>, "onChange" | "onTyping"> & {
+  keepRequired?: boolean;
+  // `from`: what a typed value was made on.
+  onChange: (v: Row["cells"][string], from?: { value: unknown }) => void | Promise<CommandAnswer>;
+}) {
   const t = useT();
   const { field, value, onChange } = props;
   const keep = !!keepRequired && isRequired(field) && !isEmptyValue(value, field.type);
   const [refused, setRefused] = useState<{ value: unknown } | null>(null);
+  // The value the text being typed was made on. The editor keeps it – and
+  // with it what is typed – when somebody else changes the value meanwhile;
+  // which one counts is asked with the save (`onChange`'s second argument).
+  const started = useRef<{ value: unknown } | null>(null);
+  const [frozen, setFrozen] = useState<{ value: unknown } | null>(null);
+  // One's own last save, until another value is shown than the one it was made over.
+  const own = useRef<{ value: unknown; over: unknown } | null>(null);
+  const typing = (from: { value: unknown } | null) => {
+    if (from && started.current) return;
+    const saved = own.current && Object.is(own.current.over, value) ? { value: own.current.value } : null;
+    started.current = from && (saved ?? from);
+    setFrozen(started.current && { value: from!.value });
+  };
   // Remounting the editor shows the stored value again.
   const [reset, setReset] = useState(0);
   if (refused && !Object.is(refused.value, value)) setRefused(null);
   // The pickers interpret false as a failed save. Report thrown errors here
   // too, since the editor may already have closed when the request fails.
   const change: typeof onChange = (next) => {
+    const from = started.current;
+    typing(null);
     if (keep && isEmptyValue(next, field.type)) {
       setRefused({ value });
       setReset((n) => n + 1);
       return undefined;
     }
     setRefused(null);
+    // Typed and taken back: nothing to save over another value.
+    if (from && sameCell(next, from.value)) return undefined;
+    const mine = (own.current = { value: next, over: value });
+    const settled = () => {
+      if (own.current === mine) own.current = null;
+    };
     try {
-      const result = onChange(next);
-      if (result && util.getParsedType(result) === "promise") return result.catch((error) => {
-        reportError(error);
-        return false;
-      });
+      const result = onChange(next, from ?? undefined);
+      if (result && util.getParsedType(result) === "promise") return result.then(
+        (answer) => {
+          settled();
+          return answer;
+        },
+        (error) => {
+          reportError(error);
+          return false;
+        },
+      );
+      settled();
     } catch (error) {
       reportError(error);
       return Promise.resolve(false);
@@ -130,7 +163,7 @@ export function CellInput({ keepRequired, ...props }: ComponentProps<typeof Cell
   };
   return (
     <>
-      <CellInputBody key={reset} {...props} keep={keep} onChange={change} />
+      <CellInputBody key={reset} {...props} value={frozen ? frozen.value : value} keep={keep} onChange={change} onTyping={typing} />
       {refused && keep && (
         <span className="cell-required-error block [font-size:var(--text-sm)] text-(--required-missing) whitespace-normal" role="alert">
           {t(`„${field.name}“ ist ein Pflichtfeld und kann nicht leer sein.`, `“${field.name}” is required and cannot be empty.`)}
@@ -148,6 +181,7 @@ function CellInputBody({
   related,
   disabled,
   onChange,
+  onTyping,
   commit = "blur",
   upload,
   files = [],
@@ -207,6 +241,7 @@ function CellInputBody({
   related: Record<string, RelationRow[]>;
   disabled?: boolean;
   onChange: (v: Row["cells"][string]) => void | Promise<CommandAnswer>;
+  onTyping: (from: { value: unknown } | null) => void;
 }) {
   const t = useT();
   const sprints = useSprints();
@@ -238,6 +273,7 @@ function CellInputBody({
     setEdit({ text, source: commit === "change" ? stored : null });
     if (commit === "change") return onChange(next);
     unsaved.current = { value: next };
+    onTyping({ value });
   };
   // Plain fields saved on blur: Enter saves too and, without a change, ends
   // the edit (a table cell closes) – as in the other cell editors.
@@ -282,6 +318,7 @@ function CellInputBody({
         value={value}
         disabled={disabled}
         onChange={onChange}
+        onTyping={onTyping}
         commit={commit}
         allowTime={!f.noTime}
         calendar={dateGrid ? "open" : "closed"}
@@ -516,6 +553,7 @@ function CellInputBody({
         multiline={multiline}
         autoFocus={!!editing}
         onChange={onChange}
+        onTyping={onTyping}
         onCancel={onCancel}
       />
     ) : (
@@ -532,6 +570,7 @@ function CellInputBody({
         disabled={disabled}
         placeholder={placeholder}
         editing={editing}
+        onTyping={onTyping}
         onChange={onChange}
         onCancel={onCancel}
       />
@@ -575,6 +614,7 @@ function CellInputBody({
         if (isNumber && e.target.value.trim() !== "" && readNumber(e.target.value) === null) {
           // Not a number: nothing is saved, the input says so.
           setEdit({ text: e.target.value, source: commit === "change" ? stored : null });
+          if (commit === "blur") onTyping({ value });
           unsaved.current = null;
           return;
         }

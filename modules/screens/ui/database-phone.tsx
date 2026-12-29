@@ -13,7 +13,7 @@ import type { Row } from "@/modules/shared/types";
 // swipe goes, what it changes) are pure and live in modules/database-model/database-phone.ts.
 // Desktop never renders any of this: the view asks only in the phone layout
 // (modules/ui/phone-media.ts).
-import { useCallback, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent, type ReactNode } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import {
@@ -48,6 +48,7 @@ import { ScrollFade } from "@/modules/databases/ui/scroll-fade";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { ContextMenuSheet } from "@/modules/ui/ui/context-menu-sheet";
 import { haptic } from "@/modules/ui/haptics";
+import { LONG_PRESS_MS, useLongPress } from "@/modules/ui/ui/long-press";
 import { appCache, pageKey } from "@/modules/shared/swr-cache";
 import { feedViewFoldsOf, type FeedFolds, type FeedViewFolds } from "@/modules/database-model/feed-folds";
 import {
@@ -207,8 +208,6 @@ export function PhoneFieldsSetting({
 
 export type CardAction = { id: string; label: string; icon: ReactNode; danger?: boolean; run: () => void };
 
-/** How long a finger rests on a card before it is selected. */
-export const LONG_PRESS_MS = 480;
 /** How wide one of a card's More actions is behind it. */
 const REVEAL_ACTION_PX = 88;
 
@@ -445,7 +444,7 @@ export function PhoneCard({
               {icon}
               {title}
             </strong>
-            {chips.length > 0 && <span className="phone-card-chips flex flex-wrap items-center gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-8)] [font-size:var(--text-sm-plus)] text-secondary-text">{chips}</span>}
+            {chips.length > 0 && <span className="phone-card-chips flex max-w-full flex-wrap items-center gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-8)] [font-size:var(--text-sm-plus)] text-secondary-text">{chips}</span>}
           </span>
         </button>
         <Dropdown.Root open={menu} onOpenChange={setMenu}>
@@ -547,7 +546,7 @@ export function PhoneGroupHeader({
 }) {
   const t = useT();
   return (
-    <h3 className="phone-group-head m-[0] [font-size:inherit]">
+    <h2 className="phone-group-head m-[0] [font-size:inherit]">
       <button type="button" aria-expanded={!folded} onClick={() => onFold(!folded)}>
         <CaretDown size={14} className="phone-group-caret" aria-hidden />
         <span className="phone-group-label min-w-[0] overflow-hidden text-ellipsis whitespace-nowrap">{chip ?? label}</span>
@@ -556,7 +555,7 @@ export function PhoneGroupHeader({
         </span>
         <span className="sr-only">{count === 1 ? t("1 Eintrag", "1 record") : t(`${count} Einträge`, `${count} records`)}</span>
       </button>
-    </h3>
+    </h2>
   );
 }
 
@@ -808,66 +807,6 @@ export function PhoneTools({
 }
 
 // ---- A view's menu ----
-
-/**
- * A long press by a finger (not the mouse) on one of several elements:
- * `bind(id)` gives an element the handlers, `swallowed()` tells its click
- * that the press already happened (the click that ends it does nothing).
- * A finger that moves (the row scrolls) is no press; the browser's own
- * long-press menu (Android) and a right-click open the same.
- */
-export function useLongPress(onPress: (id: string, at: { x: number; y: number }) => void) {
-  const pressRef = useLiveRef(onPress);
-  const state = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const swallow = useRef(false);
-  const stop = () => {
-    if (state.current) clearTimeout(state.current.timer);
-    state.current = null;
-  };
-  useSubscription(() => stop, []);
-  const fire = (id: string, at: { x: number; y: number }) => {
-    stop();
-    swallow.current = true;
-    haptic("light");
-    pressRef.current?.(id, at);
-  };
-  return {
-    bind: (id: string) => ({
-      onPointerDown: (e: ReactPointerEvent) => {
-        swallow.current = false;
-        stop();
-        if (e.pointerType === "mouse" || !e.isPrimary) return;
-        state.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => fire(id, { x: e.clientX, y: e.clientY }), LONG_PRESS_MS) };
-      },
-      onPointerMove: (e: ReactPointerEvent) => {
-        const s = state.current;
-        if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) stop();
-      },
-      // The sheet can open under the finger before release. Cancel the
-      // synthesized click even when it would target an item in that sheet.
-      onTouchEnd: (event: ReactTouchEvent) => {
-        if (swallow.current && event.cancelable) {
-          event.preventDefault();
-          swallow.current = false;
-        }
-      },
-      onPointerUp: stop,
-      onPointerCancel: stop,
-      onContextMenu: (e: ReactMouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        // The press opened it already.
-        if (swallow.current) return;
-        fire(id, { x: e.clientX, y: e.clientY });
-      },
-    }),
-    swallowed: () => {
-      const was = swallow.current;
-      swallow.current = false;
-      return was;
-    },
-  };
-}
 
 /** A view's menu on a phone (#1013): the context menu's sheet (modules/ui/ui/context-menu.tsx). */
 export const PhoneViewMenu = ContextMenuSheet;
@@ -1121,7 +1060,7 @@ export function PhoneSelectBar<ApplyResult>({
         </div>
       </div>
       {open && (
-        <Modal sheet open title={t(`${open.name} für ${count} Einträge`, `${open.name} for ${count} records`)} onClose={() => setOpen(null)} className="phone-bulk-sheet">
+        <Modal sheet open title={count === 1 ? t(`${open.name} für 1 Eintrag`, `${open.name} for 1 record`) : t(`${open.name} für ${count} Einträge`, `${open.name} for ${count} records`)} onClose={() => setOpen(null)} className="phone-bulk-sheet">
           <div className="phone-sheet-body flex flex-col gap-fixed-12">
             {editor(open.fieldId, value, setValue)}
             <div className="phone-sheet-actions flex justify-end gap-fixed-8 mt-fixed-12">

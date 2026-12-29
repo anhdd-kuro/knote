@@ -17,6 +17,7 @@ import { calendarWindow } from "@/modules/database-model/calendar-window";
 import { scheduleFields } from "@/modules/database-model/database-timeline";
 import { configuredGroups, databaseGroups, groupingField } from "@/modules/database-model/database-groups";
 import { chartPoints, chartDateField, defaultChart, type ChartConfig } from "@/modules/database-model/database-chart";
+import { numberField } from "@/modules/database-model/cell-label";
 import { cardFields } from "@/modules/database-model/card-fields";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { currencies } from "@/modules/i18n/currencies";
@@ -298,7 +299,7 @@ export async function metric(source: Source, aggregate: Aggregate, fieldId: stri
   const sum = () => numbers.reduce((a, b) => a + b, 0);
   const value =
     aggregate === "sum" ? sum() : aggregate === "average" ? sum() / numbers.length : numbers.reduce((a, b) => (aggregate === "min" ? Math.min(a, b) : Math.max(a, b)));
-  return { value, text: numberText(value, field, source.cells) };
+  return { value, text: numberText(value, numberField(field, source.cells), source.cells) };
 }
 // A number inside a document (modules/document-model/metric-node.ts): "Offers: 12".
 export async function metricText(reader: Reader, raw: string): Promise<Span[] | null> {
@@ -349,7 +350,7 @@ export async function chart(source: Source, config: Partial<ChartConfig> & { kin
     if (["person", "created_by", "updated_by"].includes(x.type)) return cells.members.get(String(value)) ?? t("Unbekannte Person", "Unknown person");
     return cell(x, x.type === "relation" || x.type === "multiselect" ? [value] : value, cells, 60)?.text ?? line(point.label, 60);
   };
-  const point = (name: string, value: number, color: PaletteColor | null): ChartPoint => ({ label: line(name, 60), value, text: numberText(value, y, cells), color });
+  const point = (name: string, value: number, color: PaletteColor | null): ChartPoint => ({ label: line(name, 60), value, text: numberText(value, y && numberField(y, cells), cells), color });
   const optionOf = (p: (typeof all)[number]) => (x && ["select", "multiselect"].includes(x.type) && p.key !== "empty" ? paletteColor(optionColor(x, String(JSON.parse(p.key)))) : undefined);
   const colorOf = (p: (typeof all)[number], index: number): PaletteColor | null =>
     p.key === "empty" ? "gray" : (optionOf(p) ?? (kind === "donut" ? SERIES[index % SERIES.length] : null));

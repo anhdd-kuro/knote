@@ -26,7 +26,8 @@ import { AVATAR_DOT, AVATAR_PRESENCE, STATUS_EMOJI } from "./chat-classes";
 const CHIP = cn("no-select inline-flex h-7 max-w-full min-w-0 items-center gap-1.25 rounded-control bg-hover py-0 pr-0.5 pl-0.75 text-sm [&_.avatar.small]:size-5.5");
 const CHIP_NAME = cn("no-select min-w-0 truncate");
 const CHIP_REMOVE = cn("no-select size-5.5 flex-none rounded-control p-0 text-secondary-text hover:[background:var(--border)] hover:text-foreground");
-const OPTION = cn("flex min-h-11 cursor-pointer items-center gap-2.5 rounded-control px-1.5 py-1.25 aria-disabled:cursor-not-allowed aria-disabled:opacity-(--disabled-opacity)");
+const OPTION = cn("flex min-h-11 cursor-pointer items-center gap-2.5 rounded-control px-1.5 py-1.25 aria-disabled:cursor-not-allowed");
+const FADED = cn("aria-disabled:opacity-(--disabled-opacity)");
 const TEXT = cn("display-grid min-w-0 flex-1 leading-[1.3]");
 const NAME = cn("flex min-w-0 items-center gap-1.5 [&>span:first-child]:truncate");
 const SUB = cn("truncate text-sm text-muted-foreground");
@@ -48,7 +49,7 @@ export function parseInvitee(text: string): ExternalInvitee | null {
   return name ? { email, name } : { email };
 }
 
-type Option = { kind: "person"; person: PickerPerson } | { kind: "external"; invitee: ExternalInvitee };
+type Option = { kind: "person" | "unavailable"; person: PickerPerson } | { kind: "external"; invitee: ExternalInvitee };
 
 export function PeoplePicker({
   people,
@@ -63,6 +64,7 @@ export function PeoplePicker({
   hideLabel = false,
   listOnFocus = false,
   externals,
+  unavailable,
 }: {
   people: readonly PickerPerson[];
   chosen: string[];
@@ -89,6 +91,9 @@ export function PeoplePicker({
     reason: string;
     max: number;
   };
+  // People one may look for who cannot be chosen here: listed last, with
+  // the reason, and below the list what helps (`hint`).
+  unavailable?: { people: readonly PickerPerson[]; reason: string; hint: string };
 }) {
   const t = useT();
   const id = useId();
@@ -101,9 +106,13 @@ export function PeoplePicker({
   const input = useRef<HTMLInputElement>(null);
   const open = !listOnFocus || focused;
   // By name first, then by the start of the e-mail address.
-  const byName = matchPeople(people, query, 200);
   const q = query.trim().toLocaleLowerCase();
-  const matches = q ? [...byName, ...people.filter((p) => !byName.includes(p) && p.email?.toLocaleLowerCase().startsWith(q))] : byName;
+  const matching = (from: readonly PickerPerson[]) => {
+    const byName = matchPeople(from, query, 200);
+    return q ? [...byName, ...from.filter((p) => !byName.includes(p) && p.email?.toLocaleLowerCase().startsWith(q))] : byName;
+  };
+  const matches = matching(people);
+  const others = unavailable ? matching(unavailable.people) : [];
   // A whole address that is nobody's here: offered first, so Enter invites it.
   const typed = externals && query.includes("@") ? parseInvitee(query) : null;
   const member = typed && people.find((p) => p.email?.toLocaleLowerCase() === typed.email.toLocaleLowerCase());
@@ -111,7 +120,7 @@ export function PeoplePicker({
   const external = externals?.list ?? [];
   const externalsFull = !!externals && external.length >= externals.max;
   const offerBlocked = !!offer && (!externals?.allowed || externalsFull);
-  const options: Option[] = [...(offer ? [{ kind: "external" as const, invitee: offer }] : []), ...matches.map((person) => ({ kind: "person" as const, person }))];
+  const options: Option[] = [...(offer ? [{ kind: "external" as const, invitee: offer }] : []), ...matches.map((person) => ({ kind: "person" as const, person })), ...others.map((person) => ({ kind: "unavailable" as const, person }))];
   const shown = open ? options : [];
   const current = Math.min(active, shown.length - 1);
   const reached = chosen.length >= max;
@@ -159,7 +168,7 @@ export function PeoplePicker({
   const choose = (option: Option | undefined) => {
     if (!option) return;
     if (option.kind === "person") toggle(option.person);
-    else if (!offerBlocked && addAddresses([option.invitee])) clear();
+    else if (option.kind === "external" && !offerBlocked && addAddresses([option.invitee])) clear();
   };
   const remove = (person: PickerPerson) => {
     onChange(chosen.filter((x) => x !== person.id));
@@ -285,7 +294,7 @@ export function PeoplePicker({
                 role="option"
                 aria-selected={false}
                 aria-disabled={offerBlocked || undefined}
-                className={cn(OPTION, index === current && "bg-hover")}
+                className={cn(OPTION, FADED, index === current && "bg-hover")}
                 onMouseDown={(ev) => ev.preventDefault()}
                 onMouseMove={() => index !== current && setActive(index)}
                 onClick={() => {
@@ -314,8 +323,9 @@ export function PeoplePicker({
             );
           }
           const p = option.person;
+          const away = option.kind === "unavailable";
           const on = chosen.includes(p.id);
-          const blocked = !on && reached && max !== 1;
+          const blocked = away || (!on && reached && max !== 1);
           const status = presence[p.id]?.status?.emoji;
           return (
             <div
@@ -324,21 +334,22 @@ export function PeoplePicker({
               role="option"
               aria-selected={on}
               aria-disabled={blocked || undefined}
-              className={cn(OPTION, index === current && "bg-hover")}
+              // Unavailable: the name is muted and the presence faded, the reason stays readable.
+              className={cn(OPTION, !away && FADED, index === current && "bg-hover")}
               onMouseDown={(e) => e.preventDefault()}
               onMouseMove={() => index !== current && setActive(index)}
               onClick={() => {
                 setActive(index);
-                toggle(p);
+                choose(option);
                 input.current?.focus();
               }}
             >
-              <span className={AVATAR_PRESENCE}>
+              <span className={cn(AVATAR_PRESENCE, away && "opacity-(--disabled-opacity)")}>
                 <Avatar name={p.name} userId={p.id} />
                 {workspaceId && <PresenceDot presence={presence[p.id]} className={AVATAR_DOT} />}
               </span>
               <span className={TEXT}>
-                <span className={NAME}>
+                <span className={cn(NAME, away && "text-muted-foreground")}>
                   <span>{p.name}</span>
                   {status && (
                     <span className={STATUS_EMOJI} aria-hidden="true">
@@ -346,7 +357,7 @@ export function PeoplePicker({
                     </span>
                   )}
                 </span>
-                {p.email && <span className={SUB}>{p.email}</span>}
+                {away ? <span className={SUB}>{unavailable?.reason}</span> : p.email && <span className={SUB}>{p.email}</span>}
               </span>
               <span className={CHECK} aria-hidden="true">
                 {on && <Check size={16} weight="bold" />}
@@ -356,6 +367,7 @@ export function PeoplePicker({
         })}
       </div>
       {open && !shown.length && <p className="m-0 px-0 pt-3.5 pb-1.5 text-center text-muted-foreground">{emptyText()}</p>}
+      {open && others.length > 0 && <p className="m-0 text-sm text-muted-foreground empty:hidden">{unavailable?.hint}</p>}
     </div>
   );
 }

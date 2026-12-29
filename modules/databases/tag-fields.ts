@@ -24,11 +24,13 @@ import { isGuest } from "@/modules/workspaces/permissions";
 import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { guestKnownTags } from "@/modules/record-access/guest-tags";
 import {
+  rewriteTagNames,
   rewriteTagValues,
   syncTagFieldOptions,
   syncTagFieldOptionsAsync,
   tagNames,
   taggedRecords,
+  type TagChange,
   type TaggedRecord,
 } from "./tag-fields-sync";
 import { canCreateTags } from "@/modules/document-model/tag-rights";
@@ -41,7 +43,7 @@ import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { flatMapAsync } from "@/modules/shared/each-async";
 import { tagPath } from "@/modules/shared/tag-paths";
 
-export { isTagField, rewriteTagValues, syncTagFieldOptions, syncTagFieldOptionsAsync, taggedRecords, type TaggedRecord };
+export { isTagField, rewriteTagNames, rewriteTagValues, syncTagFieldOptions, syncTagFieldOptionsAsync, taggedRecords, type TagChange, type TaggedRecord };
 export const TAG_FIELD_LIMIT = 100;
 const NEW_TAG_REFUSED = "Neue Tags erstellen nur Mitglieder mit Bearbeitungsrechten.";
 

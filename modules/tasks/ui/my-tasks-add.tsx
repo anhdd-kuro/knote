@@ -143,6 +143,11 @@ function useTaskTargets(workspaceId: string, open: boolean, personal: Personal, 
   return { targets, readForShortcut, currentField };
 }
 
+// A narrow screen: the text has the line to itself while one types, the
+// destination stands below it, and the help says only the first thing.
+const ADD_TYPING_PHONE =
+  "at-sheet:data-typing:[&>:is(input,.my-tasks-target,.my-tasks-add-chips,.my-tasks-add-hint)]:col-[2/-1] at-sheet:data-typing:[&>:is(input,.my-tasks-target,.my-tasks-add-chips,.my-tasks-add-hint)]:justify-self-start at-sheet:data-typing:[&>:is(input,.my-tasks-target,.my-tasks-add-chips,.my-tasks-add-hint)]:max-w-full at-sheet:data-typing:[&>input]:w-full";
+
 export function MyTasksAdd({
   workspaceId,
   personal,
@@ -469,7 +474,7 @@ export function MyTasksAdd({
     <>
       {personal.canAdd && (
         <form
-          className={`my-tasks-add relative display-grid grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-1 mt-0 mx-0 ${compact ? "mb-2" : "mb-3"} py-0 pr-1.5 pl-3 border border-border rounded-control bg-surface text-muted-foreground focus-within:border-primary focus-within:shadow-field-glow [&_input]:min-w-0 ${compact ? "[&_input]:py-2 [&_input]:text-md" : "[&_input]:py-[0.6875rem] [&_input]:text-base"} [&_input]:px-0 [&_input]:[border:0] [&_input]:[outline:0] [&_input]:[background:transparent] [&_input]:text-foreground [&_input]:shadow-off`}
+          className={`my-tasks-add relative display-grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2.5 ${ADD_TYPING_PHONE} gap-y-1 mt-0 mx-0 ${compact ? "mb-2" : "mb-3"} py-0 pr-1.5 pl-3 border border-border rounded-control bg-surface text-muted-foreground focus-within:border-primary focus-within:shadow-field-glow [&_input]:min-w-0 ${compact ? "[&_input]:py-2 [&_input]:text-md" : "[&_input]:py-[0.6875rem] [&_input]:text-base"} [&_input]:px-0 [&_input]:[border:0] [&_input]:[outline:0] [&_input]:[background:transparent] [&_input]:text-foreground [&_input]:shadow-off`}
           // The hint shows while there is text: not on focus alone, which
           // would move the filter below away from a click that blurs the field.
           data-typing={draft.length > 0 || undefined}
@@ -571,9 +576,12 @@ export function MyTasksAdd({
                     `Enter erstellt sie als Eintrag in „${targetName(t, target, pageName)}“ – „morgen“ oder „Freitag“ setzen das Fälligkeitsdatum, @Name die Person.`,
                     `Enter adds it as a record to “${targetName(t, target, pageName)}” – “tomorrow” or “Friday” set the due date, @name the person.`,
                   )
-                : t(`Enter erstellt sie auf deiner Seite „${pageName}“ – „morgen“ oder „Freitag“ setzen das Datum.`, `Enter adds it to your page “${pageName}” – “tomorrow” or “Friday” set the date.`)}{" "}
-            {t("„jeden Montag“ oder „alle 2 Wochen“ wiederholen sie.", "“every Monday” or “every 2 weeks” repeat it.")}{" "}
-            {t("„!“ erinnert zur Fälligkeit, „!30m“, „!1h“, „!1d“ so lange vorher.", "“!” reminds at the due time, “!30m”, “!1h”, “!1d” that long before.")}
+                : t(`Enter erstellt sie auf deiner Seite „${pageName}“ – „morgen“ oder „Freitag“ setzen das Datum.`, `Enter adds it to your page “${pageName}” – “tomorrow” or “Friday” set the date.`)}
+            <span className="at-sheet:hidden">
+              {" "}
+              {t("„jeden Montag“ oder „alle 2 Wochen“ wiederholen sie.", "“every Monday” or “every 2 weeks” repeat it.")}{" "}
+              {t("„!“ erinnert zur Fälligkeit, „!30m“, „!1h“, „!1d“ so lange vorher.", "“!” reminds at the due time, “!30m”, “!1h”, “!1d” that long before.")}
+            </span>
           </small>
           {similar.length > 0 && (
             <div className="my-tasks-similar absolute top-[calc(100%+0.25rem)] left-0 right-0 z-20 p-1.5 border border-border rounded-md bg-surface shadow-similar">

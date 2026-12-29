@@ -362,8 +362,8 @@ function FetchModels({
   };
   return (
     <div className="display-grid w-[min(26.25rem,100%)] justify-items-end gap-2">
-      <div className="flex w-full gap-2">
-        <input className="min-w-0 flex-auto" ref={field} id={`${idPrefix}-model`} list={`${idPrefix}-models`} maxLength={200} value={provider.model} onChange={(e) => onPick(e.target.value)} />
+      <div className="flex w-full flex-wrap gap-2">
+        <input className="min-w-0 flex-[1_1_10rem]" ref={field} id={`${idPrefix}-model`} list={`${idPrefix}-models`} maxLength={200} value={provider.model} onChange={(e) => onPick(e.target.value)} />
         <button type="button" className="button compact flex-none" disabled={busy} aria-expanded={open} aria-controls={open ? listId : undefined} onClick={load}>
           {busy ? t("Wird abgerufen …", "Fetching …") : t("Modelle abrufen", "Fetch models")}
         </button>

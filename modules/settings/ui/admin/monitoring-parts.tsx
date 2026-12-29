@@ -217,7 +217,7 @@ export function useOps(load = true) {
           const detail = status !== null && Number.isInteger(status) && status >= 100 && status <= 599 ? `HTTP ${status}` : t("Netzwerkfehler", "Network error");
           setNote(error ? t(`Test fehlgeschlagen: ${detail}`, `Test failed: ${detail}`) : "");
         }
-        if (sent) setNote(t(`${sent.length} Warnungen gesendet.`, `${sent.length} alerts sent.`));
+        if (sent) setNote(sent.length === 1 ? t("1 Warnung gesendet.", "1 alert sent.") : t(`${sent.length} Warnungen gesendet.`, `${sent.length} alerts sent.`));
         return !test?.error;
       } catch (error) {
         onError(describeError({ kind: classifyError(error).kind }, t).title);

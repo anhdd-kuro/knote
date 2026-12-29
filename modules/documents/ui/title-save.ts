@@ -8,6 +8,7 @@
 import { useRef, useState } from "react";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { titleInField } from "@/modules/shared/untitled";
 
 export const TITLE_SAVE_DELAY = 600;
 
@@ -16,16 +17,19 @@ export type TitleSaveState = "saving" | "saved" | "failed";
 export type SaveTitle = (title: string, pageId: string) => Promise<CommandAnswer>;
 
 // What is sent next, given what the field holds and what was saved last:
-// an empty title or the saved one sends nothing.
-export function titleToSend(value: string, saved: string): string | null {
-  if (!value.trim() || value === saved) return null;
-  return value;
+// an empty field stands for a page without a name (modules/shared/untitled.ts), the
+// saved title sends nothing.
+export function titleToSend(value: string, saved: string, untitled: string): string | null {
+  if (!value.trim()) return titleInField(saved) ? untitled : null;
+  return value === saved ? null : value;
 }
 
 type TitleField = {
   pageId: string;
   // The title as the page has it now.
   title: string;
+  // "Ohne Titel" in the reader's language, for an emptied field.
+  untitled: string;
   onTitle: SaveTitle;
   // "Speichern …" while a change waits or travels, then saved or failed.
   onState?: (state: TitleSaveState) => void;
@@ -120,8 +124,8 @@ export function createTitleSaver(first: TitleField) {
     change(value: string) {
       // A title still waiting for another page goes first.
       if (pending && pending.pageId !== field.pageId) flush();
-      const title = titleToSend(value, sent);
-      // Back to what is saved (or empty).
+      const title = titleToSend(value, sent, field.untitled);
+      // Back to what is saved: nothing waits any more.
       if (title === null) return drop();
       clearTimeout(timer);
       pending = { pageId: field.pageId, title };
@@ -166,14 +170,14 @@ export function createTitleSaver(first: TitleField) {
   };
 }
 
-export function useTitleSave({ pageId, title, onTitle, onState, delay = TITLE_SAVE_DELAY }: Omit<TitleField, "delay"> & { delay?: number }) {
-  const [saver] = useState(() => createTitleSaver({ pageId, title, onTitle, onState, delay }));
+export function useTitleSave({ pageId, title, untitled, onTitle, onState, delay = TITLE_SAVE_DELAY }: Omit<TitleField, "delay"> & { delay?: number }) {
+  const [saver] = useState(() => createTitleSaver({ pageId, title, untitled, onTitle, onState, delay }));
   // Before paint: no key reaches the field of a new page earlier.
   const shown = useRef<TitleField | null>(null);
   useLayoutSync(() => {
-    shown.current = { pageId, title, onTitle, onState, delay };
+    shown.current = { pageId, title, untitled, onTitle, onState, delay };
     saver.show(shown.current);
-  }, [saver, pageId, title, onTitle, onState, delay]);
+  }, [saver, pageId, title, untitled, onTitle, onState, delay]);
 
   useSubscription(() => {
     const hidden = () => {

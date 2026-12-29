@@ -256,7 +256,7 @@ test("a large change and a restored version send the bare signal", async () => {
     assert.deepEqual(large, { type: "changed", from: a.tag });
     const page = await one<Parameters<typeof restoreWhiteboardSnapshot>[0]>("SELECT * FROM pages WHERE id=?", pageId);
     assert.ok(page);
-    await transaction(async () => await restoreWhiteboardSnapshot(page, Y.encodeStateAsUpdate(new Y.Doc())));
+    await transaction(async () => await restoreWhiteboardSnapshot(page, Y.encodeStateAsUpdate(new Y.Doc()), mara.id));
     assert.deepEqual(changed().at(-1), { type: "changed" });
   } finally {
     stop();

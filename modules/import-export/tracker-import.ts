@@ -22,6 +22,7 @@ import { storedDocument, escaped } from "@/modules/document-model/document-serve
 import { markdownToHtml } from "./markdown-import";
 import { ct } from "@/modules/platform/content-locale";
 import type { Field, Identity, Row, Space, View } from "@/modules/shared/types";
+import { columnReading, readColumnDate, readColumnNumber, type ColumnReading } from "@/modules/database-model/table-database";
 import { forEachAsync } from "@/modules/shared/each-async";
 import { iteratedItems, jsonMembers, optionalList, requiredMembers, type JsonValue } from "@/modules/shared/json-value";
 
@@ -46,7 +47,7 @@ const paragraphs = (text: string) =>
 
 const germanMonths = new Map([["mär", "mar"], ["mai", "may"], ["okt", "oct"], ["dez", "dec"]]);
 // "06/Oct/26 10:15 AM", "2026-10-06 10:15", ISO → YYYY-MM-DD
-function day(value: string) {
+function day(value: string, reading?: ColumnReading) {
   const v = value.trim();
   if (!v) return "";
   const iso = /^(\d{4}-\d{2}-\d{2})/.exec(v);
@@ -61,8 +62,13 @@ function day(value: string) {
       return `${year}-${String(m + 1).padStart(2, "0")}-${jira[1].padStart(2, "0")}`;
     }
   }
-  const parsed = Date.parse(v);
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
+  const slashed = readColumnDate(v, reading);
+  if (slashed) return slashed.slice(0, 10);
+  // "03/04/2026" with nothing to tell the day from the month is no clear date.
+  if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d/.test(v)) return "";
+  const parsed = new Date(v);
+  // The day as written, wherever the server stands.
+  return Number.isFinite(parsed.getTime()) ? [parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate()].map((n) => String(n).padStart(2, "0")).join("-") : "";
 }
 
 /* ---------- Jira ---------- */
@@ -77,6 +83,11 @@ export function parseJira(csv: string, title = "Jira"): Draft {
   const first = (line: string[], name: string | RegExp) => columns(name).map((i) => line[i] || "").find((v) => v.trim()) || "";
   const many = (line: string[], name: string | RegExp) => columns(name).map((i) => line[i] || "").filter((v) => v.trim());
   const pointsColumn = /^(Custom field \()?(Story Points?|Story point estimate)\)?$/i;
+  // These become text when a value does not fit (below).
+  const points: Field = { id: fieldId(), name: "Story Points", type: "number" },
+    created: Field = { id: fieldId(), name: ct("Erstellt", "Created"), type: "date" },
+    due: Field = { id: fieldId(), name: ct("Fällig", "Due"), type: "date" },
+    resolved: Field = { id: fieldId(), name: ct("Gelöst", "Resolved"), type: "date" };
   const f = {
     title: { id: "title", name: ct("Titel", "Title"), type: "text" },
     key: { id: fieldId(), name: ct("Jira-Schlüssel", "Jira key"), type: "text" },
@@ -87,10 +98,10 @@ export function parseJira(csv: string, title = "Jira"): Draft {
     reporter: { id: fieldId(), name: ct("Gemeldet von", "Reporter"), type: "text" },
     labels: { id: fieldId(), name: "Labels", type: "multiselect", options: unique(lines.flatMap((l) => many(l, "Labels"))) },
     sprint: { id: fieldId(), name: "Sprint", type: "text" },
-    points: { id: fieldId(), name: "Story Points", type: "number" },
-    created: { id: fieldId(), name: ct("Erstellt", "Created"), type: "date" },
-    due: { id: fieldId(), name: ct("Fällig", "Due"), type: "date" },
-    resolved: { id: fieldId(), name: ct("Gelöst", "Resolved"), type: "date" },
+    points,
+    created,
+    due,
+    resolved,
     parent: { id: fieldId(), name: ct("Übergeordnet", "Parent"), type: "relation", parent: true },
   } satisfies Record<string, Field>;
   const has = (name: string | RegExp) => columns(name).length > 0;
@@ -110,11 +121,20 @@ export function parseJira(csv: string, title = "Jira"): Draft {
     has("Resolved") && f.resolved,
     (has("Parent id") || has("Parent")) && f.parent,
   ].filter((x) => x !== false);
+  // Every date of an export has the same format, so all of them tell it.
+  const days = columnReading(lines.flatMap((l) => ["Created", "Due date", "Resolved"].map((name) => first(l, name))));
+  const numbers = columnReading(lines.map((l) => first(l, pointsColumn)));
+  // A column with values that are no number or no clear date stays text, as
+  // in every other import.
+  for (const [field, name] of [[f.created, "Created"], [f.due, "Due date"], [f.resolved, "Resolved"]] as const)
+    if (lines.some((l) => first(l, name) && !day(first(l, name), days))) field.type = "text";
+  if (lines.some((l) => first(l, pointsColumn) && readColumnNumber(first(l, pointsColumn), numbers) === null)) f.points.type = "text";
+  const dated = (l: string[], field: Field, name: string) => (field.type === "text" ? first(l, name).trim() : day(first(l, name), days));
   const records = lines.map((l): Record_ => {
     const comments = many(l, "Comment").map((c) => {
       // "06/Oct/26 10:15 AM;557058:abc;Text"
       const [at, author, ...text] = c.split(";");
-      return text.length ? { at: day(at), author: author || "", text: text.join(";") } : { at: "", author: "", text: c };
+      return text.length ? { at: day(at, days) || at.trim(), author: author || "", text: text.join(";") } : { at: "", author: "", text: c };
     });
     const attachments = many(l, "Attachment").map((a) => {
       const parts = a.split(";");
@@ -127,7 +147,7 @@ export function parseJira(csv: string, title = "Jira"): Draft {
       (links.length
         ? `<h3>${escaped(ct("Anhänge", "Attachments"))}</h3><ul>${links.map((a) => `<li><a href="${escaped(a.url)}">${escaped(a.name)}</a></li>`).join("")}</ul>`
         : "");
-    const points = Number(first(l, pointsColumn).replace(",", "."));
+    const points = f.points.type === "text" ? first(l, pointsColumn).trim() : readColumnNumber(first(l, pointsColumn), numbers);
     return {
       key: first(l, "Issue key"),
       ref: first(l, "Issue id"),
@@ -142,10 +162,10 @@ export function parseJira(csv: string, title = "Jira"): Draft {
         [f.reporter.id]: first(l, "Reporter"),
         [f.labels.id]: unique(many(l, "Labels")),
         [f.sprint.id]: many(l, "Sprint").at(-1) || "",
-        [f.points.id]: Number.isFinite(points) && first(l, pointsColumn) ? points : null,
-        [f.created.id]: day(first(l, "Created")),
-        [f.due.id]: day(first(l, "Due date")),
-        [f.resolved.id]: day(first(l, "Resolved")),
+        [f.points.id]: points,
+        [f.created.id]: dated(l, f.created, "Created"),
+        [f.due.id]: dated(l, f.due, "Due date"),
+        [f.resolved.id]: dated(l, f.resolved, "Resolved"),
       },
       html,
       comments,

@@ -11,7 +11,7 @@ import {
   workspaceLetterIcon,
 } from "@/modules/workspaces/workspace-icon";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 // Loads when the dialog opens (#788): neither the shell nor the database
 // view carries the icon tabs.
 const IconChoice = dynamic(() => loadView(() => import("@/modules/ui/ui/icon-choice").then((m) => ({ default: m.IconChoice }))), { ssr: false });

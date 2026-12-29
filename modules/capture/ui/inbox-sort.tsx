@@ -36,6 +36,7 @@ import {
 } from "@phosphor-icons/react";
 import { cn } from "@/modules/ui/cn";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { MoveTargetPicker, searchHoldsEscape, touchInput } from "@/modules/documents/ui/move-target-picker";
@@ -68,7 +69,7 @@ export default function InboxSort(props: InboxProps) {
 function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
   const t = useT();
   const [queue, setQueue] = useState<Queue | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
   // The items left in this round, and where the person is among them.
   const [items, setItems] = useState<SortItem[]>([]);
   const [index, setIndex] = useState(0);
@@ -104,14 +105,14 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
       setLoading(false);
     },
     onError: (error) => {
-      setFailed(true);
+      // The window itself says it (LoadState), with a way to try again.
+      setFailed(error);
       setLoading(false);
-      reportError(error);
     },
   });
   function refresh(rowId?: string) {
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     setKeep(rowId);
     setReload((n) => n + 1);
   }
@@ -288,7 +289,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (pending.current || loading || failed || e.defaultPrevented || picking || rulesOpen || typing(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (pending.current || loading || failed !== null || e.defaultPrevented || picking || rulesOpen || typing(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
     // Wherever the focus is in the dialog – also when it fell back to the
     // page because the focused button was disabled or removed (✓ clicked,
     // "Übersprungene ansehen") – but not in another layer on top of it.
@@ -354,7 +355,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
               {t(`Eintrag ${index + 1} von ${left}`, `Item ${index + 1} of ${left}`)}
             </span>
           )}
-          <button type="button" className="button compact ml-auto" aria-expanded={rulesOpen} onClick={() => setRulesOpen((o) => !o)} disabled={busy || loading || failed || !queue}>
+          <button type="button" className="button compact ml-auto" aria-expanded={rulesOpen} onClick={() => setRulesOpen((o) => !o)} disabled={busy || loading || failed !== null || !queue}>
             <SlidersHorizontal size={16} aria-hidden="true" />
             {t("Regeln", "Rules")}
           </button>
@@ -362,7 +363,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
         {undo && (
           <div className="flex items-center justify-between gap-2 rounded-md bg-surface px-2.5 py-1.5 text-md">
             <span>{status}</span>
-            <button type="button" className="button compact" title={undo.label} onClick={() => runUndo().catch(reportError)} disabled={busy || loading || failed || rulesOpen}>
+            <button type="button" className="button compact" title={undo.label} onClick={() => runUndo().catch(reportError)} disabled={busy || loading || failed !== null || rulesOpen}>
               <ArrowCounterClockwise size={15} aria-hidden="true" />
               {t("Rückgängig", "Undo")}
             </button>
@@ -384,13 +385,10 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
               requestAnimationFrame(() => body.current?.focus());
             }}
           />
-        ) : failed ? (
-          <div>
-            <p className="muted">{t("Der Eingang konnte nicht geladen werden. Lade die Seite neu.", "The inbox could not be loaded. Reload the page.")}</p>
-            <button type="button" className="button" onClick={() => refresh(keep)}>{t("Erneut versuchen", "Try again")}</button>
-          </div>
-        ) : !queue || loading ? (
-          <p className="muted">{t("Wird geladen …", "Loading …")}</p>
+        ) : failed !== null || !queue || loading ? (
+          <LoadState size="sm" error={failed} onRetry={() => refresh(keep)}>
+            <p className="muted">{t("Wird geladen …", "Loading …")}</p>
+          </LoadState>
         ) : atEnd ? (
           <div className="display-grid justify-items-center gap-2.5 py-6 text-center">
             <Check size={28} aria-hidden="true" />

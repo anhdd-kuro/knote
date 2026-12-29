@@ -4,7 +4,7 @@
 // (pages.parent_row_id, modules/databases/record-pages.ts), a way to add one, and a drop
 // zone for pages dragged from the sidebar.
 import type { Hosts } from "@/modules/ui/host-slots";
-import { databaseError, useDatabaseAction, useLatestRequest } from "./database-action";
+import { databaseError } from "./database-action";
 import { useState } from "react";
 import { ArrowUpRight, Plus } from "@phosphor-icons/react";
 import { pageLocationHash } from "@/modules/ui/page-location";
@@ -14,6 +14,7 @@ import type { Page } from "@/modules/shared/types";
 import { listedSubPages } from "@/modules/ui/linked-pages";
 import { documentKey, useDocumentLinks, useSubpageList } from "@/modules/ui/page-layout-prefs-client";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { subPageCreator } from "@/modules/ui/ui/sub-page-create";
 import { PageIcon } from "@/modules/ui/ui/ui";
 
 export function RecordSubPages({
@@ -36,8 +37,6 @@ export function RecordSubPages({
 }) {
   const t = useT();
   const [dropping, setDropping] = useState(false);
-  const { busy, run } = useDatabaseAction(onError);
-  const start = useLatestRequest(rowId);
   // "Unterseiten-Liste" (#1283, modules/shared/page-layout-prefs.ts): by default
   // without the pages the record's content already links, mentions or
   // embeds (a sub-pages block there lists the database's pages, not these).
@@ -48,23 +47,8 @@ export function RecordSubPages({
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
   const children = listedSubPages(all, pref, { ids: linked.ids, all: false });
   const changed = () => window.dispatchEvent(new Event("flowplan:pages-changed"));
-  function add() {
-    if (!editable) return;
-    return run(async () => {
-      const current = start();
-      const result = await mutate({
-        action: "page.create",
-        workspaceId: database.workspace_id,
-        spaceId: database.space_id,
-        parentId: database.id,
-        parentRowId: rowId,
-        kind: "document",
-        title: t("Ohne Titel", "Untitled"),
-      });
-      changed();
-      if (result instanceof Object && "id" in result && result.id && current()) location.hash = pageLocationHash({ pageId: String(result.id) });
-    });
-  }
+  // The same "New page" dialog as below a page: every page type and the templates.
+  const add = () => subPageCreator()?.ask(database.id, rowId, database.space_id);
   async function moveHere(source: string) {
     if (source === database.id) return;
     try {
@@ -108,7 +92,7 @@ export function RecordSubPages({
           </a>
         ))}
         {editable && (
-          <button type="button" className="text-button" disabled={busy} onClick={add}>
+          <button type="button" className="text-button" onClick={add}>
             <Plus size={16} />
             {t("Unterseite hinzufügen", "Add sub-page")}
           </button>

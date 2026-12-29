@@ -4,7 +4,7 @@ keywords: move, import, Notion, AppFlowy, AFFiNE, Anytype, Obsidian, Evernote, C
 
 # Moving to Flowplan
 
-Flowplan is an open-source alternative to Notion, Confluence and AppFlowy under the AGPL-3.0. This is how you bring over pages, databases, images and files from the tool you use now.
+Flowplan is an open-source alternative to Notion, Confluence and AppFlowy under the AGPL-3.0. This is how you bring over pages, databases, images and files.
 
 **More on this topic:** [Terms when moving](/migrate-glossary) · [From AFFiNE and Anytype](/migrate-affine) · [From Confluence, BookStack, Evernote, Google Docs and Word](/migrate-office) · [From Obsidian and GoodNotes](/migrate-notes)
 
@@ -33,7 +33,7 @@ What an import could not carry over, or only approximately, is listed afterwards
 
 ## Confluence, Evernote, Google Docs and Obsidian
 
-In **Import** choose the source **AFFiNE, Anytype, Confluence, Evernote, Google Docs, GoodNotes, Microsoft Word or Obsidian** – or drop the file in right away and Flowplan recognises it. Under **Options** you choose a page tree or a **new database**. {since=0.14.1}
+In **Import** choose the source **AFFiNE, Anytype, Confluence, Evernote, Google Docs, GoodNotes, Microsoft Word or Obsidian** – or drop the file in; Flowplan recognises it. Under **Options** you choose a page tree or a **new database**. {since=0.14.1}
 
 1. Flowplan uploads the file (with a progress bar) and shows a **preview**: how many pages, folders, files (with their size) and tags will be imported, and what will not work – such as encrypted text, unsupported macros or images missing from the export.
 2. **Import** creates everything in one step. If something fails, nothing is left half imported.
@@ -48,7 +48,7 @@ For all sources:
 - Without enough memory for a very large workspace, Flowplan refuses the import and names what it needs. Give Flowplan more memory with `NODE_OPTIONS=--max-old-space-size=<MB>` (e.g. `4096`) in the container, or export the workspace in several parts.
 - The file is uploaded only once: the preview keeps it on the server for **Import**. Cancelling deletes it, otherwise it goes after six hours.
 - The content is cleaned like when pasting: scripts, forms and embedded foreign pages are dropped. File names are cleaned; files a browser could run (HTML, SVG) are only stored for download.
-- Links between imported pages point to the new pages. Images and attachments are uploaded once each, even if several pages show them.
+- Links between imported pages point to the new pages. Images and attachments are uploaded once, even if several pages show them.
 - **As a new database**, every note becomes a record with the properties *Tags*, *Created*, *Updated*, *Folder* (the folder path) and – where present – *Source*. As pages, tags become the [page's tags](/page-tags#tags-and-properties); missing ones are created in the workspace.
 
 **Properties from Obsidian:** as pages, the further keys in the notes' frontmatter become the page's properties. Flowplan takes their type from Obsidian (`.obsidian/types.json` in the vault): **List** becomes a multi-select, **Number**, **Checkbox** and **Date** stay what they are (**Date & time** as a date with time), **Text** stays text. For keys without an entry there, Flowplan looks at the values of all notes: a list on any note makes a multi-select; a few short values that repeat – at most 12 different ones, each in at least two notes, such as `status: open` – make a select. The options are every value of the vault, exactly as written, in the order they first appear. Values with `[[links]]`, values over 60 characters, sentences and values that differ only in upper and lower case stay text. A property the workspace already has keeps its type. {since=0.12.1}
@@ -59,7 +59,7 @@ For all sources:
 
 1. In Notion: **Settings → Export** (for the whole workspace) or **Export** in a page's **…** menu. Choose the format **HTML** (recommended) or **Markdown & CSV** and turn on **Include subpages**. Only the HTML export keeps toggles, toggle headings and colours.
 2. In Flowplan: open **Import** and drop the ZIP – Flowplan recognises Notion's export and shows what comes in. Check the target space, **Import now**. {since=0.14.1}
-3. Done – the import runs in one step. If it fails, nothing is left half imported.
+3. The import runs in one step. If it fails, nothing is left half imported.
 
 :::
 
@@ -98,7 +98,9 @@ Instead of an export file, Flowplan can also fetch pages and databases straight 
 
 The import runs in the background like a file import and fetches everything below the chosen pages: paragraphs, headings (toggle headings too), lists, to-dos, toggles, quotes, callouts, code, equations, dividers, tables, images and files, sub-pages and databases inside pages, synced blocks with the original's content, columns side by side with their widths (at most three in a row), page links and mentions as links to the imported pages, text styles and colours, emoji icons and covers. Bookmarks and embeds become links. Files Notion hosts itself are downloaded during the import (up to the limit for the largest file); files from elsewhere stay links. Databases keep their properties' types, options and colours; relations to databases imported along, rollups with calculations Flowplan knows, and formulas Flowplan can read become their counterparts, the rest text – listed in the [import report](#import-report). Notion allows at most three requests a second, so large workspaces take a while.
 
-If Notion does not answer or answers with an error, Flowplan tries again several times, for large databases in smaller batches. If Notion still does not deliver a page, a database or part of a page, the import skips only that part and fetches the rest. The [import report](#import-report) lists each such item under **Skipped** with its title and the reason (such as "HTTP 400 · validation_error"). Then check that the page is shared with the integration (**… → Connections**) and import it again, or use the ZIP export. The import only stops if Notion refuses the token, delivers none of the chosen pages, or does not answer several times in a row. {since=0.12.0}
+If Notion does not answer or reports an error, Flowplan retries, for large databases in smaller batches. The import skips only what Notion still does not deliver. The [import report](#import-report) lists each such item under **Skipped** with its title and the reason (such as "HTTP 400 · validation_error"). Then check that the page is shared with the integration (**… → Connections**) and import it again, or use the ZIP export. The import only stops if Notion refuses the token, delivers none of the chosen pages, or does not answer several times in a row. {since=0.12.0}
+
+{since=0.17.1} If the import stops, say because the server restarts, click **Import** again to continue. What was read stays on the server until the import finishes or is cancelled, at most 24 hours. Later changes in Notion are missing then.
 
 ## From AppFlowy
 

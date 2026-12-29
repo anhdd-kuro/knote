@@ -20,7 +20,8 @@ import { announce } from "@/modules/ui/announce";
 import { copyRefusedText, copyToClipboard } from "./clipboard-fallback";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useLayoutSync, useSubscription } from "./effects";
-import { showToast } from "./toast";
+import { showCopyRefused } from "./copy-refused";
+import { showNotice } from "./ui";
 
 export type { ConfirmState };
 
@@ -113,8 +114,9 @@ function selectShown(button: HTMLElement, text: string) {
         field.select();
         return true;
       }
-    for (const shown of around.querySelectorAll("code, pre, output"))
-      if (shown.textContent === text) {
+    // Not in text that is edited: the editor puts its own selection back.
+    for (const shown of around.querySelectorAll<HTMLElement>("code, pre, output"))
+      if (shown.textContent === text && !shown.isContentEditable) {
         document.getSelection()?.selectAllChildren(shown);
         return true;
       }
@@ -126,7 +128,9 @@ export type CopyButtonProps = Omit<Shown, "done" | "value"> & {
   // The text, or what makes it; null when that failed and was already said.
   value: string | (() => string | null | Promise<string | null>);
   done?: string;
-  // Where to say that the browser refused; an error toast without it.
+  // Where to say that the text beside the button is selected now, to copy
+  // it by hand; a notice without it. A text that does not stand there is
+  // shown in a field (modules/ui/ui/copy-refused.tsx).
   onRefused?: (message: string) => void;
 };
 export function CopyButton({ value, done, onRefused, icon = <Copy />, label, children, ...rest }: CopyButtonProps) {
@@ -142,11 +146,9 @@ export function CopyButton({ value, done, onRefused, icon = <Copy />, label, chi
         const text = value instanceof Function ? await value() : value;
         if (text === null) return false;
         if (await copyToClipboard(text)) return true;
-        const message = selectShown(button, text)
-          ? copyRefusedText(t)
-          : t("Kopieren ging nicht. Bitte erlaube den Zugriff auf die Zwischenablage.", "Copying did not work. Please allow access to the clipboard.");
-        if (onRefused) onRefused(message);
-        else showToast({ text: message, tone: "error" });
+        if (!selectShown(button, text)) showCopyRefused(text);
+        else if (onRefused) onRefused(copyRefusedText(t));
+        else showNotice(copyRefusedText(t));
         return false;
       }}
     >

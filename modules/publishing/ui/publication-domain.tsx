@@ -9,11 +9,12 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { publishingError, usePublishingAction } from "./publishing-action";
 import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { useId, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { CaretRight, Copy, MagicWand } from "@phosphor-icons/react";
 import { api } from "@/modules/ui/ui/ui";
 import dynamic from "@/modules/ui/ui/lazy-view";
 // The setup wizard loads when it opens.
-const DomainWizard = dynamic(() => import("./domain-wizard").then((m) => ({ default: m.DomainWizard })), { ssr: false });
+const DomainWizard = dynamic(() => loadView(() => import("./domain-wizard").then((m) => ({ default: m.DomainWizard }))), { ssr: false });
 
 type Theme = { logo?: string; favicon?: string; accent?: string; footer?: string; hideBranding?: boolean };
 type DomainState = {

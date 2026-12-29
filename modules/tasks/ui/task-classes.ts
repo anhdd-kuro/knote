@@ -15,7 +15,8 @@ const ROW = `${ROW_BASE} py-[0.5625rem] px-1`;
 export const TASK_ROW_COMPACT = `${ROW_BASE} grid-cols-[auto_minmax(0,1fr)_auto_auto_var(--my-task-move)] gap-x-2 gap-y-0.5 py-1.5 px-0.5 last:border-b-0`;
 // A record there as a task (#1110): the title next to the box, below it
 // the database and, on the same line, its status, people and date.
-export const RECORD_ROW_COMPACT = `${ROW_BASE} grid-cols-[auto_minmax(0,1fr)_auto_auto_var(--my-task-move)] gap-x-2 gap-y-0.5 py-1.5 px-0.5 text-[length:inherit] last:border-b-0`;
+// A phone: the database keeps room for its icon and name (a long status covered them).
+export const RECORD_ROW_COMPACT = `${ROW_BASE} grid-cols-[auto_minmax(0,1fr)_auto_auto_var(--my-task-move)] [@container_main_(width<=30rem)]:has-[.my-record-status]:grid-cols-[auto_minmax(4.5rem,1fr)_auto_auto_var(--my-task-move)] gap-x-2 gap-y-0.5 py-1.5 px-0.5 text-[length:inherit] last:border-b-0`;
 
 // A task: in two lines in a narrow main area (the text above, the rest below).
 export const TASK_ROW = `${ROW} grid-cols-[auto_1fr_auto_auto_var(--my-task-bell)_var(--my-task-move)] gap-2.5 tasks-narrow:grid-cols-[auto_minmax(0,1fr)_auto_var(--my-task-bell)_var(--my-task-move)] tasks-narrow:gap-x-1.5 tasks-narrow:gap-y-2`;
@@ -24,7 +25,7 @@ export const TASK_ROW_STATUS = `${ROW} grid-cols-[auto_1fr_auto_auto_auto_var(--
 // A record: its title and database, the meta, then a task's columns – the
 // bell and "Verschieben nach …" (#1110). Narrow as a task's row: the title
 // on the first line, the rest flush right on the second.
-export const RECORD_ROW = `${ROW} grid-cols-[auto_minmax(0,1fr)_auto_var(--my-task-bell)_var(--my-task-move)] gap-x-2.5 gap-y-1 text-md-plus tasks-narrow:gap-x-1.5 tasks-narrow:gap-y-2`;
+export const RECORD_ROW = `${ROW} grid-cols-[auto_minmax(0,1fr)_auto_var(--my-task-bell)_var(--my-task-move)] [@container_main_(width<=30rem)]:has-[.my-record-status]:grid-cols-[auto_minmax(4.5rem,1fr)_auto_var(--my-task-bell)_var(--my-task-move)] gap-x-2.5 gap-y-1 text-md-plus tasks-narrow:gap-x-1.5 tasks-narrow:gap-y-2`;
 
 // The states of a row or card (the class names stay as hooks).
 export const ROW_DRAGGING = "dragging opacity-45";
@@ -38,6 +39,8 @@ export const DUE_CHIP_HIT = "relative m-0 tasks-touch:after:absolute tasks-touch
 
 // A row's checkbox.
 export const ROW_CHECK = "size-4 accent-primary";
+// A task's in a narrow main area: large enough for a finger, the text where it was.
+export const ROW_CHECK_FINGER = "tasks-narrow:relative tasks-narrow:z-1 tasks-narrow:size-6 tasks-narrow:-mt-px tasks-narrow:-mb-1 tasks-narrow:ml-0";
 
 // The page of a task (also in "Erinnerungen"); `my-task-source` moves it.
 export const TASK_PAGE =

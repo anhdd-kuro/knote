@@ -6,11 +6,12 @@
 // (modules/tasks/cross-records.ts).
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useRef, useState, type LiHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { useOnce } from "@/modules/ui/ui/use-once";
 import { BookmarkSimple, CalendarBlank, Database, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { choiceChipClass, type OptionColor } from "@/modules/database-model/option-colors";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
-import { Avatar, PageIcon } from "@/modules/ui/ui/ui";
+import { Avatar, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { dueLabel, dueState } from "@/modules/document-model/task-due";
 import type { CrossFilter, RecordStatuses } from "@/modules/tasks/cross-records";
 import type { TaskPropertiesOfDatabase, TaskPropertyValue } from "@/modules/tasks/my-task-properties";
@@ -280,12 +281,12 @@ export function RecordRow({
           {where}
         </button>
       )}
-      <span className={`my-record-meta flex items-center justify-end gap-2 min-w-0 ${compact ? "row-2 col-[3/-1] justify-self-end flex-wrap" : "row-1 col-3 tasks-narrow:row-2 tasks-narrow:justify-self-end tasks-narrow:flex-wrap"}`}>
+      <span className={`my-record-meta flex items-center justify-end gap-2 min-w-0 ${compact ? "row-2 col-[3/-1] justify-self-end flex-wrap" : "row-1 col-3 tasks-narrow:row-2 tasks-narrow:justify-self-end tasks-narrow:flex-wrap [@container_main_(width<=30rem)]:max-w-full"}`}>
         {/* The state with the icon of its property's type (#1121), the date
             with its calendar; the people without one (#1135): their avatars
             say enough. */}
         {r.status && !settling && (
-          <span className={`${statusChipClass(r)} my-record-status gap-1 max-w-40 overflow-hidden`}>
+          <span className={`${statusChipClass(r)} my-record-status inline-flex items-center gap-1 max-w-40 [@container_main_(width<=30rem)]:max-w-[min(10rem,100%)] overflow-hidden`}>
             <PropertyChipIcon type="select" />
             <span className="min-w-0 overflow-hidden text-ellipsis">{r.status}</span>
           </span>
@@ -404,6 +405,7 @@ export function RecordTools({
 }) {
   const t = useT();
   const [naming, setNaming] = useState<string | null>(null);
+  const saving = useOnce();
   return (
     <div
       className="record-filters flex flex-wrap items-center gap-2 m-0 pt-3 border-t border-t-border [--tw-border-style:dashed] text-md records-narrow:display-grid records-narrow:grid-cols-[auto_minmax(0,1fr)]"
@@ -445,10 +447,14 @@ export function RecordTools({
       ) : (
         <form
           className="record-view-name flex items-center gap-1.5 records-narrow:col-[1/-1]"
-          onSubmit={async (e) => {
+          onSubmit={(e) => {
             e.preventDefault();
-            if (!naming.trim()) return;
-            if (await onSave(naming)) setNaming(null);
+            saving
+              .run(async () => {
+                if (!naming.trim()) return;
+                if (await onSave(naming)) setNaming(null);
+              })
+              .catch(reportError);
           }}
         >
           <input
@@ -460,7 +466,7 @@ export function RecordTools({
             value={naming}
             onChange={(e) => setNaming(e.target.value)}
           />
-          <button className={`button compact primary ${TOOL_BUTTON}`}>{t("Speichern", "Save")}</button>
+          <button className={`button compact primary ${TOOL_BUTTON}`} disabled={saving.busy}>{t("Speichern", "Save")}</button>
           <button type="button" className="icon-button tasks-touch:h-10" aria-label={t("Abbrechen", "Cancel")} onClick={() => setNaming(null)}>
             <X />
           </button>

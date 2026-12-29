@@ -41,6 +41,7 @@ after(() => win.happyDOM.close());
 const { act, createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { QueryBoundary } = await import("../modules/ui/ui/query-boundary");
+const { Toaster } = await import("../modules/ui/ui/toast");
 const { JournalDayBar } = await import("../modules/journal/ui/journal-day-bar");
 const { JournalSettingsDialog, JournalReview } = await import("../modules/journal/ui/journal-parts");
 const { JournalView } = await import("../modules/journal/ui/journal-view");
@@ -202,14 +203,16 @@ test("an unavailable clipboard reports failure and a failed AI save keeps the pr
   const opened: string[] = [];
   replies.push(async () => new win.Response("Summary"), async () => Promise.reject({ message: "secret" }),
     async () => win.Response.json({ existing: false, id: "saved" }));
-  await render(h(JournalAiSummary, {
-    ...props, from: "2026-01-01", to: "2026-01-31", label: "January", existingId: null,
+  await render([h(JournalAiSummary, {
+    ...props, key: "summary", from: "2026-01-01", to: "2026-01-31", label: "January", existingId: null,
     onSaved() {}, onOpen: (id) => opened.push(id), onDiscard() {},
-  }));
+  }), h(Toaster, { key: "toast" })]);
   await click("Copy");
-  assert.equal(document.querySelector('[role="status"]')?.textContent, "Copying did not work. Please allow access to the clipboard.");
+  assert.equal(document.querySelector(".toast-text > span")?.textContent, "Copying did not work. Select the text:");
+  assert.equal(document.querySelector<HTMLTextAreaElement>(".copy-by-hand")?.value, "Summary");
+  assert.ok(button("Copy"));
   await click("Save as page");
-  assert.equal(document.querySelector('[role="status"]')?.textContent, "That did not work.");
+  assert.equal(document.querySelector('.ai-summary-status[role="status"]')?.textContent, "That did not work.");
   assert.deepEqual(opened, []);
   await click("Save as page");
   assert.deepEqual(opened, ["saved"]);

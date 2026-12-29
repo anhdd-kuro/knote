@@ -22,6 +22,7 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePanelKey, usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { displayDate } from "@/modules/shared/display-date";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
@@ -47,16 +48,17 @@ import { DECK_OPTION_KEYS, STUDY_FIELD_TYPES, cardTypes, deckOptions, suggestStu
 import type { Database, Page, Row, View } from "@/modules/shared/types";
 import { openFlashcardsAi } from "@/modules/ui/ui/flashcards-ai";
 import { localZone } from "@/modules/ui/ui/format";
+import { counted } from "@/modules/i18n/counted";
 
 // "Parameter optimieren" with its Web Worker (modules/study/ui/optimize.tsx):
 // loaded when opened.
-const StudyOptimize = dynamic(() => import("./optimize"), { ssr: false });
+const StudyOptimize = dynamic(() => loadView(() => import("./optimize")), { ssr: false });
 // The card list (#811) and the deck options: loaded when opened.
-const StudyCardList = dynamic(() => import("./card-list"), { ssr: false });
-const DeckOptionsFields = dynamic(() => import("./deck-options"), { ssr: false });
+const StudyCardList = dynamic(() => loadView(() => import("./card-list")), { ssr: false });
+const DeckOptionsFields = dynamic(() => loadView(() => import("./deck-options")), { ssr: false });
 // Custom study (#814): loaded when chosen.
-const CustomStudyDialog = dynamic(() => import("./custom-study").then((m) => m.CustomStudyDialog), { ssr: false });
-const CustomStudyFocus = dynamic(() => import("./custom-study").then((m) => m.CustomStudyFocus), { ssr: false });
+const CustomStudyDialog = dynamic(() => loadView(() => import("./custom-study").then((m) => m.CustomStudyDialog)), { ssr: false });
+const CustomStudyFocus = dynamic(() => loadView(() => import("./custom-study").then((m) => m.CustomStudyFocus)), { ssr: false });
 
 // Tailwind (unit U4+). The overview: a column, less room above it in a
 // narrow main area (study-main-narrow, the view "Lernen" of a database).
@@ -196,7 +198,7 @@ export default function DatabaseStudy<Result>({
     return (
       <div ref={openSession} className={`${OVERVIEW} items-center text-center mx-auto mt-10 mb-0 max-w-130 text-muted-foreground`}>
         <Cards size={32} aria-hidden />
-        <h3 className="text-foreground m-0">{t("Lernkarten aus dieser Datenbank", "Flashcards from this database")}</h3>
+        <h2 className="text-foreground m-0 text-base">{t("Lernkarten aus dieser Datenbank", "Flashcards from this database")}</h2>
         <p className="muted">
           {t(
             "Jeder Eintrag wird zur Karte: Wähle, was auf die Vorderseite und was auf die Rückseite kommt. K-Note plant die Wiederholungen für jede Person einzeln.",
@@ -218,8 +220,8 @@ export default function DatabaseStudy<Result>({
   const filters = filterCount(effectiveFilterGroup(view));
   return (
     <div ref={openSession} className={`${OVERVIEW} max-w-190`}>
-      <section className="study-today" aria-labelledby={`study-today-${view.id}`}>
-        <h3 id={`study-today-${view.id}`} className="mx-0 mt-0 mb-2.5 text-lg">{t("Heute", "Today")}</h3>
+      <section className="study-today">
+        <h2 className="mx-0 mt-0 mb-2.5 text-lg">{t("Heute", "Today")}</h2>
         {error && <p className="study-error" role="alert">{error}</p>}
         <StudyPendingNote count={pending} />
         {overview?.blocked === "hidden" && (
@@ -282,7 +284,7 @@ export default function DatabaseStudy<Result>({
       {overview?.configured && (
         <section className="study-deck border-t border-t-border pt-3.5" aria-label={t("Stapel", "Deck")}>
           <p className={DECK_LINE}>
-            {t(`${overview.total} Karten`, `${overview.total} cards`)} · {t(`${overview.states.new} neu`, `${overview.states.new} new`)} ·{" "}
+            {counted(t, "cards", overview.total)} · {t(`${overview.states.new} neu`, `${overview.states.new} new`)} ·{" "}
             {t(`${overview.states.learning} in der Lernphase`, `${overview.states.learning} learning`)} · {t(`${overview.states.review} in Wiederholung`, `${overview.states.review} in review`)}
           </p>
           {(!!overview.states.suspended || !!overview.states.buried) && (

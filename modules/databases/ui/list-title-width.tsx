@@ -12,7 +12,7 @@
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import { reportDatabaseError } from "./database-action";
-import { useEffectEvent, useState, type RefObject } from "react";
+import { useEffectEvent, useRef, useState, type RefObject } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import {
   LIST_TITLE_MAX,
@@ -96,7 +96,13 @@ export function ListTitleResizer({
   onSave: (width: number | undefined) => ReturnType<CommandRunner>;
 }) {
   const t = useT();
+  // While automatic: the width on screen, for the separator's value.
+  const handle = useRef<HTMLSpanElement>(null);
   const [drag, setDrag] = useState<{ startX: number; startWidth: number; width: number } | null>(null);
+  const chosen = drag?.width ?? width;
+  useLayoutSync(() => {
+    if (chosen === undefined && listRef.current) handle.current?.setAttribute("aria-valuenow", String(clampListTitleWidth(shownWidth(listRef.current))));
+  }, [listRef, chosen]);
   // From the width on screen, where the handle is (modules/databases/list-title-width.ts).
   const current = () => listTitleStart(listRef.current ? shownWidth(listRef.current) : 0, width);
   const end = () => {
@@ -105,11 +111,12 @@ export function ListTitleResizer({
   };
   return (
     <span
+      ref={handle}
       className={`list-title-resizer absolute top-[0] bottom-[0] left-(--list-title-edge) z-2 touch-none${drag ? " dragging" : ""}`}
       role="separator"
       aria-orientation="vertical"
       aria-label={t("Breite des Titels", "Title width")}
-      aria-valuenow={drag?.width ?? width ?? undefined}
+      aria-valuenow={chosen}
       aria-valuemin={LIST_TITLE_MIN}
       aria-valuemax={LIST_TITLE_MAX}
       title={t("Ziehen, um die Breite des Titels zu ändern; Doppelklick: automatisch", "Drag to change the title width; double-click: automatic")}

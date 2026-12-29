@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Window } from "happy-dom";
 import * as Y from "yjs";
+import { z } from "zod";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-remote-selection-"));
@@ -17,6 +18,11 @@ const win = new Window({ url: "https://flowplan.test/" });
 for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "requestAnimationFrame"] as const) {
   if (!(key in globalThis)) Object.assign(globalThis, { [key]: key === "window" ? win : win[key] });
 }
+// Node has an Event of its own, which happy-dom's elements do not take.
+const provide = <Value>(key: string, value: Value) => {
+  Object.defineProperty(globalThis, key, { configurable: true, enumerable: true, writable: true, value });
+};
+provide("Event", win.Event);
 const editors: TiptapEditor[] = [];
 after(async () => {
   for (const editor of editors) editor.destroy();
@@ -57,6 +63,8 @@ async function pair(html: string, withPlugin: boolean) {
     });
   return { a: a.editor, b: b.editor };
 }
+// The person's pointer goes down in the text.
+const press = (editor: TiptapEditor) => editor.view.dom.dispatchEvent(new Event("pointerdown", { bubbles: true }));
 const selectedText = (editor: TiptapEditor) => {
   const { from, to } = editor.state.selection;
   return editor.state.doc.textBetween(from, to);
@@ -112,4 +120,55 @@ test("without the plugin y-tiptap moves the selection to another paragraph with 
     // If the first one fails, y-tiptap fixed it: modules/editor-kit/remote-selection.ts can go.
     assert.equal(b.state.selection.$from.index(0) === 0, withPlugin);
   }
+});
+
+test("a click ProseMirror has not heard of yet counts when somebody else writes", async (t) => {
+  const { a, b } = await pair("<p>Erste Zeile</p><p></p>", true);
+  // The document was just opened: ProseMirror's caret is at its start.
+  b.commands.setTextSelection(1);
+  const line = b.view.dom.querySelectorAll("p")[1];
+  const doc = b.view.dom.ownerDocument;
+  const at = { isCollapsed: true, focusNode: line, focusOffset: 0, anchorNode: line, anchorOffset: 0, rangeCount: 0, collapse() {}, extend() {}, removeAllRanges() {}, addRange() {} };
+  Object.defineProperty(doc, "activeElement", { configurable: true, get: () => b.view.dom });
+  const selection = t.mock.method(doc, "getSelection", () => at);
+  try {
+    press(b);
+    a.commands.insertContentAt(a.state.doc.content.size - 1, "Mara");
+  } finally {
+    selection.mock.restore();
+    Reflect.deleteProperty(doc, "activeElement");
+  }
+  assert.equal(b.state.selection.$from.index(0), 1, "in the line that was clicked");
+  assert.equal(b.state.selection.$from.parentOffset, 0);
+});
+
+// Somebody's caret arrives, or the own one is announced as the editor gets the
+// focus: nothing is written, but drawing it put the old selection back.
+test("a click ProseMirror has not heard of yet counts when a caret is only drawn", async (t) => {
+  const { b } = await pair("<p>Erste Zeile</p><p></p>", true);
+  b.commands.setTextSelection(1);
+  const line = b.view.dom.querySelectorAll("p")[1];
+  const doc = b.view.dom.ownerDocument;
+  const at = { isCollapsed: true, focusNode: line, focusOffset: 0, anchorNode: line, anchorOffset: 0, rangeCount: 0, collapse() {}, extend() {}, removeAllRanges() {}, addRange() {} };
+  assert.ok("domObserver" in b.view && z.util.isObject(b.view.domObserver));
+  const read = b.view.domObserver.currentSelection;
+  assert.ok(z.util.isObject(read) && read.set instanceof Function);
+  Object.defineProperty(doc, "activeElement", { configurable: true, get: () => b.view.dom });
+  const selection = t.mock.method(doc, "getSelection", () => at);
+  try {
+    // The focus given by the app: the browser's caret is no click.
+    b.view.dispatch(b.state.tr.setMeta("drawn", true));
+    assert.equal(b.state.selection.from, 1);
+    press(b);
+    // What ProseMirror has read itself is no click.
+    read.set(at);
+    b.view.dispatch(b.state.tr.setMeta("drawn", true));
+    assert.equal(b.state.selection.from, 1);
+    read.set({ ...at, focusNode: null, anchorNode: null });
+    b.view.dispatch(b.state.tr.setMeta("drawn", true));
+  } finally {
+    selection.mock.restore();
+    Reflect.deleteProperty(doc, "activeElement");
+  }
+  assert.equal(b.state.selection.$from.index(0), 1, "in the line that was clicked");
 });

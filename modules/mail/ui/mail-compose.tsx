@@ -12,6 +12,7 @@
 // administrators allow it. Sending waits the undo time (modules/mail/mail-app/send-queue.ts).
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { lazy, Suspense, useCallback, useEffectEvent, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { Paperclip, PaperPlaneTilt, Sparkle, Trash, X, CaretDown, Notepad, ClockCountdown, BellSimpleZ } from "@phosphor-icons/react";
 import { REMIND_CHOICES } from "@/modules/mail/mail-app/organise";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
@@ -31,6 +32,7 @@ import { appleOS, currentOS } from "@/modules/shared/device-os";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
+import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
@@ -38,9 +40,10 @@ import { mailAi, mailPlainText, toneOf, useAiGate, type Tone } from "./mail-acti
 import { errorMessage } from "@/modules/platform/error-message";
 import type { ReplyKind } from "./mail-reader";
 import type { ContactValues } from "./compose-helpers";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
-const SnippetSuggestions = lazy(() => import("./compose-helpers").then((m) => ({ default: m.SnippetSuggestions })));
-const SnippetPicker = lazy(() => import("./compose-helpers").then((m) => ({ default: m.SnippetPicker })));
+const SnippetSuggestions = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.SnippetSuggestions })), { quiet: true }));
+const SnippetPicker = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.SnippetPicker }))));
 
 // What the providers usually take; the server's own limit (SIZE) still applies.
 export const ATTACHMENTS_MAX_BYTES = 20 * 1024 * 1024;
@@ -383,7 +386,17 @@ export function MailCompose({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.to, draft.cc, draft.bcc, draft.subject, draft.body, draft.attachments, draft.accountId]);
+  // At once when the app goes to the background: the system may end it there
+  // before the seconds are over.
+  useDocumentListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveDraftNow();
+  });
 
+  // Back keeps the draft and closes, as Escape does.
+  useBackLayer(true, () => {
+    saveDraftNow();
+    onClose();
+  });
   // The focus goes into the panel; Escape keeps the draft and closes.
   useLayoutSync(() => {
     if (!panel.current?.contains(document.activeElement)) panel.current?.querySelector<HTMLElement>("input, textarea")?.focus();
@@ -563,8 +576,7 @@ export function MailCompose({
         }}
         onKeyDown={onBodyKey}
         onBlur={() => setTimeout(() => setSlash(null), 150)}
-        role={slashItems.length ? "combobox" : undefined}
-        aria-expanded={slashItems.length ? true : undefined}
+        aria-autocomplete={snippets.length ? "list" : undefined}
         aria-controls={slashItems.length ? `${bodyId}-snippets` : undefined}
         aria-activedescendant={slashItems.length ? `${bodyId}-snippets-${slashActive}` : undefined}
         autoFocus={!!draft.to}
@@ -661,21 +673,23 @@ export function MailCompose({
         {!!draft.remindDays && (
           <span className="muted mail-compose-remind">{draft.remindDays === 1 ? t("Erinnerung nach 1 Tag", "Reminder after 1 day") : t(`Erinnerung nach ${draft.remindDays} Tagen`, `Reminder after ${draft.remindDays} days`)}</span>
         )}
-        <IconButton label={t("Dateien anhängen", "Attach files")} icon={<Paperclip size={18} />} onClick={() => files.current?.click()} />
-        <IconButton
-          label={t("Textbaustein einfügen", "Insert a text snippet")}
-          pressed={pickerOpen}
-          icon={<Notepad size={18} />}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => setPickerOpen(!pickerOpen)}
-        />
-        {ctx.boot.ai && <IconButton label={t("Mit KI schreiben oder verbessern", "Write or improve with AI")} pressed={aiOpen} icon={<Sparkle size={18} />} onClick={() => setAiOpen(!aiOpen)} />}
-        <span className="mail-reader-bar-gap" />
-        <IconButton label={t("Entwurf verwerfen", "Discard draft")} icon={<Trash size={18} />} onClick={() => {
+        <span className="mail-compose-tools">
+          <IconButton label={t("Dateien anhängen", "Attach files")} icon={<Paperclip size={18} />} onClick={() => files.current?.click()} />
+          <IconButton
+            label={t("Textbaustein einfügen", "Insert a text snippet")}
+            pressed={pickerOpen}
+            icon={<Notepad size={18} />}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setPickerOpen(!pickerOpen)}
+          />
+          {ctx.boot.ai && <IconButton label={t("Mit KI schreiben oder verbessern", "Write or improve with AI")} pressed={aiOpen} icon={<Sparkle size={18} />} onClick={() => setAiOpen(!aiOpen)} />}
+          <span className="mail-reader-bar-gap" />
+          <IconButton label={t("Entwurf verwerfen", "Discard draft")} icon={<Trash size={18} />} onClick={() => {
             discard().catch((cause) => {
               console.warn("Mail: draft discard failed", cause);
             });
           }} />
+        </span>
         <input
           ref={files}
           type="file"

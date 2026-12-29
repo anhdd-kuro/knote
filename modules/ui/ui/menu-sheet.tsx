@@ -6,10 +6,12 @@
 // menu rises from the bottom edge as a sheet with the grab handle and the
 // SheetHeader (title, close) of the building blocks, is swiped down to
 // close (modules/ui/ui/sheet-drag.ts) and keeps clear of the home indicator
-// and the keyboard (app/mobile-ux.css, .menu-sheet). Its items, roles and
-// arrow keys stay Radix's.
+// and the keyboard (app/mobile-ux.css, .menu-sheet). Its items and arrow
+// keys stay Radix's. The sheet is a dialog with the menu in it: a title and
+// a close button are no entries of a menu (screen readers count those).
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { forwardRef, lazy, Suspense, useCallback, useState, type ComponentProps, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { loadView } from "./load-view";
 import { useMedia } from "./use-media";
 import { useSubscription } from "./effects";
 import { swallowLiftedFinger } from "./lifted-finger";
@@ -23,11 +25,11 @@ import type { MenuSheetChrome as LoadedChrome } from "./menu-sheet-chrome";
 // once the screen is a phone's: desktop pages keep them out of their
 // bundles (the document budget, scripts/quality).
 type ChromeChunk = { MenuSheetChrome: (props: ComponentProps<typeof LoadedChrome>) => ReactNode };
-const loadChrome = phoneChunk<ChromeChunk>(() => import("./menu-sheet-chrome"), SHEET_MEDIA, { MenuSheetChrome: () => null });
-const MenuSheetChrome = lazy(() => loadChrome().then((m) => ({ default: m.MenuSheetChrome })));
-// A failed load already falls back (phoneChunk); nothing waits for it here.
+const loadChrome = phoneChunk<ChromeChunk>(() => import("./menu-sheet-chrome"), SHEET_MEDIA);
+const MenuSheetChrome = lazy(() => loadView(() => loadChrome().then((m) => ({ default: m.MenuSheetChrome })), { quiet: true }));
+// Nothing waits for it here: the sheet asks again as it opens.
 const prefetchChrome = () => {
-  loadChrome().catch(reportError);
+  loadChrome().catch(() => console.debug("Menu sheet not loaded yet"));
 };
 
 /** The class a menu presented as a sheet carries (app/mobile-ux.css). */
@@ -67,10 +69,16 @@ export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function Men
   }, []);
   // The finger of the long press that opened the sheet chooses nothing.
   useSubscription(() => (phone && element ? swallowLiftedFinger(element) : () => {}), [phone, element]);
+  // The menu inside the sheet has the sheet's name (without a label of its
+  // own: its button's).
+  const nameItems = useCallback((node: HTMLDivElement | null) => {
+    const name = node?.parentElement?.getAttribute("aria-labelledby");
+    if (name) node?.setAttribute("aria-labelledby", name);
+  }, []);
   return (
     <Dropdown.Content
       {...props}
-      {...(phone ? { side: "bottom" as const, align: "center" as const, avoidCollisions: false, sideOffset: 0 } : {})}
+      {...(phone ? { role: "dialog", "aria-orientation": undefined, side: "bottom" as const, align: "center" as const, avoidCollisions: false, sideOffset: 0 } : {})}
       ref={setRef}
       className={phone ? cn(className, MENU_SHEET, SHEET_WIDTH) : className}
     >
@@ -79,7 +87,13 @@ export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function Men
           <MenuSheetChrome element={element} label={props["aria-label"]} sheetTitle={sheetTitle} />
         </Suspense>
       )}
-      {children}
+      {phone ? (
+        <div ref={nameItems} role="menu" aria-orientation="vertical" aria-label={props["aria-label"]} className="menu-sheet-items">
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </Dropdown.Content>
   );
 });

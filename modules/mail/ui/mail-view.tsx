@@ -9,6 +9,7 @@
 // demand (modules/app-shell/ui/workspace-app.tsx), with everything of the mail
 // client in this chunk.
 import { lazy, Suspense, useCallback, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowClockwise, ClockCountdown, EnvelopeSimple, GearSix, MagnifyingGlass, NotePencil, Paperclip, Flag, Plus, X } from "@phosphor-icons/react";
 import type { OutgoingMessage, ParsedMail } from "@/modules/mail/mime";
 import { accountLabel, type MailAccount } from "@/modules/mail/mail-app/accounts";
@@ -34,6 +35,7 @@ import { listKey, type MailRuntime, type SendJob } from "./runtime";
 import type { Organiser } from "./organise";
 import { labelsOf } from "@/modules/mail/mail-app/organise";
 import { MailCtx, mailErrorText, useMail, useMailContext, type MailContext } from "./use-mail";
+import { ScreenHeading } from "@/modules/ui/ui/screen-heading";
 import { MailLoadFailed, MailSetup, MailUnlock } from "./vault-screens";
 import { PasskeyOffer } from "./passkey-offer";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -63,14 +65,14 @@ function bindNotices(org: Organiser, onNotice: NonNullable<Organiser["onNotice"]
 }
 
 // A conversation of several mails (./mail-thread.tsx), loaded when the first opens.
-const MailConversation = lazy(() => import("./mail-thread"));
+const MailConversation = lazy(() => loadView(() => import("./mail-thread")));
 // Organising (modules/mail/ui/organise.ts, organise-ui.tsx): loaded with
 // the screen, its dialogs only when one opens.
-const ScheduledDialog = lazy(() => import("./organise-ui").then((m) => ({ default: m.ScheduledDialog })));
-const RulesDialog = lazy(() => import("./organise-ui").then((m) => ({ default: m.RulesDialog })));
-const SendLaterDialog = lazy(() => import("./organise-ui").then((m) => ({ default: m.SendLaterDialog })));
-const SnoozeDialog = lazy(() => import("./organise-ui").then((m) => ({ default: m.SnoozeDialog })));
-const OverdueBar = lazy(() => import("./organise-ui").then((m) => ({ default: m.OverdueBar })));
+const ScheduledDialog = lazy(() => loadView(() => import("./organise-ui").then((m) => ({ default: m.ScheduledDialog }))));
+const RulesDialog = lazy(() => loadView(() => import("./organise-ui").then((m) => ({ default: m.RulesDialog }))));
+const SendLaterDialog = lazy(() => loadView(() => import("./organise-ui").then((m) => ({ default: m.SendLaterDialog }))));
+const SnoozeDialog = lazy(() => loadView(() => import("./organise-ui").then((m) => ({ default: m.SnoozeDialog }))));
+const OverdueBar = lazy(() => loadView(() => import("./organise-ui").then((m) => ({ default: m.OverdueBar })), { quiet: true }));
 function useOrganiser(runtime: MailRuntime): Organiser | null {
   const [org, setOrg] = useState<Organiser | null>(null);
   const load = useCallback(async () => (await import("./organise")).organiser(runtime), [runtime]);
@@ -83,7 +85,7 @@ function useOrganiser(runtime: MailRuntime): Organiser | null {
   return org;
 }
 // The team inbox of a conversation in a shared mailbox (./team-inbox.tsx).
-const TeamPanel = lazy(() => import("./team-inbox"));
+const TeamPanel = lazy(() => loadView(() => import("./team-inbox")));
 
 export default function MailView({ ctx, place }: { ctx: MailContext; place: MailPlace }) {
   return (
@@ -119,6 +121,7 @@ function MailScreen({ place }: { place: MailPlace }) {
     );
   return (
     <div className="mail-screen" data-phase={snapshot.phase}>
+      {snapshot.phase !== "unlocked" && <ScreenHeading title={t("Mail", "Mail")} />}
       {content}
     </div>
   );
@@ -631,6 +634,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   if (!accounts.length)
     return (
       <>
+        <ScreenHeading title={t("Mail", "Mail")} />
         <EmptyState
           icon={<EnvelopeSimple />}
           title={t("Noch kein Mailkonto", "No mail account yet")}
@@ -673,6 +677,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
 
   return (
     <div className="mail-workspace" data-reader={place.uid ? "" : undefined}>
+      {phoneReader && <ScreenHeading title={title} />}
       {!phoneReader && (
         <section className="mail-list-pane" aria-label={title}>
           <div className="mail-list-head">

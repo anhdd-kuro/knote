@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isMovingDate } from "./moving-date-tokens";
 import { relativeDateNames, isRelativeOperator, validTimeZone } from "./relative-operators";
 
 export const filterOperators = [
@@ -36,11 +37,17 @@ export const multiValueOperators = new Set<string>([
   "all_of",
 ]);
 
+// Comparisons with a point in time or a period.
+export const orderedDateOperators = new Set<string>(["before", "after", "on_or_before", "on_or_after", "between"]);
+
 export const filterSchema = z
   .object({
     field: z.string().min(1).max(500),
     op: z.enum(filterOperators),
-    value: z.string().max(500),
+    value: z
+      .string()
+      .max(500)
+      .describe("Date comparisons also take a moving date, worked out anew every day in `timeZone`: @today, @yesterday, @tomorrow, @today+7, @today-30, @week_start, @week_end, @month_start, @month_end, @year_start, @year_end"),
     timeZone: z
       .string()
       .min(1)
@@ -61,6 +68,12 @@ export const filterSchema = z
       ctx.addIssue({
         code: "custom",
         message: "„Liegt zwischen“ benötigt einen Anfangs- und Endwert.",
+      });
+    // A token no version knows (#1863). "is" may compare a text.
+    if (orderedDateOperators.has(f.op) && [f.value, f.to].some((value) => value?.startsWith("@") && !isMovingDate(value)))
+      ctx.addIssue({
+        code: "custom",
+        message: "Unbekannter beweglicher Datumswert.",
       });
     if (!isRelativeOperator(f.op)) return;
     if (

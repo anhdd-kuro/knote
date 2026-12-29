@@ -35,6 +35,8 @@ import { isShortTerm } from "@/modules/shared/chunks";
 import { moduleOff } from "@/modules/feature-modules/instance-modules";
 import { splitTitle, refreshSearchIndex } from "./index-maintenance";
 export { documentText, ensureSearchIndex, processSearchIndex, drainSearchIndex, refreshSearchIndex, startSearchWorker } from "./index-maintenance";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
+import { pageLinksIn } from "@/modules/document-model/link-labels";
 
 // Full-text index over page titles, document text, record cells and record
 // documents. Triggers (see db.ts) only mark changed pages/rows as dirty; the
@@ -501,10 +503,23 @@ export async function searchWorkspace(
     );
     for (const r of wanted) {
       const value = text.get(String(snippets.get(r))) ?? "";
-      r.snippet = value.includes(MARK_START) ? value : "";
+      r.snippet = value.includes(MARK_START) && !(await quotesHiddenTitle(user, r, value)) ? value : "";
     }
   }
   return await decorate(out);
+}
+
+// Whether a snippet repeats a word of a linked page's title this person may
+// not read: the text was indexed before the link's target was kept from
+// some of its readers.
+async function quotesHiddenTitle(user: Identity, hit: SearchResult, snippet: string) {
+  const html = hit.rowId
+    ? (await one<{ html: string | null }>("SELECT html FROM row_documents WHERE row_id=?", hit.rowId))?.html
+    : (await one<{ html: string | null }>("SELECT html FROM documents WHERE page_id=?", hit.id))?.html;
+  if (!html?.includes("#page=")) return false;
+  const shown = new Set(pageLinksIn(await labelsFor(user, html)).map((link) => link.text));
+  const text = foldText(snippet.replaceAll(MARK_START, "").replaceAll(MARK_END, ""));
+  return pageLinksIn(html).some((link) => !shown.has(link.text) && foldText(link.text).split(/\s+/).some((word) => word.length > 2 && text.includes(word)));
 }
 
 // A candidate of the text search: its index entry, page id (`id`) and times.

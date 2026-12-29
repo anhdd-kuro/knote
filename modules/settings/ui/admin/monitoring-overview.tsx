@@ -7,6 +7,7 @@
 import { errorMessage } from "@/modules/platform/error-message";
 import { monitoringNote, monitoringWarning, noteText } from "./monitoring-note";
 import { useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import {
   ArrowClockwise,
@@ -45,6 +46,7 @@ import { Recommendations } from "./monitoring-advice";
 import { useDocs } from "./parts";
 import { EventList } from "./monitoring-event-list";
 import { Card, Grid, monitoringLabel, TabFrame, TONE_WORD, useOps, workerName, type Ops } from "./monitoring-parts";
+import { counted } from "@/modules/i18n/counted";
 
 export default function OverviewTab() {
   const t = useT();
@@ -123,7 +125,7 @@ function Health({ d }: { d: MonitoringOverviewTab }) {
       tone: !h.uploads.ok ? "error" : diskShare !== null && diskShare >= 0.9 ? "warn" : "ok",
       detail: !h.uploads.ok
         ? t("nicht beschreibbar", "not writable")
-        : [bytes(h.uploads.bytes), diskShare !== null ? t(`Datenträger ${percent(diskShare)} belegt`, `disk ${percent(diskShare)} used`) : t(`${num(h.uploads.files)} Dateien`, `${num(h.uploads.files)} files`)].join(" · "),
+        : [bytes(h.uploads.bytes), diskShare !== null ? t(`Datenträger ${percent(diskShare)} belegt`, `disk ${percent(diskShare)} used`) : counted(t, "files", h.uploads.files)].join(" · "),
       href: settingsHash({ area: "admin", section: "storage" }),
       icon: FolderSimple,
     },
@@ -191,7 +193,7 @@ function Health({ d }: { d: MonitoringOverviewTab }) {
             title: t("Medienserver", "Media server"),
             tone: h.mediaServer.reachable ? "ok" : "error",
             detail: h.mediaServer.reachable
-              ? [h.mediaServer.host, h.mediaServer.version ? `v${h.mediaServer.version}` : null, t(`${num(h.mediaServer.rooms ?? 0)} Räume`, `${num(h.mediaServer.rooms ?? 0)} rooms`), h.mediaServer.recording ? t("Aufzeichnung an", "recording on") : null].filter(Boolean).join(" · ")
+              ? [h.mediaServer.host, h.mediaServer.version ? `v${h.mediaServer.version}` : null, h.mediaServer.rooms === 1 ? t("1 Raum", "1 room") : t(`${num(h.mediaServer.rooms ?? 0)} Räume`, `${num(h.mediaServer.rooms ?? 0)} rooms`), h.mediaServer.recording ? t("Aufzeichnung an", "recording on") : null].filter(Boolean).join(" · ")
               : `${h.mediaServer.host} · ${h.mediaServer.error || t("nicht erreichbar", "not reachable")}`,
             href: settingsHash({ area: "admin", section: "general" }),
             icon: VideoCamera,
@@ -280,7 +282,7 @@ function Actions({ d, ops, reload }: { d: MonitoringOverviewTab; ops: Ops; reloa
 
 // The stuck Litestream replica's warning (monitoring-litestream.tsx): its
 // code loads only while there is something to show – rarely.
-const LitestreamWarning = dynamic(() => import("./monitoring-litestream").then((m) => m.LitestreamWarning), { ssr: false });
+const LitestreamWarning = dynamic(() => loadView(() => import("./monitoring-litestream").then((m) => m.LitestreamWarning), { quiet: true }), { ssr: false });
 const litestreamNeedsWarning = (s: SystemOverview) =>
   !!s.litestream?.active && (!!s.litestream.incident || s.litestream.marker === "remote" || (!!s.litestream.memory && s.litestream.memory.verdict !== "normal"));
 

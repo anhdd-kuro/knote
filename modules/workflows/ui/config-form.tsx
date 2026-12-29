@@ -10,21 +10,23 @@ import { formatDateTime } from "@/modules/ui/clock";
 import { useId, useRef, useState, type ReactNode, useMemo } from "react";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePanelKey, usePanelQuery, useQuerySession } from "@/modules/ui/ui/query-boundary";
-import { copyToClipboard } from "@/modules/ui/ui/clipboard-fallback";
-import { Plus, Trash, Copy, ArrowsClockwise, Warning } from "@phosphor-icons/react";
+import { Plus, Trash, ArrowsClockwise, Warning } from "@phosphor-icons/react";
 import { z } from "zod";
+import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { Select } from "@/modules/ui/ui/select";
 import { errorText } from "@/modules/platform/error-message";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { isConfigText } from "@/modules/workflows/node-schema";
 import { nodeSpec } from "@/modules/workflows/catalog";
-import { multiValueOperators, operatorNames, operatorsFor, valuelessOperators } from "@/modules/database-model/database-filters";
+import { absoluteDateOperators, multiValueOperators, operatorNames, operatorsFor, valuelessOperators } from "@/modules/database-model/database-filters";
+import { isDateValueType } from "@/modules/database-model/date-field-types";
 import { isRelativeOperator, relativeDateNames } from "@/modules/database-model/relative-dates";
 import { SLA_STATES, SLA_STATE_TEXT } from "@/modules/shared/sla-schema";
-import { comparedValues, withOperator, type Comparison } from "@/modules/workflows/conditions";
+import { comparedValues, comparesMovingDate, withOperator, type Comparison } from "@/modules/workflows/conditions";
 import type { WorkflowNode } from "@/modules/workflows/graph";
 import type { Field } from "@/modules/shared/types";
 import { NotifyMessageInput } from "./notify-message-input";
+import { MovingDate } from "@/modules/databases/ui/moving-date";
 import { TemplateInput, type PickerContext } from "./template-input";
 import { isUuid, recipientName, displayContext, type Credential, type Resources, type T, type Workspace, type WorkflowLabels, useStableT } from "./model";
 import { api, Modal } from "@/modules/ui/ui/ui";
@@ -915,10 +917,24 @@ function ComparedWith({ label, value, field, ctx, onChange, t }: { label: string
       </>
     );
   }
+  // A date: fixed, from a placeholder, or a moving value (#1863).
+  const dated =
+    ["before", "after", "on_or_before", "on_or_after"].includes(c.op) ||
+    (absoluteDateOperators.has(c.op) && !!field && isDateValueType(field.type)) ||
+    comparesMovingDate(c, field);
+  const compared = (name: string, value: string, set: (value: string) => void) => {
+    const text = <TemplateInput label={name} value={value} {...input} onChange={set} />;
+    if (!dated) return text;
+    return (
+      <MovingDate label={name} value={value} disabled={ctx.disabled} fixed={t("Datum oder Platzhalter", "Date or placeholder")} onChange={set}>
+        {text}
+      </MovingDate>
+    );
+  };
   return (
     <>
-      <TemplateInput label={label} value={c.value || ""} {...input} onChange={(v) => onChange({ ...value, value: v })} />
-      {c.op === "between" && <TemplateInput label={t("Bis", "To||range")} value={c.to || ""} {...input} onChange={(to) => onChange({ ...value, to })} />}
+      {compared(label, c.value || "", (v) => onChange({ ...value, value: v }))}
+      {c.op === "between" && compared(t("Bis", "To||range"), c.to || "", (to) => onChange({ ...value, to }))}
     </>
   );
 }
@@ -991,11 +1007,15 @@ function GroupEditor({ group: g, depth, path, fields, ctx, onChange, onRemove, t
         r.kind === "group" ? (
           <GroupEditor key={i} group={r} depth={depth + 1} path={[...path, i + 1]} fields={fields} ctx={ctx} onChange={(x) => set(i, x)} onRemove={() => onChange({ ...g, rules: rules.filter((_, j) => j !== i) })} t={t} />
         ) : (
-          <div key={i} className={cn(BOX, "flex-wrap items-start [&>.wf-template]:flex-[1_1_100%]")}>
+          <div key={i} className={cn(BOX, "flex-wrap items-start [&>.wf-template]:flex-[1_1_100%] [&>.moving-date]:flex-[1_1_100%] [&>.moving-date]:items-end")}>
             {fields ? (
               <FieldSelect fields={fields} value={text(r.left)} disabled={ctx.disabled} onChange={(left) => {
-                const ops = operatorsFor(fields.find((f) => f.id === left));
-                set(i, ops.some((op) => op === r.op) ? { ...r, left } : { kind: "condition", left, op: ops[0], value: "" });
+                const field = fields.find((f) => f.id === left);
+                const ops = operatorsFor(field);
+                if (!ops.some((op) => op === r.op)) return set(i, { kind: "condition", left, op: ops[0], value: "" });
+                // A moving date means nothing to a property without dates.
+                const value = comparesMovingDate(comparison(r)) && !isDateValueType(field?.type) ? "" : r.value;
+                set(i, { ...r, left, value });
               }} t={t} />
             ) : (
               <TemplateInput label={t(`Bedingung ${name(i)}: Wert`, `Condition ${name(i)}: value`)} value={text(r.left)} picker={ctx.picker} disabled={ctx.disabled} onChange={(left) => set(i, { ...r, left })} />
@@ -1165,7 +1185,7 @@ function CasesEditor({ label, value, ctx, onChange, t }: { label: string; value:
     <fieldset className={GROUP}>
       <legend>{label}</legend>
       {value.map(draft).map((c, i) => (
-        <div key={text(c.id) || i} className={cn(BOX, "flex-col")}>
+        <div key={text(c.id) || i} className={cn(BOX, "flex-col [&>.moving-date]:flex-[1_1_100%] [&>.moving-date]:items-end")}>
           <div className={INLINE}>
             <input className="flex-[1_1_6.25rem]" aria-label={t(`Fall ${i + 1}: Bezeichnung`, `Case ${i + 1}: label`)} placeholder={t(`Fall ${i + 1}`, `Case ${i + 1}`)} value={text(c.label)} maxLength={60} disabled={ctx.disabled} onChange={(e) => set(i, { ...c, label: e.target.value })} />
             <Select aria-label={t(`Fall ${i + 1}: Vergleich`, `Case ${i + 1}: comparison`)} value={text(c.op)} disabled={ctx.disabled} onChange={(e) => set(i, withOperator(comparison(c), e.target.value))}>
@@ -1503,9 +1523,7 @@ function HookBox({ pageId, nodeId, t, mode }: { pageId: string; nodeId: string; 
             <span className={FIELD_CAPTION}>{t("Adresse (POST)", "Address (POST)")}</span>
             <div className="flex items-center gap-1.5">
               <code className="min-w-0 flex-1 rounded-[0.3125rem] bg-background px-1.5 py-1 text-xs-plus wrap-anywhere">{hook.url}</code>
-              <button type="button" className="icon-button" aria-label={t("Adresse kopieren", "Copy the address")} onClick={() => copyToClipboard(hook.url!)}>
-                <Copy />
-              </button>
+              <CopyButton className="icon-button" label={t("Adresse kopieren", "Copy the address")} value={hook.url} />
             </div>
           </div>
           {mode === "signed" && hook.secret && (
@@ -1513,9 +1531,7 @@ function HookBox({ pageId, nodeId, t, mode }: { pageId: string; nodeId: string; 
               <span className={FIELD_CAPTION}>{t("Signiergeheimnis", "Signing secret")}</span>
               <div className="flex items-center gap-1.5">
                 <code className="min-w-0 flex-1 rounded-[0.3125rem] bg-background px-1.5 py-1 text-xs-plus wrap-anywhere">{hook.secret}</code>
-                <button type="button" className="icon-button" aria-label={t("Geheimnis kopieren", "Copy the secret")} onClick={() => copyToClipboard(hook.secret!)}>
-                  <Copy />
-                </button>
+                <CopyButton className="icon-button" label={t("Geheimnis kopieren", "Copy the secret")} value={hook.secret} />
               </div>
               <small className="muted">
                 {t(
@@ -1567,7 +1583,7 @@ function PageTemplateSelect({ id, label, value, ctx, onChange, t }: { id: string
 function TagPicker({ label, value, ctx, onChange, t }: { label: string; value: NodeConfig[string][]; ctx: FormContext; onChange: (v: NodeConfig[string][]) => void; t: T }) {
   const workspaceId = ctx.ws.workspaceId;
   const { data: tags = [] } = useOffered(["workflow.tags", workspaceId], async (signal) => {
-    const result = await api<{ tags: { id: string; name: string }[] }>(`/api/tags?workspaceId=${workspaceId}`, undefined, {}, signal);
+    const result = await api<{ tags: { id: string; name: string }[] }>(`/api/tags?workspace=${workspaceId}`, undefined, {}, signal);
     return result.tags || [];
   }, !!workspaceId);
   const name = (id: string) => tags.find((x) => x.id === id)?.name || t("Tag ohne Zugriff", "Tag without access");

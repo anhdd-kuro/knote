@@ -27,7 +27,7 @@ async function setUp(page: Page, title: string) {
   // The database and a record opened once online: the views' code is in this tab.
   await page.goto(`/#page=${db.id}`);
   await openRecord(page, "Vorhanden");
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   await expect(entry.locator(".row-document .ProseMirror")).toBeVisible({ timeout: 30_000 });
   await entry.getByRole("button", { name: "Schließen", exact: true }).click();
   await expect(entry).toHaveCount(0);
@@ -43,7 +43,7 @@ async function newRecord(page: Page, entry: ReturnType<Page["getByRole"]>, name:
   const content = entry.locator(".row-document .ProseMirror");
   await expect(content).toBeVisible({ timeout: 15_000 });
   await expect(content).toBeEditable({ timeout: 15_000 });
-  await expect(entry.locator(".row-document-offline")).toHaveCount(0);
+  await expect(entry.locator(".load-failed")).toHaveCount(0);
   await content.click();
   await expect(content).toBeFocused();
   await page.keyboard.type(text);

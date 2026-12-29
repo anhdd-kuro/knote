@@ -55,7 +55,7 @@ test("date reminders are chosen per entry and persist", async ({
     cells: { title: "Planung", due: soon },
   });
   await page.goto(`/#page=${p.id}&row=${row.id}`);
-  const dialog = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
   await expect(dialog).toBeVisible();
   // On a phone the reminder is a row of the date's own sheet.
   const mobile = testInfo.project.name === "mobile";
@@ -132,7 +132,7 @@ test("a changed date reminder reaches the inbox", async ({ page }, testInfo) => 
     cells: { title: "Planung", due: iso(Date.now() + 3 * 3600000) },
   });
   await page.goto(`/#page=${p.id}&row=${row.id}`);
-  const dialog = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
   const timed = dialog.getByLabel("Erinnerung für Fällig", { exact: true });
   await timed.selectOption({ label: "30 Minuten vorher" });
   await expect

@@ -126,7 +126,11 @@ export function ImageFrame({
   if (cropId !== null && !cropping) setCropId(null);
 
   const toPage = (e: { clientX: number; clientY: number }) => clientToPage(e.clientX, e.clientY, root.current!.getBoundingClientRect(), size);
-  const show = (next: InkImage) => onPreview(replaceItem(items, next));
+  const show = (next: InkImage) => {
+    // Not only with the next drawing: let go before it, this is what is stored.
+    latestRef.current = next;
+    onPreview(replaceItem(items, next));
+  };
   // Stored only when it differs from what is saved (`item` may be the preview).
   const commit = (next: InkImage) => {
     onPreview(null);
@@ -159,7 +163,7 @@ export function ImageFrame({
     drag.current = null;
     setDragging(false);
     if (cancelled) return onPreview(null);
-    // The preview holds the last state (latest follows the shown items).
+    // What the last move showed.
     commit(latestRef.current ?? item);
   }
   const handlers = { onPointerMove: move, onPointerUp: (e: React.PointerEvent) => end(e), onPointerCancel: (e: React.PointerEvent) => end(e, true) };

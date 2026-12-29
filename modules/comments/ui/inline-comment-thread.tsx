@@ -42,7 +42,6 @@ type ThreadProps = {
   onReplySent: () => void;
   onReact: (messageId: string) => void;
   onDelete: (message: InlineMessage) => void;
-  onError: (message: string) => void;
   // Whether the passage is still in the document.
   passage: boolean;
   onGoToText: () => void;
@@ -68,7 +67,6 @@ export default function InlineCommentThread({
   onReplySent,
   onReact,
   onDelete,
-  onError,
   passage,
   onGoToText,
   onBack,
@@ -114,7 +112,6 @@ export default function InlineCommentThread({
           icon={<Link />}
           value={() => `${location.origin}/${pageLocationHash({ pageId, rowId, threadId: thread.id })}`}
           done={t("Link kopiert", "Link copied")}
-          onRefused={onError}
         >
           {t("Kommentarlink kopieren", "Copy comment link")}
         </CopyButton>
@@ -204,7 +201,7 @@ export default function InlineCommentThread({
                     className="reaction-button"
                     aria-pressed={r.mine}
                     title={r.names.join(", ")}
-                    aria-label={t(`${r.emoji} ${r.count} Reaktionen`, `${r.emoji} ${r.count} reactions`)}
+                    aria-label={r.count === 1 ? t(`${r.emoji} 1 Reaktion`, `${r.emoji} 1 reaction`) : t(`${r.emoji} ${r.count} Reaktionen`, `${r.emoji} ${r.count} reactions`)}
                     key={r.emoji}
                     disabled={busy}
                     onClick={async () => {

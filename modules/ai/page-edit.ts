@@ -17,7 +17,7 @@ import { eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { documentsTable } from "@/modules/platform/db-schema/documents";
 import { usersTable } from "@/modules/platform/db-schema/users";
-import { cleanHtml, htmlState, htmlJson } from "@/modules/document-model/document-server";
+import { cleanHtml, htmlState, htmlJson, jsonHtml } from "@/modules/document-model/document-server";
 import { rewriteDocument, rewriteSchema } from "@/modules/document-model/document-rewrite";
 import { ct } from "@/modules/platform/content-locale";
 import { requirePage } from "@/modules/workspaces/permissions";
@@ -26,6 +26,7 @@ import { aiMarkdownToHtml } from "./insert";
 import { applyPageEdits, pageOutline, parsePageEdits, snapshotOf, type ApplyFailure } from "./page-edits";
 import { localModel } from "./resolve";
 import { aiComplete, requireAi, type AiRunInput } from "./run";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 export const PAGE_EDIT_LIMITS = {
   // The page as numbered blocks: smaller for models on the own server.
@@ -107,6 +108,14 @@ export async function storedDocument(pageId: string) {
     ydoc.destroy();
   }
 }
+// The same for reading (outlines in prompts): links name only pages this
+// person may open.
+export async function readDocument(user: Identity, pageId: string) {
+  const doc = await storedDocument(pageId);
+  const html = jsonHtml(doc.toJSON());
+  const shown = await labelsFor(user, html);
+  return shown === html ? doc : PMNode.fromJSON(rewriteSchema(), htmlJson(shown));
+}
 // Markdown of an edit → blocks of the document schema.
 export const parseMarkdown = (markdown: string) =>
   PMNode.fromJSON(rewriteSchema(), htmlJson(cleanHtml(aiMarkdownToHtml(markdown, null, { raw: true })) || "<p></p>")).content;
@@ -129,7 +138,7 @@ export async function suggestPageEdits(user: Identity, raw: Parameters<typeof pa
   if (page.locked) throw new HttpError(403, "Die Seite ist schreibgeschützt.");
   const resolved = await requireAi(user, "ask", { workspaceId: page.workspace_id, pageId: page.id });
   const local = localModel(resolved.config);
-  const outline = pageOutline(await storedDocument(page.id), local ? PAGE_EDIT_LIMITS.outlineChars.local : PAGE_EDIT_LIMITS.outlineChars.remote);
+  const outline = pageOutline(await readDocument(user, page.id), local ? PAGE_EDIT_LIMITS.outlineChars.local : PAGE_EDIT_LIMITS.outlineChars.remote);
   const answer = await aiComplete(
     user,
     "ask",

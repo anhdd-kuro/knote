@@ -29,6 +29,7 @@ import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { hasFieldAccess } from "@/modules/record-access/field-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { versionHtml } from "@/modules/document-model/version-payload";
+import { forgetVocabularySpaces } from "@/modules/document-model/vocabulary-spaces";
 import type { Field, Identity, Page } from "@/modules/shared/types";
 
 // In the other workspace the rights of whoever moves the pages may be
@@ -148,6 +149,7 @@ export async function transferPages(
   await orm.delete(rowFavoritesTable).where(and(inArray(rowFavoritesTable.page_id, ids), notInArray(rowFavoritesTable.user_id, member())));
   await orm.delete(todayFavoritesTable).where(and(inArray(todayFavoritesTable.page_id, ids), notInArray(todayFavoritesTable.user_id, member())));
   await orm.update(pagesTable).set({ workspace_id: toWorkspace }).where(inArray(pagesTable.id, ids));
+  await forgetVocabularySpaces(ids);
   // The rights that remain belong to the pages in their new workspace.
   await orm
     .update(g)

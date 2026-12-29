@@ -42,6 +42,7 @@ import type { Identity, Page, Row } from "@/modules/shared/types";
 import { mapAsync } from "@/modules/shared/each-async";
 import { withDefaults } from "@/modules/database-model/field-defaults";
 import { COMPANIES_FIELD, companyIdsFor, companyNames, companyRelation } from "./contact-companies";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // Records as vCards (contacts of a database the person may read).
 export async function contactsAsVCards(user: Identity, page: Page, rows: Row[], options: { photos?: boolean } = {}) {
@@ -58,7 +59,7 @@ export async function contactsAsVCards(user: Identity, page: Page, rows: Row[], 
   // The company as a link (#1444): ORG from the linked records' titles.
   const orgs = await companyNames(user, fields, rows);
   return await mapAsync(rows, async (row) => {
-    const contact = cellsToContact(row.id, row.cells, fields, rowNoteText(notes.get(row.id) ?? row.content ?? ""));
+    const contact = cellsToContact(row.id, row.cells, fields, rowNoteText(await labelsFor(user, notes.get(row.id) ?? row.content ?? "")));
     if (!contact.org && orgs.has(row.id)) contact.org = orgs.get(row.id)!;
     if (options.photos !== false) contact.photo = await rowPhoto(page.id, row.icon);
     return contact;

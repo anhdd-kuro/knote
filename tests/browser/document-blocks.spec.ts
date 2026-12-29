@@ -2,6 +2,7 @@ import { openRecordById } from "./record-open";
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page } from "@playwright/test";
 import { wholeBar } from "./phone-bar";
+import { pageErrors, touchDrag } from "./engines";
 async function fixture(page: Page, title: string, kind = "document") {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
@@ -56,7 +57,8 @@ async function dragBlock(
   // drops as its child (#239).
   into = 80,
 ) {
-  await from.scrollIntoViewIfNeeded();
+  // The handles are drawn anew when the caret or the pointer moves.
+  await expect(() => from.scrollIntoViewIfNeeded({ timeout: 1000 })).toPass();
   const start = (await from.boundingBox())!,
     end = (await to.boundingBox())!;
   const a = {
@@ -65,30 +67,7 @@ async function dragBlock(
     },
     b = { x: end.x + Math.min(end.width / 2, into), y: end.y + end.height - 2 };
   if (mobile) {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ ...a, id: 1 }],
-    });
-    // A finger lifts the block once it has held the handle (#166).
-    await page.waitForTimeout(450);
-    for (let i = 1; i <= 6; i++)
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [
-          {
-            x: a.x + ((b.x - a.x) * i) / 6,
-            y: a.y + ((b.y - a.y) * i) / 6,
-            id: 1,
-          },
-        ],
-      });
-    await expect(page.locator(".document-block-drop")).toBeVisible();
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await cdp.detach();
+    await touchDrag(page, a, b, () => expect(page.locator(".document-block-drop")).toBeVisible());
   } else {
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
@@ -109,8 +88,7 @@ fixedToolbarTest("block handles drag with mouse or touch, bulk actions preserve 
     page,
     `Blocks editor ${info.project.name} ${Date.now()}`,
   );
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = pageErrors(page);
   await f.seed(
     '<p>Alpha</p><p>Bravo</p><p>Charlie</p><aside data-callout="true"><p>Inside one</p><p>Inside two</p></aside><pre data-code-wrap="true"><code class="language-javascript">const value = 42;</code></pre>',
   );
@@ -264,7 +242,7 @@ test("record and guest editors reorder blocks while guest duplication preserves 
   });
   await page.goto(`/#page=${f.host.id}`);
   await openRecordById(page, row.id);
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   await caretIn(entry.locator("p", { hasText: "First" }), info.project.name === "mobile");
   await entry
     .getByRole("button", { name: "Blockaktionen: Absatz · First", exact: true })
@@ -488,11 +466,25 @@ test("handles stay centred on large headings after a move and tasks adapt when d
     page,
     `Block handles ${info.project.name} ${Date.now()}`,
   );
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors = pageErrors(page);
   await f.seed(
     '<h1>Große Überschrift</h1><p>Alpha</p><ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>Eins</p></li><li data-type="taskItem" data-checked="true"><p>Zwei</p></li></ul><p>Omega</p>',
   );
+  // The glide at a quarter of its speed: enough frames to sample even on a
+  // busy machine. A handle copies its block's timing, already slowed.
+  await page.addInitScript(() => {
+    const own = Element.prototype.animate,
+      slowed = new Set<number>(),
+      w = Object.assign(window, { slowGlide: true });
+    Element.prototype.animate = function (frames, options) {
+      const duration = options instanceof Object ? Number(options.duration) : NaN;
+      if (w.slowGlide && options instanceof Object && duration > 0 && !slowed.has(duration)) {
+        slowed.add(duration * 4);
+        options = { ...options, duration: duration * 4 };
+      }
+      return own.call(this, frames, options);
+    };
+  });
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
   const heading = editor.locator("h1", { hasText: "Große Überschrift" });
@@ -505,11 +497,6 @@ test("handles stay centred on large headings after a move and tasks adapt when d
     return Math.abs(g.y + g.height / 2 - (h.y + h.height / 2));
   };
   await expect.poll(centred).toBeLessThan(4);
-  // The glide at a quarter of its speed (all animations of the page, on one
-  // timeline): enough frames to sample even on a busy machine.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Animation.enable");
-  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.25 });
   // Sample every frame around the drop: the handle travels with the heading.
   await page.evaluate(() => {
     const w = Object.assign(window, { glide: new Array<number>() });
@@ -538,8 +525,9 @@ test("handles stay centred on large headings after a move and tasks adapt when d
   await expect
     .poll(() => heading.evaluate((h) => h.getAnimations().length), { timeout: 10_000 })
     .toBe(0);
-  await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
-  await cdp.detach();
+  await page.evaluate(() => {
+    Object.assign(window, { slowGlide: false });
+  });
   expect(await centred()).toBeLessThan(4);
   const glide = await page.evaluate(
     () => {

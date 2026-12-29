@@ -32,6 +32,7 @@ import { useEffectEvent, useImperativeHandle, useRef, useState, type MutableRefO
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Extension, Mark, Node, type JSONContent, InputRule } from "@tiptap/core";
+import { SafeCommands } from "@/modules/document-model/safe-commands";
 import { Slice } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { Code, LinkSimple, MathOperations, Palette, TextB, TextItalic, TextStrikethrough, TextUnderline } from "@phosphor-icons/react";
@@ -42,10 +43,11 @@ import { renderMathInto } from "@/modules/ui/math-render-lazy";
 import { formatCombo, isMacPlatform, shortcutLetter } from "@/modules/ui/keymap";
 import { isTextColorId, textColorList, type TextColorId } from "@/modules/shared/text-colors";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
 
 // A document of exactly one paragraph.
 type InlineKeySteps = {
-  liveRef: RefObject<{ multiline: boolean; onCancel?: () => void }>;
+  liveRef: RefObject<{ multiline: boolean; onTyping?: (from: null) => void; onCancel?: () => void }>;
   savedRef: RefObject<string>;
   rawsRef: RefObject<string[]>;
   finish: (editor: Editor, end: boolean) => void;
@@ -83,6 +85,7 @@ const InlineTextKeys = Extension.create<unknown, { steps: InlineKeySteps | null 
         const restored = steps.parse(steps.savedRef.current);
         steps.rawsRef.current = restored.raws;
         this.editor.commands.setContent(restored.content);
+        steps.liveRef.current.onTyping?.(null);
         steps.liveRef.current.onCancel?.();
         this.editor.commands.blur();
         return true;
@@ -348,6 +351,7 @@ export type MentionPerson = { id: string; name: string; email?: string };
 export default function RichTextEditor({
   value,
   onChange,
+  onTyping,
   commit = "blur",
   multiline = false,
   autoFocus = false,
@@ -365,6 +369,8 @@ export default function RichTextEditor({
 }: {
   value: string;
   onChange: (markdown: string) => void | ReturnType<CommandRunner>;
+  // Something is typed that is not saved yet, made on `from`; null: no more.
+  onTyping?: (from: { value: unknown } | null) => void;
   commit?: "blur" | "change";
   // Enter makes a line break (the record) instead of ending the edit.
   multiline?: boolean;
@@ -393,7 +399,9 @@ export default function RichTextEditor({
   const key = (combo: string) => formatCombo(combo, mac);
   const wrap = useRef<HTMLDivElement>(null);
   const saved = useRef(value);
-  const live = useRef({ onChange, onCancel, commit, multiline });
+  const live = useRef({ onChange, onTyping, onCancel, commit, multiline });
+  // Only with commit="change", where a button beside it saves.
+  const typedRef = useSendAsTyped(() => { live.current.onChange(saved.current)?.catch(reportDatabaseError); });
   const [bar, setBar] = useState<{ x: number; y: number; below?: boolean } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [link, setLink] = useState<string | null>(null);
@@ -437,7 +445,7 @@ export default function RichTextEditor({
   const pickerRef = useLiveRef({ mention, choice, shownPeople, onPlaceholder });
   const registerField = (element: HTMLDivElement | null) => {
     wrap.current = element;
-    if (element) live.current = { onChange, onCancel, commit, multiline };
+    if (element) live.current = { onChange, onTyping, onCancel, commit, multiline };
   };
 
   const markdownOf = (editor: Editor) => {
@@ -492,7 +500,10 @@ export default function RichTextEditor({
     const markdown = markdownOf(editor);
     if (markdown !== saved.current) {
       save(markdown).catch(reportDatabaseError);
-    } else if (end) live.current.onCancel?.();
+    } else {
+      live.current.onTyping?.(null);
+      if (end) live.current.onCancel?.();
+    }
     if (end) editor.commands.blur();
   };
   const openLink = (editor: Editor) => {
@@ -536,6 +547,7 @@ export default function RichTextEditor({
     content: initial.content,
     extensions: [
       SingleParagraph,
+      SafeCommands,
       StarterKit.configure({
         document: false,
         blockquote: false,
@@ -628,9 +640,10 @@ export default function RichTextEditor({
       if (live.current.commit === "change") {
         const markdown = markdownOf(editor);
         if (markdown !== saved.current) {
+          typedRef.current = true;
           save(markdown).catch(reportDatabaseError);
         }
-      }
+      } else if (markdownOf(editor) !== saved.current) live.current.onTyping?.({ value: saved.current });
     },
     onSelectionUpdate: ({ editor }) => {
       watchTyping(editor, false);
@@ -650,16 +663,18 @@ export default function RichTextEditor({
   }));
   const editor = useEditor(options, []);
 
-  // A new value from outside (another person, a refresh) while not editing.
+  // A new value from outside (another person, a refresh) while nothing is typed.
   const readContent = useEffectEvent(parse);
+  const holdsTyping = useEffectEvent((editor: Editor) => editor.isFocused && (commit === "change" || markdownOf(editor) !== saved.current));
   useLayoutSync(() => {
-    if (!editor || editor.isFocused || value === saved.current) return;
+    if (!editor || value === saved.current || holdsTyping(editor)) return;
     revision.current++;
     saved.current = value;
+    typedRef.current = false;
     const next = readContent(value);
     raws.current = next.raws;
     editor.commands.setContent(next.content);
-  }, [editor, value]);
+  }, [editor, value, typedRef]);
   useLayoutSync(() => {
     editorRef.current = editor;
     editor?.setEditable(!disabled);

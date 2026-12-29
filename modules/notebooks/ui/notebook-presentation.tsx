@@ -29,7 +29,7 @@ import type { NotebookSheet } from "@/modules/notebooks/notebook";
 import type { NotebookLinkTarget } from "@/modules/notebooks/notebook-organize-model";
 import { pointerTrail, type TrailPoint } from "@/modules/notebooks/notebook-pointer";
 import { shortcutLetter } from "@/modules/ui/keymap";
-import { exitAnyFullscreen, fullscreenElement, requestFullscreen } from "@/modules/shared/fullscreen";
+import { exitAnyFullscreen, requestFullscreen, watchFullscreen } from "@/modules/shared/fullscreen";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 
 type Tool = "laser" | "marker" | "hand";
@@ -111,31 +111,21 @@ function PointerLayer({ size, laser, strokes, scale }: { size: PageSize; laser: 
   );
 }
 
-// Escape ends the presentation only after the browser entered full screen.
+// The browser's own Escape ends the presentation (watchFullscreen); a refused
+// request changes nothing and keeps it in the window (#730).
 // A late grant after closing must be released too.
 function subscribeFullscreen(el: HTMLDivElement | null, close: () => void) {
-  let entered = false;
   let gone = false;
-  const change = () => {
-    const now = fullscreenElement(document);
-    if (el && now === el) entered = true;
-    else if (entered && !now) {
-      entered = false;
-      close();
-    }
-  };
-  document.addEventListener("fullscreenchange", change);
-  document.addEventListener("webkitfullscreenchange", change);
+  const unwatch = watchFullscreen((full) => {
+    if (!full) close();
+  });
+  // Closed while the browser was still asking: leave again.
   requestFullscreen(el).then((granted) => {
-    if (!granted) return;
-    // Closed while the browser was still asking: leave again.
-    if (gone) return exitAnyFullscreen(document);
-    if (fullscreenElement(document) === el) entered = true;
+    if (granted && gone) exitAnyFullscreen(document);
   }).catch(() => console.warn("Notebook fullscreen request failed"));
   return () => {
     gone = true;
-    document.removeEventListener("fullscreenchange", change);
-    document.removeEventListener("webkitfullscreenchange", change);
+    unwatch();
     exitAnyFullscreen(document);
   };
 }

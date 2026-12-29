@@ -163,7 +163,7 @@ test("Obsidian: drawings become whiteboards with their pictures; links lead to t
   const details = tree.report!.entries.map((e) => `${e.kind} ${e.page} ${e.detail}`);
   assert.ok(details.some((d) => d.startsWith("other Broken.excalidraw.md Zeichnung nicht lesbar, als Seite übernommen: Die komprimierte Zeichnung ist beschädigt.")), details.join("\n"));
   assert.ok(details.some((d) => d.startsWith("file Sketches/Sketch.excalidraw.md Bild „gone.png“ der Zeichnung nicht gefunden")), details.join("\n"));
-  assert.ok(details.some((d) => d.startsWith("block Sketches/Sketch.excalidraw.md 1 Elemente der Zeichnung als Notiz")), details.join("\n"));
+  assert.ok(details.some((d) => d.startsWith("block Sketches/Sketch.excalidraw.md 1 Element der Zeichnung als Notiz")), details.join("\n"));
   assert.ok(!details.some((d) => / Plan\.excalidraw\.md /.test(d)), "nothing to report about the readable drawing");
 });
 

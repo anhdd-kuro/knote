@@ -21,7 +21,7 @@ function section(start: string, end: string) {
   assert.ok(from >= 0 && to > from, start);
   return stripTypeScriptTypes(source.slice(from, to));
 }
-const handlers = section("const actionFailed =", "const keyHints =");
+const handlers = section("const failureText =", "const keyHints =");
 const base64 = section("function bytesTo64(", "// Headings and blocks");
 const leave = section("const persistOnLeave =", "useSubscription(");
 const syncCode = section("const applyRemote =", "const lastChecked =");
@@ -38,7 +38,9 @@ function documentSession() {
     Y, doc, commentMoves, TextEncoder, Uint8Array, btoa, atob, takeRide,
     useCallback: <T>(fn: T) => fn, t: (_de: string, en: string) => en,
     errors, warnings, statuses, console: { warn: (...args: string[]) => warnings.push(args) },
-    onError: (message: string) => errors.push(message), onStatus: (label: string) => statuses.push(label),
+    onError: (message: string) => errors.push(message),
+    useImperativeHandle: () => {},
+    useNotSaved: () => ({ clear: () => {}, show: (_what: string, detail: string) => errors.push(detail) }), onStatus: (label: string) => statuses.push(label),
     navigator: { onLine: true }, sessionEnded: () => false, hasPendingUploads: () => false,
     notes, writer: { current: { mark: () => notes.push("mark"), clear: () => notes.push("clear") } }, stored: { current: null }, notKept: { current: false },
     accountHeaders: (id: string) => ({ "X-Flowplan-Account": id }),

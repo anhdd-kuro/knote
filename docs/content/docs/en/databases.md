@@ -50,7 +50,8 @@ Below are **Your templates**: saved database templates, like your own "Notes (PA
 
 A record can hold pages of its own – notes and a specification, for example:
 
-- **Add sub-page** below the record's document creates a page below the record and opens it. Its **Sub-pages** are listed above.
+- **Add sub-page** below the record's document creates a page below the record and opens it.
+- **Every page type** {since=0.17.1}, such as a whiteboard, folder or dashboard. What you create in the record's document is placed below the record too.
 - **⋯ → Appearance & layout → Position of sub-pages** {since=0.11.4}: **Above the content** shows them right below the properties – everywhere, shared records too.
 - Move existing pages there with **Page actions → Move** (database, then **Below record**) or by dragging them onto the record's sub-pages or onto the record in the sidebar.
 - In the **sidebar**, an expanded database lists the records with sub-pages and their sub-pages.
@@ -93,7 +94,7 @@ To show a record elsewhere, such as on a whiteboard ([Link page](/whiteboards#im
 
 ### Copy and move records
 
-A **right-click** on a record – in a table, board, list, gallery, calendar or timeline – opens its menu: **Add to favourites**, **Add icon**, **Open in**, **Copy link**, **Duplicate**, **Move to …**, **Delete** and **More** (**Copy to …**, **QR code**, **Remind me …**, **Turn into page …**). {since=0.15.1} In a table, **Edit property** opens a cell; ++⌘ D++ duplicates the focused row, ++Delete++ deletes it, both with **Undo**. With several records selected, it applies to all; the selection's bar stays above the table while you scroll.
+A **right-click** on a record opens its menu in every view: **Add to favourites**, **Add icon**, **Open in**, **Copy link**, **Duplicate**, **Move to …**, **Delete** and **More** (**Copy to …**, **QR code**, **Remind me …**, **Turn into page …**). {since=0.15.1} In a table, **Edit property** opens a cell; ++⌘ D++ duplicates the focused row, ++Delete++ deletes it, both with **Undo**. With several records selected, it applies to all; the selection's bar stays above the table while you scroll.
 
 **Copying records:** select records and choose **Copy** in the selection bar (or ++⌘/Ctrl C++ with no text selected). They go to the clipboard with the visible columns as header row and the values as shown.
 
@@ -119,10 +120,11 @@ Tables, lists and galleries first show 100 records; the next 100 follow as you s
 Every view has its own settings:
 
 - **Filters** with AND/OR groups; for date fields also relative periods ("this week", "last 30 days") that update themselves every day. On people, the value **Me** stands for whoever views the view – so “My tickets” shows everyone their own. {since=0.14.3}
-- **Dates and time zone:** on **Created at**, **Edited at** and dates with a time, date comparisons count the day in the filter's time zone (your browser's by default, changeable in the filter). Dates without a time stay calendar days. Automation conditions work the same.
-- **Sorting** by several properties. People, **Created by**, **Edited by** and sprints sort by name, relations by the title of the linked record – the way the table shows them.
+- **Moving dates:** “before Today” shows everything overdue; “Today minus N days” or “Start of the week” work too. {since=0.17.1}
+- **Dates and time zone:** on **Created at**, **Edited at** and dates with a time, date comparisons count the day in the filter's time zone (your browser's at first, changeable). Dates without a time stay calendar days. Automation conditions work the same.
+- **Sorting** by several properties. People and sprints sort by name, relations by the linked record's title.
 - **Grouping** by almost any property (not files or checklists), up to five levels in tables and lists; boards show the second as rows (swimlanes).
-- **Search** within the database, record texts included – in all columns or in one, see [Search in a database](/search-and-notifications#search-in-a-database). {since=0.15.0}
+- **Search** within the database, record texts included, see [Search in a database](/search-and-notifications#search-in-a-database). {since=0.15.0}
 - **Column calculations** below table columns: sum, average, median, minimum, maximum, percentages, earliest and latest dates and more.
 
 ## Recurring records

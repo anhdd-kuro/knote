@@ -21,6 +21,7 @@ import { Select } from "@/modules/ui/ui/select";
 import type { GroupLimitRule, GroupLimits, StorageMode, UserLimits } from "@/modules/admin/user-limits";
 import { MAX_UPLOAD_MB } from "@/modules/instance/upload-limit";
 import { MAX_RECORDING_MINUTES } from "@/modules/shared/transcription";
+import { counted } from "@/modules/i18n/counted";
 
 export default function LimitsSection() {
   const t = useT();
@@ -286,7 +287,7 @@ function GroupLimits() {
                 render: (r) => (
                   <span>
                     {name(r.target)}
-                    {members(r.target) !== undefined && <small className="limit-source block text-secondary-text [font-size:var(--text-sm)]">{t(`${members(r.target)} Mitglieder`, `${members(r.target)} members`)}</small>}
+                    {members(r.target) !== undefined && <small className="limit-source block text-secondary-text [font-size:var(--text-sm)]">{counted(t, "members", members(r.target)!)}</small>}
                     {isDirectoryKey(r.target) && <DirectoryMembersButton name={directoryName(r.target)} label={name(r.target)} />}
                   </span>
                 ),

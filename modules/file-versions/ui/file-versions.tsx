@@ -6,14 +6,15 @@
 // (modules/file-versions/ui/file-versions-dialog.tsx), which load on first use.
 import { useRef, useState } from "react";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { fileFamily } from "@/modules/files/file-kinds";
 import { FILE_VERSIONS_EVENT, type FileVersionsRequest, type VersionedFile } from "@/modules/files/ui/file-version-requests";
 
 export { openFileVersions, uploadFileVersion, type VersionedFile } from "@/modules/files/ui/file-version-requests";
 
-const FileVersionsDialog = dynamic(() => import("./file-versions-dialog").then((m) => ({ default: m.FileVersionsDialog })), { ssr: false });
-const NewVersionDialog = dynamic(() => import("./file-versions-dialog").then((m) => ({ default: m.NewVersionDialog })), { ssr: false });
+const FileVersionsDialog = dynamic(() => loadView(() => import("./file-versions-dialog").then((m) => ({ default: m.FileVersionsDialog }))), { ssr: false });
+const NewVersionDialog = dynamic(() => loadView(() => import("./file-versions-dialog").then((m) => ({ default: m.NewVersionDialog }))), { ssr: false });
 
 // What the picker offers first; the server decides (modules/files/file-kinds.ts).
 export function acceptedFor(file: VersionedFile) {

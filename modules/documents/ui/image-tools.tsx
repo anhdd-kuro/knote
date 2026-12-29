@@ -13,6 +13,8 @@
 import { elementOf } from "@/modules/ui/dom-target";
 import { useReducer, useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { heldNode, holdNode, type HeldNode } from "@/modules/editor-kit/held-position";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import type { Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -47,7 +49,7 @@ import { expandableImage, requestExpand } from "@/modules/ui/expand-items";
 import { flipView, isPlainView, orientedSize, PLAIN_VIEW, rotateView, viewAspect, viewAttrs, viewOf, type ImageView } from "@/modules/shared/image-view";
 
 // Cropping (#804): loaded when opened.
-const ImageCropDialog = dynamic(() => import("@/modules/files/ui/image-crop").then((m) => m.ImageCropDialog), { ssr: false });
+const ImageCropDialog = dynamic(() => loadView(() => import("@/modules/files/ui/image-crop").then((m) => m.ImageCropDialog)), { ssr: false });
 
 type Shown = { pos: number; src: string; alt: string };
 // Below this width of the image, cropping moves into "…" as well.
@@ -141,11 +143,11 @@ export function ImageTools({
   const t = useT();
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<Shown | null>(null);
-  const [menu, setMenu] = useState<{ pos: number; anchor: DOMRect; button: HTMLElement; kind?: "rotate" } | null>(null);
-  const [cropping, setCropping] = useState<{ pos: number; src: string; view: ImageView } | null>(null);
+  const [menu, setMenu] = useState<{ image: HeldNode | null; anchor: DOMRect; button: HTMLElement; kind?: "rotate" } | null>(null);
+  const [cropping, setCropping] = useState<{ image: HeldNode | null; src: string; view: ImageView } | null>(null);
   const startCrop = (pos: number) => {
     const current = editor.state.doc.nodeAt(pos);
-    if (current?.type.name === "image" && current.attrs.src) setCropping({ pos, src: String(current.attrs.src), view: viewOf(current.attrs) });
+    if (current?.type.name === "image" && current.attrs.src) setCropping({ image: holdNode(editor.state, pos), src: String(current.attrs.src), view: viewOf(current.attrs) });
   };
   const annotating = useRef(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -205,9 +207,10 @@ export function ImageTools({
     selection instanceof NodeSelection && selection.node.type.name === "image"
       ? { pos: selection.from, src: String(selection.node.attrs.src || ""), alt: String(selection.node.attrs.alt || "") }
       : null;
-  const menuImage = menu ? editor.state.doc.nodeAt(menu.pos) : null;
+  const menuPos = (menu && heldNode(editor.state, menu.image)) ?? -1;
+  const menuImage = menuPos >= 0 ? editor.state.doc.nodeAt(menuPos) : null;
   const shown: Shown | null =
-    (menu && menuImage?.type.name === "image" ? { pos: menu.pos, src: String(menuImage.attrs.src || ""), alt: String(menuImage.attrs.alt || "") } : null) ||
+    (menu && menuImage?.type.name === "image" ? { pos: menuPos, src: String(menuImage.attrs.src || ""), alt: String(menuImage.attrs.alt || "") } : null) ||
     (hovered && editor.state.doc.nodeAt(hovered.pos)?.type.name === "image" ? hovered : null) ||
     selected;
   const element = shown ? imageElement(editor, shown.pos) : null;
@@ -235,14 +238,17 @@ export function ImageTools({
     link.remove();
   };
   // A file picker of its own, outside the editor (its own upload field
-  // stays the only one there).
-  const replace = (pos: number) => {
+  // stays the only one there). It holds the picture, not its place: others
+  // may write above it while the picker is open.
+  const replace = (at: number) => {
+    const image = holdNode(editor.state, at);
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*";
     input.addEventListener("change", () => {
       const chosen = input.files?.[0];
-      if (chosen) onReplace(pos, chosen);
+      const pos = editor.isDestroyed ? undefined : heldNode(editor.state, image);
+      if (chosen && pos !== undefined) onReplace(pos, chosen);
     });
     input.click();
   };
@@ -372,7 +378,7 @@ export function ImageTools({
               <DotsThree size={16} weight="bold" />,
               (e) => {
                 const target = e.currentTarget;
-                setMenu((open) => (open && !open.kind ? null : { pos: shown.pos, anchor: target.getBoundingClientRect(), button: target }));
+                setMenu((open) => (open && !open.kind ? null : { image: holdNode(editor.state, shown.pos), anchor: target.getBoundingClientRect(), button: target }));
               },
               { "aria-haspopup": "menu", "aria-expanded": !!menu && !menu.kind },
             )}
@@ -387,8 +393,8 @@ export function ImageTools({
           views={{
             main:
               menu.kind === "rotate"
-                ? { title: t("Drehen", "Rotate"), items: rotateItems(menu.pos) }
-                : { title: t("Bild", "Image"), items: menuItems(menu.pos) },
+                ? { title: t("Drehen", "Rotate"), items: rotateItems(menuPos) }
+                : { title: t("Bild", "Image"), items: menuItems(menuPos) },
           }}
           onClose={(reason?: BlockMenuClose) => {
             setMenu(null);
@@ -406,10 +412,13 @@ export function ImageTools({
             editor.view.focus();
           }}
           onApply={(view) => {
-            const current = editor.state.doc.nodeAt(cropping.pos);
-            if (current?.type.name === "image" && current.attrs.src === cropping.src) setImageView(editor, cropping.pos, view);
+            const pos = heldNode(editor.state, cropping.image);
+            const current = pos === undefined ? null : editor.state.doc.nodeAt(pos);
             setCropping(null);
-            editor.commands.setNodeSelection(cropping.pos);
+            if (pos !== undefined && current?.type.name === "image" && current.attrs.src === cropping.src) {
+              setImageView(editor, pos, view);
+              editor.commands.setNodeSelection(pos);
+            }
             editor.view.focus();
           }}
         />

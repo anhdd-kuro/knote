@@ -155,6 +155,7 @@ export function LinkInput({
   placeholder,
   editing: startEditing = false,
   onChange,
+  onTyping,
   onCancel,
 }: {
   type: LinkFieldType;
@@ -165,6 +166,7 @@ export function LinkInput({
   // Opens straight in the input (a table cell that was clicked).
   editing?: boolean;
   onChange: (v: string) => void | ReturnType<CommandRunner>;
+  onTyping?: (from: { value: unknown } | null) => void;
   // The edit ended without a change (Escape, or Enter/leaving unchanged).
   onCancel?: () => void;
 }) {
@@ -204,7 +206,10 @@ export function LinkInput({
     if (changed && pending.current === draft.trim()) return;
     const request = ++revision.current;
     if (changed) commit(request).catch(reportDatabaseError);
-    else setDraft(saved);
+    else {
+      setDraft(saved);
+      onTyping?.(null);
+    }
     if (draft.trim() || !save) setEditing(false);
     if (!changed) onCancel?.();
   }
@@ -279,6 +284,7 @@ export function LinkInput({
       onChange={(e) => {
         revision.current++;
         setDraft(e.target.value);
+        onTyping?.({ value });
       }}
       onFocus={() => {
         cancelled.current = false;

@@ -10,6 +10,7 @@ import { BookOpen, Briefcase, CalendarBlank, ChatsCircle, EnvelopeSimple, Flag, 
 import { useT } from "@/modules/i18n/ui/i18n";
 import { nodeOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import type { SidebarTabIcon, SidebarTabPreset } from "@/modules/shared/sidebar-layout";
 
 export const TAB_ICON_COMPONENTS = {
@@ -116,6 +117,7 @@ function TabAddList({
     document.addEventListener("mousedown", away, true);
     return () => document.removeEventListener("mousedown", away, true);
   }, []);
+  useBackLayer(true, () => onClose(true));
   const choices: { id: SidebarTabPreset | "blank"; label: string; Icon: Icon }[] = [
     { id: "blank", label: t("Leerer Tab", "Blank tab"), Icon: Plus },
     ...presets.map((preset) =>

@@ -253,7 +253,8 @@ test("Ask retries without resending failed history and ignores an earlier conver
   await send("Second?");
   await act(async () => suggest.resolve(await refused()));
   assert.match(text(), /Other answer/);
-  assert.doesNotMatch(text(), /Access refused|First answer/);
+  // The panel only: the refused copy still offers its own text in the notice.
+  assert.doesNotMatch(document.querySelector(".ask-panel")?.textContent ?? "First answer", /Access refused|First answer/);
   await render(h(AskPanel, { ...props, workspaceId: "one" }));
   assert.equal(document.querySelector("textarea")?.value, "Unsent draft");
   assert.equal(button("Suggest as changes").disabled, false);

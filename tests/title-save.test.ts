@@ -40,6 +40,7 @@ async function mount(title = "Alt", answered: () => CommandAnswer | Promise<Comm
     hook = useTitleSave({
       pageId: "p1",
       title,
+      untitled: "Ohne Titel",
       onTitle: async (value) => {
         saved.push(value);
         return answered();
@@ -57,11 +58,23 @@ async function mount(title = "Alt", answered: () => CommandAnswer | Promise<Comm
 const leave = (type: "beforeunload" | "pagehide") => window.dispatchEvent(new Event(type));
 const bodyOf = (s: Sent) => JSON.parse(String(s.init.body));
 
-test("titleToSend: an empty or unchanged title sends nothing", () => {
-  assert.equal(titleToSend("", "Alt"), null);
-  assert.equal(titleToSend("  ", "Alt"), null);
-  assert.equal(titleToSend("Alt", "Alt"), null);
-  assert.equal(titleToSend("Neu", "Alt"), "Neu");
+test("titleToSend: an unchanged title sends nothing, an emptied one becomes a page without a name", () => {
+  assert.equal(titleToSend("", "Alt", "Ohne Titel"), "Ohne Titel");
+  assert.equal(titleToSend("  ", "Alt", "Untitled"), "Untitled");
+  // Without a name already, in whatever language.
+  assert.equal(titleToSend("", "Untitled", "Ohne Titel"), null);
+  assert.equal(titleToSend("Alt", "Alt", "Ohne Titel"), null);
+  assert.equal(titleToSend("Neu", "Alt", "Ohne Titel"), "Neu");
+});
+
+test("an emptied title reaches the server, so a reload does not bring the old one back", async () => {
+  sent.length = 0;
+  const view = await mount();
+  await act(async () => view.hook().change(""));
+  await act(async () => view.hook().flush());
+  assert.deepEqual(view.saved, ["Ohne Titel"]);
+  assert.equal(view.states.at(-1), "saved");
+  await view.unmount();
 });
 
 test("a title typed right before the page goes leaves on beforeunload, once", async (t) => {
@@ -144,6 +157,7 @@ test("the page leaves while an older title travels: only the newest title's answ
     const saver = createTitleSaver({
       pageId: "p1",
       title: "Alt",
+      untitled: "",
       delay: 60_000,
       onTitle: () => new Promise((done) => (answerOlder = done)),
       onState: (state) => states.push(state),

@@ -20,7 +20,7 @@ test("a pattern with more fixed text wins over one made mostly of placeholders",
 test("every Japanese pattern translates its own text, not another pattern's", () => {
   const ja = catalog("ja");
   registerCatalog("ja", ja);
-  assert.equal(translateCatalog("ja", "Open preview of “x”"), "「x」のプレビューを開く");
+  assert.equal(translateCatalog("ja", "Properties of “x”"), "「x」のプロパティ");
   const values = ["Zed", "7", "12", "Q3"];
   const fill = (text: string) => text.replace(/\{(\d+)\}/g, (_, n: string) => values[Number(n) % values.length]);
   const wrong: string[] = [];

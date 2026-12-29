@@ -51,19 +51,21 @@ export function IconChoice({
   ];
   return (
     <div className="icon-choice">
-      <div className="icon-tabs flex gap-fixed-6 mb-fixed-12" role="tablist" aria-label={label || t("Art des Symbols", "Kind of icon")}>
-        {tabs.map(([id, name]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`chip${tab === id ? " active" : ""}`}
-            onClick={() => setTab(id)}
-          >
-            {name}
-          </button>
-        ))}
+      <div className="icon-tabs flex gap-fixed-6 mb-fixed-12">
+        <div className="icon-tabs-list contents" role="tablist" aria-label={label || t("Art des Symbols", "Kind of icon")}>
+          {tabs.map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`chip${tab === id ? " active" : ""}`}
+              onClick={() => setTab(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
         {onRemove && (
           <button type="button" className="text-button" onClick={onRemove}>
             {t("Symbol entfernen", "Remove icon")}

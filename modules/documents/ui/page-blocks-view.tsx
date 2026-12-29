@@ -16,11 +16,13 @@ import { createRoot } from "react-dom/client";
 import type { Editor } from "@tiptap/core";
 import { GearSix } from "@phosphor-icons/react";
 import { LocaleProvider, useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { subscribeLinkTargets } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { relativeTime } from "@/modules/ui/ui/format";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { PAGE_LOCALE } from "@/modules/i18n/locale-tag";
+import { shownText } from "@/modules/document-model/shown-text";
 import { RECENT_LIMITS, recentAttribute, recentConfig, subPagesAttribute, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
 import type { PageListItem, PageListResult } from "@/modules/document-model/page-blocks-server";
 
@@ -39,7 +41,7 @@ function readHeadings(max: number, editor?: Editor | null, root?: HTMLElement | 
     editor.state.doc.descendants((node, pos) => {
       if (node.type.name !== "heading") return true;
       const level = Number(node.attrs.level) || 1;
-      const text = node.textContent.trim();
+      const text = shownText(node).trim();
       if (level <= max && text)
         found.push({
           level,
@@ -63,7 +65,6 @@ function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | n
   const [headings, setHeadings] = useState(() => readHeadings(max, editor, root, self));
   useSubscription(() => {
     setHeadings(readHeadings(max, editor, root, self));
-    if (!editor) return () => {};
     let timer: number | null = null;
     const update = () => {
       if (timer !== null) return;
@@ -72,9 +73,12 @@ function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | n
         setHeadings(readHeadings(max, editor, root, self));
       }, 200);
     };
-    editor.on("update", update);
+    editor?.on("update", update);
+    // Who may read what is behind a link in a heading.
+    const linksDone = subscribeLinkTargets(update);
     return () => {
-      editor.off("update", update);
+      editor?.off("update", update);
+      linksDone();
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [editor, max, root, self]);

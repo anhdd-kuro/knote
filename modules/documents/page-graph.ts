@@ -28,6 +28,7 @@ import { contentLocale } from "@/modules/platform/content-locale";
 import { localeTag } from "@/modules/i18n/i18n";
 import type { Field, Identity, Page } from "@/modules/shared/types";
 import { filterAsync } from "@/modules/shared/each-async";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // A link to a page, a record (#page=…&row=…) or an embedded board, database
 // or synced block. In stored HTML the "&" before row= is "&amp;".
@@ -245,7 +246,7 @@ export async function unlinkedMentions(user: Identity, page: Page, rowId?: strin
       targetId,
     )) {
       if (seen.has(doc.id) || !(await pageRole(user, doc)) || await journalLocked(user, doc)) continue;
-      const snippet = snippetOf(doc.html, name);
+      const snippet = snippetOf(await labelsFor(user, doc.html), name);
       if (!snippet) continue;
       seen.add(doc.id);
       const host = doc.synced && doc.parent_id ? (await one<Page>("SELECT * FROM pages WHERE id=?", doc.parent_id)) : null;
@@ -276,7 +277,7 @@ export async function unlinkedMentions(user: Identity, page: Page, rowId?: strin
       }
       const visible = resolvers.get(row.page_id);
       if (!visible || !visible(row)) continue;
-      const snippet = snippetOf(row.html, name);
+      const snippet = snippetOf(await labelsFor(user, row.html), name);
       if (!snippet) continue;
       seen.add(row.id);
       const source = (await one<Page>("SELECT * FROM pages WHERE id=?", row.page_id))!;

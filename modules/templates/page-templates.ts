@@ -1,3 +1,4 @@
+import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import { reconcileTagFields } from "@/modules/databases/tag-fields";
 import { reindexRowTasks } from "@/modules/tasks/doc-tasks";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
@@ -296,6 +297,8 @@ export async function applyPageTemplate(
           attrs.href === `/#page=${source.database.page_id}`
         )
           attrs.href = `/#page=${page.id}`;
+        // A property of one of the template's own records (#1885): of its copy.
+        if (source.database.page_id) remapRecordValue(attrs, new Map([[source.database.page_id, page.id]]), rowMap);
         return { tagName, attribs: attrs };
       });
     const rewriteCells = async (values: Row["cells"]) =>

@@ -36,7 +36,7 @@ async function setup(page: Page) {
 }
 async function open(page: Page, pageId: string) {
   await page.goto(`/#page=${pageId}`);
-  const welcome = page.getByRole("dialog", { name: "Willkommen bei Flowplan" });
+  const welcome = page.getByRole("dialog", { name: "Willkommen bei K-Note" });
   if (await welcome.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press("Escape");
   await expect(page.getByLabel("Dokumentinhalt", { exact: true }).getByText("Notizen")).toBeVisible({ timeout: 30_000 });
 }

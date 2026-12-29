@@ -12,6 +12,7 @@ import { formatDateTime } from "@/modules/ui/clock";
 import { useCallback, useState } from "react";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { CloudArrowUp, MagicWand, PlugsConnected, ShieldCheck, Warning } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -29,7 +30,7 @@ import { ago } from "./format";
 import { RunProgress, SpaceText, type SftpCommand, type SftpSettings, type SftpSpaceState, type SftpState, type SftpTest } from "./sftp-backup-parts";
 import dynamic from "@/modules/ui/ui/lazy-view";
 // The setup wizard loads when it opens (the settings bundle stays small).
-const BackupTargetWizard = dynamic(() => import("../backup-target-wizard").then((m) => ({ default: m.BackupTargetWizard })), { ssr: false });
+const BackupTargetWizard = dynamic(() => loadView(() => import("../backup-target-wizard").then((m) => ({ default: m.BackupTargetWizard }))), { ssr: false });
 
 const POLL_MS = 2000;
 
@@ -170,7 +171,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
     if (next?.test) {
       setTest(next.test);
       if (next.test.state === "ok")
-        setNote(t(`Verbindung in Ordnung · ${next.test.backups} Sicherungen im Ordner`, `Connection fine · ${next.test.backups} backups in the folder`));
+        setNote(next.test.backups === 1 ? t("Verbindung in Ordnung · 1 Sicherung im Ordner", "Connection fine · 1 backup in the folder") : t(`Verbindung in Ordnung · ${next.test.backups} Sicherungen im Ordner`, `Connection fine · ${next.test.backups} backups in the folder`));
     }
     return next?.test?.state === "ok";
   };
@@ -239,7 +240,7 @@ export function SftpBackup({ onError, onChange }: { onError: (message: string) =
             last
               ? last.error
                 ? `${formatDateTime(new Date(last.at), LOCALE_TAG)}: ${last.error}`
-                : `${formatDateTime(new Date(last.at), LOCALE_TAG)} (${ago(last.at, t)}) · ${last.name} (${bytes(last.bytes)})${state.settings.uploads ? ` · ${t(`${last.files} Dateien neu, ${last.removed} nach .deleted/ verschoben`, `${last.files} files new, ${last.removed} moved to .deleted/`)}` : ""}`
+                : `${formatDateTime(new Date(last.at), LOCALE_TAG)} (${ago(last.at, t)}) · ${last.name} (${bytes(last.bytes)})${state.settings.uploads ? ` · ${last.files === 1 ? t(`1 Datei neu, ${last.removed} nach .deleted/ verschoben`, `1 file new, ${last.removed} moved to .deleted/`) : t(`${last.files} Dateien neu, ${last.removed} nach .deleted/ verschoben`, `${last.files} files new, ${last.removed} moved to .deleted/`)}` : ""}`
               : t("Noch keine.", "None yet.")
           }
         >

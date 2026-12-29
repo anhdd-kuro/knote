@@ -15,9 +15,13 @@ export const fileRefSchema = z
     (value) => !!fileIdOf(value) || /^https?:\/\/[^\s]+$/i.test(value),
     "Bitte eine hochgeladene Datei oder einen http(s)-Link verwenden.",
   );
+// A bare id is no file: a person or linked record from before the property
+// changed its type, kept for changing it back (modules/databases/type-conversion.ts).
+const BARE_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const fileCell = z
-  .union([z.string().transform((url) => (url ? [url] : [])), z.array(z.string().catch("")).transform((urls) => urls.filter(Boolean))])
-  .catch([]);
+  .union([z.string().transform((url) => [url]), z.array(z.string().catch(""))])
+  .catch([])
+  .transform((urls) => urls.filter((url) => !!url && !BARE_ID.test(url)));
 export const fileUrls = fileCell.parse;
 // Rewrites every reference while keeping the stored shape.
 export function mapFileCell<T>(value: T, map: (url: string) => string) {

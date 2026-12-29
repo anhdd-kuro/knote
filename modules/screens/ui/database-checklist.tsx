@@ -16,6 +16,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { usePhoneGroupFolds } from "./database-phone";
 import { cellText } from "@/modules/shared/cell-text";
 import {
+  checklistGroupField,
   canTick,
   checklistCanAdd,
   checklistConfig,
@@ -28,6 +29,7 @@ import {
   type ChecklistRule,
   type ChecklistSection,
 } from "@/modules/database-model/checklist-view";
+import { fieldWritable } from "@/modules/database-model/record-rights";
 import type { FeedFolds } from "@/modules/database-model/feed-folds";
 import type { Field, Row, MemberProfile, View } from "@/modules/shared/types";
 
@@ -123,7 +125,8 @@ export default function DatabaseChecklist({
   const config = checklistConfig(view);
   const { sections, done: doneAtEnd, grouped } = checklistSections(rows, fields, view, rule, { t, related, members });
   const meta = config.meta.map((id) => fields.find((f) => f.id === id)).filter((f): f is Field => !!f && f.id !== fields[0]?.id);
-  const canAdd = editable && checklistCanAdd(fields);
+  // A record typed into a group gets the group's value.
+  const canAdd = checklistCanAdd(fields) && (grouped ? fieldWritable({ editable, readOnlyFields }, checklistGroupField(fields, view)) : editable);
   const allDone = rows.filter((r) => isTicked(rule, r));
   const changeable = allDone.filter((r) => canTick(r, { editable, readOnlyFields }, rule));
   const deletable = allDone.filter((r) => editable && r.role !== "viewer");
@@ -219,7 +222,7 @@ export default function DatabaseChecklist({
         return (
           <div key={section.key} className={`checklist-group${grouped ? "" : " checklist-ungrouped"}`}>
             {grouped && (
-              <h3 className="checklist-group-header">
+              <h2 className="checklist-group-header">
                 <button
                   type="button"
                   aria-expanded={!folded}
@@ -230,7 +233,7 @@ export default function DatabaseChecklist({
                   <span className={section.value === null ? "muted" : undefined}>{section.label}</span>
                   <span className="checklist-group-count muted">{section.open.length}</span>
                 </button>
-              </h3>
+              </h2>
             )}
             {!folded && (
               <div id={bodyId}>

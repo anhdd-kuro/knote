@@ -30,6 +30,7 @@ import { exportUrl, collectExportContent, documentNode, withExportLookups, type 
 import type { Identity } from "@/modules/shared/types";
 import { exportImageSource } from "@/modules/shared/image-view";
 import { TAG_MENTION, tagMentionText } from "@/modules/document-model/tag-mention";
+import { RECORD_VALUE } from "@/modules/document-model/record-value-node";
 import { taskAssigneesText } from "@/modules/document-model/task-assignee";
 
 export type TextExportContext = {
@@ -200,6 +201,8 @@ export function documentJira(html: string, context: TextExportContext): string {
         return jiraText(cites.label(node.attrs));
       // A date chip (#983): its ISO text.
       case "dateChip":
+      // A record's property (#1885) is its value already (modules/import-export/export-content.ts).
+      case RECORD_VALUE:
         return jiraText(node.textContent);
       case "mathInline":
         return `{{${jiraText(String(node.attrs.expression || ""))}}}`;

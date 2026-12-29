@@ -19,6 +19,7 @@ import {
   commentContentInput,
   commentPresenter,
   trashDroppedAttachments,
+  commentBodyFor,
 } from "@/modules/document-model/comment-extras";
 import { z } from "zod";
 import { and, asc, count, countDistinct, eq, getTableColumns, inArray, isNotNull, sql } from "drizzle-orm";
@@ -273,6 +274,7 @@ async function notify(
   note = "",
   // The message's plain text: its first words go to the inbox.
   text = "",
+  content: CommentNode | null = null,
 ) {
   const [target] = await orm.select({ row_id: inlineThreadsTable.row_id }).from(inlineThreadsTable).where(eq(inlineThreadsTable.id, threadId));
   const rowId = target?.row_id || null;
@@ -298,7 +300,7 @@ async function notify(
         actorId: user.id,
         subtype: mentioned ? "comment_mention" : first ? "comment_text" : "comment_reply",
         params: { actor: user.name, page: page.title },
-        excerpt: encrypted ? null : text,
+        excerpt: encrypted ? null : await commentBodyFor(uid, page.workspace_id, content, text),
       });
       await orm.insert(notificationsTable).values({
         id: id(),
@@ -338,7 +340,7 @@ async function addMessage(
     rich_body: message.serialized,
   });
   if (!first) await bumpVersion(thread.id);
-  await notify(user, page, thread.id, first, commentMentions(message.content), false, attachmentNote(message.content), message.body);
+  await notify(user, page, thread.id, first, commentMentions(message.content), false, attachmentNote(message.content), message.body, message.content);
   await commentEvent(page.id, thread.row_id, user.id, { id: messageId, text: message.body, inline: true, attachments: commentAttachments(message.content).length });
   // A record's SLA (#1264): a reply by the team can meet its first response.
   await slaCommented(page.id, thread.row_id, user.id);
@@ -579,6 +581,7 @@ export async function inlineCommentCommand(
           true,
           "",
           edited.body,
+          edited.content,
         );
       }
       if (action === "thread.deleteMessage")

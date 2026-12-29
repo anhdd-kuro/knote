@@ -21,6 +21,7 @@ import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore } f
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { CalendarBlank, Clock, PhoneCall, UserCircle, XCircle } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -37,9 +38,9 @@ import { cn } from "@/modules/ui/cn";
 import { MEET_CARD, MEET_PUBLIC, MEET_TITLE, ask } from "./meet-page";
 import "@/modules/scheduling/ui/scheduling.css";
 
-const CallScreen = dynamic(() => import("@/modules/calls/ui/call-panel").then((m) => ({ default: m.CallScreen })), { ssr: false });
+const CallScreen = dynamic(() => loadView(() => import("@/modules/calls/ui/call-panel").then((m) => ({ default: m.CallScreen }))), { ssr: false });
 // The device check opens camera and microphone: only in the browser.
-const DeviceCheck = dynamic(() => import("@/modules/calls/ui/device-check").then((m) => ({ default: m.DeviceCheck })), { ssr: false });
+const DeviceCheck = dynamic(() => loadView(() => import("@/modules/calls/ui/device-check").then((m) => ({ default: m.DeviceCheck }))), { ssr: false });
 
 type Landing = Awaited<ReturnType<typeof guestLanding>>;
 type Me = Awaited<ReturnType<typeof knock>>;

@@ -280,6 +280,7 @@ test("a failed refresh after changing sign-in methods closes the confirmation an
 test("MCP copy reports a clipboard rejection without including the configuration and starts in the click", async (t) => {
   const errors: string[] = [];
   answer([]);
+  answer({ available: "yes", address: "https://flowplan.test/api/mcp", apps: [] });
   const host = await mount(t, [h(IntegrationSettings, { key: "settings", onError: (message) => errors.push(message) }), h(Toaster, { key: "toast" })]);
   await act(async () => {
     button("Copy configuration").click();

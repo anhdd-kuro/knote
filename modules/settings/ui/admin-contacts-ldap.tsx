@@ -18,6 +18,7 @@ import type { ScimOverview } from "@/modules/auth/scim";
 import type { LdapStatus } from "@/modules/auth/ldap-auth";
 import type { ProxyAuthStatus } from "@/modules/auth/proxy-auth";
 import type { ContactsLdapStatus } from "@/modules/contacts/contacts-ldap-settings";
+import { counted } from "@/modules/i18n/counted";
 
 type DirectoryFields = {
   name?: string;
@@ -145,12 +146,9 @@ export function AdminContactsLdap({
             description={
               status.lastSync
                 ? status.lastSync.ok
-                  ? t(
-                      `${when(status.lastSync.at)} · ${status.databases} Datenbanken, ${status.records} Kontakte aus dem Verzeichnis`,
-                      `${when(status.lastSync.at)} · ${status.databases} databases, ${status.records} contacts from the directory`,
-                    )
+                  ? t(`${when(status.lastSync.at)} · ${counted(t, "databases", status.databases)}, ${counted(t, "contacts", status.records)} aus dem Verzeichnis`, `${when(status.lastSync.at)} · ${counted(t, "databases", status.databases)}, ${counted(t, "contacts", status.records)} from the directory`)
                   : t(`${when(status.lastSync.at)} · Fehler: ${status.lastSync.error}`, `${when(status.lastSync.at)} · Error: ${status.lastSync.error}`)
-                : t(`Noch kein Abgleich · ${status.databases} Datenbanken`, `No sync yet · ${status.databases} databases`)
+                : `${t("Noch kein Abgleich", "No sync yet")} · ${counted(t, "databases", status.databases)}`
             }
           >
             <span />

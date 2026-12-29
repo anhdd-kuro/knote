@@ -29,7 +29,7 @@ const hooks = registerHooks({
     return url.endsWith(".css") ? { shortCircuit: true, format: "module", source: "" } : next(url, context)
   },
 })
-const { ViewUnavailable } = await import("../modules/ui/ui/view-fallback")
+const { ViewUnavailable } = await import("../modules/ui/ui/load-view")
 const { WhiteboardTitleCard } = await import("../modules/whiteboards/ui/title-card")
 const { writeTitleCard } = await import("../modules/whiteboards/whiteboard-title-card")
 hooks.deregister()

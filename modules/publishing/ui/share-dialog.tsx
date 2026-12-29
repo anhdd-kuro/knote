@@ -406,7 +406,7 @@ function SharePanel({
               <>
                 <div className="sh-url flex gap-fixed-6 items-center">
                   <input readOnly aria-label={t("Öffentlicher Link", "Public link")} value={publicUrl} onFocus={(e) => e.target.select()} />
-                  <CopyButton className="button compact" value={publicUrl} onRefused={onError} />
+                  <CopyButton className="button compact" value={publicUrl} />
                   <a className="icon-button" href={publicUrl} target="_blank" rel="noopener noreferrer" aria-label={t("Veröffentlichte Seite öffnen", "Open the published page")}>
                     <ArrowSquareOut aria-hidden />
                   </a>
@@ -573,7 +573,7 @@ function SharePanel({
             )}
           </section>
 
-          <div className="sh-footer position-sticky z-5 flex justify-between gap-fixed-8 [background:var(--bg)] [border-top:theme(--spacing-fixed-1)_solid_var(--border)]">
+          <div className="sh-footer position-sticky z-5 flex flex-wrap justify-between gap-fixed-8 [background:var(--bg)] [border-top:theme(--spacing-fixed-1)_solid_var(--border)]">
             {links ? (
               <button
                 type="button"
@@ -593,11 +593,11 @@ function SharePanel({
             )}
             <CopyButton
               className="button compact"
+              title={t("Link zu dieser Seite für alle, die sie schon öffnen dürfen", "Link to this page for everyone who may already open it")}
               icon={<LinkIcon aria-hidden />}
               value={() => `${location.origin}${location.pathname}${pageLocationHash({ pageId: page.id })}`}
-              onRefused={onError}
             >
-              {t("Link kopieren", "Copy link")}
+              {t("Interner Link (nur Mitglieder)", "Internal link (members only)")}
             </CopyButton>
           </div>
         </div>

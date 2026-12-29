@@ -7,7 +7,8 @@ import { useState, useCallback, useMemo, useRef } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { documentKey, forgetDocumentLinks, publishDocumentLinks } from "@/modules/ui/page-layout-prefs-client";
 import { z } from "zod";
-import { showToast, showUndo } from "@/modules/ui/ui/toast";
+import { currentToast, showToast, showUndo } from "@/modules/ui/ui/toast";
+import { tr } from "@/modules/i18n/locale-tag";
 import { commandOverlay, type Command } from "@/modules/app-shell/optimistic-commands";
 import type { UndoPlan } from "@/modules/app-shell/undo";
 import { appCache } from "@/modules/shared/swr-cache";
@@ -64,6 +65,9 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
   // A page that does not exist (any more) or is not shared with this
   // person (404/403): an empty state in its place instead of a toast.
   const [missingPage, setMissingPage] = useState<{ id: string; status: number } | null>(null);
+  // A page that could not be loaded now (offline, a server error): why, in
+  // its place, with another try (modules/ui/ui/load-state.tsx).
+  const [failedPage, setFailedPage] = useState<{ id: string; error: unknown } | null>(null);
   // The session ended while the app was open: a banner until the reader signs in again.
   const [signedOut, setSignedOut] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -166,10 +170,12 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
   const lastAnswer = useRef<Bootstrap>(initial);
   // `only`: what the workspace's live signal says changed (modules/workspaces/workspace-live.ts)
   // – the bootstrap (tree, notifications) or the open page; by default both.
-  const refresh = useCallback(async (only: { boot?: boolean; page?: boolean } = {}) => {
+  // `false`: the bootstrap was left out or dropped because another page is
+  // being opened – who has to have it asks again (modules/ui/ui/use-workspace-signals.ts).
+  const refreshOrDropped = useCallback(async (only: { boot?: boolean; page?: boolean } = {}): Promise<false | undefined> => {
     if (navigationPending.current) {
       if (only.boot !== false) bootMissed.current = true;
-      return;
+      return false;
     }
     const version = navigationVersion.current;
     const count = ++refreshCount.current;
@@ -193,7 +199,7 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
       result = await afterOwnSaves(() => bootIfChanged(`/api/bootstrap?workspace=${currentWorkspace.current}`));
     } catch (error) {
       if (version !== navigationVersion.current || navigationPending.current)
-        return;
+        return false;
       // The workspace is gone – Flowplan said so. A 404 from a proxy while
       // the server restarts ("404 page not found", #284) is no reason to
       // leave the page: the editor keeps the text and sends it later.
@@ -206,33 +212,48 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
     }
     if (navigationPending.current || version !== navigationVersion.current) {
       bootMissed.current = true;
-      return;
+      return false;
     }
-    if (count < bootShown.current) return;
-    bootShown.current = count;
-    bootMissed.current = false;
-    setBoot(result);
-    // Changed (not a 304): the page browser's lists are read again.
-    if (result !== lastAnswer.current) {
-      lastAnswer.current = result;
-      refreshNavigation(queryClient).catch(refreshFailed);
+    // Overtaken by a newer refresh, whose page may still be on its way: the
+    // page is loaded here all the same. Who waits for this refresh drops what
+    // it showed in advance (`mutate`) – a record just created vanished until
+    // then, and its dialog with what was being typed.
+    const overtaken = count < bootShown.current;
+    if (!overtaken) {
+      bootShown.current = count;
+      bootMissed.current = false;
+      setBoot(result);
+      // Changed (not a 304): the page browser's lists are read again.
+      if (result !== lastAnswer.current) {
+        lastAnswer.current = result;
+        refreshNavigation(queryClient).catch(refreshFailed);
+      }
     }
     // A page link that led nowhere (404/403) keeps its empty state
     // (PageMissing): the refresh does not trade it for the start page – also
     // when the workspace it pointed into is no longer this person's and the
     // bootstrap answered with another one.
     if (screenRef.current === "page" && currentId.current && missingRef.current?.id === currentId.current) {
-      currentWorkspace.current = result.workspace.id;
+      if (!overtaken) currentWorkspace.current = result.workspace.id;
       return;
     }
     if (
-      result.workspace.id !== currentWorkspace.current ||
-      (screenRef.current === "page" &&
-        !((dataRef.current?.draft || dataRef.current?.offlineNew) && dataRef.current.page.id === currentId.current) &&
-        !result.pages.some(
-          (page) => page.id === currentId.current && !page.deleted_at,
-        ))
+      !overtaken &&
+      (result.workspace.id !== currentWorkspace.current ||
+        (screenRef.current === "page" &&
+          !((dataRef.current?.draft || dataRef.current?.offlineNew) && dataRef.current.page.id === currentId.current) &&
+          !result.pages.some(
+            (page) => page.id === currentId.current && !page.deleted_at,
+          )))
     ) {
+      // Deleted or closed to this person by somebody else while it was open:
+      // said, not simply another screen. (Who deletes it leaves it first.)
+      const gone = dataRef.current;
+      if (gone && screenRef.current === "page" && gone.page.id === currentId.current && result.workspace.id === currentWorkspace.current && currentToast()?.tone !== "undo")
+        showToast({
+          text: tr(`„${gone.page.title || tr("Ohne Titel", "Untitled")}“ ist nicht mehr da. Die Seite wurde gelöscht oder ist für dich nicht mehr freigegeben.`, `“${gone.page.title || tr("Ohne Titel", "Untitled")}” is no longer here. The page was deleted or is no longer shared with you.`),
+          duration: 12_000,
+        });
       setPageId(null);
       currentId.current = null;
       setData(null);
@@ -266,6 +287,9 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
       }
     }
   }, [localWaiting, queryClient]);
+  const refresh = useCallback(async (only?: { boot?: boolean; page?: boolean }) => {
+    await refreshOrDropped(only);
+  }, [refreshOrDropped]);
   const refreshInBackground = useCallback(() => {
     refresh().catch(refreshFailed);
   }, [refresh]);
@@ -393,6 +417,6 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
           : { pageId: data.page.id, value: data.sinceVisit || null },
       );
   }
-  return { bootState, setBoot, pageId, setPageId, screen, setScreen, routeSettled, setRouteSettled, dataState, setData, missingPage, setMissingPage, signedOut, setSignedOut, busy, setBusy, revalidating, setRevalidating, online, setOnline, unsent, titleOf, refreshRef, offlineQueue, localWaiting, boot, data, splitReloads, currentId, currentWorkspace, screenRef, html, notify, notifyError, setHtml, pageHtml, readHtml, navigationVersion, navigationPending, keepNavOnce, bootMissed, refresh, refreshInBackground, setPageRows, localOpen, dataRef, missingRef, bootRef, busyRef, undoRef, mutate, act, markTasksSeen, visitedPage, setVisitedPage, since, setSince };
+  return { bootState, setBoot, pageId, setPageId, screen, setScreen, routeSettled, setRouteSettled, dataState, setData, missingPage, setMissingPage, failedPage, setFailedPage, signedOut, setSignedOut, busy, setBusy, revalidating, setRevalidating, online, setOnline, unsent, titleOf, refreshRef, offlineQueue, localWaiting, boot, data, splitReloads, currentId, currentWorkspace, screenRef, html, notify, notifyError, setHtml, pageHtml, readHtml, navigationVersion, navigationPending, keepNavOnce, bootMissed, refresh, refreshOrDropped, refreshInBackground, setPageRows, localOpen, dataRef, missingRef, bootRef, busyRef, undoRef, mutate, act, markTasksSeen, visitedPage, setVisitedPage, since, setSince };
 }
 export type PageDataState = ReturnType<typeof usePageData>;

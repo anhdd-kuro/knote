@@ -16,7 +16,7 @@ import { MoveToButton } from "./move-to-menu";
 import { TaskTitleEdit } from "./task-title-edit";
 import type { TaskMenuRow } from "./my-task-menu";
 import type { TitleEditing } from "./my-records";
-import { DUE_CHIP_HIT, ROW_CHECK, TASK_PAGE, TASK_PAGE_NAME, TASK_RECORD, TASK_REPEAT, TASK_ROW, TASK_ROW_COMPACT, TASK_ROW_STATUS, TASK_SOURCE, TASK_WHERE, TASK_WHERE_SEP } from "./task-classes";
+import { DUE_CHIP_HIT, ROW_CHECK, ROW_CHECK_FINGER, TASK_PAGE, TASK_PAGE_NAME, TASK_RECORD, TASK_REPEAT, TASK_ROW, TASK_ROW_COMPACT, TASK_ROW_STATUS, TASK_SOURCE, TASK_WHERE, TASK_WHERE_SEP } from "./task-classes";
 import { taskSourceIcon, type Mover, type Task } from "./my-tasks-data";
 
 // The drag handle left of a row (mouse and pen), shown while hovered or dragged.
@@ -171,8 +171,8 @@ export function TaskRow({
     >
       <input
         type="checkbox"
-        className={`${ROW_CHECK} ${compact ? "row-1 col-1" : "tasks-narrow:row-1 tasks-narrow:col-1 tasks-narrow:[align-self:start] tasks-narrow:mr-[0.4375rem]"}`}
-        aria-label={`${task.text} erledigt`}
+        className={`${ROW_CHECK} ${ROW_CHECK_FINGER} ${compact ? "row-1 col-1 tasks-narrow:-mr-px" : "tasks-narrow:row-1 tasks-narrow:col-1 tasks-narrow:[align-self:start] tasks-narrow:mr-0.75"}`}
+        aria-label={t(`${task.text} erledigt`, `${task.text} completed`)}
         checked={checked}
         disabled={busy}
         onChange={(e) => onChange({ checked: e.target.checked })}

@@ -2,9 +2,10 @@
 // modules/notebooks/ink-pictures.ts): read from the uploads folder, checked
 // against the page's own files. Cut out of notebook-library.ts verbatim so
 // the ink pictures need no library commands.
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { filesTable } from "@/modules/platform/db-schema/files";
+import { fileLinksTable } from "@/modules/files/db-schema/file-links";
 import { readUpload as readStored } from "@/modules/platform/storage";
 import { HttpError } from "@/modules/platform/http-error";
 
@@ -16,12 +17,21 @@ export async function readUpload(fileId: string) {
   return data;
 }
 
+// The files pictures on a page may show: its own and those used here from
+// another page (file_links, modules/files/file-links.ts) – a picture uploaded
+// again is not stored twice but linked, and must not vanish from the sheet.
+export async function pagePictureFiles(pageId: string) {
+  const linked = orm.select({ id: fileLinksTable.file_id }).from(fileLinksTable).where(eq(fileLinksTable.page_id, pageId));
+  return await orm
+    .select({ id: filesTable.id, deleted_at: filesTable.deleted_at })
+    .from(filesTable)
+    .where(or(eq(filesTable.page_id, pageId), inArray(filesTable.id, linked)));
+}
+
 // Attachments of a page outside the trash (what exports may embed; saves
 // keep pictures of any file of the page, modules/notebooks/page-ink-store.ts).
 export async function pageFileIds(pageId: string): Promise<Set<string>> {
-  return new Set(
-    (await orm.select({ id: filesTable.id }).from(filesTable).where(and(eq(filesTable.page_id, pageId), isNull(filesTable.deleted_at)))).map((r) => r.id.toLowerCase()),
-  );
+  return new Set((await pagePictureFiles(pageId)).filter((r) => !r.deleted_at).map((r) => r.id.toLowerCase()));
 }
 
 // The same as data: addresses for SVG pictures of sheets (exports that

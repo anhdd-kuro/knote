@@ -41,6 +41,7 @@ export function BreadcrumbBar({
   collectionId,
   officeShown,
   missingPage,
+  openingTitle,
   pageId,
   busy,
 }: {
@@ -67,6 +68,8 @@ export function BreadcrumbBar({
   collectionId: string | null;
   officeShown: Places["officeShown"];
   missingPage: { id: string; status: number } | null;
+  // The name of the page that is opening.
+  openingTitle: string | undefined;
   pageId: string | null;
   busy: boolean;
 }) {
@@ -134,15 +137,15 @@ export function BreadcrumbBar({
       ) : screen === "library" && librarySpace ? (
         <span className="library-crumbs inline-flex items-center gap-fixed-6 min-w-[0]">
           <a href={`#${LIBRARY_HOME}`}>{t("Bibliothek", "Library")}</a>
-          <span className="breadcrumb-divider text-muted-foreground">/</span>
+          <span className="breadcrumb-divider shrink-0 text-muted-foreground">/</span>
           {libraryPlace?.bookId ? (
             <>
               <a href={`#${libraryHash(librarySpace.id)}`}>{librarySpace.name}</a>
-              <span className="breadcrumb-divider text-muted-foreground">/</span>
+              <span className="breadcrumb-divider shrink-0 text-muted-foreground">/</span>
               {libraryPlace.chapterId ? (
                 <>
                   <a href={`#${libraryHash(librarySpace.id, libraryPlace.bookId)}`}>{titledPages.find((p) => p.id === libraryPlace.bookId)?.title || t("Buch", "Book")}</a>
-                  <span className="breadcrumb-divider text-muted-foreground">/</span>
+                  <span className="breadcrumb-divider shrink-0 text-muted-foreground">/</span>
                   <span>{titledPages.find((p) => p.id === libraryPlace.chapterId)?.title || t("Kapitel", "Chapter")}</span>
                 </>
               ) : (
@@ -177,7 +180,7 @@ export function BreadcrumbBar({
               study: t("Lernen", "Study"),
               settings: t("Einstellungen", "Settings"),
               subspace: t("Unterbereich", "Sub-space"),
-              page: missingPage && missingPage.id === pageId && !busy ? t("Seite nicht gefunden", "Page not found") : t("Seite", "Page"),
+              page: missingPage && missingPage.id === pageId && !busy ? t("Seite nicht gefunden", "Page not found") : openingTitle || t("Seite", "Page"),
             }[screen]
           }
         </span>

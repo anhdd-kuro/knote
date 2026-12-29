@@ -2,12 +2,16 @@
 // what the channels of the notifications ask of the chat, the calls, the app
 // widgets, the workflows, the tasks, the AI, the databases and the record
 // access, which they must not import. The features load with import() on the
-// first call, as the channels did before; the record access is imported at
-// once (it is cheap and api.ts loads it anyway). data-steps.ts, the API route
-// handler and the job worker load this file (api.ts does not: this file reaches
-// api.ts through mobile-widget-actions), so every entry that opens the database
-// finds the hooks registered.
+// first call, as the channels did before; the record access and
+// the record titles are imported at once (they are cheap and api.ts loads them
+// anyway). data-steps.ts, the API route handler and the job worker load this
+// file (api.ts does not: this file reaches api.ts through
+// mobile-widget-actions), so every entry that opens the database finds the
+// hooks registered.
 import { registerNotificationHooks } from "@/modules/notifications/notification-hooks";
+import { cellLabel } from "@/modules/database-model/cell-label";
+import { recordTitle } from "@/modules/database-model/record-title";
+import { localeTag } from "@/modules/i18n/i18n";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
 import { requireRow } from "@/modules/record-access/require-row";
 import type { AccessRow } from "@/modules/workspaces/permissions";
@@ -61,6 +65,8 @@ registerNotificationHooks({
   },
   databases: {
     settings: async (pageId) => (await import("@/modules/databases/database-settings-store")).databaseSettings(pageId),
+    recordTitle,
+    numberLabel: (field, value, locale) => cellLabel(field, value, { tag: localeTag(locale) }),
   },
   recordAccess: {
     visibleRows: async <T extends AccessRow>(user: Parameters<typeof visibleRows>[0], page: Page, rows: T[]) => await visibleRows(user, page, rows),

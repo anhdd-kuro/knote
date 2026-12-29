@@ -31,6 +31,7 @@ import { tilesSchema, type Tile, type TileLink } from "@/modules/document-model/
 import type { Field, Identity, Page, Role, View } from "@/modules/shared/types";
 import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { dashboardTiles, linkedPages, mayKnow, readableSource, shownTiles } from "@/modules/document-model/dashboard-tiles";
+import { excerpt } from "@/modules/shared/excerpt";
 
 type LinksOf = Extract<Tile, { type: "links" }>;
 // The links a person saved with those they cannot see put back, each behind
@@ -180,13 +181,13 @@ async function tileData(user: Identity, dashboard: Page, tile: Tile, cache: { lo
       if (!page) return unavailable;
       // Days that count for the streak: something written or tracked, as
       // the journal page counts them (modules/journal/ui/journal-view.tsx).
-      const days = (await journalDayDetails(page.id))
+      const days = (await journalDayDetails(user, page.id))
         .slice(0, 400)
         .map((d) => ({
           id: d.id,
           date: d.journal_date,
           written: d.words > 0 || Object.keys(d.values).length > 0 || !!d.image,
-          excerpt: d.excerpt.slice(0, 120),
+          excerpt: excerpt(d.excerpt, 120),
         }));
       return { available: true, title: page.title, journalId: page.id, days };
     }

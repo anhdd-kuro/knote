@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import { Smiley } from "@phosphor-icons/react";
 import type { Reaction } from "@/modules/shared/types";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
+import { useBackLayer } from "./use-back-layer";
 
 export const quickReactions = ["👍", "❤️", "🎉", "😄", "👀", "✅", "🙏", "🔥"];
 
@@ -42,6 +43,7 @@ export function Reactions({
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
+  useBackLayer(open, () => setOpen(false));
   return (
     <div className="reactions">
       {chips && reactions.map((r) => (

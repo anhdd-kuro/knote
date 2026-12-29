@@ -310,7 +310,9 @@ export async function routeHttp(request: Request, forward: Forward): Promise<Res
   const policy = contentSecurityPolicy(nonce, dev, await pluginOrigins(), https, [...editorFrameOrigins(path), ...office], await embedPolicy(), [
     ...(await mailConnectOrigins((request.headers.get("host") || "").toLowerCase(), https)),
     ...(await marketplaceConnectOrigins(path)),
-  ], rule?.ancestors, office);
+    // Connecting an app (/oauth/authorize, #1862): never in a frame, not even
+    // one of this instance.
+  ], path.startsWith("/oauth/") ? "'none'" : rule?.ancestors, office);
   headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", policy);
   // The route whose catalogue parts the page loads (src/server/document.ts).

@@ -6,6 +6,7 @@
 // tool's terms and Flowplan's (modules/import-export/migration-glossary.ts).
 import { useRef, useState } from "react";
 import { ArrowRight, CheckCircle, Equals, Minus, Sparkle, UploadSimple, WarningCircle } from "@phosphor-icons/react";
+import { importedLine } from "@/modules/i18n/counted";
 import { MIGRATION_SOURCES, migrationSource, type MigrationSource } from "@/modules/import-export/migration-sources";
 import { MIGRATION_GLOSSARY, SHARED_HABITS, type GlossaryEntry } from "@/modules/import-export/migration-glossary";
 import type { OnboardingSource } from "@/modules/settings-kit/getting-started-items";
@@ -160,10 +161,7 @@ export function ImportPanel({
         <p className="onboarding-import-done" role="status">
           <CheckCircle size={18} weight="fill" aria-hidden />
           <span>
-            {t(
-              `${done.pages} Seiten, ${done.rows} Datenbankeinträge und ${done.files} Dateien importiert.`,
-              `${done.pages} pages, ${done.rows} database records and ${done.files} files imported.`,
-            )}
+            {importedLine(t, done)}
           </span>
         </p>
       )}
@@ -188,7 +186,7 @@ export function TermsTable({ source }: { source: Exclude<OnboardingSource, "fres
   const label = { same: t("gleich", "the same"), similar: t("ähnlich", "similar"), none: t("keine Entsprechung", "no counterpart") };
   return (
     <>
-      <div className="onboarding-terms-wrap max-h-[min(46vh,theme(--spacing-fixed-420))] overflow-auto mt-fixed-12">
+      <div className="onboarding-terms-wrap max-h-[min(46vh,theme(--spacing-fixed-420))] overflow-auto mt-fixed-12" tabIndex={0} role="region" aria-label={t(`Begriffe aus ${tool.name} und in K-Note`, `Terms in ${tool.name} and in K-Note`)}>
         <table className="onboarding-terms">
           <caption className="sr-only">{t(`Begriffe aus ${tool.name} und in K-Note`, `Terms in ${tool.name} and in K-Note`)}</caption>
           <thead>

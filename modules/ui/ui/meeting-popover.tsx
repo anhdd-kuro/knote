@@ -16,6 +16,7 @@ import { usePhone } from "@/modules/ui/ui/use-phone";
 import { safeInsets } from "./safe-area";
 import { escapeForLayer, layerHost } from "./layer-host";
 import { sameSnapshot, scrollSnapshot, useFollowScroll, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
+import { useBackLayer } from "./use-back-layer";
 
 export function AnchoredPopover({
   anchor,
@@ -47,6 +48,8 @@ export function AnchoredPopover({
   });
   useFollowScroll(panel, phone ? null : place?.scroll);
   const closeFromListener = useEffectEvent(onClose);
+  // (On phones a sheet of its own.)
+  useBackLayer(!phone, () => onClose("escape"));
 
   useLayoutSync(() => {
     if (phone) return;

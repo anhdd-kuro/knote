@@ -14,6 +14,7 @@ import { useTimeout, useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { ViewerNote } from "@/modules/ui/ui/viewer-parts";
+import { officeWayBack } from "@/modules/files/office-edit";
 
 // The office server answers no later than this, or a hint says what to try.
 const PATIENCE = 30_000;
@@ -45,10 +46,12 @@ async function openEditor(id: string) {
 }
 type Opened = Awaited<ReturnType<typeof openEditor>>;
 
-// A tab opened from Flowplan closes; one that was not goes to the start.
+// A tab opened from Flowplan closes. A window that stays (the phone apps
+// have only the one) goes back to the place the file was opened from, or to
+// the start; in place of the editor, so that back does not open it again.
 function close() {
   window.close();
-  setTimeout(() => location.assign("/"), 300);
+  setTimeout(() => location.replace(officeWayBack(location.hash)), 300);
 }
 
 export function OfficePage({ id }: { id: string }) {
@@ -91,7 +94,7 @@ export function OfficePage({ id }: { id: string }) {
         <h1 className="m-0 min-w-0 truncate text-base font-medium" title={session?.name}>
           {session?.name ?? t("Office-Editor", "Office editor")}
         </h1>
-        {session?.mode === "view" && <span className="shrink-0 text-sm text-muted-foreground">{t("Nur ansehen", "View only")}</span>}
+        {session?.mode === "view" && <span className="shrink-0 text-sm text-muted-foreground">{t("Nur lesen", "Read only")}</span>}
         <button type="button" className="icon-button ml-auto" onClick={close} aria-label={t("Schließen", "Close")} title={t("Schließen", "Close")}>
           <X size={18} aria-hidden />
         </button>

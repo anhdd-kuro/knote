@@ -22,7 +22,7 @@ import { contentLocale, ct } from "@/modules/platform/content-locale";
 import { displayWeekdayDate } from "@/modules/shared/display-date";
 import { localeTag } from "@/modules/i18n/i18n";
 import { journalReview, plainText } from "./journal-extras";
-import { stillOpenTasks } from "@/modules/document-model/journal-review";
+import { commonText, stillOpenTasks } from "@/modules/document-model/journal-review";
 import { aiSummaryKey, monthPattern, monthRange, reviewPeriod, summaryKey } from "@/modules/shared/journal-nav";
 import { aiMarkdownToHtml } from "@/modules/ai/insert";
 import type { Identity, Page } from "@/modules/shared/types";
@@ -152,7 +152,7 @@ export async function summaryHtml(journal: Page, month: string) {
   const excerpts = new Map<string, string>();
   for (const day of review.days) {
     const html = (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, day.id)).limit(1))[0]?.html || "";
-    const text = plainText(html);
+    const text = plainText(await commonText(journal, html));
     excerpts.set(day.id, text.length > 140 ? `${text.slice(0, 140).trimEnd()} …` : text);
   }
   parts.push(
