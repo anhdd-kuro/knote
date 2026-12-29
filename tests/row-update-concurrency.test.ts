@@ -305,3 +305,31 @@ test("a meeting moved while somebody takes the time off its calendar record stil
   assert.deepEqual(outcome, ["saved", "saved"]);
   assert.equal((await stored(meeting.row_id)).cells[dateField], day(5));
 });
+
+test("a meeting whose calendar record never took its time leaves somebody's edit of that record alone", async () => {
+  const owner = await person("Owner13");
+  const { wid, pageId } = await tasks(owner, []);
+  await command(owner, { action: "workspace.modules", workspaceId: wid, turnOn: ["scheduling"] });
+  const { fields, views, version } = await database(pageId);
+  const calendar = { id: "plan", name: "Plan", type: "calendar", filters: [], sorts: [] };
+  await command(owner, { action: "database.update", pageId, version, fields, views: [...views, calendar] });
+  const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  await command(owner, { action: "scheduling.create", workspaceId: wid, title: "Review", start: `${day(3)}T10:00`, timeZone: "UTC", duration: 30, calendar: { pageId, viewId: "plan" } });
+  const meeting = await one<{ id: string; row_id: string }>("SELECT id,row_id FROM sched_meetings WHERE db_page_id=?", pageId);
+  assert.ok(meeting);
+  const made = await stored(meeting.row_id);
+  const [dateField] = Object.entries(made.cells).find(([, value]) => String(value).startsWith(day(3)))!;
+  const now = await database(pageId);
+  await command(owner, { action: "database.update", pageId, version: now.version, views: now.views, fields: now.fields.map((f) => (f.id === dateField ? { ...f, noTime: true } : f)) });
+  await command(owner, { action: "row.update", pageId, rowId: meeting.row_id, version: made.version, cells: { [dateField]: day(3) } });
+  const { version: rowVersion } = await stored(meeting.row_id);
+  const outcome = await whileHeld(
+    owner,
+    () => command(owner, { action: "row.update", pageId, rowId: meeting.row_id, version: rowVersion, cells: { title: "Review 2" } }, true),
+    () => command(owner, { action: "scheduling.update", meetingId: meeting.id, start: `${day(5)}T10:00` }),
+  );
+  assert.deepEqual(outcome, ["saved", "saved"]);
+  const { cells } = await stored(meeting.row_id);
+  assert.equal(cells.title, "Review 2");
+  assert.equal(cells[dateField], day(3));
+});

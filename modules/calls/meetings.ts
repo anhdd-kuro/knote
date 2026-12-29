@@ -427,10 +427,12 @@ async function moveCalendarRecord(user: Identity, m: MeetingRow) {
     await move(row.version, cells);
   } catch (error) {
     if (!(error instanceof Error && "changedWhileWaiting" in error && error.changedWhileWaiting)) return;
+    const fitting = (stored: string) => withoutNewTimes(fieldsList, cells, m.time_zone, JSON.parse(stored));
+    if (fitting(row.cells) !== cells) return;
     const [now] = await orm.select({ version: rowsTable.version, cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.id, m.row_id)).limit(1);
     if (!now) return;
     try {
-      await move(now.version, withoutNewTimes(fieldsList, cells, m.time_zone, JSON.parse(now.cells)));
+      await move(now.version, fitting(now.cells));
     } catch {}
   }
 }
