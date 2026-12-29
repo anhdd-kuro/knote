@@ -22508,7 +22508,7 @@
         "modules/databases/ui/inline-cell-editor.tsx",
         "modules/screens/ui/database-view.tsx"
       ],
-      "note": "Escape restores focus to the keyboard cell rather than its row; coordinate changes to focus with the database grid keyboard handling."
+      "note": "Escape restores focus to the keyboard cell rather than its row; coordinate changes to focus with the database grid keyboard handling. After the focus leaves, the cell waits with closing while something in it carries data-saving (an upload disables its button, which drops the focus)."
     },
     {
       "from": "modules/publishing/ui/share-dialog.tsx",
