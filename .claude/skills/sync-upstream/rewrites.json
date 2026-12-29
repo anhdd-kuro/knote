@@ -68836,7 +68836,20 @@
       "to": [
         "modules/platform/db-driver/dialect.ts"
       ],
-      "note": "Move the standalone Object.defineProperty getter for sql.name into the typed dialect object and resolve the active backend on every access. forNoKeyUpdate is the fork's: the weaker row lock for a record that is only updated."
+      "note": "Move the standalone Object.defineProperty getter for sql.name into the typed dialect object and resolve the active backend on every access."
+    },
+    {
+      "from": "modules/platform/db-driver/dialect.ts",
+      "names": [
+        "Dialect",
+        "sqliteDialect",
+        "postgresDialect",
+        "sql"
+      ],
+      "to": [
+        "modules/platform/db-driver/dialect.ts"
+      ],
+      "note": "forNoKeyUpdate is the fork's: the weaker row lock for a record that is only updated."
     },
     {
       "from": "modules/platform/db-driver/dialect.ts",
