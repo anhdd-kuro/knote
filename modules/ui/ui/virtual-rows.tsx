@@ -468,7 +468,7 @@ export function VirtualRows({
     };
     if (before === keys || (before.length === keys.length && before.every((k, i) => k === keys[i]))) readEnds();
     else {
-      focusAt.current = moved(focusAt.current);
+      if (focusAt.current?.key !== rowAround(document.activeElement, top.current?.parentElement, attribute)) focusAt.current = moved(focusAt.current);
       if (all) return checkSelection();
       ends.current = endsNow().map((now, i) => moved(now?.after ? (ends.current[i] ?? now) : now));
     }
@@ -671,18 +671,21 @@ export function VirtualRows({
       lastFocused.current = key;
       update();
     };
-    const pointed = () => {
-      focusAt.current = null;
-    };
+    const pointed = () =>
+      requestAnimationFrame(() => {
+        if (rowAround(document.activeElement, top.current?.parentElement, attribute) === null) focusAt.current = null;
+      });
     if (as === "li") {
       document.addEventListener("focusin", focused);
       document.addEventListener("pointerdown", pointed, true);
+      document.addEventListener("mousedown", pointed, true);
       window.addEventListener("beforeprint", beforePrint);
       window.addEventListener("afterprint", redraw);
     }
     return () => {
       document.removeEventListener("focusin", focused);
       document.removeEventListener("pointerdown", pointed, true);
+      document.removeEventListener("mousedown", pointed, true);
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
       gaps?.disconnect();

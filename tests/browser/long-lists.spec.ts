@@ -16,7 +16,7 @@ const AREAS = ["Nord", "Süd", "West"];
 const created = z.object({ id: z.string() });
 const stored = z.object({
   database: z.object({ version: z.number(), views: z.array(z.object({ id: z.string(), rowOrder: z.array(z.string()).optional() })) }),
-  rows: z.array(z.object({ id: z.string(), cells: z.object({ title: z.string() }).catchall(z.unknown()) })),
+  rows: z.array(z.object({ id: z.string(), version: z.number(), cells: z.object({ title: z.string() }).catchall(z.unknown()) })),
 });
 async function start(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
@@ -1288,6 +1288,47 @@ test("Tab goes on from the place of a focused record that somebody else filters 
     expect(await focused(page), `${line} ${key}`).toContain(name(next).slice(6));
     await expect(row(page, CHECK, next)).toBeInViewport();
   }
+  expect(app.errors).toEqual([]);
+});
+
+test("Tab goes on from a record whose handle was clicked again before somebody else filters it out", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
+  const app = await start(page);
+  const id = await sprints(app, "Griff");
+  await open(page, id, SPRINT);
+  for (const [key, next] of [["Tab", 801], ["Shift+Tab", 400]] as const) {
+    await scrollToRow(page, SPRINT, 600);
+    for (let n = 0; n < 2; n++) await row(page, SPRINT, 600).locator(".sprint-row-handle").click();
+    expect(await focused(page)).toBe("0600 BUTTON");
+    await change(app, id, only(["Nord", "West"]));
+    await expect(row(page, SPRINT, 600)).toHaveCount(0, { timeout: 20_000 });
+    await idle(page);
+    expect(await focused(page)).toBe("- BODY");
+    await page.keyboard.press(key);
+    expect(await focused(page), key).toContain(name(next).slice(6));
+    await change(app, id, { filters: [] });
+    await expect(page.getByText("1200 Einträge")).toBeAttached({ timeout: 20_000 });
+  }
+  expect(app.errors).toEqual([]);
+});
+
+test("Tab after a tick goes on to the next record, also when somebody else moved one above it before", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Verschoben", { type: "checklist" });
+  await open(page, id, CHECK);
+  await row(page, CHECK, 5).getByRole("checkbox").focus();
+  const { database, rows } = await app.read(id);
+  const find = (n: number) => rows.find((r) => r.cells.title === name(n))!;
+  await app.command({ action: "row.move", pageId: id, viewId: "view", version: database.version, rowId: find(1000).id, rowVersion: find(1000).version, targetId: find(5).id, placement: "before" });
+  await expect(row(page, CHECK, 1000)).toBeInViewport({ timeout: 20_000 });
+  await idle(page);
+  expect(await focused(page)).toBe("0005 tick");
+  await page.keyboard.press("Space");
+  await expect(row(page, CHECK, 5)).toHaveCount(0);
+  await idle(page);
+  await page.keyboard.press("Tab");
+  expect(await focused(page)).toBe("0006 tick");
   expect(app.errors).toEqual([]);
 });
 
