@@ -456,7 +456,7 @@ import type { ApplyMode } from "@/modules/database-model/record-placeholders";
 import { windowSpec } from "@/modules/database-model/ui/page-rows";
 import { downloadExport, downloadPdf } from "@/modules/import-export/ui/export-download";
 import { requestPrint } from "@/modules/import-export/ui/print-dialog";
-import { VirtualRows, VIRTUAL_MIN, holdRow, revealRow, rowBeside, rowMemory, virtualDrawn, virtualKeys } from "@/modules/ui/ui/virtual-rows";
+import { VirtualRows, VIRTUAL_MIN, bringIntoView, holdRow, revealRow, rowBeside, rowMemory, virtualDrawn, virtualKeys } from "@/modules/ui/ui/virtual-rows";
 import { exportName } from "@/modules/shared/export-name";
 import { PDF_MAX_RECORDS } from "@/modules/shared/print-options";
 // What the server answers for the file's unique keys (rows.import.match).
@@ -1908,7 +1908,7 @@ function DatabaseViewBody({
     e.preventDefault();
     setRowId(next);
     revealRow(root, next);
-    root?.querySelector(`[data-row-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    bringIntoView(root?.querySelector(`[data-row-id="${CSS.escape(next)}"]`), { block: "nearest", inline: "nearest" });
   });
   // The database as it is now, for "Undo" after it changed (#242).
   const databaseRef = useRef(data.database);
@@ -2633,7 +2633,7 @@ function DatabaseViewBody({
     setRowId(id, undefined, undefined, undefined, true);
     // The view behind (a side peek beside it) shows where it is.
     revealRow(boardRef.current, id);
-    boardRef.current?.querySelector(`[data-row-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    bringIntoView(boardRef.current?.querySelector(`[data-row-id="${CSS.escape(id)}"]`), { block: "nearest", inline: "nearest" });
   };
   const stepNext = stepPosition?.next
     ? () => stepTo(stepPosition.next!)

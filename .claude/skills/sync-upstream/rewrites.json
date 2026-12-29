@@ -96118,6 +96118,16 @@
       "note": "Long lists: the row at a height also with a gap between rows."
     },
     {
+      "from": "modules/app-shell/ui/find-in-page.tsx",
+      "names": [
+        "scrollTo"
+      ],
+      "to": [
+        "modules/app-shell/ui/find-in-page.tsx"
+      ],
+      "note": "Long lists: scrolling to a match goes through bringIntoView (modules/ui/ui/virtual-rows.tsx), so Tab goes on from the match also when its record is far away."
+    },
+    {
       "from": "tests/browser/home-flowlet.spec.ts",
       "names": [],
       "to": [

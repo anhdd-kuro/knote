@@ -1425,6 +1425,25 @@ for (const rights of ["write", "read"] as const)
     expect(app.errors).toEqual([]);
   });
 
+test("Tab goes on from the last match after the find bar is closed and the page scrolled", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+  const app = await start(page);
+  await open(page, await app.database("Gefunden", { type: "checklist" }), CHECK);
+  for (const [key, control] of [["Tab", "0900 BUTTON"], ["Shift+Tab", "0900 title"]] as const) {
+    await openFind(page);
+    await page.locator(".find-bar").getByRole("searchbox").fill(name(900));
+    await expect(page.locator(".find-count")).toHaveText("1/1");
+    await expect(row(page, CHECK, 900)).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".find-bar")).toHaveCount(0);
+    await scrollPane(page, "start");
+    await idle(page);
+    await page.keyboard.press(key);
+    expect(await focused(page), key).toBe(control);
+  }
+  expect(app.errors).toEqual([]);
+});
+
 test("Tab after a tick goes on to the next record, also when somebody else moved one above it before", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);

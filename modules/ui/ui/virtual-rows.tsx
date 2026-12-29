@@ -249,6 +249,13 @@ function onFocus(event: Event) {
   if (at.key) list.focused(at.key);
   list.now();
 }
+export function bringIntoView(el: Element | null | undefined, options: ScrollIntoViewOptions) {
+  if (!el) return;
+  el.scrollIntoView(options);
+  press = null;
+  const { list, at } = startAt(el);
+  if (at) list?.now();
+}
 function onPress(event: Event) {
   press = { event, before: tabStart() };
   const { list, at } = startAt(event.target);

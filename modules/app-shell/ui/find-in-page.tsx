@@ -12,7 +12,7 @@ import { CaretDown, CaretUp, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { isFolded, unfoldElement } from "@/modules/ui/heading-folds";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
-import { drawForFind } from "@/modules/ui/ui/virtual-rows";
+import { bringIntoView, drawForFind } from "@/modules/ui/ui/virtual-rows";
 
 const MAX = 2000;
 const SKIP = "script, style, noscript, textarea, input, select, .find-bar, [aria-hidden='true'], [hidden]";
@@ -126,7 +126,7 @@ function scrollTo(range: Range | undefined) {
   const box = range!.getBoundingClientRect();
   // Only when it is not already comfortably in view.
   if (box.top < 80 || box.bottom > window.innerHeight - 80 || box.height === 0)
-    element.scrollIntoView({ block: "center", behavior: "instant" });
+    bringIntoView(element, { block: "center", behavior: "instant" });
 }
 
 export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose: () => void; focusKey: number }) {
