@@ -137,15 +137,15 @@ export function BreadcrumbBar({
       ) : screen === "library" && librarySpace ? (
         <span className="library-crumbs inline-flex items-center gap-fixed-6 min-w-[0]">
           <a href={`#${LIBRARY_HOME}`}>{t("Bibliothek", "Library")}</a>
-          <span className="breadcrumb-divider text-muted-foreground">/</span>
+          <span className="breadcrumb-divider shrink-0 text-muted-foreground">/</span>
           {libraryPlace?.bookId ? (
             <>
               <a href={`#${libraryHash(librarySpace.id)}`}>{librarySpace.name}</a>
-              <span className="breadcrumb-divider text-muted-foreground">/</span>
+              <span className="breadcrumb-divider shrink-0 text-muted-foreground">/</span>
               {libraryPlace.chapterId ? (
                 <>
                   <a href={`#${libraryHash(librarySpace.id, libraryPlace.bookId)}`}>{titledPages.find((p) => p.id === libraryPlace.bookId)?.title || t("Buch", "Book")}</a>
-                  <span className="breadcrumb-divider text-muted-foreground">/</span>
+                  <span className="breadcrumb-divider shrink-0 text-muted-foreground">/</span>
                   <span>{titledPages.find((p) => p.id === libraryPlace.chapterId)?.title || t("Kapitel", "Chapter")}</span>
                 </>
               ) : (

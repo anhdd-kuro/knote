@@ -25504,9 +25504,7 @@
         ".loading-content"
       ],
       "to": [
-        "modules/app-shell/ui/page-view/page-screen.tsx",
         "modules/app-shell/ui/page-view/shell-screens.tsx",
-        "modules/app-shell/ui/split-pane.tsx",
         "modules/scheduling/ui/meeting-view.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
@@ -30588,17 +30586,6 @@
       ],
       "to": [
         "modules/documents/ui/library-create-dialog.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/library.css",
-      "names": [
-        ".library-search-failed"
-      ],
-      "to": [
-        "modules/documents/ui/library-view.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -112360,6 +112347,81 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".connect-app-from, .connect-app-scope",
+        ".connect-app-from",
+        ".connect-app-from > svg",
+        ".connect-app-from span",
+        ".connect-app-from strong",
+        ".connect-app-from p",
+        ".connect-app-scope",
+        ".connect-app-scope legend",
+        ".connect-app-scope label",
+        ".connect-app-scope input",
+        ".connect-app-scope strong, .connect-app-scope small",
+        ".connect-app-scope strong",
+        ".connect-app-scope small",
+        ".connect-app-actions",
+        ".auth-screen[data-screen=\"connect-app\"] .button.wide"
+      ],
+      "classes": [
+        "connect-app-from",
+        "connect-app-scope",
+        "connect-app-actions"
+      ],
+      "to": [
+        "modules/auth/ui/connect-app.tsx"
+      ],
+      "note": "Tailwind: the screen where an app asks to be connected (#1862) is utilities; its buttons keep the radius of every account page. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/page-properties.css",
+      "names": [
+        ".tag-bulk",
+        ".tag-bulk p",
+        ".tag-bulk .modal-actions",
+        ".tag-bulk .modal-actions .button",
+        ".tag-bulk-search",
+        ".tag-bulk-failed",
+        ".tag-bulk-list",
+        ".tag-bulk-merge .tag-bulk-list",
+        ".tag-bulk-list > :is(li, .checkbox-label)",
+        ".tag-bulk-list .page-tag",
+        ".tag-bulk-list > li > .muted",
+        "@media (pointer: coarse) › .tag-settings-bulk > .checkbox-label, .tag-settings-bulk > :is(.button, .icon-button), .tag-settings-more, .tag-bulk .button, .tag-bulk-list > .checkbox-label"
+      ],
+      "prefixes": [
+        "tag-bulk"
+      ],
+      "to": [
+        "modules/settings/ui/user/tag-bulk.tsx"
+      ],
+      "note": "Tailwind: the dialogs that merge or delete several tags (#1874) are utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/page-properties.css",
+      "names": [
+        ".tag-settings-bulk"
+      ],
+      "to": [
+        "modules/settings/ui/user/tags.tsx"
+      ],
+      "note": "Tailwind: the bar for several tags (#1874), its narrow and touch rules included, is utilities. (Sync 669adfa8)",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/page-properties.css",
+      "names": [
+        ".tag-settings-more"
+      ],
+      "to": [
+        "modules/settings/ui/user/tags.tsx"
+      ],
+      "note": "Tailwind: \"show more tags\" (#1874) is utilities. (Sync 669adfa8)",
+      "inlineUtilities": true
     }
   ]
 }

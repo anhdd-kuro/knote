@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ZipFile } from "yazl";
+import { z } from "zod";
 // @ts-ignore – plain JavaScript module
 import { ACCOUNT, seedAccount } from "../../production-server.mjs";
 import { commandFor } from "../seed";
@@ -34,10 +35,15 @@ export async function seedWays(api: APIRequestContext, origin: string, { dataDir
   } finally {
     sqlite.close();
   }
-  return { ids: { ...base, sandboxId } as Ids, sessions: { colleague } };
+  // The ways make what else they need themselves.
+  const ids: Ids = {
+    ...base, sandboxId, whiteboardId: "", journalId: "", notebookId: "", dashboardId: "", rowId: "",
+    publicDocToken: "", publicDbToken: "", shareLinkToken: "", formToken: "", ticketsId: "",
+  };
+  return { ids, sessions: { colleague } };
 }
 
-const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: typeof name === "string" });
+const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: !(name instanceof RegExp) });
 const dialog = (page: Page, name: string | RegExp) => page.getByRole("dialog", { name });
 const LONG_WAIT = { timeout: 30_000 };
 
@@ -82,15 +88,15 @@ export const WAY_SCENES: Scene[] = [
     await page.locator("input[name=password]").fill(PASSWORD);
     await ctx.shot("02-account", "the account filled in");
     await button(page, "Create account").last().click();
-    const intro = dialog(page, "Welcome to Flowplan");
+    const intro = dialog(page, "Welcome to K-Note");
     await intro.waitFor({ timeout: 60_000 });
     await ctx.shot("03-welcome", "the introduction, first step");
     await button(intro, "Continue").click();
     await ctx.shot("04-source", "where from");
-    await intro.getByRole("radio", { name: /fresh|new/i }).first().check().catch(() => {});
+    await Promise.allSettled([intro.getByRole("radio", { name: /fresh|new/i }).first().check()]);
     await button(intro, "Continue").click();
     await ctx.shot("05-purpose", "what for");
-    await intro.getByRole("radio", { name: "Personal" }).check().catch(() => {});
+    await Promise.allSettled([intro.getByRole("radio", { name: "Personal" }).check()]);
     await button(intro, /Continue/).last().click();
     await intro.getByRole("heading", { name: "All set!" }).waitFor(LONG_WAIT);
     await ctx.shot("06-all-set", "all set");
@@ -129,7 +135,7 @@ export const WAY_SCENES: Scene[] = [
     await ctx.shot("13-new-link", "share: the new link's form");
     await sheet.getByLabel("Link name").fill("Family");
     const [response] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/command") && /share\.create/.test(r.request().postData() ?? "")), button(sheet, "Create link").click()]);
-    const { token } = (await response.json()) as { token: string };
+    const { token } = z.object({ token: z.string() }).parse(await response.json());
     await page.waitForTimeout(800);
     await ctx.shot("14-link-made", "share: the link is there");
     const visitor = await ctx.person();
@@ -160,9 +166,11 @@ export const WAY_SCENES: Scene[] = [
     await button(wizard, "Done").click();
     await page.waitForTimeout(1500);
     await ctx.shot("07-after", "after “Done”: where are my things?");
-    const boot = await (await page.request.get(`${ctx.origin}/api/bootstrap`)).json();
-    const database = (boot.pages as { id: string; kind: string; title: string }[]).find((p) => p.kind === "database" && /Aufgaben/.test(p.title));
-    if (!database) throw new Error(`No database came in: ${boot.pages.map((p: { title: string }) => p.title).join(", ")}`);
+    const { pages } = z
+      .object({ pages: z.array(z.object({ id: z.string(), kind: z.string(), title: z.string() })) })
+      .parse(await (await page.request.get(`${ctx.origin}/api/bootstrap`)).json());
+    const database = pages.find((p) => p.kind === "database" && /Aufgaben/.test(p.title));
+    if (!database) throw new Error(`No database came in: ${pages.map((p) => p.title).join(", ")}`);
     await ctx.open(`#page=${database.id}`);
     await page.waitForTimeout(1500);
     await ctx.shot("08-database", "the imported database");
@@ -259,7 +267,7 @@ export const WAY_SCENES: Scene[] = [
     ]);
     await page.waitForTimeout(800);
     await ctx.shot("02-invited", "invited: what now?");
-    const { pending } = (await response.json()) as { pending: { email: string; inviteToken?: string }[] };
+    const { pending } = z.object({ pending: z.array(z.object({ email: z.string(), inviteToken: z.string().nullish() })) }).parse(await response.json());
     const copy = button(sheet, /^Copy invitation link for lena/).first();
     await copy.click();
     await page.waitForTimeout(400);
@@ -280,7 +288,7 @@ export const WAY_SCENES: Scene[] = [
     await guest.locator(".sidebar, [role=dialog]").first().waitFor({ state: "attached", timeout: 60_000 });
     await guest.waitForTimeout(4000);
     await ctx.shot("06-guest-arrived", "signed up: is the page there?", guest);
-    const intro = dialog(guest, "Welcome to Flowplan");
+    const intro = dialog(guest, "Welcome to K-Note");
     // Not any more since the invitation leads straight to the page.
     if (await intro.isVisible()) {
       await button(intro, /Skip introduction/).click();
@@ -295,7 +303,7 @@ export const WAY_SCENES: Scene[] = [
     await guest.getByText("Fish rolls").first().waitFor(LONG_WAIT);
     await ctx.shot("09-guest-page", "the shared page", guest);
     await ctx.open(`#page=${pageId}`);
-    await share(page, ctx, false).catch(() => {});
+    await Promise.allSettled([share(page, ctx, false)]);
     await page.waitForTimeout(1000);
     await ctx.shot("10-owner", "the owner looks again: has the guest come?");
   }),

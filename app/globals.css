@@ -37699,7 +37699,7 @@ td > span > .required-missing:only-child {
   flex-wrap: nowrap;
   gap: 8px;
 }
-.calendar-controls h3.calendar-title {
+.calendar-controls h2.calendar-title {
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;

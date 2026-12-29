@@ -103,7 +103,7 @@ export function PageComment({
       : comment.name;
   const importedBy = imported ? t(`Importiert von ${comment.name}`, `Imported by ${comment.name}`) : undefined;
   const internal = comment.internal ? (
-    <span className={`${kindClass} text-warn`}>
+    <span className={`${kindClass} text-instance-warn-text dark:text-push-problem-dark`}>
       <LockSimple aria-hidden /> {t("Intern", "Internal")}
     </span>
   ) : null;

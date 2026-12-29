@@ -65,10 +65,10 @@ type Options = {
 
 // Sets only run on request: they are not part of the nightly site, the
 // visual baselines or a pull request's screenshots.
-const SETS: Record<string, () => Promise<SceneSet>> = {
-  states: async () => (await import("./states")).STATES,
-  ways: async () => (await import("./states")).WAYS,
-};
+const SETS = new Map<string, () => Promise<SceneSet>>([
+  ["states", async () => (await import("./states")).STATES],
+  ["ways", async () => (await import("./states")).WAYS],
+]);
 
 function parseArgs(argv: string[]): Options {
   const o: Options = { only: [], scenes: [], dist: "dist", devices: [], themes: [], concurrency: 4, out: "gallery-out", build: false, open: false, list: false, serve: false, webp: false, noShots: false };
@@ -97,7 +97,7 @@ function parseArgs(argv: string[]): Options {
     else if (a === "--cname") o.cname = value();
     else if (a === "--set") {
       o.set = value();
-      if (!SETS[o.set]) throw new Error(`--set: ${Object.keys(SETS).join(" or ")}`);
+      if (!SETS.has(o.set)) throw new Error(`--set: ${[...SETS.keys()].join(" or ")}`);
     } else if (a === "--shard") {
       const m = /^(\d+)\/(\d+)$/.exec(value());
       if (!m || !+m[1] || +m[1] > +m[2]) throw new Error("--shard needs i/n, e.g. 2/6");
@@ -242,7 +242,7 @@ process.on("unhandledRejection", (error) => console.warn(`Gallery: a scene left 
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const set = options.set ? await SETS[options.set]() : null;
+  const set = options.set ? await SETS.get(options.set)?.() : null;
   const all = set?.scenes ?? SCENES;
   const unknown = options.scenes.filter((id) => !all.some((s) => s.id === id));
   if (unknown.length) throw new Error(`--scene: no scene ${unknown.join(", ")} (see --list)`);
@@ -400,7 +400,9 @@ async function main() {
       page.on("pageerror", (e) => result.pageErrors.push(e.message.split("\n")[0]));
       // What an error boundary caught is only in the console.
       const logged: string[] = [];
-      page.on("console", (m) => void (m.type() === "error" && logged.push(m.text().split("\n")[0].slice(0, 200))));
+      page.on("console", (m) => {
+        if (m.type() === "error") logged.push(m.text().split("\n")[0].slice(0, 200));
+      });
       const ctx: SceneContext = {
         origin: origin!,
         ids,
@@ -493,7 +495,7 @@ async function main() {
         await Promise.allSettled([...result.context.pages(), result.context].map((routed) => routed.unrouteAll({ behavior: "ignoreErrors" })));
         await Promise.allSettled([withDeadline(result.context.close(), 10_000, "close")]);
       }
-      for (const other of result.people) await withDeadline(other.close(), 10_000, "close").catch(() => {});
+      await Promise.allSettled(result.people.map((other) => withDeadline(other.close(), 10_000, "close")));
       const shot: Shot = {
         scene: scene.id,
         group: scene.group,

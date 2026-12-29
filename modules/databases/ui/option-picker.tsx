@@ -52,7 +52,7 @@ type Look = {
 function useLook(field: Field, people: readonly PickerPerson[] | undefined): Look {
   const t = useT();
   if (!people)
-    return { options: field.options || [], person: false, nameOf: (o) => o, chip: (o) => choiceChipClass(field, o), content: (o) => <span className="chip-name">{o}</span> };
+    return { options: field.options || [], person: false, nameOf: (o) => o, chip: (o) => choiceChipClass(field, o), content: (o) => <span className="chip-name min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{o}</span> };
   const names = new Map(people.map((p) => [p.id, p.name]));
   const byId = new Map(people.map((p) => [p.id, p]));
   const sameName = (p: PickerPerson) => people.filter((q) => q.name.trim().toLowerCase() === p.name.trim().toLowerCase()).length > 1;

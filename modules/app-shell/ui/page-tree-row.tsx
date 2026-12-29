@@ -261,7 +261,7 @@ export const PageTreeRow = memo(function PageTreeRow({
       {selecting && (
         <input
           type="checkbox"
-          className="page-select m-[0_theme(--spacing-fixed-2)_0_0] shrink-0"
+          className="page-select m-[0_theme(--spacing-fixed-5)] shrink-0"
           aria-label={t(`${p.title} auswählen`, `Select ${p.title}`)}
           checked={multiSelected}
           onChange={() => actions.select(p.id)}

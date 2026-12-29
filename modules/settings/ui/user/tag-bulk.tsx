@@ -155,7 +155,7 @@ export default function TagBulkDialog({
           <>
             <p className="m-0">{t("Alles mit einem dieser Tags bekommt den Tag, den du hier wählst. Die anderen werden gelöscht.", "Everything with one of these tags gets the tag you choose here. The others are deleted.")}</p>
             {list(sources)}
-            <span className="admin-search tag-bulk-search inline-flex w-full items-center gap-fixed-8 p-[0_theme(--spacing-fixed-10)] [background:var(--bg)] text-muted-foreground">
+            <span className="admin-search tag-bulk-search inline-flex w-full items-center gap-fixed-8 bg-background px-fixed-10 py-0 text-muted-foreground">
               <MagnifyingGlass size={16} aria-hidden />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("Ziel-Tag suchen", "Search the target tag")} placeholder={t("Ziel-Tag suchen …", "Search the target tag …")} />
             </span>

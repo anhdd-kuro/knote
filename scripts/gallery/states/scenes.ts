@@ -8,11 +8,11 @@
 // a phone, the sidebar, every kind of page) and the dialogs everyone needs
 // (search, quick capture, share).
 import type { Locator, Page } from "@playwright/test";
-import type { Scene, SceneContext } from "../types";
-import type { StateIds } from "./seed";
+import type { FixtureOptions, Scene, SceneContext } from "../types";
+import { stateIds, type StateIds } from "./seed";
 
-const S = (ctx: SceneContext) => ctx.ids as StateIds;
-const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: typeof name === "string" });
+const S = (ctx: SceneContext) => stateIds.parse(ctx.ids);
+const button = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: !(name instanceof RegExp) });
 
 // ------------------------------------------------------------------ views
 
@@ -30,7 +30,7 @@ type View = {
   // What stands on the screen once it is loaded; language-neutral.
   ready?: string;
   // What to do after opening (a dialog over a page, the drawer).
-  then?: (page: Page, ctx: SceneContext) => Promise<void>;
+  after?: (page: Page, ctx: SceneContext) => Promise<void>;
   // States that make no sense for the view.
   skip?: ("empty" | "loading" | "error" | "viewer" | "locked")[];
 };
@@ -52,7 +52,7 @@ async function openShare(page: Page, ctx: SceneContext) {
 
 const VIEWS: View[] = [
   { id: "home", name: "Start page", hash: () => "#home", skip: ["locked"] },
-  { id: "sidebar", name: "Sidebar", hash: (ctx, where) => (where === UNTIDY ? `#page=${S(ctx).deepId}` : "#home"), then: async (page, ctx) => void (ctx.phone && (await openDrawer(page))), skip: ["loading", "error", "locked"] },
+  { id: "sidebar", name: "Sidebar", hash: (ctx, where) => (where === UNTIDY ? `#page=${S(ctx).deepId}` : "#home"), after: async (page, ctx) => { if (ctx.phone) await openDrawer(page); }, skip: ["loading", "error", "locked"] },
   { id: "document", name: "Document", hash: pageOf("documentId"), ready: ".ProseMirror, .read-only-document, .document-body" },
   { id: "table", name: "Database: table", hash: pageOf("databaseId", "&view=table") },
   { id: "board", name: "Database: board", hash: pageOf("databaseId", "&view=board"), skip: ["loading", "error", "locked"] },
@@ -71,7 +71,7 @@ const VIEWS: View[] = [
   { id: "dashboard", name: "Dashboard", hash: pageOf("dashboardId") },
   { id: "chat", name: "Chat", hash: (ctx, where) => (where.ids(ctx).channelId ? `#chat/${where.ids(ctx).channelId}` : "#chat"), skip: ["locked"] },
   { id: "settings", name: "Settings: members", hash: () => "#settings/members", skip: ["locked"] },
-  { id: "share", name: "Share dialog", hash: pageOf("documentId"), then: openShare, skip: ["loading", "error", "locked"] },
+  { id: "share", name: "Share dialog", hash: pageOf("documentId"), after: openShare, skip: ["loading", "error", "locked"] },
   { id: "files", name: "Files (folder)", hash: pageOf("folderId") },
 ];
 
@@ -81,7 +81,7 @@ async function show(page: Page, ctx: SceneContext, view: View, where: Where, { a
   await ctx.open(view.hash(ctx, where));
   await loaded(page);
   if (view.ready) await page.locator(view.ready).first().waitFor({ timeout: 20_000 });
-  if (action) await view.then?.(page, ctx);
+  if (action) await view.after?.(page, ctx);
 }
 
 // The view opened from another place in the app, as a click does, after
@@ -97,7 +97,12 @@ const isData = (url: URL) => url.pathname.startsWith("/api/") && !/^\/api\/(heal
 const failing = (page: Page) => page.route(isData, (route) => route.fulfill({ status: 500, json: { error: "Der Server hat einen Fehler gemeldet." } }));
 
 const wants = (state: NonNullable<View["skip"]>[number]) => VIEWS.filter((v) => !v.skip?.includes(state));
-const scene = (state: string, view: View, title: string, more: Partial<Scene>): Scene => ({ id: `${state}-${view.id}`, group: "States", title: `${view.name} – ${title}`, ...(view.id === "journal" ? { realTime: true } : {}), ...more });
+const scene = (state: string, view: View, title: string, more: Partial<Scene>): Scene => ({ id: `${state}-${view.id}`, group: "States", title: `${view.name} – ${title}`, realTime: view.id === "journal", ...more });
+
+// The kind of page to lock for each view that can be locked.
+const LOCKED_KINDS = new Map<string, NonNullable<FixtureOptions["kind"]>>([
+  ["document", "document"], ["table", "database"], ["whiteboard", "whiteboard"], ["journal", "journal"], ["dashboard", "dashboard"], ["files", "folder"],
+]);
 
 const LANGUAGES = [
   { id: "de", language: "de-DE", name: "German" },
@@ -213,14 +218,14 @@ export const STATE_SCENES: Scene[] = [
   ...wants("loading").map((v) => scene("loading", v, "no answer for eleven seconds", {
     realTime: true,
     steps: async (page, ctx) => {
-      await arrive(page, ctx, v, async () => void (await page.route(isData, () => {})));
+      await arrive(page, ctx, v, async () => { await page.route(isData, () => {}); });
       await page.waitForTimeout(11_000);
     },
   })),
   ...wants("error").map((v) => scene("error", v, "its data does not come (error 500)", {
     realTime: true,
     steps: async (page, ctx) => {
-      await arrive(page, ctx, v, async () => void (await failing(page)));
+      await arrive(page, ctx, v, async () => { await failing(page); });
       await page.waitForTimeout(4000);
     },
   })),
@@ -228,8 +233,9 @@ export const STATE_SCENES: Scene[] = [
   ...wants("viewer").map((v) => scene("viewer", v, "someone who may only read", { session: "viewer", steps: (page, ctx) => show(page, ctx, v, UNTIDY) })),
   ...wants("locked").filter((v) => v.id !== "record").map((v) => scene("locked", v, "set to read-only", {
     steps: async (page, ctx) => {
-      const kind = { document: "document", table: "database", whiteboard: "whiteboard", journal: "journal", dashboard: "dashboard", files: "folder" }[v.id] as "document";
-      const pageId = await ctx.fixture({ kind, title: "Schreibgeschützt", ...(kind === "document" ? { html: "<h2>Satzung</h2><p>Beschlossen am 14. Oktober.</p><ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"false\"><p>Unterschreiben</p></li></ul>" } : {}) });
+      const kind = LOCKED_KINDS.get(v.id);
+      if (!kind) throw new Error(`No kind of page to lock for the view ${v.id}`);
+      const pageId = await ctx.fixture({ kind, title: "Schreibgeschützt", html: kind !== "document" ? undefined : "<h2>Satzung</h2><p>Beschlossen am 14. Oktober.</p><ul data-type=\"taskList\"><li data-type=\"taskItem\" data-checked=\"false\"><p>Unterschreiben</p></li></ul>" });
       if (v.id === "journal") await ctx.command({ action: "journal.lock", pageId, pin: "246810" }).then(() => ctx.command({ action: "journal.relock", pageId }));
       else await ctx.command({ action: "page.update", pageId, patch: { locked: true } });
       await ctx.open(`#page=${pageId}`);

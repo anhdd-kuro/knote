@@ -6,18 +6,21 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { z } from "zod";
 
-export type AxeNode = {
-  rule: string;
-  impact: string;
-  help: string;
+const axeNode = z.object({
+  rule: z.string(),
+  impact: z.string(),
+  help: z.string(),
   // The cause: "button.icon-button", ".toolbar > button".
-  where: string;
-  html: string;
+  where: z.string(),
+  html: z.string(),
   // colour contrast: "#777 on #fff, 3.9:1 (4.5:1)"
-  detail: string;
-};
-export type AxeFinding = AxeNode & { scene: string; variant: string };
+  detail: z.string(),
+});
+export type AxeNode = z.infer<typeof axeNode>;
+export const axeFinding = axeNode.extend({ scene: z.string(), variant: z.string() });
+export type AxeFinding = z.infer<typeof axeFinding>;
 
 // As the quality check (scripts/quality-check.mjs): WCAG 2.x A/AA and axe's
 // best practices.
@@ -30,7 +33,7 @@ export async function runAxe(page: Page): Promise<AxeNode[]> {
   // Through the debugger, not a script element: the page's CSP stays as it is.
   await page.evaluate(source);
   // As text: tsx wraps named functions in a helper the page does not have.
-  return (await page.evaluate(`(${COLLECT})(${JSON.stringify(AXE_TAGS)})`)) as AxeNode[];
+  return z.array(axeNode).parse(await page.evaluate(`(${COLLECT})(${JSON.stringify(AXE_TAGS)})`));
 }
 
 const COLLECT = `async (tags) => {

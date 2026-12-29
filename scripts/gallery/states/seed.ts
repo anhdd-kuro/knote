@@ -8,12 +8,13 @@ import type { APIRequestContext } from "@playwright/test";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
 import { diagramPng, DIAGRAM_REGIONS } from "../../../tests/helpers/png";
 // @ts-ignore – plain JavaScript module
 import { ACCOUNT, seedAccount } from "../../production-server.mjs";
 import { commandFor, GALLERY_DAY } from "../seed";
-import type { JsonValue } from "../../../modules/shared/json-value";
-import type { Ids, Seeded } from "../types";
+import type { JsonMembers } from "../../../modules/shared/json-value";
+import type { Seeded } from "../types";
 
 export const PASSWORD = "ein-langes-passwort";
 export const LONG = {
@@ -33,16 +34,47 @@ const PEOPLE = {
   viewer: "Bartholomäus Wolkenstein",
 };
 
-export type StateIds = Ids & {
-  folderId: string;
-  deepId: string;
-  spreadsheetId: string;
-  presentationId: string;
-  channelId: string;
-  longTaskRow: string;
+const id = z.string();
+const everyKind = z.object({ workspaceId: id, spaceId: id, documentId: id, databaseId: id, whiteboardId: id, journalId: id, dashboardId: id, folderId: id, channelId: id });
+export const stateIds = everyKind.extend({
+  // The rest of the ids every seed has (Ids in ../types.ts).
+  workflowId: id,
+  notebookId: id,
+  sandboxId: id,
+  rowId: id,
+  publicDocToken: id,
+  publicDbToken: id,
+  shareLinkToken: id,
+  formToken: id,
+  ticketsId: id,
+  deepId: id,
+  spreadsheetId: id,
+  presentationId: id,
+  longTaskRow: id,
   // The same kinds of page in the workspace of the person who has nothing yet.
-  none: { workspaceId: string; spaceId: string; documentId: string; databaseId: string; whiteboardId: string; journalId: string; dashboardId: string; folderId: string; channelId: string };
+  none: everyKind,
+});
+export type StateIds = z.infer<typeof stateIds>;
+
+const withId = z.object({ id: z.string() });
+// A record as `rows.import` takes it, by the ids of the database's fields.
+type CaseRecord = {
+  title: string;
+  status?: string;
+  who?: string[];
+  date?: string;
+  tags?: string[];
+  sum?: number;
+  count?: number;
+  done?: boolean;
+  progress?: number;
+  link?: string;
+  mail?: string;
+  phone?: string;
+  note?: string;
+  Vertragsverlängerungsoption?: string;
 };
+type CommandData = JsonMembers & { action: string };
 
 const VIEWS = (day: string, group: string) => [
   { id: "table", name: "Alle Vorgänge, neueste zuerst, ohne Archiv", type: "table", filters: [], sorts: [] },
@@ -69,7 +101,7 @@ const picture = (i: number, w = 640, h = 420) => diagramPng(w, h, DIAGRAM_REGION
 async function upload(api: Api, origin: string, pageId: string, name: string, mimeType: string, buffer: Buffer) {
   const response = await api.post("/api/upload", { headers: { origin }, multipart: { pageId, file: { name, mimeType, buffer } } });
   if (!response.ok()) throw new Error(`upload ${name}: ${response.status()} ${(await response.text()).slice(0, 200)}`);
-  return (await response.json()) as { id: string; url: string };
+  return z.object({ id: z.string(), url: z.string() }).parse(await response.json());
 }
 export async function writeDocument(api: Api, command: Command, pageId: string, html: string) {
   const { htmlState } = await import("../../../modules/document-model/document-server");
@@ -112,14 +144,15 @@ export async function seedStates(api: Api, origin: string, { dataDir }: { fresh:
   await command({ action: "workspace.modules", workspaceId, turnOn: ["chat"] });
   await command({ action: "workspace.update", workspaceId, name: LONG.workspace });
   const people = addPeople(dataDir, workspaceId);
-  const me = (await (await api.get("/api/bootstrap")).json()).user.id as string;
+  const { user } = z.object({ user: withId }).parse(await (await api.get("/api/bootstrap")).json());
+  const me = user.id;
 
-  const page = async (kind: string, title: string, parentId?: string, extra: Record<string, unknown> = {}) =>
-    (await command({ action: "page.create", workspaceId, spaceId, kind, title, ...(parentId ? { parentId } : {}), ...extra })).id as string;
+  const page = async (kind: string, title: string, parentId?: string) =>
+    withId.parse(await command({ action: "page.create", workspaceId, spaceId, kind, title, parentId })).id;
   const icon = (pageId: string, value: string) => command({ action: "page.update", pageId, patch: { icon: value } });
 
   // Spaces: a long one, one without a word to break, a private one.
-  const long = (await command({ action: "space.create", workspaceId, name: LONG.space })).id as string;
+  const { id: long } = withId.parse(await command({ action: "space.create", workspaceId, name: LONG.space }));
   await command({ action: "space.create", workspaceId, name: "Donaudampfschifffahrtsgesellschaftskapitänsverwaltung" });
   await command({ action: "space.create", workspaceId, name: "Региональное представительство" });
   await command({ action: "space.create", workspaceId, name: "x", private: true });
@@ -171,10 +204,10 @@ export async function seedStates(api: Api, origin: string, { dataDir }: { fresh:
     views: VIEWS("date", "status"),
   });
   const everyone = [me, people.long.id, people.russian.id, people.short.id, people.address.id];
-  const rows = Array.from({ length: 2000 }, (_, i): Record<string, JsonValue> => {
+  const rows = Array.from({ length: 2000 }, (_, i): CaseRecord => {
     // Without surprises on every run: everything from the number alone.
     const day = new Date(Date.UTC(2026, 9, 15) + ((i * 37) % 400 - 200) * 86_400_000).toISOString().slice(0, 10);
-    const row: Record<string, JsonValue> = { title: `${SUBJECTS[i % 10]} ${ABOUT[(i * 7) % 10]} ${1000 + i}` };
+    const row: CaseRecord = { title: `${SUBJECTS[i % 10]} ${ABOUT[(i * 7) % 10]} ${1000 + i}` };
     if (i % 5) row.status = STATUS[(i * 3) % STATUS.length];
     if (i % 3) row.date = day;
     if (i % 4) row.who = [everyone[i % everyone.length]];
@@ -205,14 +238,16 @@ export async function seedStates(api: Api, origin: string, { dataDir }: { fresh:
     { title: "Rückruf Hafenmeisterin", status: STATUS[0], who: [me], date: "2026-10-13" },
   );
   for (let i = 0; i < rows.length; i += 500) await command({ action: "rows.import", pageId: databaseId, rows: rows.slice(i, i + 500) });
-  const list = (await (await api.get(`/api/pages/${databaseId}`)).json()).rows as { id: string; cells: { title?: string } }[];
+  const { rows: list } = z
+    .object({ rows: z.array(withId.extend({ cells: z.object({ title: z.string().nullish() }) })) })
+    .parse(await (await api.get(`/api/pages/${databaseId}`)).json());
   const longTaskRow = list.find((r) => r.cells.title === LONG.task)?.id ?? list[0].id;
 
   // A journal of a few days, the last one long.
   const journalId = await page("journal", "Tagebuch der Geschäftsstelle, geführt von allen im Wechsel");
   // The server only takes its own day: the journal's scenes run in real time.
   const now = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
-  const { dayId } = (await command({ action: "journal.roll", workspaceId, pageId: journalId, date: now, day: now })) as { dayId?: string };
+  const { dayId } = z.object({ dayId: z.string().nullish() }).parse(await command({ action: "journal.roll", workspaceId, pageId: journalId, date: now, day: now }));
   if (dayId) await writeDocument(api, command, dayId, documentHtml("").slice(0, 2400)).catch((e) => console.warn(`States seed: journal day (${String(e.message).slice(0, 120)})`));
 
   const whiteboardId = await page("whiteboard", "Ablaufplan Hafenfest mit allen Zuständigkeiten, Fluchtwegen und Stromanschlüssen");
@@ -260,7 +295,9 @@ export async function seedStates(api: Api, origin: string, { dataDir }: { fresh:
   await writeDocument(api, command, todo, `<ul data-type="taskList">${[task(LONG.task, "2026-10-12"), task(LONG.noSpaces, "2026-10-15"), task("Anrufen", "2026-10-15"), task(LONG.russian, "2026-10-19"), task("Irgendwann mal", "")].join("")}</ul>`);
 
   // The General channel, written by several people.
-  const channels = (await (await api.get(`/api/chat/channels?workspace=${workspaceId}`)).json()).channels as { id: string; general: boolean; spaceId: string }[];
+  const { channels } = z
+    .object({ channels: z.array(withId.extend({ general: z.boolean(), spaceId: z.string().nullable() })) })
+    .parse(await (await api.get(`/api/chat/channels?workspace=${workspaceId}`)).json());
   const channelId = channels.find((c) => c.general && c.spaceId === spaceId)?.id ?? channels[0].id;
   const chat = [
     [people.long, "Guten Morgen zusammen, ich habe das Protokoll überarbeitet. Bitte lest vor allem den Abschnitt zur Verkehrssicherungspflicht, dort gab es die meisten Gegenreden, und ich bin mir bei der Formulierung im dritten Absatz noch nicht sicher."],
@@ -270,7 +307,7 @@ export async function seedStates(api: Api, origin: string, { dataDir }: { fresh:
     [people.address, "🎉🎉🎉"],
     [people.long, "- Steg\n- Boot\n- **Haftpflichtversicherungsnachweis**\n\n> Wer kümmert sich darum?"],
   ] as const;
-  for (const [person, text] of chat) await as(api, origin, person.token, { action: "chat.send", channelId, text });
+  for (const [person, text] of chat) await as(origin, person.token, { action: "chat.send", channelId, text });
 
   seedInbox(dataDir, me, { documentId, databaseId, rowId: longTaskRow, actors: [people.long.id, people.russian.id, people.short.id] });
 
@@ -285,8 +322,9 @@ export async function seedStates(api: Api, origin: string, { dataDir }: { fresh:
   return { ids, sessions: { viewer: people.viewer.token, colleague: people.long.token, none: none.token } };
 }
 
-async function as(api: Api, origin: string, token: string, data: Record<string, unknown>) {
-  // The account's own cookie stays with `api`: a request by hand.
+async function as(origin: string, token: string, data: CommandData) {
+  // The account's own cookie stays with Playwright's request context: a
+  // request by hand.
   const response = await fetch(`${origin}/api/command`, { method: "POST", headers: { origin, "content-type": "application/json", cookie: `flowplan_session=${token}` }, body: JSON.stringify(data) });
   if (!response.ok) throw new Error(`${data.action}: ${response.status} ${(await response.text()).slice(0, 200)}`);
   return response.json();
@@ -300,13 +338,14 @@ async function seedNothing(origin: string, admin: Command) {
   if (!registered.ok) throw new Error(`register: ${registered.status} ${await registered.text()}`);
   const token = /flowplan_session=([^;]+)/.exec(registered.headers.getSetCookie().join("\n"))![1];
   const get = async (path: string) => (await fetch(`${origin}${path}`, { headers: { cookie: `flowplan_session=${token}` } })).json();
-  const command = (data: Record<string, unknown>) => as(null as never, origin, token, data);
+  const command = (data: CommandData) => as(origin, token, data);
   await command({ action: "profile.onboarded" });
-  const boot = await get("/api/bootstrap");
-  const workspaceId = boot.workspace.id as string;
-  const spaceId = boot.spaces[0].id as string;
-  for (const p of boot.pages as { id: string }[]) await command({ action: "page.delete", pageId: p.id }).catch(() => {});
-  const make = async (kind: string, title = "") => (await command({ action: "page.create", workspaceId, spaceId, kind, title: title || "Untitled" })).id as string;
+  const boot = z.object({ workspace: withId, spaces: z.tuple([withId], withId), pages: z.array(withId) }).parse(await get("/api/bootstrap"));
+  const workspaceId = boot.workspace.id;
+  const spaceId = boot.spaces[0].id;
+  // A page below one that is gone already answers with an error.
+  for (const p of boot.pages) await Promise.allSettled([command({ action: "page.delete", pageId: p.id })]);
+  const make = async (kind: string, title = "") => withId.parse(await command({ action: "page.create", workspaceId, spaceId, kind, title: title || "Untitled" })).id;
   const ids = {
     workspaceId, spaceId,
     documentId: await make("document"), databaseId: await make("database"), whiteboardId: await make("whiteboard"),
@@ -318,7 +357,8 @@ async function seedNothing(origin: string, admin: Command) {
     fields: [{ id: "title", name: "Name", type: "text" }, { id: "status", name: "Status", type: "select", options: ["Open", "Done"] }, { id: "date", name: "Date", type: "date" }],
     views: VIEWS("date", "status").map((v) => ({ ...v, name: v.type[0].toUpperCase() + v.type.slice(1) })),
   });
-  for (const row of ((await get(`/api/pages/${ids.databaseId}`)).rows ?? []) as { id: string; version?: number }[]) await command({ action: "row.delete", pageId: ids.databaseId, rowId: row.id, version: row.version }).catch(() => {});
+  const { rows = [] } = z.object({ rows: z.array(withId.extend({ version: z.number().optional() })).optional() }).parse(await get(`/api/pages/${ids.databaseId}`));
+  for (const row of rows) await Promise.allSettled([command({ action: "row.delete", pageId: ids.databaseId, rowId: row.id, version: row.version })]);
   return { ids, token };
 }
 
@@ -328,16 +368,17 @@ async function boardItems(api: Api, command: Command, id: string) {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, Buffer.from(data.whiteboard.state, "base64"));
   const before = Y.encodeStateVector(doc);
-  const items: Record<string, Record<string, unknown>> = {
+  type Item = { type: string; x: number; y: number; w: number; h: number; z: number; text: string; color?: string; "shape"?: string };
+  const items = new Map<string, Item>(Object.entries({
     a: { type: "sticky", x: 0, y: 0, w: 200, h: 200, z: 1, text: "Verkehrssicherungspflichtverletzungsnachweis" },
     b: { type: "sticky", x: 220, y: 0, w: 200, h: 200, z: 2, text: LONG.task },
     c: { type: "sticky", x: 440, y: 0, w: 200, h: 200, z: 3, text: "ok" },
     d: { type: "text", x: 0, y: 240, w: 420, h: 60, z: 4, text: LONG.russian },
-    e: { type: "shape", shape: "rectangle", x: 0, y: 340, w: 180, h: 80, z: 5, text: "Stromanschlussübergabepunkt Hafenmeisterei", color: "#d0ebff" },
-    f: { type: "shape", shape: "ellipse", x: 260, y: 340, w: 180, h: 80, z: 6, text: "", color: "#ffd8a8" },
-  };
-  for (let i = 0; i < 60; i++) items[`n${i}`] = { type: "sticky", x: 700 + (i % 10) * 210, y: Math.floor(i / 10) * 210, w: 200, h: 200, z: 10 + i, text: `${SUBJECTS[i % 10]} ${ABOUT[(i * 3) % 10]}` };
-  for (const [key, props] of Object.entries(items)) doc.getMap("items").set(key, new Y.Map<unknown>(Object.entries(props)));
+    e: { type: "shape", "shape": "rectangle", x: 0, y: 340, w: 180, h: 80, z: 5, text: "Stromanschlussübergabepunkt Hafenmeisterei", color: "#d0ebff" },
+    f: { type: "shape", "shape": "ellipse", x: 260, y: 340, w: 180, h: 80, z: 6, text: "", color: "#ffd8a8" },
+  }));
+  for (let i = 0; i < 60; i++) items.set(`n${i}`, { type: "sticky", x: 700 + (i % 10) * 210, y: Math.floor(i / 10) * 210, w: 200, h: 200, z: 10 + i, text: `${SUBJECTS[i % 10]} ${ABOUT[(i * 3) % 10]}` });
+  for (const [key, props] of items) doc.getMap("items").set(key, new Y.Map(Object.entries(props)));
   await command({ action: "whiteboard.sync", pageId: id, generation: data.whiteboard.generation, update: Buffer.from(Y.encodeStateAsUpdate(doc, before)).toString("base64") });
 }
 

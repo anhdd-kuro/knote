@@ -746,7 +746,7 @@ function DocumentComments({
           aria-label={t("Textkommentare", "Text comments")}
         >
           <header className="flex items-center justify-between">
-            <h2 className="mx-0 mt-0 mb-3">{t("Textkommentare", "Text comments")}</h2>
+            <h2 className="mx-0 mt-0 mb-3 text-base">{t("Textkommentare", "Text comments")}</h2>
             <span className="no-select mb-3 flex items-center gap-2">
               <button
                 className="button compact"

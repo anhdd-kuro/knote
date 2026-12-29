@@ -97,7 +97,7 @@
 .send-display-sent > span {
   flex: 1;
 }
-@media (hover: none) {
+@media (hover: none), (any-pointer: coarse) {
   .present-dialog-list li > button:first-child {
     min-height: var(--control-touch);
   }

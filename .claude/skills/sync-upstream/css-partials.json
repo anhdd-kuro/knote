@@ -200,7 +200,7 @@
   {"from":"app/globals.css","selector":".e2ee-toolbar-end","to":["modules/screens/ui/encrypted-editor.tsx"],"properties":["display","flex-wrap","gap"]},
   {"from":"app/globals.css","selector":".e2ee-warning","to":["modules/app-shell/ui/new-space-dialog.tsx","modules/auth/ui/e2ee.tsx"],"properties":["display","gap","align-items","margin","padding","border-radius"]},
   {"from":"app/globals.css","selector":".emoji-suggest-list","to":["modules/ui/ui/emoji-suggest-menu.tsx"],"properties":["gap","padding","overflow-x","overscroll-behavior-x","scrollbar-width"]},
-{"from":"app/globals.css","selector":".empty-state","to":["app/error.tsx","modules/app-shell/ui/command-palette.tsx","modules/databases/ui/row-document.tsx","modules/documents/ui/page-missing.tsx","modules/forms/ui/survey-results.tsx","modules/scheduling/ui/meeting-view.tsx","modules/screens/ui/database-checklist.tsx","modules/screens/ui/database-view.tsx","modules/ui/ui/view-fallback.tsx"],"properties":["text-align","align-items"]},
+{"from":"app/globals.css","selector":".empty-state","to":["app/error.tsx","modules/app-shell/ui/command-palette.tsx","modules/databases/ui/row-document.tsx","modules/documents/ui/page-missing.tsx","modules/forms/ui/survey-results.tsx","modules/scheduling/ui/meeting-view.tsx","modules/screens/ui/database-checklist.tsx","modules/screens/ui/database-view.tsx","modules/ui/ui/load-view.tsx"],"properties":["text-align","align-items"]},
   {"from":"app/globals.css","selector":".error-alert","to":["modules/ui/ui/ui.tsx"],"properties":["align-items","gap","padding","font-size","line-height"]},
   {"from":"app/globals.css","selector":".error-alert-text","to":["modules/ui/ui/ui.tsx"],"properties":["display","gap","min-width"]},
   {"from":"app/globals.css","selector":".favorite-nav","to":["modules/app-shell/ui/sidebar/favorites-section.tsx","modules/app-shell/ui/sidebar/sidebar-spaces.tsx","modules/chat/ui/chat-nav.tsx","modules/search/ui/collections-nav.tsx"],"properties":["display","justify-content"]},
@@ -511,7 +511,6 @@
   {"from":"app/print-options.css","selector":".print-fields","to":["modules/databases/ui/qr-labels.tsx"],"properties":["display","gap"]},
   {"from":"app/print-options.css","selector":".print-preset-editor","to":["modules/import-export/ui/print-dialog.tsx"],"properties":["display","gap","padding"]},
   {"from":"app/print-options.css","selector":".print-preset-summary","to":["modules/import-export/ui/print-dialog.tsx"],"properties":["grid-column"]},
-  {"from":"app/protected-pages.css","selector":".tree-protected","to":["modules/app-shell/ui/page-tree-row.tsx","modules/app-shell/ui/sidebar/favorites-section.tsx"],"properties":["display"]},
   {"from":"app/query-block.css","selector":".query-block-inner","to":["modules/documents/ui/query-block-view.tsx"],"properties":["min-width"]},
   {"from":"app/query-block.css","selector":".query-card","to":["modules/documents/ui/query-block-view.tsx"],"properties":["display","align-content","gap","padding","background","min-width"]},
   {"from":"app/query-block.css","selector":".query-item-link","to":["modules/documents/ui/query-block-view.tsx"],"properties":["display","align-items","gap","min-width","text-decoration"]},
@@ -772,5 +771,6 @@
   {"from":"modules/chat/ui/chat.css","selector":".chat-check","to":["modules/settings/ui/user/slack-import.tsx"],"properties":["align-items"]},
   {"from":"modules/files/ui/clips.css","selector":".clip-source","to":["modules/files/ui/clip-recorder.tsx"],"properties":["display","justify-items","gap","padding"]},
   {"from":"modules/files/ui/clips.css","selector":".clip-preview","to":["modules/files/ui/clip-recorder.tsx"],"properties":["display","width","max-height","border-radius"]},
-  {"from":"modules/files/ui/clips.css","selector":".clip-speed","to":["modules/files/ui/clip-player.tsx"],"properties":["min-width","padding"]}
+  {"from":"modules/files/ui/clips.css","selector":".clip-speed","to":["modules/files/ui/clip-player.tsx"],"properties":["min-width","padding"]},
+  {"from":"app/page-properties.css","selector":".checkbox-label","to":["modules/settings/ui/user/tags.tsx"],"properties":["margin","flex","min-height"]}
 ]

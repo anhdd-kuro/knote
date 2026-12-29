@@ -9,7 +9,8 @@
 // --shrink). --init writes the list anew – only for a new axe version.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AxeFinding } from "./axe";
+import { z } from "zod";
+import { axeFinding, type AxeFinding } from "./axe";
 
 export type Cause = { rule: string; impact: string; where: string; help: string; count: number; scenes: string[]; variants: string[]; html: string; details: string[] };
 // `reason`: why a cause stays (a false finding, or meant that way) – the others
@@ -17,6 +18,8 @@ export type Cause = { rule: string; impact: string; where: string; help: string;
 export type Known = { rule: string; where: string; impact: string; reason?: string };
 export const KNOWN_FILE = join(import.meta.dirname, "axe-known.json");
 
+// What a gallery run writes with --axe (scripts/gallery/run.ts).
+const axeReport = z.object({ complete: z.boolean(), failed: z.array(z.string()), findings: z.array(axeFinding) });
 const IMPACT = ["critical", "serious", "moderate", "minor"];
 const keyOf = (c: { rule: string; where: string }) => `${c.rule} ${c.where}`;
 
@@ -49,7 +52,7 @@ export const knownText = (list: Known[]) =>
 function main(args: string[]) {
   const files = args.filter((a) => !a.startsWith("--"));
   if (!files.length) throw new Error("Which files? (npm run gallery -- --axe <file>)");
-  const parts = files.map((f) => JSON.parse(readFileSync(f, "utf8")) as { complete: boolean; failed: string[]; findings: AxeFinding[] });
+  const parts = files.map((f) => axeReport.parse(JSON.parse(readFileSync(f, "utf8"))));
   const causes = causesOf(parts.flatMap((p) => p.findings));
   const failed = parts.flatMap((p) => p.failed);
   // With a failed scene or a missing shard nobody knows whether a cause is gone.
