@@ -88,7 +88,7 @@ test.describe(() => {
     const error = dialog.getByRole("alert")
     const empty = dialog.getByText("Nothing found.", { exact: true })
     await expect(error).toBeVisible()
-    await expect(error).toContainText("Something went wrong on the server. Try again.")
+    await expect(error).toContainText("Search failed.")
     await expect(empty).toHaveCount(0)
     failing = false
     const retry = nextSearch()
@@ -129,7 +129,7 @@ test("Escape returns focus to Expand image after closing the image viewer", asyn
 test("Escape from a focused CSV filter dismisses the viewer", async ({ page }) => {
   await openDocument(page, { name: "cities.csv", mimeType: "text/csv", buffer: Buffer.from("City,Value\nKyoto,1\nNara,2\n") },
     url => `<div data-sheet-file="true" data-title="cities.csv" class="sheet-block"><a href="${url}">cities.csv</a></div>`)
-  await page.getByRole("button", { name: "Open preview of “cities.csv”" }).click()
+  await page.getByRole("button", { name: /^cities\.csv .*Open preview$/ }).click()
   const viewer = page.getByRole("dialog", { name: "cities.csv" })
   const input = viewer.getByRole("searchbox", { name: "Filter rows" })
   await input.fill("Nara")
