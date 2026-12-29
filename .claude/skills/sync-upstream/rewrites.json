@@ -51270,6 +51270,95 @@
       "note": "Check image and thumbnail HTTPS prefixes with startsWith."
     },
     {
+      "from": "app/api/[...path]/handler.ts",
+      "names": [
+        "handleGET",
+        "handleUserGET"
+      ],
+      "to": [
+        "app/api/[...path]/handler.ts",
+        "modules/files/file-thumb-response.ts"
+      ],
+      "note": "File answers go through shownFileResponse, which draws a small picture for ?w=640 after the same rights check. Route a new address that shows a file inside the app through it as well; WOPI and WebDAV keep fileResponse."
+    },
+    {
+      "from": "app/api/share/[token]/files/[fileId]/handler.ts",
+      "names": [
+        "GET"
+      ],
+      "to": [
+        "app/api/share/[token]/files/[fileId]/handler.ts",
+        "modules/files/file-thumb-response.ts"
+      ],
+      "note": "The answer goes through shownFileResponse (?w=640) after withShareRequest(publicFile)."
+    },
+    {
+      "from": "modules/files/file-response.ts",
+      "names": [
+        "tagNamed"
+      ],
+      "to": [
+        "modules/files/file-response.ts",
+        "modules/files/file-thumb-response.ts"
+      ],
+      "note": "Exported for the small pictures. A header added to a file answer that protects it (CSP, CORP, nosniff, Cache-Control) is added to thumbResponse as well."
+    },
+    {
+      "from": "modules/files/ui/file-thumb.tsx",
+      "names": [
+        "FileThumb"
+      ],
+      "to": [
+        "modules/files/ui/file-thumb.tsx",
+        "modules/files/ui/small-picture.tsx"
+      ],
+      "note": "The tile shows SmallPicture instead of an img with the file's address."
+    },
+    {
+      "from": "modules/files/ui/media-picker.tsx",
+      "names": [
+        "MediaPickerList"
+      ],
+      "to": [
+        "modules/files/ui/media-picker.tsx",
+        "modules/files/ui/small-picture.tsx"
+      ],
+      "note": "The list shows SmallPicture instead of an img with the file's address."
+    },
+    {
+      "from": "modules/files/ui/media-duplicates.tsx",
+      "names": [
+        "Group"
+      ],
+      "to": [
+        "modules/files/ui/media-duplicates.tsx",
+        "modules/files/ui/small-picture.tsx"
+      ],
+      "note": "The list shows SmallPicture instead of an img with the file's address."
+    },
+    {
+      "from": "public/sw.js",
+      "names": [
+        "fileKey"
+      ],
+      "to": [
+        "public/sw.js",
+        "modules/shared/offline-keys.ts"
+      ],
+      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
+    },
+    {
+      "from": "modules/offline/offline-app.ts",
+      "names": [
+        "appOfflineFetch"
+      ],
+      "to": [
+        "modules/offline/offline-app.ts",
+        "modules/shared/offline-keys.ts"
+      ],
+      "note": "A small picture that failed is looked up under the address without w=640 (originalOfSmall)."
+    },
+    {
       "from": "modules/whiteboards/whiteboard-links.ts",
       "names": [
         "safeHref"
@@ -112360,95 +112449,6 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
-    },
-    {
-      "from": "app/api/[...path]/handler.ts",
-      "names": [
-        "handleGET",
-        "handleUserGET"
-      ],
-      "to": [
-        "app/api/[...path]/handler.ts",
-        "modules/files/file-thumb-response.ts"
-      ],
-      "note": "File answers go through shownFileResponse, which draws a small picture for ?w=640 after the same rights check. Route a new address that shows a file inside the app through it as well; WOPI and WebDAV keep fileResponse."
-    },
-    {
-      "from": "app/api/share/[token]/files/[fileId]/handler.ts",
-      "names": [
-        "GET"
-      ],
-      "to": [
-        "app/api/share/[token]/files/[fileId]/handler.ts",
-        "modules/files/file-thumb-response.ts"
-      ],
-      "note": "The answer goes through shownFileResponse (?w=640) after withShareRequest(publicFile)."
-    },
-    {
-      "from": "modules/files/file-response.ts",
-      "names": [
-        "tagNamed"
-      ],
-      "to": [
-        "modules/files/file-response.ts",
-        "modules/files/file-thumb-response.ts"
-      ],
-      "note": "Exported for the small pictures. A header added to a file answer that protects it (CSP, CORP, nosniff, Cache-Control) is added to thumbResponse as well."
-    },
-    {
-      "from": "modules/files/ui/file-thumb.tsx",
-      "names": [
-        "FileThumb"
-      ],
-      "to": [
-        "modules/files/ui/file-thumb.tsx",
-        "modules/files/ui/small-picture.tsx"
-      ],
-      "note": "The tile shows SmallPicture instead of an img with the file's address."
-    },
-    {
-      "from": "modules/files/ui/media-picker.tsx",
-      "names": [
-        "MediaPickerList"
-      ],
-      "to": [
-        "modules/files/ui/media-picker.tsx",
-        "modules/files/ui/small-picture.tsx"
-      ],
-      "note": "The list shows SmallPicture instead of an img with the file's address."
-    },
-    {
-      "from": "modules/files/ui/media-duplicates.tsx",
-      "names": [
-        "Group"
-      ],
-      "to": [
-        "modules/files/ui/media-duplicates.tsx",
-        "modules/files/ui/small-picture.tsx"
-      ],
-      "note": "The list shows SmallPicture instead of an img with the file's address."
-    },
-    {
-      "from": "public/sw.js",
-      "names": [
-        "fileKey"
-      ],
-      "to": [
-        "public/sw.js",
-        "modules/shared/offline-keys.ts"
-      ],
-      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
-    },
-    {
-      "from": "modules/offline/offline-app.ts",
-      "names": [
-        "appOfflineFetch"
-      ],
-      "to": [
-        "modules/offline/offline-app.ts",
-        "modules/shared/offline-keys.ts"
-      ],
-      "note": "A small picture that failed is looked up under the address without w=640 (originalOfSmall)."
     }
   ]
 }
