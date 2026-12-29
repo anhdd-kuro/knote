@@ -8223,7 +8223,7 @@
       "to": [
         "modules/calls/meetings.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Raw: the whole rows (SELECT *) of sched_meetings, sched_attendees, spaces and pages (meetingRow, attendeesOf, meetingAccess, isModerator, createMeeting's space, shareWithAttendees' page, listMeetings, meetingStatusFor, exportMeetings: they go to scheduling, the views and the export) and notifyMember's INSERT INTO notifications (notification-fields.ts lists). Port an upstream SQL change into the query; the column names are the SQL's. Retain meeting input parsers, date calculations and poll votes. Check captured record IDs and report optional calendar creation failures privately."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Raw: the whole rows (SELECT *) of sched_meetings, sched_attendees, spaces and pages (meetingRow, attendeesOf, meetingAccess, isModerator, createMeeting's space, shareWithAttendees' page, listMeetings, meetingStatusFor, exportMeetings: they go to scheduling, the views and the export) and notifyMember's INSERT INTO notifications (notification-fields.ts lists). Port an upstream SQL change into the query; the column names are the SQL's. Retain meeting input parsers, date calculations and poll votes. Check captured record IDs and report optional calendar creation failures privately. moveCalendarRecord sends `overwrite`: the meeting's title and time win over a change somebody saves while row.update waits for the record's lock (PostgreSQL)."
     },
     {
       "from": "modules/calls/store.ts",
@@ -39945,7 +39945,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Ticket numbers: reject ticket.numbers previews of hidden properties and preserve the source property’s access rules on takeover copies. Call assertFieldsWritable for ticket.next, ticketTakeover and ticketFloor, and validateTicketPrefix before saving updated or imported ticket fields. Derive command input and output from the schema and CommandRunner, narrow nested identifiers and keep mail dispatch detached after commit."
+      "note": "Ticket numbers: reject ticket.numbers previews of hidden properties and preserve the source property’s access rules on takeover copies. Call assertFieldsWritable for ticket.next, ticketTakeover and ticketFloor, and validateTicketPrefix before saving updated or imported ticket fields. Derive command input and output from the schema and CommandRunner, narrow nested identifiers and keep mail dispatch detached after commit. row.update reads the record a second time on PostgreSQL with sql.forNoKeyUpdate(), after the access check, the automatic version and the tags a new list value names (tagCells, not for guests, who create none), so two edits of different properties at the same moment both stay and rows that refer to the record can still be stored. A version that was current when the edit began counts as the old values it was read with (patchBase of the first read). The access is checked again when the record's access changed while the edit waited. With `overwrite` (moveCalendarRecord) the sent values win over such a change and are checked against the cells and properties from before the wait."
     },
     {
       "from": "tests/browser/my-tasks-assign.spec.ts",
@@ -68837,6 +68837,19 @@
         "modules/platform/db-driver/dialect.ts"
       ],
       "note": "Move the standalone Object.defineProperty getter for sql.name into the typed dialect object and resolve the active backend on every access."
+    },
+    {
+      "from": "modules/platform/db-driver/dialect.ts",
+      "names": [
+        "Dialect",
+        "sqliteDialect",
+        "postgresDialect",
+        "sql"
+      ],
+      "to": [
+        "modules/platform/db-driver/dialect.ts"
+      ],
+      "note": "forNoKeyUpdate is the fork's: the weaker row lock for a record that is only updated."
     },
     {
       "from": "modules/platform/db-driver/dialect.ts",
