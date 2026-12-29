@@ -56,6 +56,9 @@ async function openPage(controller: Worker | null, marker = noMarker) {
       root.render(tiles(urls));
       await settle();
     }),
+    load: (index: number) => act(async () => {
+      host.querySelectorAll("img")[index].dispatchEvent(z.custom<Event>().parse(new win.Event("load")));
+    }),
     shown: () => [...host.querySelectorAll("img")].map((image) => image.getAttribute("src")),
     takeover: (worker: Worker) => act(async () => {
       serviceWorker.controller = worker;
@@ -145,18 +148,38 @@ test("a current worker that takes over while an older one is asked decides", asy
   await page.close();
 });
 
-test("an older worker that takes over brings the originals back, and a busy page does not count as no answer", async (t) => {
+test("when a worker takes over, loaded tiles stay and the others wait for its answer", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const page = await openPage(null);
-  await page.show(own);
-  await page.takeover(older);
   const tick = (ms: number) => act(async () => {
     t.mock.timers.tick(ms);
     await settle();
   });
+  const page = await openPage(null);
+  await page.show(own, next);
+  await page.load(0);
+  await page.takeover(older);
+  assert.deepEqual(page.shown(), [small(own), null]);
   await tick(10_000);
-  assert.deepEqual(page.shown(), [small(own)]);
-  for (let i = 0; i < 99; i++) await tick(50);
+  assert.deepEqual(page.shown(), [small(own), null], "a busy page is not a worker that does not answer");
+  for (let i = 0; i < 9; i++) await tick(50);
+  assert.deepEqual(page.shown(), [small(own), next]);
+  await page.show(`${own}?v=2`, next);
+  assert.deepEqual(page.shown(), [`${own}?v=2`, next], "a new version of a loaded picture");
+  await page.close();
+});
+
+test("an error while the page asks the worker gives the originals", async () => {
+  const page = await openPage({ postMessage: () => { throw new Error("The worker is gone"); } });
+  await page.show(own);
   assert.deepEqual(page.shown(), [own]);
+  await page.close();
+});
+
+test("a page that may not use service workers asks for small pictures", async (t) => {
+  Object.defineProperty(navigator, "serviceWorker", { configurable: true, get: () => { throw new Error("SecurityError"); } });
+  t.after(() => Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker }));
+  const page = await openPage(null);
+  await page.show(own);
+  assert.deepEqual(page.shown(), [small(own)]);
   await page.close();
 });

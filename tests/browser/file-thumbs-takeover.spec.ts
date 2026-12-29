@@ -168,7 +168,7 @@ test("offline use switched on in another tab: the photos of this tab are kept as
   }
 });
 
-test("an older service worker without small pictures: the tiles go back to the originals, also when offline use is switched on elsewhere", async ({ page, context }, info) => {
+test("an older service worker without small pictures: new tiles use the originals, also when offline use is switched on elsewhere", async ({ page, context }, info) => {
   const { state, server, url } = await throughProxy();
   try {
     const { folder, first, last } = await setup(page, `${info.project.name}${Date.now()}`);
@@ -176,8 +176,12 @@ test("an older service worker without small pictures: the tiles go back to the o
     await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
     state.old = true;
     state.build++;
-    await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
-    await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(1600);
+    await page.evaluate(async () => {
+      const taken = new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+      await (await navigator.serviceWorker.ready).update();
+      await taken;
+    });
+    expect(await width(page, first)).toBe(640);
     await page.reload();
     await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(1600);
     expect(await width(page, last)).toBe(0);
@@ -189,6 +193,50 @@ test("an older service worker without small pictures: the tiles go back to the o
     await expect.poll(() => width(page, last)).toBe(1600);
     expect(state.asked.filter((path) => path.includes("w=640"))).toEqual([]);
     await expect.poll(async () => (await kept(page)).filter((key) => key.includes(last))).toEqual([`/api/files/${last}`]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("an older service worker takes over a page with small pictures: a tile that loads at that moment leaves no outdated photo", async ({ page, context }, info) => {
+  const { state, server, url } = await throughProxy();
+  try {
+    const { command, upload, spaceId, folder, first, last } = await setup(page, `${info.project.name}${Date.now()}`);
+    await page.goto(`${url}/#page=${folder}`);
+    await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe("activated");
+    const other = await context.newPage();
+    await other.goto(`${url}/#settings/devices`);
+    await useOffline(other);
+    await page.bringToFront();
+    await page.evaluate(async (path) => (await fetch(path)).blob(), `/api/files/${last}`);
+    await expect.poll(() => kept(page)).toContain(`/api/files/${last}`);
+    expect(await width(page, last)).toBe(0);
+
+    await upload({ purpose: "version", fileId: last }, "z-last.jpg", "image/jpeg", await picture(1200, 1600));
+    await command({ action: "protection.set", spaceId, password: "geheim-und-lang", current: "geheim-und-lang" });
+    await command({ action: "protection.page", pageId: folder, protected: true });
+    await command({ action: "protection.unlock", spaceId, password: "geheim-und-lang" });
+    await expect(tile(page, first)).toBeVisible({ timeout: 20_000 });
+    expect(await kept(page)).toContain(`/api/files/${last}`);
+
+    state.old = true;
+    state.build++;
+    state.cut = `/api/files/${last}`;
+    await tile(page, last).evaluate(async (image) => {
+      caches.open = () => new Promise(() => {});
+      const taken = new Promise<void>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => {
+        image.scrollIntoView();
+        resolve();
+      }, { once: true }));
+      await (await navigator.serviceWorker.getRegistration())?.update();
+      await taken;
+    });
+    await expect.poll(() => state.down, { timeout: 20_000 }).toBe(true);
+    await page.waitForTimeout(1500);
+    expect((await kept(other)).filter((key) => key.includes(last))).toEqual([]);
+    expect(await width(page, last)).not.toBe(1600);
   } finally {
     server.closeAllConnections();
     server.close();
