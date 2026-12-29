@@ -18,14 +18,15 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { GearSix, MagnifyingGlass, Rows, Smiley, Tag as TagIcon } from "@phosphor-icons/react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { TagChip } from "./tag-picker";
 import { ScopeBadge } from "./meta-scope";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import type { PageTag } from "@/modules/document-model/page-properties";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { foldName } from "@/modules/shared/fold-name";
 import { tagCredits, tagIdsWithin, tagTree, type TagTreeNode } from "@/modules/shared/tag-paths";
 import type { Bootstrap, Page } from "@/modules/shared/types";
@@ -76,14 +77,26 @@ export function TagView({
   }, []);
   const links = useMemo(() => taxonomy?.links ?? {}, [taxonomy]);
   // Records with tags: counts for the cloud, the records of the chosen tag.
-  const [listing, setListing] = useState<Listing | null>(null);
+  const [listing, setListing] = useState<Listing | null>(null),
+    [failed, setFailed] = useState<unknown>(null),
+    [attempt, setAttempt] = useState(0);
   const loadListing = useCallback(() => {
     const path = selected ? `/api/tags/${selected}` : "/api/tags";
     return api<Listing>(`${path}?workspace=${boot.workspace.id}${selected && sameName ? "&sameName=1" : ""}`);
   }, [selected, boot.workspace.id, sameName]);
   const [taxonomyRound, setTaxonomyRound] = useState({ taxonomy, round: 0 });
   if (taxonomyRound.taxonomy !== taxonomy) setTaxonomyRound({ taxonomy, round: taxonomyRound.round + 1 });
-  useAbortableTask(loadListing, { reload: taxonomyRound.round, onSuccess: setListing, onError: () => setListing(null) });
+  useAbortableTask(loadListing, {
+    reload: taxonomyRound.round + attempt,
+    onSuccess(result) {
+      setListing(result);
+      setFailed(null);
+    },
+    onError(error) {
+      setListing(null);
+      setFailed(error);
+    },
+  });
   const tags = useMemo(() => taxonomy?.tags ?? [], [taxonomy]);
   // With the tags below each (#1045): a page or record counts once.
   const recordCounts = new Map((listing?.tags ?? []).map((x) => [x.id, x.recordsWithin ?? x.records ?? 0]));
@@ -208,8 +221,12 @@ export function TagView({
             : t("Seiten und Einträge nach Tags. In der Suche findet #Tag dasselbe.", "Pages and records by tag. In the search, #tag finds the same.")}
         </p>
       </div>
-      <div className={`tag-view-cloud${branches ? " tag-view-tree" : ""}`} role="list" aria-label={t("Alle Tags", "All tags")}>
-        {tree.map(node)}
+      <div className={`tag-view-cloud${branches ? " tag-view-tree" : ""}`}>
+        {tree.length > 0 && (
+          <div className="tag-view-list" role="list" aria-label={t("Alle Tags", "All tags")}>
+            {tree.map(node)}
+          </div>
+        )}
         {(taxonomy?.manage || !!taxonomy?.manageSpaces?.length) && (
           <a className="text-button tag-view-manage" href="#settings/tags">
             <GearSix size={14} aria-hidden /> {t("Tags verwalten", "Manage tags")}
@@ -280,6 +297,7 @@ export function TagView({
               </li>
             ))}
           </ul>
+          {failed !== null && <LoadFailed size="sm" name={t("Einträge", "Records")} error={failed} onRetry={() => setAttempt((n) => n + 1)} />}
           {records.length > 0 && (
             <>
               <h2 className="tag-view-heading">{t("Einträge", "Records")}</h2>

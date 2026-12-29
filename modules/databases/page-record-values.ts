@@ -18,9 +18,10 @@
 // keeps it as a short list at the top of the record's text.
 import type { Field, Row } from "@/modules/shared/types";
 import type { JsonValue } from "@/modules/shared/json-value";
+import { RECORD_VALUE } from "@/modules/document-model/record-value-node";
 import { foldName } from "@/modules/shared/fold-name";
 import { escapeInline, isFormattedText } from "@/modules/shared/inline-markdown";
-import { validDateValue } from "@/modules/shared/date-values";
+import { dateFrom, validDateValue } from "@/modules/shared/date-values";
 import { csvListValues } from "@/modules/shared/cell-text";
 import { fileIdOf } from "@/modules/shared/file-cells";
 import { yesNoWord } from "@/modules/shared/checkbox-words";
@@ -89,18 +90,6 @@ export function numberFrom(text: string): number | null {
   else if (/^[-+]?\d{1,3}(\.\d{3}){2,}$/.test(t)) t = t.replace(/\./g, "");
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
-}
-// "2026-03-01", "2026-03-01 14:30", "01.03.2026" → a date value.
-export function dateFrom(text: string): string | null {
-  const t = text.trim();
-  const iso = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?))?$/.exec(t);
-  const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:,?\s+(\d{1,2}):(\d{2}))?$/.exec(t);
-  const value = iso
-    ? `${iso[1]}${iso[2] ? `T${iso[2]}` : ""}`
-    : german
-      ? `${german[3]}-${german[2].padStart(2, "0")}-${german[1].padStart(2, "0")}${german[4] ? `T${german[4].padStart(2, "0")}:${german[5]}` : ""}`
-      : "";
-  return validDateValue(value) ? value : null;
 }
 export function booleanFrom(text: string): boolean | null {
   const t = text.trim().toLocaleLowerCase();
@@ -303,6 +292,8 @@ export function carriedList(doc: Json): ListItem[] | null {
     const name = (label.text || "").replace(/:\s*$/, "").trim();
     if (!name) return null;
     const rest = parts.slice(1);
+    // Another record's property (#1885) is no text to take over: the list stays.
+    if (rest.some((p) => p.type === RECORD_VALUE)) return null;
     items.push({
       name,
       // Links to records are chips (pageLink, #466) with their title.

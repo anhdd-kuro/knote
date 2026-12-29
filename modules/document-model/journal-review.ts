@@ -20,6 +20,7 @@ import { htmlState } from "@/modules/document-model/document-server";
 import { HttpError } from "@/modules/platform/http-error";
 import { journalSettings } from "./journal-options";
 import { openTasks } from "./journal-open-tasks";
+import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
 import type { Page } from "@/modules/shared/types";
 
 let cachedSchema: Awaited<ReturnType<typeof documentSchema>> | undefined;
@@ -126,6 +127,10 @@ export async function journalReview(journal: Page, from: string, to: string) {
   };
 }
 
+// The day's text for the summary, which everybody reads who may read the
+// journal: links name only pages all of them may open.
+export const commonText = async (journal: Page, html: string) => await withLinkLabels(html, commonLabels({ pageId: journal.id }, { quick: true }));
+
 // Tasks written down up to the month's end that are still open now. Open
 // tasks move on to each new day (modules/journal/journal.ts), so they live on the
 // journal's latest day, marked with the day they were first written; copied
@@ -140,8 +145,9 @@ export async function stillOpenTasks(journal: Page, from: string, to: string) {
   );
   if (!latest) return [];
   const [row] = await orm.select({ state: documentsTable.state, html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, latest.id)).limit(1);
+  const shown = await commonText(journal, row?.html || "");
   const ydoc = new Y.Doc();
-  Y.applyUpdate(ydoc, row?.state || htmlState(row?.html || ""));
+  Y.applyUpdate(ydoc, (shown === row?.html && row.state) || htmlState(shown));
   const doc = PMNode.fromJSON(schema(), yDocToProsemirrorJSON(ydoc, "default"));
   ydoc.destroy();
   return openTasks(doc).flatMap((task) => {

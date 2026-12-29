@@ -11,6 +11,7 @@ import { flipList, sameRelativeOrder } from "@/modules/ui/motion";
 import { Collapse } from "@/modules/ui/ui/motion";
 import type { Bootstrap, Page } from "@/modules/shared/types";
 import { deviceOffline } from "@/modules/ui/ui/ui";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { localDay } from "@/modules/journal/ui/journal-view";
 import { JournalTreeItem, monthLabel } from "@/modules/journal/ui/journal-nav";
 import { childSpaces, spaceAncestors, spaceDescendants, subspaceHash, SUBSPACE_DEPTH } from "@/modules/workspaces/subspace-tree";
@@ -49,7 +50,7 @@ import { levelItemOf, VIRTUAL_LEVEL_MIN, VirtualTreeLevel, virtualStep } from ".
 export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalOpeners, offlineSetup, pageOpening, pageSelection, places, prefs, selection, sidebarTabState, spaceOrder, treeBranchState, treeDrag, treeFolds, treeHandle, treeUi, view }: { addPageFlow: AddPage; core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; frames: ShellFrames; journalOpeners: JournalOpeners; offlineSetup: OfflineSetup; pageOpening: PageOpening; pageSelection: PageSelection; places: Places; prefs: ShellPreferences; selection: SelectionState; sidebarTabState: SidebarTabsState; spaceOrder: SpaceOrder; treeBranchState: TreeBranch; treeDrag: TreeDrag; treeFolds: TreeFolds; treeHandle: TreeHandle; treeUi: TreeUi; view: WorkspaceView }) {
   "use no memo";
   const { addPage, fileDrop, setFileDrop, setFolderDrop, subPageCreator, uploadFilePages } = addPageFlow;
-  const { act, boot, notify, notifyError, pageId, screen } = core;
+  const { act, boot, notify, pageId, screen } = core;
   const { setSpaceExport, setSpacePublish, setSpaceManager } = dialogs;
   const { featureShown } = prefs;
   const { coarsePointer, phone, t } = env;
@@ -611,12 +612,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
         tree={{ pages: boot.pages, spaces: boot.spaces }}
         onFold={(changes) => folds.change(changes)}
         onCopyLink={async () => {
-          try {
-            await navigator.clipboard.writeText(`${location.origin}${location.pathname}#${subspaceHash(sub.id)}`);
-            notify(t("Link kopiert", "Link copied"));
-          } catch {
-            notifyError(t("Der Link konnte nicht kopiert werden. Bitte erlaube den Zugriff auf die Zwischenablage.", "The link could not be copied. Please allow access to the clipboard."));
-          }
+          if (await copyOrShow(`${location.origin}${location.pathname}#${subspaceHash(sub.id)}`)) notify(t("Link kopiert", "Link copied"));
         }}
         onOffline={(keep) => runWorkspaceAction(offlineKeep.toggle(item, keep))}
         onExport={encrypted ? undefined : () => setSpaceExport(sub.id)}

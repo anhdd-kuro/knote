@@ -31,7 +31,7 @@ const VIEWS = {
   list: [{}, { groupBy: "status" }],
   gallery: [{}, { groupBy: "status" }],
   feed: [{}],
-  checklist: [{}],
+  checklist: [{}, { groupBy: "status" }],
   calendar: MODES.map((mode) => ({ dateField: "day", endDateField: "end", calendar: { mode, timeZone: "UTC", showWeekends: true } })),
   timeline: [{ ...timed, dateField: "day", endDateField: "end", timeline: { scale: "month", showWeekends: true, dependencyField: "after" } }],
   sprint: [{}],
@@ -79,11 +79,14 @@ test("read-only properties: no moving between their groups, no new record in one
   for (const { at, view } of all) {
     const html = await draw(view, { readOnlyFields: ["status", "day", "end", "sprint", "done"] });
     for (const c of controls(html)) {
-      if (/^Eintrag in .* hinzufügen/.test(c) && !at.startsWith("board")) wrong.push(`${at}: ${c}`);
+      if (/^Eintrag (in|zu) .* hinzufügen/.test(c)) wrong.push(`${at}: ${c}`);
       if (/^(calendar|timeline|sprint)/.test(at) && CHANGES.test(c) && /Meiner|Fremder|Eintrag|Termin|Ganztägig/.test(c)) wrong.push(`${at}: ${c}`);
     }
   }
   assert.deepEqual(wrong, []);
+  // "Neue Aufgabe" at the end of a board's column (two options, "Ohne Gruppe") is one of them.
+  const columns = async (readOnlyFields: string[]) => ((await draw({ type: "board", groupBy: "status" }, { readOnlyFields })).match(/class="new-record"/g) || []).length;
+  assert.deepEqual([await columns([]), await columns(["status"])], [3, 0]);
 });
 
 const READING: [string, Partial<DatabaseData>, Parameters<typeof draw>[2]][] = [

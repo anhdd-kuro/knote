@@ -14,7 +14,7 @@ import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { pluginsTable } from "@/modules/platform/db-schema/plugins";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { HttpError } from "@/modules/platform/http-error";
-import { requireMember, requirePage } from "@/modules/workspaces/permissions";
+import { isGuest, requireMember, requirePage } from "@/modules/workspaces/permissions";
 import { requireModuleIn } from "@/modules/feature-modules/workspace-modules";
 import { moduleOff, requireModule } from "@/modules/feature-modules/instance-modules";
 import { safeFetch } from "@/modules/platform/safe-fetch";
@@ -306,10 +306,12 @@ export async function pluginsForPage(user: Identity, pageId: string) {
   const rows = (await workspacePlugins(page.workspace_id, true)).filter((row) => !isBundle(row) || (bundles && !row.blocked));
   return { plugins: await viewsWithEdit(user, page.workspace_id, rows) };
 }
-// The views with "Edit" at a Flowlet's block or widget (modules/flowlets/flowlet-drafts.ts).
+// The views with "Edit" at a Flowlet's block or widget (modules/flowlets/flowlet-drafts.ts),
+// and whether the person may approve its permissions (members, not guests).
 async function viewsWithEdit(user: Identity, workspaceId: string, rows: PluginRow[]) {
   const editable = await editableFlowlets(user, workspaceId);
-  return (await views(rows)).map((view) => (view.kind === "bundle" ? { ...view, canEdit: editable(rows.find((r) => r.id === view.id)?.created_by ?? null) } : view));
+  const canApprove = !(await isGuest(user, workspaceId));
+  return (await views(rows)).map((view) => (view.kind === "bundle" ? { ...view, canApprove, canEdit: editable(rows.find((r) => r.id === view.id)?.created_by ?? null) } : view));
 }
 // The version a block is pinned to (`data-plugin-version`), as the page's
 // list has the active one; null when it is gone, not approved or no longer

@@ -19,7 +19,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { Extension } from "@tiptap/core";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { closedShortcodeAt, emojiTriggerAt } from "@/modules/ui/emoji-trigger";
-import { loadView } from "./view-fallback";
+import { loadView } from "./load-view";
 import { layerHost } from "./layer-host";
 
 // The trigger at the caret, unless it was dismissed with Escape.

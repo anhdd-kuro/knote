@@ -186,7 +186,7 @@ import { useCallback, useEffectEvent, useId, useMemo, useRef, useState, useSyncE
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { CaretRight, CheckSquare, FunnelSimple, MagnifyingGlass } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { WorkspaceIcon } from "@/modules/workspaces/ui/workspace-icon";
 import { prefersReducedMotion } from "@/modules/ui/motion";
 import { api, reportError, SHEET_MEDIA } from "@/modules/ui/ui/ui";
@@ -196,6 +196,7 @@ import { activeTaskFilters } from "@/modules/tasks/task-filter-count";
 import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
 import { PullToRefresh } from "@/modules/ui/ui/pull-to-refresh-lazy";
 import { PAGE_REMINDERS_CHANGED } from "@/modules/notifications/ui/page-reminder-open";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import type { TaskStatus } from "@/modules/document-model/task-status";
@@ -340,7 +341,7 @@ export function MyTasks({
   // As text: a new bootstrap (after every change) does not load the list again.
   const chosenKey = chosenShown.join(",");
   const data = useMyTasksData({ ready, workspaceId, everywhere, filters, wantRecords, recordFilter, query, chosenKey, compact, onError, onSeen });
-  const { tasks, setTasks, others, setOthers, personal, setPersonal, unassigned, setUnassigned, records, setRecords, allWorkspaces, allLimits, fresh, loadRecords, reloadTasks, reloadRecords } = data;
+  const { loading, failed, loadAgain, tasks, setTasks, others, setOthers, personal, setPersonal, unassigned, setUnassigned, records, setRecords, allWorkspaces, allLimits, fresh, loadRecords, reloadTasks, reloadRecords } = data;
   const [unassignedBusy, setUnassignedBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // After a move, a batch or a tick-off brought back: both sources again.
@@ -676,7 +677,6 @@ export function MyTasks({
   const otherShown = others
     .map((w) => ({ ...w, tasks: w.tasks.filter((task) => shown(task) && (!search.searching || matchesSearch(search.search, [task.text, task.title]))) }))
     .filter((w) => w.tasks.length);
-  const loading = !tasks || (wantRecords && !records);
   // #971: the selection in the order shown (the due groups), for Shift+click.
   const shownKeys = groupByDue(found).flatMap(([, group]) => group.map((entry) => entry.key));
   const picked = () => found.filter((entry) => selected.has(entry.key));
@@ -738,12 +738,12 @@ export function MyTasks({
         const n = r.done;
         const what =
           op.kind === "due"
-            ? t(`Fälligkeit von ${n} Aufgaben geändert`, `Due date of ${n} tasks changed`)
+            ? n === 1 ? t("Fälligkeit von 1 Aufgabe geändert", "Due date of 1 task changed") : t(`Fälligkeit von ${n} Aufgaben geändert`, `Due date of ${n} tasks changed`)
             : op.kind === "done"
-              ? t(`${n} Aufgaben erledigt`, `${n} tasks completed`)
+              ? n === 1 ? t("1 Aufgabe erledigt", "1 task completed") : t(`${n} Aufgaben erledigt`, `${n} tasks completed`)
               : op.kind === "delete"
-                ? t(`${n} Aufgaben gelöscht`, `${n} tasks deleted`)
-                : t(`${n} Aufgaben nach „${targetTitle}“ verschoben`, `${n} tasks moved to “${targetTitle}”`);
+                ? n === 1 ? t("1 Aufgabe gelöscht", "1 task deleted") : t(`${n} Aufgaben gelöscht`, `${n} tasks deleted`)
+                : n === 1 ? t(`1 Aufgabe nach „${targetTitle}“ verschoben`, `1 task moved to “${targetTitle}”`) : t(`${n} Aufgaben nach „${targetTitle}“ verschoben`, `${n} tasks moved to “${targetTitle}”`);
         const skipped = r.skipped ? t(` – ${r.skipped} übersprungen`, ` – ${r.skipped} skipped`) : "";
         if (!n) onError(t(`Nichts geändert – ${r.skipped} übersprungen`, `Nothing changed – ${r.skipped} skipped`));
         // #1026: "Erledigt" of a selection is one tick-off for ⌘Z / Ctrl+Z.
@@ -846,7 +846,7 @@ export function MyTasks({
       onError(t("Keine der ausgewählten Aufgaben lässt sich hier zuweisen.", "None of the selected tasks can be assigned here."));
       return;
     }
-    setAssigning({ key: null, title: t(`${targets.length} Aufgaben`, `${targets.length} tasks`), targets });
+    setAssigning({ key: null, title: targets.length === 1 ? t("1 Aufgabe", "1 task") : t(`${targets.length} Aufgaben`, `${targets.length} tasks`), targets });
   };
   // The same day for all of them, each with its own time of day.
   const onDay = (entry: Entry, date: string) => {
@@ -1378,7 +1378,9 @@ export function MyTasks({
         {widget.heading(<MyTasksWidgetFilter phone={phone} pageName={pageName} filters={filters} onFilters={(patch) => setFilters(patch)} uid={uid} />, loading ? null : open)}
         {add}
         {loading ? (
-          widget.placeholder
+          <LoadState size="sm" error={failed} onRetry={loadAgain}>
+            {widget.placeholder}
+          </LoadState>
         ) : !rows.length ? (
           <p className="my-tasks-compact-empty mt-0.5 mx-0 mb-2 text-md text-muted-foreground">{emptyText}</p>
         ) : (
@@ -1462,7 +1464,7 @@ export function MyTasks({
       {batchMove && (
         <MyTaskMoveDialog
           source={null}
-          title={t(`${selected.size} Aufgaben`, `${selected.size} tasks`)}
+          title={selected.size === 1 ? t("1 Aufgabe", "1 task") : t(`${selected.size} Aufgaben`, `${selected.size} tasks`)}
           where=""
           workspaceId={workspaceId}
           onClose={() => setBatchMove(false)}
@@ -1474,7 +1476,9 @@ export function MyTasks({
         />
       )}
       {loading ? (
-        <ListSkeleton rows={4} label={t("Aufgaben werden geladen …", "Loading tasks …")} />
+        <LoadState error={failed} onRetry={loadAgain}>
+          <ListSkeleton rows={4} label={t("Aufgaben werden geladen …", "Loading tasks …")} />
+        </LoadState>
       ) : search.searching && !found.length ? (
         // Nothing found (#865) – unless only the other workspaces have some.
         !otherShown.length && (

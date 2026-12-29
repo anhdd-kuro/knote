@@ -9,6 +9,8 @@ import { htmlParagraphs } from "@/modules/document-model/text-diff";
 import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import type { Identity, Page } from "@/modules/shared/types";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
+import { excerpt } from "@/modules/shared/excerpt";
+import { labelsFor } from "./link-labels-server";
 
 export async function syncedUsage(user: Identity, page: Page) {
   // Raw: whole pages (they go to pageRole) from a UNION of two LIKE searches.
@@ -44,7 +46,7 @@ export async function listSyncedBlocks(user: Identity, workspaceId: string) {
       const [origin] = page.parent_id ? await orm.select({ title: pagesTable.title }).from(pagesTable).where(eq(pagesTable.id, page.parent_id)).limit(1) : [];
       return {
         id: page.id,
-        preview: htmlParagraphs(page.html).join(" · ").slice(0, 160) || "Leer",
+        preview: excerpt(htmlParagraphs(await labelsFor(user, page.html)).join(" · "), 160) || "Leer",
         origin: origin?.title || "",
         updated_at: page.updated_at,
       };

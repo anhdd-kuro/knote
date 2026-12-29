@@ -11,13 +11,13 @@ import { useState } from "react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { RecentPagesBlock, StatusBadge, SubPagesBlock, TocBlock, badgeColor, badgeText } from "@/modules/document-model/page-blocks-node";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { useEditorEditable, nodeViewStopsEvent } from "@/modules/editor-kit/ui/editor-editable";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { Editor } from "@tiptap/core";
 import type { JsonValue } from "@/modules/shared/json-value";
 
 const PageBlockView = dynamic(() => loadView(() => import("./page-blocks-view")), { ssr: false, loading: () => <div className="page-list-loading" aria-busy="true" /> });
-const StatusPopover = dynamic(() => import("./status-badge-popover"), { ssr: false });
+const StatusPopover = dynamic(() => loadView(() => import("./status-badge-popover")), { ssr: false });
 
 // A block or badge inserted from the "/" menu opens its settings.
 let openNext = false;

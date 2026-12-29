@@ -32,7 +32,8 @@ import { htmlHasContent } from "@/modules/document-model/title-hint";
 import { SinceVisitBanner } from "@/modules/documents/ui/page-activity";
 import { JournalCompleted } from "@/modules/journal/ui/journal-completed";
 import { EncryptedPage, EncryptedTitleInput } from "@/modules/screens/ui/encrypted-page";
-import { showsFullWidth } from "@/modules/document-model/page-width-pref";
+import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
+import { ScreenHeading } from "@/modules/ui/ui/screen-heading";
 import { DocumentPreviewContext, type DocumentPreviewInfo } from "@/modules/documents/ui/document-preview";
 import { DocumentEditor, DatabaseView, DashboardView, FolderView, MediaTargetDialog, NotebookView, WorkflowView, Whiteboard, AiSummaryPanel, JournalDayBar, JournalLockScreen, JournalView, ProtectedLockScreen } from "../lazy-views";
 import { runWorkspaceAction } from "../background-tasks";
@@ -43,7 +44,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
   const { addPageFlow, atRender, core, dialogs, env, journalDay, journalOpeners, navigation, newPageFlow, pageOpening, pageView, prefs, preload, treeDrag, treeUi, view } = shell;
   const { addPage, converting, dropFilesOnDatabase, emptyPageToDatabase } = addPageFlow;
   const { openTemplates } = newPageFlow;
-  const { act, boot, busy, currentId: currentIdRef, data, localOpen, missingPage, mutate, notify, notifyError, offlineQueue, online, pageId, pageHtml, readHtml, refresh, refreshInBackground, revalidating, screen, setData, setPageId, setPageRows, setSince, since } = core;
+  const { act, boot, busy, currentId: currentIdRef, data, failedPage, localOpen, missingPage, mutate, notify, notifyError, offlineQueue, online, pageId, pageHtml, readHtml, refresh, refreshInBackground, revalidating, screen, setData, setPageId, setPageRows, setSince, since } = core;
   const { aiSummary, comments, epoch, setAiSummary, setComments, setCoverPicker, setIconPicker, setImportWizard, setInboxSort, setSourcePage } = dialogs;
   const { clock, locale, phone, saveStatus, setStatus, t } = env;
   // The page title, saved while one types (#1408, modules/documents/ui/title-save.ts).
@@ -57,10 +58,12 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
     },
     [setStatus, saveStatus],
   );
+  // The board's own saving: a change that did not go out shows in the bar.
+  const boardSave = useCallback((failed: boolean) => setStatus(failed ? "failed" : "saved"), [setStatus]);
   const { ensureDraftDay, flushOfflineDay, rollJournal, setOfflineDayHtml } = journalDay;
   const { openJournalDate, openJournalToday } = journalOpeners;
   const { go } = navigation;
-  const { openPage } = pageOpening;
+  const { openAgain, openPage } = pageOpening;
   const { openedLocally } = atRender;
   const { kindOff, reading } = pageView;
   const { showCommentsPanel } = shell.sidePanels;
@@ -86,7 +89,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
     };
     return data.draft ? { ensure: () => ensureDraftDay(data), journal: true } : undefined;
   }, [data, openedLocally, ensureDraftDay, flushOfflineDay]);
-  const { allPagesWide, commentsAbove, commentsNoted, commentsReveal, commentsShown, titleRoute, uiAi } = prefs;
+  const { commentsAbove, commentsNoted, commentsReveal, commentsShown, titleRoute, uiAi } = prefs;
   const smallTextPages = useSmallTextPages();
   const { openingKind, openingPage } = preload;
   const openedId = data?.page.id;
@@ -96,13 +99,13 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
   }, [openedId, openedKind]);
   const { dropOnDatabase } = treeDrag;
   const { revealJournalDays, setRevealJournalDays } = treeUi;
-  const { activePages, blockRoom, boardFull, canCreate, compactHead, editable, pageLibrary, recordFull, recordView, setRecordView, sourceOpen, titledPages, treeIndex } = view;
+  const { activePages, blockRoom, boardFull, canCreate, compactHead, editable, openingTitle, openPageTitle, pageLibrary, recordFull, recordView, setRecordView, showsWide, sourceOpen, titledPages, treeIndex, writesIn } = view;
   // The stored text while the editor's code loads (modules/documents/ui/document-preview.tsx).
   const storedText = data && data.page.kind === "document" && !data.encrypted && !data.locked ? data.html || "" : null;
   const documentPreview = useMemo((): DocumentPreviewInfo => (storedText === null ? null : { html: storedText, editable }), [storedText, editable]);
   const convert = useLiveRef(emptyPageToDatabase);
   const canConvert = !!emptyPageToDatabase;
-  const emptyPage = canCreate && data && !data.draft && !data.journalDay && !data.templateDraft &&
+  const emptyPage = data && writesIn(data.page.space_id) && !data.draft && !data.journalDay && !data.templateDraft &&
     !data.page.locked && !recordFull && !boot.spaces.find((sp) => sp.id === data.page.space_id)?.encrypt_titles &&
     !activePages.some((p) => p.parent_id === data.page.id) ? data.page : null;
   const emptyStart = useMemo(() => emptyPage ? (
@@ -158,21 +161,24 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
             pages={activePages}
             recordParents={boot.recordParents}
             onOpen={(id) => runWorkspaceAction(openPage(id))}
-            onAdd={editable ? () => addPage("document", data.page.id, data.page.space_id) : undefined}
+            onAdd={editable && writesIn(data.page.space_id) ? () => addPage("document", data.page.id, data.page.space_id) : undefined}
           />
         )}
       </>
     ) : null;
   return (
     <>
+      {/* The title itself is a field to write in (modules/documents/ui/page-chrome.tsx). */}
+      {screen === "page" && <ScreenHeading title={missingPage && missingPage.id === pageId && !busy ? t("Seite nicht gefunden", "Page not found") : openPageTitle} />}
+      {screen === "page" && busy && <SlowLoad key={pageId} onRetry={openAgain} />}
       {screen === "page" && (busy || !data) ? (
         busy ? (
           <div className={pageLoadingLayoutClass(pageSkeletonVariant(openingKind))}>
             <PageLoadingContent
               page={openingPage}
-              fullWidth={showsFullWidth(openingPage?.full_width, allPagesWide)}
+              fullWidth={showsWide(openingPage)}
               smallText={!!openingPage && smallTextPages.has(openingPage.id)}
-              editable={!!openingPage && !reading && !openingPage.locked}
+              editable={!!openingPage && writesIn(openingPage.space_id) && !reading && !openingPage.locked}
               view={lastViewTypeOf(pageId)}
             />
           </div>
@@ -186,7 +192,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
             }}
           />
         ) : (
-          <div className="loading-content p-fixed-50 text-muted-foreground [font-size:var(--text-md)]">{t("Seite nicht verfügbar.", "Page not available.")}</div>
+          <LoadFailed error={failedPage?.id === pageId ? failedPage.error : undefined} name={openingTitle} onRetry={openAgain} />
         )
       ) : (
         screen === "page" &&
@@ -195,7 +201,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
             <article
               ref={rememberOpened}
               data-revalidating={revalidating ? "true" : undefined}
-              className={pageContentClass(data.page, { fullWidth: showsFullWidth(data.page.full_width, allPagesWide), smallText: smallTextPages.has(data.page.id), blockRoom, extra: `${recordFull ? "record-full-page" : ""} ${data.journalDay ? "journal-day-page" : ""} ${boardFull ? "board-full" : ""} ${compactHead ? COMPACT_HEADER_CLASS : ""}`.trim() })}
+              className={pageContentClass(data.page, { fullWidth: showsWide(data.page), smallText: smallTextPages.has(data.page.id), blockRoom, extra: `${recordFull ? "record-full-page" : ""} ${data.journalDay ? "journal-day-page" : ""} ${boardFull ? "board-full" : ""} ${compactHead ? COMPACT_HEADER_CLASS : ""}`.trim() })}
             >
               {/* A record as a page of its own (#231): only the record. */}
               {!recordFull && (<>
@@ -493,6 +499,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
                   key={`${data.page.id}-${data.whiteboard.generation}`}
                   pageId={data.page.id}
                   state={data.whiteboard.state}
+                  html={data.html}
                   generation={data.whiteboard.generation}
                   editable={editable}
                   PageCardDocument={PageCardDocument}
@@ -508,6 +515,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
                   workspaceId={data.page.workspace_id}
                   onReload={refresh}
                   onError={notifyError}
+                  onSaveFailed={boardSave}
                   onOpenPage={(id) => runWorkspaceAction(openPage(id))}
                   userId={boot.user.id}
                   userName={boot.user.name}

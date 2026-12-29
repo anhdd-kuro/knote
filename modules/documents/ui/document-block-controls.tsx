@@ -77,6 +77,7 @@ import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { frameBatch, touchHold } from "@/modules/ui/ui/pointer-drag";
 import { autoScroll, bandOf, scrollParent } from "./block-autoscroll";
+import { useLinkTargetsVersion } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { handleReaches } from "@/modules/documents/block-handle-reach";
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { BlockArrange } from "./block-arrange";
@@ -85,8 +86,8 @@ import { dragMemo, dropCommitted, dropTicker, sameHint } from "@/modules/ui/drag
 import { blockToMath, blockToToggle, blocksToColumns, colorable, setBlockColors, toggleToBlock, turnIntoText, type TitleBlock } from "@/modules/documents/block-turn";
 import { blocksToTabs, tabsToBlocks } from "@/modules/document-model/tabs-commands";
 import { BLOCK_COLOR_NAMES, blockColor, blockColorLabels  } from "@/modules/document-model/block-colors";
-import type { Editor } from "@tiptap/core";
-import { NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { type Editor, getTextBetween, getTextSerializersFromSchema } from "@tiptap/core";
+import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 import { windowRange } from "@/modules/documents/block-window";
 import * as pmView from "@tiptap/pm/view";
@@ -110,6 +111,7 @@ import {
   mapBlockSelection,
 } from "@/modules/documents/block-bookmarks";
 import { applyBlockChange } from "@/modules/documents/block-shortcuts";
+import { blockEscapeKey, escapeChoosesBlock, writeAt, writesText, writingPlace } from "@/modules/documents/block-escape";
 import { nestBlocks } from "@/modules/document-model/toggle-nesting";
 import { canShiftBlocks, followBlocks, pressTab, textSelectionOver } from "@/modules/documents/block-indent";
 import { blockMenuTasks, bulkTasks, canBulkTasks, type BulkTaskAction } from "@/modules/tasks/task-bulk";
@@ -141,6 +143,7 @@ import { registerBlockMenuOpener, type BlockMenuRequest } from "@/modules/docume
 import { lastBlockColor, rememberBlockColor } from "@/modules/documents/recent-colors";
 import { tableAt, tableHeaders, toggleHeaderLine } from "@/modules/documents/table-commands";
 import { usePhone } from "@/modules/ui/ui/use-phone";
+import { showCopyRefused } from "@/modules/ui/ui/copy-refused";
 import { showToast } from "@/modules/ui/ui/toast";
 import { layerHost } from "@/modules/ui/ui/layer-host";
 import { CAPTION_KINDS, captionText } from "@/modules/document-model/block-captions";
@@ -419,6 +422,8 @@ export function DocumentBlockControls({
   // gutter is the same before and after, nothing moves.
   editableHint?: boolean;
 }) {
+  // The names of the blocks: link texts change with who may read what.
+  useLinkTargetsVersion();
   const t = useT();
   const phone = usePhone();
   const surface = useRef<HTMLDivElement>(null);
@@ -1578,7 +1583,10 @@ export function DocumentBlockControls({
   function clipboardData() {
     const slice = chosenSlice();
     if (!editor || !slice) return null;
-    const { dom, text } = editor.view.serializeForClipboard(slice);
+    const { dom } = editor.view.serializeForClipboard(slice);
+    // Tiptap's plain text is that of the caret's selection, not of the slice.
+    const { doc } = editor.state;
+    const text = getTextBetween(doc, blockRange(doc, selected.current), { textSerializers: getTextSerializersFromSchema(editor.schema) });
     return { html: dom.innerHTML, text };
   }
   // "Kopieren" and "Ausschneiden" in the block menu and the bar of the
@@ -1636,7 +1644,7 @@ export function DocumentBlockControls({
     }
     if (written) return done();
     // … else the asynchronous clipboard.
-    const failed = () => setError(t("Die Zwischenablage ist nicht verfügbar.", "The clipboard is not available."));
+    const failed = () => showCopyRefused(data.text);
     if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) return failed();
     const writeClipboard = async () => {
       await navigator.clipboard.write([
@@ -1720,7 +1728,7 @@ export function DocumentBlockControls({
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [role='dialog'] [role='dialog']")) return;
+    if (target?.closest("input, textarea, select, [contenteditable='true'], [role='menu'], [data-layer], [role='dialog'] [role='dialog']")) return;
     if (key === "Escape") {
       done();
       endSelection(false);
@@ -1763,7 +1771,18 @@ export function DocumentBlockControls({
       done();
       const handle = surface.current?.querySelector<HTMLElement>(`.document-block-handle[data-block-pos="${Math.min(...selected.current)}"]`);
       if (handle) setMenu({ anchor: handle.getBoundingClientRect(), handle, view: "main" });
+      return;
     }
+    // Typing on (Esc in the middle of writing): the choice ends and the key
+    // goes into the text, at the end of the line. Not prevented: with the
+    // focus there now, the browser writes it. A focused button keeps its
+    // space bar.
+    if (!writesText(event) || (key === " " && target?.closest("button, a, summary"))) return;
+    const place = writingPlace(editor.state, selected.current, (pos) => !inClosedToggle(editor, pos));
+    if (place === null) return;
+    event.stopPropagation();
+    endSelection(false);
+    writeAt(editor.view, place);
   });
   // While blocks are chosen: their keys, the clipboard, and a click into
   // the text (or elsewhere) ends it.
@@ -1813,7 +1832,7 @@ export function DocumentBlockControls({
     };
     const down = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest(".document-block-handle, .document-block-add, [role='menu'], .block-menu-sheet, .block-select-band")) return;
+      if (target?.closest(".document-block-handle, .document-block-add, [role='menu'], [data-layer], .block-menu-sheet, .block-select-band")) return;
       // Inside the text: the caret goes there (the editor does that).
       endFromListener(false);
       // The editor's own selection is still the one from before the choice
@@ -1855,34 +1874,28 @@ export function DocumentBlockControls({
     // Esc after every other handler of the editor (the "/" menu, a
     // calculation hint …): a plugin of the lowest priority. ProseMirror
     // itself marks every Esc as handled, so a DOM listener cannot tell.
-    const escapeKey = new PluginKey("blockSelectionEscape");
     editor.registerPlugin(
-      new Plugin({
-        key: escapeKey,
-        props: {
-          handleKeyDown(view, event) {
-            if (event.key !== "Escape" || event.isComposing || event.shiftKey || selectingRef.current || pickingRef.current) return false;
-            // A click just before may not have reached the editor's selection yet.
-            syncDomSelection(view);
-            const blocks = handledBlocks();
-            const known = new Set(blocks.map((b) => b.pos));
-            const { selection } = view.state;
-            // Where the caret is on screen (the editor's own selection can
-            // lag behind a click that just moved it).
-            let $at = selection.$from;
-            const dom = window.getSelection();
-            if (dom?.anchorNode && dom.isCollapsed && view.dom.contains(dom.anchorNode))
-              try {
-                $at = view.state.doc.resolve(view.posAtDOM(dom.anchorNode, dom.anchorOffset));
-              } catch {}
-            let pos: number | null =
-              selection instanceof NodeSelection && known.has(selection.from) && $at.pos === selection.from ? selection.from : null;
-            for (let d = $at.depth; pos === null && d > 0; d--) if (known.has($at.before(d))) pos = $at.before(d);
-            if (pos === null) return false;
-            startFromListener([pos]);
-            return true;
-          },
-        },
+      escapeChoosesBlock((view) => {
+        if (selectingRef.current || pickingRef.current) return false;
+        // A click just before may not have reached the editor's selection yet.
+        syncDomSelection(view);
+        const blocks = handledBlocks();
+        const known = new Set(blocks.map((b) => b.pos));
+        const { selection } = view.state;
+        // Where the caret is on screen (the editor's own selection can
+        // lag behind a click that just moved it).
+        let $at = selection.$from;
+        const dom = window.getSelection();
+        if (dom?.anchorNode && dom.isCollapsed && view.dom.contains(dom.anchorNode))
+          try {
+            $at = view.state.doc.resolve(view.posAtDOM(dom.anchorNode, dom.anchorOffset));
+          } catch {}
+        let pos: number | null =
+          selection instanceof NodeSelection && known.has(selection.from) && $at.pos === selection.from ? selection.from : null;
+        for (let d = $at.depth; pos === null && d > 0; d--) if (known.has($at.before(d))) pos = $at.before(d);
+        if (pos === null) return false;
+        startFromListener([pos]);
+        return true;
       }),
     );
     // ⌘A (#264, like Notion): first the text of the block with the caret,
@@ -1915,7 +1928,7 @@ export function DocumentBlockControls({
     host.addEventListener("keydown", all, true);
     return () => {
       host.removeEventListener("keydown", all, true);
-      if (!editor.isDestroyed) editor.unregisterPlugin(escapeKey);
+      if (!editor.isDestroyed) editor.unregisterPlugin(blockEscapeKey);
     };
   }, [editor]);
   // The rectangle: pressed with the mouse in the page margin or empty space
@@ -1934,7 +1947,7 @@ export function DocumentBlockControls({
       if (editor.view.dom.contains(target)) return;
       if (
         target.closest(
-          "button, a, input, textarea, select, label, summary, [role='button'], [role='menu'], [role='dialog'] [role='dialog'], [contenteditable], .dropdown, .editor-toolbar, [draggable='true'], .page-header, .row-document-heading",
+          "button, a, input, textarea, select, label, summary, [role='button'], [role='menu'], [data-layer], [role='dialog'] [role='dialog'], [contenteditable], .dropdown, .editor-toolbar, [draggable='true'], .page-header, .row-document-heading",
         )
       )
         return;

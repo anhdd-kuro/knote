@@ -1,6 +1,5 @@
 /* Protected pages (#950): the lock screen (on top of the journal's,
-   .journal-lock), the lock in the page tree and the protection password in
-   a space's settings. */
+   .journal-lock) and the protection password in a space's settings. */
 .protected-lock {
   max-width: 380px;
 }
@@ -17,10 +16,6 @@
   justify-content: center;
   gap: 6px;
   width: 100%;
-}
-.tree-protected {
-  flex: none;
-  color: var(--secondary);
 }
 .space-protection {
   display: grid;

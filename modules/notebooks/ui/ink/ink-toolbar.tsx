@@ -30,6 +30,7 @@ import { INK_TOOL_KEYS, type InkEditor } from "./use-ink-editor";
 import { InkCustomColor } from "./ink-style-picker";
 import { FavoriteChips, InkPanel } from "./ink-panel";
 import { RulerToggle } from "./shape-panel";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // Tools with a panel of their own (tap the tool in hand again).
 const PANEL_TOOLS: InkTool[] = ["pen", "highlighter", "text", "eraser", "shape"];
@@ -63,6 +64,7 @@ export function InkToolbar({
     setPanel(null);
     opener.current?.focus();
   }, true);
+  useBackLayer(!!panel, () => setPanel(null));
   // The tool panel follows the tool in hand (a favourite, keys, Pencil
   // double-tap) and closes for a tool without one.
   if (panel === "tool" && !PANEL_TOOLS.includes(editor.tool)) setPanel(null);

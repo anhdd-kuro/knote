@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { z } from "zod";
+import { pageErrors } from "./engines";
 
 const created = z.object({ id: z.string() });
 
@@ -21,8 +22,7 @@ async function setup(page: Page) {
 }
 
 test("a publication with sub-pages: tree, search, drawer and the publisher's switch", async ({ page }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = pageErrors(page);
   const { boot, command } = await setup(page);
   const stamp = `${testInfo.project.name} ${Date.now()}`;
   const create = async (title: string, parentId?: string) =>
@@ -87,8 +87,7 @@ test("a publication with sub-pages: tree, search, drawer and the publisher's swi
 
 test("a whole space published from its menu", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "The space's menu sits in the sidebar of the desktop layout.");
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = pageErrors(page);
   const { boot, command } = await setup(page);
   const name = `Website ${Date.now()}`;
   const space = created.parse(await command({ action: "space.create", workspaceId: boot.workspace.id, name, private: true })).id;

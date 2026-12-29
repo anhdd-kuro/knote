@@ -4,6 +4,7 @@ import { after, afterEach, test, type TestContext } from "node:test";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { PENDING_SEQ, type ChatMessage } from "../modules/chat/chat-client";
+import { loadFailure } from "../modules/ui/load-failure";
 
 const win = new Window({ url: "https://flowplan.test/" });
 win.document.documentElement.lang = "en";
@@ -34,7 +35,7 @@ const { createRoot } = await import("react-dom/client");
 const { useConversation, useThread } = await import("../modules/chat/ui/use-conversation");
 const { useConversationCall } = await import("../modules/chat/ui/chat-call");
 const { useTypers, useTypingSender } = await import("../modules/chat/ui/typing");
-const { useChatList, loadChatList, conversationOf } = await import("../modules/chat/ui/chat-store");
+const { useChatList, loadChatList, requestChatList, conversationOf } = await import("../modules/chat/ui/chat-store");
 const { usePresence } = await import("../modules/chat/ui/presence");
 
 function mount<T>(t: TestContext, useValue: (room: string) => T) {
@@ -290,9 +291,9 @@ test("a rejected list read reports an error without logging private data and per
   const view = mount(t, useChatList);
   await view.render("broken");
   await act(async () => { requests[0].reject(new TypeError("private message")); });
-  const error = view.read().error;
+  const { error } = view.read();
   assert.ok(error);
-  assert.doesNotMatch(error, /private message/);
+  assert.doesNotMatch(JSON.stringify(loadFailure(error, false, (_de, en) => en)), /private message/);
   const retry = loadChatList("broken");
   await answer(1, { channels: [{ id: "ok" }], direct: [] });
   await retry;
@@ -353,4 +354,28 @@ test("presence from the previous viewer stays hidden until the new viewer's requ
   assert.equal(view.read().alice, undefined);
   await answer(1, { people: {} });
   assert.deepEqual(view.read(), {});
+});
+
+test("trying a failed conversation again loads it and keeps what was not sent", async (t) => {
+  const view = mount(t, (id) => useConversation(id, null));
+  await view.render("room");
+  const failed = { ...message("unsent", PENDING_SEQ), failed: true };
+  await act(async () => view.read().put([failed]));
+  await act(async () => { requests[0].reject(new TypeError("offline")); });
+  assert.ok(view.read().error);
+  await act(async () => view.read().retry());
+  assert.equal(view.read().error, null);
+  assert.equal(view.read().loaded, false);
+  await answer(1, page("room", 5));
+  assert.deepEqual(view.read().messages.map((m) => m.id), ["room", "unsent"]);
+});
+
+test("asking for the list by hand does not wait for a request that hangs, nor take its late answer", async (t) => {
+  const view = mount(t, useChatList);
+  await view.render("hanging");
+  await act(async () => { requestChatList("hanging", true); });
+  await answer(1, { channels: [{ id: "new" }], direct: [] });
+  assert.equal(view.read().list?.channels[0].id, "new");
+  await answer(0, { channels: [{ id: "old" }], direct: [] });
+  assert.equal(view.read().list?.channels[0].id, "new");
 });

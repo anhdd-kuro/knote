@@ -12,7 +12,8 @@
 // desktop app the mail accounts it watches while Flowplan is closed – and what
 // the tab keeps of the person: recent pages, the Ask-AI conversation and
 // the history titles (clearAppCache, modules/shared/tab-storage.ts), and the permission
-// to submit to the marketplace (modules/ui/marketplace-connect.ts).
+// to submit to the marketplace (modules/ui/marketplace-connect.ts); chat messages
+// typed but not sent (modules/chat/chat-drafts.ts).
 //
 // Kept: work the server does not have yet. The offline queue, the changes
 // noted as unsent (modules/unsent/ui/unsent-store.ts, #1561), the uploads
@@ -25,6 +26,7 @@
 // only to that account and sent once it signs in here again.
 import { authMessage } from "./auth-action";
 import { showToast } from "@/modules/ui/ui/toast";
+import { forgetChatDrafts } from "@/modules/chat/chat-drafts";
 import { clearAppCache } from "@/modules/shared/swr-cache";
 import { forgetDesktopMailWatch } from "@/modules/ui/desktop-mail-bridge";
 import { forgetAllGrants } from "@/modules/ui/marketplace-connect";
@@ -37,6 +39,8 @@ export async function clearAccountData() {
   // The connections with the marketplace (#1542).
   forgetAllGrants();
   clearAppCache();
+  // Chat messages typed but not sent, of everyone on this device.
+  forgetChatDrafts();
 }
 
 // Signing out on this device from a button (the workspace menu and Settings →

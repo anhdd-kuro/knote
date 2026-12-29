@@ -32,7 +32,7 @@ import { threadsUrl, watchThreads } from "./thread-feed";
 import { textCommentsButtonShown } from "@/modules/comments/text-comments-button";
 import { useCommentMargin } from "@/modules/comments/comment-margin-pref-client";
 import { COMMENT_MARGIN_MIN_ROOM } from "@/modules/comments/comment-margin-pref";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { ThreadEditing, ThreadReply } from "./inline-comment-thread";
 import { commentColorOf, DEFAULT_COMMENT_COLOR, type CommentColor } from "@/modules/document-model/comment-colors";
 import type { Box } from "@/modules/document-model/comment-popover-layout";
@@ -700,7 +700,6 @@ function DocumentComments({
       }}
       onReact={setReaction}
       onDelete={setDeleting}
-      onError={setError}
       passage={!!range(shown)}
       onGoToText={() => goToText(shown)}
       onBack={
@@ -747,7 +746,7 @@ function DocumentComments({
           aria-label={t("Textkommentare", "Text comments")}
         >
           <header className="flex items-center justify-between">
-            <h3 className="mx-0 mt-0 mb-3">{t("Textkommentare", "Text comments")}</h3>
+            <h2 className="mx-0 mt-0 mb-3">{t("Textkommentare", "Text comments")}</h2>
             <span className="no-select mb-3 flex items-center gap-2">
               <button
                 className="button compact"

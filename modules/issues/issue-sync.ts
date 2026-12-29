@@ -71,6 +71,7 @@ import {
   type People,
 } from "./issue-connections";
 import { optionOf, parseMapState, publicMapState, repoNames, repositoryOption, reposOf, sameRepo, type MapState, type PublicMapState, type RepoState } from "./issue-sync-repos";
+import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
 
 const MINUTE = 60_000;
 const POLL_EVERY = 10 * MINUTE;
@@ -103,7 +104,14 @@ const statusLabels = (config: IssueSyncConfig) => new Set((config.status?.map ||
 // Null: the document has no Markdown form (a table over 1,000 rows), and
 // the record is not pushed – an empty body would blank the issue.
 async function documentMarkdown(rowId: string): Promise<string | null> {
-  const html = (await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, rowId)).limit(1))[0]?.html || "";
+  const [stored] = await orm
+    .select({ html: rowDocumentsTable.html, page_id: rowsTable.page_id })
+    .from(rowDocumentsTable)
+    .innerJoin(rowsTable, eq(rowsTable.id, rowDocumentsTable.row_id))
+    .where(eq(rowDocumentsTable.row_id, rowId))
+    .limit(1);
+  // Links name only pages every reader of the record may open.
+  const html = stored?.html && stored.page_id ? await withLinkLabels(stored.html, commonLabels({ pageId: stored.page_id, rowId }, { quick: true })) : "";
   if (!html.trim()) return "";
   try {
     return markdownSource(html).markdown.trim();

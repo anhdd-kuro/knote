@@ -10,8 +10,9 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useInterval } from "@/modules/ui/ui/browser-effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { ViewBoundary, loadView } from "@/modules/ui/ui/view-fallback";
+import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
 import { useCallback, useRef, useState, type ReactNode, useMemo } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { SlidersHorizontal } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { api, reportError } from "@/modules/ui/ui/ui";
@@ -23,6 +24,7 @@ import { isServerKind, type HomeLayout } from "@/modules/shared/home-layout-sche
 import { HomeEnvContext, WidgetBody, WidgetFrame, widgetHidden, type HomeEnv, type WidgetResult } from "./widgets";
 import { localDay, localZone } from "@/modules/ui/ui/format";
 import { headerStyle } from "./look";
+import { ScreenHeading } from "@/modules/ui/ui/screen-heading";
 import { HOME_WIDGET_MODULE, moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { useMasonry } from "./use-masonry";
@@ -200,6 +202,7 @@ function WorkspaceHome(props: HomeProps) {
         <div className={`home-content density-${look.density} width-${look.width}${editing ? " editing" : ""}`}>
           {editing && draft ? (
             <ViewBoundary>
+            <ScreenHeading title={t("Startseite", "Home")} />
             <HomeEditor
               draft={draft}
               setDraft={setDraft}

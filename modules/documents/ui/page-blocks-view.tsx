@@ -16,11 +16,13 @@ import { createRoot } from "react-dom/client";
 import type { Editor } from "@tiptap/core";
 import { GearSix } from "@phosphor-icons/react";
 import { LocaleProvider, useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { useLinkTargetsVersion } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { relativeTime } from "@/modules/ui/ui/format";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { PAGE_LOCALE } from "@/modules/i18n/locale-tag";
+import { shownText } from "@/modules/document-model/shown-text";
 import { RECENT_LIMITS, recentAttribute, recentConfig, subPagesAttribute, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
 import type { PageListItem, PageListResult } from "@/modules/document-model/page-blocks-server";
 
@@ -39,7 +41,7 @@ function readHeadings(max: number, editor?: Editor | null, root?: HTMLElement | 
     editor.state.doc.descendants((node, pos) => {
       if (node.type.name !== "heading") return true;
       const level = Number(node.attrs.level) || 1;
-      const text = node.textContent.trim();
+      const text = shownText(node).trim();
       if (level <= max && text)
         found.push({
           level,
@@ -61,6 +63,8 @@ function readHeadings(max: number, editor?: Editor | null, root?: HTMLElement | 
 
 function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | null, self?: HTMLElement | null): Heading[] {
   const [headings, setHeadings] = useState(() => readHeadings(max, editor, root, self));
+  // Who may read what is behind a link in a heading.
+  const links = useLinkTargetsVersion();
   useSubscription(() => {
     setHeadings(readHeadings(max, editor, root, self));
     if (!editor) return () => {};
@@ -77,7 +81,7 @@ function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | n
       editor.off("update", update);
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [editor, max, root, self]);
+  }, [editor, max, root, self, links]);
   return headings;
 }
 

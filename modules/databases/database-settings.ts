@@ -11,6 +11,7 @@ import { validateCellPatch } from "./cell-patch";
 import { databaseSettings, sameRule, stampAutomation, storeSettings } from "./database-settings-store";
 import { mentionColorField } from "@/modules/document-model/mention-colors";
 import { vocabularyColorField } from "@/modules/document-model/vocabulary";
+import { checkVocabularySpaces } from "@/modules/document-model/vocabulary-spaces";
 import type { Field, Identity, Page } from "@/modules/shared/types";
 
 // Reading, writing and stamping the stored settings lives in
@@ -68,6 +69,8 @@ export async function updateDatabaseSettings(user: Identity, page: Page, fields:
     if ("vocabulary" in patch) throw new HttpError(400, "Begriffe lassen sich nur nach einer Auswahl-Eigenschaft färben.");
     delete next.vocabulary.colorField;
   }
+  // The spaces it applies in (#1879).
+  if ("vocabulary" in patch && next.vocabulary) await checkVocabularySpaces(user, page, next.vocabulary, stored.vocabulary);
   // SLA tracking (#1264, modules/sla/sla.ts): the properties it names are selects
   // of this database, the time zone is known; `since` is the server's – the
   // moment it was switched on (records from before get no clock).

@@ -119,6 +119,15 @@ test("a wide first column stays below 40 % of a phone and the table scrolls side
   await swipe(cdp, page, { x: pinned.x + pinned.width - 10, y }, { x: 20, y: y + 3 });
   const scrolled = await scroller.evaluate((el) => el.scrollLeft);
   expect(scrolled).toBeGreaterThan(100);
+  // Nothing of what scrolls under shows left of the pinned cells: the
+  // table's first pixels stay the same whatever colour the others have.
+  const edge = async (color: string) => {
+    const style = await page.addStyleTag({ content: `.data-table tbody td:not(.sticky-col-lead) { background: ${color} !important; }` });
+    const shot = await page.screenshot({ clip: { x: box.x, y: cell.y + 4, width: 4, height: cell.height - 8 } });
+    await style.evaluate((el) => (el as HTMLStyleElement).remove());
+    return shot.toString("base64");
+  };
+  expect(await edge("red")).toBe(await edge("blue"));
   // Other columns now show to the right of the pinned one.
   const shown = await page.evaluate(
     ({ x, y }) => {
@@ -149,7 +158,7 @@ test("a wide first column stays below 40 % of a phone and the table scrolls side
   // A tap on the cut-short title still opens the record.
   await scroller.evaluate((el) => (el.scrollLeft = 0));
   await page.locator(".row-title-link").nth(6).tap();
-  await expect(page.getByRole("dialog", { name: "Eintrag", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Eintrag „/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -289,7 +298,7 @@ test("on a phone the page never scrolls sideways, only the views' own scrollers 
       await own.evaluate((el) => (el.scrollLeft = 0));
       // Inside a record opened from the table: neither the dialog nor the page.
       await page.locator(".row-title-link").first().tap();
-      const dialog = page.getByRole("dialog", { name: "Eintrag", exact: true });
+      const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
       await expect(dialog).toBeVisible();
       expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       expect(await pageOverflow(), "record").toEqual({ doc: 0, main: 0, mainLeft: 0, docLeft: 0 });

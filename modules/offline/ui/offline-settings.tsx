@@ -6,6 +6,7 @@ import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { ANDROID_APK_URL, APP_STORE_URL, DOWNLOAD_URL } from "@/modules/shared/app-links";
 import { friendlyError } from "@/modules/ui/ui/ui";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { forgetChatDrafts } from "@/modules/chat/chat-drafts";
 import { CircleNotch } from "@phosphor-icons/react";
 import { ago } from "@/modules/ui/ui/format";
 import {
@@ -246,6 +247,7 @@ export function OfflineSettings({
     setBusy(true);
     try {
       await disableOffline();
+      forgetChatDrafts();
       setMarker(null);
       setMessage(
         t(

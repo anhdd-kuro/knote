@@ -6,7 +6,7 @@ import { reveal } from "@/modules/ui/motion";
 import { isFolded } from "@/modules/ui/heading-folds";
 import { parsePageLocation } from "@/modules/ui/page-location";
 import { findBlock } from "@/modules/document-model/block-find";
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 
 /** Text blocks a jump can land on, innermost first wins. */
 const BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, summary, figcaption, aside";
@@ -43,6 +43,10 @@ export function bySelector(selector: string): JumpFinder {
   };
 }
 
+// By its shape: the class would bring the editor into the app's frame
+// (tests/lazy-parts.test.ts).
+const isEditor = <T,>(value: T): value is T & Editor => value instanceof Object && "state" in value && "view" in value;
+
 /**
  * A block by its id (block links, modules/document-model/block-ids.ts): its element, or – for
  * blocks the editor draws itself (code, formulas, diagrams …) – the
@@ -53,7 +57,7 @@ export function byBlockId(blockId: string): JumpFinder {
     const el = scope.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`);
     if (el) return el;
     // Tiptap keeps its editor on the editor's element.
-    const editor = "editor" in scope && scope.editor instanceof Editor ? scope.editor : null;
+    const editor = "editor" in scope && isEditor(scope.editor) ? scope.editor : null;
     const block = editor ? findBlock(editor.state.doc, blockId) : null;
     const dom = block ? editor!.view.nodeDOM(block.pos) : null;
     return dom instanceof Element ? dom : null;

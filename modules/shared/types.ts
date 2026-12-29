@@ -44,6 +44,9 @@ export type Identity = User & {
   // Which one (its id, never the token): an upload link ends with it
   // (#1751, modules/mcp/mcp-upload-links.ts).
   apiTokenId?: string;
+  // The request came from an app that connected by signing in (#1862,
+  // modules/auth/oauth.ts) – at /api/mcp only; apiScope and apiTokenId are its own.
+  connectedApp?: true;
   // The token carries the "KI und Transkription" permission (#199,
   // modules/auth/api-tokens.ts); whether it counts also depends on the
   // administration (modules/ai/token-access.ts).
@@ -132,6 +135,8 @@ export type Page = {
   locked: number;
   public_token: string | null;
   full_width: number;
+  // Folders: full width for the folders below as well (modules/shared/folder-width.ts).
+  full_width_below?: number;
   // Captions of images, tables and code blocks numbered (modules/document-model/block-captions.ts).
   caption_numbers?: number;
   icon_size?: "" | "small" | "medium" | "large";
@@ -485,6 +490,9 @@ export type Bootstrap = {
   // The ids of the spaces the person may write in (#909); missing from
   // older servers: the workspace role decides.
   writableSpaces?: string[];
+  // The space the person's new pages start in (#1889, modules/workspaces/default-space.ts);
+  // null: none chosen.
+  defaultSpace?: string | null;
   pages: Page[];
   // Pages and journal days counted separately ("120 Seiten · 340
   // Journaltage"), in the workspace and per space; days behind a journal

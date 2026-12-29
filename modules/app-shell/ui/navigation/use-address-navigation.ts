@@ -61,7 +61,7 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
   const { setChatPlace, setCollectionId, setLibraryPlace, setMailPlace, setMeetingId, setOfficeFile, setSubspaceId } = places;
   const { setDark, setTheme } = prefs;
   const { useTemplate } = props;
-  const { favoriteOpenersRef, printOpenPageRef, sequenceHint, shortcutRef } = shortcutState;
+  const { favoriteOpenersRef, mayCreateRef, printOpenPageRef, sequenceHint, shortcutRef } = shortcutState;
   const sidebarTabKey = useEffectEvent((e: KeyboardEvent) => sidebarTabState.sidebarTabKey(e));
   // The shell stays inert until the other workspace has loaded, so settings,
   // exports and new pages cannot act on the one being left.
@@ -340,7 +340,7 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
         // Quick actions of the mobile app and the home screen icon (long press).
         if (fragment === "search") openSearch();
         else if (fragment === "capture") openQuickCapture(setCapture);
-        else setCreate(true);
+        else if (mayCreateRef.current) setCreate(true);
         const back =
           screenRef.current === "page" && currentId.current ? `page=${currentId.current}` : screenRef.current || "home";
         window.history.replaceState(null, "", `${location.pathname}#${back}`);
@@ -481,7 +481,7 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
       window.removeEventListener("offline", network);
       window.removeEventListener(SIGNED_OUT_EVENT, signedOut);
     };
-  }, [openPage, openSearch, refreshInBackground, setMobile, notifyError, t, setOnline, currentId, keepNavOnce, bootRef, dataRef, setSignedOut, setRouteSettled, currentWorkspace, setScreen, screenRef, printOpenPageRef, setCreate, favoriteOpenersRef, setLibraryPlace, sequenceHint, setDark, setMeetingId, setTheme, presentingRef, setCapture, setSetupCode, setShare, setInboxPanel, setCollectionId, setChatPlace, setMailPlace, setOfficeFile, shortcutRef, setSubspaceId]);
+  }, [openPage, openSearch, refreshInBackground, setMobile, notifyError, t, setOnline, currentId, keepNavOnce, bootRef, dataRef, setSignedOut, setRouteSettled, currentWorkspace, setScreen, screenRef, printOpenPageRef, setCreate, mayCreateRef, favoriteOpenersRef, setLibraryPlace, sequenceHint, setDark, setMeetingId, setTheme, presentingRef, setCapture, setSetupCode, setShare, setInboxPanel, setCollectionId, setChatPlace, setMailPlace, setOfficeFile, shortcutRef, setSubspaceId]);
   useLayoutSync(() => {
     if (hydrated && navigationReady.current) window.dispatchEvent(new Event(WORKSPACE_READY));
   }, [hydrated]);

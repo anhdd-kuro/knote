@@ -10,8 +10,8 @@ import { HttpError } from "@/modules/platform/http-error";
 import { ct } from "@/modules/platform/content-locale";
 import { requireAdmin, requireMember } from "@/modules/workspaces/permissions";
 import { FONT_SLOTS, customFontId } from "./theme-fonts";
-import { BUILTIN_THEMES, BUILTIN_THEME_IDS, DEFAULT_THEME_ID, THEME_LIMITS, ThemeError, resolveTheme, themeBackground, validateTheme, type ThemeEntry, type ThemeFile, type ThemeScope } from "./ui-theme";
-import { workspaceFonts } from "./workspace-fonts";
+import { BUILTIN_THEMES, BUILTIN_THEME_IDS, DEFAULT_THEME_ID, THEME_LIMITS, ThemeError, resolveTheme, themeBackground, validateTheme, type ThemeEntry, type ThemeFile, type ThemeScope, usesWorkspaceFonts, withWorkspaceFonts } from "./ui-theme";
+import { workspaceFonts, storedTheme } from "./workspace-fonts";
 import type { BootTheme } from "@/modules/shared/boot-theme";
 import type { Identity } from "@/modules/shared/types";
 
@@ -64,9 +64,10 @@ export async function bootTheme(userId: string, workspaceId: string): Promise<Bo
   const choices = await themeChoices(userId, workspaceId);
   const available = await chosenThemes(userId, workspaceId, [choices.choice, choices.workspaceDefault]);
   const { entry, source } = resolveTheme(choices.choice, choices.workspaceDefault, available);
-  const custom = new Set(FONT_SLOTS.map((s) => customFontId(entry.theme?.tokens.fonts?.[s])).filter((x): x is string => !!x));
+  const theme = entry.theme && usesWorkspaceFonts(entry.theme) ? withWorkspaceFonts(entry.theme, await storedTheme(workspaceId)) : entry.theme;
+  const custom = new Set(FONT_SLOTS.map((s) => customFontId(theme?.tokens.fonts?.[s])).filter((x): x is string => !!x));
   const fonts = custom.size ? (await workspaceFonts(workspaceId)).filter((f) => custom.has(f.id)) : [];
-  return { id: entry.id, source, theme: entry.theme, ...choices, background: themeBackground(entry.theme), fonts };
+  return { id: entry.id, source, theme, ...choices, background: themeBackground(theme), fonts };
 }
 // The theme's default for the formatting toolbar (modules/documents/user-formatting-toolbar.ts),
 // undefined where the theme leaves it to the account's own default.
@@ -119,7 +120,8 @@ async function requireEditable(user: Identity, themeId: string) {
 }
 
 // Saves a new theme or changes one (`id`). A workspace's theme may use its
-// uploaded faces; the instance's and a person's only bundled ones.
+// uploaded faces; the instance's and a person's only bundled ones or the
+// open workspace's ("workspace").
 export async function saveTheme(user: Identity, input: { id?: ThemeInput; scope?: ThemeInput; workspaceId?: ThemeInput; theme?: ThemeInput }) {
   const workspaceId = z.uuid().parse(input.workspaceId);
   const themeRef = z.string().max(64).nullish().parse(input.id);

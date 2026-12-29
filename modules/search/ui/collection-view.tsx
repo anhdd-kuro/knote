@@ -9,6 +9,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { CaretDown, CaretUp, Copy, FunnelSimple, ListBullets, PencilSimple, Rows, ShareNetwork, Table, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { TagChip } from "@/modules/documents/ui/tag-picker";
@@ -76,7 +78,8 @@ export function CollectionView({
   const t = useT();
   const collection = boot.collections?.find((c) => c.id === collectionId);
   const [results, setResults] = useState<Results | null>(null),
-    [failed, setFailed] = useState(false),
+    [failed, setFailed] = useState<unknown>(null),
+    [attempt, setAttempt] = useState(0),
     [view, setView] = useState<"list" | "table">("list"),
     [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "updated", desc: true }),
     [loadingMore, setLoadingMore] = useState(false),
@@ -100,6 +103,7 @@ export function CollectionView({
     return { request, result };
   }, [request]);
   useAbortableTask(refresh, {
+    reload: attempt,
     onStart() {
       if (opened.current === null) setView(readView());
       // A collection opened anew starts without the old one's results.
@@ -107,16 +111,17 @@ export function CollectionView({
         opened.current = collectionId;
         loaded.current = PAGE;
         setResults(null);
+        setFailed(null);
       }
     },
     onSuccess(response) {
       if (response.request !== request) return;
       setResults(response.result);
-      setFailed(false);
+      setFailed(null);
       setLoadingMore(false);
     },
-    onError() {
-      setFailed(true);
+    onError(error) {
+      setFailed(error);
       setLoadingMore(false);
     },
   });
@@ -205,9 +210,7 @@ export function CollectionView({
         <h1>{collection.name}</h1>
         <p>
           {!results
-            ? failed
-              ? t("Die Ergebnisse konnten nicht geladen werden. Lade die Seite neu.", "The results could not be loaded. Reload the page.")
-              : t("Wird geladen …", "Loading …")
+            ? failed === null && t("Wird geladen …", "Loading …")
             : total === 1
               ? t("1 Treffer", "1 match")
               : t(`${total} Treffer`, `${total} matches`)}
@@ -254,6 +257,17 @@ export function CollectionView({
             "End-to-end encrypted spaces are not searched – the server cannot read their content.",
           )}
         </p>
+      )}
+      {!results && (
+        <LoadState
+          error={failed}
+          onRetry={() => {
+            setFailed(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <ListSkeleton rows={6} />
+        </LoadState>
       )}
       {results && !items.length && (
         <EmptyState

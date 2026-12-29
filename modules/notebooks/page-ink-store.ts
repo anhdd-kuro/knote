@@ -26,8 +26,6 @@ import { and, count, desc, eq, gt, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { z } from "zod";
 import { audit, lockFor, transaction, nowText } from "@/modules/platform/db";
 import { orm, changes } from "@/modules/platform/orm";
-import { filesTable } from "@/modules/platform/db-schema/files";
-import { fileLinksTable } from "@/modules/files/db-schema/file-links";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { notebookSheetsTable } from "@/modules/platform/db-schema/notebook-sheets";
@@ -39,6 +37,7 @@ import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { requireRow } from "@/modules/record-access/require-row";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { emptyInk, INK_LIMITS, inkItemCount, inkText, mapInkFiles, parseInk, serializeInk, type InkDoc, type InkItem } from "@/modules/shared/ink/model";
+import { pagePictureFiles } from "./notebook-images";
 import { keepShapes, mergeInk } from "./ink/merge";
 import { withoutRec } from "./ink/audio-sync";
 import { cleanRecognizedText } from "@/modules/shared/ink/recognized";
@@ -245,9 +244,7 @@ export function keepUnknownItems(ours: InkItem[], stored: InkItem[], knows: read
 // file of its first page, modules/files/file-links.ts).
 export async function onlyPageFiles(pageId: string, items: InkItem[]): Promise<InkItem[]> {
   if (!items.some((i) => i.type === "image" && i.file)) return items;
-  const own = await orm.select({ id: filesTable.id }).from(filesTable).where(eq(filesTable.page_id, pageId));
-  const linked = await orm.select({ id: fileLinksTable.file_id }).from(fileLinksTable).where(eq(fileLinksTable.page_id, pageId));
-  const files = new Set([...own, ...linked].map((r) => r.id.toLowerCase()));
+  const files = new Set((await pagePictureFiles(pageId)).map((r) => r.id.toLowerCase()));
   const kept = items.filter((i) => i.type !== "image" || !i.file || files.has(i.file));
   return kept.length === items.length ? items : kept;
 }

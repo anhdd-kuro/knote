@@ -93,7 +93,7 @@ test("an HTML file opens in a sandboxed preview: content shown, script not run",
   const appTitle = `${title} · ${shown.workspaces.length > 1 ? shown.workspace.name : "K-Note"}`;
   await expect(page).toHaveTitle(appTitle, { timeout: 20_000 });
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
-  const card = editor.getByRole("button", { name: "Vorschau von „bericht.html“ öffnen" });
+  const card = editor.getByRole("button", { name: /^bericht\.html .*Vorschau öffnen/ });
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(card).toContainText("HTML · Vorschau öffnen");
 

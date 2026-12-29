@@ -9,7 +9,7 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { LinkSimple } from "@phosphor-icons/react";
 import type { Role } from "@/modules/shared/types";
-import { copyToClipboard } from "@/modules/ui/ui/clipboard-fallback";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -93,10 +93,7 @@ export function PagePeople({
   };
   const copyInvite = async (token: string) => {
     const link = `${location.origin}/?invite=${token}`;
-    if (!(await copyToClipboard(link))) {
-      onError(link);
-      return false;
-    }
+    if (!(await copyOrShow(link))) return false;
     // Whoever has the link has the invitation.
     showToast({
       text: t("Wer den Link angemeldet öffnet, nimmt die Einladung an – gib ihn nur der eingeladenen Person.", "Whoever opens the link signed in takes the invitation – give it only to the invited person."),
@@ -135,7 +132,7 @@ export function PagePeople({
                   ? t(`${value} ist eingeladen. Diese Instanz verschickt keine E-Mails: Kopiere unten den Einladungslink und gib ihn der Person.`, `${value} is invited. This instance sends no e-mail: copy the invitation link below and give it to them.`)
                   : t(`${value} ist eingeladen, bekommt aber keine E-Mail. Den Einladungslink findet ein Eigentümer des Arbeitsbereichs unter Einstellungen → Mitglieder.`, `${value} is invited but gets no e-mail. An owner of the workspace finds the invitation link under Settings → Members.`)
                 : result.status === "invited"
-                ? t(`${value} hat noch kein Konto und bekommt eine Einladung. Die Seite ist da, sobald sich die Person mit dieser Adresse anmeldet.`, `${value} has no account yet and gets an invitation. The page is there as soon as they sign in with this address.`)
+                ? t(`${value} bekommt eine Einladung. Die Seite ist da, sobald die Person sie annimmt.`, `${value} gets an invitation. The page is there as soon as they accept it.`)
                 : t(`${result.name} hat jetzt Zugriff.`, `${result.name} has access now.`),
             );
           }}
@@ -219,13 +216,13 @@ export function PagePeople({
             <Avatar name={p.email} userId={null} />
             <span className="sh-who flex min-w-[0]">
               <strong>{p.email}</strong>
-              <small>{t("Eingeladen, noch kein Konto", "Invited, no account yet")}</small>
+              <small>{t("Eingeladen, noch nicht angenommen", "Invited, not accepted yet")}</small>
             </span>
             {inviteToken && (
               <ConfirmButton
                 className="icon-button"
                 label={t("Einladungslink kopieren", "Copy invitation link")}
-                aria-label={t(`Einladungslink für ${p.email} kopieren`, `Copy the invitation link for ${p.email}`)}
+                aria-label={t(`Einladungslink für ${p.email} kopieren`, `Copy invitation link for ${p.email}`)}
                 icon={<LinkSimple size={16} aria-hidden />}
                 done={t("Kopiert", "Copied")}
                 onClick={() => copyInvite(inviteToken)}

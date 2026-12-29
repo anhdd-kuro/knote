@@ -1,14 +1,14 @@
 "use client";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { displayDate } from "@/modules/shared/display-date";
-import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { FILES_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { openPdfPanel } from "@/modules/ui/ui/pdf-loader";
 import { FileThumb, fileViewerProps } from "./file-thumb";
 import { useItemMenu } from "@/modules/ui/ui/item-menu";
-import { Modal } from "@/modules/ui/ui/ui";
+import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
+import { api, Modal } from "@/modules/ui/ui/ui";
 import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
 import { ContextMenu, type ContextMenuItem } from "@/modules/ui/ui/context-menu";
 import { sheetAsDatabase } from "./sheet-as-database";
@@ -133,7 +133,7 @@ export function MediaLibrary({
     [unused, setUnused] = useState(0),
     [unusedDeletable, setUnusedDeletable] = useState(0),
     [loading, setLoading] = useState(true),
-    [error, setError] = useState(""),
+    [error, setError] = useState<unknown>(null),
     [selected, setSelected] = useState<Set<string>>(new Set()),
     [confirmUnused, setConfirmUnused] = useState(false),
     [busy, setBusy] = useState(false),
@@ -186,9 +186,9 @@ export function MediaLibrary({
   const load = useCallback(async (offset: number, signal: AbortSignal) => {
     const request = ++requested.current;
     setLoading(true);
-    setError("");
+    setError(null);
     const fetchPage = async () => {
-      const response = await fetch(
+      const data = await api<{ items: MediaItem[]; total: number; bytes: number; unused?: number; unusedDeletable?: number; duplicates?: number }>(
         `/api/media?${new URLSearchParams({
           workspace: workspaceId,
           kind,
@@ -198,10 +198,10 @@ export function MediaLibrary({
           q: query,
           offset: String(offset),
         })}`,
-        { signal, cache: "no-store" },
+        undefined,
+        {},
+        signal,
       );
-      const data = await response.json();
-      if (!response.ok) throw new Error(serverMessage(data.error));
       if (signal.aborted || request !== requested.current) return;
       setItems((current) =>
         offset ? [...current, ...data.items] : data.items,
@@ -215,7 +215,7 @@ export function MediaLibrary({
     try {
       await fetchPage();
     } catch (e) {
-      if (!signal.aborted && request === requested.current && e instanceof Error && e.name !== "AbortError") setError(e.message);
+      if (!signal.aborted && request === requested.current && e instanceof Error && e.name !== "AbortError") setError(e);
     }
     if (!signal.aborted && request === requested.current) setLoading(false);
   }, [workspaceId, kind, usage, query]);
@@ -227,7 +227,7 @@ export function MediaLibrary({
     delay: 200,
     reload,
     onStart: () => setSelected(new Set()),
-    onError: (error) => setError(error.message),
+    onError: setError,
   });
   function loadMore() {
     const signal = active.current;
@@ -405,11 +405,8 @@ export function MediaLibrary({
           </button>
         </div>
       )}
-      {error && (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
-      )}
+      {error !== null && <LoadFailed size={items.length ? "sm" : undefined} error={error} onRetry={() => setReload((n) => n + 1)} />}
+      {loading && !items.length && <SlowLoad onRetry={() => setReload((n) => n + 1)} />}
       {usage === "duplicates" && (
         <MediaDuplicates
           workspaceId={workspaceId}
@@ -538,7 +535,7 @@ export function MediaLibrary({
           ))}
         </ul>
       )}
-      {usage !== "duplicates" && !loading && !items.length && !error && (
+      {usage !== "duplicates" && !loading && !items.length && error === null && (
         <EmptyState
           icon={<Images />}
           title={t("Keine Dateien", "No files")}

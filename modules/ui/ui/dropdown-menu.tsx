@@ -56,6 +56,7 @@ type Align = "start" | "center" | "end";
 type Padding = number | Partial<Record<Side, number>>;
 type CheckedState = boolean | "indeterminate";
 type BaseClick = React.MouseEvent<HTMLDivElement> & { preventBaseUIHandler: () => void };
+type BaseRelease = React.MouseEvent<HTMLDivElement> & { preventBaseUIHandler?: () => void };
 
 // Radix's outside events: a CustomEvent with the DOM event in `detail`.
 export type PointerDownOutsideEvent = CustomEvent<{ originalEvent: MouseEvent | PointerEvent | TouchEvent }>;
@@ -63,6 +64,20 @@ export type FocusOutsideEvent = CustomEvent<{ originalEvent: FocusEvent | Keyboa
 
 const ITEM_SELECT = "menu.itemSelect";
 const NO_COLLISION_AVOIDANCE = { side: "none", align: "none" } as const;
+
+// A menu opens as its button is pressed, and Base UI takes any later release
+// over an entry as choosing it (press, drag, release). When what the button
+// sits in moves in that moment – a dialog that grows while its content loads –
+// the menu comes to lie under the resting pointer, and the release of a plain
+// click ran whatever entry was there ("Drucken / PDF" in a record's "⋯"). The
+// same with a phone's sheet, which rises under the mouse of a right click.
+// Such a release counts only after the pointer was moved to the entry.
+let press: { x: number; y: number; inMenu: boolean } | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener("pointerdown", (e) => (press = { x: e.clientX, y: e.clientY, inMenu: !!elementOf(e.target)?.closest("[data-fp-menu-content]") }), true);
+function ignoreOpeningRelease(event: BaseRelease) {
+  if (press && !press.inMenu && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 8) event.preventBaseUIHandler?.();
+}
 
 // ---------------------------------------------------------------------------
 // Shared helpers.
@@ -463,7 +478,7 @@ export interface DropdownMenuItemProps extends DivProps {
   onSelect?: (event: Event) => void;
 }
 
-export const Item = forwardRef<HTMLDivElement, DropdownMenuItemProps>(function Item({ asChild, children, disabled, textValue, onSelect, onClick, ...props }, ref) {
+export const Item = forwardRef<HTMLDivElement, DropdownMenuItemProps>(function Item({ asChild, children, disabled, textValue, onSelect, onClick, onMouseUp, ...props }, ref) {
   const root = useRoot("Item");
   const child = slotChild(asChild, children);
   return (
@@ -473,6 +488,10 @@ export const Item = forwardRef<HTMLDivElement, DropdownMenuItemProps>(function I
       disabled={disabled}
       label={textValue}
       {...props}
+      onMouseUp={(event) => {
+        onMouseUp?.(event);
+        ignoreOpeningRelease(event);
+      }}
       onClick={(event: BaseClick) => {
         onClick?.(event);
         // Radix: a click whose default was prevented selects nothing.
@@ -504,7 +523,7 @@ const IndicatorContext = createContext<"checkbox" | "radio" | null>(null);
 // onSelect called preventDefault(). Base UI's own toggle is skipped
 // (preventBaseUIHandler): the item is always controlled from here.
 export const CheckboxItem = forwardRef<HTMLDivElement, DropdownMenuCheckboxItemProps>(function CheckboxItem(
-  { checked = false, onCheckedChange, onSelect, onClick, textValue, children, disabled, asChild: _asChild, ...props },
+  { checked = false, onCheckedChange, onSelect, onClick, onMouseUp, textValue, children, disabled, asChild: _asChild, ...props },
   ref,
 ) {
   const root = useRoot("CheckboxItem");
@@ -520,6 +539,10 @@ export const CheckboxItem = forwardRef<HTMLDivElement, DropdownMenuCheckboxItemP
         data-state={mixed ? "indeterminate" : checked ? "checked" : "unchecked"}
         {...(mixed ? { "aria-checked": "mixed" as const } : {})}
         {...props}
+        onMouseUp={(event) => {
+          onMouseUp?.(event);
+          ignoreOpeningRelease(event);
+        }}
         onClick={(event: BaseClick) => {
           onClick?.(event);
           event.preventBaseUIHandler();
@@ -562,7 +585,7 @@ export interface DropdownMenuRadioItemProps extends DropdownMenuItemProps {
 }
 
 export const RadioItem = forwardRef<HTMLDivElement, DropdownMenuRadioItemProps>(function RadioItem(
-  { value, onSelect, onClick, textValue, children, disabled, asChild: _asChild, ...props },
+  { value, onSelect, onClick, onMouseUp, textValue, children, disabled, asChild: _asChild, ...props },
   ref,
 ) {
   const root = useRoot("RadioItem");
@@ -578,6 +601,10 @@ export const RadioItem = forwardRef<HTMLDivElement, DropdownMenuRadioItemProps>(
         closeOnClick={false}
         data-state={checked ? "checked" : "unchecked"}
         {...props}
+        onMouseUp={(event) => {
+          onMouseUp?.(event);
+          ignoreOpeningRelease(event);
+        }}
         onClick={(event: BaseClick) => {
           onClick?.(event);
           event.preventBaseUIHandler();

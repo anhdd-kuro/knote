@@ -3,8 +3,8 @@
 // (found by name on the server, only what this person may read), the
 // rooms, or the texts of a welcome screen and QR codes.
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { useCallback, useId, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import type { AdminDisplayItem, DisplayTarget } from "@/modules/displays/admin";
 import type { ItemConfig } from "@/modules/displays/store";

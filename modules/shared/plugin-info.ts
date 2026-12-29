@@ -16,6 +16,8 @@ export const pluginInfo = z.object({
   }).optional(),
   // Whether the reader may open it in the editor (modules/flowlets/flowlet-drafts.ts).
   canEdit: z.boolean().optional(),
+  // Whether the reader may answer the consent a flowlet waits for.
+  canApprove: z.boolean().optional(),
   // Who published it in the Marketplace (null: uploaded here).
   publisher: z.string().nullish(),
   permissions: z.array(z.string()), size: z.object({ height: z.number(), maxHeight: z.number() }), settings: z.record(z.string(), parsedJson),

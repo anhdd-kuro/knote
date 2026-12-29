@@ -20,7 +20,7 @@ export default function ClipperSection() {
         const result = importedBookmarks.parse(await mutate({ action: "bookmarks.import", workspaceId: boot.workspace.id, spaceId, html }));
         return result.skipped
           ? t(`${result.added} Lesezeichen importiert, ${result.skipped} übersprungen.`, `${result.added} bookmarks imported, ${result.skipped} skipped.`)
-          : t(`${result.added} Lesezeichen importiert.`, `${result.added} bookmarks imported.`);
+          : result.added === 1 ? t("1 Lesezeichen importiert.", "1 bookmark imported.") : t(`${result.added} Lesezeichen importiert.`, `${result.added} bookmarks imported.`);
       }}
     />
   );

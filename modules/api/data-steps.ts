@@ -14,6 +14,7 @@ import { database } from "@/modules/platform/db-driver";
 import { eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { dataMigrationsTable } from "@/modules/platform/db-schema/data-migrations";
+import { isLocked } from "@/modules/platform/db-driver/dialect";
 import { emojiPresentation } from "@/modules/document-model/emoji-presentation";
 import { escapeFormattedCells, FORMATTED_TEXT_MIGRATION } from "@/modules/platform/formatted-text";
 import { CALM_START_HIDDEN, hiddenModulesOf } from "@/modules/instance/feature-modules";
@@ -518,6 +519,8 @@ export async function runDataSteps(only?: string[]) {
       console.error(`Datenschritt ${step.name} fehlgeschlagen`, error);
       const message = (z.util.isObject(error) || Array.isArray(error) || error instanceof Function) && "message" in error ? error.message : undefined;
       failedDataSteps().set(step.name, String(message || error).slice(0, 200));
+      // Only the lock was in the way: again soon, whoever asks for readiness.
+      if (isLocked(error)) setTimeout(() => void runDataSteps([step.name]).catch((again) => console.error(`Datenschritt ${step.name} fehlgeschlagen`, again)), 5_000).unref();
     }
   }
 }

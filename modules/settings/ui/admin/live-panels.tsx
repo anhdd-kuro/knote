@@ -42,6 +42,7 @@ import { cn } from "@/modules/ui/cn";
 import { useLive } from "./use-live";
 import { bytes, clock, compact, dateTime, dayAt, longDay, ms, num, percent, shortDay, uptime } from "./monitoring-format";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { counted } from "@/modules/i18n/counted";
 
 type T = (de: string, en: string) => string;
 export type StripItem = { id: string; title: string; badge?: string; href?: string };
@@ -228,7 +229,7 @@ export function livePanels(d: MonitoringStart, t: T): Panel[] {
       value: compact(ai.total.tokensIn + ai.total.tokensOut),
       unit: t("Tokens in 14 Tagen", "tokens in 14 days"),
       line: [
-        t(`${num(ai.total.requests)} Anfragen`, `${num(ai.total.requests)} requests`),
+        counted(t, "requests", ai.total.requests),
         ai.people === 1 ? t("1 Person", "1 person") : t(`${num(ai.people)} Personen`, `${num(ai.people)} people`),
         ai.total.cost !== null ? t(`≈ ${money(ai.total.cost)} (geschätzt)`, `≈ ${money(ai.total.cost)} (estimated)`) : "",
         failed ? t(`${num(failed)} fehlgeschlagen`, `${num(failed)} failed`) : "",
@@ -322,7 +323,7 @@ export function livePanels(d: MonitoringStart, t: T): Panel[] {
           />
           {d.slowRoutes.length > 0 && (
             <>
-              <h4 className={SUBHEADING}>{t("Langsamste Endpunkte (p95, 24 Std.)", "Slowest endpoints (p95, 24 h)")}</h4>
+              <h3 className={SUBHEADING}>{t("Langsamste Endpunkte (p95, 24 Std.)", "Slowest endpoints (p95, 24 h)")}</h3>
               <ol className="m-0 display-grid list-none gap-0.5 p-0 text-sm-plus">
                 {d.slowRoutes.slice(0, 3).map((r) => (
                   <li key={r.route} className="flex min-w-0 justify-between gap-3">
@@ -376,7 +377,7 @@ export function livePanels(d: MonitoringStart, t: T): Panel[] {
     title: t("Neue Konten", "New accounts"),
     value: num(created),
     unit: t("in 30 Tagen", "in 30 days"),
-    line: [t(`${num(a.total)} Konten`, `${num(a.total)} accounts`), a.disabled ? t(`${num(a.disabled)} gesperrt`, `${num(a.disabled)} disabled`) : "", a.sessions === 1 ? t("1 aktive Sitzung", "1 active session") : t(`${num(a.sessions)} aktive Sitzungen`, `${num(a.sessions)} active sessions`)]
+    line: [counted(t, "accounts", a.total), a.disabled ? t(`${num(a.disabled)} gesperrt`, `${num(a.disabled)} disabled`) : "", a.sessions === 1 ? t("1 aktive Sitzung", "1 active session") : t(`${num(a.sessions)} aktive Sitzungen`, `${num(a.sessions)} active sessions`)]
       .filter(Boolean)
       .join(" · "),
     body: (
@@ -603,7 +604,7 @@ export function InstanceLive({ problems, notices: tileNotices, version, uptimeSe
                 role="group"
                 aria-labelledby={`sv-glance-${panel.id}`}
               >
-                <h3 className="mx-0 mt-0 mb-0.5 text-base font-semibold" id={`sv-glance-${panel.id}`}>
+                <h2 className="mx-0 mt-0 mb-0.5 text-base font-semibold" id={`sv-glance-${panel.id}`}>
                   <a className="-mx-1.5 -mt-1 flex min-h-9 min-w-0 items-center gap-2.5 rounded-control px-1.5 py-0.5 text-foreground no-underline hover-any:bg-hover main-narrow:min-h-11" href={settingsHash({ area: "admin", section: panel.section, anchor: panel.anchor })}>
                     <span className={LIVE_ICON} aria-hidden>
                       <panel.Icon size={17} />
@@ -611,7 +612,7 @@ export function InstanceLive({ problems, notices: tileNotices, version, uptimeSe
                     <span className="min-w-0 flex-1">{panel.title}</span>
                     <CaretRight size={14} className={LIVE_CARET} aria-hidden />
                   </a>
-                </h3>
+                </h2>
                 {panel.value !== undefined && (
                   <p className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <strong className="text-[1.375rem] font-demibold leading-[1.2] text-foreground tabular-nums">{panel.value}</strong> <span className="text-sm-plus text-secondary-text">{panel.unit}</span>

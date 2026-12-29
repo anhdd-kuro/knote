@@ -1,6 +1,8 @@
 import * as apple from "@/app/.well-known/apple-app-site-association/route"
 import * as android from "@/app/.well-known/assetlinks.json/route"
 import * as push from "@/app/.well-known/flowplan-push/route"
+import * as oauthServer from "@/app/.well-known/oauth-authorization-server/route"
+import * as oauthResource from "@/app/.well-known/oauth-protected-resource/[[...path]]/route"
 import * as llms from "@/app/llms.txt/route"
 import * as calls from "@/app/calls-media/[file]/route"
 import * as drawio from "@/app/drawio/[...path]/route"
@@ -34,6 +36,8 @@ const resources = apiRoutes([
   [".well-known/apple-app-site-association", apple],
   [".well-known/assetlinks.json", android],
   [".well-known/flowplan-push", push],
+  [".well-known/oauth-authorization-server", oauthServer],
+  [".well-known/oauth-protected-resource/[[...path]]", oauthResource],
   ["llms.txt", llms],
   ["calls-media/[file]", calls],
   ["drawio/[...path]", drawio],

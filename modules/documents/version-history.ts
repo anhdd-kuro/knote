@@ -29,6 +29,7 @@ import { workersPaused } from "@/modules/instance/instance-read-only";
 import { versionHtml, type StoredVersionContent } from "@/modules/document-model/version-payload";
 import { parsedJson, type JsonValue } from "@/modules/shared/json-value";
 
+import { labelsFor } from "./link-labels-server";
 export { htmlParagraphs } from "@/modules/document-model/text-diff";
 import type { DatabaseChanges, DocumentChanges } from "@/modules/document-model/version-changes";
 export type { DatabaseChanges, DocumentChanges };
@@ -159,7 +160,7 @@ export async function snapshotChanges(
   const after = against
     ? (await load(against))
     : (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, page.id)).limit(1))[0]?.html || "";
-  return documentChanges(before, after);
+  return documentChanges(await labelsFor(user, before), await labelsFor(user, after));
 }
 // Same comparison for record documents.
 export async function rowSnapshotChanges(
@@ -180,7 +181,7 @@ export async function rowSnapshotChanges(
     return found.html;
   };
   const after = against ? (await load(against)) : (await ensureRowDocument(row)).html;
-  return documentChanges(await load(snapshotId), after);
+  return documentChanges(await labelsFor(user, await load(snapshotId)), await labelsFor(user, after));
 }
 
 // Retention: manual versions stay. Automatic versions are thinned to one per

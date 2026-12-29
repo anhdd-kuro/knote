@@ -15,11 +15,11 @@ import { pushDeliveriesTable } from "@/modules/platform/db-schema/push-deliverie
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { workflowMailUsageTable } from "../db-schema/workflow-mail-usage";
+import { recordTitle } from "@/modules/database-model/record-title";
 import { isAtom, type InlineRun } from "@/modules/shared/inline-markdown";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
-import { cellText } from "@/modules/shared/cell-text";
 import type { Identity, Page } from "@/modules/shared/types";
 import { headerSafe, isEmpty, renderText, renderValue } from "../placeholders";
 import { hasNotifyMarkup, MAX_NOTIFY_MARKUP, notifyEscape, notifyMarkup, notifyPlain, renderNotifyRuns } from "@/modules/notifications/notify-text";
@@ -120,7 +120,7 @@ export const notifyPerson: NodeImpl = async (ctx) => {
   // The rules' wording (modules/workflows/automations.ts notify()).
   let body: string;
   if (automation) {
-    const title = cellText(cells[inline.fields[0]?.id || "title"]) || "Ohne Titel";
+    const title = (await recordTitle(inline.fields, cells)) || "Ohne Titel";
     body = message ? `${message} – „${title}“` : `${c.ruleName || "Automation"}: „${title}“ in „${inline.databasePage.title}“`;
     if (markup) markup = `${markup} – „${notifyEscape(title)}“`;
   } else {

@@ -97,6 +97,71 @@ test("sheets show pictures of the page's own files only", async () => {
   assert.deepEqual(saved.doc?.pages[sheet.id].map((i) => i.id), [image(photo).id, "st"]);
 });
 
+// Uploaded again, a picture is not stored twice but linked (#947).
+test("a picture that is already in the workspace stays on the sheet: saved, exported, moved to another notebook", async () => {
+  const { linkFile } = await import("../modules/files/file-links");
+  const from = await create("Heft mit bekanntem Bild");
+  const [first] = await sheetsOf(from);
+  await linkFile(foreign, from, editor.id);
+  await save(editor, from, first.id, [image(foreign)], 0);
+  assert.deepEqual((await itemsOf(from, first.id)).map((i) => i.id), [image(foreign).id]);
+  assert.ok((await library.pageFileIds(from)).has(foreign));
+  await command(editor, { action: "notebook.sheet.add", pageId: from });
+  const to = await create("Ziel");
+  const before = new Set((await sheetsOf(to)).map((s) => s.id));
+  await command(editor, { action: "notebook.sheets.transfer", pageId: from, targetPageId: to, sheetIds: [first.id], mode: "move" });
+  const moved = (await sheetsOf(to)).find((s) => !before.has(s.id))!;
+  const [picture] = await itemsOf(to, moved.id);
+  assert.ok(picture?.type === "image" && picture.file && picture.file !== foreign, "a copy of its own");
+});
+
+// The copy of a page shows what the page shows, whichever page owns the file.
+test("a duplicated notebook and a duplicated document keep pictures of other pages", async () => {
+  const { linkFile } = await import("../modules/files/file-links");
+  const { duplicatePages } = await import("../modules/documents/page-tree");
+  const from = await create("Heft zum Duplizieren");
+  const [first] = await sheetsOf(from);
+  const own = await attach(owner, from, png(12, 12, 0x55));
+  await linkFile(foreign, from, owner.id);
+  await save(owner, from, first.id, [image(own), image(foreign)], 0);
+  const linksOf = async (pid: string) => (await all<{ file_id: string }>("SELECT file_id FROM file_links WHERE page_id=?", pid)).map((l) => l.file_id);
+  const picturesOf = async (pid: string) =>
+    [...(await store.pageInkDocs(pid)).values()].flatMap((s) => Object.values(s.doc.pages).flat()).map((i) => (i as InkImage).file);
+
+  const copy = ((await command(owner, { action: "page.duplicate", pageId: from })) as { id: string }).id;
+  const kept = await picturesOf(copy);
+  assert.equal(kept.length, 2);
+  assert.ok(kept.includes(foreign) && !kept.includes(own), "the other page's file stays one file");
+  assert.deepEqual(await linksOf(copy), [foreign]);
+
+  // A link the page no longer uses is not passed on.
+  const unused = await attach(owner, other, png(14, 14, 0x66));
+  await linkFile(unused, from, owner.id);
+  const again = ((await command(owner, { action: "page.duplicate", pageId: from })) as { id: string }).id;
+  assert.deepEqual(await linksOf(again), [foreign]);
+
+  const doc = await create("Dokument", "document");
+  await run("UPDATE documents SET html=? WHERE page_id=?", `<p>Text</p><img src="/api/files/${foreign}">`, doc);
+  await linkFile(foreign, doc, owner.id);
+  const docCopy = ((await command(owner, { action: "page.duplicate", pageId: doc })) as { id: string }).id;
+  assert.match((await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", docCopy))!.html, new RegExp(foreign));
+  assert.deepEqual(await linksOf(docCopy), [foreign]);
+
+  // Another workspace: links do not reach there, the copy has the file itself.
+  const far = await createWorkspace(owner.id, "Anderswo");
+  const farSpace = (await bootstrap(owner, far)).spaces[0].id;
+  const moved = await transaction(async () => await duplicatePages(owner, [await pageOf(from), await pageOf(doc)], far, farSpace), owner);
+  const farBook = moved.pageIds.get(from)!,
+    farDoc = moved.pageIds.get(doc)!;
+  const pictures = await picturesOf(farBook);
+  assert.equal(pictures.length, 2);
+  assert.ok(!pictures.includes(foreign) && !pictures.includes(own));
+  const owners = await all<{ page_id: string }>("SELECT page_id FROM files WHERE id IN (?,?)", pictures[0]!, pictures[1]!);
+  assert.deepEqual(owners.map((f) => f.page_id), [farBook, farBook]);
+  const [shared] = await linksOf(farDoc);
+  assert.ok(pictures.includes(shared), "one copy of the file for both pages");
+});
+
 test("a client that does not know pictures keeps them when it saves; one that knows can delete them", async () => {
   const before = (await store.pageInkDocs(nb)).get(sheet.id)!.version;
   const pen = { id: "pen1", type: "pen" as const, color: "#1f1f1f", width: 1, points: [0, 0, 0.5, 5, 5, 0.5] };
@@ -179,6 +244,13 @@ test("paper templates: members add a picture or a PDF page; only the one who add
   // Everyone in the workspace sees them, with who may change them.
   const seen = z.object({ templates: z.array(z.object({ id: z.string(), canEdit: z.boolean() })) }).parse(await command(viewer, { action: "notebook.templates", pageId: nb }));
   assert.deepEqual(seen.templates.map((t) => t.canEdit), [false, false]);
+  // Who made them is nothing for a guest.
+  await run("INSERT INTO workspace_guests(workspace_id,user_id) VALUES((SELECT workspace_id FROM pages WHERE id=?),?)", nb, viewer.id);
+  await run("INSERT INTO grants(resource_id,user_id,group_id,role,resource_kind,workspace_id) SELECT id,?,'','viewer','page',workspace_id FROM pages WHERE id=?", viewer.id, nb);
+  assert.ok((await library.listTemplates(viewer, nb)).every((t) => !t.author));
+  assert.ok((await library.listTemplates(owner, nb)).every((t) => t.author));
+  await run("DELETE FROM grants WHERE user_id=? AND resource_id=?", viewer.id, nb);
+  await run("DELETE FROM workspace_guests WHERE user_id=?", viewer.id);
   const byOwner = (await library.listTemplates(owner, nb)).map((t) => t.canEdit);
   assert.deepEqual(byOwner, [true, true]);
   await assert.rejects(command(editor, { action: "notebook.template.update", templateId: dots.id, name: "Meins" }), /Nur wer die Vorlage erstellt hat/);

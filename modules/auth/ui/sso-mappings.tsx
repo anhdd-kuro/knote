@@ -5,6 +5,7 @@
 // SettingGroup: the add form (fields in a grid, the button below them on
 // the left), then the mappings as a ResponsiveTable with an empty state.
 import { authAction } from "./auth-action";
+import { useOnce } from "@/modules/ui/ui/use-once";
 import { useState } from "react";
 import { IdentificationCard, Plus, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -43,6 +44,7 @@ export function SsoMappings<Added, Deleted>({
   readOnly?: boolean;
 }) {
   const t = useT();
+  const adding = useOnce();
   const [ssoGroup, setSsoGroup] = useState(""),
     [role, setRole] = useState("editor"),
     [groupId, setGroupId] = useState(""),
@@ -129,16 +131,18 @@ export function SsoMappings<Added, Deleted>({
           onSubmit={authAction(async (e) => {
             setError("");
             e.preventDefault();
-            if (!target || (!role && !groupId)) return;
-            const ok = await onAdd(target, {
-              ssoGroup: ssoGroup.trim(),
-              role: role || null,
-              groupId: groupId || null,
+            await adding.run(async () => {
+              if (!target || (!role && !groupId)) return;
+              const ok = await onAdd(target, {
+                ssoGroup: ssoGroup.trim(),
+                role: role || null,
+                groupId: groupId || null,
+              });
+              if (ok !== false) {
+                setSsoGroup("");
+                setGroupId("");
+              }
             });
-            if (ok !== false) {
-              setSsoGroup("");
-              setGroupId("");
-            }
           }, setError)}
         >
           <div className={`ws-form display-grid gap-fixed-14 ws-form-inline [align-items:start]${workspaces ? "" : " three"}`}>
@@ -187,7 +191,7 @@ export function SsoMappings<Added, Deleted>({
               </Select>
             </div>
             <div className="ws-form-actions">
-              <button className="button primary" disabled={!ssoGroup.trim() || (!role && !groupId)}>
+              <button className="button primary" disabled={adding.busy || !ssoGroup.trim() || (!role && !groupId)}>
                 <Plus aria-hidden />
                 {t("Zuordnen", "Map||action")}
               </button>

@@ -49,7 +49,7 @@ import { matchRecordPages, notionIdOf } from "./importers/notion-tree";
 import { colorOptions } from "@/modules/database-model/option-colors";
 import type { PageTagColor } from "@/modules/document-model/page-properties";
 import { notionCsvColumns, notionPropertyTypes, notionDate, relationItems, type NotionType, type RelationItem } from "./importers/notion-props";
-import { writeImportReport } from "./importers/report";
+import { writeImportReport, type ReportSummary } from "./importers/report";
 import { ct } from "@/modules/platform/content-locale";
 import { publishUpload } from "@/modules/platform/storage";
 import { IMPORT_MAX_ROWS } from "@/modules/databases/import-batches";
@@ -678,14 +678,15 @@ export async function importZip(
   }
 }
 
-async function importEntries(user: Identity, workspaceId: string, spaceId: string, entries: Map<string, ZipData>) {
+type ZipResult = { rootIds: string[]; pages: number; folders?: number; databases: number; whiteboards: number; rows: number; files: number; report?: ReportSummary };
+async function importEntries(user: Identity, workspaceId: string, spaceId: string, entries: Map<string, ZipData>): Promise<ZipResult> {
   // An Obsidian vault (its settings folder): wikilinks, embeds, folder
   // notes and tags need the vault importer (modules/import-export/importers/obsidian.ts).
   if ([...entries.keys()].some((name) => name.startsWith(".obsidian/"))) {
     const { parseObsidian } = await import("./importers/obsidian");
     const { writeImport } = await import("./importers/write");
     const result = await writeImport(user, workspaceId, spaceId, parseObsidian(entries));
-    return { rootIds: result.rootIds, pages: result.pages + result.folders, rows: 0, files: result.files };
+    return { rootIds: result.rootIds, pages: result.pages + result.folders, folders: result.folders, databases: 0, whiteboards: 0, rows: 0, files: result.files };
   }
   // Notion exports "Name.csv" (current view) and "Name_all.csv" (all rows).
   // HTML pages count where they are Notion's, or where the ZIP has no
@@ -1423,6 +1424,9 @@ async function importEntries(user: Identity, workspaceId: string, spaceId: strin
     return {
       rootIds,
       pages: ordered.length,
+      // Of those, for the summary (modules/files/ui/import-client.ts).
+      databases: ordered.filter((n) => n.kind === "database").length,
+      whiteboards: ordered.filter((n) => n.kind === "whiteboard").length,
       rows: rowCount,
       files: uploaded.size + boardImages,
       ...(!!summary && { report: summary }),

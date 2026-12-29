@@ -69,11 +69,20 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
     await page
       .getByRole("button", { name: "Block hinzufügen", exact: true })
       .click();
-    await page.locator(".slash-menu").getByRole("option", { name: /^Verknüpfte Datenbank/ }).first().click();
+    // The phone's sheet has slid in: pressed on its way, the press and its
+    // release can fall on two entries, which chooses none.
+    const menu = page.locator(".slash-menu");
+    await menu.waitFor();
+    // Not the animations without an end: a loading shimmer, a fade that follows the scrolling.
+    await menu.evaluate((el) => Promise.all((el.closest(".slash-sheet") ?? el).getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {}))));
+    await menu.getByRole("option", { name: /^Verknüpfte Datenbank/ }).first().click();
     const picker = page.getByRole("dialog", {
       name: "Datenbank verknüpfen",
       exact: true,
     });
+    // The search is as wide as the list below it.
+    const widths = await Promise.all([picker.getByLabel("Datenquelle suchen", { exact: true }), picker.locator(".linked-source-list")].map((x) => x.evaluate((el) => el.getBoundingClientRect().width)));
+    expect(Math.abs(widths[0] - widths[1])).toBeLessThanOrEqual(1);
     await picker
       .getByLabel("Datenquelle suchen", { exact: true })
       .fill(f.source.title || "Linked source");
@@ -130,7 +139,7 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
     "Gamma",
   ]);
   await openRecord(first, "Beta");
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   // The option search (#423).
   await entry.getByRole("button", { name: /^Status: / }).click();
   await page.getByRole("listbox", { name: "Optionen von Status" }).getByRole("option", { name: "Open", exact: true }).click();
@@ -328,7 +337,7 @@ test("linked configuration conflicts retain drafts, source locks enforce rights 
   }
   await f.command({ action: "page.delete", pageId: f.source.id });
   await expect(embed.locator(".title-cell")).toHaveCount(0, { timeout: 12000 });
-  await expect(embed.getByRole("status")).toContainText(
+  await expect(embed.locator(".linked-database-error, .load-failed")).toContainText(
     /nicht gefunden|nicht verfügbar/,
   );
   await page.goto("/#home");

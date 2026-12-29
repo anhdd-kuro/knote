@@ -215,7 +215,7 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
               ? null
               : deferred.trim()
                 ? t(`${number(order.length)} von ${number(rows.length - first)} Zeilen`, `${number(order.length)} of ${number(rows.length - first)} rows`)
-                : t(`${number(rows.length - first)} Zeilen`, `${number(rows.length - first)} rows`)}
+                : rows.length - first === 1 ? t("1 Zeile", "1 row") : t(`${number(rows.length - first)} Zeilen`, `${number(rows.length - first)} rows`)}
           </span>
         </div>
       )}
@@ -246,7 +246,9 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
                 </colgroup>
                 <thead>
                   <tr className="sheet-letters h-7">
-                    <th className={cn(CELL, STICKY, "top-0 left-0 z-3 p-0 text-center")} aria-label={t("Zeile", "Row")} />
+                    <th className={cn(CELL, STICKY, "top-0 left-0 z-3 p-0 text-center")}>
+                      <span className="sr-only">{t("Zeile", "Row")}</span>
+                    </th>
                     {colWidths.map((_, c) => {
                       const sorted = sort?.column === c ? (sort.descending ? "descending" : "ascending") : undefined;
                       return (

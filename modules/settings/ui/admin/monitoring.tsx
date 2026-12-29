@@ -13,6 +13,7 @@
 // has its own section (#settings/instance/maintenance).
 import { useRef, useState, type KeyboardEvent } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { parseSettingsHash, settingsHash } from "@/modules/settings-kit/settings-sections";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -21,11 +22,11 @@ import type { ErrorSlot } from "./monitoring-errors";
 import type { Range } from "@/modules/settings/ui/admin/monitoring-range";
 import { cardOfAnchor, MONITORING_TABS, tabOfAnchor, type MonitoringTab } from "./monitoring-tabs";
 
-const OverviewTab = dynamic(() => import("./monitoring-overview"), { ssr: false, loading: () => <AdminLoading /> });
-const UsageTab = dynamic(() => import("./monitoring-usage"), { ssr: false, loading: () => <AdminLoading /> });
-const SecurityTab = dynamic(() => import("./monitoring-security"), { ssr: false, loading: () => <AdminLoading /> });
-const CommsCard = dynamic(() => import("./monitoring-comms").then((m) => m.CommsCard), { ssr: false, loading: () => <AdminLoading /> });
-const OperationsTab = dynamic(() => import("./monitoring-operations"), { ssr: false, loading: () => <AdminLoading /> });
+const OverviewTab = dynamic(() => loadView(() => import("./monitoring-overview")), { ssr: false, loading: () => <AdminLoading /> });
+const UsageTab = dynamic(() => loadView(() => import("./monitoring-usage")), { ssr: false, loading: () => <AdminLoading /> });
+const SecurityTab = dynamic(() => loadView(() => import("./monitoring-security")), { ssr: false, loading: () => <AdminLoading /> });
+const CommsCard = dynamic(() => loadView(() => import("./monitoring-comms").then((m) => m.CommsCard)), { ssr: false, loading: () => <AdminLoading /> });
+const OperationsTab = dynamic(() => loadView(() => import("./monitoring-operations")), { ssr: false, loading: () => <AdminLoading /> });
 
 // The anchor of the address while it is this section.
 const anchorNow = () => {

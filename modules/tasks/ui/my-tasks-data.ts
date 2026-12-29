@@ -117,6 +117,8 @@ export function useMyTasksData({
 }) {
   const { person, range, done } = filters;
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  // Why the list did not come (modules/ui/ui/load-state.tsx).
+  const [failed, setFailed] = useState<unknown>(null);
   const [others, setOthers] = useState<Others>([]);
   const [personal, setPersonal] = useState<Personal>({ pageId: null, canAdd: false });
   // "Auch Aufgaben ohne Person aus meinen Seiten" (#511), as the server keeps it.
@@ -145,6 +147,17 @@ export function useMyTasksData({
           .catch((e) => console.warn("tasks.seen failed", errorText(e)));
       }
     }, [onSeen, compact]);
+  // Before the first answer the list itself says it; later, a message.
+  const loading = !tasks || (wantRecords && !records);
+  const loadingNowRef = useLiveRef(loading);
+  if (!loading && failed !== null) setFailed(null);
+  const loadFailed = useCallback(
+    (error: Error) => {
+      if (loadingNowRef.current === false) onError(errorText(error));
+      else setFailed(error);
+    },
+    [onError, loadingNowRef],
+  );
   const tasksAsked = useRef(false);
   const recordsAsked = useRef(false);
   const loadTasks = useCallback(async (signal?: AbortSignal) => {
@@ -162,9 +175,9 @@ export function useMyTasksData({
       setOthers(result.others || []);
       received([...result.tasks, ...(result.others || []).flatMap((w) => w.tasks)], result.personal, result.unassigned);
     } catch (e) {
-      if (!signal?.aborted) onError(errorText(e));
+      if (!signal?.aborted) loadFailed(e instanceof Error ? e : new Error(errorText(e)));
     }
-  }, [ready, workspaceId, done, onError, received, everywhereNowRef]);
+  }, [ready, workspaceId, done, loadFailed, received, everywhereNowRef]);
   // Only the answer to the latest filter is shown (typing in the search
   // sends several).
   const recordsTurn = useRef(0);
@@ -182,9 +195,9 @@ export function useMyTasksData({
       const result = await (first ? prefetchedOr(url, ask) : ask());
       if (!signal?.aborted && turn === recordsTurn.current && everywhereNowRef.current === false) setRecords(result);
     } catch (e) {
-      if (!signal?.aborted && turn === recordsTurn.current) onError(errorText(e));
+      if (!signal?.aborted && turn === recordsTurn.current) loadFailed(e instanceof Error ? e : new Error(errorText(e)));
     }
-  }, [ready, workspaceId, wantRecords, recordFilter, onError, everywhereNowRef]);
+  }, [ready, workspaceId, wantRecords, recordFilter, loadFailed, everywhereNowRef]);
   // "Alle Arbeitsbereiche" (#564): tasks and records of every chosen
   // workspace in one request; the records' filter without the database and
   // the search (those belong to one workspace).
@@ -207,9 +220,9 @@ export function useMyTasksData({
       setAllLimits({ tasks: !!result.tasksLimited, workspaces: !!result.workspacesLimited });
       received(result.tasks, result.personal, result.unassigned);
     } catch (e) {
-      if (!signal?.aborted && turn === allTurn.current) onError(errorText(e));
+      if (!signal?.aborted && turn === allTurn.current) loadFailed(e instanceof Error ? e : new Error(errorText(e)));
     }
-  }, [ready, workspaceId, done, wantRecords, chosenKey, person, range, onError, received, everywhereNowRef]);
+  }, [ready, workspaceId, done, wantRecords, chosenKey, person, range, loadFailed, received, everywhereNowRef]);
   const loadScope = useCallback((signal: AbortSignal) => (everywhere ? loadAll(signal) : loadTasks(signal)), [everywhere, loadAll, loadTasks]);
   useAbortableTask(loadScope, { onError: reportError });
   // Typing in the search waits for a pause.
@@ -221,9 +234,19 @@ export function useMyTasksData({
   const clear = useCallback(() => {
     setTasks(null);
     setRecords(null);
+    setFailed(null);
     setOthers([]);
   }, []);
+  const reloadTasks = everywhere ? loadAll : loadTasks;
+  const loadAgain = () => {
+    setFailed(null);
+    reloadTasks().catch(reportError);
+    if (!everywhere) loadRecords().catch(reportError);
+  };
   return {
+    loading,
+    failed,
+    loadAgain,
     tasks,
     setTasks,
     others,
@@ -239,7 +262,7 @@ export function useMyTasksData({
     fresh,
     clear,
     loadRecords,
-    reloadTasks: everywhere ? loadAll : loadTasks,
+    reloadTasks,
     reloadRecords: everywhere ? loadAll : loadRecords,
   };
 }

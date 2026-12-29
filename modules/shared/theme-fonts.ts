@@ -59,5 +59,9 @@ export const BUNDLED_FONTS: BundledFont[] = [
 
 export const BUNDLED_FONT_IDS = BUNDLED_FONTS.map((f) => f.id);
 
+// Only in a theme (modules/appearance/ui-theme.ts, #1882): "Wie der Arbeitsbereich", the
+// face the look of the workspace that is open has in the slot.
+export const WORKSPACE_FONT = "workspace";
+
 // A workspace's own uploaded face: "custom:<id>" (modules/appearance/workspace-fonts.ts).
 export const CUSTOM_PREFIX = "custom:";

@@ -10,7 +10,8 @@ import type { NodeView } from "@tiptap/pm/view";
 import { PAGE_CHIP, chipDisplay } from "@/modules/document-model/page-chip";
 import { addImeGuards, androidKeyboard } from "@/modules/document-model/ime-guard";
 import { applyMentionColor } from "@/modules/document-model/mention-colors";
-import { destroyLinkIcon, linkColorFor, linkIconElement, linkIconFor, subscribeLinkTargets } from "./page-link-icons-store";
+import { destroyLinkIcon, linkColorFor, linkIconElement, linkIconFor, shownLinkText, subscribeLinkTargets } from "./page-link-icons-store";
+import { shownSlice } from "@/modules/document-model/shown-slice";
 import { z } from "zod";
 
 // A page link as a chip (#466, modules/document-model/page-chip.ts): the <a> it is stored as,
@@ -31,7 +32,7 @@ export function pageChipView(initial: PMNode): NodeView {
     // As a card over the full width (#1000).
     if (chipDisplay(node.attrs.display) === "card") dom.dataset.display = "card";
     else delete dom.dataset.display;
-    const title = String(node.attrs.title || "");
+    const title = shownLinkText(href, String(node.attrs.title || ""));
     if (text.data !== title) text.data = title;
     // A record's chip: its option's colour (#1066, modules/document-model/mention-colors.ts).
     applyMentionColor(dom, linkColorFor(href));
@@ -109,6 +110,8 @@ export const PageLinkIcons = Extension.create({
           decorations: (state) => iconsKey.getState(state),
           // Page links as chips (#466) with their icon.
           nodeViews: { [PAGE_CHIP]: (node) => pageChipView(node) },
+          // Copied as it is shown, not as it is stored.
+          transformCopied: shownSlice,
         },
         view: (view) => ({
           // New icons, renames of the tree, answers for records.

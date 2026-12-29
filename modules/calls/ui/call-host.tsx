@@ -20,7 +20,7 @@ import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { showError } from "@/modules/ui/ui/ui";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { activeCall, joinCall, serverActiveCall, subscribeActiveCall } from "./call-store";
 import { desktopApp } from "@/modules/ui/native-app";
 import { notificationSound, playNotificationSound } from "@/modules/notifications/notification-sound-client";
@@ -103,7 +103,7 @@ export function CallHost({ self }: { self: { id: string; name: string; admin?: b
           <PhoneCall size={20} aria-hidden />
           <span className="min-w-0 flex-1">
             {t(`${ring.by} ruft dich an.`, `${ring.by} is calling you.`)}
-            {ring.quiet && <small className="muted"> {t("(lautlos – bitte nicht stören)", "(silent – do not disturb)")}</small>}
+            {ring.quiet && <small className="text-secondary-text"> {t("(lautlos – bitte nicht stören)", "(silent – do not disturb)")}</small>}
           </span>
           <button type="button" className="button compact pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%-var(--control-touch))/2))_0] pointer-coarse:after:content-['']" onClick={() => setRing(null)}>
             {t("Ablehnen", "Decline")}

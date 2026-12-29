@@ -10,8 +10,8 @@
 // before that sends the comment once the composer has it.
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useRef, useState, type DragEvent } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { Avatar, reportError } from "@/modules/ui/ui/ui";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { commentKeySends } from "@/modules/editor-kit/comment-keys";
 import { takeDropped, type Dropped } from "@/modules/files/dropped-files";

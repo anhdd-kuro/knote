@@ -159,6 +159,8 @@ const PERSONAL = [
   "call_answer_tickets",
   // Links for one file from an AI assistant (#1751).
   "mcp_upload_links",
+  // Consents for connected apps (#1862); the connections go with api_tokens.
+  "oauth_codes",
   "call_rings",
   // Rings of the call log (schema 190, modules/calls/history.ts).
   "call_history_rings",
@@ -171,6 +173,7 @@ const PERSONAL = [
   "user_status",
   // Directory links: SCIM provisioning and LDAP sign-in.
   "scim_users",
+  "scim_user_aliases",
   "scim_group_members",
   "directory_group_members",
   "ldap_accounts",
@@ -212,6 +215,7 @@ const PERSONAL = [
   "sidebar_state",
   "form_drafts",
   "capture_targets",
+  "default_spaces",
   "inbox_sort_rules",
   "inbox_sort_history",
   "instance_banner_seen",

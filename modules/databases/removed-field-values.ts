@@ -13,7 +13,8 @@ import { z } from "zod";
 import { all, run, sql } from "@/modules/platform/db";
 import { versionHtml } from "@/modules/document-model/version-payload";
 import { storedObject } from "@/modules/shared/stored-object";
-import type { Field } from "@/modules/shared/types";
+import type { Field, Identity } from "@/modules/shared/types";
+import { reconnectPairs } from "@/modules/database-model/relation-sync";
 
 type Cells = z.infer<typeof storedObject>;
 const BATCH = 1000;
@@ -125,11 +126,12 @@ function storedVersionText(version: Parameters<typeof versionHtml>[0]) {
 // latest versions of the database that hold them – only where a property
 // comes back as it was (type, read and write rules, related database) and
 // only in records that have no value for it now.
-export async function restoreRemovedValues(pageId: string, before: Field[], after: Field[]) {
+export async function restoreRemovedValues(pageId: string, before: Field[], after: Field[], user: Identity) {
   const had = new Set(before.map((f) => f.id));
   const pending = new Map(after.filter((f) => !had.has(f.id)).map((f) => [f.id, f]));
   if (!pending.size) return 0;
   let restored = 0;
+  const pairs: { saved: unknown; fields: Set<string> }[] = [];
   for (const version of await all<{ html: string | null; html_gzip: Uint8Array | null }>(
     "SELECT html,html_gzip FROM snapshots WHERE page_id=? ORDER BY created_at DESC,seq DESC LIMIT 5",
     pageId,
@@ -144,6 +146,7 @@ export async function restoreRemovedValues(pageId: string, before: Field[], afte
     });
     if (!found.length) continue;
     for (const f of found) pending.delete(f.id);
+    pairs.push({ saved: data.relationPairs, fields: new Set(found.map((f) => f.id)) });
     const values = new Map<string, Cells>();
     for (const row of z.array(z.unknown()).safeParse(data.rows).data ?? []) {
       const r = versionRow.safeParse(row).data;
@@ -174,5 +177,7 @@ export async function restoreRemovedValues(pageId: string, before: Field[], afte
         restored++;
       }
   }
+  // Two-way relations follow each other again.
+  for (const { saved, fields } of pairs) await reconnectPairs(user, pageId, saved, fields);
   return restored;
 }

@@ -13,6 +13,7 @@ import { elementOf } from "@/modules/ui/dom-target";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useEscapeLayer } from "@/modules/ui/ui/escape-layers";
 import { safeInsets } from "@/modules/ui/ui/safe-area";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // What opens above the panel and is part of it for a press.
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-layer]';
@@ -77,6 +78,7 @@ export function AnchoredPanel({
     event.preventDefault();
     onClose();
   });
+  useBackLayer(open, onClose);
   useSubscription(() => {
     if (!open) return () => {};
     const away = (event: Event) => {

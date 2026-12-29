@@ -22,6 +22,7 @@ import { ViewSkeletonBody, type SkeletonViewType } from "./skeleton";
 import { useSheetDrag } from "./sheet-drag";
 import { SHEET_HANDLE } from "./sheet-drag-shared";
 import { useImagePlaceholder } from "@/modules/ui/ui/image-placeholder";
+import { CopyByHand } from "./clipboard-fallback";
 import { showToast } from "./toast";
 import { keepDialogForLayer } from "./layer-host";
 import { noteCreated } from "@/modules/ui/page-mode-client";
@@ -62,7 +63,7 @@ import {
   Rows,
   CaretDoubleRight,
 } from "@phosphor-icons/react";
-import { useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import type { JsonValue } from "@/modules/shared/json-value";
 import { z } from "zod";
 import { storedObject } from "@/modules/shared/stored-object";
@@ -156,10 +157,16 @@ export const viewIcons = {
 // Where a Modal with `sheet` is a bottom sheet (app/mobile-ux.css, "Sheets").
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 export { SHEET_MEDIA };
+const swallow = (event: SyntheticEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 export function Modal({
   open,
   onClose,
   title,
+  name = title,
   children,
   wide = false,
   onCloseAutoFocus,
@@ -189,6 +196,9 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   title: string;
+  // The dialog's name for screen readers, where the heading says only what
+  // it is ("Eintrag") and not which one.
+  name?: string;
   children: ReactNode;
   wide?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
@@ -209,7 +219,7 @@ export function Modal({
   // behind it (see showError below); confirmations likewise, as a neutral
   // notice (showNotice).
   const [alert, setAlert] = useState<ShownError | null>(null),
-    [notice, setNotice] = useState<string | null>(null),
+    [notice, setNotice] = useState<{ text: string; copy?: string } | null>(null),
     content = useRef<HTMLDivElement>(null),
     alertRef = useRef<HTMLDivElement>(null),
     overlay = useRef<HTMLDivElement>(null);
@@ -229,9 +239,9 @@ export function Modal({
         setAlert(error);
         setNotice(null);
       },
-      notice: (text) => {
+      notice: (text, copy) => {
         setAlert(null);
-        setNotice(text);
+        setNotice({ text, copy });
       },
     };
     dialogSinks.push(sink);
@@ -336,7 +346,13 @@ export function Modal({
     // stayed hidden with the caret in the text). Still within the tap (iOS
     // opens the keyboard only then), unlike Radix's timeout.
     const event = new CustomEvent("focusScope.autoFocusOnUnmount", { cancelable: true });
-    if (onCloseAutoFocus) queueMicrotask(() => onCloseAutoFocus(event));
+    const closed = content.current;
+    if (onCloseAutoFocus)
+      queueMicrotask(() => {
+        // Opened again by then ("@", Escape, "@"), the focus belongs to the
+        // new one: taken from it, what is typed went into the page.
+        if (!content.current || content.current === closed) onCloseAutoFocus(event);
+      });
     return false;
   };
   return (
@@ -364,7 +380,7 @@ export function Modal({
           className={`modal ${wide ? "modal-wide" : ""}${sheet ? " modal-sheet" : ""} ${className}`}
           aria-describedby={undefined}
           aria-labelledby={undefined}
-          aria-label={title}
+          aria-label={name}
           aria-modal="true"
           tabIndex={-1}
           data-state={open ? "open" : "closed"}
@@ -372,6 +388,9 @@ export function Modal({
           finalFocus={finalFocus}
           onKeyDown={keepKeysGoing}
           ref={contentRef}
+          // The second of two quick clicks on “Create” still hits the form
+          // while the closed dialog moves out: it does nothing any more.
+          onSubmitCapture={open ? undefined : swallow}
         >
           <div className="modal-scroll-sentinel" aria-hidden />
           {sheet && <div className={SHEET_HANDLE} aria-hidden />}
@@ -393,7 +412,7 @@ export function Modal({
             {actions && <div className="modal-heading-actions">{actions}</div>}
           </div>
           {alert && <ErrorAlert ref={alertRef} error={alert} onDismiss={() => setAlert(null)} />}
-          {notice && <DialogNotice ref={alertRef} text={notice} onDismiss={() => setNotice(null)} />}
+          {notice && <DialogNotice ref={alertRef} {...notice} onDismiss={() => setNotice(null)} />}
           {children}
         </Dialog.Popup>
       </Dialog.Portal>
@@ -456,7 +475,7 @@ function hiddenIn(el: HTMLElement, upTo: HTMLElement) {
 // (an alert inside the dialog is read where the reader works; a toast's
 // action above a modal still takes clicks, see the Modal's onOpenChange).
 export type ShownError = ErrorText & { kind: ErrorKind; retry?: () => void };
-type DialogSink = { el: () => HTMLElement | null; show: (e: ShownError) => void; notice: (text: string) => void };
+type DialogSink = { el: () => HTMLElement | null; show: (e: ShownError) => void; notice: (text: string, copy?: string) => void };
 const dialogSinks: DialogSink[] = [];
 let toaster: ((e: ShownError) => void) | null = null;
 // The workspace shell renders the error toasts; returns the unregister function.
@@ -529,18 +548,20 @@ export function requireConnection() {
   if (deviceOffline()) throw new OfflineNotice();
 }
 // Stays in the dialog until dismissed or the dialog closes.
-export function showNotice(text: string) {
+// `copy`: a text to select and copy by hand (modules/ui/ui/copy-refused.tsx).
+export function showNotice(text: string, copy?: string) {
   const dialog = activeDialog();
-  if (dialog) dialog.notice(text);
-  else showToast({ text });
+  if (dialog) dialog.notice(text, copy);
+  else showToast(copy === undefined ? { text } : { text, copy, duration: 30_000 });
 }
-function DialogNotice({ text, onDismiss, ref }: { text: string; onDismiss: () => void; ref?: Ref<HTMLDivElement> }) {
+function DialogNotice({ text, copy, onDismiss, ref }: { text: string; copy?: string; onDismiss: () => void; ref?: Ref<HTMLDivElement> }) {
   const t = useT();
   return (
     <div className="error-alert items-start gap-fixed-10 p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)] [font-size:var(--text-md)] [line-height:1.4] dialog-notice" role="status" ref={ref}>
       <Info size={18} weight="fill" aria-hidden="true" />
       <div className="error-alert-text flex gap-fixed-2 min-w-[0]">
         <span>{text}</span>
+        {copy !== undefined && <CopyByHand text={copy} />}
       </div>
       <button type="button" className="icon-button" aria-label={t("Meldung schließen", "Dismiss message")} onClick={onDismiss}>
         <X size={16} />

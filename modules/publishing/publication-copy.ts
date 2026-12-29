@@ -36,6 +36,7 @@ import { writeWhiteboard } from "@/modules/whiteboards/whiteboard";
 import { copyNotebook, notebookSheets, writeSheetMeta } from "@/modules/notebooks/notebook";
 import { exportedFiles } from "@/modules/folders/folder-export";
 import * as Y from "yjs";
+import { publicLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
 
 // What a copy of a publication can hold (#1414): documents and databases,
 // whiteboards as their visitors see them, notebooks with their sheets, paper
@@ -156,6 +157,9 @@ export async function copyPublication(user: Identity, input: { token?: string; w
     const copied = await copyFile(url);
     return copied ? viewSource(copied, splitViewSource(url).view, "#") : copied;
   };
+  // Links name only pages the publication shows (modules/documents/link-labels-server.ts).
+  const labels = publicLabels(new Set(pages.map((p) => p.id)));
+  const shownHtml = async (html: string) => await withLinkLabels(html, labels);
   const rewriteHtml = async (html: string) =>
     await cleanHtmlAsync(await withoutFlowletData(cleanHtml(html)), async (tagName, attribs) => {
       const attrs = { ...attribs };
@@ -174,6 +178,12 @@ export async function copyPublication(user: Identity, input: { token?: string; w
           delete attrs["data-embed-block"];
           delete attrs["data-embed-heading"];
         }
+      }
+      // A record's property (#1885) says "Not available" in the copy: the
+      // record is not named.
+      if ("data-record-value" in attrs) {
+        attrs["data-record-value"] = "";
+        delete attrs["data-record-field"];
       }
       for (const key of ["src", "href", "data-pdf", "data-model"]) {
         if (!attrs[key]) continue;
@@ -246,6 +256,7 @@ export async function copyPublication(user: Identity, input: { token?: string; w
         cover,
         cover_position: p.cover_position ?? 50,
         full_width: p.full_width,
+        full_width_below: p.full_width_below || 0,
         caption_numbers: p.caption_numbers || 0,
         font: p.font,
         position: p.position,
@@ -284,7 +295,8 @@ export async function copyPublication(user: Identity, input: { token?: string; w
     if (p.kind === "notebook") {
       // Its sheets, paper and handwriting, as visitors see them; pictures and
       // PDF backgrounds only those the publication serves.
-      for (const file of await all<{ id: string }>("SELECT id FROM files WHERE page_id=? AND deleted_at IS NULL", p.id)) await copyFile(`/api/files/${file.id}`);
+      // Files of other pages the sheets show (#947) come along the same way.
+      for (const file of await all<{ id: string }>("SELECT id FROM files WHERE (page_id=? OR id IN (SELECT file_id FROM file_links WHERE page_id=?)) AND deleted_at IS NULL", p.id, p.id)) await copyFile(`/api/files/${file.id}`);
       await copyNotebook(p.id, copy, fileIds, user.id);
       // Links on sheets to pages: to the copies, or gone.
       for (const sheet of await notebookSheets(copy))
@@ -297,7 +309,7 @@ export async function copyPublication(user: Identity, input: { token?: string; w
     }
     if (p.kind === "document") {
       const written = await rewriteHtml(
-        (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, p.id)).limit(1))[0]?.html || "",
+        await shownHtml((await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, p.id)).limit(1))[0]?.html || ""),
       );
       await orm.update(documentsTable).set({ ...storedDocument(written), generation: id() }).where(eq(documentsTable.page_id, copy));
       continue;
@@ -335,7 +347,7 @@ export async function copyPublication(user: Identity, input: { token?: string; w
     )) {
       const storedCells: Row["cells"] = JSON.parse(row.cells);
       const cells = Object.fromEntries(Object.entries(storedCells).filter(([key]) => kept.has(key)));
-      const document = storedDocument(await rewriteHtml((await ensureRowDocument({ ...row, cells: storedCells })).html));
+      const document = storedDocument(await rewriteHtml(await shownHtml((await ensureRowDocument({ ...row, cells: storedCells })).html)));
       const rid = id();
       await orm.insert(rowsTable).values({
         id: rid,

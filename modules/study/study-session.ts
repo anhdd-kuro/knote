@@ -81,7 +81,7 @@ export const poolRows = (rowIds: Iterable<string>, day: string) =>
 async function distractorPool(deck: Deck, settings: StudySettings, pool: QueueCard[], day: string): Promise<Candidate[]> {
   const ids = poolRows(pool.map((c) => c.rowId), day);
   if (!ids.length) return [];
-  return choiceCandidates(await cardsOfRows(settings, deck.fields, await rowsOf(deck.page.id, ids)));
+  return choiceCandidates(await cardsOfRows(settings, deck.fields, await rowsOf(deck.page.id, ids), deck.reader));
 }
 // The backs of the records' first cards as options (pure).
 export function choiceCandidates(derived: Map<string, DerivedCard[]>): Candidate[] {
@@ -154,7 +154,7 @@ type SessionCard = QueueCard & Partial<Pick<StudyableCard, "flag" | "leech">>;
 export async function contentOf(deck: Deck, settings: StudySettings, cards: SessionCard[], pool: QueueCard[], day: string, groups?: ReadonlyMap<string, number[]>): Promise<ShownCard[]> {
   const rows = await rowsOf(deck.page.id, [...new Set(cards.map((c) => c.rowId))]);
   const cellsOf = new Map(rows.map((r) => [r.id, r.cells]));
-  const derived = await cardsOfRows(settings, deck.fields, rows);
+  const derived = await cardsOfRows(settings, deck.fields, rows, deck.reader);
   const needsPool = cards.some((c) => {
     const card = derived.get(c.rowId)?.find((d) => d.sub === c.sub);
     return card?.kind === "choice" && (card.choices?.length || 0) < WRONG_OPTIONS;

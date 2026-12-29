@@ -11,6 +11,8 @@ import { journalLocked, requireUnlocked } from "@/modules/page-locks/page-locks"
 import { visibleFields } from "@/modules/database-model/visible-fields";
 import { queryDatabaseRows } from "./database-query";
 import { calculatedNumberText } from "@/modules/database-model/field-format";
+import { numberField } from "@/modules/database-model/cell-label";
+import { rollupSchemas } from "@/modules/database-model/related-data";
 import { contentLocale } from "@/modules/platform/content-locale";
 import { localeTag } from "@/modules/i18n/i18n";
 import type { Field, Identity, View } from "@/modules/shared/types";
@@ -64,7 +66,8 @@ export async function computeMetric(user: Identity, query: MetricQuery, target?:
   }
   // Numbers in the property's own format (currency, percent …), written as
   // the reader's language does.
-  const text = (n: number) => calculatedNumberText(n, query.aggregate === "count" ? undefined : field, localeTag(contentLocale()));
+  const terms = field && query.aggregate !== "count" ? numberField(field, { fields, schemas: await rollupSchemas(user, page, fields, [field]) }) : undefined;
+  const text = (n: number) => calculatedNumberText(n, terms, localeTag(contentLocale()));
   const formatted = value === null ? "–" : text(value);
   return {
     value,

@@ -18,13 +18,20 @@
 // block replaced or moved) is a guess needed. This plugin puts endpoints of
 // the first kind back where they resolve and leaves the second kind to
 // y-tiptap.
+//
+// A caret in an empty block points to the block itself, whose end is behind
+// what someone else writes there. One keystroke later it would stand between
+// their letters ("M|ara"). It stays at the start instead, as a caret at the
+// end of a line stays in front of what others add there.
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
+import type { EditorView } from "@tiptap/pm/view";
 import * as Y from "yjs";
 import { liveBinding, toAbsolute, toRelative } from "./yjs-positions";
+import { NewBlockText, SharedText } from "./shared-text";
 
-type Relative = { anchor: Y.RelativePosition; head: Y.RelativePosition };
+type Relative = { anchor: Y.RelativePosition; head: Y.RelativePosition; emptyBlock: boolean };
 
 // Whether the type a relative position points into still exists.
 export function positionAlive(doc: Y.Doc, position: Y.RelativePosition) {
@@ -45,26 +52,71 @@ export function positionAlive(doc: Y.Doc, position: Y.RelativePosition) {
 
 const key = new PluginKey("remoteSelection");
 
+// A click moves the browser's caret at once, ProseMirror hears of it a moment
+// later ("selectionchange"). What others write in between made it put the old
+// selection back – in a document just opened its very start, and one wrote in
+// front of the first line. So a caret that is already elsewhere counts.
+// Drawing somebody's caret does the same without a change of the document,
+// also the own one, announced as the editor gets the focus.
+// Only after a click or key in the text, though: given the focus by the app
+// (a closed dialog), the browser's caret stands at the start for a moment.
+const HEARD_WITHIN = 1000;
+export function clickedSelection(view: EditorView): TextSelection | null {
+  const { state, dom } = view;
+  if (view.composing || !(state.selection instanceof TextSelection) || dom.ownerDocument.activeElement !== dom) return null;
+  const root = view.root as Document & { getSelection?: () => globalThis.Selection | null };
+  const at = (root.getSelection?.() ?? dom.ownerDocument.getSelection?.()) || null;
+  if (!at?.isCollapsed || !at.focusNode || !dom.contains(at.focusNode)) return null;
+  // The caret ProseMirror itself has set or read last is no click.
+  const heard = (view as unknown as { domObserver?: { currentSelection?: { focusNode: Node | null; focusOffset: number } } }).domObserver?.currentSelection;
+  if (heard && heard.focusNode === at.focusNode && heard.focusOffset === at.focusOffset) return null;
+  try {
+    const $pos = state.doc.resolve(view.posAtDOM(at.focusNode, at.focusOffset));
+    return $pos.parent.isTextblock && (!state.selection.empty || $pos.pos !== state.selection.head) ? TextSelection.create(state.doc, $pos.pos) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const RemoteSelection = Extension.create({
   name: "remoteSelection",
+  // Whoever writes with others also needs this one.
+  addExtensions: () => [SharedText, NewBlockText],
   addProseMirrorPlugins() {
     // The selection as relative positions, taken before each Yjs
     // transaction (as y-tiptap does) and dropped after it.
     let before: Relative | null = null;
+    let own: EditorView | null = null;
+    // When the person last clicked or pressed a key in the text; 0 once
+    // ProseMirror has heard of it.
+    let used = 0;
+    const clicked = (view: EditorView) => (Date.now() - used < HEARD_WITHIN ? clickedSelection(view) : null);
     return [
       new Plugin({
         key,
         view(view) {
+          own = view;
+          const { dom } = view;
+          const use = () => {
+            used = Date.now();
+          };
+          const events = ["pointerdown", "pointerup", "keydown"] as const;
+          for (const event of events) dom.addEventListener(event, use, true);
+          const release = () => {
+            for (const event of events) dom.removeEventListener(event, use, true);
+            if (own === view) own = null;
+          };
           const doc: Y.Doc | undefined = ySyncPluginKey.getState(view.state)?.doc;
-          if (!doc) return {};
+          if (!doc) return { destroy: release };
           const capture = () => {
             if (before) return;
             const binding = liveBinding(view.state);
-            const selection = view.state.selection;
+            const selection = clicked(view) ?? view.state.selection;
             if (!binding || !(selection instanceof TextSelection)) return;
             const anchor = toRelative(binding, selection.anchor),
               head = toRelative(binding, selection.head);
-            before = anchor && head ? { anchor, head } : null;
+            const { parent } = selection.$from;
+            before = anchor && head ? { anchor, head, emptyBlock: selection.empty && parent.isTextblock && !parent.content.size } : null;
           };
           const clear = () => {
             before = null;
@@ -73,6 +125,7 @@ export const RemoteSelection = Extension.create({
           doc.on("afterAllTransactions", clear);
           return {
             destroy() {
+              release();
               doc.off("beforeAllTransactions", capture);
               doc.off("afterAllTransactions", clear);
               before = null;
@@ -80,6 +133,12 @@ export const RemoteSelection = Extension.create({
           };
         },
         appendTransaction(transactions, _old, state) {
+          // Nothing written and nothing selected, only drawn anew.
+          if (own && transactions.every((tr) => !tr.docChanged && !tr.selectionSet)) {
+            const at = clicked(own);
+            return at && at.$head.doc === state.doc ? state.tr.setSelection(at) : null;
+          }
+          if (transactions.some((tr) => (tr.docChanged || tr.selectionSet) && !tr.getMeta(ySyncPluginKey))) used = 0;
           if (!before) return null;
           // Only changes of others; undo and redo restore their own selection.
           const remote = transactions.some((tr) => {
@@ -89,10 +148,14 @@ export const RemoteSelection = Extension.create({
           const binding = liveBinding(state);
           if (!remote || !binding || !(state.selection instanceof TextSelection)) return null;
           if (!positionAlive(binding.doc, before.anchor) || !positionAlive(binding.doc, before.head)) return null;
-          const anchor = toAbsolute(binding, before.anchor),
+          let anchor = toAbsolute(binding, before.anchor),
             head = toAbsolute(binding, before.head);
           if (anchor === null || head === null) return null;
           if (anchor < 0 || head < 0 || anchor > state.doc.content.size || head > state.doc.content.size) return null;
+          if (before.emptyBlock) {
+            const $caret = state.doc.resolve(anchor);
+            if ($caret.parent.isTextblock) anchor = head = $caret.start();
+          }
           if (anchor === state.selection.anchor && head === state.selection.head) return null;
           return state.tr.setSelection(TextSelection.between(state.doc.resolve(anchor), state.doc.resolve(head)));
         },

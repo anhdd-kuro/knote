@@ -15,12 +15,13 @@ import { useRef, useState, type ComponentProps } from "react";
 import { startDecision } from "@/modules/shared/start-screen";
 import { StartCapture } from "@/modules/capture/ui/start-capture";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { BrandMark } from "@/modules/ui/ui/brand-mark";
 import { setMotionPrefLocal } from "@/modules/ui/motion-pref-client";
 import { motionAttribute, motionPrefOf, type MotionPref } from "@/modules/shared/motion-pref";
 
 const loadWorkspace = () => import("./workspace-app");
-const WorkspaceApp = dynamic(loadWorkspace, { ssr: false, loading: () => <StartSplash /> });
+const WorkspaceApp = dynamic(() => loadView(loadWorkspace), { ssr: false, loading: () => <StartSplash /> });
 type WorkspaceProps = ComponentProps<typeof import("./workspace-app").default>;
 
 // Until the device has decided and while the workspace's files load: the

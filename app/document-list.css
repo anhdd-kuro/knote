@@ -172,9 +172,7 @@ button.doclist-place:hover {
   flex-direction: column;
   flex: 1;
 }
-.doclist-mark {
-  flex-shrink: 0;
-  color: var(--muted);
+.doclist-title-row > .page-mark {
   align-self: center;
 }
 .doclist-date {

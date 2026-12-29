@@ -9,6 +9,7 @@
 // comments. In the Flowplan apps on Apple devices the writing assistant and
 // the summary run on the device (modules/ai/device.ts) – the decrypted text
 // never leaves it.
+import { holdNode } from "@/modules/editor-kit/held-position";
 import { postUpload } from "@/modules/ui/upload-progress";
 import { ensureReadable, UnreadableFile } from "@/modules/ui/unreadable-file";
 import { useEffectEvent, useMemo, useRef, useState } from "react";
@@ -17,9 +18,12 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useEditor, EditorContent, useEditorState } from "@tiptap/react";
 import { HeadingFolds } from "@/modules/editor-kit/heading-folds-plugin";
+import { HeadingLevels } from "@/modules/editor-kit/heading-levels";
 import StarterKit from "@tiptap/starter-kit";
+import { SafeCommands } from "@/modules/document-model/safe-commands";
 import TaskList from "@tiptap/extension-task-list";
 import { FlowTaskItem } from "@/modules/document-model/document-schema";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { TaskStatusMenu, type TaskStatusTarget } from "@/modules/editor-kit/ui/task-status-menu";
 import Placeholder from "@tiptap/extension-placeholder";
 import Highlight from "@tiptap/extension-highlight";
@@ -48,6 +52,8 @@ import {
   TextItalic,
 } from "@phosphor-icons/react";
 import { api, ApiError, download, needsConnection } from "@/modules/ui/ui/ui";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { useNotSaved } from "@/modules/ui/ui/not-saved";
 import { useT } from "@/modules/i18n/ui/i18n";
 import * as e2ee from "@/modules/auth/e2ee";
 import { documentMarkdown } from "@/modules/auth/e2ee-markdown";
@@ -227,6 +233,9 @@ export default function EncryptedEditor({
     ready = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [loaded, setLoaded] = useState(false);
+  // Why the content did not come (modules/ui/ui/load-state.tsx).
+  const [failed, setFailed] = useState<unknown>(null);
+  const loadAgain = useRef<(() => void) | null>(null);
   const [uploading, setUploading] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
   const [statusMenu, setStatusMenu] = useState<TaskStatusTarget | null>(null);
@@ -236,11 +245,12 @@ export default function EncryptedEditor({
       immediatelyRender: false,
       editable,
       extensions: [
+        SafeCommands,
         StarterKit.configure({ code: false, undoRedo: false, link: { openOnClick: false, HTMLAttributes: { rel: "noopener noreferrer", spellcheck: "false" } } }),
         FlowCode,
         TaskList,
         // The states of a task and Ctrl/Cmd+L (#201), as in other documents.
-        FlowTaskItem.configure({ nested: true, translate: t, onStatusMenu: (pos, anchor) => setStatusMenu({ pos, anchor }) }),
+        FlowTaskItem.configure({ nested: true, translate: t, onStatusMenu: (pos, anchor, state) => setStatusMenu({ task: holdNode(state, pos), anchor }) }),
         Highlight,
         SharedTable.configure({ resizable: false }),
         TableRow,
@@ -250,6 +260,7 @@ export default function EncryptedEditor({
         fileNode,
         Extension.create({ name: "aiTarget", addProseMirrorPlugins: () => [aiTargetPlugin, aiInsertedPlugin] }),
         HeadingFolds.configure({ pageId }),
+        HeadingLevels,
         BlockIdAttribute,
         BlockIds,
         HeadingLinks.configure({ copy: copyBlockLink }),
@@ -291,10 +302,9 @@ export default function EncryptedEditor({
       editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, "blockId", id).setMeta("addToHistory", false));
     }
     if (!id) return report.current?.onError(t("Dieser Block lässt sich nicht verlinken.", "This block cannot be linked."));
-    navigator.clipboard
-      ?.writeText(`${location.origin}${blockLinkHref({ pageId, blockId: id })}`)
-      .then(() => showToast({ text: t("Link zum Block kopiert", "Link to block copied") }))
-      .catch(() => report.current?.onError(t("Der Link konnte nicht kopiert werden. Bitte erlaube den Zugriff auf die Zwischenablage.", "The link could not be copied. Please allow access to the clipboard.")));
+    copyOrShow(`${location.origin}${blockLinkHref({ pageId, blockId: id })}`)
+      .then((copied) => copied && showToast({ text: t("Link zum Block kopiert", "Link to block copied") }))
+      .catch((error) => report.current?.onError(authMessage(error)));
   }), [bindCopyLink, editor, report, pageId, t]);
   // The writing assistant on the device only (never the server's: encrypted).
   const aiWrite = useAiAvailability("write", pageId, { device: true, encrypted: true });
@@ -326,6 +336,7 @@ export default function EncryptedEditor({
   };
 
   // Local changes: merged, encrypted, appended.
+  const notSaved = useNotSaved();
   const saveBatch = async () => {
     const batch = pending.current.splice(0);
     status("saving");
@@ -340,12 +351,14 @@ export default function EncryptedEditor({
       });
       if (!pending.current.length) part.current?.drop().catch(() => console.warn("Kept changes could not be cleared"));
       if (result.seq === complete.current + 1) complete.current = result.seq;
+      notSaved.clear();
       status(pending.current.length ? "unsaved" : "saved");
       return true;
     } catch (error) {
       pending.current.unshift(...batch);
       status(navigator.onLine ? "failed" : "saved-offline");
-      fail(authMessage(error));
+      // Closed meanwhile: what the device holds goes out in the background.
+      if (navigator.onLine && !gone.current) notSaved.show("text", authMessage(error), authAction(send, fail));
       return false;
     }
   };
@@ -435,6 +448,7 @@ export default function EncryptedEditor({
         if (signal.aborted) return;
         ready.current = true;
         setLoaded(true);
+        setFailed(null);
         if (pending.current.length) await send();
         else status("saved");
       }
@@ -453,8 +467,10 @@ export default function EncryptedEditor({
       }
     } catch (error) {
       if (signal.aborted) return;
-      fail(authMessage(error));
-      status("failed");
+      // Nothing of one's own is at stake: the next check comes by itself.
+      if (ready.current) status("retrying");
+      // In general words: what the server said about an encrypted page stays out.
+      else setFailed(error instanceof ApiError ? new ApiError(authMessage(error), error.status, error.transient) : error);
     }
   };
 
@@ -469,7 +485,8 @@ export default function EncryptedEditor({
   });
   useInterval(() => refresh(editable), 20_000);
   useSubscription(() => {
-    refresh(editable, "connect");
+    loadAgain.current = () => refresh(editable, "connect");
+    loadAgain.current();
     let source: EventSource | null = null;
     if (globalThis.EventSource) {
       const params = new URLSearchParams({ page: pageId, generation: "e2ee", client: liveId });
@@ -499,6 +516,7 @@ export default function EncryptedEditor({
       };
     }
     return () => {
+      loadAgain.current = null;
       loading.current?.abort();
       loading.current = null;
       source?.close();
@@ -612,7 +630,18 @@ export default function EncryptedEditor({
           </a>
         </span>
       </div>
-      {!loaded && <p className="muted">{t("Wird entschlüsselt …", "Decrypting …")}</p>}
+      {!loaded && (
+        <LoadState
+          error={failed}
+          name={title}
+          onRetry={() => {
+            setFailed(null);
+            loadAgain.current?.();
+          }}
+        >
+          <p className="muted">{t("Wird entschlüsselt …", "Decrypting …")}</p>
+        </LoadState>
+      )}
       <EditorContent editor={editor} />
       <TaskStatusMenu editor={editor} target={statusMenu} onClose={() => setStatusMenu(null)} />
       {aiRequest && editor && (

@@ -80,6 +80,7 @@ Browser and visual checks pass without rendering when a PR changes only top-leve
 | `ci.yml` (CI) | pull requests, pushes to main | Typecheck, tests on SQLite and PostgreSQL, build, budgets; required check **`test`** |
 | `browser.yml` (Browser specs) | pull requests, pushes to main, nightly, by hand | Browser specs on 12 shards of one build, on a pull request's merge ref (also when it is behind main); required check **`browser`** (cancelled when a newer push replaces the run); nightly flake report; the PR screenshots' rendering and the pending status `screenshots-posted` |
 | `browser-spec.yml` (Browser spec) | by hand | Chosen specs (paths or globs below `tests/browser`) on a ref, desktop, phone or both, with the same build; summary and Playwright report as artifact |
+| `other-browsers.yml` (Safari and Firefox) | nightly, by hand | The core flows (`tests/browser/other-browsers.txt`) in WebKit and Firefox; not required |
 | `visual.yml` (Visual regression) | pull requests, pushes to main, by hand | Screenshots against the baselines; required check **`visual`** (skipped and cancelled like `browser`); "update" makes new baselines |
 | `regen.yml` (Generated files) | pull requests from this repository; main every 30 minutes and by hand | `pnpm run regen`; commits stale generated files to the branch, or opens an auto-merge pull request from main (batched: one per half hour at most) |
 | `pr-screenshots.yml` | after Browser specs on a pull request | Posts the rendered scenes as one comment (images on the branch `pr-screenshots`) and sets the commit status **`screenshots-posted`** (success once posted or when no interface file changed) |
@@ -89,3 +90,4 @@ Browser and visual checks pass without rendering when a PR changes only top-leve
 | `docs-deploy.yml` (Docs deploy) | pushes to main that touch `docs/`, by hand | Asks flowplan-docs to build and deploy docs.flowplan.org from this commit |
 | `infra-retry.yml`, `spam-guard.yml` | completed runs; issues and comments | Callers of the shared workflows above |
 | `gallery.yml`, `site-media.yml`, `helm.yml` | nightly / weekly / chart changes | UI gallery site, docs and website screenshots, Helm chart checks |
+| `interface-check.yml` | only by hand (Actions → Interface check) | The gallery's sets on request: states and ways as pictures, axe-core over every scene against `scripts/gallery/axe-known.json`. Not a required check. |

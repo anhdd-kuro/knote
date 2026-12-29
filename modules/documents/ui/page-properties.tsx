@@ -45,6 +45,9 @@ import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { formatDateValue, sqlTimestampToIso } from "@/modules/shared/date-values";
 import { appCache, pageKey } from "@/modules/shared/swr-cache";
 import { isLinkField } from "@/modules/database-model/cell-links";
+import { cellLabel } from "@/modules/database-model/cell-label";
+import { changedMeanwhile } from "@/modules/databases/row-patch";
+import { mineCounts } from "@/modules/ui/ui/confirm-dialog";
 import { ScopeBadge, ScopeChoice } from "./meta-scope";
 import { TagChip, TagPicker } from "./tag-picker";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
@@ -447,9 +450,12 @@ function PropertyRow({
             related={{}}
             links={isLinkField(def.type)}
             placeholder={t("Leer", "Empty")}
-            onChange={(next) => {
-              const same = JSON.stringify(next ?? "") === JSON.stringify(value ?? "");
-              return same ? undefined : onChange(parsedJson.optional().parse(next === "" ? null : next));
+            onChange={async (next, from) => {
+              if (JSON.stringify(next ?? "") === JSON.stringify(value ?? "")) return undefined;
+              // Somebody else changed it while this one was typed.
+              const text = (v: unknown) => cellLabel(field, v, { t });
+              if (from && changedMeanwhile({ value }, from, { value: next }).length && !(await mineCounts(def.name, text(next), text(value)))) return undefined;
+              return onChange(parsedJson.optional().parse(next === "" ? null : next));
             }}
           />
         )}

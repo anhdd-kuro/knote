@@ -19,11 +19,6 @@ import { Modal } from "@/modules/ui/ui/ui";
 export function ErrorIssueDialog({ report, onClose }: { report: PublicErrorReport; onClose: () => void }) {
   const t = useT();
   const issue = githubIssue(report);
-  const [copyFailed, setCopyFailed] = useState(false);
-  const text = () => {
-    setCopyFailed(false);
-    return publicReportText(report);
-  };
   const fields: [string, string][] = [
     [t("Was ist passiert?", "What happened?"), issue.fields.what],
     [t("Schritte zum Nachstellen", "Steps to reproduce"), issue.fields.steps],
@@ -52,9 +47,8 @@ export function ErrorIssueDialog({ report, onClose }: { report: PublicErrorRepor
             </pre>
           </section>
         ))}
-        {copyFailed && <p role="alert">{t("Kopieren fehlgeschlagen.", "Copying failed.")}</p>}
         <div className="modal-actions">
-          <CopyButton className="button" icon={<Copy size={15} aria-hidden />} value={text} onRefused={() => setCopyFailed(true)}>
+          <CopyButton className="button" icon={<Copy size={15} aria-hidden />} value={() => publicReportText(report)}>
             {t("Bericht kopieren", "Copy report")}
           </CopyButton>
           <a className="button primary" href={issue.url} target="_blank" rel="noopener noreferrer">

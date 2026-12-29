@@ -9,16 +9,16 @@
 // a host, so each keeps its own async chunk.
 import { lazy } from "react";
 import { registerHosts, registerSlots } from "@/modules/ui/host-slots";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useSoftKeyboard } from "@/modules/app-shell/ui/mobile-tab-bar";
 import { undoFor } from "@/modules/app-shell/undo";
 import type { Transfer } from "@/modules/folders/folder-client";
 
 // The docked side panel (#392) loads with its first record.
-const SidePanel = lazy(() => import("@/modules/settings-kit/ui/side-panel"));
+const SidePanel = lazy(() => loadView(() => import("@/modules/settings-kit/ui/side-panel")));
 // The chat of a conversation's call (modules/chat/ui/call-conversation-chat.tsx),
 // which the call panel shows (modules/calls/ui/call-panel.tsx) without importing the chat.
-const ConversationCallChat = lazy(() => import("@/modules/chat/ui/call-conversation-chat").then((m) => ({ default: m.ConversationCallChat })));
+const ConversationCallChat = lazy(() => loadView(() => import("@/modules/chat/ui/call-conversation-chat").then((m) => ({ default: m.ConversationCallChat }))));
 // "Send to a display" of the call panel (modules/calls/ui/call-panel.tsx): the displays are built on the calls.
 const SendDisplay = lazy(() => loadView(() => import("@/modules/displays/ui/send-display")));
 // The upload queue's question for names a folder already has

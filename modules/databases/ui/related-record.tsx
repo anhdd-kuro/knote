@@ -10,16 +10,17 @@
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { reportBackgroundError, reportDatabaseError, useLatestRequest } from "./database-action";
+import { reportBackgroundError, useLatestRequest } from "./database-action";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useCallback, useRef, useState } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, ApiError, Modal } from "@/modules/ui/ui/ui";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { PHONE_MEDIA } from "@/modules/ui/phone-media";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { ViewSkeleton } from "@/modules/ui/ui/skeleton";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { loadHost, type Hosts } from "@/modules/ui/host-slots";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { DatabaseData } from "@/modules/database-model/database-data";
 import { leaveTo } from "@/modules/settings-kit/history-nav";
 import { pageLocationHash } from "@/modules/ui/page-location";
@@ -28,8 +29,8 @@ import type { AiStatus } from "@/modules/shared/features";
 import type { Page, Role, MemberProfile } from "@/modules/shared/types";
 
 const DatabaseView = dynamic(() => loadView(() => loadHost("databaseView")), { ssr: false });
-const JournalLockScreen = dynamic(() => import("@/modules/page-locks/ui/journal-lock-screen").then((m) => m.JournalLockScreen), { ssr: false });
-const ProtectedLockScreen = dynamic(() => import("@/modules/page-locks/ui/protected-lock"), { ssr: false });
+const JournalLockScreen = dynamic(() => loadView(() => import("@/modules/page-locks/ui/journal-lock-screen").then((m) => m.JournalLockScreen)), { ssr: false });
+const ProtectedLockScreen = dynamic(() => loadView(() => import("@/modules/page-locks/ui/protected-lock")), { ssr: false });
 
 export type RelatedTarget = { pageId: string; rowId: string };
 type Open = RelatedTarget & { token: string };
@@ -123,7 +124,7 @@ function RelatedRecordBody({
   const t = useT();
   const phone = useMedia(PHONE_MEDIA);
   const [data, setData] = useState<RecordData | null>(null),
-    [failed, setFailed] = useState(false);
+    [failed, setFailed] = useState<unknown>(null);
   const pageId = target.pageId;
   const start = useLatestRequest(pageId);
   const reload = useCallback(async () => {
@@ -132,15 +133,22 @@ function RelatedRecordBody({
       const next = await api<RecordData>(`/api/pages/${pageId}`);
       if (!current()) return;
       setData(next);
-      setFailed(false);
+      setFailed(null);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && [401, 403, 404, 423].includes(error.status)) setData(null);
-      setFailed(true);
+      setFailed(error);
       throw error;
     }
   }, [pageId, start]);
-  useAbortableTask(reload, { onError: reportDatabaseError });
+  // The dialog says it (LoadFailed).
+  const [attempt, setAttempt] = useState(0);
+  useAbortableTask(reload, { reload: attempt, onError: () => {} });
+  const load = () => {
+    setData(null);
+    setFailed(null);
+    setAttempt((n) => n + 1);
+  };
   // Changes made elsewhere meanwhile, as in the split view.
   useSubscription(() => {
     let refreshing = false;
@@ -187,8 +195,10 @@ function RelatedRecordBody({
   const href = pageLocationHash(target);
   return (
     <Modal open onClose={onClose} title={t("Eintrag", "Record||database noun")} wide sheet={!phone} className={`record-dialog related-record-pending${phone ? " modal-full record-dialog-phone" : ""}`}>
-      {!data && !failed ? (
-        <ViewSkeleton />
+      {!data ? (
+        <LoadState error={failed} onRetry={load}>
+          <ViewSkeleton />
+        </LoadState>
       ) : data?.locked?.protected ? (
         // A database behind its space's protection (#950).
         <ProtectedLockScreen info={data.locked.protected} onUnlocked={reload} />
@@ -196,12 +206,12 @@ function RelatedRecordBody({
         <JournalLockScreen journalId={data.locked.journalId} canReset={!!data.locked.canReset} passkey={!!data.locked.passkey} appUnlock={data.locked.appUnlock} onUnlocked={reload} />
       ) : (
         <p className="muted">
-          {data?.database || failed
+          {data.database
             ? t("Dieser Eintrag ist nicht verfügbar.", "This record is not available.")
             : t("Dieser Eintrag lässt sich nur in seiner Datenbank öffnen.", "This record can only be opened in its database.")}
         </p>
       )}
-      {(failed || (data && !data.locked)) && (
+      {(failed !== null || (data && !data.locked)) && (
         <p>
           <a
             className="button"

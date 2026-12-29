@@ -21,6 +21,7 @@ import type { LdapStatus } from "@/modules/auth/ldap-auth";
 import type { ContactsLdapStatus } from "@/modules/contacts/contacts-ldap-settings";
 import type { ProxyAuthStatus } from "@/modules/auth/proxy-auth";
 import { AdminContactsLdap } from "@/modules/settings/ui/admin-contacts-ldap";
+import { counted } from "@/modules/i18n/counted";
 
 export type DirectoryOverview = { scim: ScimOverview; ldap: LdapStatus; contacts?: ContactsLdapStatus; proxy?: ProxyAuthStatus };
 
@@ -93,7 +94,7 @@ export function AdminDirectory({ directory }: { directory: Awaited<ReturnType<ty
       >
         <SettingRow
           label={t("SCIM-Basis-URL", "SCIM base URL")}
-          description={t(`${scim.users} Konten und ${scim.groups} Gruppen bereitgestellt.`, `${scim.users} accounts and ${scim.groups} groups provisioned.`)}
+          description={t(`Bereitgestellt: ${counted(t, "accounts", scim.users)}, ${counted(t, "groups", scim.groups)}.`, `Provisioned: ${counted(t, "accounts", scim.users)}, ${counted(t, "groups", scim.groups)}.`)}
         >
           <span className="admin-copy flex items-center gap-fixed-6 min-w-[0]">
             <code>{scim.baseUrl}</code>
@@ -294,12 +295,9 @@ export function AdminDirectory({ directory }: { directory: Awaited<ReturnType<ty
               description={
                 ldap.lastSync
                   ? ldap.lastSync.ok
-                    ? t(
-                        `${when(ldap.lastSync.at)} · ${ldap.lastSync.accounts} Konten, ${ldap.lastSync.updated} geändert, ${ldap.lastSync.disabled} deaktiviert, ${ldap.lastSync.enabled} wieder aktiv`,
-                        `${when(ldap.lastSync.at)} · ${ldap.lastSync.accounts} accounts, ${ldap.lastSync.updated} changed, ${ldap.lastSync.disabled} disabled, ${ldap.lastSync.enabled} enabled again`,
-                      )
+                    ? t(`${when(ldap.lastSync.at)} · ${counted(t, "accounts", ldap.lastSync.accounts)}, ${ldap.lastSync.updated} geändert, ${ldap.lastSync.disabled} deaktiviert, ${ldap.lastSync.enabled} wieder aktiv`, `${when(ldap.lastSync.at)} · ${counted(t, "accounts", ldap.lastSync.accounts)}, ${ldap.lastSync.updated} changed, ${ldap.lastSync.disabled} disabled, ${ldap.lastSync.enabled} enabled again`)
                     : t(`${when(ldap.lastSync.at)} · Fehler: ${ldap.lastSync.error}`, `${when(ldap.lastSync.at)} · Error: ${ldap.lastSync.error}`)
-                  : t(`Noch kein Abgleich · ${ldap.accounts} LDAP-Konten`, `No sync yet · ${ldap.accounts} LDAP accounts`)
+                  : ldap.accounts === 1 ? t("Noch kein Abgleich · 1 LDAP-Konto", "No sync yet · 1 LDAP account") : t(`Noch kein Abgleich · ${ldap.accounts} LDAP-Konten`, `No sync yet · ${ldap.accounts} LDAP accounts`)
               }
             >
               <ConfirmButton className="button" disabled={!!busy} icon={<ArrowsClockwise size={16} />} done={t("Abgeglichen", "Synced")} onClick={async () => !!(await act("ldap.sync"))?.ldap.lastSync?.ok}>

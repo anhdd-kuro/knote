@@ -101,17 +101,17 @@ const PANEL_MAIN = cn(
   "call-wide:[.side-panel-call.call-full_&]:flex-row call-wide:[.side-panel-call.call-full_&]:overflow-hidden",
 );
 const PANEL_STAGE = cn("flex min-w-0 flex-col gap-3", "call-wide:[.call-full_&]:flex-auto [.call-full_&]:min-h-0 call-narrow:[.call-full_&]:flex-none");
-const CONTROLS_AREA = cn("@container/call-controls position-sticky bottom-0 z-3 flex-none border-t border-t-border bg-background px-3 pt-2 pb-[calc(0.5rem+var(--safe-bottom,0rem))]");
+const CONTROLS_AREA = cn("@container/call-controls position-sticky bottom-0 z-3 flex-none border-t border-t-border bg-background pt-2 pr-[max(0.75rem,var(--safe-right,0rem))] pl-3 pb-[calc(0.5rem+var(--safe-bottom,0rem))]");
 // Microphone and camera with the arrow to their settings beside them, in one
 // frame. A narrow bar and touch: the buttons keep their size without the
 // arrows, "Mehr" opens the same dialog.
 const SPLIT = cn(
-  "flex min-w-14.5 flex-[0_1_4.25rem] items-center rounded-full border border-border bg-surface has-aria-pressed:border-primary",
+  "flex min-w-15 flex-[0_1_4.375rem] items-center rounded-full border border-border bg-surface has-aria-pressed:border-primary",
   "@max-xs/call-controls:min-w-7.5 @max-xs/call-controls:flex-[0_1_2.75rem] pointer-coarse:min-w-7.5 pointer-coarse:flex-[0_1_2.75rem]",
 );
 const SPLIT_CONTROL = cn("max-w-10.5 flex-[1_1_2.625rem] border-transparent [background:none]");
 const SPLIT_ARROW = cn(
-  "display-grid w-5.5 flex-none cursor-pointer place-items-center self-stretch rounded-e-full border-0 border-none p-0 text-secondary-text [background:none]",
+  "display-grid w-6 flex-none cursor-pointer place-items-center self-stretch rounded-e-full border-0 border-none p-0 text-secondary-text [background:none]",
   "aria-expanded:text-primary aria-expanded:[background:var(--hover)] hover-any:text-foreground hover-any:[background:var(--hover)]",
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary @max-xs/call-controls:hidden pointer-coarse:hidden",
 );

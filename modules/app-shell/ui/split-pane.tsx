@@ -19,14 +19,18 @@
 // shell (modules/app-shell/ui/split-edge.tsx).
 import { useSubscription, useLayoutSync } from "@/modules/ui/ui/effects";
 import { cn } from "@/modules/ui/cn";
+import { useCanCreatePages } from "@/modules/workspaces/ui/create-rights";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { PageCardDocument } from "@/modules/documents/ui/page-card-lazy";
-import { ViewBoundary, loadView } from "@/modules/ui/ui/view-fallback";
+import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
 import { useCallback, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, ApiError, isTransient, reportError } from "@/modules/ui/ui/ui";
 import type { DatabaseData } from "@/modules/database-model/database-data";
+import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
+import { PageMissing } from "@/modules/documents/ui/page-missing";
 import { PageBodyLoading, PageLoadingContent, pageLoadingLayoutClass } from "./page-skeleton";
 import { pageSkeletonVariant } from "@/modules/app-shell/page-skeleton";
 import { useOpenMode } from "@/modules/document-model/page-mode-client";
@@ -34,6 +38,7 @@ import { featureModules } from "@/modules/feature-modules/feature-modules-client
 import { PAGE_KIND_MODULE } from "@/modules/instance/feature-modules";
 import { useSmallTextPages } from "@/modules/document-model/small-text-client";
 import { CompactPageTitle, OfflinePending, PageCover, PageDiscovery, PageHeader, PageMetaBar, SubPages, pageContentClass, type Backlink } from "@/modules/documents/ui/page-chrome";
+import { ReadOnlyNote } from "./read-only-note";
 import { COMPACT_HEADER_CLASS, compactHeaderOn } from "@/modules/database-model/compact-header";
 import { WhiteboardTitleCard } from "@/modules/whiteboards/ui/title-card";
 import { boardFillsPage } from "@/modules/whiteboards/whiteboard-title-card";
@@ -58,8 +63,8 @@ const DashboardView = dynamic(() => loadView(() => import("@/modules/home/ui/das
 const NotebookView = dynamic(() => loadView(() => import("@/modules/notebooks/ui/notebook-view")), { ssr: false, loading: () => <PageBodyLoading variant="canvas" /> });
 const CoverPicker = dynamic(() => loadView(() => import("@/modules/documents/ui/cover-picker").then((m) => ({ default: m.CoverPicker }))), { ssr: false });
 const Whiteboard = dynamic(() => loadView(() => import("@/modules/whiteboards/ui/whiteboard")), { ssr: false, loading: () => <PageBodyLoading variant="whiteboard" /> });
-const ProtectedLockScreen = dynamic(() => import("@/modules/page-locks/ui/protected-lock"), { ssr: false });
-const JournalLockScreen = dynamic(() => import("@/modules/journal/ui/journal-parts").then((m) => m.JournalLockScreen), { ssr: false });
+const ProtectedLockScreen = dynamic(() => loadView(() => import("@/modules/page-locks/ui/protected-lock")), { ssr: false });
+const JournalLockScreen = dynamic(() => loadView(() => import("@/modules/journal/ui/journal-parts").then((m) => m.JournalLockScreen)), { ssr: false });
 
 type PaneData = DatabaseData & {
   page: Page;
@@ -213,6 +218,7 @@ export function SplitPane({
   spaces,
   recordParents,
   allPagesWide,
+  wideFromAbove,
   onAddSubPage,
   onChanged,
   reloadRef,
@@ -242,6 +248,8 @@ export function SplitPane({
   recordParents: { pageId: string; rowId: string }[] | undefined;
   // "Volle Breite" for every page (modules/document-model/page-width-pref.ts).
   allPagesWide: boolean;
+  // Folders at full width through a folder above them (modules/shared/folder-width.ts).
+  wideFromAbove: ReadonlySet<string>;
   // "Unterseite hinzufügen": the new-page dialog of the main frame.
   onAddSubPage: (parentId: string, spaceId: string) => void;
   // After a change made here: the main frame and the tree follow.
@@ -260,11 +268,13 @@ export function SplitPane({
   variant?: "split" | "center";
 }) {
   const t = useT();
+  const canCreatePages = useCanCreatePages();
   const smallTextPages = useSmallTextPages();
   // The page's kept copy (modules/shared/swr-cache.ts): the one the main frame keeps
   // too, so a page open there shows here at once, also without a server.
   const [data, setData] = useState<PaneData | null>(() => kept(pageId, workspaceId)),
-    [failed, setFailed] = useState(false),
+    // Why the page could not be shown; null while it loads or is there.
+    [failed, setFailed] = useState<unknown>(null),
     [iconPicker, setIconPicker] = useState(false),
     [coverPicker, setCoverPicker] = useState(false),
     [, setStatus] = useState("Gespeichert");
@@ -278,7 +288,7 @@ export function SplitPane({
       const next = await api<PaneData>(`/api/pages/${id}`);
       if (pane.current.pageId() === id) {
         setData(next);
-        setFailed(false);
+        setFailed(null);
         // The kept copy for the next visit, in either frame.
         pane.current.keep(id, next);
       }
@@ -288,11 +298,11 @@ export function SplitPane({
       if (error instanceof ApiError && [403, 404, 423].includes(error.status)) {
         appCache().delete(pageKey(id));
         setData(null);
-        setFailed(true);
+        setFailed(error);
       }
       // Otherwise (offline, the server restarting) the copy shown stays,
       // as in the main frame (#332); without one the page is not available.
-      else if (!pane.current.shown(id)) setFailed(true);
+      else if (!pane.current.shown(id)) setFailed(error);
       throw error;
     }
   }, []);
@@ -300,13 +310,16 @@ export function SplitPane({
   if (paneFor.pageId !== pageId || paneFor.workspaceId !== workspaceId) {
     setPaneFor({ pageId, workspaceId });
     setData(kept(pageId, workspaceId));
-    setFailed(false);
+    setFailed(null);
   }
   const loadPane = useCallback(async () => {
     const copy = kept(pageId, workspaceId);
     // With a kept copy showing, the failed fetch says nothing: the offline
     // icon in the top bar does (as in the main frame).
-    await reload().catch((error) => reportError(error, { background: !!copy }));
+    // Without one the frame itself says it (LoadFailed, PageMissing).
+    await reload().catch((error) => {
+      if (copy && pane.current.shown(pageId)) reportError(error, { background: true });
+    });
   }, [pageId, workspaceId, reload]);
   useAbortableTask(loadPane, { onError: (error) => reportError(error) });
   // Databases and dashboards follow changes made elsewhere (documents sync live).
@@ -410,13 +423,27 @@ export function SplitPane({
           pages={pages}
           recordParents={recordParents}
           onOpen={(id) => onOpenPage(id)}
-          onAdd={editable ? () => onAddSubPage(data.page.id, data.page.space_id) : undefined}
+          onAdd={editable && canCreatePages ? () => onAddSubPage(data.page.id, data.page.space_id) : undefined}
         />
       )}
     </>
   );
+  const loading = !data && failed === null;
   let body: React.ReactNode;
-  if (failed) body = <div className="loading-content p-fixed-50 text-muted-foreground [font-size:var(--text-md)]">{t("Seite nicht verfügbar.", "Page not available.")}</div>;
+  if (failed !== null)
+    body =
+      failed instanceof ApiError && [403, 404].includes(failed.status) && !failed.transient ? (
+        <PageMissing status={failed.status} />
+      ) : (
+        <LoadFailed
+          error={failed}
+          name={page?.title}
+          onRetry={() => {
+            setFailed(null);
+            loadPane().catch(reportError);
+          }}
+        />
+      );
   // While it loads: the page's layout in its kind's shape (#1354).
   else if (!data) body = null;
   // Locked (#950, a journal PIN): the lock screen, whatever the kind – a
@@ -461,6 +488,7 @@ export function SplitPane({
         key={`${data.page.id}-${data.whiteboard.generation}`}
         pageId={data.page.id}
         state={data.whiteboard.state}
+        html={data.html}
         generation={data.whiteboard.generation}
         editable={editable}
         PageCardDocument={PageCardDocument}
@@ -545,13 +573,19 @@ export function SplitPane({
       aria-label={center ? undefined : t(`Geteilte Ansicht: ${page?.title || t("Seite", "Page")}`, `Split view: ${page?.title || t("Seite", "Page")}`)}
     >
       {tabBar}
+      {data && !["editor", "owner"].includes(data.role) && (
+        <div className="split-read-only">
+          <ReadOnlyNote />
+        </div>
+      )}
       <div className={center ? "center-pane-scroll" : "split-pane-scroll"} {...(center ? {} : { id: panelId, role: "tabpanel" })}>
+        {loading && <SlowLoad key={pageId} onRetry={() => { loadPane().catch(reportError); }} />}
         {/* The same layout and classes as the main frame's page (#652). */}
-        <div className={!data && !failed ? pageLoadingLayoutClass(pageSkeletonVariant(page?.kind)) : `page-layout${boardFull ? " board-full" : ""}`}>
-          {!data && !failed ? (
+        <div className={loading ? pageLoadingLayoutClass(pageSkeletonVariant(page?.kind)) : `page-layout${boardFull ? " board-full" : ""}`}>
+          {loading ? (
             <PageLoadingContent
               page={page}
-              fullWidth={showsFullWidth(page?.full_width, allPagesWide)}
+              fullWidth={showsFullWidth(page?.full_width || (page && wideFromAbove.has(page.id)), allPagesWide)}
               editable={!page || openMode({ id: page.id, spaceId: page.space_id, offline: page.offline }) !== "read"}
             />
           ) : !data ? (
@@ -559,7 +593,7 @@ export function SplitPane({
               <ViewBoundary key={pageId}>{body}</ViewBoundary>
             </article>
           ) : (
-            <article className={pageContentClass(data.page, { fullWidth: showsFullWidth(data.page.full_width, allPagesWide), smallText: smallTextPages.has(data.page.id), blockRoom: !!blockRoom, extra: `${boardFull ? "board-full" : ""} ${compactHead ? COMPACT_HEADER_CLASS : ""}`.trim() })}>
+            <article className={pageContentClass(data.page, { fullWidth: showsFullWidth(data.page.full_width || wideFromAbove.has(data.page.id), allPagesWide), smallText: smallTextPages.has(data.page.id), blockRoom: !!blockRoom, extra: `${boardFull ? "board-full" : ""} ${compactHead ? COMPACT_HEADER_CLASS : ""}`.trim() })}>
               {!boardFull && !compactHead && <PageCover page={data.page} images={data.images} onChange={editable ? () => setCoverPicker(true) : undefined} />}
               {!boardFull && !compactHead && pageHead}
               {!boardFull && !compactHead && pageMeta}

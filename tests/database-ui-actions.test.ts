@@ -55,6 +55,7 @@ const { default: RowDocument } = await import("../modules/databases/ui/row-docum
 
 const { RecordPropertyList } = await import("../modules/databases/ui/record-property-order");
 const { RecordSubPages } = await import("../modules/databases/ui/record-sub-pages");
+const { setSubPageCreator } = await import("../modules/ui/ui/sub-page-create");
 const { RecordToPage } = await import("../modules/databases/ui/record-to-page");
 const { databaseError, validationError } = await import("../modules/databases/ui/database-action");
 styles.deregister();
@@ -368,18 +369,23 @@ test("changing the page or rows or closing the dialog ignores a late transfer", 
   assert.deepEqual(completed, []);
 });
 
+const GONE = /no longer exists/;
 test("a lost record stops reconnect requests and ignores an earlier offline failure", async (t) => {
   const { render, onError, errors } = mount(t);
   const first = Promise.withResolvers<Response>();
   let calls = 0;
   t.mock.method(globalThis, "fetch", async () => ++calls === 1 ? first.promise : Response.json({ error: "gone" }, { status: 403 }));
   await render(h(RowDocument, { pageId: "db", rowId: "r", place: { id: "db", space_id: "space", workspace_id: "ws" }, userId: "member", pages: [], members: [], editable: false, onError, onChanged: async () => true }));
+  // Nothing to refresh yet: the first request is still on its way.
   await act(async () => window.dispatchEvent(new Event("online")));
-  await act(async () => first.reject(null));
+  assert.equal(calls, 1);
+  await act(async () => first.reject(new TypeError("offline")));
+  assert.ok(document.querySelector(".row-document .load-failed"));
+  await act(async () => window.dispatchEvent(new Event("online")));
   await act(async () => window.dispatchEvent(new Event("online")));
   assert.equal(calls, 2);
   assert.deepEqual(errors, []);
-  assert.ok(document.querySelector(".row-document-offline"));
+  assert.match(document.querySelector(".row-document .empty-state")?.textContent ?? "", GONE);
 });
 
 test("only actionable refusals reach the database UI", () => {
@@ -454,25 +460,21 @@ test("property order clears a refused move announcement and retries the queue", 
   assert.equal(document.querySelector('[role="status"]')?.textContent, "");
 });
 
-test("adding a subpage twice sends one request and never navigates away from a newer record", async (t) => {
+test("adding a subpage opens the dialog for a page below the record, only for people who may edit", async (t) => {
   const { render, onError } = mount(t);
-  const gate = Promise.withResolvers<{ id: string }>();
-  let calls = 0;
-  const hash = location.hash;
+  const asked: unknown[][] = [];
+  t.after(setSubPageCreator({ create: async () => null, ask: (...place) => asked.push(place), rename: async () => {}, open: () => {} }));
   const show = (rowId: string, editable: boolean) => render(h(RecordSubPages, {
     database: {
       id: "db", workspace_id: "ws", space_id: "space", parent_id: null, title: "", icon: "", cover: "",
       kind: "database", position: 0, deleted_at: null, created_by: "", updated_at: "", locked: 0, public_token: null, full_width: 0, font: "",
     },
-    rowId, pages: [], editable, onError, mutate: async () => { calls++; return gate.promise; },
+    rowId, pages: [], editable, onError, mutate: async () => assert.fail("The dialog makes the page"),
   }));
   await show("first", true);
-  const add = button(".record-subpages button");
-  await act(async () => { add.click(); add.click(); });
+  await act(async () => button(".record-subpages button").click());
+  assert.deepEqual(asked, [["db", "first", "space"]]);
   await show("second", false);
-  await act(async () => gate.resolve({ id: "child" }));
-  assert.equal(calls, 1);
-  assert.equal(location.hash, hash);
   assert.equal(document.querySelector(".record-subpages button"), null);
 });
 
@@ -499,7 +501,7 @@ test("saving a snapshot once still refreshes its parent if the record becomes in
   await act(async () => first.reject(new Error("stale")));
   assert.equal(writes, 1);
   assert.equal(changes, 1);
-  assert.ok(document.querySelector(".row-document-offline"));
+  assert.match(document.querySelector(".row-document .empty-state")?.textContent ?? "", GONE);
   assert.equal(button(".row-document-heading .icon-button").disabled, true);
   assert.equal(errors.length, 1);
   assert.doesNotMatch(errors.join(""), /private-refresh|stale/);

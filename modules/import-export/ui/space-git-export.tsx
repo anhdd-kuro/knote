@@ -165,7 +165,7 @@ function SpaceGitForm({ spaceId, onError }: Props) {
                   last.error
                     ? last.error
                     : last.pushed
-                      ? t(`übertragen (${last.commit?.slice(0, 7)}, ${last.files} Dateien geändert)`, `pushed (${last.commit?.slice(0, 7)}, ${last.files} files changed)`)
+                      ? last.files === 1 ? t(`übertragen (${last.commit?.slice(0, 7)}, 1 Datei geändert)`, `pushed (${last.commit?.slice(0, 7)}, 1 file changed)`) : t(`übertragen (${last.commit?.slice(0, 7)}, ${last.files} Dateien geändert)`, `pushed (${last.commit?.slice(0, 7)}, ${last.files} files changed)`)
                       : t("keine Änderungen", "no changes")
                 }`
               : t("Noch nicht gelaufen.", "Not run yet.")}

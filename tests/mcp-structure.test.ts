@@ -169,6 +169,10 @@ test("#921: set_view creates a board grouped by a select property and a calendar
   assert.deepEqual(changed.view.properties, [props[0].name, date.name]);
   assert.ok(storedBoard.hiddenFields!.includes(select.id));
   assert.equal(storedBoard.groupSettings?.hideEmpty, true);
+  // A moving date (#1863) keeps its token, in UTC unless a zone is given.
+  const moving = z.object({ view: z.object({ filters: z.json() }) }).parse(await ok(benWrite, "set_view", { databaseId: db, view: board.view.id, filters: [{ property: date.name, op: "before", value: "@today" }] }));
+  assert.deepEqual(moving.view.filters, [{ property: date.name, op: "before", value: "@today", timeZone: "UTC" }]);
+  await assert.rejects(ok(benWrite, "set_view", { databaseId: db, view: board.view.id, filters: [{ property: date.name, op: "eq", value: "@someday" }] }));
   const grouped = viewAnswer.parse(
     await ok(benWrite, "set_view", {
       databaseId: db,
@@ -258,13 +262,13 @@ test("#921: rights – viewers, read tokens, locked and encrypted databases; hid
   await run(
     "UPDATE databases SET fields=?,views=?,version=version+1 WHERE page_id=?",
     JSON.stringify([...stored.fields, secret]),
-    JSON.stringify([{ ...first, filters: [{ field: "salary", op: "gt", value: "1000" }] }, ...stored.views.slice(1)]),
+    JSON.stringify([{ ...first, filters: [{ field: "salary", op: "gt", value: "1000000000000" }] }, ...stored.views.slice(1)]),
     db,
   );
   const listed = queryAnswer.parse(await ok(benWrite, "query_database", { databaseId: db }));
   const shown = listed.views.find((v) => v.id === first.id);
   assert.equal(shown?.hiddenConditions, 1);
-  assert.equal(JSON.stringify(shown).includes("1000"), false);
+  assert.equal(JSON.stringify(shown).includes("1000000000000"), false);
   await refused(benWrite, "set_view", { databaseId: db, view: first.id, filters: [{ property: "Gehalt", op: "gt", value: "5" }] }, /Gehalt/);
   const status = (await fields(db)).find((f) => f.type === "select")!;
   await ok(benWrite, "set_view", { databaseId: db, view: first.id, filters: [{ property: status.name, op: "eq", value: status.options![0] }] });

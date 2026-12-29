@@ -783,12 +783,12 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
           week, day), weekends and the other options sit behind the button,
           so the row never wraps (#346). */}
       <div className="calendar-controls flex items-center m-[theme(--spacing-fixed-12)_0_theme(--spacing-fixed-20)]">
-        <h3 className="calendar-title mr-auto min-w-[0]">
+        <h2 className="calendar-title mr-auto min-w-[0]">
           {Temporal.PlainDate.from(anchor).toLocaleString(LOCALE_TAG, {
             month: "long",
             year: "numeric",
           })}
-        </h3>
+        </h2>
         {!phone && !overview && <CalendarSubscribe pageId={pageId} viewId={view.id} />}
         <div className="calendar-nav flex items-center gap-fixed-4">
           <button
@@ -1102,7 +1102,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                   )}
                 >
                   <div className="calendar-agenda-heading flex items-center justify-between gap-fixed-8">
-                    <h4>{dayLabel(shownDay.date)}</h4>
+                    <h3>{dayLabel(shownDay.date)}</h3>
                     {canEdit && (
                       <button
                         className="button compact"
@@ -1195,7 +1195,8 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                 day.start + i * 3600000,
                               ),
                               label = at.toZonedDateTimeISO(zone),
-                              text = calendarClock(at, zone);
+                              // "8 AM", not "8:00 AM": events start 40px in.
+                              text = calendarClock(at, zone).replace(/:00(?= [AP]M$)/, "");
                             return (
                               <button
                                 key={i}
@@ -1212,9 +1213,8 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                   })
                                 }
                               >
-                                {/* "8 AM", not "8:00 AM": events start 40px in. */}
                                 <span>
-                                  {text.replace(/:00(?= [AP]M$)/, "")}
+                                  {text}
                                   {day.minutes !== 1440 && (
                                     <small>{label.offset}</small>
                                   )}
@@ -1295,7 +1295,6 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                     // A short entry's one line is .calendar-time-event.short's (app/globals.css).
                                     !size && "items-start flex-col p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-24)_theme(--spacing-fixed-6)_theme(--spacing-fixed-5)] gap-fixed-3",
                                   )}
-                                  aria-label={label}
                                   aria-disabled={busy}
                                   title={label}
                                   style={{
@@ -1350,7 +1349,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                       );
                                   }}
                                 >
-                                  <strong>{name}</strong>
+                                  <strong>{name}</strong>{" "}
                                   <span>
                                     {calendarClock(segment.range.start, zone)}
                                     –

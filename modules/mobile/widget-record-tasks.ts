@@ -15,7 +15,7 @@ import { pageRole } from "@/modules/workspaces/permissions";
 import { rank, workspaceIds } from "@/modules/document-model/readable-pages";
 import type { Field, Identity, Page, Row, View } from "@/modules/shared/types";
 import { clip, untitled } from "./widget-page-access";
-import { databaseOf, parse, url } from "./widget-data";
+import { databaseOf, parse, rowTitle, url } from "./widget-data";
 
 export const DETAIL = 60;
 
@@ -118,7 +118,7 @@ export async function myRecordTasks(user: Identity, keep: (due: string | null) =
           source: "row",
           pageId: page.id,
           rowId: row.id,
-          text: visibleRowTitle(fields, shown, row.cells),
+          text: await rowTitle({ fields, shown }, row),
           due: date,
           done: finished,
           page: database,

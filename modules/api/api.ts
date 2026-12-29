@@ -20,6 +20,7 @@ import { setUserPageIcon, userPageIcon } from "@/modules/documents/user-page-ico
 import { setUserExternalLinkIcon, userExternalLinkIcon } from "@/modules/document-model/user-external-link-icon";
 import { setUserVocabularyMarks, userVocabularyMarks } from "@/modules/vocabulary/user-vocabulary-marks";
 import { hasVocabulary } from "@/modules/vocabulary/vocabulary-server";
+import { moveVocabularySpaces, shownVocabularySpaces } from "@/modules/document-model/vocabulary-spaces";
 import { discoveryPanelsBoot, setUserDiscoveryPanels, setWorkspaceDiscoveryPanels } from "@/modules/document-model/discovery-panels-server";
 import { setUserDiscoveryFold, userDiscoveryFolds } from "@/modules/document-model/discovery-folds-server";
 import { setUserQuoteShortcut, userQuoteShortcut } from "@/modules/documents/user-quote-shortcut";
@@ -189,6 +190,7 @@ import { setTaskProperties } from "@/modules/tasks/my-task-properties";
 import { linkMention } from "@/modules/documents/page-graph";
 import { followRename } from "@/modules/documents/link-titles";
 import { captureRecord, setCaptureTarget } from "@/modules/capture/capture";
+import { defaultSpace, setDefaultSpace } from "@/modules/workspaces/default-space";
 import { applySort, captureInboxBadge, saveSortRules } from "@/modules/capture/inbox-sort";
 import { decideInboundReview, deleteInboundAddress, rotateInboundToken, saveInboundAddress } from "@/modules/capture/inbound-mail";
 import { prepareReply, queueReply } from "@/modules/capture/requester-mail";
@@ -263,6 +265,7 @@ import {
 } from "@/modules/databases/row-order-server";
 import { remapViewReferences } from "@/modules/database-model/view-references";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
+import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import { remapFlowletBindings, templateFlowlets } from "@/modules/document-model/flowlet-copy";
 import { transformFilterGroup } from "@/modules/database-model/database-filters";
 import type { Filter, Identity, Page, Space, Field, Row, View, Workspace } from "@/modules/shared/types";
@@ -307,6 +310,7 @@ import {
 } from "@/modules/templates/page-templates";
 import { MAX_TEMPLATE_PAYLOAD, spaceRefsMessage } from "@/modules/shared/template-rules";
 import { formSettings, saveFormSubmission } from "@/modules/forms/forms";
+import { keepTypeVersion, valuesBeforeTypes, versionBeforeTypes } from "@/modules/databases/type-undo";
 import { dropCells, holdsValues, restoreRemovedValues } from "@/modules/databases/removed-field-values";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { cleanFormConfigTexts } from "@/modules/forms/form-text";
@@ -340,8 +344,9 @@ import { assertMayPublish } from "@/modules/publishing/public-sharing";
 import { recordShareCommand, recordShares } from "@/modules/publishing/record-share";
 import { validateDatabaseRelations } from "@/modules/database-model/related-data";
 import { configureRelation } from "@/modules/databases/two-way-relations";
-import { restoreRelationPairs } from "@/modules/database-model/relation-sync";
+import { restoreRelationPairs, pairedFields } from "@/modules/database-model/relation-sync";
 import { duplicatePageTree, withDeferredCopyPlacement } from "@/modules/documents/page-tree";
+import { privateSpaceOf, requireCopyBeside, requireTakeOut } from "@/modules/workspaces/private-spaces";
 import { PAGES_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { applyStarterTemplate, starterTemplates } from "./starter-templates";
 import { restrictedRows } from "./api-indexes";
@@ -400,6 +405,7 @@ import { templatesTable } from "@/modules/platform/db-schema/templates";
 import { userIdentitiesTable } from "@/modules/platform/db-schema/user-identities";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { workflowDraftsTable } from "@/modules/workflows/db-schema/workflow-drafts";
+import { whiteboardsTable } from "@/modules/platform/db-schema/whiteboards";
 import { workspaceGuestsTable } from "@/modules/platform/db-schema/workspace-guests";
 import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 // ---- end Drizzle ----
@@ -707,6 +713,8 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
       `SELECT * FROM spaces WHERE workspace_id=? AND deleted_at IS NULL ORDER BY ${SPACE_ORDER}`,
       workspace.id,
     ), async (s) => await canManageSpace(user, s)),
+    // "Bereich für neue Seiten" (#1889, modules/workspaces/default-space.ts).
+    defaultSpace: await defaultSpace(user, workspace.id),
     // The spaces the person may write in (modules/workspaces/permissions.ts spaceRole):
     // a sub-space's menu and dragging offer only what is allowed (#909).
     writableSpaces: await writableSpaceIds(user, workspace.id, await all<Space>(
@@ -839,6 +847,8 @@ async function pageTemplatePayload(user: Identity, p: Page): Promise<string> {
             // Of the settings only the card mapping (flashcards §8.4) and that
             // it is a vocabulary (#1799).
             const { settings, ...rest } = await database(p.id);
+            // Not the spaces it applies in (#1879).
+            moveVocabularySpaces(settings?.vocabulary);
             const kept = { ...(!!settings?.study && { study: settings.study }), ...(!!settings?.vocabulary && { vocabulary: settings.vocabulary }) };
             return { ...rest, fields: await readablePickerFilters(user, rest.fields), ...(Object.keys(kept).length > 0 && { settings: kept }) };
           })(),
@@ -896,6 +906,7 @@ async function moveDestination(user: Identity, p: Page, b: CommandBody) {
     (b.spaceId ? uuid.parse(b.spaceId) : p.space_id);
   // Whole rows go to permission checks or other modules: raw.
   const destination = await one<Space>("SELECT * FROM spaces WHERE id=?", sid);
+  if (destination) await requireTakeOut(user, p.space_id, destination);
   return { placement, target, parent, parentRow, destinationParent, sid, destination };
 }
 async function descendants(pid: string): Promise<string[]> {
@@ -1440,6 +1451,10 @@ async function runCommand(
       case "profile.taskDoneSound":
         result = await setUserTaskDoneSound(user, b.taskDoneSound);
         break;
+      // The space new pages start in (#1889, modules/workspaces/default-space.ts).
+      case "profile.defaultSpace":
+        result = await setDefaultSpace(user, wid(), b.spaceId ? uuid.parse(b.spaceId) : null);
+        break;
       // What a phone opens with (modules/shared/start-screen.ts).
       case "profile.startScreen":
         result = await setUserStartScreen(user, b.startScreen);
@@ -1835,6 +1850,7 @@ async function runCommand(
               },
             );
             remapFlowletBindings(attrs, mapped);
+            remapRecordValue(attrs, mapped, rowIds);
             if (attrs.href) {
               // Page links and block links (#88) to copied pages.
               const match = /^\/?#page=([^&]+)((?:&block=[\w-]{1,64})?)$/.exec(attrs.href);
@@ -2187,11 +2203,13 @@ async function runCommand(
             cover_position: z.number().finite().min(0).max(100).optional(),
             locked: z.boolean().optional(),
             full_width: z.boolean().optional(),
+            full_width_below: z.boolean().optional(),
             caption_numbers: z.boolean().optional(),
             font: z.enum(["sans", "serif", "mono"]).optional(),
             icon_size: iconSizeSchema.optional(),
           })
           .parse(b.patch);
+        if (data.full_width_below && p.kind !== "folder") throw new HttpError(400, NOT_A_FOLDER);
         if (data.cover !== undefined || data.cover_position !== undefined) {
           if (p.locked && data.locked !== false)
             throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
@@ -2220,7 +2238,7 @@ async function runCommand(
         if (data.title !== undefined && data.title !== p.title)
           afterCommit.push(...await followRename(user, p.workspace_id, { pageId: p.id }, p.title, data.title));
         // The column is the key: raw.
-        for (const [key, val] of Object.entries(data))
+        for (const [key, val] of Object.entries(p.kind === "folder" ? folderWidthPatch(data) : data))
           await run(
             `UPDATE pages SET ${key}=?,updated_at=? WHERE id=?`,
             val === true || val === false ? Number(val) : val, nowText(),
@@ -2592,7 +2610,7 @@ async function runCommand(
         const host = rowId ? (await requireRow(user, pid(), rowId, true)).page : (await write());
         if (!rowId && host.kind !== "document") throw new HttpError(400, "Kein Dokument.");
         // Created like any page (rights in the space, encrypted spaces …):
-        // below the document, or for a record at the top of its space.
+        // below the document, or below the record (#231).
         const title = z.string().trim().max(200).optional().parse(b.title) || ct("Tabelle", "Table");
         const created = createdPage.parse(
           await command(
@@ -2601,7 +2619,7 @@ async function runCommand(
               action: "page.create",
               workspaceId: host.workspace_id,
               spaceId: host.space_id,
-              ...(!(rowId || host.journal_date) && { parentId: host.id }),
+              ...(!host.journal_date && { parentId: host.id, ...(!!rowId && { parentRowId: rowId }) }),
               title,
               kind: "database",
               databaseKind: "empty",
@@ -2934,6 +2952,7 @@ async function runCommand(
         // Nothing new of a kind switched off for the instance (#386) or
         // for its workspace (#836).
         await requireModuleIn(kindModule(source.kind), source.workspace_id);
+        await requireCopyBeside(user, source);
         result = await duplicatePageTree(user, source);
         break;
       }
@@ -3099,8 +3118,10 @@ async function runCommand(
           break;
         }
         const sid = id();
-        // Workflow pages: the draft's Yjs state (modules/workflows/store.ts).
-        const draft = p.kind === "workflow" ? (await orm.select({ state: workflowDraftsTable.state }).from(workflowDraftsTable).where(eq(workflowDraftsTable.page_id, p.id)).limit(1))[0] : undefined;
+        // Whiteboards and workflows (the draft, modules/workflows/store.ts) keep
+        // their Yjs state in a table of their own.
+        const own = p.kind === "workflow" ? workflowDraftsTable : p.kind === "whiteboard" ? whiteboardsTable : null;
+        const draft = own ? (await orm.select({ state: own.state }).from(own).where(eq(own.page_id, p.id)).limit(1))[0] : undefined;
         await orm.insert(snapshotsTable).values({
           id: sid,
           page_id: p.id,
@@ -3140,7 +3161,7 @@ async function runCommand(
           result = await restoreVersion(user, { pageId: p.id, versionId: uuid.parse(b.snapshotId) });
         } else if (p.kind === "whiteboard") {
           if (!s.state) throw new HttpError(400, "Version ohne Inhalt.");
-          await restoreWhiteboardSnapshot(p, s.state);
+          await restoreWhiteboardSnapshot(p, s.state, user.id);
         } else if (p.kind === "dashboard" || p.kind === "notebook" || p.kind === "folder") {
           // Versions of a dashboard, notebook or folder only hold its
           // appearance (restored above); notebook sheets keep their own ink
@@ -3323,7 +3344,7 @@ async function runCommand(
         break;
       }
       case "database.update": {
-        const versionKept = await autoDatabaseSnapshot(user, await write());
+        const autoKept = await autoDatabaseSnapshot(user, await write());
         const d = await database(pid());
         if (b.version !== d.version)
           throw new HttpError(
@@ -3388,10 +3409,17 @@ async function runCommand(
           deletedFields = new Set(
             d.fields.filter((f) => !currentFields.has(f.id)).map((f) => f.id),
           );
+        // Another type: the database as it was stays a version "Rückgängig"
+        // brings the values back from (modules/databases/type-undo.ts).
+        let ticketAnswer: { ticketNumbers?: Awaited<ReturnType<typeof takeOverTicketNumbers>>; copyField?: string } = {};
+        const typeVersion = await versionBeforeTypes(pid(), d.fields, fields);
+        const typesBack =
+          b.undoTypes === undefined ? null : await valuesBeforeTypes(user, pid(), uuid.parse(b.undoTypes), d.fields, fields);
+        const versionKept = autoKept || !!typeVersion;
         // A removed property's values leave the records with it (its read
         // rule goes too, modules/databases/removed-field-values.ts): the database as it
         // was stays a version first.
-        if (!versionKept && (await holdsValues(pid(), [...deletedFields])))
+        if (!versionKept && ((await holdsValues(pid(), [...deletedFields])) || (await pairedFields(pid(), [...deletedFields]))))
           await databaseSnapshot(user, await write());
         // Conditions on properties hidden from this person: the ones a view
         // already had stay (they are its owner's), new ones are left out –
@@ -3532,7 +3560,7 @@ async function runCommand(
           );
         }
         // Another type: values the new one can hold are written its way.
-        await convertTypes(user.id, pid(), d.fields, fields, async () => versionKept || databaseSnapshot(user, await write()));
+        await convertTypes(user, await write(), d.fields, fields);
         // Formatted text (#126): a property that becomes or stops being
         // formatted text keeps its values' text.
         await convertFormattedValues(pid(), d.fields, fields);
@@ -3563,19 +3591,23 @@ async function runCommand(
             copy = { id: crypto.randomUUID(), name, type: "text", ...(!!before.access && { access: before.access }) };
             fields.splice(fields.indexOf(after) + 1, 0, copy);
           }
-          await databaseSnapshot(user, await write());
+          if (!typeVersion) await databaseSnapshot(user, await write());
           // One entry per record in its activity, not one per value (#1091).
           const numbers = await withRowActivity({ k: "tickets" }, () => takeOverTicketNumbers(pid(), before, d.fields, copy), user.id);
-          result = { ticketNumbers: numbers, ...(!!copy && { copyField: copy.id }) };
+          ticketAnswer = { ticketNumbers: numbers, ...(!!copy && { copyField: copy.id }) };
+          result = ticketAnswer;
         }
+        await typesBack?.values();
+        if (typeVersion) result = { ...ticketAnswer, typeVersion: await keepTypeVersion(user, await write(), typeVersion) };
         await orm
           .update(databasesTable)
           .set({ fields: JSON.stringify(fields), views: JSON.stringify(views), version: dsql`${databasesTable.version} + 1` })
           .where(eq(databasesTable.page_id, pid()));
+        await typesBack?.pairs();
         await dropCells(pid(), (key) => deletedFields.has(key), [...deletedFields]);
         // "Rückgängig" of a removal (modules/app-shell/undo.ts): the values come back
         // from the version kept above.
-        if (b.restoreValues === true) await restoreRemovedValues(pid(), d.fields, fields);
+        if (b.restoreValues === true) await restoreRemovedValues(pid(), d.fields, fields, user);
         await forgetAiFields(pid(), aiChanges.removed);
         await configureRelation(user, pid(), d.version, b.relation);
         // A new "Letzter Kontakt" / "Nächster Schritt" (#1440): filled at once.
@@ -4185,7 +4217,7 @@ async function runCommand(
         }
         if (JSON.stringify(fieldsNow) !== JSON.stringify(before))
           await orm.update(databasesTable).set({ fields: JSON.stringify(fieldsNow) }).where(eq(databasesTable.page_id, p.id));
-        result = clientSettings(saved);
+        result = clientSettings(await shownVocabularySpaces(user, p, saved));
         break;
       }
       case "database.recordLayout": {
@@ -4474,7 +4506,7 @@ async function runCommand(
             p.id,
             commentRow,
             mention ? "mention" : "comment",
-            ...notificationFields({ actorId: user.id, subtype: mention ? "comment_mention" : "comment", params: { actor: user.name, page: p.title }, excerpt }),
+            ...notificationFields({ actorId: user.id, subtype: mention ? "comment_mention" : "comment", params: { actor: user.name, page: p.title }, excerpt: excerpt && (await commentBodyFor(recipient, p.workspace_id, formatted?.content, excerpt)) }),
           );
           if (mention) await mentionWebhook(p.workspace_id, p.id, commentRow, recipient, user.name, user.id);
         }
@@ -4551,7 +4583,7 @@ async function runCommand(
                 p.id,
                 comment.row_id,
                 "mention",
-                ...notificationFields({ actorId: user.id, subtype: "comment_mention", params: { actor: user.name, page: p.title }, excerpt: (await isEncryptedPage(p)) ? null : body }),
+                ...notificationFields({ actorId: user.id, subtype: "comment_mention", params: { actor: user.name, page: p.title }, excerpt: (await isEncryptedPage(p)) ? null : await commentBodyFor(recipient, p.workspace_id, formatted?.content, body) }),
               );
               await mentionWebhook(p.workspace_id, p.id, comment.row_id, recipient, user.name, user.id);
             }
@@ -4630,6 +4662,13 @@ async function runCommand(
       case "property.delete":
       case "property.reorder":
         result = await pagePropertiesCommand(user, action, b, write);
+        break;
+      // Several tags at once (#1874, modules/documents/tag-bulk-server.ts).
+      case "tag.usage":
+      case "tag.mergeMany":
+      case "tag.deleteMany":
+      case "tag.scopeMany":
+        result = await tagBulkCommand(user, action, b);
         break;
       // Scopes (#136, modules/documents/meta-scope-server.ts).
       case "tag.scope":
@@ -5167,12 +5206,17 @@ async function runCommand(
         if (!member) throw new HttpError(404, "Mitglied nicht gefunden.");
         if (guest && member.role === "owner")
           throw new HttpError(400, "Eigentümer können keine Gäste sein.");
-        // A guest manages no space: their spaces go to the owner acting.
+        // A guest manages no space: their spaces go to the owner acting –
+        // but not their private ones (with the sub-spaces that inherit from
+        // them), whose content nobody else has seen.
         if (guest)
-          await orm
-            .update(spacesTable)
-            .set({ owner_id: user.id, version: dsql`${spacesTable.version} + 1` })
-            .where(and(eq(spacesTable.workspace_id, wid()), eq(spacesTable.owner_id, target)));
+          // Whole rows go to privateSpaceOf(): raw.
+          for (const space of await all<Space>("SELECT * FROM spaces WHERE workspace_id=? AND owner_id=?", wid(), target))
+            if ((await privateSpaceOf(space))?.owner_id !== target)
+              await orm
+                .update(spacesTable)
+                .set({ owner_id: user.id, version: dsql`${spacesTable.version} + 1` })
+                .where(eq(spacesTable.id, space.id));
         if (guest)
           await orm.insert(workspaceGuestsTable).values({ workspace_id: wid(), user_id: target }).onConflictDoNothing();
         else
@@ -6022,7 +6066,7 @@ async function createWorkspaceInner(user: string, name: string) {
 }
 import { commentMovesInput, inlineCommentCommand, messageInput, syncCommentMoves } from "@/modules/comments/inline-comments";
 import { commentAttachments, commentMentions, MAX_COMMENT_TEXT, richCommentSchema } from "@/modules/document-model/comment-content";
-import { attachmentNote, trashDroppedAttachments } from "@/modules/document-model/comment-extras";
+import { attachmentNote, trashDroppedAttachments, commentBodyFor } from "@/modules/document-model/comment-extras";
 import { gettingStartedAfterCommand } from "@/modules/onboarding/getting-started-events";
 import { gettingStarted, gettingStartedCommand } from "@/modules/onboarding/getting-started";
 import { sampleSpaceCommand, sampleSpaceOf } from "@/modules/api/sample-space";
@@ -6048,6 +6092,7 @@ import { parseAliases, setPageAliases } from "@/modules/documents/page-aliases";
 import { applyPortableMeta, canManageScope, frontmatterMeta, memberByName, pageMeta, pagePropertiesCommand, setPageValues, portableMeta, workspaceTaxonomy } from "@/modules/documents/page-properties-server";
 import { prepareTagFields, reconcileTagFields, tagCells } from "@/modules/databases/tag-fields";
 import { applyMovePlan, changeScope, metaUsage, moveForeignMeta, needsPlanMessage, metaPlanInput } from "@/modules/documents/meta-scope-server";
+import { tagBulkCommand } from "@/modules/documents/tag-bulk-server";
 import { choiceFor } from "@/modules/document-model/meta-scope";
 import { splitFrontmatter } from "@/modules/import-export/frontmatter";
 import { frontmatterAliases, storedAliases, aliasField, aliasList } from "@/modules/shared/aliases";
@@ -6055,7 +6100,8 @@ import { copyPublication } from "@/modules/publishing/publication-copy";
 import { purgeTrashedRow, restoreTrashedRow, trashRow } from "@/modules/databases/row-trash";
 import { purgeTrashedFile, restoreFile, trashFiles, trashUnusedFiles } from "@/modules/files/file-trash";
 import { renameFile } from "@/modules/databases/file-rename-server";
-import { copyFiles, moveCheck, moveFiles } from "@/modules/folders/folders";
+import { copyFiles, moveCheck, moveFiles, NOT_A_FOLDER } from "@/modules/folders/folders";
+import { folderWidthPatch } from "@/modules/shared/folder-width";
 import { useFile } from "@/modules/files/file-links";
 import { mediaToPage, mediaToRecord } from "@/modules/databases/media-reuse";
 import { mergeFiles } from "@/modules/whiteboards/file-duplicates";

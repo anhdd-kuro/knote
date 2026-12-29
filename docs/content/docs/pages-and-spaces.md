@@ -107,6 +107,8 @@ Der Stern in der Kopfzeile (auf dem Telefon **Favorit** im Menü `⋯`) legt ein
 - **Git-Export** (nur für Eigentümer des Bereichs, wenn die Administration ihn eingeschaltet hat): den Bereich täglich oder wöchentlich in ein Git-Repository übertragen, siehe [Git-Export eines Bereichs](/markdown-git-export#git-export-eines-bereichs),
 - in den Papierkorb verschieben. Der letzte aktive Bereich bleibt erhalten, bis ein weiterer existiert.
 
+**Bereich für neue Seiten** {since=0.17.1}: Unter **Einstellungen → Bereiche** wählst du für dich, welcher Bereich bei neuen Seiten vorausgewählt ist. **Automatisch** nimmt den der offenen Seite.
+
 ### Reihenfolge der Bereiche
 
 Eigentümer des Arbeitsbereichs legen die Reihenfolge der Bereiche in der Seitenleiste fest, für alle Mitglieder gleich:

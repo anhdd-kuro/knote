@@ -30,7 +30,7 @@ import { CommentBody } from "@/modules/editor-kit/ui/comment-body";
 import { Reactions } from "@/modules/ui/ui/reactions";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Avatar, Modal } from "@/modules/ui/ui/ui";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { cn } from "@/modules/ui/cn";
 import { COMMENT, COMMENT_MAIN, COMMENT_SYSTEM } from "./comment-parts";
 

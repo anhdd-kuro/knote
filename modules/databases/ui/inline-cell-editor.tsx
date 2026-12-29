@@ -10,6 +10,7 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { createContext, useContext, useRef, type MouseEvent, type ReactNode } from "react";
 import { escapeForLayer } from "@/modules/ui/ui/layer-host";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // What takes the focus first: a field to type into, else any control.
 const TYPING = 'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"]';
@@ -38,6 +39,12 @@ export function InlineCellEditor({
   const box = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latestCloseRef = useLiveRef(onClose);
+  // Back: the editor saves on its blur, then it closes.
+  useBackLayer(true, () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && box.current?.contains(active)) active.blur();
+    latestCloseRef.current?.();
+  });
   useSubscription(() => {
     const el = box.current;
     // A field marked data-no-autofocus (an option search on a touch screen,

@@ -8,6 +8,7 @@
 import { useId, useState, type KeyboardEvent } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export type PickerItem = {
   id: string;
@@ -56,6 +57,7 @@ export function PickerList({
   const t = useT();
   const [active, setActive] = useState(0);
   const list = useId();
+  useBackLayer(true, onClose);
   const [lastQuery, setLastQuery] = useState(query);
   if (query !== lastQuery) {
     setLastQuery(query);

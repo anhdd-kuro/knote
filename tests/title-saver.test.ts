@@ -10,6 +10,7 @@ const saver = (answers: boolean[]) => {
   const field = {
     pageId: "a",
     title: "A",
+    untitled: "",
     delay: 60_000,
     onTitle: async (title: string, pageId: string) => {
       sent.push(`${pageId}:${title}`);

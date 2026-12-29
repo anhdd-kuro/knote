@@ -26,6 +26,7 @@ import { InkSlider, SectionHead, Segmented, SettingSwitch, swatchStyle } from ".
 import { RulerSection, ShapeFillSection, ShapeKindSection, ShapeLineSection, ShapePreview } from "./shape-panel";
 import { AlignControls, LookToggles } from "./text-style-bar";
 import { LINE_HEIGHT } from "@/modules/shared/ink/model";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type T = ReturnType<typeof useT>;
 const STYLED: InkTool[] = ["pen", "highlighter", "text"];
@@ -290,6 +291,7 @@ function ColorSection({ editor }: { editor: InkEditor }) {
       onClick={() => editor.setStyle({ color: c })}
     />
   );
+  useBackLayer(picker, () => setPicker(false));
   return (
     <section className="ink-panel-sec display-grid" aria-labelledby={id}>
       <SectionHead id={id} label={t("Farbe", "Colour")} value={color.toUpperCase()} />
@@ -559,7 +561,7 @@ export function InkPanel({ editor, page, fromGear, align, onClose }: { editor: I
     >
       <div className="ink-panel-inner">
         <header className="ink-panel-head flex flex-wrap items-center gap-fixed-6 p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-8)_theme(--spacing-fixed-4)_theme(--spacing-fixed-16)]">
-          <h3>{editing ? t("Lieblingsstifte", "Favourite pens") : title}</h3>
+          <h2>{editing ? t("Lieblingsstifte", "Favourite pens") : title}</h2>
           {styled && !editing && (
             <div className="ink-panel-head-favs flex flex-wrap justify-end items-center gap-fixed-6" role="group" aria-label={t("Lieblingsstifte", "Favourite pens")}>
               <FavoriteChips editor={editor} className="ink-preset" />

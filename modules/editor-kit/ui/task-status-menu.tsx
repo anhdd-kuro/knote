@@ -13,11 +13,12 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { STATUS_SYMBOL, TASK_STATUSES, continuedOn, shownStatusOf, statusName, uncontinuedAttrs, type TaskStatus } from "@/modules/document-model/task-status";
 import { setTaskStatus } from "@/modules/document-model/task-status-commands";
 import { formatCombo, isMacPlatform } from "@/modules/ui/keymap";
+import { heldNode, type HeldNode } from "@/modules/editor-kit/held-position";
 import { scrollSnapshot, useFollowScroll } from "@/modules/ui/scroll-follow";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 
-export type TaskStatusTarget = { pos: number; anchor: DOMRect };
+export type TaskStatusTarget = { task: HeldNode | null; anchor: DOMRect };
 
 // The box of a state, as in the editor (app/globals.css .task-status-icon).
 export function TaskStatusIcon({ status }: { status: TaskStatus }) {
@@ -68,7 +69,10 @@ export function TaskStatusMenu({ editor, target, onClose }: { editor: Editor | n
   const phone = useMedia(SHEET_MEDIA);
   useFollowScroll(content, phone ? null : scroll);
   if (!editor || !target) return null;
-  const node = editor.state.doc.nodeAt(target.pos);
+  // The task may move while the menu is open: others write above it.
+  const taskNow = () => heldNode(editor.state, target.task) ?? -1;
+  const pos = taskNow();
+  const node = pos < 0 ? null : editor.state.doc.nodeAt(pos);
   if (node?.type.name !== "taskItem") return null;
   // A continued journal task (#536): the state it shows on its day.
   const current = shownStatusOf(node.attrs);
@@ -99,7 +103,7 @@ export function TaskStatusMenu({ editor, target, onClose }: { editor: Editor | n
           <TaskStatusItems
             current={current}
             onChoose={(status) => {
-              setTaskStatus(editor.state, editor.view.dispatch, status, [target.pos]);
+              setTaskStatus(editor.state, editor.view.dispatch, status, [taskNow()]);
               onClose();
             }}
           />
@@ -109,9 +113,10 @@ export function TaskStatusMenu({ editor, target, onClose }: { editor: Editor | n
               <Dropdown.Item
                 className="dropdown-item task-status-uncontinue"
                 onSelect={() => {
-                  const now = editor.state.doc.nodeAt(target.pos);
+                  const at = taskNow();
+                  const now = at < 0 ? null : editor.state.doc.nodeAt(at);
                   if (now?.type.name === "taskItem")
-                    editor.view.dispatch(editor.state.tr.setNodeMarkup(target.pos, undefined, { ...now.attrs, ...uncontinuedAttrs(now.attrs) }));
+                    editor.view.dispatch(editor.state.tr.setNodeMarkup(at, undefined, { ...now.attrs, ...uncontinuedAttrs(now.attrs) }));
                   onClose();
                 }}
               >

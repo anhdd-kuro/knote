@@ -1,12 +1,16 @@
 import { test, expect } from "@playwright/test";
+import { pageErrors } from "./engines";
 import { gate } from "./frame-signals";
 import { openRecord } from "./record-open";
+
+// This spec answers requests itself: in WebKit those of a page with a service
+// worker pass Playwright's routes by, even the ones the worker leaves alone.
+test.use({ serviceWorkers: "block" });
 
 // A slow connection: a changed status shows at once, not only after the
 // server answered and the database was reloaded.
 test("changed cells show immediately on a slow connection", async ({ page }, info) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = pageErrors(page);
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
@@ -25,7 +29,7 @@ test("changed cells show immediately on a slow connection", async ({ page }, inf
   await command({ action: "row.create", pageId: p.id, cells: { title: "Angebot schreiben", status: "Nicht begonnen" } });
   await page.goto(`/#page=${p.id}`);
   await openRecord(page, "Angebot schreiben");
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   // The value's button (the option search, #423).
   const status = entry.getByRole("button", { name: /^Status: / });
   const choose = async (option: string) => {

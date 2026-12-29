@@ -2,7 +2,7 @@
 // feature files that show one inside themselves (modules/ui/host-slots.ts):
 // modules/app-shell/ui/host-registration.ts registers the loaders and the
 // slots when it loads. Without it loadHost() and slot() throw at once – not
-// a rejected promise, which modules/ui/ui/view-fallback.tsx would show as
+// a rejected promise, which modules/ui/ui/load-view.tsx would show as
 // "could not be loaded" of an outdated build.
 import { lazy, memo } from "react";
 import { afterEach, beforeEach, test } from "node:test";

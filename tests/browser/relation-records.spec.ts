@@ -103,7 +103,7 @@ test("relation cells show record icons and open related records on top of the ta
     const w: Window & { __stay?: boolean } = window;
     return w.__stay === true;
   });
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   await link("Acme").click();
   await expect(entry.getByRole("heading", { name: "Acme", exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`#page=${tasks}$`));

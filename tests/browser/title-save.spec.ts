@@ -51,3 +51,52 @@ test("a title typed just before the tab goes is flushed (#1408)", async ({ page 
   await page.goto("about:blank");
   await expect.poll(() => storedTitle(page, id), { timeout: 10_000 }).toBe(title);
 });
+
+test("a page without a name: an empty title field, and Enter goes on to the text", async ({ page }, info) => {
+  const id = await createPage(page, "Ohne Titel");
+  await page.goto(`/#page=${id}`);
+  const welcome = page.getByRole("dialog", { name: /Willkommen bei Flowplan/ });
+  if (await welcome.isVisible().catch(() => false)) await page.keyboard.press("Escape");
+  const field = page.locator("textarea.page-title");
+  await expect(field).toHaveValue("");
+  await expect(field).toHaveAttribute("placeholder", "Ohne Titel");
+  const text = page.getByLabel("Dokumentinhalt", { exact: true });
+  await expect(text).toBeVisible();
+  const title = `Mein Titel ${info.project.name}`;
+  await field.click();
+  await field.pressSequentially(title);
+  // The text loads a moment after the title; Enter waits for it.
+  await expect(async () => {
+    await field.press("Enter");
+    await expect(text).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 20_000 });
+  await page.keyboard.type("Der erste Satz.");
+  await expect(text).toContainText("Der erste Satz.");
+  await expect(field).toHaveValue(title);
+  await expect.poll(() => storedTitle(page, id), { timeout: 10_000 }).toBe(title);
+  // Emptied, the page has no name again: here and on the server.
+  await field.click();
+  await field.fill("");
+  await text.click();
+  await expect.poll(() => storedTitle(page, id), { timeout: 10_000 }).toBe("Ohne Titel");
+  await page.reload();
+  await expect(page.locator("textarea.page-title")).toHaveValue("");
+});
+
+test("a title emptied just before leaving the page stays empty on the way back", async ({ page }, info) => {
+  const old = `Alt ${info.project.name} ${Date.now()}`;
+  const id = await createPage(page, old);
+  const other = await createPage(page, `Andere ${info.project.name} ${Date.now()}`);
+  await page.goto(`/#page=${id}`);
+  const welcome = page.getByRole("dialog", { name: /Willkommen bei Flowplan/ });
+  if (await welcome.isVisible().catch(() => false)) await page.keyboard.press("Escape");
+  const field = page.locator("textarea.page-title");
+  await expect(field).toHaveValue(old);
+  await field.fill("");
+  await page.evaluate((to) => void (location.hash = `page=${to}`), other);
+  await expect(field).toHaveValue(/^Andere/);
+  await expect.poll(() => storedTitle(page, id), { timeout: 10_000 }).toBe("Ohne Titel");
+  await page.evaluate((to) => void (location.hash = `page=${to}`), id);
+  // The kept copy of the page still has the old title; the fresh one follows.
+  await expect(field).toHaveValue("", { timeout: 15_000 });
+});

@@ -27,6 +27,7 @@ import { Route as CollectTokenRouteImport } from './routes/collect.$token'
 import { Route as FormsTokenRouteImport } from './routes/forms.$token'
 import { Route as MailOauthRouteImport } from './routes/mail.oauth'
 import { Route as MeetTokenRouteImport } from './routes/meet.$token'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OfficeIdRouteImport } from './routes/office.$id'
 import { Route as RemoteIdRouteImport } from './routes/remote.$id'
 import { Route as ShareScreenIndexRouteImport } from './routes/share-screen.index'
@@ -147,6 +148,11 @@ const MailOauthRoute = MailOauthRouteImport.update({
 const MeetTokenRoute = MeetTokenRouteImport.update({
   id: '/meet/$token',
   path: '/meet/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OfficeIdRoute = OfficeIdRouteImport.update({
@@ -276,6 +282,7 @@ export interface FileRoutesByFullPath {
   '/forms/$token': typeof FormsTokenRoute
   '/mail/oauth': typeof MailOauthRoute
   '/meet/$token': typeof MeetTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/office/$id': typeof OfficeIdRoute
   '/remote/$id': typeof RemoteIdRoute
   '/share-screen/$code': typeof ShareScreenCodeRoute
@@ -319,6 +326,7 @@ export interface FileRoutesByTo {
   '/forms/$token': typeof FormsTokenRoute
   '/mail/oauth': typeof MailOauthRoute
   '/meet/$token': typeof MeetTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/office/$id': typeof OfficeIdRoute
   '/remote/$id': typeof RemoteIdRoute
   '/share-screen/$code': typeof ShareScreenCodeRoute
@@ -363,6 +371,7 @@ export interface FileRoutesById {
   '/forms/$token': typeof FormsTokenRoute
   '/mail/oauth': typeof MailOauthRoute
   '/meet/$token': typeof MeetTokenRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/office/$id': typeof OfficeIdRoute
   '/remote/$id': typeof RemoteIdRoute
   '/share-screen/$code': typeof ShareScreenCodeRoute
@@ -408,6 +417,7 @@ export interface FileRouteTypes {
     | '/forms/$token'
     | '/mail/oauth'
     | '/meet/$token'
+    | '/oauth/authorize'
     | '/office/$id'
     | '/remote/$id'
     | '/share-screen/$code'
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/forms/$token'
     | '/mail/oauth'
     | '/meet/$token'
+    | '/oauth/authorize'
     | '/office/$id'
     | '/remote/$id'
     | '/share-screen/$code'
@@ -494,6 +505,7 @@ export interface FileRouteTypes {
     | '/forms/$token'
     | '/mail/oauth'
     | '/meet/$token'
+    | '/oauth/authorize'
     | '/office/$id'
     | '/remote/$id'
     | '/share-screen/$code'
@@ -538,6 +550,7 @@ export interface RootRouteChildren {
   FormsTokenRoute: typeof FormsTokenRoute
   MailOauthRoute: typeof MailOauthRoute
   MeetTokenRoute: typeof MeetTokenRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OfficeIdRoute: typeof OfficeIdRoute
   RemoteIdRoute: typeof RemoteIdRoute
   ShareScreenCodeRoute: typeof ShareScreenCodeRoute
@@ -701,6 +714,13 @@ declare module '@tanstack/react-router' {
       path: '/meet/$token'
       fullPath: '/meet/$token'
       preLoaderRoute: typeof MeetTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/office/$id': {
@@ -874,6 +894,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormsTokenRoute: FormsTokenRoute,
   MailOauthRoute: MailOauthRoute,
   MeetTokenRoute: MeetTokenRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   OfficeIdRoute: OfficeIdRoute,
   RemoteIdRoute: RemoteIdRoute,
   ShareScreenCodeRoute: ShareScreenCodeRoute,

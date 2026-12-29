@@ -46,6 +46,7 @@ import { remapViewReferences } from "@/modules/database-model/view-references";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
 import { readablePickerFilters } from "@/modules/database-model/relation-default-filter-server";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
+import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import {
   savedRowTemplateSchema,
   savedDatabaseTemplateSchema,
@@ -123,6 +124,7 @@ import { todayFavoritesTable } from "@/modules/platform/db-schema/today-favorite
 import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { SPACE_ORDER } from "@/modules/workspaces/space-order";
 import { requireMember, pageRole, spaceRole, isGuest } from "@/modules/workspaces/permissions";
+import { canSeeScopedTemplate } from "@/modules/documents/meta-scope-server";
 import { applyPortableMeta, canManageTaxonomy, importTaxonomy, portableMeta, portableMetaSchema, workspaceProperties, workspaceTags } from "@/modules/documents/page-properties-server";
 import { PAGE_PROPERTY_TYPES } from "@/modules/document-model/page-properties";
 import { HttpError } from "@/modules/platform/http-error";
@@ -137,6 +139,7 @@ import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async
 import { publishUpload, uploadSource } from "@/modules/platform/storage";
 import { withOptionColors } from "@/modules/database-model/option-colors";
 import { FORMER_NAMES_MAX, formerNames } from "@/modules/files/file-live-names";
+import { labelsFor } from "@/modules/documents/link-labels-server";
 
 // Workspace archives stream files from and to disk, so they may be large.
 export const LARGE_ARCHIVE_LIMIT = 2 * 1024 * 1024 * 1024;
@@ -394,6 +397,8 @@ export const archiveSchema = z.object({
         meta: portableMetaSchema,
         locked: z.number().int().min(0).max(1),
         full_width: z.number().int().min(0).max(1),
+        // Folders: also for the folders below (#1899); left out when off.
+        full_width_below: z.number().int().min(0).max(1).optional(),
         // Numbered captions (#84); left out when off.
         caption_numbers: z.number().int().min(0).max(1).optional(),
         font: z.enum(["sans", "serif", "mono"]),
@@ -550,10 +555,13 @@ async function snapshotFor(user: Identity, wid: string) {
   const shown = (pageId: string, rowId: string | null | undefined) => !rowId || !hiddenRows.get(pageId)?.has(rowId);
   const pageIds = new Set(pages.map((p) => p.id));
   const spaceIds = new Set(pages.map((p) => p.space_id));
+  // Raw: whole rows as Spaces for spaceRole(), in SPACE_ORDER (a raw fragment).
+  const shownSpaces = await filterAsync(await all<Space & { position: number | null }>(`SELECT * FROM spaces WHERE workspace_id=? ORDER BY ${SPACE_ORDER}`, wid), async (s) => await spaceRole(user, s) || spaceIds.has(s.id));
   const binaries = new Map<string, ArchiveEntry>();
   let bytes = 0;
-  // Space-scoped tags, definitions and templates (#136) only of spaces the
-  // person may open – as in the tag picker and the template gallery.
+  // Space-scoped tags and definitions (#136) only of spaces the person may
+  // open – as in the tag picker; templates as in the gallery
+  // (canSeeScopedTemplate()).
   const owner = await canManageTaxonomy(user, wid);
   const spaceVisible = new Map<string, boolean>();
   const canOpenSpace = async (spaceId: string | null | undefined) => {
@@ -675,7 +683,7 @@ async function snapshotFor(user: Identity, wid: string) {
     )
       .filter((f) => pageIds.has(f.page_id))
       .map((f) => f.page_id),
-    templates: await mapAsync(await filterAsync(await archivedTemplates(wid, user.id, await isGuest(user, wid)), async (t) => t.created_by === user.id || await canOpenSpace(t.space_id)), async ({ space_id: _space, created_by: _by, ...t }) => ({
+    templates: await mapAsync(await filterAsync(await archivedTemplates(wid, user.id, await isGuest(user, wid)), async (t) => t.created_by === user.id || await canSeeScopedTemplate(user, { workspace_id: wid, space_id: t.space_id })), async ({ space_id: _space, created_by: _by, ...t }) => ({
       ...t,
       // The columns the archive takes (the row is not copied whole).
       files: (
@@ -710,10 +718,8 @@ async function snapshotFor(user: Identity, wid: string) {
     })),
     // In the workspace's order; `position` keeps it on import.
     spaces: await (async () => {
-      // Raw: whole rows as Spaces for spaceRole(), in SPACE_ORDER (a raw fragment).
-      const shown = await filterAsync(await all<Space & { position: number | null }>(`SELECT * FROM spaces WHERE workspace_id=? ORDER BY ${SPACE_ORDER}`, wid), async (s) => await spaceRole(user, s) || spaceIds.has(s.id));
-      const kept = new Set(shown.map((s) => s.id));
-      return shown.map((s, i) => ({
+      const kept = new Set(shownSpaces.map((s) => s.id));
+      return shownSpaces.map((s, i) => ({
         id: s.id,
         name: s.name,
         icon: s.icon,
@@ -761,6 +767,7 @@ async function snapshotFor(user: Identity, wid: string) {
         ...(!!(await portableMeta(p.id)) && { meta: await portableMeta(p.id) }),
         locked: p.locked,
         full_width: p.full_width,
+        ...(!!p.full_width_below && { full_width_below: 1 }),
         ...(!!p.caption_numbers && { caption_numbers: 1 }),
         font: p.font,
         form: await (async () => {
@@ -840,13 +847,12 @@ async function snapshotFor(user: Identity, wid: string) {
                       )
                     ).map((r) => r.id),
                   ),
+                  new Set(shownSpaces.map((s) => s.id)),
                 )),
               },
             }
           : {
-              html:
-                (await documentHtml(p.id))?.html ||
-                "",
+              html: await labelsFor(user, (await documentHtml(p.id))?.html || ""),
               ...(p.kind === "whiteboard" && { whiteboard: (await whiteboardData(p)).state }),
               ...(p.kind === "dashboard" && { dashboard: (await shownTiles(user, await dashboardTiles(p.id))).tiles }),
               ...(p.kind === "notebook" && { notebook: await notebookArchive(p.id) }),
@@ -1434,6 +1440,7 @@ async function importEntries(
           for (const key of ["href", "src", "data-pdf", "data-model"])
             if (attrs[key]) attrs[key] = rewriteUrl(attrs[key]);
           remapBlockAttributes(attrs, pageMap);
+          remapRecordValue(attrs, pageMap, rowMap);
           if (attrs["data-mention"] && !members.has(attrs["data-mention"]))
             delete attrs["data-mention"];
           else if (attrs["data-mention"]) attrs["data-mention"] = person(attrs["data-mention"]);
@@ -1531,7 +1538,10 @@ async function importEntries(
           font: p.font,
           journal_date: p.journal_date ?? null,
         });
-      for (const p of data.pages) if (p.caption_numbers) await updatePage(pageMap.get(p.id)!, { caption_numbers: 1 });
+      for (const p of data.pages) {
+        if (p.caption_numbers) await updatePage(pageMap.get(p.id)!, { caption_numbers: 1 });
+        if (p.full_width_below) await updatePage(pageMap.get(p.id)!, { full_width_below: 1 });
+      }
       // Tags and property definitions (#70): definitions only by workspace
       // owners, tags by members who may create them.
       const manageTaxonomy = await canManageTaxonomy(user, wid);
@@ -1624,7 +1634,7 @@ async function importEntries(
               created_by: user.id,
             });
           }
-          await importDatabaseSettings(pid, d.settings, { user: user.id, fields: d.fields, members, templates: templateIds, person, pages: pageMap });
+          await importDatabaseSettings(pid, d.settings, { user: user.id, fields: d.fields, members, templates: templateIds, person, pages: pageMap, spaces: spaceMap });
           await importDatabaseHistory(pid, d, { user: user.id, rows: rowMap, fields: d.fields });
           // Tag-backed properties use this workspace's tags (#79).
           await reconcileTagFields(user, pid);

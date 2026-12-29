@@ -25,6 +25,7 @@ import { queryDatabaseRows, type DatabaseQuery } from "@/modules/databases/datab
 import { presentRows, rowsCursor, slimRow } from "@/modules/databases/row-delta";
 import { calculationFor, columnSummary, type ColumnSummary } from "@/modules/databases/database-summary";
 import { databaseCsv, type CsvContext } from "@/modules/databases/database-csv";
+import { mapAsync } from "@/modules/shared/each-async";
 import { relatedForView } from "@/modules/database-model/related-data";
 import { pageFiles } from "@/modules/document-model/page-covers";
 import { hiddenFileIds } from "@/modules/databases/row-files";
@@ -33,6 +34,8 @@ import { ROWS_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { headerNames } from "@/modules/database-model/table-database";
 import { contentMarkdown } from "@/modules/databases/content-column";
 import type { Field, Identity, Page, Role, Row, View } from "@/modules/shared/types";
+import { labelsFor } from "@/modules/documents/link-labels-server";
+import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // The largest window; the views ask for WINDOW_STEP at a time.
 export const WINDOW_MAX = 1000;
@@ -188,7 +191,7 @@ export async function windowCsv(user: Identity, pageId: string, request: { view?
         )
       ).map((r) => [r.id, r.source || ""]),
     );
-    return { name: contentName, values: records.map((r) => contentMarkdown(sources.get(r.id) || "", note)) };
+    return { name: contentName, values: await mapAsync(records, async (r) => contentMarkdown(await withRecordValues(user, await labelsFor(user, sources.get(r.id) || "")), note)) };
   };
   const header = databaseCsv(wanted, fields, [], ctx, request.content ? { name: contentName, values: [] } : undefined);
   const rows = found.rows;

@@ -41,6 +41,7 @@ export function BreadcrumbBar({
   collectionId,
   officeShown,
   missingPage,
+  openingTitle,
   pageId,
   busy,
 }: {
@@ -67,6 +68,8 @@ export function BreadcrumbBar({
   collectionId: string | null;
   officeShown: Places["officeShown"];
   missingPage: { id: string; status: number } | null;
+  // The name of the page that is opening.
+  openingTitle: string | undefined;
   pageId: string | null;
   busy: boolean;
 }) {
@@ -177,7 +180,7 @@ export function BreadcrumbBar({
               study: t("Lernen", "Study"),
               settings: t("Einstellungen", "Settings"),
               subspace: t("Unterbereich", "Sub-space"),
-              page: missingPage && missingPage.id === pageId && !busy ? t("Seite nicht gefunden", "Page not found") : t("Seite", "Page"),
+              page: missingPage && missingPage.id === pageId && !busy ? t("Seite nicht gefunden", "Page not found") : openingTitle || t("Seite", "Page"),
             }[screen]
           }
         </span>

@@ -6,13 +6,13 @@
 // tab is shown again – and when a voice room's call changes ("calls"
 // part). Loaded with the chat only (modules/chat/ui/).
 import { useCallback, useSyncExternalStore } from "react";
-import { api, friendlyError } from "@/modules/ui/ui/ui";
+import { api } from "@/modules/ui/ui/ui";
 import type { ChannelSummary, listChannels } from "@/modules/chat/chat";
 import { CHAT_CHANGED_EVENT } from "@/modules/ui/ui/use-workspace-signals";
 
 // GET /api/chat/channels as the server answers it.
 export type ChatList = Awaited<ReturnType<typeof listChannels>>;
-type Entry = { viewer?: string; list: ChatList | null; error: string | null; loading: Promise<void> | null; queued: Promise<void> | null };
+type Entry = { viewer?: string; list: ChatList | null; error: unknown; loading: Promise<void> | null; queued: Promise<void> | null; request: number };
 
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
@@ -23,13 +23,15 @@ const emit = () => {
 };
 const entryOf = (workspaceId: string) => {
   let entry = entries.get(workspaceId);
-  if (!entry) entries.set(workspaceId, (entry = { list: null, error: null, loading: null, queued: null }));
+  if (!entry) entries.set(workspaceId, (entry = { list: null, error: null, loading: null, queued: null, request: 0 }));
   return entry;
 };
 
-export function loadChatList(workspaceId: string): Promise<void> {
+// `anew`: asked for by hand ("Erneut versuchen"), without waiting for a
+// request that does not answer.
+export function loadChatList(workspaceId: string, anew = false): Promise<void> {
   const entry = entryOf(workspaceId);
-  if (entry.loading) {
+  if (entry.loading && !anew) {
     // A change came in while asking: once more after this answer.
     entry.queued ??= entry.loading.then(() => {
       entry.queued = null;
@@ -37,26 +39,36 @@ export function loadChatList(workspaceId: string): Promise<void> {
     });
     return entry.queued;
   }
-  entry.loading = refreshList(workspaceId, entry);
-  return entry.loading;
+  const loading = refreshList(workspaceId, entry, ++entry.request);
+  entry.loading = loading;
+  if (anew) {
+    // What waits for the request without an answer must not hold back later changes.
+    entry.queued = null;
+    entry.error = null;
+    emit();
+  }
+  return loading;
 }
 
-async function refreshList(workspaceId: string, entry: Entry) {
+async function refreshList(workspaceId: string, entry: Entry, request: number) {
   try {
     const list = await api<ChatList>(`/api/chat/channels?workspace=${encodeURIComponent(workspaceId)}`);
     if (!Array.isArray(list?.channels) || !Array.isArray(list.direct)) throw new Error("Invalid chat list");
+    if (entry.request !== request) return;
     entry.list = list;
     entry.error = null;
   } catch (error) {
-    entry.error = friendlyError(error);
+    if (entry.request === request) entry.error = error;
   } finally {
-    entry.loading = null;
-    emit();
+    if (entry.request === request) {
+      entry.loading = null;
+      emit();
+    }
   }
 }
 
-function requestList(workspaceId: string) {
-  loadChatList(workspaceId).catch(() => console.warn("Chat list refresh failed"));
+export function requestChatList(workspaceId: string, anew = false) {
+  loadChatList(workspaceId, anew).catch(() => console.warn("Chat list refresh failed"));
 }
 
 // A conversation changed here (read, notification level): at once in every
@@ -99,7 +111,7 @@ function refetchSoon() {
   timer = window.setTimeout(() => {
     timer = null;
     if (document.visibilityState === "hidden") return;
-    for (const workspaceId of entries.keys()) requestList(workspaceId);
+    for (const workspaceId of entries.keys()) requestChatList(workspaceId);
   }, 300);
 }
 // A call started, ended or changed who is in it (the live signal's "calls"
@@ -137,7 +149,7 @@ export function useChatList(workspaceId: string, viewer?: string) {
     }
     const entry = entryOf(workspaceId);
     if (viewer) entry.viewer = viewer;
-    if (!entry.list && !entry.loading && !entry.error) requestList(workspaceId);
+    if (!entry.list && !entry.loading && !entry.error) requestChatList(workspaceId);
     return () => listeners.delete(listener);
   }, [workspaceId, viewer]);
   const seen = useSyncExternalStore(subscribe, snapshot, serverSnapshot);

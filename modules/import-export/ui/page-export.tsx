@@ -10,6 +10,7 @@ import { flushOpenDocuments } from "@/modules/document-model/document-flush";
 import { exportName } from "@/modules/shared/export-name";
 import { docxUrl, downloadExport, downloadPdf, epubUrl, exportText, pdfUrl, printExport, textExportUrl } from "./export-download";
 import { requestPrint } from "./print-dialog";
+import { showCopyRefused } from "@/modules/ui/ui/copy-refused";
 import { absoluteLinks, copyExport, storeDestination, storedDestination, type ExportDestination as Destination } from "@/modules/import-export/export-clipboard";
 
 // The page's own export of the open editor: HTML of a document (`html`
@@ -78,7 +79,9 @@ export function PageExportDialog({
     // the text follows once the server has it.
     if (toClipboard) {
       try {
-        await copyExport(text(), htmlLegacy);
+        const refused = await copyExport(text(), htmlLegacy);
+        // Not taken by the browser: the text to copy by hand, in the dialog.
+        if (refused !== null) return showCopyRefused(refused);
         showToast({ text: t("In die Zwischenablage kopiert.", "Copied to the clipboard.") });
         onClose();
       } catch (error) {

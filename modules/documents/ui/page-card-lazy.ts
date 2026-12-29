@@ -3,6 +3,6 @@
 // board's `PageCardDocument` prop (modules/whiteboards/ui/whiteboard.tsx): the board sits
 // below `documents` and must not import it.
 import { lazy } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 
 export const PageCardDocument = lazy(() => loadView(() => import("./page-card-doc")));

@@ -20,7 +20,7 @@ async function mount(t: TestContext) {
       return url.endsWith(".css") ? { shortCircuit: true, format: "module", source: "" } : next(url, context);
     },
   });
-  const { loadView } = await import("../modules/ui/ui/view-fallback");
+  const { loadView } = await import("../modules/ui/ui/load-view");
   hooks.deregister();
   const root = createRoot(document.body);
   t.mock.timers.enable({ apis: ["setTimeout"] });

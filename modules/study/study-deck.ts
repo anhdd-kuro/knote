@@ -22,6 +22,7 @@ import { studyDirtyTable } from "./db-schema/study-dirty";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
+import { labelsFor } from "@/modules/documents/link-labels-server";
 import { databaseSettings, storeSettings } from "@/modules/databases/database-settings-store";
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
@@ -62,14 +63,15 @@ export async function saveStudySettings(user: Identity, page: Page, raw: Paramet
   return { settings: next };
 }
 
-export type Deck = { page: Page; fields: Field[]; views: View[]; settings: StudySettings | undefined };
+// `reader`: whoever the deck is shown to (cardsOfRows).
+export type Deck = { page: Page; fields: Field[]; views: View[]; settings: StudySettings | undefined; reader?: Identity };
 export async function deckOf(user: Identity, pageId: string): Promise<Deck> {
   const page = await requirePage(user, pageId);
   if (page.kind !== "database") throw new HttpError(400, "Keine Datenbank.");
   await requireUnlocked(user, page);
   const [raw] = await orm.select({ fields: databasesTable.fields, views: databasesTable.views }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).limit(1);
   if (!raw) throw new HttpError(404, "Datenbank nicht gefunden.");
-  return { page, fields: JSON.parse(raw.fields), views: JSON.parse(raw.views), settings: await deckSettings(pageId) };
+  return { page, fields: JSON.parse(raw.fields), views: JSON.parse(raw.views), settings: await deckSettings(pageId), reader: user };
 }
 export const requireDeck = (deck: Deck) => {
   if (!deck.settings) throw new HttpError(409, "Für diese Datenbank sind noch keine Lernkarten eingerichtet.");
@@ -117,10 +119,12 @@ export async function rowsOf(pageId: string, ids?: string[]): Promise<StoredRow[
 const rowCells = (cells: string): Row["cells"] => JSON.parse(cells || "{}");
 // Documents are read only for the records whose cards need them (document
 // sides, image occlusion records).
-export async function cardsOfRows(settings: StudySettings, fields: Field[], rows: StoredRow[]) {
+// `user`: whoever is shown the cards; links name only pages they may open.
+export async function cardsOfRows(settings: StudySettings, fields: Field[], rows: StoredRow[], user?: Identity) {
   const parsed = rows.map((row) => ({ row, cells: rowCells(row.cells) }));
   const needing = parsed.filter((p) => needsDocument(settings, p.cells));
   const docs = needing.length ? await documentsOf(needing.map((p) => p.row)) : new Map<string, string>();
+  if (user) for (const [rowId, html] of docs) docs.set(rowId, await labelsFor(user, html));
   return new Map(parsed.map(({ row, cells }) => [row.id, deriveCards(settings, fields, cells, needsDocument(settings, cells) ? documentHtml(row, docs.get(row.id)) : null)]));
 }
 // Brings the card index of a deck up to date with the records changed since

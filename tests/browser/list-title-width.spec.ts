@@ -151,3 +151,82 @@ test("a list shows every property that fits", async ({ page }, info) => {
     expect(long.height).toBe(six.height);
   }
 });
+
+// #1822: a long text before a date is shortened and leaves the date its place.
+test("a date shows in a list after a long text", async ({ page }, info) => {
+  const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+  const { db } = await setup(page, `Listendatum ${info.project.name} ${Date.now()}`);
+  const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
+  const post = async (data: Record<string, unknown>) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  await post({ action: "database.update", pageId: db.id, version: database.version, fields: [{ id: "title", name: "Name", type: "text" }, { id: "note", name: "Notiz", type: "text" }, { id: "due", name: "Fällig", type: "date" }], views: database.views });
+  await post({ action: "row.create", pageId: db.id, cells: { title: "Bericht", note: "Ein langer Text. ".repeat(30).trim(), due: "2026-10-15" } });
+  await page.goto(`/#page=${db.id}`);
+  const row = page.locator(".record-list-item", { hasText: "Bericht" });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  // By its middle: a value's box may be a little higher than the line.
+  const inside = await row.locator(".record-list-properties").evaluate((line) => {
+    const box = line.getBoundingClientRect();
+    return [...line.children].map((el) => el.getBoundingClientRect()).map((p) => p.width > 0 && (p.top + p.bottom) / 2 < box.bottom && p.left >= box.left - 1 && p.right <= box.right + 1);
+  });
+  expect(inside).toEqual([true, true]);
+});
+
+// Four choices are wider than a text may be: all of them show, the date too.
+test("several choices stay whole in a list, with the date after them", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "phones stack the properties");
+  const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+  const { db } = await setup(page, `Listenthemen ${Date.now()}`);
+  const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
+  const post = async (data: Record<string, unknown>) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  const options = ["Marketing", "Vertrieb", "Einkauf", "Buchhaltung"];
+  await post({ action: "database.update", pageId: db.id, version: database.version, fields: [{ id: "title", name: "Name", type: "text" }, { id: "topics", name: "Themen", type: "multiselect", options }, { id: "due", name: "Fällig", type: "date" }], views: database.views });
+  await post({ action: "row.create", pageId: db.id, cells: { title: "Messe", topics: options, due: "2026-10-15" } });
+  await page.goto(`/#page=${db.id}`);
+  const row = page.locator(".record-list-item", { hasText: "Messe" });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  const cut = await row.locator(".record-list-properties").evaluate((line) => {
+    const box = line.getBoundingClientRect();
+    const parts = [...line.querySelectorAll(".tags > *"), line.children[1]];
+    return parts.map((el) => {
+      const own = el.getBoundingClientRect(),
+        value = el.closest(".record-list-properties > span")!.getBoundingClientRect();
+      return own.right > value.right + 1 || own.right > box.right + 1 || (own.top + own.bottom) / 2 > box.bottom || own.top < box.top - 1;
+    });
+  });
+  expect(cut).toEqual([false, false, false, false, false]);
+});
+
+// Longer ones end in "…", the fifth is counted; none is missing without a sign.
+test("long choices in a list are shortened and counted, with the date after them", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "phones stack the properties");
+  const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
+  await page.setViewportSize({ width: 1100, height: 900 });
+  const { db } = await setup(page, `Lange Themen ${Date.now()}`);
+  const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
+  const post = async (data: Record<string, unknown>) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  const options = ["Öffentlichkeitsarbeit und Kommunikation", "Vertrieb Norddeutschland und Skandinavien", "Einkauf Rohstoffe und Verpackung", "Buchhaltung und Jahresabschluss", "Personal"];
+  await post({ action: "database.update", pageId: db.id, version: database.version, fields: [{ id: "title", name: "Name", type: "text" }, { id: "topics", name: "Themen", type: "multiselect", options }, { id: "due", name: "Fällig", type: "date" }], views: database.views });
+  await post({ action: "row.create", pageId: db.id, cells: { title: "Messe", topics: options, due: "2026-10-15" } });
+  await page.goto(`/#page=${db.id}`);
+  const line = page.locator(".record-list-item", { hasText: "Messe" }).locator(".record-list-properties");
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(line.locator(".tag")).toHaveCount(4);
+  await expect(line.locator(".tags > .muted")).toHaveText("+1");
+  const inside = await line.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return [...el.querySelectorAll(".tags > *"), el.children[1]].every((part) => {
+      const own = part.getBoundingClientRect();
+      return own.width > 0 && own.right <= box.right + 1 && own.left >= box.left - 1 && (own.top + own.bottom) / 2 < box.bottom && own.top > box.top - 2;
+    });
+  });
+  expect(inside).toBe(true);
+});

@@ -16,10 +16,11 @@ import { shownLook } from "@/modules/appearance/workspace-theme";
 import { PersonalFontStyle } from "@/modules/appearance/ui/personal-font-style";
 import { api, friendlyError, isTransient } from "@/modules/ui/ui/ui";
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { Bootstrap } from "@/modules/shared/types";
 // The theme's style element (modules/appearance/ui-theme-css.ts and the font list) in a chunk of
 // its own: loaded only when a theme other than K-Note's is active.
-const UiThemeStyle = dynamic(() => import("@/modules/appearance/ui/ui-theme-style").then((m) => m.UiThemeStyle));
+const UiThemeStyle = dynamic(() => loadView(() => import("@/modules/appearance/ui/ui-theme-style").then((m) => m.UiThemeStyle), { quiet: true }));
 
 function subscribeOnline(sync: () => void) {
   window.addEventListener("online", sync);

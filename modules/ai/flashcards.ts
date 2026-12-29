@@ -48,7 +48,7 @@ import { markdownToHtml } from "@/modules/document-model/markdown-import";
 import { typeOfOption, type CardType, type StudySettings } from "@/modules/shared/study-schema";
 import { estimateTokens } from "@/modules/platform/metrics";
 import type { Field, Identity, Page } from "@/modules/shared/types";
-import { mapLimited } from "@/modules/shared/each-async";
+import { mapAsync, mapLimited } from "@/modules/shared/each-async";
 import { AI_BLOCKED_MESSAGE, aiMayRead, requireAiRead } from "./access";
 import { aiPageMarkdown } from "./content";
 import { aiJson } from "./json";
@@ -57,6 +57,7 @@ import { redactSecrets } from "@/modules/platform/redact";
 import { localModel } from "./resolve";
 import { requireAi, type AiRunOptions } from "./run";
 import { AI_CARDS_MAX, AI_CARD_TYPES, type AiCardType, type CardSuggestion, type ProposeCardsResult } from "@/modules/shared/flashcards-shared";
+import { labelsFor } from "@/modules/documents/link-labels-server";
 
 export const FLASHCARD_LIMITS = {
   // Cards of one run.
@@ -206,7 +207,7 @@ async function existingFronts(user: Identity, deck: Deck) {
     for (const d of await orm.select({ row_id: rowDocumentsTable.row_id, html: rowDocumentsTable.html }).from(rowDocumentsTable).where(inArray(rowDocumentsTable.row_id, ids)))
       documents.set(d.row_id, d.html);
   }
-  return rows.map((r) => plain(htmlPlain(splitCardHtml(documentHtml(r, documents.get(r.id)), front.document)))).filter(Boolean);
+  return (await mapAsync(rows, async (r) => plain(htmlPlain(splitCardHtml(await labelsFor(user, documentHtml(r, documents.get(r.id))), front.document))))).filter(Boolean);
 }
 
 // ---- the prompt ----

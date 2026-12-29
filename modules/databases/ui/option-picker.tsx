@@ -32,6 +32,7 @@ import { MAX_OPTION_LENGTH, searchOptions } from "@/modules/database-model/optio
 import { isMultiPerson } from "@/modules/database-model/person-values";
 import type { Field, Row } from "@/modules/shared/types";
 import { Avatar } from "@/modules/ui/ui/ui";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // Adds the option to the property; true once it is there.
 export type CreateOption = (name: string) => Promise<boolean>;
@@ -51,7 +52,7 @@ type Look = {
 function useLook(field: Field, people: readonly PickerPerson[] | undefined): Look {
   const t = useT();
   if (!people)
-    return { options: field.options || [], person: false, nameOf: (o) => o, chip: (o) => choiceChipClass(field, o), content: (o) => o };
+    return { options: field.options || [], person: false, nameOf: (o) => o, chip: (o) => choiceChipClass(field, o), content: (o) => <span className="chip-name">{o}</span> };
   const names = new Map(people.map((p) => [p.id, p.name]));
   const byId = new Map(people.map((p) => [p.id, p]));
   const sameName = (p: PickerPerson) => people.filter((q) => q.name.trim().toLowerCase() === p.name.trim().toLowerCase()).length > 1;
@@ -275,6 +276,7 @@ function OptionSearch({
   const current = Math.min(active, entries.length - 1);
   const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const closeOutside = useEffectEvent(() => onClose(false));
+  useBackLayer(true, () => onClose(false));
   // On a touch screen the list opens without the keyboard, which would hide
   // most of it; a tap on the field brings it up to search (#625). There a
   // tap outside closes the list, not the field losing the focus: hiding the

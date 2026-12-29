@@ -2,7 +2,7 @@ import { movedBindings } from "@/modules/shared/flowlet-surfaces";
 import * as Y from "yjs";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { z } from "zod";
-import { and, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { id, nowText } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { documentsTable } from "@/modules/platform/db-schema/documents";
@@ -354,7 +354,26 @@ export async function writeWhiteboard(
     to.destroy();
   }
 }
-export async function restoreWhiteboardSnapshot(page: Page, state: Uint8Array) {
+export async function restoreWhiteboardSnapshot(page: Page, state: Uint8Array, userId: string) {
+  // The current state is kept as a version first, as for documents (#943) –
+  // unless the latest version holds it already. Changes a device could not
+  // send yet were made on it (modules/documents/document-rescue.ts).
+  const current = await storedRow(page.id, true);
+  const [latest] = await orm
+    .select({ state: snapshotsTable.state })
+    .from(snapshotsTable)
+    .where(eq(snapshotsTable.page_id, page.id))
+    .orderBy(desc(snapshotsTable.created_at), desc(snapshotsTable.seq))
+    .limit(1);
+  if (current && !(latest?.state && Buffer.from(latest.state).equals(Buffer.from(current.state))))
+    await orm.insert(snapshotsTable).values({
+      id: id(),
+      page_id: page.id,
+      state: current.state,
+      html: whiteboardSummary(await whiteboardSnapshotItems(page)),
+      title: page.title,
+      created_by: userId,
+    });
   await orm.update(whiteboardsTable).set({ state, generation: id(), updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
   // A new generation: the open boards reload.
   boardChanged(page.id);

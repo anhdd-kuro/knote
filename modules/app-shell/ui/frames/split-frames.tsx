@@ -20,7 +20,7 @@ export function SplitFrames({ shell }: { shell: ShellModel }) {
   const { cachePolicy } = services;
   const { describeTab } = shortcutActions;
   const { chatCtx } = sidebarPlaces;
-  const { activePages } = view;
+  const { activePages, wideFromAbove } = view;
   return (
     <>
       {splitShown &&
@@ -87,6 +87,7 @@ export function SplitFrames({ shell }: { shell: ShellModel }) {
                 spaces={boot.spaces}
                 recordParents={boot.recordParents}
                 allPagesWide={allPagesWide}
+                wideFromAbove={wideFromAbove}
                 onAddSubPage={(parentId, spaceId) => addPage("document", parentId, spaceId)}
                 onChanged={refreshInBackground}
                 reloadRef={reload}

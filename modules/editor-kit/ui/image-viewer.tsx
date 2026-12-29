@@ -4,9 +4,10 @@
 // attachments (#450), images of a Files property (#928) and a document's
 // images and Mermaid diagrams (modules/editor-kit/ui/expand-host.tsx) open this one.
 import { lazy, Suspense } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { imageItem, type ExpandItem } from "@/modules/ui/expand-viewer";
 
-const Viewer = lazy(() => import("@/modules/editor-kit/ui/expand-viewer"));
+const Viewer = lazy(() => loadView(() => import("@/modules/editor-kit/ui/expand-viewer"), { viewer: true }));
 
 export function ExpandViewer(props: { items: ExpandItem[]; index?: number; onClose: () => void; from?: Element | null }) {
   return (

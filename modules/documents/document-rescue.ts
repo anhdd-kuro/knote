@@ -5,7 +5,7 @@
 // (modules/screens/ui/editor.tsx). They merge into the current document when they
 // fit onto it (modules/document-model/document-lineage.ts); otherwise the device's document is
 // kept as a version of its own, "Nicht gesendete Änderungen von …", and the
-// person is told. Nothing of it is lost silently, nothing is overwritten.
+// person is told. A whiteboard's changes always become a version. Nothing of it is lost silently, nothing is overwritten.
 import * as Y from "yjs";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
@@ -25,6 +25,9 @@ import { mergeUnsent } from "@/modules/document-model/document-lineage";
 import { syncDocTasks } from "@/modules/tasks/doc-tasks";
 import { ensureRowDocument } from "@/modules/document-model/row-document";
 import { requireRow } from "@/modules/record-access/require-row";
+import { whiteboardsTable } from "@/modules/platform/db-schema/whiteboards";
+import { whiteboardItems, whiteboardSummary } from "@/modules/whiteboards/whiteboard";
+import { withoutPrivateChanges } from "@/modules/whiteboards/whiteboard-private-guard";
 import type { Identity, Page } from "@/modules/shared/types";
 
 const input = z.object({
@@ -45,6 +48,7 @@ const unsentTitle = (device: string | undefined) => {
 
 // A page's document (the page checked for writing by the caller).
 export async function rescuePageDocument(user: Identity, page: Page, body: { update?: unknown; device?: unknown }): Promise<Rescued> {
+  if (page.kind === "whiteboard") return await rescueWhiteboard(user, page, body);
   if (page.kind !== "document") throw new HttpError(400, "Kein Dokument.");
   const b = input.parse(body);
   const [existing] = (await orm
@@ -75,6 +79,52 @@ export async function rescuePageDocument(user: Identity, page: Page, body: { upd
     .insert(snapshotsTable)
     .values({ id: id(), page_id: page.id, state: found.state, html: found.html, title: unsentTitle(b.device), created_by: user.id, kind: "unsent" });
   return { outcome: "kept", generation: existing.generation };
+}
+
+// A whiteboard's changes of an older generation: only what the server did
+// not have, on top of the version they were made on (kept when the board was
+// restored, modules/whiteboards/whiteboard.ts) as a version of its own.
+async function rescueWhiteboard(user: Identity, page: Page, body: Record<string, unknown>): Promise<Rescued> {
+  if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
+  const b = input.parse(body);
+  const [board] = await orm
+    .select({ state: whiteboardsTable.state, generation: whiteboardsTable.generation })
+    .from(whiteboardsTable)
+    .where(eq(whiteboardsTable.page_id, page.id))
+    .limit(1)
+    .for("update");
+  if (!board) throw new HttpError(404, "Seite nicht gefunden.");
+  const { generation } = board;
+  const update = await withoutPrivateChanges(page.id, Buffer.from(b.update, "base64"));
+  const versions = await orm
+    .select({ state: snapshotsTable.state })
+    .from(snapshotsTable)
+    .where(eq(snapshotsTable.page_id, page.id))
+    .orderBy(desc(snapshotsTable.created_at), desc(snapshotsTable.seq))
+    .limit(RECENT_VERSIONS);
+  const states = versions.flatMap((v) => (v.state ? [v.state] : []));
+  // Sent before the board was replaced, or kept already.
+  let kept: Uint8Array | null = null;
+  for (const state of [board.state, ...states]) {
+    const found = await withDoc(state, async (doc) => {
+      let changed = false;
+      doc.on("update", () => (changed = true));
+      try {
+        Y.applyUpdate(doc, update);
+      } catch {
+        throw new HttpError(400, "Ungültige Änderung.");
+      }
+      if (doc.store.pendingStructs || doc.store.pendingDs) return null;
+      return changed ? Y.encodeStateAsUpdate(doc) : "known";
+    });
+    if (found === "known") return { outcome: "none", generation };
+    // The newest version they fit on, never the board they were replaced by.
+    if (found && state !== board.state) kept ??= found;
+  }
+  if (!kept) throw new HttpError(409, "Eine neue Version des Whiteboards ist verfügbar. Es wird neu geladen.");
+  const html = await withDoc(kept, async (doc) => whiteboardSummary(whiteboardItems(doc)));
+  await orm.insert(snapshotsTable).values({ id: id(), page_id: page.id, state: kept, html, title: unsentTitle(b.device), created_by: user.id, kind: "unsent" });
+  return { outcome: "kept", generation };
 }
 
 // A record's document.

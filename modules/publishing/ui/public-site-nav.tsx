@@ -57,7 +57,7 @@ export function PublicSiteNav({
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const children = useMemo(() => {
@@ -154,7 +154,7 @@ export function PublicSiteNav({
     const list = children.get(parentId);
     if (!list?.length) return null;
     return (
-      <ul className="public-site-tree" role={depth ? "group" : undefined}>
+      <ul className="public-site-tree">
         {list.map((n) => {
           const kids = !!children.get(n.id)?.length;
           const open = expanded.has(n.id);
@@ -205,12 +205,12 @@ export function PublicSiteNav({
         <List aria-hidden="true" />
       </button>
       {modal && <div className="public-site-backdrop" aria-hidden="true" onClick={close} />}
-      <aside
+      <div
         ref={panel}
         id={`${id}-panel`}
         className="public-site-nav"
         data-open={drawer || undefined}
-        role={modal ? "dialog" : undefined}
+        role={modal ? "dialog" : "complementary"}
         aria-modal={modal || undefined}
         aria-label={modal ? t("Seiten", "Pages") : undefined}
       >
@@ -272,7 +272,7 @@ export function PublicSiteNav({
         ) : (
           <nav aria-label={t("Seiten der Veröffentlichung", "Pages of the publication")}>{branch(null, 0)}</nav>
         )}
-      </aside>
+      </div>
     </>
   );
 }

@@ -14,7 +14,7 @@ import { IssueSyncDialog, IssueSyncMenuItem } from "@/modules/issues/ui/issue-sy
 import { useT } from "@/modules/i18n/ui/i18n";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { mentionColorCandidates, mentionColorField } from "@/modules/document-model/mention-colors";
 import { commentsLockedBy } from "@/modules/databases/comment-lock";
 import type { Database, Page, User } from "@/modules/shared/types";

@@ -86,7 +86,7 @@ function ModelCard({ node, selected }: NodeViewProps) {
           {drawing ? <Blueprint size={30} weight="duotone" /> : <Cube size={30} weight="duotone" />}
         </span>
         <span className="model-card-text flex flex-col gap-fixed-2 min-w-[0]">
-          <span className="model-card-name [font-size:var(--text-base)] [font-weight:550] wrap-anywhere">{name}</span>
+          <span className="model-card-name [font-size:var(--text-base)] [font-weight:550] wrap-anywhere">{name}</span>{" "}
           <small>
             {format ? `${MODEL_FORMAT_LABELS[format]} · ` : ""}
             {drawing ? t("Im Zeichnungs-Viewer öffnen", "Open in drawing viewer") : t("Im 3D-Viewer öffnen", "Open in 3D viewer")}
@@ -103,12 +103,12 @@ function HtmlCard({ node, selected }: NodeViewProps) {
   const name = useLiveFileName(src, title) || "HTML";
   return (
     <NodeViewWrapper className={`html-block${selected ? " is-selected" : ""}`} data-display={fileBlockDisplay(node.attrs.display)} data-html-file="true" data-title={title} contentEditable={false}>
-      <button type="button" className="model-card html-card" onClick={() => openHtml(src, name)} aria-label={t(`Vorschau von „${name}“ öffnen`, `Open preview of “${name}”`)}>
+      <button type="button" className="model-card html-card" onClick={() => openHtml(src, name)}>
         <span className="model-card-icon display-grid shrink-0 place-items-center w-fixed-48 h-fixed-48 rounded-[theme(--spacing-fixed-10)] [background:var(--blue-light)] text-primary" aria-hidden>
           <FileHtml size={30} weight="duotone" />
         </span>
         <span className="model-card-text flex flex-col gap-fixed-2 min-w-[0]">
-          <span className="model-card-name [font-size:var(--text-base)] [font-weight:550] wrap-anywhere">{name}</span>
+          <span className="model-card-name [font-size:var(--text-base)] [font-weight:550] wrap-anywhere">{name}</span>{" "}
           <small>HTML · {t("Vorschau öffnen", "Open preview")}</small>
         </span>
       </button>

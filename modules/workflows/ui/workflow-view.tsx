@@ -10,6 +10,7 @@
 import "@/modules/workflows/ui/workflow.css";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useCallback, useState, type KeyboardEvent, type ReactNode, useMemo } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -74,7 +75,7 @@ const TAB_ATTENTION = cn(
 const READONLY = cn(
   "h-[calc(100dvh-15rem)] min-h-95 overflow-hidden rounded-[0.75rem] border border-border [.wf-run-graph_&]:h-[calc(100dvh-18.75rem)] [.wf-version-graph_&]:h-[calc(100dvh-23.75rem)] [.wf-version-graph_&]:min-h-75",
 );
-const Canvas = dynamic(() => import("./canvas"), { ssr: false, loading: () => <div className="wf-canvas h-full min-h-80 w-full bg-surface" aria-busy="true" /> });
+const Canvas = dynamic(() => loadView(() => import("./canvas")), { ssr: false, loading: () => <div className="wf-canvas h-full min-h-80 w-full bg-surface" aria-busy="true" /> });
 
 export type WorkflowViewProps = {
   pageId: string;

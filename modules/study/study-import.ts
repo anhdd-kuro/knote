@@ -19,7 +19,7 @@
 // - Text properties other than the title hold inline Markdown: imported
 //   text is escaped so it shows as written (as the CSV import does); the
 //   cloze syntax {{c1::…}} stays as it is.
-import { readNumber } from "@/modules/database-model/table-database";
+import { columnReading, readColumnNumber } from "@/modules/database-model/table-database";
 import Papa from "papaparse";
 import { csvImportText } from "@/modules/shared/cell-text";
 import { escapeInline, isFormattedText } from "@/modules/shared/inline-markdown";
@@ -162,6 +162,7 @@ export function planImport(rows: string[][], mapping: string[], header: boolean,
   let duplicates = 0;
   let over = false;
   const body = header ? rows.slice(1) : rows;
+  const readings = mapping.map((_, column) => columnReading(body.map((row) => row[column] ?? "")));
   body.forEach((row, i) => {
     const line = i + 1 + (header ? 1 : 0);
     if (!row.some((c) => c.trim())) return;
@@ -178,7 +179,7 @@ export function planImport(rows: string[][], mapping: string[], header: boolean,
         const previous = cells[id] || [];
         if (!Array.isArray(previous)) throw new TypeError("Expected a list of tags.");
         cells[id] = [...new Set([...previous, ...splitTags(raw)])];
-      } else if (field.type === "number") cells[id] = readNumber(raw) ?? raw;
+      } else if (field.type === "number") cells[id] = readColumnNumber(raw, readings[column]) ?? raw;
       else cells[id] = isFormattedText(field, fields) ? escapeInline(raw) : raw;
     });
     if (tooLong) {

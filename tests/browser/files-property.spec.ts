@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { pageErrors } from "./engines";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==",
@@ -8,8 +9,7 @@ const png = Buffer.from(
 test("files & media cells upload several files, add links, remove entries and show chips", async ({
   page,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = pageErrors(page);
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
@@ -52,7 +52,19 @@ test("files & media cells upload several files, add links, remove entries and sh
     (await read()).rows.find((r: { id: string }) => r.id === row.id).cells
       .media;
   await page.goto(`/#page=${p.id}&row=${row.id}`);
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
+  await entry.waitFor();
+  // The record's top edge does not depend on how much of it has loaded: a
+  // record that grows never moves a value away from under the click.
+  if (testInfo.project.name === "desktop") {
+    const top = () => entry.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await entry.locator(".record-toolbar").waitFor();
+    await expect.poll(() => entry.evaluate((el) => el.getAnimations().length)).toBe(0);
+    const full = await top();
+    await entry.evaluate((el) => (el.querySelector<HTMLElement>(".row-main")!.style.display = "none"));
+    expect(await top()).toBe(full);
+    await entry.evaluate((el) => (el.querySelector<HTMLElement>(".row-main")!.style.display = ""));
+  }
   // The files' editor opens on the value (#519; a bottom sheet on phones).
   await entry.getByRole("button", { name: "Anhänge: leer, ändern" }).click();
   const group = page.getByRole("group", { name: "Anhänge", exact: true });

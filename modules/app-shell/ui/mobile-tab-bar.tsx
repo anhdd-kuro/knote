@@ -9,6 +9,7 @@ import { useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { showNotice } from "@/modules/ui/ui/ui";
 import { usePhoneNewAction } from "@/modules/ui/ui/phone-new-action";
 import { useNavDrawerShown } from "@/modules/app-shell/nav-drawer";
 import { coveredBelow } from "@/modules/ui/keyboard-caret";
@@ -341,6 +342,7 @@ export function MobileTabBar({
   // over it, a page as everywhere.
   const newRecord = usePhoneNewAction();
   const record = menuOpen ? null : newRecord;
+  const noNew = t("Du darfst in diesem Arbeitsbereich keine Seiten erstellen. Schreibrechte vergeben seine Eigentümer.", "You may not create pages in this workspace. Its owners give write access.");
   const unreadLabel =
     unread > 0
       ? t(`Posteingang, ${unread} ungelesen`, `Inbox, ${unread} unread`)
@@ -381,11 +383,12 @@ export function MobileTabBar({
       <button
         type="button"
         className="mobile-tab mobile-tab-new"
-        onClick={record ? record.run : onNew}
-        disabled={!record && !onNew}
+        // Without the right to create, a tap says why.
+        onClick={record ? record.run : (onNew ?? (() => showNotice(noNew)))}
+        aria-disabled={(!record && !onNew) || undefined}
         // Only the round "+" shows (#297), so the name is given here.
         aria-label={record ? t("Neuer Eintrag", "New record") : t("Neue Seite", "New page")}
-        title={record ? t("Neuer Eintrag", "New record") : onNew ? t("Neue Seite", "New page") : t("Du kannst hier keine Seiten erstellen.", "You cannot create pages here.")}
+        title={record ? t("Neuer Eintrag", "New record") : onNew ? t("Neue Seite", "New page") : noNew}
       >
         <span className="mobile-tab-new-icon" aria-hidden="true">
           <Plus size={24} weight="bold" />
@@ -402,7 +405,7 @@ export function MobileTabBar({
         <span className="sr-only">{unreadLabel}</span>
         <span className="mobile-tab-icon" aria-hidden="true">
           <Bell size={22} weight={current === "inbox" ? "fill" : "regular"} />
-          {unread > 0 && <span className="mobile-tab-badge">{unread > 99 ? "99+" : unread}</span>}
+          {unread > 0 && <span className="mobile-tab-badge" data-count={unread > 99 ? "99+" : unread} />}
         </span>
         {/* One line of about 70 px: languages whose inbox has a long name
             use its short word here (#1574). */}
@@ -419,15 +422,15 @@ export function MobileTabBar({
             ? t("Navigation schließen", "Close navigation")
             : [
                 t("Navigation öffnen", "Open navigation"),
-                newTasks > 0 ? t(`${newTasks} neue Aufgaben`, `${newTasks} new tasks`) : "",
-                mailUnread > 0 ? t(`${mailUnread} ungelesene Mails`, `${mailUnread} unread mails`) : "",
+                newTasks > 0 ? newTasks === 1 ? t("1 neue Aufgabe", "1 new task") : t(`${newTasks} neue Aufgaben`, `${newTasks} new tasks`) : "",
+                mailUnread > 0 ? mailUnread === 1 ? t("1 ungelesene Mail", "1 unread mail") : t(`${mailUnread} ungelesene Mails`, `${mailUnread} unread mails`) : "",
               ]
                 .filter(Boolean)
                 .join(", ")}
         </span>
         <span className="mobile-tab-icon" aria-hidden="true">
           {menuOpen ? <X size={22} /> : <List size={22} />}
-          {newTasks + mailUnread > 0 && !menuOpen && <span className="mobile-tab-badge">{newTasks + mailUnread > 99 ? "99+" : newTasks + mailUnread}</span>}
+          {newTasks + mailUnread > 0 && !menuOpen && <span className="mobile-tab-badge" data-count={newTasks + mailUnread > 99 ? "99+" : newTasks + mailUnread} />}
         </span>
         <span aria-hidden="true">{t("Navigation", "Navigation")}</span>
       </button>

@@ -5,6 +5,7 @@
 // (sheet/session.ts), so several people can write at once; xlsx files are
 // read and written here in the browser (sheet/read.ts, sheet/write.ts).
 import { lazy, Suspense, useCallback, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { init, IronCalc, type IronCalcHandle } from "@ironcalc/workbook";
 import "@ironcalc/workbook/style.css";
 import "@/modules/office/ui/office-sheet.css";
@@ -34,6 +35,7 @@ import { Session } from "./sheet/session";
 import { Tabs } from "./sheet/tabs";
 import { gatherHandles } from "./sheet/handles";
 import { notePen } from "./sheet/pen";
+import { tellOverwritten } from "@/modules/databases/ui/replaced-draft";
 import { sheetFormats } from "./sheet/formats";
 import { IconButton } from "@/modules/ui/ui/ui-kit";
 import { menuHost } from "./menu-host";
@@ -43,9 +45,9 @@ import { Item, Line } from "./tools";
 import { catchTyping, waiting } from "./sheet/typing";
 import { columnsOnly, rowsOnly, SheetView } from "./sheet/view";
 
-const DatabasePanel = lazy(() => import("./sheet/database-panel").then((m) => ({ default: m.DatabasePanel })));
-const Charts = lazy(() => import("./sheet/chart-layer").then((m) => ({ default: m.Charts })));
-const ChartPanel = lazy(() => import("./sheet/chart-panel").then((m) => ({ default: m.ChartPanel })));
+const DatabasePanel = lazy(() => loadView(() => import("./sheet/database-panel").then((m) => ({ default: m.DatabasePanel }))));
+const Charts = lazy(() => loadView(() => import("./sheet/chart-layer").then((m) => ({ default: m.Charts }))));
+const ChartPanel = lazy(() => loadView(() => import("./sheet/chart-panel").then((m) => ({ default: m.ChartPanel }))));
 
 type Open = { view: SheetView; unseen: Unseen[] };
 const LIBRARY = new Map([
@@ -256,9 +258,24 @@ function Editor({ view, unseen, peers, file, channel, readOnly, dark }: Open & {
   view.adopt({
     readOnly,
     offered: ({ strict, more }) => showNotice(more?.error || (strict === "stop" ? t("Diese Zelle nimmt nur Werte aus ihrer Liste.", "This cell only takes values from its list.") : t("Der Wert steht nicht in der Liste dieser Zelle.", "The value is not in the list of this cell."))),
+    overwritten: tellOverwritten,
   });
 
   useSubscription(() => (host && !readOnly ? catchTyping(host) : () => {}), [host, readOnly]);
+
+  // The library's own fields (in the cell and in the bar above the grid) have
+  // no name, and come anew with the sheet.
+  useSubscription(() => {
+    if (!host) return () => {};
+    const name = t("Inhalt der Zelle", "Cell content");
+    const label = () => {
+      for (const field of host.querySelectorAll(".ic-editor-container textarea")) if (field.getAttribute("aria-label") !== name) field.setAttribute("aria-label", name);
+    };
+    const watch = new MutationObserver(label);
+    watch.observe(host, { childList: true, subtree: true });
+    label();
+    return () => watch.disconnect();
+  }, [host, t]);
 
   // The grid draws itself again after a key it knows, and this one does
   // nothing else (view.ts). Rendering it anew would throw away what is being

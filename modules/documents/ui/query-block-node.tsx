@@ -8,8 +8,8 @@ import { useState } from "react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { QueryBlock } from "@/modules/document-model/query-block-node";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { useEditorEditable, nodeViewStopsEvent } from "@/modules/editor-kit/ui/editor-editable";
+import { loadView } from "@/modules/ui/ui/load-view";
 
 const QueryBlockView = dynamic(() => loadView(() => import("./query-block-view")), { ssr: false, loading: () => <div className="query-block-loading min-h-fixed-64" aria-busy="true" /> });
 

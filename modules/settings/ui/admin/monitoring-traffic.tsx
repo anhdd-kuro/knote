@@ -1,5 +1,6 @@
 import { Info } from "@phosphor-icons/react";
 import type { MonitoringUsageTab } from "@/modules/admin-console/admin-monitoring";
+import { counted } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ChartTable } from "@/modules/ui/ui/charts";
 import { EmptyState } from "@/modules/ui/ui/form-primitives";
@@ -20,8 +21,8 @@ export function Traffic({ d, onPick }: { d: MonitoringUsageTab; onPick: (at: num
       wide
       title={t("Anfragen & Fehler", "Requests & errors")}
       description={t(
-        `Pro Minute, ${rangeLabel(d.requests.range, t)} · ${num(total)} Anfragen, ${num(errors)} Fehler (5xx) · zuletzt ${d.collecting.enabled ? num(d.kpis.requestsPerMinute) : "–"}/Min. · p50 ${ms(d.kpis.p50)}, p95 ${ms(d.kpis.p95)} in der letzten Stunde`,
-        `Per minute, ${rangeLabel(d.requests.range, t)} · ${num(total)} requests, ${num(errors)} errors (5xx) · last ${d.collecting.enabled ? num(d.kpis.requestsPerMinute) : "–"}/min · p50 ${ms(d.kpis.p50)}, p95 ${ms(d.kpis.p95)} in the last hour`,
+        `Pro Minute, ${rangeLabel(d.requests.range, t)} · ${counted(t, "requests", total)}, ${counted(t, "errors", errors)} (5xx) · zuletzt ${d.collecting.enabled ? num(d.kpis.requestsPerMinute) : "–"}/Min. · p50 ${ms(d.kpis.p50)}, p95 ${ms(d.kpis.p95)} in der letzten Stunde`,
+        `Per minute, ${rangeLabel(d.requests.range, t)} · ${counted(t, "requests", total)}, ${counted(t, "errors", errors)} (5xx) · last ${d.collecting.enabled ? num(d.kpis.requestsPerMinute) : "–"}/min · p50 ${ms(d.kpis.p50)}, p95 ${ms(d.kpis.p95)} in the last hour`,
       )}
     >
       {!d.collecting.since ? (

@@ -7,6 +7,7 @@ import dynamic from "@/modules/ui/ui/lazy-view";
 import { useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 import { publishingError, usePublishingAction } from "./publishing-action";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { PencilSimple } from "@phosphor-icons/react";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -15,8 +16,8 @@ import { shareBoardUrl, shareNotebookUrl, type ShareGuest } from "./share-guest"
 import type { NotebookPayload } from "@/modules/document-model/notebook-types";
 import { PageCardDocument } from "@/modules/documents/ui/page-card-lazy";
 
-const Whiteboard = dynamic(() => import("@/modules/whiteboards/ui/whiteboard"), { ssr: false, loading: () => <Loading /> });
-const NotebookView = dynamic(() => import("@/modules/notebooks/ui/notebook-view"), { ssr: false, loading: () => <Loading /> });
+const Whiteboard = dynamic(() => loadView(() => import("@/modules/whiteboards/ui/whiteboard")), { ssr: false, loading: () => <Loading /> });
+const NotebookView = dynamic(() => loadView(() => import("@/modules/notebooks/ui/notebook-view")), { ssr: false, loading: () => <Loading /> });
 function Loading() {
   const t = useT();
   return <p className="muted shared-canvas-loading">{t("Editor wird geladen …", "Loading the editor …")}</p>;

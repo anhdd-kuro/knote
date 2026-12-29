@@ -11,6 +11,7 @@
 // entered, only a status for end-to-end encrypted spaces –, limited to the
 // workspace the start page belongs to. Actions go through the mobile widget
 // actions and so through the web app's commands.
+import { recordTitle } from "@/modules/database-model/record-title";
 import { serverError } from "@/modules/platform/request-context";
 import { z } from "zod";
 import { Fragment } from "@tiptap/pm/model";
@@ -28,7 +29,6 @@ import { usersTable } from "@/modules/platform/db-schema/users";
 import { HttpError } from "@/modules/platform/http-error";
 import { allow } from "@/modules/platform/action-limits";
 import { registeredCommandRunner } from "@/modules/platform/command-runner";
-import { cellText } from "@/modules/shared/cell-text";
 import { ct } from "@/modules/platform/content-locale";
 import { taskKey } from "@/modules/tasks/doc-tasks";
 import { rewriteDocument, rewriteSchema } from "@/modules/document-model/document-rewrite";
@@ -68,6 +68,8 @@ import { MAX_HOME_WIDGETS, serverWidgetKinds, widgetConfigs, type ServerWidgetKi
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync, findAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { fitMonth, monthDays, monthOfDay } from "./home-month";
+import { labelsFor } from "@/modules/documents/link-labels-server";
+import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // Bytes per widget answer (the phone's widgets get 2 KB).
 export const HOME_WIDGET_BYTES = 12_000;
@@ -309,7 +311,7 @@ const journal = async (ctx: Context, scope: Scope, config: WidgetConfig<"journal
     const today = await one<Page>("SELECT * FROM pages WHERE parent_id=? AND journal_date=? AND deleted_at IS NULL", journalId, ctx.today);
     if (today && await pageRole(ctx.user, today)) {
       const [doc] = await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, today.id)).limit(1);
-      excerpt = clip(htmlText(doc?.html || ""), 280);
+      excerpt = clip(htmlText(await withRecordValues(ctx.user, await labelsFor(ctx.user, doc?.html || ""))), 280);
     }
   }
   return { journal: entry ? { ...entry, excerpt } : null };
@@ -427,7 +429,7 @@ const activity = async (ctx: Context, scope: Scope, config: WidgetConfig<"activi
       try {
         cells = JSON.parse(r.cells);
       } catch {}
-      const title = (first && shown.includes(first) ? clip(cellText(cells[first.id]), 80) : "") || untitled();
+      const title = (first && shown.includes(first) ? clip(await recordTitle(fields, cells), 80) : "") || untitled();
       const at = Date.parse(`${r.updated_at!.replace(" ", "T")}Z`);
       items.push({ type: "record", pageId: p.id, rowId: r.id, title, page: clip(p.title || untitled(), 60), icon: p.icon, by: await nameOf(r.updated_by), mine: r.updated_by === user.id, at: Number.isFinite(at) ? at : 0 });
       if (++records >= config.max) break;

@@ -88,7 +88,9 @@ export function BulkMoveDialog({
                 `${selectedPages.length} Seiten werden Einträge der Datenbank. Was sich dabei ändert, siehst du im nächsten Schritt.`,
                 `${selectedPages.length} pages become records of the database. The next step shows what changes.`,
               )
-            : `${selectedPages.length} ${t("Seiten mit ihren Unterseiten verschieben.", "Move pages with their sub-pages.")}`}
+            : selectedPages.length === 1
+              ? t("1 Seite mit ihren Unterseiten verschieben.", "Move 1 page with its sub-pages.")
+              : t(`${selectedPages.length} Seiten mit ihren Unterseiten verschieben.`, `Move ${selectedPages.length} pages with their sub-pages.`)}
         </p>
         <div className="modal-actions">
           <button

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { errorText } from "@/modules/platform/error-message";
 import { useId, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useOnce } from "@/modules/ui/ui/use-once";
 import { Globe, Plus, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
@@ -116,6 +117,7 @@ function AddProfile({ hosts, onCall }: { hosts: AdminBranding["hosts"]; onCall: 
   const free = hosts.filter((h) => !h.profile);
   const [host, setHost] = useState(free[0]?.host ?? "");
   const [name, setName] = useState("");
+  const creating = useOnce();
   const firstFree = free[0]?.host ?? "";
   if (host !== firstFree && !free.some((h) => h.host === host)) setHost(firstFree);
   if (!free.length)
@@ -131,7 +133,9 @@ function AddProfile({ hosts, onCall }: { hosts: AdminBranding["hosts"]; onCall: 
         onSubmit={async (e) => {
           e.preventDefault();
           if (!host || !name.trim()) return;
-          if (await onCall({ action: "admin.branding.profile.create", host, name: name.trim() })) setName("");
+          await creating.run(async () => {
+            if (await onCall({ action: "admin.branding.profile.create", host, name: name.trim() })) setName("");
+          });
         }}
       >
         <Select value={host} onChange={(e) => setHost(e.target.value)} aria-label={t("Adresse", "Address")}>
@@ -142,7 +146,7 @@ function AddProfile({ hosts, onCall }: { hosts: AdminBranding["hosts"]; onCall: 
           ))}
         </Select>
         <input className="control-md" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Name", "Name")} aria-label={t("Name des Profils", "Profile name")} />
-        <button className="button compact" disabled={!host || !name.trim()}>
+        <button className="button compact" disabled={creating.busy || !host || !name.trim()}>
           <Plus aria-hidden /> {t("Erstellen", "Add")}
         </button>
       </form>

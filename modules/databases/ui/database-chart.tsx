@@ -1,5 +1,6 @@
 "use client";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { counted } from "@/modules/i18n/counted";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { ChartMeasures } from "./chart-measures";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -37,6 +38,7 @@ import {
   type SeriesValue,
 } from "@/modules/database-model/database-chart";
 import { isCellNumber } from "@/modules/database-model/empty-value";
+import { numberFields } from "@/modules/database-model/cell-label";
 import { cellText } from "@/modules/shared/cell-text";
 import { barLayout, chartTextWidth, fitChartText, fittedWidth, labelEvery, widestText } from "@/modules/ui/chart-text";
 import { flowSvg } from "@/modules/document-model/flow-diagram";
@@ -1089,7 +1091,7 @@ function FlowGraphic({ data, config }: { data: NonNullable<ReturnType<typeof cha
       />
       {data.graph.dropped > 0 && (
         <p className="muted" role="status">
-          {t(
+          {data.graph.dropped === 1 ? t("1 Fluss fehlt im Diagramm (Kreis, gleiche Quelle und Ziel oder negativer Betrag); die Wertetabelle enthält alle.", "1 flow is left out of the diagram (cycle, same source and target or negative amount); the value table contains all of them.") : t(
             `${data.graph.dropped} Flüsse fehlen im Diagramm (Kreise, gleiche Quelle und Ziel oder negative Beträge); die Wertetabelle enthält alle.`,
             `${data.graph.dropped} flows are left out of the diagram (cycles, same source and target or negative amounts); the value table contains all of them.`,
           )}
@@ -1171,20 +1173,22 @@ export default function DatabaseChart<SaveResult>({
   );
   // What is shown: dates as the reader writes them (#1813). The CSV keeps
   // the sortable labels and plain numbers.
-  const groupField = fields.find((f) => f.id === config.xField),
-    seriesDate = fields.find((f) => f.id === config.seriesField);
+  // Numbers of a rollup in the currency and unit of what it sums up.
+  const valued = useMemo(() => numberFields(fields, schemas), [fields, schemas]);
+  const groupField = valued.find((f) => f.id === config.xField),
+    seriesDate = valued.find((f) => f.id === config.seriesField);
   const timeline = !flow && chartDateField(groupField);
   const shownPoints = flow ? points : points.map((p) => ({ ...p, label: chartDateLabel(p.key, p.label, groupField, config.dateBucket, t) }));
   const shownSeries = config.measures?.length ? series : series.map((x) => ({ ...x, label: chartDateLabel(x.key, x.label, seriesDate, config.dateBucket, t) }));
-  const number: NumberText = (n) => chartNumberText(n, config.aggregate, config.yField, fields);
+  const number: NumberText = (n) => chartNumberText(n, config.aggregate, config.yField, valued);
   const measureText = (value: Row["cells"][string]) => (isCellNumber(value) ? number(value) : cellText(value) || "–");
   const numberOf = (key: string): NumberText => {
     const measure = config.measures?.[Number(key.slice(1)) - 1];
-    return measure && series.length && key !== "m0" ? (n) => chartNumberText(n, measure.aggregate, measure.field, fields) : number;
+    return measure && series.length && key !== "m0" ? (n) => chartNumberText(n, measure.aggregate, measure.field, valued) : number;
   };
   // One axis for several values: with a format only if they share it.
   const oneFormat = !config.measures?.length || new Set(series.map((x) => numberOf(x.key)(1.5))).size <= 1;
-  const axisNumber = (n: number, whole: boolean) => (oneFormat ? chartNumberText(n, config.aggregate, config.yField, fields, whole) : plainNumber(n));
+  const axisNumber = (n: number, whole: boolean) => (oneFormat ? chartNumberText(n, config.aggregate, config.yField, valued, whole) : plainNumber(n));
   const withSeries = series.length > 0 && config.kind !== "donut";
   // Further values: series are measures, a total across them means nothing.
   const measured = !!config.measures?.length && series.length > 0;
@@ -1218,13 +1222,13 @@ export default function DatabaseChart<SaveResult>({
     setEntryPage(0);
   };
   return (
-    <section className={`database-chart${valuesFolded ? " in-tile" : ""}`} aria-label={t("Datenbankdiagramm", "Database chart")}>
+    <section className={`database-chart${valuesFolded ? " in-tile" : ""}`} aria-label={`${t("Datenbankdiagramm", "Database chart")}: ${view.name}, ${title}`}>
       <div className={`chart-heading flex justify-between ${valuesFolded ? "items-center mb-[0] flex-nowrap" : "items-start mb-fixed-24 flex-wrap"}`}>
         <div>
           {/* In a tile with several values the legend names them. */}
-          {!(valuesFolded && measured) && <h3>{title}</h3>}
+          {!(valuesFolded && measured) && (valuesFolded ? <h3>{title}</h3> : <h2>{title}</h2>)}
           <p className="muted">
-            {rows.length} {t("Einträge ·", "records ·")}{" "}{points.length} {flow ? t("Flüsse", "Flows") : t("Gruppen", "Groups")}
+            {counted(t, "records", rows.length)} · {counted(t, flow ? "flows" : "groups", points.length)}
           </p>
         </div>
         <div className="chart-actions">
@@ -1270,7 +1274,7 @@ export default function DatabaseChart<SaveResult>({
             className={`chart-scroll p-[theme(--spacing-fixed-10)_0] ${config.showGrid === false ? "no-grid" : ""}`}
             tabIndex={0}
             role="region"
-            aria-label={t("Diagramm, bei Bedarf horizontal scrollen", "Chart, scroll horizontally if needed")}
+            aria-label={`${view.name}, ${title}: ${t("Diagramm, bei Bedarf horizontal scrollen", "Chart, scroll horizontally if needed")}`}
           >
             {flowData ? (
               <FlowGraphic data={flowData} config={config} />
@@ -1401,7 +1405,7 @@ export default function DatabaseChart<SaveResult>({
         onClose={() => setSelected(null)}
       >
         <p className="muted">
-          {selectedPoint?.rows.length || 0} {t("Einträge ·", "records ·")}{" "}{title}:{" "}
+          {counted(t, "records", selectedPoint?.rows.length || 0)} · {title}:{" "}
           {(selectedSeries === undefined ? number : numberOf(selectedSeries))(selectedPoint?.value ?? null)}
         </p>
         <div className="chart-entry-list display-grid gap-fixed-4 mt-fixed-15">

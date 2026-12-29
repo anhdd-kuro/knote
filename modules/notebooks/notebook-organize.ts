@@ -31,6 +31,7 @@ import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { quotaCheckpoint } from "@/modules/instance/workspace-quota";
 import { copyPageInk, deleteSurface, pageInkDocs, writeSurface } from "./page-ink-store";
+import { pagePictureFiles } from "./notebook-images";
 import { emptyInk, inkFiles, parseInk, serializeInk, type InkDoc } from "@/modules/shared/ink/model";
 import { cleanRecognizedText } from "@/modules/shared/ink/recognized";
 import { cleanPaper, effectivePaper, MAX_SHEETS, type PaperOverride } from "@/modules/shared/notebook-paper";
@@ -449,7 +450,7 @@ export async function transferSheets(user: Identity, b: Parameters<CommandRunner
     ...looks.flatMap((paper) => (paper.image?.file ? [paper.image.file] : [])),
     ...rows.flatMap((row) => inkFiles(inks.get(row.id)?.doc.pages[row.id] || [])),
   ]);
-  const sourceFiles = new Set((await orm.select({ id: filesTable.id }).from(filesTable).where(eq(filesTable.page_id, source.id))).map((f) => f.id.toLowerCase()));
+  const sourceFiles = new Set((await pagePictureFiles(source.id)).map((f) => f.id.toLowerCase()));
   const files = await copyFilesTo(target, [...wantedFiles].filter((f) => sourceFiles.has(f.toLowerCase())), user);
   const copies = new Map<string, string>();
   for (const [i, row] of rows.entries()) {
