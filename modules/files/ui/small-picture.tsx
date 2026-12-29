@@ -46,7 +46,7 @@ function subscribe(listener: () => void) {
   if (!tiles) {
     tiles = "waiting";
     navigator.serviceWorker?.addEventListener("controllerchange", choose);
-    choose();
+    choose().catch(() => console.warn("Small pictures are not available"));
   }
   return () => {
     listeners.delete(listener);
