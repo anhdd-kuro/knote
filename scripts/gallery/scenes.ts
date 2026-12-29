@@ -964,9 +964,7 @@ const folderScenes: Scene[] = [
       await page.getByRole("link", { name: "Lease.pdf" }).waitFor();
       await folderDates(page);
       await button(page, "Page actions").click();
-      const level = menu(page).getByRole("menuitem", { name: "Appearance …", exact: true });
-      if (await level.count()) await level.click();
-      else await menu(page).getByRole("menuitem", { name: "Appearance", exact: true }).click();
+      await menu(page).getByRole("menuitem", { name: /^Appearance & layout/ }).click();
       await menu(page).getByRole("menuitemcheckbox", { name: /Subfolders as well/ }).waitFor();
     },
   },
@@ -4275,6 +4273,8 @@ const pages: Scene[] = [
               const marked = { ...jsonMembers(listed) };
               if (marked.id === locked || marked.id === both) marked.locked = 1;
               if (marked.id === secret || marked.id === both) marked.protected_at = "2026-10-01 09:00:00";
+              // Before the pages other scenes make at the same time.
+              if (marked.locked || marked.protected_at) marked.updated_at = "2099-01-01 00:00:00";
               return marked;
             }),
           }));
@@ -6003,7 +6003,8 @@ const databaseScenes: Scene[] = [
         views: [{ id: "table", name: "To reschedule", type: "table", filters: [], sorts: [], default: true, filterGroup: { kind: "group", join: "and", rules: [rule("before", "@today"), rule("on_or_after", "@today-90"), rule("neq", "2026-01-01")] } }],
       });
       await ctx.open(`#page=${db}`);
-      await page.locator("main").getByRole("button", { name: /^Filter/ }).first().click();
+      if (ctx.phone) await page.locator("main").getByRole("button", { name: /^Filter/ }).first().click();
+      else await page.getByRole("group", { name: "Active filters" }).getByRole("button", { name: /^Planned/ }).first().click();
       await page.getByLabel("Filter value: fixed or moving", { exact: true }).first().waitFor();
     },
   },
@@ -6137,8 +6138,7 @@ const databaseScenes: Scene[] = [
         views: [{ id: "table", name: "Table", type: "table", filters: [], sorts: [], default: true }],
       });
       await ctx.open(`#page=${db}`);
-      await page.locator(".data-table th").getByRole("button", { name: "Owner" }).click();
-      await waitDialog(page, "Edit property");
+      await editProperty(page, "Owner");
       await page.getByRole("combobox", { name: "Property type" }).selectOption("text");
       await dialog(page, "Edit property").getByRole("button", { name: "Save" }).click();
       await page.getByRole("alertdialog").waitFor();
@@ -7830,7 +7830,7 @@ const databaseScenes: Scene[] = [
     path: recordPath,
     covers: ["modules/publishing/ui/record-share-dialog.tsx", "modules/publishing/ui/share-links.tsx"],
     steps: async (page, ctx) => {
-      const record = dialog(page, "Record");
+      const record = dialog(page, RECORD);
       if (ctx.phone) {
         await record.locator(".phone-record-more").click();
         await dialog(page, "Simplify onboarding").getByRole("button", { name: "Share", exact: true }).click();
@@ -7868,8 +7868,22 @@ const databaseScenes: Scene[] = [
     id: "record-date-cell-time",
     group: "Databases",
     title: "Date cell editor with a time",
-    path: dbPath,
     steps: async (page, ctx) => {
+      // A database of its own: the time is saved, and the variants share the seeded one.
+      const db = await ctx.fixture({ kind: "database", title: "Release dates" });
+      const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();
+      await ctx.command({
+        action: "database.update",
+        pageId: db,
+        version: database.version,
+        fields: [
+          { id: "title", name: "Name", type: "text" },
+          { id: "due", name: "Due", type: "date" },
+        ],
+        views: [{ id: "table", name: "Table", type: "table", filters: [], sorts: [], default: true }],
+      });
+      await ctx.command({ action: "row.create", pageId: db, cells: { title: "Simplify onboarding", due: "2026-10-12" } });
+      await ctx.open(`#page=${db}`);
       if (ctx.phone) await button(page, "Show as a table").click();
       await page.locator(".data-table tbody tr").first().getByRole("gridcell", { name: "2026-10-12" }).click();
       await page.locator(".cell-popover").getByRole("button", { name: /^Time|^Add time/ }).click();
