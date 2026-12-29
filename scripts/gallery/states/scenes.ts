@@ -1,8 +1,8 @@
 // The main views in the states the nightly gallery does not show (npm run
 // gallery -- --set states): with nothing in them, full of untidy content
 // (seed.ts), while their data loads, when it does not come, when saving
-// fails, for someone who may only read, locked, and in the languages with
-// long words. Only on request – see .github/workflows/interface-check.yml.
+// fails, for someone who may only read, locked, and in Japanese, the
+// other language K-Note offers. Only on request – see .github/workflows/interface-check.yml.
 //
 // The 22 views are the ones people open every day (the bar at the bottom of
 // a phone, the sidebar, every kind of page) and the dialogs everyone needs
@@ -38,7 +38,7 @@ type View = {
 const pageOf = (key: "documentId" | "databaseId" | "whiteboardId" | "journalId" | "dashboardId" | "folderId", more = "") => (ctx: SceneContext, where: Where) => `#page=${where.ids(ctx)[key]}${more}`;
 
 async function openDrawer(page: Page) {
-  await page.locator(".mobile-tab-bar button, .topbar button").and(page.locator("[aria-label='Open navigation'],[aria-label='Navigation öffnen'],[aria-label='Открыть навигацию'],[aria-label='Otwórz nawigację']")).first().click();
+  await page.locator(".mobile-tab-bar button, .topbar button").and(page.locator("[aria-label='Open navigation'],[aria-label='ナビゲーションを開く']")).first().click();
   await page.locator(".nav-open .sidebar").waitFor();
 }
 async function openShare(page: Page, ctx: SceneContext) {
@@ -105,9 +105,7 @@ const LOCKED_KINDS = new Map<string, NonNullable<FixtureOptions["kind"]>>([
 ]);
 
 const LANGUAGES = [
-  { id: "de", language: "de-DE", name: "German" },
-  { id: "ru", language: "ru-RU", name: "Russian" },
-  { id: "pl", language: "pl-PL", name: "Polish" },
+  { id: "ja", language: "ja-JP", name: "Japanese" },
 ];
 
 // ----------------------------------------------------------- saving fails
@@ -171,7 +169,7 @@ const saving: Scene[] = [
       await openShare(page, ctx);
       await failSaving(page);
       await page.getByLabel("The person's e-mail address").fill("hafen@example.org");
-      await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Invite", exact: true }).click();
       await page.waitForTimeout(1500);
     },
   },
@@ -245,7 +243,7 @@ export const STATE_SCENES: Scene[] = [
   // Chat is off until the owners switch it on; a link to it still exists.
   { id: "off-chat", group: "States", title: "Chat – switched off in this workspace", session: "none", path: "#chat" },
   { id: "gone-page", group: "States", title: "A page someone has no access to", session: "none", steps: async (_, ctx) => await ctx.open(`#page=${S(ctx).documentId}`) },
-  // Long words of the interface itself, over the same untidy content.
+  // The Japanese interface, over the same untidy content.
   ...LANGUAGES.flatMap(({ id, language, name }) =>
     VIEWS.filter((v) => v.id !== "share" && v.id !== "slides").map((v) => scene(id, v, name, { language, themes: ["light"], steps: (page, ctx) => show(page, ctx, v, UNTIDY) })),
   ),

@@ -4,7 +4,7 @@
 # required check:
 #
 #   states  the main views empty, full of untidy content, loading, failing,
-#           read-only, locked, and with German, Russian and Polish texts
+#           read-only, locked, and with Japanese texts
 #   ways    five complete ways step by step, desktop and phone
 #   axe     axe-core over all gallery scenes; fails when it finds something
 #           that is not in scripts/gallery/axe-known.json, or when something

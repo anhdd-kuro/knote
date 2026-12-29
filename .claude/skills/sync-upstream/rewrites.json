@@ -114493,12 +114493,15 @@
         "VIEWS",
         "show",
         "scene",
-        "STATE_SCENES"
+        "STATE_SCENES",
+        "openDrawer",
+        "LANGUAGES",
+        "saving"
       ],
       "to": [
         "scripts/gallery/states/scenes.ts"
       ],
-      "note": "The ids are read through zod (stateIds), a view's `then` is called `after` (an object with then() is a promise to await), and the kinds of page to lock are a Map. (Sync 669adfa8)"
+      "note": "The ids are read through zod (stateIds), a view's `then` is called `after` (an object with then() is a promise to await), and the kinds of page to lock are a Map. The languages are Japanese alone (K-Note offers ja, en, en-US); the share dialog's button is \"Invite\". (Sync 669adfa8)"
     },
     {
       "from": "scripts/gallery/states/seed.ts",
@@ -114525,7 +114528,7 @@
       "to": [
         "scripts/gallery/states/ways.ts"
       ],
-      "note": "Answers are read through zod, the ids a way does not need are empty, optional steps are awaited with Promise.allSettled. Texts say K-Note. (Sync 669adfa8)"
+      "note": "Answers are read through zod, the ids a way does not need are empty, optional steps are awaited with Promise.allSettled. Texts say K-Note, the steps use its controls: \"Advanced\" and \"Invite\" in the share dialog, a view from the \"Add view\" menu, the inbox panel closed before the tasks. (Sync 669adfa8)"
     },
     {
       "from": "scripts/gallery/types.ts",

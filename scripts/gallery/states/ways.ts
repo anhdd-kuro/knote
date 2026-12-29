@@ -129,7 +129,7 @@ export const WAY_SCENES: Scene[] = [
     const sheet = dialog(page, "Share page");
     await sheet.waitFor();
     await ctx.shot("11-share", "share");
-    await sheet.getByRole("tab", { name: /Links/ }).click();
+    await button(sheet, "Advanced").click();
     await ctx.shot("12-links", "share: links");
     await button(sheet, /New link/).first().click();
     await ctx.shot("13-new-link", "share: the new link's form");
@@ -177,8 +177,10 @@ export const WAY_SCENES: Scene[] = [
     await button(page, "Add view").first().click();
     await page.waitForTimeout(600);
     await ctx.shot("09-add-view", "adding a board");
-    await page.locator(".view-type-card").filter({ hasText: /^Board/ }).first().click();
-    await button(page, "Create view").click();
+    if (ctx.phone) {
+      await page.locator(".view-type-card").filter({ hasText: /^Board/ }).first().click();
+      await button(page, "Create view").click();
+    } else await page.getByRole("menuitem", { name: "Board", exact: true }).click();
     await page.waitForTimeout(2000);
     await ctx.shot("10-board", "the board");
   }, { signedOut: true }),
@@ -246,6 +248,9 @@ export const WAY_SCENES: Scene[] = [
     await page.evaluate(() => (location.hash = "inbox"));
     await page.waitForTimeout(1500);
     await ctx.shot("11-reminder-inbox", "the reminder in the inbox");
+    // On a computer the inbox is a panel over the page and stays open.
+    const closeInbox = button(page, "Close inbox");
+    if (await closeInbox.isVisible()) await closeInbox.click();
     await page.evaluate(() => (location.hash = "tasks"));
     await row(page, mine).waitFor(LONG_WAIT);
     await row(page, mine).getByRole("checkbox").click();
@@ -263,7 +268,7 @@ export const WAY_SCENES: Scene[] = [
     await ctx.shot("01-address", "an address without an account");
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/api/command") && /page\.share"/.test(r.request().postData() ?? "")),
-      sheet.getByRole("button", { name: "Add", exact: true }).click(),
+      sheet.getByRole("button", { name: "Invite", exact: true }).click(),
     ]);
     await page.waitForTimeout(800);
     await ctx.shot("02-invited", "invited: what now?");
