@@ -1235,6 +1235,19 @@ test("a filter changed by somebody else keeps the focus where it is: Tab and Spa
   expect(app.errors).toEqual([]);
 });
 
+const holdFrames = (page: Page) =>
+  page.evaluate(() => {
+    const real = window.requestAnimationFrame;
+    const late: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (run) => late.push(run);
+    const again = () => {
+      window.requestAnimationFrame = real;
+      for (const run of late) real(run);
+    };
+    window.addEventListener("frames-again", again, { once: true });
+  });
+const releaseFrames = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("frames-again")));
+
 test("a record focused far down stays focused when the filter changes before the next frame", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);
@@ -1242,20 +1255,11 @@ test("a record focused far down stays focused when the filter changes before the
   await open(page, id, CHECK);
   for (const [line, areas] of [[790, ["Süd", "West"]], [1190, ["Nord", "West"]]] as const) {
     await scrollToRow(page, CHECK, line);
-    await page.evaluate(() => {
-      const real = window.requestAnimationFrame;
-      const late: FrameRequestCallback[] = [];
-      window.requestAnimationFrame = (run) => late.push(run);
-      const again = () => {
-        window.requestAnimationFrame = real;
-        for (const run of late) real(run);
-      };
-      window.addEventListener("frames-again", again, { once: true });
-    });
+    await holdFrames(page);
     await row(page, CHECK, line).getByRole("checkbox").focus();
     await change(app, id, only([...areas]));
     await expect(page.getByText(open800)).toBeAttached({ timeout: 20_000 });
-    await page.evaluate(() => window.dispatchEvent(new Event("frames-again")));
+    await releaseFrames(page);
     await frames(page);
     expect(await focused(page)).toBe(`${name(line).slice(6)} tick`);
     await page.keyboard.press("Tab");
@@ -1311,6 +1315,115 @@ test("Tab goes on from a record whose handle was clicked again before somebody e
   }
   expect(app.errors).toEqual([]);
 });
+
+const hide = async (app: App, id: string, from: number, to: number) => {
+  const { rows } = planned.pick({ rows: true }).parse(await (await app.page.request.get(`/api/pages/${id}`)).json());
+  const list = rows.filter((r) => lineOf(r) >= from && lineOf(r) <= to);
+  for (let at = 0; at < list.length; at += 200)
+    await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: list.slice(at, at + 200).map(({ id, version }) => ({ id, version })), cells: { area: "West" } });
+};
+async function threeLists(app: App, title: string) {
+  const id = await sprints(app, title);
+  await app.command({ action: "sprint.create", pageId: id });
+  const { sprints: made } = z.object({ database: z.object({ settings: z.object({ sprints: z.array(z.object({ id: z.string() })) }) }) }).parse(await (await app.page.request.get(`/api/pages/${id}`)).json()).database.settings;
+  const { rows, field } = await plan(app, id);
+  for (let at = 0; at < COUNT; at += 200) {
+    const list = rows.filter((r) => lineOf(r) > at && lineOf(r) <= at + 200).map(({ id, version }) => ({ id, version }));
+    await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: list, cells: { area: "Nord", [field]: at < 400 ? made[0].id : at < 800 ? made[1].id : "" } });
+  }
+  const { database } = await plan(app, id);
+  await app.command({ action: "database.update", pageId: id, version: database.version, fields: database.fields, views: database.views.map((v) => ({ ...v, filters: without(["West"]) })) });
+  return id;
+}
+const readOnly = (page: Page, id: string) =>
+  page.route(`**/api/pages/${id}*`, async (route) => {
+    const headers = { ...route.request().headers() };
+    delete headers["if-none-match"];
+    const response = await route.fetch({ headers });
+    await route.fulfill({ response, status: 200, json: { ...(await response.json()), role: "viewer" } });
+  });
+
+test("Tab goes on from a record that is filtered out in the frame of a second click on it", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
+  const app = await start(page);
+  const id = await sprints(app, "Im selben Bild");
+  await open(page, id, SPRINT);
+  for (const [key, next] of [["Tab", 801], ["Shift+Tab", 400]] as const) {
+    await scrollToRow(page, SPRINT, 600);
+    const handle = row(page, SPRINT, 600).locator(".sprint-row-handle");
+    await handle.focus();
+    const box = (await handle.boundingBox())!;
+    await holdFrames(page);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await change(app, id, only(["Nord", "West"]));
+    await expect(row(page, SPRINT, 600)).toHaveCount(0, { timeout: 20_000 });
+    await releaseFrames(page);
+    await idle(page);
+    await scrollPane(page, "end");
+    await idle(page);
+    await page.keyboard.press(key);
+    expect(await focused(page), key).toContain(name(next).slice(6));
+    await change(app, id, { filters: [] });
+    await expect(page.getByText("1200 Einträge")).toBeAttached({ timeout: 20_000 });
+  }
+  expect(app.errors).toEqual([]);
+});
+
+test("Tab goes on from a record that was filtered out before a swipe", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Touch of the phone.");
+  const app = await start(page);
+  const id = await app.database("Wischen", { type: "checklist" });
+  await open(page, id, CHECK);
+  const touch = await page.context().newCDPSession(page);
+  for (const [key, next] of [["Tab", 801], ["Shift+Tab", 400]] as const) {
+    await scrollToRow(page, CHECK, 600);
+    await row(page, CHECK, 600).getByRole("checkbox").focus();
+    await change(app, id, only(["Nord", "West"]));
+    await expect(row(page, CHECK, 600)).toHaveCount(0, { timeout: 20_000 });
+    await idle(page);
+    const top = () => page.locator(".main-scroll").evaluate((el) => el.scrollTop);
+    const before = await top();
+    await touch.send("Input.synthesizeScrollGesture", { x: 190, y: 400, yDistance: 3000, speed: 12_000, gestureSourceType: "touch", preventFling: true });
+    expect(await top()).toBeLessThan(before - 1000);
+    await idle(page);
+    await page.keyboard.press(key);
+    expect(await focused(page), key).toContain(name(next).slice(6));
+    await change(app, id, { filters: [] });
+    await expect(page.getByText(openAll)).toBeAttached({ timeout: 20_000 });
+  }
+  expect(app.errors).toEqual([]);
+});
+
+for (const rights of ["write", "read"] as const)
+  test(`Tab goes on to the next sprint when the last record or all of a sprint goes away, with the right to ${rights}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+    const app = await start(page);
+    const id = await threeLists(app, "Grenzen");
+    if (rights === "read") await readOnly(page, id);
+    await open(page, id, SPRINT);
+    const cases = [
+      [800, 800, 800, 0.85, "Tab", 801],
+      [401, 401, 401, 0, "Shift+Tab", 400],
+      [600, 402, 799, 0.9, "Tab", 801],
+      [801, 801, 1000, 0, "Tab", 1001],
+    ] as const;
+    for (const [line, from, to, share, key, next] of cases) {
+      await scrollToRow(page, SPRINT, line);
+      await row(page, SPRINT, line).locator(".sprint-row-title").focus();
+      await hide(app, id, from, to);
+      await expect(row(page, SPRINT, line)).toHaveCount(0, { timeout: 20_000 });
+      await idle(page);
+      await page.locator(".main-scroll").evaluate((el, share) => {
+        el.scrollTop = el.scrollHeight * share;
+      }, share);
+      await idle(page);
+      await page.keyboard.press(key);
+      if (rights === "read" || key === "Tab") expect(await focused(page), `${line} ${key}`).toContain(name(next).slice(6));
+      else expect(await focused(page)).toBe("- BUTTON");
+      await page.locator(".page-title").first().focus();
+    }
+    expect(app.errors).toEqual([]);
+  });
 
 test("Tab after a tick goes on to the next record, also when somebody else moved one above it before", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");

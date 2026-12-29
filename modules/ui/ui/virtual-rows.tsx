@@ -49,7 +49,9 @@ type Instance = {
   /** The element of a row, drawn if it is not. */
   element: (index: number) => HTMLElement | null;
   now: () => void;
-  resume: () => void;
+  placeOf: (node: Element) => End;
+  focused: (key: string) => void;
+  resume: (after: string | null) => void;
   spans: () => boolean;
   records: boolean;
 };
@@ -219,19 +221,55 @@ export function rowMemory() {
 export type RowMemory = ReturnType<typeof rowMemory>;
 
 const precedes = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-let beside: { focus: Element | null; before?: Element; after?: Element } | null = null;
+type Start = { range: Range; list?: Instance; at: End };
+let start: Start | null = null;
+let press: { event: Event; before: Start | null } | null = null;
+function tabStart() {
+  if (press && !press.event.eventPhase) {
+    if (press.event.defaultPrevented) start = press.before;
+    press = null;
+  }
+  return start;
+}
+const contentsOf = (node: Node) => {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  return range;
+};
+function startAt(target: EventTarget | null) {
+  const node = target instanceof Element ? target : document.documentElement;
+  const list = [...instances].find((i) => i.anchor()?.parentElement?.contains(node));
+  start = { range: contentsOf(node), list, at: list?.placeOf(node) ?? null };
+  return start;
+}
+function onFocus(event: Event) {
+  press = null;
+  const { list, at } = startAt(event.target);
+  if (!list || !at) return;
+  if (at.key) list.focused(at.key);
+  list.now();
+}
+function onPress(event: Event) {
+  press = { event, before: tabStart() };
+  const { list, at } = startAt(event.target);
+  if (at) list?.now();
+}
+let beside: { focus: Element | null; from: Start | null; before?: Element; after?: Element } | null = null;
 function listsBesideFocus() {
   const focus = document.activeElement;
-  if (beside?.focus === focus) return beside;
+  const from = tabStart();
+  if (beside?.focus === focus && beside.from === from) return beside;
   if (!beside) requestAnimationFrame(() => (beside = null));
-  beside = { focus };
-  if (!focus || focus === document.body) return beside;
+  beside = { focus, from };
+  const place = from?.range.startContainer;
+  const focused = focus && focus !== document.body && focus !== place;
+  const range = focused ? contentsOf(focus) : place?.isConnected ? from!.range : null;
   for (const i of instances) {
     const list = i.anchor();
-    if (!list || list.parentElement?.contains(focus)) continue;
-    if (precedes(focus, list)) {
-      if (!beside.after || precedes(list, beside.after)) beside.after = list;
-    } else if (!beside.before || precedes(beside.before, list)) beside.before = list;
+    if (!list || (range && list.parentElement?.contains(range.startContainer))) continue;
+    const side = range?.comparePoint(list, 0);
+    if (side !== -1 && (!beside.after || precedes(list, beside.after))) beside.after = list;
+    if ((side ?? -1) === -1 && (!beside.before || precedes(beside.before, list))) beside.before = list;
   }
   return beside;
 }
@@ -282,8 +320,12 @@ function onKey(event: KeyboardEvent) {
   const selection = window.getSelection();
   if (event.key === "Tab") {
     beside = null;
-    for (const i of instances) i.now();
-    for (const i of instances) i.resume();
+    flushSync(() => instances.forEach((i) => i.now()));
+    const from = tabStart();
+    if (from?.at?.after && document.activeElement === document.body) {
+      from.list?.resume(from.at.key);
+      start = from;
+    }
   } else if (event.shiftKey && EXTENDS.test(event.key) && selection?.rangeCount) {
     if (typesIn(event.target) || event.target instanceof HTMLSelectElement || staysInText(event, selection)) return;
     extending = true;
@@ -382,7 +424,6 @@ export function VirtualRows({
 
   const ends = useRef<End[]>([]);
   const placing = useRef(false);
-  const focusAt = useRef<End>(null);
   const lastFocused = useRef("");
   const lastKeys = useRef(keys);
   const lastAll = useRef(all);
@@ -430,6 +471,10 @@ export function VirtualRows({
     const box = as === "li" && top.current?.parentElement;
     return box && box.clientWidth ? JSON.stringify([list, box.clientWidth, getComputedStyle(box).fontSize]) : sizes.look;
   };
+  const startHere = () => {
+    const from = as === "li" ? tabStart() : null;
+    return from && from.list?.anchor() === top.current ? from : null;
+  };
   const endsNow = () => {
     const box = top.current?.parentElement;
     const selection = window.getSelection();
@@ -468,7 +513,8 @@ export function VirtualRows({
     };
     if (before === keys || (before.length === keys.length && before.every((k, i) => k === keys[i]))) readEnds();
     else {
-      if (focusAt.current?.key !== rowAround(document.activeElement, top.current?.parentElement, attribute)) focusAt.current = moved(focusAt.current);
+      const from = startHere();
+      if (from && from.at?.key !== rowAround(document.activeElement, top.current?.parentElement, attribute)) from.at = moved(from.at);
       if (all) return checkSelection();
       ends.current = endsNow().map((now, i) => moved(now?.after ? (ends.current[i] ?? now) : now));
     }
@@ -484,9 +530,9 @@ export function VirtualRows({
       readEnds();
       if (near.after === anchor) around.push(keys[0]);
       if (near.before === anchor) around.push(keys[keys.length - 1]);
-      for (const end of [...ends.current, focusAt.current?.after ? focusAt.current : null]) {
+      for (const end of [...ends.current, startHere()?.at]) {
         const at = end ? (end.key === null ? -1 : (index.get(end.key) ?? -1)) : -2;
-        if (at > -2) around.push(keys[at], keys[at + 1]);
+        if (at > -2) around.push(keys[at - 1], keys[at], keys[at + 1]);
       }
     }
     return [...around, lastFocused.current, held, wanted.current].filter((k) => k && index.has(k)).join(" ");
@@ -621,16 +667,15 @@ export function VirtualRows({
       anchor: () => top.current,
       keys: () => live.current?.keys ?? [],
       now: () => update(),
-      resume: () => {
-        const place = focusAt.current;
-        if (!place?.after || document.activeElement !== document.body) return;
-        const next = (place.key === null ? top.current : drawnRow(place.key))?.nextElementSibling;
+      placeOf: (node) => (as === "li" && top.current?.parentElement ? endIn(top.current.parentElement, attribute, node, 0) : null),
+      focused: (key) => (lastFocused.current = key),
+      resume: (after) => {
+        const next = (after === null ? top.current : drawnRow(after))?.nextElementSibling;
         if (!(next instanceof HTMLElement)) return;
         next.tabIndex = -1;
         next.focus({ preventScroll: true });
         next.blur();
         next.removeAttribute("tabindex");
-        focusAt.current = place;
       },
       spans: () => as === "li" && selectsRows(top.current?.parentElement, attribute),
       records: attribute === "data-row-id",
@@ -664,28 +709,13 @@ export function VirtualRows({
     beside = null;
     const beforePrint = () => flushSync(() => draw(PRINT_ROWS_MAX));
     const redraw = () => draw(0);
-    const focused = () => {
-      const key = rowAround(document.activeElement, top.current?.parentElement, attribute);
-      focusAt.current = key === null ? null : { key, after: false };
-      if (key === null) return;
-      lastFocused.current = key;
-      update();
-    };
-    const pointed = () =>
-      requestAnimationFrame(() => {
-        if (rowAround(document.activeElement, top.current?.parentElement, attribute) === null) focusAt.current = null;
-      });
     if (as === "li") {
-      document.addEventListener("focusin", focused);
-      document.addEventListener("pointerdown", pointed, true);
-      document.addEventListener("mousedown", pointed, true);
+      document.addEventListener("focusin", onFocus, true);
+      document.addEventListener("mousedown", onPress, true);
       window.addEventListener("beforeprint", beforePrint);
       window.addEventListener("afterprint", redraw);
     }
     return () => {
-      document.removeEventListener("focusin", focused);
-      document.removeEventListener("pointerdown", pointed, true);
-      document.removeEventListener("mousedown", pointed, true);
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
       gaps?.disconnect();
