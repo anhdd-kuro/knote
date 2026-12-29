@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
+import { sameHiddenFiles } from "./helpers/same-hidden-files";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-private-file-ref-"));
 const { run, id } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -126,6 +127,10 @@ test("a file of a record template appears in private and visible records made fr
   );
   await record(editor, "From the bait template", [secret]);
   assert.ok((await hiddenFor(editor)).has(secret));
+});
+
+test("asked about one file, the answer is the list's for everyone", async () => {
+  await sameHiddenFiles([owner, editor, helper, viewer], dbId);
 });
 
 // Re-homing or duplicating by reference (rows.transfer move, record.toPage,
