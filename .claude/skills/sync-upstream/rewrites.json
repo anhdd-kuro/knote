@@ -100307,7 +100307,7 @@
       "to": [
         "modules/databases/cell-patch.ts"
       ],
-      "note": "Sync 59fc4c9c: The inner checkCell names the property on every refusal."
+      "note": "Sync 59fc4c9c: The inner checkCell names the property on every refusal. A Files property also takes a file linked to the database (file_links), as an upload that reuses a file of another page answers with it."
     },
     {
       "from": "modules/database-model/collection-query.ts",
@@ -115714,7 +115714,7 @@
       "to": [
         "tests/media-reuse.test.ts"
       ],
-      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private."
+      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private. New test: a reused upload goes into a record's Files property, a file without a link does not."
     },
     {
       "from": "tests/access-audit.test.ts",
