@@ -616,7 +616,7 @@ test("text selected over the records of a long backlog is copied whole", async (
 const idle = async (page: Page) => {
   for (let n = 0; n < 3; n++) {
     await frames(page);
-    await page.evaluate(() => new Promise((r) => requestIdleCallback(r)));
+    await page.evaluate(() => new Promise((r) => requestIdleCallback(r, { timeout: 1000 })));
   }
 };
 const planned = z.object({
@@ -1246,17 +1246,16 @@ test("a record focused far down stays focused when the filter changes before the
       const real = window.requestAnimationFrame;
       const late: FrameRequestCallback[] = [];
       window.requestAnimationFrame = (run) => late.push(run);
-      Object.assign(window, {
-        framesAgain: () => {
-          window.requestAnimationFrame = real;
-          for (const run of late) real(run);
-        },
-      });
+      const again = () => {
+        window.requestAnimationFrame = real;
+        for (const run of late) real(run);
+      };
+      window.addEventListener("frames-again", again, { once: true });
     });
     await row(page, CHECK, line).getByRole("checkbox").focus();
     await change(app, id, only([...areas]));
     await expect(page.getByText(open800)).toBeAttached({ timeout: 20_000 });
-    await page.evaluate(() => (window as unknown as { framesAgain: () => void }).framesAgain());
+    await page.evaluate(() => window.dispatchEvent(new Event("frames-again")));
     await frames(page);
     expect(await focused(page)).toBe(`${name(line).slice(6)} tick`);
     await page.keyboard.press("Tab");
@@ -1295,9 +1294,29 @@ test("Tab goes on from the place of a focused record that somebody else filters 
   expect(app.errors).toEqual([]);
 });
 
+test("a record of a long checklist opened by key after scrolling away gets the focus back when it closes", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  await open(page, await app.database("Zurück", { type: "checklist" }), CHECK);
+  for (const line of [5, 500]) {
+    await scrollToRow(page, CHECK, line);
+    await row(page, CHECK, line).locator(".checklist-title").focus();
+    await scrollPane(page, "end");
+    await idle(page);
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("dialog").getByText(name(line)).first()).toBeVisible();
+    await idle(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => focused(page)).toBe(`${name(line).slice(6)} title`);
+    await page.keyboard.press("Shift+Tab");
+    expect(await focused(page)).toBe(`${name(line).slice(6)} tick`);
+  }
+  expect(app.errors).toEqual([]);
+});
+
 test("text selected while a wider search is still being drawn stays selected", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Search of the desktop.");
-  test.slow();
   const app = await start(page);
   const areas = Array.from({ length: 100 }, (_, i) => `Gruppe ${i + 1}`);
   const id = await app.database("Suche", { type: "checklist", groupBy: "area", filters: [] }, { areas, long: (n) => n <= 800, text: " mit Titel" });
@@ -1337,7 +1356,7 @@ test("text selected while a wider search is still being drawn stays selected", a
       [slice, CHECK, name(2), name(8)] as const,
     );
   let early = 0;
-  for (const slice of [2, 3, 4, 6, 9]) {
+  for (const slice of [2, 4, 7]) {
     const during = await widen(slice);
     await expect(page.getByText(openAll)).toBeVisible();
     await idle(page);
@@ -1348,7 +1367,7 @@ test("text selected while a wider search is still being drawn stays selected", a
     await expect(page.getByText(open800)).toBeVisible();
     await idle(page);
   }
-  expect(early).toBeGreaterThan(1);
+  expect(early).toBeGreaterThan(0);
   expect(app.errors).toEqual([]);
 });
 

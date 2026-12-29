@@ -95927,6 +95927,16 @@
       "note": "Long lists: checklists and sprint views draw only the visible records too. Rows of several lists of one page, kept rows, the place of a list on return, and Tab from row to row."
     },
     {
+      "from": "modules/ui/virtual-rows.ts",
+      "names": [
+        "rowAt"
+      ],
+      "to": [
+        "modules/ui/virtual-rows.ts"
+      ],
+      "note": "Long lists: the row at a height also with a gap between rows."
+    },
+    {
       "from": "tests/browser/home-flowlet.spec.ts",
       "names": [],
       "to": [
@@ -112526,16 +112536,6 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
-    },
-    {
-      "from": "modules/ui/virtual-rows.ts",
-      "names": [
-        "rowAt"
-      ],
-      "to": [
-        "modules/ui/virtual-rows.ts"
-      ],
-      "note": "Long lists: the row at a height also with a gap between rows."
     }
   ]
 }

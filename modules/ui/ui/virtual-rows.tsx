@@ -383,6 +383,7 @@ export function VirtualRows({
   const ends = useRef<End[]>([]);
   const placing = useRef(false);
   const focusAt = useRef<End>(null);
+  const lastFocused = useRef("");
   const lastKeys = useRef(keys);
   const lastAll = useRef(all);
 
@@ -488,7 +489,7 @@ export function VirtualRows({
         if (at > -2) around.push(keys[at], keys[at + 1]);
       }
     }
-    return [...around, held, wanted.current].filter((k) => k && index.has(k)).join(" ");
+    return [...around, lastFocused.current, held, wanted.current].filter((k) => k && index.has(k)).join(" ");
   };
   const update = useEffectEvent(() => {
     const anchor = top.current;
@@ -666,7 +667,9 @@ export function VirtualRows({
     const focused = () => {
       const key = rowAround(document.activeElement, top.current?.parentElement, attribute);
       focusAt.current = key === null ? null : { key, after: false };
-      if (key !== null) update();
+      if (key === null) return;
+      lastFocused.current = key;
+      update();
     };
     const pointed = () => {
       focusAt.current = null;
