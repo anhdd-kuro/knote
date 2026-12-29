@@ -87464,7 +87464,7 @@
       "to": [
         "tests/browser/my-tasks-menu.spec.ts"
       ],
-      "note": "The fork updates my-tasks-menu.spec to validate values before consuming them. Measure each touch target after the menu scales into place."
+      "note": "The fork updates my-tasks-menu.spec to validate values before consuming them. Measure each touch target after the menu scales into place. Sync 669adfa8: Shift+F10 waits until the row's checkbox is enabled again."
     },
     {
       "from": "tests/browser/my-tasks-record-align.spec.ts",

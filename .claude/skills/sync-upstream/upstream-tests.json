@@ -4587,7 +4587,7 @@
     },
     "tests/browser/my-tasks-menu.spec.ts": {
       "upstream": "87af95c933c792cfc1be9556e956fd2a2e51dfea",
-      "fork": "e7119e44ed0f7942fdf31e9a92aa34c92ec5a47d"
+      "fork": "0704a700dab1b69f46956afc129cfc79b0a49966"
     },
     "tests/browser/my-tasks-move-dialog-layout.spec.ts": {
       "upstream": "fd05de8a32bc94f712546be266a2f67ab54ad11a",
