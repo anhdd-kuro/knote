@@ -9367,7 +9367,7 @@
     },
     "tests/rights-values.test.ts": {
       "upstream": "680969ed1dd8cf28ac4ea2046fc09cc21311b059",
-      "fork": "6dd34d4227482b2d111b224145658dc5dd2d0a4e"
+      "fork": "727f429cbde7943a6dc93e6b398f8dec88789455"
     },
     "tests/rights/access-admin.ts": {
       "upstream": "da9dfbb9b4f21ed05eb109ef807d925a73cf0c78",
