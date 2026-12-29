@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 import type { Identity } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-oidc-linking-"));
 process.env.APP_URL = "https://flowplan.example.test";
@@ -438,7 +439,7 @@ test("merge: the source's SCIM id still finds the merged account, for reading on
   const boss = await localAccount("scimboss");
   const me = await admin(boss.id);
   const { token } = await createScimToken(boss.id, "Test");
-  const scim = async (method: string, path: string, body?: unknown) =>
+  const scim = async (method: string, path: string, body?: z.JSONType) =>
     await handleScim({ method, path: path.split("/").filter(Boolean), query: new URLSearchParams(), authorization: `Bearer ${token}`, body: body === undefined ? "" : JSON.stringify(body) });
   const provisioned = async (name: string) => {
     const account = await localAccount(name);
@@ -450,7 +451,7 @@ test("merge: the source's SCIM id still finds the merged account, for reading on
   const plain = await localAccount("scim-plain");
   // The target has no SCIM id: the source's moves, no alias is needed.
   await command(me, { action: "admin.mergeUsers", sourceId: a.id, targetId: plain.id });
-  assert.equal(((await scim("GET", `/Users/${a.scimId}`)).body as { id: string }).id, a.scimId);
+  assert.equal(z.object({ id: z.string() }).parse((await scim("GET", `/Users/${a.scimId}`)).body).id, a.scimId);
   assert.equal(await one("SELECT 1 FROM scim_user_aliases"), undefined);
   // Both have one: the target keeps its own, the source's becomes an alias – over two merges.
   await command(me, { action: "admin.mergeUsers", sourceId: plain.id, targetId: b.id });
@@ -458,7 +459,7 @@ test("merge: the source's SCIM id still finds the merged account, for reading on
   for (const old of [a.scimId, b.scimId]) {
     const found = await scim("GET", `/Users/${old}`);
     assert.equal(found.status, 200);
-    const user = found.body as { id: string; active: boolean; meta: { location: string } };
+    const user = z.object({ id: z.string(), active: z.boolean(), meta: z.object({ location: z.string() }) }).parse(found.body);
     assert.deepEqual([user.id, user.active], [c.scimId, true]);
     assert.ok(user.meta.location.endsWith(c.scimId));
     // Nothing else knows the old id.
@@ -467,10 +468,10 @@ test("merge: the source's SCIM id still finds the merged account, for reading on
     assert.equal((await scim("PUT", `/Users/${old}`, put)).status, 404);
     assert.equal((await scim("PATCH", `/Users/${old}`, patch)).status, 404);
     assert.equal((await scim("DELETE", `/Users/${old}`)).status, 404);
-    const group = (await scim("POST", "/Groups", { displayName: `Old ${old}`, members: [{ value: old }] })).body as { members: unknown[] };
+    const group = z.object({ members: z.array(z.json()) }).parse((await scim("POST", "/Groups", { displayName: `Old ${old}`, members: [{ value: old }] })).body);
     assert.deepEqual(group.members, []);
   }
-  const listed = ((await scim("GET", "/Users")).body as { Resources: { id: string }[] }).Resources.map((u) => u.id);
+  const listed = z.object({ Resources: z.array(z.object({ id: z.string() })) }).parse((await scim("GET", "/Users")).body).Resources.map((u) => u.id);
   assert.ok(listed.includes(c.scimId) && !listed.includes(a.scimId) && !listed.includes(b.scimId));
   assert.equal((await one<{ disabled: number }>("SELECT disabled FROM users WHERE id=?", c.id))?.disabled, 0);
   // Unlinked by the directory, the old id leads nowhere; with the account the alias goes.

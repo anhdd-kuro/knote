@@ -9,7 +9,11 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { JsonMembers } from "../modules/shared/json-value";
 import type { Field, Identity } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
+import { mcpClient } from "./helpers/mcp-response";
+import { tokenResult } from "./helpers/token-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-record-value-"));
 process.env.APP_URL = "https://flowplan.example.test";
 const { run, one, id } = await import("../modules/platform/db");
@@ -47,14 +51,15 @@ const wid = await createWorkspace(owner.id, "Team");
 await run("INSERT INTO members VALUES(?,?,?)", wid, viewer.id, "viewer");
 await createWorkspace(stranger.id, "Anderswo");
 const team = (await bootstrap(owner, wid)).spaces[0].id;
-const act = async (input: Record<string, unknown>, as: Identity = owner) => (await command(as, input)) as Record<string, string>;
-const closed = (await act({ action: "space.create", workspaceId: wid, name: "Leitung", private: true })).id;
-const page = async (title: string, spaceId = team, kind = "document") => (await act({ action: "page.create", workspaceId: wid, spaceId, title, kind })).id;
+const act = async <Input extends { action: string }>(input: Input, as: Identity = owner) => await command(as, input);
+const made = async <Input extends { action: string }>(input: Input) => createdResult(await act(input)).id;
+const closed = await made({ action: "space.create", workspaceId: wid, name: "Leitung", private: true });
+const page = async (title: string, spaceId = team, kind = "document") => await made({ action: "page.create", workspaceId: wid, spaceId, title, kind });
 const db = await page("Kunden", team, "database"),
   secretDb = await page("Budget", closed, "database");
 const define = async (pageId: string, fields: Field[]) => {
   const d = await database(pageId);
-  await act({ action: "database.update", pageId, version: d.version, fields, views: d.views } as never);
+  await act({ action: "database.update", pageId, version: d.version, fields, views: d.views });
 };
 await define(secretDb, [{ id: "title", name: "Name", type: "text" }, { id: "sum", name: "Summe", type: "number" }]);
 await define(db, [
@@ -67,7 +72,7 @@ await define(db, [
   { id: "budget", name: "Posten", type: "relation", relationPage: secretDb },
   { id: "files", name: "Dateien", type: "files" },
 ]);
-const row = async (pageId: string, cells: Record<string, unknown>) => (await act({ action: "row.create", pageId, cells })).id;
+const row = async (pageId: string, cells: JsonMembers) => await made({ action: "row.create", pageId, cells });
 const budget = await row(secretDb, { title: "Geheimer Posten", sum: 7 });
 const acme = await row(db, { title: "Acme", status: "Offen", price: 1234.5, due: "2026-03-04", salary: "Streng geheim", budget: [budget] });
 const ref = (fieldId: string, rowId = acme, pageId = db) => ({ pageId, rowId, fieldId });
@@ -158,7 +163,7 @@ test("no access, deleted, hidden, unknown: the same answer, nothing told apart",
   // A database in the trash.
   const temp = await page("Kurz", team, "database");
   const inTrash = await row(temp, { title: "x" });
-  const first = (JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", temp))!.fields) as Field[])[0].id;
+  const first = (await database(temp)).fields[0].id;
   assert.ok((await ask(viewer, ref(first, inTrash, temp)))[0]);
   await act({ action: "page.delete", pageId: temp });
   assert.deepEqual(await ask(viewer, ref(first, inTrash, temp)), [null]);
@@ -175,7 +180,7 @@ test("a changed record shows its new value without touching the text", async () 
   await save(doc, `<p>Status: ${el("status")}</p>`);
   const before = await stored(doc);
   const version = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", acme))!.version;
-  await act({ action: "row.update", pageId: db, rowId: acme, version, cells: { title: "Acme", status: "Fertig", price: 1234.5, due: "2026-03-04", salary: "Streng geheim", budget: [budget] } } as never);
+  await act({ action: "row.update", pageId: db, rowId: acme, version, cells: { title: "Acme", status: "Fertig", price: 1234.5, due: "2026-03-04", salary: "Streng geheim", budget: [budget] } });
   assert.equal((await ask(viewer, ref("status")))[0]!.text, "Fertig");
   assert.equal(await stored(doc), before);
   assert.doesNotMatch(before, /Fertig|Offen|Acme/);
@@ -209,8 +214,9 @@ test("Word and the pages for PDF and EPUB carry the reader's values; a screen on
   assert.match(mine, /S Fertig, G Streng geheim/);
   assert.match(hers, /S Fertig, G Nicht verfügbar/);
   assert.doesNotMatch(mine + hers, /data-record-value/);
+  const { Reader } = await import("../modules/displays/render/access");
   const { documentBlocks } = await import("../modules/displays/render/documents");
-  const shown = JSON.stringify(await documentBlocks(await stored(doc), { user: owner, ctx: { lang: "de" } } as never));
+  const shown = JSON.stringify(await documentBlocks(await stored(doc), new Reader({ sharer: owner, workspaceId: wid, lang: "de", zone: "Europe/Berlin", hour12: false, now: Date.now() }, doc)));
   assert.match(shown, /Nicht verfügbar/);
   assert.doesNotMatch(shown, /Fertig|geheim/);
 });
@@ -224,17 +230,10 @@ test("the Markdown source view keeps the element, also next to other text", () =
   assert.doesNotMatch(markdownToHtml(`<span data-record-value="/#page=${db}&amp;row=${acme}" data-record-field="status"><img src=x onerror=1></span>`, (href: string) => href), /<img/);
 });
 
-let seq = 0;
-async function mcp(user: Identity, name: string, args: Record<string, unknown>) {
-  const answer = (await handleMcpMessage(user, { jsonrpc: "2.0", id: ++seq, method: "tools/call", params: { name, arguments: args } })) as unknown as {
-    result?: { content: { text: string }[]; isError?: boolean };
-    error?: { message: string };
-  };
-  return { error: !!answer.error || !!answer.result!.isError, text: answer.error?.message ?? answer.result!.content[0].text };
-}
+const { call: mcp } = mcpClient(handleMcpMessage);
 test("MCP: read, write back, and only properties the writer may read are new", async () => {
   await run("UPDATE members SET role='editor' WHERE workspace_id=? AND user_id=?", wid, viewer.id);
-  const { token } = await act({ action: "token.create", name: "MCP", scope: "write" }, viewer);
+  const { token } = tokenResult(await act({ action: "token.create", name: "MCP", scope: "write" }, viewer));
   const vera = (await identityFromApiToken(`Bearer ${token}`))!;
   const doc = await page("Für KI");
   await save(doc, `<p>S ${el("status")} G ${el("salary")}</p>`);
@@ -266,7 +265,7 @@ test("public pages and share links name no record; a guest's save keeps the elem
   const out = await publishedHtml(await stored(doc), "tok", [{ id: doc }]);
   assert.ok(!out.includes(db) && !out.includes(acme) && !out.includes("status"), out);
   assert.match(out, /<span class="live-value" data-record-value(="")?>…<\/span>/);
-  const edit = (await act({ action: "share.create", pageId: doc, role: "editor", name: "Gast" })).token;
+  const edit = tokenResult(await act({ action: "share.create", pageId: doc, role: "editor", name: "Gast" })).token;
   const data = await sharedContent(edit);
   assert.ok(!data.html.includes(db) && !data.html.includes(acme));
   await mutateSharedContent(edit, { action: "save", pageId: doc, version: data.version, title: data.title, html: data.html.replace("Ende", "Schluss") });
@@ -286,14 +285,14 @@ test("copies follow a copied database and keep the reference otherwise", async (
   // The page alone: the copy shows the same record.
   const doc = await page("Vorlage");
   await save(doc, `<p>${el("status")}</p>`);
-  assert.equal(await stored((await act({ action: "page.duplicate", pageId: doc })).id), `<p>${el("status")}</p>`);
+  assert.equal(await stored(await made({ action: "page.duplicate", pageId: doc })), `<p>${el("status")}</p>`);
   // A template and the page made from it.
-  const templateId = (await act({ action: "template.save", workspaceId: wid, pageId: doc, name: "Mit Wert" })).id;
-  const made = (await act({ action: "page.create", workspaceId: wid, spaceId: team, title: "Aus Vorlage", kind: "document", templateId })).id;
-  assert.equal(await stored(made), `<p>${el("status")}</p>`);
+  const templateId = await made({ action: "template.save", workspaceId: wid, pageId: doc, name: "Mit Wert" });
+  const fromTemplate = await made({ action: "page.create", workspaceId: wid, spaceId: team, title: "Aus Vorlage", kind: "document", templateId });
+  assert.equal(await stored(fromTemplate), `<p>${el("status")}</p>`);
   // The whole workspace: the copy's own record, never the original.
   const target = await createWorkspace(owner.id, "Kopie");
-  const { pageIds } = (await importArchive(owner, target, await exportArchive(owner, wid))) as { pageIds: Record<string, string> };
+  const { pageIds } = await importArchive(owner, target, await exportArchive(owner, wid));
   const [copied] = recordValuesIn(await stored(pageIds[doc]));
   assert.equal(copied.pageId, pageIds[db]);
   assert.notEqual(copied.rowId, acme);
@@ -301,7 +300,7 @@ test("copies follow a copied database and keep the reference otherwise", async (
 });
 
 test("a page that shows a property is linked from the record", async () => {
-  const doc = (await act({ action: "page.import", workspaceId: wid, spaceId: team, title: "Verweist", content: `<p>${el("status")}</p>`, format: "html" })).id;
+  const doc = await made({ action: "page.import", workspaceId: wid, spaceId: team, title: "Verweist", content: `<p>${el("status")}</p>`, format: "html" });
   const links = await textBacklinks(owner, { id: db, workspace_id: wid }, acme);
   assert.ok(links.some((l) => l.id === doc));
 });

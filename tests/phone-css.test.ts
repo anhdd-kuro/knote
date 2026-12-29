@@ -41,11 +41,11 @@ test("nothing is as tall as the screen without its toolbars", () => {
   // On a phone 100vh is the screen with the browser's bars folded away: the
   // end of such a panel lies behind them. dvh is what is really there. A vh
   // line just before the same property in dvh is a fallback.
-  const ALLOWED: Record<string, string> = {
+  const ALLOWED = {
     "modules/calls/ui/call-view.css height: 100vh": "the browser's own full screen has no bars",
     "app/globals.css height: 100vh": "what takes the taps below the keyboard's end, down past the screen",
     "app/globals.css height: 400vh": "the ink's touch shield, larger than any screen",
-  };
+  } satisfies Record<string, string>;
   const found: string[] = [];
   for (const { file, css } of sheets) {
     for (const m of css.matchAll(/(?<![\w-])((?:min-|max-)?height):([^;{}]*?)\b(\d+)vh\b[^;{}]*;([^;}]*)/g)) {
@@ -58,7 +58,7 @@ test("nothing is as tall as the screen without its toolbars", () => {
     }
   }
   assert.deepEqual(
-    found.filter((x) => !ALLOWED[x.replace(/:\d+ /, " ")]),
+    found.filter((x) => !(x.replace(/:\d+ /, " ") in ALLOWED)),
     [],
   );
 });

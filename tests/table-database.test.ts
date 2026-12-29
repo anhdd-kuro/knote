@@ -241,8 +241,8 @@ test("table.toDatabase creates the database below the document with typed proper
   assert.equal((await one<{ title: string }>("SELECT title FROM pages WHERE id=?", untitled.id))!.title, "Tabelle");
 
   // In a record's document the database lies below the record (#1883).
-  const record = (await command(owner, { action: "row.create", pageId: result.id, cells: { title: "Umzug" } })) as { id: string };
-  const below = (await command(owner, { action: "table.toDatabase", pageId: result.id, rowId: record.id, rows })) as { id: string };
+  const record = createdResult(await command(owner, { action: "row.create", pageId: result.id, cells: { title: "Umzug" } }));
+  const below = createdResult(await command(owner, { action: "table.toDatabase", pageId: result.id, rowId: record.id, rows }));
   const placed = (await one<{ parent_id: string; parent_row_id: string }>("SELECT parent_id,parent_row_id FROM pages WHERE id=?", below.id))!;
   assert.deepEqual([placed.parent_id, placed.parent_row_id], [result.id, record.id]);
 

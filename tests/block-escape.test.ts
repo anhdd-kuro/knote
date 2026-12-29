@@ -22,8 +22,8 @@ function withEscape(html: string) {
   return { editor, chosen };
 }
 function escape(editor: TestEditor, handledBefore = false) {
-  const event = { key: "Escape", isComposing: false, shiftKey: false } as KeyboardEvent;
-  editor.view.someProp("handleDOMEvents", (h) => void h.keydown?.call(undefined as never, editor.view, event));
+  const event = new KeyboardEvent("keydown", { key: "Escape" });
+  for (const plugin of editor.state.plugins) plugin.props.handleDOMEvents?.keydown?.call(plugin, editor.view, event);
   if (!handledBefore) editor.view.someProp("handleKeyDown", (f) => f(editor.view, event));
 }
 

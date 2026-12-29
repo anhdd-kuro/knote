@@ -6,22 +6,23 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-default-space-"));
 const { run, id, one } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, bootstrap } = await import("../modules/api/api");
 
-async function account(name: string) {
+async function account(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const owner = await account("owner"),
   editor = await account("editor");
 const wid = await createWorkspace(owner.id, "One"),
   other = await createWorkspace(owner.id, "Two");
 await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
-const space = async (workspaceId: string, name: string, visibility: string) => String(((await command(owner, { action: "space.create", workspaceId, name, private: visibility === "private" })) as { id: string }).id);
+const space = async (workspaceId: string, name: string, visibility: string) => createdResult(await command(owner, { action: "space.create", workspaceId, name, private: visibility === "private" })).id;
 const team = await space(wid, "Notes", "team"),
   hidden = await space(wid, "Hidden", "private"),
   elsewhere = await space(other, "Elsewhere", "team");

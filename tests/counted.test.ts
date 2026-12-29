@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { keysOf } from "./helpers/keys-of";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-counted-"));
 const { counted, COUNTED, importedLine } = await import("../modules/i18n/counted");
 const { excerpt } = await import("../modules/shared/excerpt");
@@ -23,7 +24,7 @@ const en = (_: string, text: string) => text;
 const de = (text: string) => text;
 
 test("one of a thing is singular, in both source languages", () => {
-  for (const what of Object.keys(COUNTED) as (keyof typeof COUNTED)[])
+  for (const what of keysOf(COUNTED))
     for (const t of [de, en]) {
       assert.match(counted(t, what, 1), /^1 /);
       assert.notEqual(counted(t, what, 1).slice(2), (what === "chapters" || what === "errors") && t === de ? "" : counted(t, what, 3).slice(2), what);
@@ -36,7 +37,7 @@ test("one of a thing is singular, in both source languages", () => {
 test("an import ends with the numbers its preview showed", async () => {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Counter", "counter@example.test");
-  const user = { id: uid, name: "Counter", email: "counter@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  const user: Identity = { id: uid, name: "Counter", email: "counter@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
   const workspace = await createWorkspace(uid, "Count");
   const space = (await bootstrap(user, workspace)).spaces[0].id;
   const files = { "Wiki/Start.md": "# Start\n", "Wiki/Team/Plan.md": "# Plan\n", "Wiki/Team/Guests.csv": "Name,City\nMia,Bonn\nBo,Kiel\n" };

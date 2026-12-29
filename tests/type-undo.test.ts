@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { undoFor, type UndoState } from "../modules/app-shell/undo";
+import type { Command } from "../modules/app-shell/optimistic-commands";
 import { hidesLinks } from "../modules/databases/type-conversion";
-import type { Database, Field, Identity } from "../modules/shared/types";
+import type { JsonMembers } from "../modules/shared/json-value";
+import type { Field, Identity, Page } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
 
 // A property that changes its type (modules/databases/type-conversion-server.ts): people
 // and links become names in text, and "Rückgängig" brings back exactly what
@@ -23,27 +27,29 @@ async function account(name: string, workspace?: string, guest = false) {
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${uid}@test.invalid`);
   if (workspace) await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", workspace, uid, "editor");
   if (workspace && guest) await run("INSERT INTO workspace_guests(workspace_id,user_id) VALUES(?,?)", workspace, uid);
-  return { id: uid, name, email: `${uid}@test.invalid`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  const identity: Identity = { id: uid, name, email: `${uid}@test.invalid`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
+  return identity;
 }
 const owner = await account("Olga");
 const wid = await createWorkspace(owner.id, "W");
 const ben = await account("Ben", wid);
 const spaceId = (await bootstrap(owner)).spaces.find((s) => s.workspace_id === wid)!.id;
-const act = async (user: Identity, b: Record<string, unknown>) => (await command(user, b)) as { id: string; typeVersion?: string };
+const act = async (user: Identity, b: Command) => await command(user, b);
 const make = async (fields: Field[], title = "D") => {
-  const page = (await act(owner, { action: "page.create", workspaceId: wid, spaceId, kind: "database", title })).id;
+  const page = createdResult(await act(owner, { action: "page.create", workspaceId: wid, spaceId, kind: "database", title })).id;
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify(fields), page);
   return page;
 };
-const add = async (pageId: string, values: Record<string, unknown>) => {
-  const row = (await act(owner, { action: "row.create", pageId, cells: {} })).id;
+const add = async (pageId: string, values: JsonMembers) => {
+  const row = createdResult(await act(owner, { action: "row.create", pageId, cells: {} })).id;
   await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify(values), row);
   return row;
 };
 const cells = async (pageId: string) => (await all<{ cells: string }>("SELECT cells FROM rows WHERE page_id=? ORDER BY position", pageId)).map((r) => JSON.parse(r.cells));
+const pageOf = async (pageId: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pageId))!;
 const state = async (pageId: string): Promise<UndoState> => ({
-  boot: { pages: [], spaces: [] } as never,
-  data: { page: { id: pageId } as never, database: (await database(pageId)) as Database, rows: [] },
+  boot: await bootstrap(owner, wid),
+  data: { page: await pageOf(pageId), database: await database(pageId), rows: [] },
 });
 // Changes the type as the property dialog does; the way back as the toast's button.
 async function retype(pageId: string, fieldId: string, patch: Partial<Field>) {
@@ -95,7 +101,7 @@ test("people and links become a choice by name, never by id", async () => {
   await add(page, { title: "B", who: [ben.id], to: [south] });
   await add(page, { title: "C" });
   const before = await cells(page);
-  const field = async (fieldId: string) => ((await database(page)).fields as Field[]).find((f) => f.id === fieldId)!;
+  const field = async (fieldId: string) => (await database(page)).fields.find((f) => f.id === fieldId)!;
   const people = await retype(page, "who", { type: "select", multiPerson: undefined, options: [] });
   assert.deepEqual((await cells(page)).map((c) => c.who), ["Olga, Ben", "Ben", undefined]);
   assert.deepEqual((await field("who")).options, ["Olga, Ben", "Ben"]);
@@ -158,7 +164,7 @@ test("text to options and back; an empty property needs no version", async () =>
   assert.deepEqual((await cells(page)).map((c) => c.s), ["Offen", "offen", "Fertig, bald"]);
   const empty = await make([title, { id: "x", name: "X", type: "text" }]);
   const none = await retype(empty, "x", { type: "date" });
-  assert.equal((none.plan.commands(await state(empty))[0] as { undoTypes?: string }).undoTypes, undefined);
+  assert.equal(none.plan.commands(await state(empty))[0].undoTypes, undefined);
   await none.undo();
   assert.equal((await database(empty)).fields[1].type, "text");
 });
@@ -174,7 +180,7 @@ test("only the person who changed the type brings its values back", async () => 
   const page = await make([title, { id: "who", name: "Wer", type: "person" }]);
   await add(page, { title: "A", who: ben.id });
   const d = await database(page);
-  const { typeVersion } = await act(owner, { action: "database.update", pageId: page, version: d.version, fields: [title, { id: "who", name: "Wer", type: "text" }], views: d.views });
+  const { typeVersion } = z.object({ typeVersion: z.string() }).parse(await act(owner, { action: "database.update", pageId: page, version: d.version, fields: [title, { id: "who", name: "Wer", type: "text" }], views: d.views }));
   const now = await database(page);
   await act(ben, { action: "database.update", pageId: page, version: now.version, fields: d.fields, views: now.views, undoTypes: typeVersion });
   assert.equal((await cells(page))[0].who, "Ben");
@@ -192,7 +198,7 @@ test("names only of people and records the acting person may see", async () => {
   const page = await make(before);
   const value = { title: "A", who: [guest.id, ben.id], to: [hidden, open] };
   const row = await add(page, value);
-  const pageRow = (await one("SELECT * FROM pages WHERE id=?", page)) as never;
+  const pageRow = await pageOf(page);
   await convertTypes(ben, pageRow, before, after);
   assert.deepEqual((await cells(page))[0], { title: "A", who: "Gast, Ben", to: "Nicht verfügbar, Offen" });
   await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify(value), row);

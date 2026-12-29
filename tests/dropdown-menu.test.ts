@@ -290,6 +290,9 @@ test("keys: Enter opens on the first item, arrows move without looping by defaul
   assert.equal(document.activeElement, item("Löschen"), "loop is off, as in Radix");
   const tab = await key(document.activeElement!, "Tab");
   assert.ok(tab.defaultPrevented, "Tab does nothing in a menu");
+  const back = await key(document.activeElement!, "Tab", { shiftKey: true });
+  assert.ok(back.defaultPrevented, "nor does Shift+Tab");
+  assert.ok(menu(), "which Base UI closes a menu on");
   const escape = await key(document.activeElement!, "Escape");
   assert.ok(escape.defaultPrevented);
   assert.equal(menu(), null);

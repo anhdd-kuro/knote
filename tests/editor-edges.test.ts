@@ -6,13 +6,14 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { closeWindow, editorOf, caretIn, outline, press } from "./helpers/document-editor";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { NodeSelection } from "@tiptap/pm/state";
 import { documentSchema } from "../modules/document-model/document-schema";
 import { meetingHtml } from "../modules/document-model/meeting-schema";
 import { isToggleClosed, toggleKey, toggleOpen } from "../modules/document-model/toggle-view";
 
 after(closeWindow);
 const p = (text: string) => `<p>${text}</p>`;
-const BLOCKS: Record<string, string> = {
+const BLOCKS = {
   paragraph: p("para"),
   heading: "<h2>head</h2>",
   blockquote: `<blockquote>${p("quote")}${p("second")}</blockquote>`,
@@ -28,7 +29,7 @@ const BLOCKS: Record<string, string> = {
   meeting: meetingHtml({ meetingId: "m1", title: "Meeting" }).replace("<p></p>", p("summary")).replace("<p></p>", p("agenda")),
   // A toggle further down.
   nested: `<ul><li>${p("holds")}<details><summary>Inner</summary>${p("deep")}</details></li></ul>`,
-};
+} satisfies Record<string, string>;
 // All text a person wrote, titles included, and how many blocks of a kind.
 function written(doc: PMNode) {
   let text = "",
@@ -59,13 +60,13 @@ test("⌫ at the start and ⌦ at the end of any block keep every text, title, t
       });
       const base = editor.state.doc,
         before = written(base),
-        shape = outline(base);
+        whole = outline(base);
       for (const [key, at] of places) {
         editor.view.dispatch(editor.state.tr.replaceWith(0, editor.state.doc.content.size, base.content));
         editor.commands.setTextSelection(at);
         press(editor, key);
         const now = written(editor.state.doc);
-        if (now.text !== before.text || now.parts > before.parts) wrong.push(`${first}+${second} ${key}@${at}: ${shape} -> ${outline(editor.state.doc)}`);
+        if (now.text !== before.text || now.parts > before.parts) wrong.push(`${first}+${second} ${key}@${at}: ${whole} -> ${outline(editor.state.doc)}`);
       }
       editor.destroy();
     }
@@ -102,11 +103,12 @@ test("⌦ before a toggle goes to the start of its title, an empty line before i
 });
 
 test("⌫ after tabs or columns selects the whole block", () => {
-  for (const kind of ["tabs", "columns"]) {
+  for (const kind of ["tabs", "columns"] as const) {
     const { editor } = editorOf(BLOCKS[kind] + p("after"));
     caretIn(editor, "after", 0);
     press(editor, "Backspace");
-    assert.equal((editor.state.selection as unknown as { node?: PMNode }).node?.type.name, kind);
+    const { selection } = editor.state;
+    assert.equal(selection instanceof NodeSelection && selection.node.type.name, kind);
   }
 });
 

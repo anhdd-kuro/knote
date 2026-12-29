@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import type { Identity } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-record-title-"));
 const { one, run, id, all } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -18,10 +20,11 @@ enterContentLocale("de");
 
 const uid = id();
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Anna", "anna@example.test");
-const anna = { id: uid, name: "Anna", email: "anna@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+const anna: Identity = { id: uid, name: "Anna", email: "anna@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
 const wid = await createWorkspace(uid, "Agentur");
 const spaceId = (await bootstrap(anna, wid)).spaces[0].id;
-const act = async (input: Record<string, unknown>) => (await command(anna, input)) as { id: string; reminder: { title: string } };
+const act = async <Input extends { action: string }>(input: Input) => await command(anna, input);
+const reminderAnswer = z.object({ reminder: z.object({ title: z.string() }) });
 
 for (const [type, value, shown, more] of [
   ["person", uid, "Anna", {}],
@@ -30,13 +33,13 @@ for (const [type, value, shown, more] of [
   ["text", "Angebot", "Angebot", {}],
 ] as const)
   test(`a ${type} as the title: notices, due items and reminders`, async () => {
-    const db = (await act({ action: "page.create", workspaceId: wid, spaceId, title: `DB ${type}`, kind: "database" })).id;
+    const db = createdResult(await act({ action: "page.create", workspaceId: wid, spaceId, title: `DB ${type}`, kind: "database" })).id;
     const d = await database(db);
     await act({ action: "database.update", pageId: db, version: d.version, fields: [{ id: "title", name: "Wer", type, ...more }, { id: "due", name: "Fällig", type: "date" }], views: [{ ...d.views[0], filters: [], sorts: [] }] });
-    const row = (await act({ action: "row.create", pageId: db, cells: { title: value, due: "2026-12-02" } })).id;
+    const row = createdResult(await act({ action: "row.create", pageId: db, cells: { title: value, due: "2026-12-02" } })).id;
     assert.equal((await buildNotice("row.created", { pageId: db, rowId: row }, "Anna", anna, "de")).title, shown);
     assert.deepEqual((await dueItems(wid, db, "2026-12-28", 10, anna)).map((item) => item.title), [shown]);
-    assert.equal((await act({ action: "pageReminder.set", pageId: db, rowId: row, at: Date.now() + 60_000 })).reminder.title, shown);
+    assert.equal(reminderAnswer.parse(await act({ action: "pageReminder.set", pageId: db, rowId: row, at: Date.now() + 60_000 })).reminder.title, shown);
     await processPageReminders(Date.now() + 200_000);
     const [{ body }] = await all<{ body: string }>("SELECT body FROM notifications WHERE row_id=?", row);
     assert.ok(body.includes(shown) && (shown === value || !body.includes(String(value))), body);

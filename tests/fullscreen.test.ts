@@ -2,6 +2,7 @@
 // nothing or throws, a refused promise, an element no longer in the document.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { installDom } from "./helpers/dom-window";
 import { enterFullscreen, exitAnyFullscreen, fullscreenElement, leaveFullscreen, requestFullscreen, watchFullscreen } from "../modules/shared/fullscreen";
 
 const element = (requestFullscreen: () => void | Promise<void>, isConnected = true) => ({ isConnected, requestFullscreen });
@@ -62,25 +63,23 @@ test("fullscreenElement and exitAnyFullscreen know the webkit names", () => {
   assert.equal(exits, 1);
 });
 
-test("watchFullscreen tells of every change, also of an end without a beginning, under the browser's name for it", () => {
-  const g = globalThis as unknown as { document?: unknown };
-  const before = g.document;
-  const el = {};
-  try {
-    for (const [type, name] of [["fullscreenchange", "fullscreenElement"], ["webkitfullscreenchange", "webkitFullscreenElement"]]) {
-      const target = Object.assign(new EventTarget(), { [name]: null as unknown });
-      g.document = target;
-      const seen: unknown[] = [];
-      const stop = watchFullscreen((element) => void seen.push(element));
-      target.dispatchEvent(new Event(type));
-      target[name] = el;
-      target.dispatchEvent(new Event(type));
-      target.dispatchEvent(new Event("fullscreenerror"));
+test("watchFullscreen tells of every change, also of an end without a beginning, under the browser's name for it", async (t) => {
+  for (const [type, name] of [["fullscreenchange", "fullscreenElement"], ["webkitfullscreenchange", "webkitFullscreenElement"]])
+    await t.test(type, (t) => {
+      installDom(t, ["Event"]);
+      const el = document.createElement("div");
+      let shown: Element | null = null;
+      Object.defineProperty(document, name, { get: () => shown });
+      const seen: (Element | null)[] = [];
+      const stop = watchFullscreen((element) => { seen.push(element); });
+      document.dispatchEvent(new Event(type));
+      shown = el;
+      document.dispatchEvent(new Event(type));
+      document.dispatchEvent(new Event("fullscreenerror"));
       stop();
-      target.dispatchEvent(new Event(type));
-      assert.deepEqual(seen, [null, el], type);
-    }
-  } finally {
-    g.document = before;
-  }
+      document.dispatchEvent(new Event(type));
+      assert.equal(seen.length, 2);
+      assert.equal(seen[0], null);
+      assert.equal(seen[1], el);
+    });
 });

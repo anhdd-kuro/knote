@@ -17,7 +17,7 @@ test("a file inserted while the last one is still selected goes below it", () =>
   const { editor } = editorOf("<p></p>");
   for (const n of [1, 2, 3]) editor.chain().focus().insertContent(image(n)).run();
   const alts: string[] = [];
-  editor.state.doc.descendants((node) => void (node.type.name === "image" && alts.push(node.attrs.alt)));
+  editor.state.doc.descendants((node) => { if (node.type.name === "image") alts.push(node.attrs.alt); });
   assert.deepEqual(alts, ["1", "2", "3"]);
 });
 
@@ -49,13 +49,13 @@ test("a selected chip or text is still replaced", () => {
 });
 
 test("turning text inside a toggle into another block keeps the toggle and its title", () => {
-  const turns: Record<string, (editor: TestEditor) => unknown> = {
+  const turns = {
     text: (editor) => editor.chain().clearNodes().run(),
     heading: (editor) => editor.chain().clearNodes().setHeading({ level: 2 }).run(),
     list: (editor) => editor.chain().clearNodes().toggleBulletList().run(),
     quote: (editor) => editor.chain().clearNodes().toggleBlockquote().run(),
     code: (editor) => editor.chain().clearNodes().setCodeBlock().run(),
-  };
+  } satisfies Record<string, (editor: TestEditor) => boolean>;
   for (const [name, turn] of Object.entries(turns))
     for (const content of [p("words"), p("words") + p("more"), `<ul><li>${p("words")}</li></ul>`, `<blockquote>${p("words")}</blockquote>`]) {
       const { editor } = editorOf(toggle(content));

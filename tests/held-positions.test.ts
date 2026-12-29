@@ -87,14 +87,14 @@ test("the slash menu keeps its word while others write above", () => {
 // A position kept as a number in a component's state is the mistake above.
 // Allowed: places that map it themselves on every change, or use it at once.
 test("no component of the editor keeps a document position as a number", () => {
-  const allowed: Record<string, string> = {
+  const allowed = {
     "editor.tsx:dateChip": "followed on every transaction, with the chip's own node",
     "editor.tsx:sheetToTable": "looks for the card again (modules/import-export/ui/sheet-to-table.tsx findCard)",
     "editor.tsx:slash": "modules/editor-kit/slash-follow.ts",
     "shared-editor.tsx:slash": "modules/editor-kit/slash-follow.ts",
     "touch-shield.tsx:press": "`at` is the time a press began, no position",
     "rich-text-editor.tsx:mention": "a small field of one person, read again on every change",
-  };
+  } satisfies Record<string, string>;
   const root = join(import.meta.dirname, "..", "modules");
   const found: string[] = [];
   for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {

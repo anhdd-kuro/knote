@@ -10,7 +10,8 @@ import { as, editor, guest, hidden, open, owner, viewer, workspace } from "./rig
 import { createdResult } from "./helpers/created-result";
 import { tokenResult } from "./helpers/token-result";
 import { createHash } from "node:crypto";
-import type { Identity } from "../modules/shared/types";
+import { z } from "zod";
+import type { Identity, Page, Row } from "../modules/shared/types";
 const Y = await import("yjs");
 const { all, one, run, id } = await import("../modules/platform/db");
 const { pageData } = await import("../modules/api/api");
@@ -34,9 +35,9 @@ enterContentLocale("de");
 
 const NEUTRAL = HIDDEN_LINK_LABELS.de;
 const chip = (page: string, title: string, more = "") => `<a href="/#page=${page}${more}" data-page-link="">${title}</a>`;
-const make = async (space: string, title: string, kind = "document", more: Record<string, unknown> = {}) =>
-  createdResult(await as(owner, { action: "page.create", workspaceId: workspace, spaceId: space, title, kind, ...more })).id;
-const html = async (user: Identity, page: string) => ((await pageData(user, page)) as { html: string }).html;
+const make = async (space: string, title: string, kind = "document") =>
+  createdResult(await as(owner, { action: "page.create", workspaceId: workspace, spaceId: space, title, kind })).id;
+const html = async (user: Identity, page: string) => z.object({ html: z.string() }).parse(await pageData(user, page)).html;
 const stored = async (page: string) => (await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", page))!.html;
 const rename = async (page: string, title: string, by = owner) => await as(by, { action: "page.update", pageId: page, patch: { title } });
 const share = async (page: string, user: Identity) =>
@@ -51,7 +52,7 @@ test("a member, a guest and a visitor read a neutral label, before and after a r
   const token = (await one<{ public_token: string }>("SELECT public_token FROM pages WHERE id=?", doc))!.public_token;
   const visitor = async () => {
     const s = await publicPage(token, doc);
-    return await publishedHtml(await stored(doc), token, (s as unknown as { pages: { id: string }[] }).pages);
+    return await publishedHtml(await stored(doc), token, s.pages);
   };
   const views = async () => [await html(editor, doc), await html(viewer, doc), await html(guest, doc), await visitor()];
   for (const text of await views()) {
@@ -113,7 +114,7 @@ test("where everybody may open the page, its title is written as before", async 
 test("records and their texts", async () => {
   const row = createdResult(await as(owner, { action: "row.create", pageId: hidden.db, cells: { title: "SECRET customer" } })).id;
   const from = createdResult(await as(owner, { action: "row.create", pageId: open.db, cells: { title: "Shown customer" } })).id;
-  await ensureRowDocument((await one("SELECT * FROM rows WHERE id=?", from)) as never);
+  await ensureRowDocument((await one<Row>("SELECT * FROM rows WHERE id=?", from))!);
   const text = `<p>${chip(hidden.db, "SECRET customer", `&amp;row=${row}`)}</p>`;
   await run("UPDATE row_documents SET html=?,state=? WHERE row_id=?", text, htmlState(text), from);
   const read = async (user: Identity) => JSON.stringify((await rowDocumentData(user, open.db, from)).html);
@@ -136,7 +137,7 @@ test("whiteboards", async () => {
   await run("UPDATE documents SET html=? WHERE page_id=?", `<p>${chip(secret, "SECRET board plan")}</p>`, board);
   assert.doesNotMatch(await html(viewer, board), /SECRET/);
   await rename(secret, "SECRET board plan 2");
-  const items = await whiteboardSnapshotItems((await one("SELECT * FROM pages WHERE id=?", board)) as never);
+  const items = await whiteboardSnapshotItems((await one<Page>("SELECT * FROM pages WHERE id=?", board))!);
   assert.doesNotMatch(JSON.stringify(items), /SECRET/);
   const link = tokenResult(await as(owner, { action: "share.create", pageId: board, role: "viewer", name: "Link" })).token;
   assert.doesNotMatch(JSON.stringify(await sharedContent(link, board)), /SECRET/);

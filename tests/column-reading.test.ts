@@ -4,6 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Field, Identity } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
 
 // How a column of an imported file writes its numbers and days is told by all
 // of its values, on every import path (modules/database-model/table-database.ts columnReading).
@@ -58,12 +59,12 @@ test("CSV and Excel, a document's table, Notion, notes and Jira read their colum
     { n: 2.5, d: "2026-12-24" },
   ]);
   const cell = (text: string) => ({ text });
-  const table = tableToDatabase([["Name", "Betrag", "Fällig"], ["a", "1,234", "03/04/2026"], ["b", "2.5", "24/12/2026"]].map((r) => r.map(cell)) as never);
+  const table = tableToDatabase([["Name", "Betrag", "Fällig"], ["a", "1,234", "03/04/2026"], ["b", "2.5", "24/12/2026"]].map((r) => r.map(cell)));
   assert.deepEqual(table!.fields.map((f) => f.type), ["text", "number", "date"]);
   assert.deepEqual(table!.rows.map((r) => [r.f1, r.f2]), [[1234, "2026-04-03"], [2.5, "2026-12-24"]]);
 
   const notion = (values: string[], type: "number" | "date") => {
-    const column = notionCsvColumns(["Name", "X"], values.map((v) => ["a", v]), new Map([["X", type]]) as never, new Map() as never, (v) => v)[1];
+    const column = notionCsvColumns(["Name", "X"], values.map((v) => ["a", v]), new Map([["X", type]]), () => undefined, (v) => v)[1];
     return [column.field.type, ...values.map((v) => column.value(v))];
   };
   assert.deepEqual(notion(["1.234", "2,5"], "number"), ["number", 1234, 2.5]);
@@ -73,7 +74,7 @@ test("CSV and Excel, a document's table, Notion, notes and Jira read their colum
 
   const report = importReport();
   const pages = [{ properties: { Betrag: "1,234", Datum: "03/04/2026", Menge: 3 } }, { properties: { Betrag: "2.5", Datum: "24/12/2026", Menge: "viele" } }];
-  const notes = propertyColumns(pages, new Map([["betrag", { type: "number" }], ["datum", { type: "date" }], ["menge", { type: "number" }]]) as never, [], report);
+  const notes = propertyColumns(pages, new Map([["betrag", { type: "number" }], ["datum", { type: "date" }], ["menge", { type: "number" }]]), [], report);
   assert.deepEqual(notes.fields.map((f) => f.type), ["number", "date", "text"]);
   assert.equal(report.counts.property, 1);
   assert.deepEqual(pages.map(notes.cells).map((c) => Object.values(c)), [[1234, "2026-04-03", "3"], [2.5, "2026-12-24", "viele"]]);
@@ -84,14 +85,14 @@ test("CSV and Excel, a document's table, Notion, notes and Jira read their colum
 });
 
 test("Markdown files: a value that is no number stays as text and is counted", async () => {
-  const user = { id: id(), email: "columns@example.test", name: "Columns", groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  const user: Identity = { id: id(), email: "columns@example.test", name: "Columns", groups: [], isAdmin: false, disabled: 0, created_at: "" };
   await run("INSERT INTO users(id,subject,email,name) VALUES(?,?,?,?)", user.id, user.id, user.email, user.name);
   const workspace = await createWorkspace(user.id, "Columns");
   const space = (await bootstrap(user)).spaces.find((s) => s.workspace_id === workspace)!.id;
-  const page = ((await command(user, { action: "page.create", workspaceId: workspace, spaceId: space, kind: "database", title: "Ausgaben" })) as { id: string }).id;
+  const page = createdResult(await command(user, { action: "page.create", workspaceId: workspace, spaceId: space, kind: "database", title: "Ausgaben" })).id;
   const fields = [(await database(page)).fields[0], amount, due];
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify(fields), page);
-  const file = (title: string, n: string, d: string) => [`${title}.md`, Buffer.from(`---\ntitle: ${title}\nBetrag: "${n}"\nFällig: "${d}"\n---\nText`)] as [string, Buffer];
+  const file = (title: string, n: string, d: string): [string, Buffer] => [`${title}.md`, Buffer.from(`---\ntitle: ${title}\nBetrag: "${n}"\nFällig: "${d}"\n---\nText`)];
   const files = new Map([file("a", "1,234", "03/04/2026"), file("b", "2.5", "24/12/2026"), file("c", "etwa <3>", "bald")]);
   const plan = await importMarkdownRecords(user, page, files, { dryRun: true });
   assert.deepEqual(plan.unread, [{ name: "Betrag", values: 1 }, { name: "Fällig", values: 1 }]);

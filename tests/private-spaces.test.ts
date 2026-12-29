@@ -9,6 +9,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity, Page, Space } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-private-spaces-"));
 const { id, run, one, all } = await import("../modules/platform/db");
 const { command, bootstrap } = await import("../modules/api/api");
@@ -21,9 +22,9 @@ const { exportArchive, readZip } = await import("../modules/import-export/archiv
 async function user(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${uid}@example.test`);
-  return { id: uid, name, email: `${uid}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${uid}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
-const act = async (who: Identity, input: Record<string, unknown>): Promise<any> => await command(who, input);
+const act = async <Input extends { action: string }>(who: Identity, input: Input): Promise<any> => await command(who, input);
 const page = async (pid: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
 const space = async (sid: string) => (await one<Space>("SELECT * FROM spaces WHERE id=?", sid))!;
 const refused = async (promise: Promise<unknown>, status = 403) => await assert.rejects(promise, (e: { status?: number }) => e.status === status);
@@ -35,8 +36,8 @@ async function fixture() {
   const wid = await createWorkspace(olga.id, "Acme", false, false);
   for (const who of [anna, ben, chris]) await run("INSERT INTO members VALUES(?,?,?)", wid, who.id, "editor");
   const team = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", wid))!.id;
-  const newSpace = async (who: Identity, name: string, more = {}) => (await act(who, { action: "space.create", workspaceId: wid, name, ...more })).id as string;
-  const newPage = async (who: Identity, spaceId: string, title: string, more = {}) => (await act(who, { action: "page.create", workspaceId: wid, spaceId, title, ...more })).id as string;
+  const newSpace = async (who: Identity, name: string, more = {}) => createdResult(await act(who, { action: "space.create", workspaceId: wid, name, ...more })).id;
+  const newPage = async (who: Identity, spaceId: string, title: string, more = {}) => createdResult(await act(who, { action: "page.create", workspaceId: wid, spaceId, title, ...more })).id;
   const secret = await newSpace(anna, "Secret", { private: true });
   await run("INSERT INTO grants(resource_id,user_id,group_id,role,resource_kind,workspace_id) VALUES(?,?,'','editor','space',?)", secret, ben.id, wid);
   const plan = await newPage(anna, secret, "Plan");
@@ -182,7 +183,7 @@ test("templates of a private space stay with who may open it", async () => {
   assert.deepEqual(await names(f.olga), ["Team template"]);
   assert.deepEqual(await names(f.ben), ["Hidden template", "Team template"]);
   assert.deepEqual(await names(f.anna), ["Hidden template", "Team template"]);
-  const text = JSON.stringify([...(await readZip((await exportArchive(f.olga, f.wid)) as Buffer))].map(([name, data]) => [name, Buffer.from(data as Uint8Array).toString()]));
+  const text = JSON.stringify([...(await readZip(await exportArchive(f.olga, f.wid)))].map(([name, data]) => [name, data.toString()]));
   assert.ok(text.includes("Team template"));
   assert.ok(!text.includes("Hidden template"));
 });

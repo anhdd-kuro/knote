@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { dirname, join } from "node:path";
-import { Window } from "happy-dom";
+import { installDom } from "./helpers/dom-window";
 
 registerHooks({
   resolve: (name, context, next) =>
@@ -63,15 +63,14 @@ test("the app's frame and a database come without the editor", () => {
   assert.ok(from.size > 300, `${from.size} modules`);
 });
 
-test("a part that failed offline comes once the connection is back, also when that was before it showed", async () => {
-  const win = new Window({ url: "https://flowplan.test/" });
+test("a part that failed offline comes once the connection is back, also when that was before it showed", async (t) => {
+  installDom(t, ["Event", "navigator", "location", "localStorage"]);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   let online = false;
-  Object.defineProperty(globalThis, "navigator", { value: { get onLine() { return online; }, userAgent: "" }, configurable: true });
-  Object.assign(globalThis, { window: win, document: win.document, location: win.location, localStorage: win.localStorage, HTMLElement: win.HTMLElement, Element: win.Element, Node: win.Node, Event: win.Event, IS_REACT_ACT_ENVIRONMENT: true });
+  t.mock.getter(navigator, "onLine", () => online);
   const { act, createElement, lazy, Suspense } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { loadView } = await import("../modules/ui/ui/load-view");
-  const wait = (ms = 20) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
   const failing = () => {
     const Part = () => createElement("p", null, "Da");
     return async () => {
@@ -84,35 +83,36 @@ test("a part that failed offline comes once the connection is back, also when th
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => root.render(createElement(Suspense, { fallback: "…" }, element)));
-    await wait();
-    return { text: () => host.textContent || "", close: () => act(async () => root.unmount()) };
+    const shows = (expected: RegExp) =>
+      t.waitFor(async () => {
+        await act(async () => {});
+        assert.match(host.textContent, expected);
+      }, { interval: 5, timeout: 5000 });
+    return { shows, close: () => act(async () => root.unmount()) };
   };
 
   // Shown while offline, then the connection comes back.
   const first = await draw(createElement(lazy(() => loadView(failing()))));
-  assert.match(first.text(), /offline/i);
+  await first.shows(/offline/i);
   online = true;
-  await act(async () => void window.dispatchEvent(new win.Event("online") as never));
-  await wait();
-  assert.equal(first.text(), "Da");
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await first.shows(/^Da$/);
   await first.close();
 
   // An extra stays out quietly until then.
   online = false;
   const quiet = await draw(createElement(lazy(() => loadView(failing(), { quiet: true }))));
-  assert.equal(quiet.text(), "");
+  await quiet.shows(/^$/);
   online = true;
-  await act(async () => void window.dispatchEvent(new win.Event("online") as never));
-  await wait();
-  assert.equal(quiet.text(), "Da");
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await quiet.shows(/^Da$/);
   await quiet.close();
 
   // Back online before the message shows: the event is missed.
   online = false;
   const early = await loadView(failing());
   online = true;
-  const late = await draw(createElement(early.default as React.ComponentType));
-  await wait();
-  assert.equal(late.text(), "Da");
+  const late = await draw(createElement(early.default));
+  await late.shows(/^Da$/);
   await late.close();
 });

@@ -6,7 +6,7 @@ function clock() {
   let now = 0;
   let next: { run: () => void; at: number } | null = null;
   return {
-    timers: { now: () => now, set: (run: () => void, ms: number) => (next = { run, at: now + ms }), clear: () => void (next = null) },
+    timers: { now: () => now, set: (run: () => void, ms: number) => (next = { run, at: now + ms }), clear: () => { next = null; } },
     pass(ms: number) {
       const end = now + ms;
       while (next && next.at <= end) {

@@ -4,12 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { z } from "zod";
 
 process.env.APP_URL = "https://flowplan.example.test";
 const { openApiDocument } = await import("../modules/api/openapi");
 
-type Parameter = { name: string; in: string };
-const paths = openApiDocument().paths as Record<string, Record<string, { parameters?: Parameter[] }>>;
+const operation = z.object({ parameters: z.array(z.object({ name: z.string().optional(), in: z.string().optional() })).optional() });
+const paths = z.record(z.string(), z.record(z.string(), operation)).parse(openApiDocument().paths);
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = `${dir}/${name}`;

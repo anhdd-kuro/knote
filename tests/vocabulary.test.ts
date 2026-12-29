@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import type { Field, Identity, Page } from "../modules/shared/types";
 import type { JsonMembers } from "../modules/shared/json-value";
 import { createdResult } from "./helpers/created-result";
@@ -55,6 +56,7 @@ const sla = await row({ title: "SLA", aliases: ["Service Level", "X"], area: "Re
 const secret = await row({ title: "Projekt Falke", definition: "Geheim" });
 await row({ title: "Q" });
 const settings = async <Setting>(vocabulary: Setting, as = owner) => act({ action: "database.settings", pageId: db, settings: { vocabulary } }, as);
+const settingsAnswer = z.object({ vocabulary: z.looseObject({ spaces: z.array(z.string()) }) });
 const names = async (as: Identity) => (await workspaceVocabulary(as, wid)).vocabularies.flatMap((v) => v.terms.map((t) => t.names[0]));
 
 test("no vocabulary: nothing to load", async () => {
@@ -162,7 +164,7 @@ test("imports and templates keep it, without a property that is gone", async () 
 });
 
 test("only in chosen spaces (#1879): checked, sub-spaces included, nobody learns of a space they cannot see", async () => {
-  const newSpace = async (name: string, extra: Record<string, unknown> = {}) => createdResult(await act({ action: "space.create", workspaceId: wid, name, ...extra })).id;
+  const newSpace = async (name: string, extra: { parentId?: string; private?: boolean } = {}) => createdResult(await act({ action: "space.create", workspaceId: wid, name, ...extra })).id;
   const sales = await newSpace("Vertrieb"),
     below = await newSpace("Vertrieb Nord", { parentId: sales }),
     hidden = await newSpace("Vorstand", { private: true }),
@@ -174,21 +176,21 @@ test("only in chosen spaces (#1879): checked, sub-spaces included, nobody learns
   const foreign = (await bootstrap(owner, foreignWid)).spaces[0].id;
   const spacesFor = async (as: Identity) => (await workspaceVocabulary(as, wid)).vocabularies.find((v) => v.id === db)?.spaces;
   const stored = async () => (await databaseSettings(db)).vocabulary?.spaces;
-  const seen = async (as: Identity) => (await readableDatabase(as, (await one<Page>("SELECT * FROM pages WHERE id=?", db))!, await database(db))).settings?.vocabulary as Record<string, unknown> | undefined;
+  const seen = async (as: Identity) => (await readableDatabase(as, (await one<Page>("SELECT * FROM pages WHERE id=?", db))!, await database(db))).settings?.vocabulary;
 
   for (const spaces of [[], [foreign], [sealed], [id()], [team, foreign]]) await assert.rejects(settings({ style: "dotted", spaces }), /Bereich/, JSON.stringify(spaces));
   // A space the editor cannot see reads like one that does not exist.
   await assert.rejects(settings({ style: "dotted", spaces: [hidden] }, editor), /nicht gefunden/);
 
-  const saved = (await settings({ style: "dotted", spaces: [sales, hidden] })) as { vocabulary?: { spaces?: string[] } };
-  assert.deepEqual(saved.vocabulary?.spaces, [sales, hidden]);
+  const saved = settingsAnswer.parse(await settings({ style: "dotted", spaces: [sales, hidden] }));
+  assert.deepEqual(saved.vocabulary.spaces, [sales, hidden]);
   assert.deepEqual((await spacesFor(owner))!.sort(), [sales, below, hidden].sort());
   assert.deepEqual((await spacesFor(editor))!.sort(), [sales, below].sort());
   assert.deepEqual(await seen(owner), { style: "dotted", spaces: [sales, hidden] });
   assert.deepEqual(await seen(editor), { style: "dotted", spaces: [sales], otherSpaces: true });
 
   // The editor saves what they see: the other one stays, and is not in the answer.
-  const answer = (await settings({ style: "solid", spaces: [team], otherSpaces: true }, editor)) as { vocabulary?: Record<string, unknown> };
+  const answer = settingsAnswer.parse(await settings({ style: "solid", spaces: [team], otherSpaces: true }, editor));
   assert.deepEqual(answer.vocabulary, { style: "solid", spaces: [team], otherSpaces: true });
   assert.deepEqual(await stored(), [team, hidden]);
   await settings({ style: "solid", spaces: [] }, editor);

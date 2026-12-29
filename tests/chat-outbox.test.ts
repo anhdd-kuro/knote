@@ -17,12 +17,15 @@ const memory = () => {
     },
     key: (i: number) => [...map.keys()][i] ?? null,
     getItem: (k: string) => map.get(k) ?? null,
-    setItem: (k: string, v: string) => void map.set(k, v),
-    removeItem: (k: string) => void map.delete(k),
+    setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); },
   };
 };
-const message = (id: string, over: Partial<ChatMessage> = {}): ChatMessage =>
-  ({ id, channelId: "c1", seq: PENDING_SEQ + 1, text: `Text ${id}`, createdAt: NOW, attachments: [{ id: "f1", name: "a.png", mime: "image/png", size: 1, url: "/api/files/f1" }], threadId: null, alsoChannel: false, pending: true, ...over }) as unknown as ChatMessage;
+const message = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id, channelId: "c1", seq: PENDING_SEQ + 1, author: null, text: `Text ${id}`, cipher: null, createdAt: NOW, editedAt: null, deleted: false,
+  attachments: [{ id: "f1", name: "a.png", mime: "image/png", size: 1, url: "/api/files/f1" }], links: [], reactions: [], threadId: null, alsoChannel: false,
+  replyCount: 0, lastReplyAt: null, mayEdit: false, mayDelete: false, pending: true, ...over,
+});
 const reload = () => forgetUnsentInTab();
 
 test("a message on its way is found again after a reload, as not sent, with its files", () => {
@@ -89,6 +92,6 @@ test("messages of one conversation go out one after the other, also behind a ref
       log.push(`${name}>`);
       setTimeout(() => (log.push(`<${name}`), refuse ? reject(new Error(name)) : resolve()), ms);
     });
-  await Promise.all([inOrder("c", task("a", 30)), inOrder("c", task("b", 5, true)).catch(() => {}), inOrder("c", task("d", 1))]);
+  await Promise.all([inOrder("c", task("a", 30)), assert.rejects(inOrder("c", task("b", 5, true)), /^Error: b$/), inOrder("c", task("d", 1))]);
   assert.deepEqual(log, ["a>", "<a", "b>", "<b", "d>", "<d"]);
 });

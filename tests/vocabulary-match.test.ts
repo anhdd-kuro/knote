@@ -88,7 +88,11 @@ test("a name that is a record's title wins over the same name as an alias (#1877
 });
 
 test("in chosen spaces only (#1879): each text by its own space", () => {
-  const list = (id: string, terms: { id: string; names: string[] }[], spaces?: string[]) => ({ id, title: id, style: "dotted" as const, field: "title", terms, ...(spaces ? { spaces } : {}) });
+  const list = (id: string, terms: { id: string; names: string[] }[], spaces?: string[]) => {
+    const made: VocabularyList = { id, title: id, style: "dotted", field: "title", terms };
+    if (spaces) made.spaces = spaces;
+    return made;
+  };
   const m = compileVocabulary({
     vocabularies: [
       list("sales", [{ id: "s1", names: ["Lead"] }, { id: "s2", names: ["Lead time"] }], ["a", "b"]),

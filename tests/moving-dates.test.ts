@@ -22,7 +22,7 @@ const due: Field = { id: "due", name: "Fällig", type: "date" },
 // Wednesday, 1 April 2026, 00:30 in Berlin; still 31 March in UTC.
 const now = new Date("2026-03-31T22:30:00Z");
 const f = (op: Filter["op"], value: string, extra: Partial<Filter> = {}): Filter => ({ field: "due", op, value, timeZone: BERLIN, ...extra });
-const holds = (day: unknown, condition: Filter, at = now, field = due) => matches({ [field.id]: day }, { ...condition, field: field.id }, field, at);
+const holds = (day: Row["cells"][string], condition: Filter, at = now, field = due) => matches({ [field.id]: day }, { ...condition, field: field.id }, field, at);
 const group = (...rules: Filter[]): FilterGroup => ({ kind: "group", join: "and", rules: rules.map((r) => ({ ...r, kind: "condition" as const })) });
 
 test("tokens stand for a day in the time zone", () => {
@@ -103,8 +103,8 @@ test("views with moving dates follow the clock", () => {
   assert.equal(relativeDays(group(f("before", "2026-01-01")), now), "");
   assert.equal(relativeDays(group(f("before", "@today")), now), "2026-04-01");
   assert.equal(relativeDays(group(f("before", "@today", { timeZone: "UTC" })), now), "2026-03-31");
-  const rows = ["2026-03-31", "2026-04-01"].map((day) => ({ id: day, cells: { due: day }, position: 0 })) as unknown as Row[];
-  const view = { id: "v", name: "", type: "table", filters: [], sorts: [], filterGroup: group(f("before", "@today")) } as View;
+  const rows = ["2026-03-31", "2026-04-01"].map((day): Row => ({ id: day, page_id: "p", cells: { due: day }, position: 0, version: 1, created_at: "", updated_at: "", created_by: "", updated_by: "" }));
+  const view: View = { id: "v", name: "", type: "table", filters: [], sorts: [], filterGroup: group(f("before", "@today")) };
   const shown = (at: Date) => queryRows(rows, [title, due], view, "", {}, {}, at).map((r) => r.id);
   assert.deepEqual(shown(now), ["2026-03-31"]);
   assert.deepEqual(shown(new Date("2026-04-01T22:00:01Z")), ["2026-03-31", "2026-04-01"]);
@@ -128,11 +128,11 @@ test("another operator: comparisons keep the value, periods turn into it and bac
 
 test("a new record takes no value from a moving date", () => {
   const fields = [title, due];
-  for (const op of ["eq", "before", "on_or_after"] as const) assert.deepEqual(cellsFromFilters(fields, { filters: [f(op, "@today")] } as unknown as View), {});
+  for (const op of ["eq", "before", "on_or_after"] as const) assert.deepEqual(cellsFromFilters(fields, { filters: [f(op, "@today")] }), {});
 });
 
 test("chips and sentences say the value", () => {
-  const t = (de: string, en: string) => (void de, en.split("||")[0]);
+  const t = (_de: string, en: string) => en.split("||")[0];
   const de = (german: string) => german;
   const chip = (condition: Filter) => ({ index: 0, field: "due", condition: { ...condition, kind: "condition" as const } });
   assert.equal(filterChipText(chip(f("before", "@today")), [due], t), "Fällig < today");
@@ -144,7 +144,9 @@ test("chips and sentences say the value", () => {
 });
 
 test("the control shows the fixed field, a moving value or its number of days", () => {
-  const html = (value: string) => renderToStaticMarkup(createElement(MovingDate, { label: "Value", value, onChange: () => {}, children: createElement("i", null, "field") }));
+  const children = createElement("i", null, "field");
+  const props = { label: "Value", onChange: () => {}, children };
+  const html = (value: string) => renderToStaticMarkup(createElement(MovingDate, { ...props, value }));
   assert.match(html("2026-01-01"), /<i>field<\/i>/);
   assert.doesNotMatch(html("@today"), /<i>field<\/i>|type="number"/);
   assert.match(html("@today-14"), /type="number"[^>]*value="14"/);

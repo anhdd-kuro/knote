@@ -20,7 +20,7 @@ function people(state: Uint8Array, count: number) {
     return { doc, editor: open(doc), out: [] };
   });
   all.forEach((from, i) =>
-    from.doc.on("update", (update: Uint8Array, origin: unknown) => {
+    from.doc.on("update", (update, origin) => {
       if (origin === "remote") return;
       all.forEach((to, j) => i !== j && from.out.push({ at: net.now + net.delay(i, j), to, update }));
     }),
@@ -90,7 +90,7 @@ test("a line just made with Enter: somebody else comes into it and both write", 
   assert.ok([TEXTS[0] + TEXTS[1], TEXTS[1] + TEXTS[0]].includes(text), text);
   assert.equal(outline(a.editor.state.doc), outline(b.editor.state.doc));
   // Its text came with it: no Yjs client of its own.
-  const line = a.doc.getXmlFragment("default").get(1) as Y.XmlElement;
+  const line = a.doc.getXmlFragment("default").get(1);
   assert.equal(a.doc.store.clients.has(textClient(line._item!.id)), false);
   close();
 });
@@ -159,7 +159,11 @@ test("a block emptied and filled again, and one whose text was removed, take new
   typeText(a.editor, "x");
   a.editor.commands.deleteRange({ from: 1, to: 2 });
   deliver();
-  const block = () => a.doc.getXmlFragment("default").get(0) as Y.XmlElement;
+  const block = () => {
+    const first = a.doc.getXmlFragment("default").get(0);
+    assert.ok(first instanceof Y.XmlElement);
+    return first;
+  };
   assert.equal(block().length, 1);
   a.doc.transact(() => block().delete(0, 1), "test");
   deliver();

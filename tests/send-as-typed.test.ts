@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { Window } from "happy-dom";
-import type { Editor } from "@tiptap/react";
+import type { Editor as TiptapEditor } from "@tiptap/react";
 import type { CommentNode } from "../modules/document-model/comment-content";
 
 registerHooks({
@@ -19,19 +19,21 @@ registerHooks({
 });
 const win = new Window({ url: "https://flowplan.test/" });
 const NAMES = ["localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "SVGElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMRect", "DOMParser"] as const;
-Object.assign(globalThis, {
-  window: win,
-  document: win.document,
-  location: win.location,
-  ...Object.fromEntries(NAMES.map((name) => [name, win[name]])),
-  matchMedia: win.matchMedia.bind(win),
-  getComputedStyle: win.getComputedStyle.bind(win),
-  requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
-  cancelAnimationFrame: (handle: number) => clearTimeout(handle),
-});
+const provide = <Value>(key: string, value: Value) => {
+  Object.defineProperty(globalThis, key, { configurable: true, enumerable: true, writable: true, value });
+};
+provide("window", win);
+provide("document", win.document);
+provide("location", win.location);
+for (const name of NAMES) provide(name, win[name]);
+provide("matchMedia", win.matchMedia.bind(win));
+provide("getComputedStyle", win.getComputedStyle.bind(win));
+provide("requestAnimationFrame", (fn: () => void) => setTimeout(fn, 0));
+provide("cancelAnimationFrame", (handle: number) => clearTimeout(handle));
 const React = await import("react");
 const { createElement: h, useState } = React;
 const { createRoot } = await import("react-dom/client");
+const { Editor } = await import("@tiptap/react");
 const { CommentComposer } = await import("../modules/editor-kit/ui/comment-composer");
 const { default: FormRichAnswerEditor } = await import("../modules/forms/ui/form-rich-answer-editor");
 const { default: RichTextEditor } = await import("../modules/databases/ui/rich-text-editor");
@@ -42,17 +44,22 @@ const drawn = () => new Promise((done) => setTimeout(done, 60));
 async function until(done: () => boolean) {
   for (const end = Date.now() + 20_000; !done() && Date.now() < end; ) await drawn();
 }
+function editorIn(host: Element) {
+  const text = host.querySelector(".ProseMirror");
+  return text && "editor" in text && text.editor instanceof Editor ? text.editor : undefined;
+}
 async function mount(element: React.ReactElement) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   root.render(element);
-  await until(() => !!(host.querySelector(".ProseMirror") as unknown as { editor?: Editor } | null)?.editor);
+  await until(() => !!editorIn(host));
   await drawn();
-  const editor = (host.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+  const editor = editorIn(host);
+  assert.ok(editor);
   return { host, editor, root, press: () => host.querySelector<HTMLButtonElement>("button.send")!.click() };
 }
-const type = (editor: Editor, text: string) => editor.view.dispatch(editor.state.tr.insertText(text, editor.state.doc.content.size - 1));
+const type = (editor: TiptapEditor, text: string) => editor.view.dispatch(editor.state.tr.insertText(text, editor.state.doc.content.size - 1));
 
 test("a comment is sent as typed, also before its last letters are drawn", async () => {
   const sent: string[] = [];
@@ -87,7 +94,7 @@ test("a comment drawn late does not take back what was typed since; one from out
   function Field() {
     const [draft, setDraft] = useState<{ body: string; content: CommentNode | null }>({ body: "", content: null });
     set = setDraft;
-    return h(CommentComposer, { ...draft, onChange: (body, content) => void values.push({ body, content }), label: "Kommentar", pageId: "p", attachments: false });
+    return h(CommentComposer, { ...draft, onChange: (body, content) => { values.push({ body, content }); }, label: "Kommentar", pageId: "p", attachments: false });
   }
   const view = await mount(h(Field));
   type(view.editor, "Follow-");
@@ -137,7 +144,7 @@ test("a formatted text with a save button beside it is saved as typed", async ()
   const saved: string[] = [];
   function Settings() {
     const [value, setValue] = useState("");
-    return h("div", null, h(RichTextEditor, { value, onChange: setValue, commit: "change", label: "Beschreibung", formats: "form" }), h("button", { type: "button", className: "send", onClick: () => void saved.push(value) }));
+    return h("div", null, h(RichTextEditor, { value, onChange: setValue, commit: "change", label: "Beschreibung", formats: "form" }), h("button", { type: "button", className: "send", onClick: () => { saved.push(value); } }));
   }
   const view = await mount(h(Settings));
   type(view.editor, "The whole text");
@@ -156,7 +163,7 @@ test("a tick box right after typing is ticked, and the text is still sent whole"
       null,
       h(RichTextEditor, { value, onChange: setValue, commit: "change", label: "Beschreibung", formats: "form" }),
       h("input", { type: "checkbox", checked: on, onChange: (event: React.ChangeEvent<HTMLInputElement>) => setOn(event.target.checked) }),
-      h("button", { type: "button", className: "send", onClick: () => void saved.push(`${value} ${on}`) }),
+      h("button", { type: "button", className: "send", onClick: () => { saved.push(`${value} ${on}`); } }),
     );
   }
   const view = await mount(h(Settings));

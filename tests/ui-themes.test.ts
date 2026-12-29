@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 import { installDom } from "./helpers/dom-window";
 import { hasStatus } from "./helpers/rejection";
 import type { Identity } from "../modules/shared/types";
@@ -277,7 +278,7 @@ test("a slot \"as the workspace\" (#1882) takes the open workspace's face; every
 
   const theme = clone(T.CLEAR_THEME);
   theme.tokens.fonts = { ui: "workspace", display: "workspace", mono: "workspace" };
-  const mine = (await command(member, { action: "theme.save", workspaceId: wid, scope: "user", theme })) as { id: string };
+  const mine = createdResult(await command(member, { action: "theme.save", workspaceId: wid, scope: "user", theme }));
   await command(member, { action: "theme.choose", workspaceId: wid, themeId: mine.id });
 
   // The bootstrap has the workspace's faces in the slots, and the uploaded one.
@@ -296,8 +297,8 @@ test("a slot \"as the workspace\" (#1882) takes the open workspace's face; every
   assert.match(html, /--font-page-serif:var\(--font-display\)/);
   assert.doesNotMatch(html, /--font-mono/);
   // What is stored stays "workspace": the editor shows the choice.
-  const list = (await command(member, { action: "theme.list", workspaceId: wid })) as { themes: { id: string; theme: typeof theme }[] };
-  assert.deepEqual(list.themes.find((e) => e.id === mine.id)?.theme.tokens.fonts, theme.tokens.fonts);
+  const list = z.object({ themes: z.array(z.object({ id: z.string(), theme: z.object({ tokens: z.object({ fonts: z.unknown() }) }).nullable() })) }).parse(await command(member, { action: "theme.list", workspaceId: wid }));
+  assert.deepEqual(list.themes.find((e) => e.id === mine.id)?.theme?.tokens.fonts, theme.tokens.fonts);
 
   // Whose look they chose for workspaces is about the theme "Flowplan" only.
   await command(member, { action: "profile.plainLook", plain: true });

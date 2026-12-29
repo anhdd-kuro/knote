@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import yauzl from "yauzl";
 import { startFakeS3 } from "./helpers/fake-s3";
+import { keysOf } from "./helpers/keys-of";
 import { startSftpServer } from "./helpers/sftp-server";
 import { within } from "./helpers/within";
 
@@ -180,8 +181,8 @@ test("not used for too long: goes below the size limit too, everything else stay
   const now = Date.now();
   // The files of the tests above are out of it.
   for (const name of readdirSync(uploads).filter(storage.validKey)) age(name, now);
-  const names = ["expired", "young", "read", "open", "due", "unsealed"] as const;
-  const f = {} as Record<(typeof names)[number], string>;
+  const f = { expired: "", young: "", read: "", open: "", due: "", unsealed: "" };
+  const names = keysOf(f);
   for (const name of names) {
     f[name] = await stored(randomBytes(1000), `${name}.bin`);
     age(f[name], name === "young" ? now - 23 * HOUR : now - 25 * HOUR);

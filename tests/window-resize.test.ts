@@ -12,11 +12,8 @@ const files = (dir: string): string[] =>
   readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
 
 test("another height places again, another width closes", () => {
-  const target = new EventTarget() as EventTarget & { innerWidth: number; innerHeight: number };
-  target.innerWidth = 820;
-  target.innerHeight = 1180;
-  const before = (globalThis as any).window;
-  (globalThis as any).window = target;
+  const target = Object.assign(new EventTarget(), { innerWidth: 820, innerHeight: 1180 });
+  Object.assign(globalThis, { window: target });
   try {
     const seen: string[] = [];
     const stop = onWindowResize({ close: () => seen.push("close"), place: () => seen.push("place") });
@@ -30,7 +27,7 @@ test("another height places again, another width closes", () => {
     target.dispatchEvent(new Event("resize"));
     assert.equal(seen.length, 2);
   } finally {
-    (globalThis as any).window = before;
+    Reflect.deleteProperty(globalThis, "window");
   }
 });
 

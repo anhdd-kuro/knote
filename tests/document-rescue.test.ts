@@ -8,6 +8,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Y from "yjs";
+import { z } from "zod";
 import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 
@@ -186,9 +187,9 @@ test("an update that is no Yjs document is refused, not a server error", async (
 
 test("a whiteboard restored while changes wait: they become a version, the board stays as restored", async () => {
   const { whiteboardItems } = await import("../modules/whiteboards/whiteboard");
-  const pageId = (await act({ action: "page.create", workspaceId: wid, spaceId: boot.spaces[0].id, kind: "whiteboard", title: "Board" })).id as string;
+  const pageId = createdResult(await act({ action: "page.create", workspaceId: wid, spaceId: boot.spaces[0].id, kind: "whiteboard", title: "Board" })).id;
   const read = async () => {
-    const { whiteboard } = (await pageData(owner, pageId)) as { whiteboard: { state: string; generation: string } };
+    const { whiteboard } = z.object({ whiteboard: z.object({ state: z.string(), generation: z.string() }) }).parse(await pageData(owner, pageId));
     const doc = new Y.Doc();
     Y.applyUpdate(doc, Buffer.from(whiteboard.state, "base64"));
     return { doc, generation: whiteboard.generation };
@@ -209,7 +210,7 @@ test("a whiteboard restored while changes wait: they become a version, the board
     return update;
   };
   await save(() => items(board.doc).set("n1", note("Eins")));
-  const first = (await act({ action: "page.snapshot", pageId })).id as string;
+  const first = createdResult(await act({ action: "page.snapshot", pageId })).id;
   const sent = await save(() => items(board.doc).set("n2", note("Zwei")));
   // Written on the board with both notes; the answer never came.
   const since = Y.encodeStateVector(board.doc);

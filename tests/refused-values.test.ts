@@ -2,16 +2,17 @@
 // they stand in a message that stays, all of them, until they went through.
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { JsonMembers } from "../modules/shared/json-value";
 import { createRefusedValues } from "../modules/databases/ui/refused-values";
 import { currentToast, dismissToast, showToast } from "../modules/ui/ui/toast";
 
 const make = () => {
-  const sent: Record<string, unknown>[] = [];
   const values = createRefusedValues();
-  values.context = { retry: (b) => void sent.push(b), describe: (cells) => Object.entries(cells).map(([k, v]) => `${k}: ${v}`).join(" · ") };
+  const sent: Parameters<typeof values.sent>[0][] = [];
+  values.context = { retry: (b) => { sent.push(b); }, describe: (cells) => Object.entries(cells).map(([k, v]) => `${k}: ${String(v)}`).join(" · ") };
   return { values, sent };
 };
-const change = (rowId: string, cells: Record<string, unknown>) => ({ action: "row.update", rowId, version: 3, base: { title: "alt" }, cells });
+const change = (rowId: string, cells: JsonMembers) => ({ action: "row.update", rowId, version: 3, base: { title: "alt" }, cells });
 
 test("what was typed stays in the message and is sent again, all of it", () => {
   const { values, sent } = make();

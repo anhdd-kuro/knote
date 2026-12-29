@@ -4,11 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 const PAGE = "0b7c6a4e-1d2f-4a3b-9c8d-7e6f5a4b3c2d", HIDDEN = "1b7c6a4e-1d2f-4a3b-9c8d-7e6f5a4b3c2d";
 const asked: string[] = [];
-globalThis.fetch = (async (url: string) => (asked.push(String(url)), new Response(JSON.stringify({ targets: {} })))) as typeof fetch;
 Object.assign(globalThis, { window: Object.assign(new EventTarget(), { location: { origin: "https://flow.example" } }) });
 const store = await import("../modules/editor-kit/ui/page-link-icons-store");
 
-test("titles for readers, a neutral label for the others", async () => {
+test("titles for readers, a neutral label for the others", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.push(url);
+    return Response.json({ targets: {} });
+  });
   const [known, hidden] = [`/#page=${PAGE}`, `/#page=${HIDDEN}`];
   assert.equal(store.shownLinkText(hidden, "SECRET"), "SECRET", "a published page keeps the texts it was sent");
   store.setLinkTargetPages([{ id: PAGE, title: "Plan 2", icon: "", kind: "document" }]);

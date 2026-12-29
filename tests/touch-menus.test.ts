@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 const root = join(import.meta.dirname, "..");
 const PRESS = "a long press";
-const WAYS: Record<string, [number, string]> = {
+const WAYS = {
   "modules/screens/ui/database-phone.tsx": [1, `${PRESS} selects the card, "…" has the actions`],
   "modules/screens/ui/database-view.tsx": [3, `view tabs and column headers: ${PRESS}; records and option chips: a finger drags them, the actions are in the record's "…", the selection's bar and the field's settings`],
   "modules/documents/ui/document-block-controls.tsx": [1, "the block's handle opens the same menu"],
@@ -41,12 +41,12 @@ const WAYS: Record<string, [number, string]> = {
   "modules/app-shell/ui/sidebar/sidebar-rows.tsx": [2, `the "…" beside a section's heading; while customising ${PRESS} shows the row's tools`],
   "modules/app-shell/ui/sidebar/use-space-tree.tsx": [1, PRESS],
   "modules/document-model/document-schema.ts": [1, PRESS],
-};
+} satisfies Record<string, [number, string]>;
 
 test("every menu of a right click has a way by touch", () => {
   const found: Record<string, number> = {};
   for (const dir of ["modules", "app", "src"])
-    for (const entry of readdirSync(join(root, dir), { recursive: true }) as string[]) {
+    for (const entry of readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })) {
       if (!/\.tsx?$/.test(entry)) continue;
       const file = `${dir}/${entry}`;
       const code = readFileSync(join(root, file), "utf8").replace(/^\s*\/\/.*$/gm, "");

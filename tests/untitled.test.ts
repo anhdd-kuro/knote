@@ -5,13 +5,16 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { Window } from "happy-dom";
+import { z } from "zod";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["document", "Node", "HTMLElement", "Element", "HTMLTextAreaElement", "MutationObserver", "DOMParser", "getComputedStyle", "ResizeObserver", "Event", "KeyboardEvent"]) g[key] ??= (win as unknown as Record<string, unknown>)[key];
-g.window ??= win;
-g.IS_REACT_ACT_ENVIRONMENT = true;
-Object.defineProperty(globalThis, "navigator", { value: win.navigator, configurable: true });
+const provide = <Value>(key: string, value: Value) => {
+  Object.defineProperty(globalThis, key, { configurable: true, enumerable: true, writable: true, value });
+};
+for (const key of ["document", "Node", "HTMLElement", "Element", "HTMLTextAreaElement", "MutationObserver", "DOMParser", "getComputedStyle", "ResizeObserver", "Event", "KeyboardEvent"] as const) if (!(key in globalThis)) provide(key, win[key]);
+provide("window", win);
+provide("navigator", win.navigator);
+provide("IS_REACT_ACT_ENVIRONMENT", true);
 after(() => win.happyDOM.close());
 
 const { UNTITLED, titleInField } = await import("../modules/shared/untitled");
@@ -23,7 +26,7 @@ const { Editor } = await import("@tiptap/core");
 const StarterKit = (await import("@tiptap/starter-kit")).default;
 
 test("the name for a page without one is known in every language and shown as empty", () => {
-  const names = readdirSync("locales").filter((file) => file.endsWith(".json")).map((file) => JSON.parse(readFileSync(`locales/${file}`, "utf8")).Untitled as string);
+  const names = readdirSync("locales").filter((file) => file.endsWith(".json")).map((file) => z.object({ Untitled: z.string() }).parse(JSON.parse(readFileSync(`locales/${file}`, "utf8"))).Untitled);
   assert.deepEqual([...UNTITLED].sort(), [...new Set(["Ohne Titel", "Untitled", ...names])].sort());
   for (const name of UNTITLED) assert.equal(titleInField(name), "");
   assert.equal(titleInField("Ohne Titel 2"), "Ohne Titel 2");
@@ -41,8 +44,8 @@ test("Enter in the title: the caret goes to the start of the text", async () => 
   await React.act(async () => root.render(React.createElement(PageTitleField, { defaultValue: "Title" })));
   const field = head.querySelector("textarea")!;
   const enter = (composing = false) => {
-    const event = new win.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: composing } as never);
-    field.dispatchEvent(event as unknown as Event);
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: composing });
+    field.dispatchEvent(event);
     return event.defaultPrevented;
   };
   editor.commands.setTextSelection(12);

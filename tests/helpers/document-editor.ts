@@ -11,12 +11,14 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-document-editor-"));
 process.env.APP_URL = "https://flowplan.example.test";
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-const NEEDED = ["document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent", "Range", "ResizeObserver", "IntersectionObserver", "localStorage", "CustomEvent", "Event", "ClipboardEvent"];
-g.window ??= win;
-for (const key of NEEDED) if (!(key in g)) g[key] = (win as unknown as Record<string, unknown>)[key];
-g.requestAnimationFrame ??= (run: () => void) => setTimeout(run, 0);
-g.cancelAnimationFrame ??= (id: number) => clearTimeout(id);
+const NEEDED = ["document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent", "Range", "ResizeObserver", "IntersectionObserver", "localStorage", "CustomEvent", "Event", "ClipboardEvent"] as const;
+const provide = <Value>(key: string, value: Value) => {
+  if (!(key in globalThis)) Object.defineProperty(globalThis, key, { configurable: true, enumerable: true, writable: true, value });
+};
+provide("window", win);
+for (const key of NEEDED) provide(key, win[key]);
+provide("requestAnimationFrame", win.requestAnimationFrame.bind(win));
+provide("cancelAnimationFrame", win.cancelAnimationFrame.bind(win));
 export const closeWindow = () => win.happyDOM.close();
 
 const { Editor } = await import("@tiptap/core");
@@ -32,10 +34,10 @@ const { htmlState } = await import("../../modules/document-model/document-server
 
 export type TestEditor = InstanceType<typeof Editor>;
 export function open(doc: Y.Doc): TestEditor {
-  const element = win.document.createElement("div");
-  win.document.body.appendChild(element);
+  const element = document.createElement("div");
+  document.body.appendChild(element);
   return new Editor({
-    element: element as unknown as HTMLElement,
+    element,
     extensions: [...documentExtensions, BlockShortcuts, PlainNewLine, ColumnKeys, RemoteSelection, HeadingFolds.configure({ pageId: "p", rowId: null, enabled: true }), Collaboration.configure({ document: doc })],
   });
 }
@@ -49,12 +51,12 @@ export function editorOf(html: string) {
 export function otherPerson(doc: Y.Doc) {
   const theirs = new Y.Doc();
   Y.applyUpdate(theirs, Y.encodeStateAsUpdate(doc));
-  theirs.on("update", (update: Uint8Array, origin: unknown) => origin !== "sync" && Y.applyUpdate(doc, update, "remote"));
-  doc.on("update", (update: Uint8Array, origin: unknown) => origin !== "remote" && Y.applyUpdate(theirs, update, "sync"));
+  theirs.on("update", (update, origin) => origin !== "sync" && Y.applyUpdate(doc, update, "remote"));
+  doc.on("update", (update, origin) => origin !== "remote" && Y.applyUpdate(theirs, update, "sync"));
   return open(theirs);
 }
 export const press = (editor: TestEditor, key: string, mods: { shiftKey?: boolean; ctrlKey?: boolean } = {}) =>
-  !!editor.view.someProp("handleKeyDown", (f) => f(editor.view, new win.KeyboardEvent("keydown", { key, ...mods }) as unknown as KeyboardEvent));
+  !!editor.view.someProp("handleKeyDown", (f) => f(editor.view, new KeyboardEvent("keydown", { key, ...mods })));
 
 // The caret `offset` characters into the text `text` (its end without one).
 export function caretIn(editor: TestEditor, text: string, offset = text.length) {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { z } from "zod";
 import { KNOWN_FILE, causesOf, compareKnown, knownText } from "../scripts/gallery/axe-check";
 import type { AxeFinding } from "../scripts/gallery/axe";
 import { SCENES } from "../scripts/gallery/scenes";
@@ -22,7 +23,7 @@ test("axe findings: a new cause counts, a gone one only when every scene was loo
 });
 
 test("the list of known axe findings has every cause once", () => {
-  const { causes } = JSON.parse(readFileSync(KNOWN_FILE, "utf8")) as { causes: { rule: string; where: string }[] };
+  const { causes } = z.object({ causes: z.array(z.object({ rule: z.string(), where: z.string() })) }).parse(JSON.parse(readFileSync(KNOWN_FILE, "utf8")));
   const keys = causes.map((c) => `${c.rule} ${c.where}`);
   assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
 });
@@ -32,7 +33,7 @@ test("a cause that stays keeps its reason when the list is written again", () =>
     { rule: "region", where: "div.toast", impact: "moderate", reason: "Meant that way." },
     { rule: "button-name", where: "button.x", impact: "critical" },
   ];
-  const written = JSON.parse(knownText(list)).causes as { rule: string; reason?: string }[];
+  const { causes: written } = z.object({ causes: z.array(z.object({ rule: z.string(), reason: z.string().optional() })) }).parse(JSON.parse(knownText(list)));
   assert.deepEqual(written.map((c) => [c.rule, c.reason]), [["button-name", undefined], ["region", "Meant that way."]]);
 });
 

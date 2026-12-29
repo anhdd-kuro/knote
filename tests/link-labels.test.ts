@@ -3,14 +3,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HIDDEN_LINK_LABELS, isLabelPlaceholder, labelWithTitle, pageLinksIn, relabelLinks, showsTitle } from "../modules/document-model/link-labels";
 import { existsSync, readFileSync } from "node:fs";
+import { z } from "zod";
 import { relabelMentions } from "../modules/whiteboards/whiteboard-richtext";
 
 const PAGE = "0b7c6a4e-1d2f-4a3b-9c8d-7e6f5a4b3c2d";
 
+const translated = z.object({ "Page without access": z.string().optional() });
 test("the neutral labels are the catalogues' own words", () => {
   for (const [locale, label] of Object.entries(HIDDEN_LINK_LABELS)) {
     const file = new URL(`../locales/${locale}.json`, import.meta.url);
-    const own = locale === "de" ? "Seite ohne Zugriff" : existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, string>)["Page without access"] : undefined;
+    const own = locale === "de" ? "Seite ohne Zugriff" : existsSync(file) ? translated.parse(JSON.parse(readFileSync(file, "utf8")))["Page without access"] : undefined;
     assert.equal(label, own ?? "Page without access", locale);
   }
 });

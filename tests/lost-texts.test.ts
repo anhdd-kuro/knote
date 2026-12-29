@@ -11,15 +11,15 @@ import { Session, type SessionInfo } from "../modules/office/ui/sheet/session";
 import type { Op } from "../modules/office/ui/sheet/op";
 import { OwnTexts, type Op as SlideOp, type Para } from "../modules/office/ui/slides/model";
 
-type Items = Y.Map<Y.Map<unknown>>;
+const itemsOf = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("items");
 function boards() {
   const first = new Y.Doc();
-  (first.getMap("items") as Items).set("n", new Y.Map<unknown>(Object.entries({ type: "sticky", x: 0, text: "Eins" })));
+  itemsOf(first).set("n", new Y.Map<unknown>(Object.entries({ type: "sticky", x: 0, text: "Eins" })));
   const people = [1, 2, 3].map((client) => {
     const doc = new Y.Doc();
     doc.clientID = client;
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(first), "remote");
-    const items = doc.getMap("items") as Items;
+    const items = itemsOf(doc);
     const lost: string[] = [],
       shown: string[] = [];
     watchTexts(items, { lost: (text) => lost.push(text), replaced: (_id, text) => shown.push(text) });
@@ -91,13 +91,13 @@ function sheets() {
   const bytes = model.toBytes(),
     info: SessionInfo = { ids: ["s1"], dims: { s1: [9, 9] }, trace: [], order: { past: [], behind: {} } };
   const up: { from: string; data: Uint8Array }[] = [],
-    lost: Record<string, string[]> = { a: [], b: [] };
+    lost = { a: new Array<string>(), b: new Array<string>() };
   const people = ["a", "b"].map((name) => new Session(engine, bytes, info, "en", 0, name, (data) => up.push({ from: name, data })));
   let seq = 0;
   const all = () => {
     for (let next; (next = up.shift()); ) {
       seq++;
-      for (const s of people) lost[s.me].push(...s.receive(seq, s.me === next.from, next.data).lost);
+      for (const s of people) lost[s === people[0] ? "a" : "b"].push(...s.receive(seq, s.me === next.from, next.data).lost);
     }
   };
   return { a: people[0], b: people[1], lost, all };
@@ -140,13 +140,13 @@ test("spreadsheet: a cell opened before the other's text came, rows moved, and c
 });
 
 const paras = (t: string): Para[] => [{ runs: [{ t }] }];
-const title = (t: string, b?: number, w?: string): SlideOp => ({ o: "el=", on: "s", id: "title", set: { paras: paras(t) }, b, w });
+const title = (t: string, b?: number, w?: string, id = "title"): SlideOp => ({ o: "el=", on: "s", id, set: { paras: paras(t) }, b, w });
 
 test("presentation: the title that went is told to its author", () => {
   const mine = new OwnTexts();
   assert.deepEqual(mine.receive([title("Meiner", 0, "")], true, 1), []);
   // Another element, only its place, the same text.
-  assert.deepEqual(mine.receive([{ ...title("X", 0, ""), id: "other" } as SlideOp, { o: "el=", on: "s", id: "title", set: { x: 5 }, b: 0 }, title("Meiner", 0)], false, 2), []);
+  assert.deepEqual(mine.receive([title("X", 0, "", "other"), { o: "el=", on: "s", id: "title", set: { x: 5 }, b: 0 }, title("Meiner", 0)], false, 2), []);
   assert.deepEqual(mine.receive([title("Ihrer", 0, "")], false, 3), ["Meiner"]);
   assert.deepEqual(mine.receive([title("Ihrer 2", 0, "")], false, 4), []);
   // Written over by somebody who had it, or whose window does not say.
@@ -163,22 +163,22 @@ test("presentation: the title that went is told to its author", () => {
 
 test("whiteboard: a text written offline, the window opened again, is told as lost too", () => {
   const start = new Y.Doc();
-  (start.getMap("items") as Items).set("n", new Y.Map<unknown>(Object.entries({ type: "sticky", x: 0, text: "Eins" })));
+  itemsOf(start).set("n", new Y.Map<unknown>(Object.entries({ type: "sticky", x: 0, text: "Eins" })));
   const base = Y.encodeStateAsUpdate(start);
   const write = (client: number, ...texts: string[]) => {
     const doc = new Y.Doc();
     doc.clientID = client;
     Y.applyUpdate(doc, base);
     const before = Y.encodeStateVector(doc);
-    for (const text of texts) (doc.getMap("items") as Items).get("n")!.set("text", text);
+    for (const text of texts) itemsOf(doc).get("n")!.set("text", text);
     return Y.encodeStateAsUpdate(doc, before);
   };
   const open = () => {
     const doc = new Y.Doc();
     Y.applyUpdate(doc, base, "remote");
     const lost: string[] = [];
-    const { kept } = watchTexts(doc.getMap("items") as Items, { lost: (text) => lost.push(text) });
-    return { doc, lost, text: () => (doc.getMap("items") as Items).get("n")!.get("text"), keep: (update: Uint8Array) => (Y.applyUpdate(doc, update, "remote"), kept(update)) };
+    const { kept } = watchTexts(itemsOf(doc), { lost: (text) => lost.push(text) });
+    return { doc, lost, text: () => itemsOf(doc).get("n")!.get("text"), keep: (update: Uint8Array) => (Y.applyUpdate(doc, update, "remote"), kept(update)) };
   };
   for (const [mine, theirs] of [[1, 2], [2, 1]])
     for (const keptFirst of [true, false]) {
@@ -195,7 +195,7 @@ test("whiteboard: a text written offline, the window opened again, is told as lo
     reader = new Y.Doc();
   Y.applyUpdate(reader, base);
   Y.applyUpdate(reader, own);
-  (reader.getMap("items") as Items).get("n")!.set("text", "Meins, ergänzt");
+  itemsOf(reader).get("n")!.set("text", "Meins, ergänzt");
   const window = open();
   Y.applyUpdate(window.doc, Y.encodeStateAsUpdate(reader), "remote");
   window.keep(own);

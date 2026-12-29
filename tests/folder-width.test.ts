@@ -7,6 +7,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity, Page } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
+import { rejectionStatus } from "./helpers/rejection";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-folder-width-"));
 const { run, id, one } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -16,12 +18,12 @@ const { folderWideFromAbove } = await import("../modules/folders/folder-width-se
 
 const uid = id();
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Kim", "kim@example.test");
-const user = { id: uid, name: "Kim", email: "kim@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+const user: Identity = { id: uid, name: "Kim", email: "kim@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
 const workspaceId = await createWorkspace(uid, "Folders");
 const spaceId = (await bootstrap(user, workspaceId)).spaces[0].id;
 const make = async (title: string, parentId: string | null = null, kind = "folder") =>
-  ((await command(user, { action: "page.create", workspaceId, spaceId, parentId, title, kind })) as { id: string }).id;
-const update = (pageId: string, patch: Record<string, unknown>) => command(user, { action: "page.update", pageId, patch });
+  createdResult(await command(user, { action: "page.create", workspaceId, spaceId, parentId, title, kind })).id;
+const update = (pageId: string, patch: Partial<Record<"full_width" | "full_width_below", boolean>>) => command(user, { action: "page.update", pageId, patch });
 const stored = async (pageId: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pageId))!;
 const wide = async () => foldersWideFromAbove((await bootstrap(user, workspaceId)).pages);
 
@@ -59,7 +61,7 @@ test("existing and later subfolders at every level; other pages and other folder
   for (const [pageId, expected] of [[later, true], [sub, true], [top, false], [belowDoc, false], [doc, false]] as const)
     assert.equal(await folderWideFromAbove(await stored(pageId)), expected);
   // A copy keeps it; switching the folder to narrow ends it.
-  const copy = ((await command(user, { action: "page.duplicate", pageId: top })) as { id: string }).id;
+  const copy = createdResult(await command(user, { action: "page.duplicate", pageId: top })).id;
   assert.equal((await stored(copy)).full_width_below, 1);
   await update(copy, { full_width: false });
   assert.equal((await stored(copy)).full_width_below, 0);
@@ -70,5 +72,5 @@ test("existing and later subfolders at every level; other pages and other folder
 
 test("only for folders", async () => {
   const doc = await make("Text", null, "document");
-  await assert.rejects(update(doc, { full_width_below: true }), (e: unknown) => (e as { status?: number }).status === 400);
+  await assert.rejects(update(doc, { full_width_below: true }), (cause) => rejectionStatus(cause) === 400);
 });

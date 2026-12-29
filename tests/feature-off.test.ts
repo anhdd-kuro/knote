@@ -3,17 +3,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { Window } from "happy-dom";
+import { installDom } from "./helpers/dom-window";
 
 registerHooks({
   resolve: (name, context, next) => (name === "next/error" ? { url: "data:text/javascript,export const catchError=()=>({children})=>children", shortCircuit: true } : next(name, context)),
   load: (url, context, next) => (/\.css(\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, context)),
 });
 
-test("what is hidden by default is not called the person's own choice", async () => {
-  const win = new Window({ url: "https://flowplan.test/" });
-  Object.defineProperty(globalThis, "navigator", { value: win.navigator, configurable: true });
-  Object.assign(globalThis, { window: win, document: win.document, location: win.location, localStorage: win.localStorage, HTMLElement: win.HTMLElement, Element: win.Element, Node: win.Node, Event: win.Event, IS_REACT_ACT_ENVIRONMENT: true });
+test("what is hidden by default is not called the person's own choice", async (t) => {
+  installDom(t, ["Event", "navigator", "location", "localStorage"]);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const { act, createElement } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { setFeatureModulesFromServer } = await import("../modules/feature-modules/feature-modules-client");

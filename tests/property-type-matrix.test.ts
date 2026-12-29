@@ -199,7 +199,7 @@ test("calculations over a rollup are written like its cells", async () => {
   const { summaryText } = await import("../modules/databases/database-summary");
   const { chartNumberText } = await import("../modules/database-model/database-chart");
   const of = (rollupField: string, aggregate: Field["aggregate"]) => numberFields([title, relation, { id: "f", name: "F", type: "rollup", relationField: "rel", rollupField, aggregate }], schemas);
-  const footer = (fields: Field[]) => plain(summaryText({ calculation: "sum", value: 2469, errors: 0 } as never, fields[2]));
+  const footer = (fields: Field[]) => plain(summaryText({ calculation: "sum", value: 2469, errors: 0, overflow: false }, fields[2]));
   assert.equal(footer(of("price", "sum")), "Σ 2.469,00 €");
   assert.equal(footer(of("price", "count")), "Σ 2.469");
   assert.equal(plain(chartNumberText(2469, "sum", "f", of("price", "sum"))), "2.469,00 €");

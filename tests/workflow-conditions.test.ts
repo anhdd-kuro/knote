@@ -145,7 +145,7 @@ test("moving dates: Find, If and Switch take today in the workflow's time zone",
   // A text that happens to say so stays a text.
   assert.equal(await holds([rule("{{t.word}}", "eq", { value: "@today" })], { t: { word: "@today" } }), true);
   const cases = [switchCaseSchema.parse({ id: "late", op: "before", value: "@today" })];
-  assert.equal(((await logicSwitch(run({ value: "{{t.day}}", cases }, { t: { day: "2026-02-20" } }))) as { port: string }).port, "case:late");
+  assert.equal(z.object({ port: z.string() }).parse(await logicSwitch(run({ value: "{{t.day}}", cases }, { t: { day: "2026-02-20" } }))).port, "case:late");
 });
 
 test("the editor shows several values, the end of a range and the number of days", () => {

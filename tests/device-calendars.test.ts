@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Identity, Page } from "../modules/shared/types";
+import { createdResult } from "./helpers/created-result";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-device-calendars-"));
 const { id, one, all, run } = await import("../modules/platform/db");
@@ -244,7 +245,7 @@ test("only members who may write, only into their own link's database", async ()
 test("the space of a new database: the one chosen, only where the person may write (#1887)", async () => {
   const acc = await account("Dora");
   await run("INSERT INTO members VALUES(?,?,?)", wid, acc.user.id, "editor");
-  const make = async (user: Identity, name: string, extra: Record<string, unknown> = {}) => ((await command(user, { action: "space.create", workspaceId: wid, name, ...extra })) as { id: string }).id;
+  const make = async (user: Identity, name: string, extra: { private?: boolean } = {}) => createdResult(await command(user, { action: "space.create", workspaceId: wid, name, ...extra })).id;
   const shared = await make(anna.user, "Termine"),
     hidden = await make(anna.user, "Annas Bereich", { private: true }),
     secret = await make(acc.user, "Tresor", { private: true });
@@ -255,7 +256,7 @@ test("the space of a new database: the one chosen, only where the person may wri
   assert.ok(!names.includes("Annas Bereich") && !names.includes("Tresor"));
   await assert.rejects(async () => await deviceCalendarSpaces(gast.user, wid), (e: { status?: number }) => e.status === 403);
   await assert.rejects(async () => await deviceCalendarSpaces(stranger.user, wid));
-  const into = (spaceId: string, calendar = "cal-dora", extra: Record<string, unknown> = {}) => sync(acc.user, [holiday], { source: source(calendar, "device-dora-phone"), spaceId, ...extra });
+  const into = (spaceId: string, calendar = "cal-dora", extra: Partial<z.input<typeof syncInput>> = {}) => sync(acc.user, [holiday], { source: source(calendar, "device-dora-phone"), spaceId, ...extra });
   // Refused without leaving a link or a database behind.
   for (const bad of [hidden, elsewhere, id()]) await assert.rejects(async () => await into(bad), (e: { status?: number; message?: string }) => e.status === 409 && /Bereich nicht gefunden/.test(e.message ?? ""));
   await assert.rejects(async () => await into(secret), (e: { status?: number }) => e.status === 409);

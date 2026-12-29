@@ -2,13 +2,18 @@
 // goes the whole way through the real routes – discovery, registration, the
 // consent, tokens, a tool call, renewal, giving back – and then everything
 // somebody could try. No network: the metadata document comes from the test.
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { inRequestScope } from "./helpers/next-request";
+import { keysOf } from "./helpers/keys-of";
+import { toolList, toolResult } from "./helpers/mcp-response";
+import type { RawRequest } from "../modules/auth/oauth";
+import type { JsonValue } from "../modules/shared/json-value";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-oauth-"));
 const ORIGIN = "https://flowplan.example.test";
@@ -32,12 +37,12 @@ const RESOURCE = `${ORIGIN}/api/mcp`;
 const BACK = "https://chat.example.com/connector/callback";
 const b64 = (data: Buffer) => data.toString("base64url");
 type Person = Identity & { cookie: string };
-async function person(name: string, more: Record<string, unknown> = {}): Promise<Person> {
+async function person(name: string): Promise<Person> {
   const uid = id(),
     email = `${name.toLowerCase()}@example.test`;
-  await run("INSERT INTO users(id,subject,name,email,demo_until) VALUES(?,?,?,?,?)", uid, uid, name, email, (more.demo_until as number) ?? null);
+  await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, email);
   const session = await createSession(uid, [], undefined, {}, new Headers());
-  return { id: uid, name, email, disabled: 0, avatar: null, groups: [], isAdmin: false, cookie: `${cookieName}=${session.token}`, ...more } as unknown as Person;
+  return { id: uid, name, email, disabled: 0, avatar: null, groups: [], isAdmin: false, created_at: "", cookie: `${cookieName}=${session.token}` };
 }
 const ana = await person("Ana"),
   ben = await person("Ben");
@@ -46,48 +51,54 @@ const spaceId = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspac
 const pageId = await createPage(wid, spaceId, ana.id, "Workshop");
 
 // The apps' HTTP: through the one API route, as from outside.
-type Sent = { status: number; headers: Headers; body: Record<string, any> };
+const answerBody = z.record(z.string(), z.json());
+type Sent = { status: number; headers: Headers; body: z.infer<typeof answerBody> };
+const text = (answer: Sent, key: string) => z.string().parse(answer.body[key]);
+const toolText = (answer: Sent) => toolResult.parse(answer.body.result).content[0].text;
 async function api(method: "GET" | "POST", path: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<Sent> {
-  const req = new Request(`${ORIGIN}/api/${path}`, { method, headers: { host: "flowplan.example.test", ...headers }, ...(body === undefined ? {} : { body }) });
+  const init: RequestInit = { method, headers: { host: "flowplan.example.test", ...headers } };
+  if (body !== undefined) init.body = body;
+  const req = new Request(`${ORIGIN}/api/${path}`, init);
   const { value: answer } = await inRequestScope(req, async () => await (method === "GET" ? apiGet : apiPost)(req, { params: Promise.resolve({ path: path.split("?")[0].split("/") }) }));
-  const text = await answer.text();
-  return { status: answer.status, headers: answer.headers, body: text ? JSON.parse(text) : {} };
+  const written = await answer.text();
+  return { status: answer.status, headers: answer.headers, body: answerBody.parse(written ? JSON.parse(written) : {}) };
 }
 const json = { "content-type": "application/json" };
-const register = async (body: unknown, headers: Record<string, string> = {}) => await api("POST", "oauth/register", JSON.stringify(body), { ...json, ...headers });
+const register = async (body: JsonValue, headers: Record<string, string> = {}) => await api("POST", "oauth/register", JSON.stringify(body), { ...json, ...headers });
 const token = async (params: Record<string, string>) => await api("POST", "oauth/token", new URLSearchParams(params));
-const mcp = async (bearer: string | null, method = "tools/list", params?: unknown) =>
-  await api("POST", "mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }), { ...json, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) });
-const call = async (bearer: string, name: string, args: unknown) => await mcp(bearer, "tools/call", { name, arguments: args });
+const mcp = async (bearer: string | null, method = "tools/list", params?: JsonValue) =>
+  await api("POST", "mcp", JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), bearer ? { ...json, authorization: `Bearer ${bearer}` } : json);
+const call = async (bearer: string, name: string, args: JsonValue) => await mcp(bearer, "tools/call", { name, arguments: args });
 
 const pkce = () => {
   const verifier = b64(randomBytes(32));
   return { verifier, challenge: b64(createHash("sha256").update(verifier).digest()) };
 };
 // The app's address for the browser.
-function authorizeRequest(clientId: string, more: Record<string, string> = {}) {
+function authorizeRequest(clientId: string, more: RawRequest = {}) {
   const { verifier, challenge } = pkce();
-  const request: Record<string, string> = { response_type: "code", client_id: clientId, redirect_uri: BACK, scope: "read", state: "s-1", code_challenge: challenge, code_challenge_method: "S256", resource: RESOURCE, ...more };
+  const request: RawRequest = { response_type: "code", client_id: clientId, redirect_uri: BACK, scope: "read", state: "s-1", code_challenge: challenge, code_challenge_method: "S256", resource: RESOURCE, ...more };
   return { verifier, request };
 }
-const consent = async (who: Person, request: Record<string, string>, more: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
+const consent = async (who: Person, request: RawRequest, more: { approve?: boolean; scope?: string; account?: string } = {}, headers: Record<string, string> = {}) =>
   await api("POST", "oauth/consent", JSON.stringify({ request, approve: true, scope: "read", account: who.id, ...more }), { ...json, origin: ORIGIN, cookie: who.cookie, ...headers });
-const newClient = async (uris: string[] = [BACK], name = "Chat") => (await register({ client_name: name, redirect_uris: uris })).body.client_id as string;
+const newClient = async (uris: string[] = [BACK], name = "Chat") => text(await register({ client_name: name, redirect_uris: uris }), "client_id");
 
-type Tokens = { access_token: string; refresh_token: string; scope: string; expires_in: number; token_type: string };
+const issued = z.object({ access_token: z.string(), refresh_token: z.string(), scope: z.string(), expires_in: z.number(), token_type: z.string() });
+const app = z.object({ id: z.string(), name: z.string(), host: z.string().nullable(), scope: z.string(), lastUsedAt: z.number().nullable(), createdAt: z.number() });
 async function connect(who: Person = ana, scope: "read" | "write" = "read", clientId?: string) {
   const client = clientId ?? (await newClient());
   const { verifier, request } = authorizeRequest(client);
   const agreed = await consent(who, request, { scope });
   assert.equal(agreed.status, 200, JSON.stringify(agreed.body));
-  const code = new URL(agreed.body.redirect).searchParams.get("code")!;
+  const code = new URL(text(agreed, "redirect")).searchParams.get("code")!;
   const params = { grant_type: "authorization_code", client_id: client, redirect_uri: BACK, code, code_verifier: verifier, resource: RESOURCE };
   const got = await token(params);
   assert.equal(got.status, 200, JSON.stringify(got.body));
-  return { client, params, ...(got.body as Tokens) };
+  return { client, params, ...issued.parse(got.body) };
 }
 const renew = async (client: string, refresh: string) => await token({ grant_type: "refresh_token", client_id: client, refresh_token: refresh });
-const connections = async (who: Person) => (await api("GET", "oauth/apps", undefined, { cookie: who.cookie })).body.apps as { id: string; name: string; host: string | null; scope: string; lastUsedAt: number | null; createdAt: number }[];
+const connections = async (who: Person) => z.array(app).parse((await api("GET", "oauth/apps", undefined, { cookie: who.cookie })).body.apps);
 const kinds = async (kind: string) => await all<{ actor_id: string; severity: string; detail: string }>("SELECT actor_id,severity,detail FROM security_events WHERE kind=? ORDER BY at", kind);
 
 test("a registered app goes the whole way: discovery, consent, a tool call, renewal, giving back", async () => {
@@ -119,31 +130,31 @@ test("a registered app goes the whole way: discovery, consent, a tool call, rene
   assert.equal(registered.body.token_endpoint_auth_method, "none");
   assert.equal(registered.body.client_secret, undefined);
 
-  const { verifier, request } = authorizeRequest(registered.body.client_id);
+  const { verifier, request } = authorizeRequest(text(registered, "client_id"));
   const agreed = await consent(ana, request);
-  const back = new URL(agreed.body.redirect);
+  const back = new URL(text(agreed, "redirect"));
   assert.equal(back.origin + back.pathname, BACK);
   assert.equal(back.searchParams.get("state"), "s-1");
   assert.equal(back.searchParams.get("iss"), ORIGIN);
-  const got = await token({ grant_type: "authorization_code", client_id: registered.body.client_id, redirect_uri: BACK, code: back.searchParams.get("code")!, code_verifier: verifier, resource: RESOURCE });
+  const got = await token({ grant_type: "authorization_code", client_id: text(registered, "client_id"), redirect_uri: BACK, code: back.searchParams.get("code")!, code_verifier: verifier, resource: RESOURCE });
   assert.equal(got.status, 200, JSON.stringify(got.body));
   assert.equal(got.headers.get("cache-control"), "no-store");
-  const tokens = got.body as Tokens;
+  const tokens = issued.parse(got.body);
   assert.deepEqual([tokens.token_type, tokens.expires_in, tokens.scope], ["Bearer", 3600, "read"]);
 
   const answer = await call(tokens.access_token, "read_page", { pageId });
   assert.equal(answer.status, 200);
-  assert.match(answer.body.result.content[0].text, /Workshop/);
+  assert.match(toolText(answer), /Workshop/);
   const [app] = await connections(ana);
   assert.deepEqual([app.name, app.host, app.scope], ["Chat", "chat.example.com", "read"]);
   assert.ok(app.lastUsedAt && app.createdAt);
 
-  const next = await renew(registered.body.client_id, tokens.refresh_token);
+  const next = await renew(text(registered, "client_id"), tokens.refresh_token);
   assert.equal(next.status, 200);
-  assert.equal((await mcp(next.body.access_token)).status, 200);
+  assert.equal((await mcp(text(next, "access_token"))).status, 200);
 
-  assert.equal((await api("POST", "oauth/revoke", new URLSearchParams({ token: next.body.refresh_token, client_id: registered.body.client_id }))).status, 200);
-  assert.equal((await mcp(next.body.access_token)).status, 401);
+  assert.equal((await api("POST", "oauth/revoke", new URLSearchParams({ token: text(next, "refresh_token"), client_id: text(registered, "client_id") }))).status, 200);
+  assert.equal((await mcp(text(next, "access_token"))).status, 401);
   assert.equal((await mcp(tokens.access_token)).status, 401);
   assert.deepEqual(await connections(ana), []);
 });
@@ -154,16 +165,17 @@ const DOCUMENT = "https://chat.example.com/oauth/client.json";
 const document = { client_id: DOCUMENT, client_name: "Chat by document", redirect_uris: [BACK, "cursor://callback"] };
 const original = clients.documentRequest.send;
 let fetched: string[] = [];
-function serve(body: unknown, status = 200, headers: Record<string, string> = {}) {
+function serve(body: JsonValue, status = 200, headers: Record<string, string> = {}) {
   fetched = [];
+  mock.restoreAll();
   clients.forgetDocuments();
-  clients.documentRequest.send = (async (url: string) => {
+  mock.method(clients.documentRequest, "send", async (url: string) => {
     fetched.push(url);
-    return { status, headers, body: typeof body === "string" ? body : JSON.stringify(body) };
-  }) as typeof original;
+    return { status, headers, body: z.string().safeParse(body).data ?? JSON.stringify(body) };
+  });
 }
 afterEach(() => {
-  clients.documentRequest.send = original;
+  mock.restoreAll();
   clients.forgetDocuments();
 });
 
@@ -243,8 +255,8 @@ test("registration: limits per address, checked addresses, clean names, unused o
   assert.equal((await register({ redirect_uris: [BACK], grant_types: ["client_credentials"] })).status, 400);
   assert.equal((await register({ redirect_uris: [BACK], client_name: "x".repeat(40_000) })).status, 413);
   const odd = await register({ redirect_uris: [BACK], client_name: `  Flow\u202Eplan\u0000\n${"x".repeat(200)}` });
-  assert.match(odd.body.client_name, /^Flow plan x+$/);
-  assert.equal([...odd.body.client_name].length, 80);
+  assert.match(text(odd, "client_name"), /^Flow plan x+$/);
+  assert.equal([...text(odd, "client_name")].length, 80);
   assert.equal((await register({ redirect_uris: [BACK], client_name: "\u200b" })).body.client_name, "chat.example.com");
   const answers = [];
   for (let i = 0; i < clients.REGISTRATIONS_PER_ADDRESS + 1; i++) answers.push((await register({ redirect_uris: [BACK] }, { "x-forwarded-for": "203.0.113.5" })).status);
@@ -253,7 +265,10 @@ test("registration: limits per address, checked addresses, clean names, unused o
   // The whole instance, whatever the addresses.
   const earlier = Date.now() - 10 * 3_600_000;
   let all_ = 0;
-  for (let i = 0; i < clients.REGISTRATIONS_PER_HOUR + 5; i++) if (await clients.registerClient({ redirect_uris: [BACK] }, `10.0.${i}`, earlier).catch(() => null)) all_++;
+  for (let i = 0; i < clients.REGISTRATIONS_PER_HOUR + 5; i++) {
+    const [made] = await Promise.allSettled([clients.registerClient({ redirect_uris: [BACK] }, `10.0.${i}`, earlier)]);
+    if (made.status === "fulfilled") all_++;
+  }
   assert.ok(all_ > 200 && all_ <= clients.REGISTRATIONS_PER_HOUR, String(all_));
   await assert.rejects(clients.registerClient({ redirect_uris: [BACK] }, "10.1.1.1", earlier), { status: 429 });
   // A day later the next registration clears what nobody used – not an app
@@ -270,7 +285,7 @@ test("registration: limits per address, checked addresses, clean names, unused o
 
 test("redirect addresses are matched exactly, only a program on the device may change its port", async () => {
   const named = [BACK, "http://127.0.0.1/callback", "http://localhost:3000/cb"];
-  const allowed = (uri: unknown) => clients.redirectAllowed(uri, named);
+  const allowed = <Uri,>(uri: Uri) => clients.redirectAllowed(uri, named);
   for (const uri of [BACK, "http://127.0.0.1:52001/callback", "http://127.0.0.1/callback", "http://localhost:9/cb"]) assert.ok(allowed(uri), uri);
   for (const uri of [`${BACK}/`, `${BACK}?x=1`, `${BACK}#x`, BACK.toUpperCase(), "https://chat.example.com:444/connector/callback", "https://chat.example.com.evil.test/connector/callback", "https://chat.example.com@evil.test/connector/callback", "https://evil.test/connector/callback", "http://chat.example.com/connector/callback", "http://127.0.0.1:52001/other", "http://localhost:52001/callback", "http://127.0.0.1.evil.test/callback", "https://127.0.0.1/callback", "//evil.test", "", undefined, [BACK]])
     assert.ok(!allowed(uri), String(uri));
@@ -278,9 +293,9 @@ test("redirect addresses are matched exactly, only a program on the device may c
 
 test("a wrong request is a page and never a way on: nobody is redirected on an error", async () => {
   const client = await newClient();
-  const problem = async (change: Record<string, string | undefined>) => {
-    const request = { ...authorizeRequest(client).request, ...change } as Record<string, string>;
-    for (const key of Object.keys(change)) if (change[key] === undefined) delete request[key];
+  const problem = async (change: RawRequest) => {
+    const request: RawRequest = { ...authorizeRequest(client).request, ...change };
+    for (const key of keysOf(change)) if (change[key] === undefined) delete request[key];
     const checked = await oauth.checkRequest(request, ana);
     assert.ok(!checked.ok, JSON.stringify(change));
     assert.ok(!JSON.stringify(checked).includes("evil.test"));
@@ -310,7 +325,7 @@ test("refusing leads back with an error and without a code; the state and the ap
   const uri = "https://chat.example.com/cb?tenant=7";
   const client = await newClient([uri]);
   const { request } = authorizeRequest(client, { redirect_uri: uri, state: "a&b=c d" });
-  const back = new URL((await consent(ana, request, { approve: false })).body.redirect);
+  const back = new URL(text(await consent(ana, request, { approve: false }), "redirect"));
   assert.deepEqual(Object.fromEntries(back.searchParams), { tenant: "7", error: "access_denied", state: "a&b=c d", iss: ORIGIN });
 });
 
@@ -330,9 +345,9 @@ test("only the signed-in person on Flowplan's own page can agree", async () => {
   assert.equal((await consent(ana, request, {}, { cookie: "", authorization: `Bearer ${personal.token}` })).status, 403);
   // Signed in as somebody else than the page showed.
   assert.equal((await consent(ana, request, { account: ben.id })).status, 409);
-  await assert.rejects(oauth.decide({ ...ana, demo: true } as Identity, { request, approve: true, account: ana.id }), { status: 403 });
-  await assert.rejects(oauth.decide({ ...ana, twoFactorSetup: true } as Identity, { request, approve: true, account: ana.id }), { status: 403 });
-  await assert.rejects(oauth.decide({ ...ana, apiScope: "write" } as Identity, { request, approve: true, account: ana.id }), { status: 403 });
+  await assert.rejects(oauth.decide({ ...ana, demo: true }, { request, approve: true, account: ana.id }), { status: 403 });
+  await assert.rejects(oauth.decide({ ...ana, twoFactorSetup: true }, { request, approve: true, account: ana.id }), { status: 403 });
+  await assert.rejects(oauth.decide({ ...ana, apiScope: "write" }, { request, approve: true, account: ana.id }), { status: 403 });
   assert.equal(await codes(), before);
   await run("DELETE FROM api_tokens WHERE user_id=?", ana.id);
 });
@@ -359,10 +374,10 @@ test("a code is bound to the app, its address, the verifier and the resource, an
   const client = await newClient(),
     other = await newClient();
   const { verifier, request } = authorizeRequest(client);
-  const code = new URL((await consent(ana, request)).body.redirect).searchParams.get("code")!;
+  const code = new URL(text(await consent(ana, request), "redirect")).searchParams.get("code")!;
   const right = { grant_type: "authorization_code", client_id: client, redirect_uri: BACK, code, code_verifier: verifier, resource: RESOURCE };
   assert.equal((await one<{ n: number }>("SELECT COUNT(*) n FROM oauth_codes WHERE code_hash=?", code))!.n, 0, "only its hash is stored");
-  for (const wrong of [{ client_id: other }, { redirect_uri: `${BACK}2` }, { code_verifier: pkce().verifier }, { code_verifier: "" }, { code_verifier: request.code_challenge }, { code: "fpg_x" }])
+  for (const wrong of [{ client_id: other }, { redirect_uri: `${BACK}2` }, { code_verifier: pkce().verifier }, { code_verifier: "" }, { code_verifier: request.code_challenge! }, { code: "fpg_x" }])
     assert.equal((await token({ ...right, ...wrong })).body.error, "invalid_grant", JSON.stringify(wrong));
   assert.equal((await token({ ...right, resource: "https://evil.test/api/mcp" })).body.error, "invalid_target");
   assert.equal((await token({ ...right, client_secret: "x" })).body.error, "invalid_client");
@@ -372,7 +387,7 @@ test("a code is bound to the app, its address, the verifier and the resource, an
   const both = await Promise.all([token(right), token(right)]);
   assert.deepEqual(both.map((a) => a.status).sort(), [200, 400]);
   // The second use ended what the first one got: it was somebody else's.
-  const got = both.find((a) => a.status === 200)!.body as Tokens;
+  const got = issued.parse(both.find((a) => a.status === 200)!.body);
   assert.equal((await mcp(got.access_token)).status, 401);
   assert.equal((await kinds("account.app_disconnected")).at(-1)!.severity, "warn");
 });
@@ -381,7 +396,7 @@ test("a code ends after two minutes and with the account", async () => {
   const client = await newClient();
   const get = async () => {
     const { verifier, request } = authorizeRequest(client);
-    const code = new URL((await consent(ben, request)).body.redirect).searchParams.get("code")!;
+    const code = new URL(text(await consent(ben, request), "redirect")).searchParams.get("code")!;
     return { grant_type: "authorization_code", client_id: client, redirect_uri: BACK, code, code_verifier: verifier };
   };
   await assert.rejects(oauth.tokenAnswer(await get(), Date.now() + oauth.CODE_LIFE + 1), { code: "invalid_grant" });
@@ -408,15 +423,15 @@ test("renewal rotates; a lost answer or two at once is forgiven for a minute, an
   const c = await connect();
   const two = await Promise.all([renew(c.client, c.refresh_token), renew(c.client, c.refresh_token)]);
   assert.deepEqual(two.map((a) => a.status), [200, 200], "two windows of the app at once");
-  assert.notEqual(two[0].body.refresh_token, two[1].body.refresh_token);
-  for (const a of two) assert.equal((await mcp(a.body.access_token)).status, 200);
+  assert.notEqual(text(two[0], "refresh_token"), text(two[1], "refresh_token"));
+  for (const a of two) assert.equal((await mcp(text(a, "access_token"))).status, 200);
   // The next renewal retires both of that generation.
-  const third = await renew(c.client, two[0].body.refresh_token);
+  const third = await renew(c.client, text(two[0], "refresh_token"));
   assert.equal(third.status, 200);
   // The first token is two generations old: a copy. Everything ends.
   assert.equal((await renew(c.client, c.refresh_token)).body.error, "invalid_grant");
-  assert.equal((await mcp(third.body.access_token)).status, 401);
-  assert.equal((await renew(c.client, third.body.refresh_token)).status, 400);
+  assert.equal((await mcp(text(third, "access_token"))).status, 401);
+  assert.equal((await renew(c.client, text(third, "refresh_token"))).status, 400);
   const event = (await kinds("account.app_disconnected")).at(-1)!;
   assert.deepEqual([event.actor_id, event.severity], [ana.id, "warn"]);
 });
@@ -438,8 +453,8 @@ test("a refresh token belongs to its app, never widens the access and ends after
   assert.equal(wide.body.scope, "read");
   assert.equal((await token({ grant_type: "refresh_token", client_id: c.client, refresh_token: c.access_token })).body.error, "invalid_grant");
   const now = Date.now();
-  await assert.rejects(oauth.tokenAnswer({ grant_type: "refresh_token", client_id: c.client, refresh_token: wide.body.refresh_token }, now + oauth.REFRESH_LIFE + 60_000), { code: "invalid_grant" });
-  assert.equal(await oauth.appIdentity(`Bearer ${wide.body.access_token}`, now + oauth.ACCESS_LIFE + 60_000), null, "an hour for the access token");
+  await assert.rejects(oauth.tokenAnswer({ grant_type: "refresh_token", client_id: c.client, refresh_token: text(wide, "refresh_token") }, now + oauth.REFRESH_LIFE + 60_000), { code: "invalid_grant" });
+  assert.equal(await oauth.appIdentity(`Bearer ${text(wide, "access_token")}`, now + oauth.ACCESS_LIFE + 60_000), null, "an hour for the access token");
   await run("DELETE FROM api_tokens");
 });
 
@@ -476,7 +491,7 @@ test("the tokens work at /api/mcp and nowhere else, never as a session or for ad
 test("read only means the same as for a personal token, and the app hears what it lacks", async () => {
   const c = await connect(ana, "read");
   const personal = await createApiToken(ana, { name: "r", scope: "read" });
-  const names = async (bearer: string) => ((await mcp(bearer)).body.result.tools as { name: string }[]).map((t) => t.name).sort();
+  const names = async (bearer: string) => toolList.parse((await mcp(bearer)).body.result).tools.map((t) => t.name).sort();
   assert.deepEqual(await names(c.access_token), await names(personal.token));
   const refused = await call(c.access_token, "create_page", { spaceId, title: "Nope" });
   assert.equal(refused.status, 403);
@@ -489,7 +504,7 @@ test("read only means the same as for a personal token, and the app hears what i
 test("the upload link a tool call hands out works, and ends with the connection", async () => {
   const c = await connect(ana, "write");
   const { PUT } = await import("../app/api/mcp/upload/[token]/handler");
-  const link = async () => JSON.parse((await call(c.access_token, "create_upload_link", { pageId, name: "a.txt" })).body.result.content[0].text).uploadUrl as string;
+  const link = async () => z.object({ uploadUrl: z.string() }).parse(JSON.parse(toolText(await call(c.access_token, "create_upload_link", { pageId, name: "a.txt" })))).uploadUrl;
   const send = async (url: string) => (await PUT(new Request(url, { method: "PUT", body: "hello" }), { params: Promise.resolve({ token: url.split("/").pop()! }) })).status;
   assert.equal(await send(await link()), 200);
   const left = await link();
@@ -551,7 +566,7 @@ test("like personal tokens: over with the account, resting while it is disabled,
   await run("DELETE FROM sessions WHERE user_id=?", cleo.id);
   assert.equal((await mcp(c.access_token)).status, 200);
   await run("UPDATE users SET disabled=1 WHERE id=?", cleo.id);
-  await transaction(async () => await deleteAccount({ ...ben, isAdmin: true } as Identity, cleo.id));
+  await transaction(async () => await deleteAccount({ ...ben, isAdmin: true }, cleo.id));
   assert.equal((await mcp(c.access_token)).status, 401);
   for (const table of ["oauth_connections", "oauth_tokens"]) assert.equal((await one<{ n: number }>(`SELECT COUNT(*) n FROM ${table}`))!.n, 0, table);
   assert.equal(await one("SELECT 1 FROM oauth_codes WHERE user_id=?", cleo.id), undefined);
@@ -559,7 +574,7 @@ test("like personal tokens: over with the account, resting while it is disabled,
 
 test("a blocked address is signed out, a moving instance issues nothing", async () => {
   const c = await connect();
-  await securityAction({ ...ben, isAdmin: true } as Identity, { action: "block.add", kind: "network", value: "203.0.113.0/24", hours: 24, reason: "" }, new Headers({ "x-forwarded-for": "198.51.100.1" }));
+  await securityAction({ ...ben, isAdmin: true }, { action: "block.add", kind: "network", value: "203.0.113.0/24", hours: 24, reason: "" }, new Headers({ "x-forwarded-for": "198.51.100.1" }));
   const blocked = { "x-forwarded-for": "203.0.113.9" };
   assert.equal((await api("POST", "oauth/token", new URLSearchParams({ grant_type: "refresh_token", client_id: c.client, refresh_token: c.refresh_token }), blocked).catch(() => ({ status: 403 }))).status, 403);
   await run("DELETE FROM security_blocks");
@@ -588,7 +603,7 @@ test("the settings list the apps apart from personal tokens; disconnecting is on
   assert.ok((await kinds("account.app_connected")).some((e) => e.actor_id === ana.id && e.detail === "write chat.example.com Chat"));
 
   const again = await connect(ana);
-  const admin = { ...ben, isAdmin: true } as Identity;
+  const admin = { ...ben, isAdmin: true };
   const row = (await securityOverview(Date.now(), admin)).tokens.find((t) => t.app)!;
   assert.deepEqual([row.name, row.host, row.prefix], ["Chat", "chat.example.com", ""]);
   await securityAction(admin, { action: "token.revoke", id: row.id }, new Headers());
@@ -611,7 +626,7 @@ test("merging accounts ends the connections, like personal tokens", async () => 
   const dora = await person("Dora"),
     dora2 = await person("Dora2");
   const c = await connect(dora);
-  await mergeAccounts({ ...ben, isAdmin: true } as Identity, dora.id, dora2.id);
+  await mergeAccounts({ ...ben, isAdmin: true }, dora.id, dora2.id);
   assert.equal((await mcp(c.access_token)).status, 401);
   assert.equal((await one<{ n: number }>("SELECT COUNT(*) n FROM oauth_codes WHERE user_id=?", dora.id))!.n, 0);
 });

@@ -126,9 +126,9 @@ test("a duplicated notebook and a duplicated document keep pictures of other pag
   await save(owner, from, first.id, [image(own), image(foreign)], 0);
   const linksOf = async (pid: string) => (await all<{ file_id: string }>("SELECT file_id FROM file_links WHERE page_id=?", pid)).map((l) => l.file_id);
   const picturesOf = async (pid: string) =>
-    [...(await store.pageInkDocs(pid)).values()].flatMap((s) => Object.values(s.doc.pages).flat()).map((i) => (i as InkImage).file);
+    [...(await store.pageInkDocs(pid)).values()].flatMap((s) => Object.values(s.doc.pages).flat()).map((i) => (i.type === "image" ? i.file : undefined));
 
-  const copy = ((await command(owner, { action: "page.duplicate", pageId: from })) as { id: string }).id;
+  const copy = createdResult(await command(owner, { action: "page.duplicate", pageId: from })).id;
   const kept = await picturesOf(copy);
   assert.equal(kept.length, 2);
   assert.ok(kept.includes(foreign) && !kept.includes(own), "the other page's file stays one file");
@@ -137,13 +137,13 @@ test("a duplicated notebook and a duplicated document keep pictures of other pag
   // A link the page no longer uses is not passed on.
   const unused = await attach(owner, other, png(14, 14, 0x66));
   await linkFile(unused, from, owner.id);
-  const again = ((await command(owner, { action: "page.duplicate", pageId: from })) as { id: string }).id;
+  const again = createdResult(await command(owner, { action: "page.duplicate", pageId: from })).id;
   assert.deepEqual(await linksOf(again), [foreign]);
 
   const doc = await create("Dokument", "document");
   await run("UPDATE documents SET html=? WHERE page_id=?", `<p>Text</p><img src="/api/files/${foreign}">`, doc);
   await linkFile(foreign, doc, owner.id);
-  const docCopy = ((await command(owner, { action: "page.duplicate", pageId: doc })) as { id: string }).id;
+  const docCopy = createdResult(await command(owner, { action: "page.duplicate", pageId: doc })).id;
   assert.match((await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", docCopy))!.html, new RegExp(foreign));
   assert.deepEqual(await linksOf(docCopy), [foreign]);
 
