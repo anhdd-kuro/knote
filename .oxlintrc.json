@@ -582,13 +582,6 @@
     "tailwindcss/prefer-theme-tokens": "error"
   },
   "overrides": [
-    {
-      "files": ["modules/editor-kit/ui/comment-composer.tsx"],
-      "rules": {
-        "react/immutability": "off",
-        "react/refs": "off"
-      }
-    },
     // Plain JS that runs without a bundler or installed packages (the service
     // worker, the production supervisor copied to /app, the release job before
     // `pnpm install`): zod is not available there, so typeof stays.
