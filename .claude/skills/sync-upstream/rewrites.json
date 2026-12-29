@@ -39945,7 +39945,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Ticket numbers: reject ticket.numbers previews of hidden properties and preserve the source property’s access rules on takeover copies. Call assertFieldsWritable for ticket.next, ticketTakeover and ticketFloor, and validateTicketPrefix before saving updated or imported ticket fields. Derive command input and output from the schema and CommandRunner, narrow nested identifiers and keep mail dispatch detached after commit."
+      "note": "Ticket numbers: reject ticket.numbers previews of hidden properties and preserve the source property’s access rules on takeover copies. Call assertFieldsWritable for ticket.next, ticketTakeover and ticketFloor, and validateTicketPrefix before saving updated or imported ticket fields. Derive command input and output from the schema and CommandRunner, narrow nested identifiers and keep mail dispatch detached after commit. row.update reads the record with sql.forNoKeyUpdate(), so two edits of different properties at the same moment both stay on PostgreSQL and rows that refer to the record can still be stored; before that lock come the automatic version (autoDatabaseSnapshot) and the tags a new list value names (tagCells, not for guests, who create none), in the order tags, database, record that database.update has; the tags also come before the lock that databaseVersion takes on the database."
     },
     {
       "from": "tests/browser/my-tasks-assign.spec.ts",
@@ -68836,7 +68836,7 @@
       "to": [
         "modules/platform/db-driver/dialect.ts"
       ],
-      "note": "Move the standalone Object.defineProperty getter for sql.name into the typed dialect object and resolve the active backend on every access."
+      "note": "Move the standalone Object.defineProperty getter for sql.name into the typed dialect object and resolve the active backend on every access. forNoKeyUpdate is the fork's: the weaker row lock for a record that is only updated."
     },
     {
       "from": "modules/platform/db-driver/dialect.ts",
