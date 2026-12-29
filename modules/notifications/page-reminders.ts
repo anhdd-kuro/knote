@@ -29,7 +29,6 @@
 // out (late, as a missed one would). "Meine Erinnerungen" and the bells
 // show it as paused. When a recurring task is ticked off, its reminders
 // move on to the next one (shiftTaskReminders, moveRecordReminders).
-import { recordTitle } from "@/modules/database-model/record-title";
 import { z } from "zod";
 import { and, asc, count, eq, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { id, one, transaction } from "@/modules/platform/db";
@@ -40,6 +39,7 @@ import { notificationsTable } from "@/modules/platform/db-schema/notifications";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { pageRemindersTable } from "./db-schema/page-reminders";
+import { contentLocale } from "@/modules/platform/content-locale";
 import { HttpError } from "@/modules/platform/http-error";
 import { pageRole, requirePage } from "@/modules/workspaces/permissions";
 import { journalLocked } from "@/modules/workspaces/page-lock-check";
@@ -111,7 +111,7 @@ async function titleOf(page: Page, rowId: string | null) {
   const [row] = await orm.select({ cells: rowsTable.cells }).from(rowsTable).where(and(eq(rowsTable.id, rowId), eq(rowsTable.page_id, page.id))).limit(1);
   const fields: Field[] = JSON.parse((await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, page.id)).limit(1))[0]?.fields || "[]");
   const cells: Row["cells"] = row ? JSON.parse(row.cells || "{}") : {};
-  return (await recordTitle(fields, cells)).slice(0, 200);
+  return (await notificationHooks().databases.recordTitle(fields, cells, contentLocale())).slice(0, 200);
 }
 function toPageReminder(r: Stored, title: string, icon: string, paused = false, task = false): PageReminder {
   return {

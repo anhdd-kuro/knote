@@ -1,6 +1,6 @@
 // What a link to a page or record shows to somebody who may not open the
 // target: a neutral label, never its title. Pure, shared by the server
-// (modules/documents/link-labels-server.ts, whatever hands out a document's text) and the
+// (modules/document-model/link-labels-server.ts, whatever hands out a document's text) and the
 // editors (modules/editor-kit/ui/page-link-icons-store.tsx).
 //
 // A stored link text is one of three things:

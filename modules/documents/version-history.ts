@@ -29,7 +29,7 @@ import { workersPaused } from "@/modules/instance/instance-read-only";
 import { versionHtml, type StoredVersionContent } from "@/modules/document-model/version-payload";
 import { parsedJson, type JsonValue } from "@/modules/shared/json-value";
 
-import { labelsFor } from "./link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 export { htmlParagraphs } from "@/modules/document-model/text-diff";
 import type { DatabaseChanges, DocumentChanges } from "@/modules/document-model/version-changes";
 export type { DatabaseChanges, DocumentChanges };

@@ -13,7 +13,7 @@
 // the tab keeps of the person: recent pages, the Ask-AI conversation and
 // the history titles (clearAppCache, modules/shared/tab-storage.ts), and the permission
 // to submit to the marketplace (modules/ui/marketplace-connect.ts); chat messages
-// typed but not sent (modules/chat/chat-drafts.ts).
+// typed but not sent (modules/shared/chat-device-texts.ts).
 //
 // Kept: work the server does not have yet. The offline queue, the changes
 // noted as unsent (modules/unsent/ui/unsent-store.ts, #1561), the uploads
@@ -26,7 +26,7 @@
 // only to that account and sent once it signs in here again.
 import { authMessage } from "./auth-action";
 import { showToast } from "@/modules/ui/ui/toast";
-import { forgetChatDrafts } from "@/modules/chat/chat-drafts";
+import { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
 import { clearAppCache } from "@/modules/shared/swr-cache";
 import { forgetDesktopMailWatch } from "@/modules/ui/desktop-mail-bridge";
 import { forgetAllGrants } from "@/modules/ui/marketplace-connect";

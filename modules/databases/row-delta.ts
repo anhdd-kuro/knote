@@ -38,7 +38,7 @@ import { storedFieldsSchema } from "@/modules/shared/stored-fields";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { slaInfo } from "@/modules/sla/sla-server";
 import { slaField, type SlaStatus } from "@/modules/sla/sla";
-import { previewFor } from "@/modules/documents/link-labels-server";
+import { previewFor } from "@/modules/document-model/link-labels-server";
 
 // More changes than this since the cursor: all records again (as cheap
 // then, and one answer instead of a long list).

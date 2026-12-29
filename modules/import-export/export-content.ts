@@ -60,7 +60,8 @@ import { metaFrontmatter } from "@/modules/documents/page-properties-server";
 import { viewRowIds } from "@/modules/databases/view-rows";
 import { PDF_MAX_RECORDS } from "@/modules/shared/print-options";
 import { withLiveFileNames } from "@/modules/document-model/file-live-names-server";
-import { labelledItems, labelsFor, memberLabels } from "@/modules/documents/link-labels-server";
+import { labelsFor, memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
 import { withRecordValues } from "@/modules/databases/record-values-server";
 
 export type ExportSelection = {

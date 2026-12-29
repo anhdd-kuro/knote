@@ -26,7 +26,7 @@ import { aiMarkdownToHtml } from "./insert";
 import { applyPageEdits, pageOutline, parsePageEdits, snapshotOf, type ApplyFailure } from "./page-edits";
 import { localModel } from "./resolve";
 import { aiComplete, requireAi, type AiRunInput } from "./run";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 export const PAGE_EDIT_LIMITS = {
   // The page as numbered blocks: smaller for models on the own server.

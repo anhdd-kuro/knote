@@ -26,6 +26,7 @@ import { id, lockFor, one } from "@/modules/platform/db";
 import { orm, changes } from "@/modules/platform/orm";
 import { apiTokensTable } from "@/modules/platform/db-schema/api-tokens";
 import { db } from "@/modules/platform/db-driver";
+import { connectionWorks } from "./oauth-address";
 import { securityEvent } from "./security-events";
 import { HttpError } from "@/modules/platform/http-error";
 import type { Identity, User } from "@/modules/shared/types";
@@ -130,7 +131,7 @@ export async function noteTokenUse(tokenId: string, now = Date.now()) {
 // connecting apps is switched off.
 export async function apiTokenIdentity(tokenId: string, now = Date.now()): Promise<Identity | null> {
   const row = await tokenRow("id", tokenId, now);
-  if (row?.app_resource && !(await (await import("./oauth")).connectionWorks(row.app_resource))) return null;
+  if (row?.app_resource && !(await connectionWorks(row.app_resource))) return null;
   return row && row.scope !== "clipper" ? identityOf(row) : null;
 }
 

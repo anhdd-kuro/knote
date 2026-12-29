@@ -279,7 +279,7 @@ export function retitleMentions(raw: string, target: { pageId: string; rowId?: s
 }
 type PageMention = Extract<Mention, { kind: "page" }>;
 // The text with other labels on its mentions of pages and records; null
-// keeps a label (also modules/documents/link-labels-server.ts boardLabels()).
+// keeps a label (also modules/whiteboards/whiteboard-labels.ts boardLabels()).
 export function relabelMentions(raw: string, label: (mention: PageMention, text: string) => string | null) {
   if (!raw.includes("#page=")) return raw;
   return raw.replace(/\[([^\]\n]{1,500})\]\(([^()\s]{1,2000})\)/g, (all, text: string, href: string) => {

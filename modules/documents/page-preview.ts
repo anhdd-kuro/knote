@@ -9,7 +9,7 @@ import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { htmlText } from "@/modules/document-model/html-text";
 import { documentPreview } from "@/modules/document-model/document-preview";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
-import { labelsFor } from "./link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // Small summary for hover cards; the full page is loaded only on click.

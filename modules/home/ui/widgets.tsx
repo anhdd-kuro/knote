@@ -10,7 +10,7 @@ import { useDocumentListener, useInterval } from "@/modules/ui/ui/browser-effect
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, createContext, createElement, lazy, Suspense, useContext, useEffectEvent, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { isNumber } from "@tiptap/core";
+import { isCellNumber } from "@/modules/database-model/empty-value";
 import { elementOf } from "@/modules/ui/dom-target";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { widgetTaskFilters } from "@/modules/tasks/home-task-filters";
@@ -422,7 +422,7 @@ function RecentWidget({ widget, config }: Props<"recent">) {
   // Cards and the list show 12 at most, a row up to 24 (#1495).
   const shown = list.slice(0, config.style === "row" ? config.max : Math.min(config.max, RECENT_MAX));
   const when = (at: string | number) =>
-    isNumber(at) ? relativeTime(new Date(at).toISOString(), env.clock, env.locale) : relativeTime(at, env.clock, env.locale);
+    isCellNumber(at) ? relativeTime(new Date(at).toISOString(), env.clock, env.locale) : relativeTime(at, env.clock, env.locale);
   return (
     <>
       <Heading widget={widget}>

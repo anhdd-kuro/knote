@@ -92,7 +92,8 @@ import { offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
 import { splitViewSource, viewFromParams, viewQuery, viewSource } from "@/modules/shared/image-view";
 import { drawImageView, viewableMime } from "@/modules/files/image-view-render";
 import { withLiveFileNames } from "@/modules/document-model/file-live-names-server";
-import { labelledItems, labelsFor, memberLabels } from "@/modules/documents/link-labels-server";
+import { labelsFor, memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
 import { recordValueTexts } from "@/modules/databases/record-values-server";
 export type MarkdownExportOptions = {
   // One page (with its sub-pages) or a whole space: every top-level page

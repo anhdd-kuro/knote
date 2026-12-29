@@ -21,7 +21,7 @@ import { cellText } from "@/modules/shared/cell-text";
 import { recordUrl } from "@/modules/notifications/notification-events";
 import { plainText, type RenderScope } from "../placeholders";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
-import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 export type PersonValue = { id: string; name: string; email?: string };
 export type PageRef = { id: string; title: string; url: string };

@@ -61,7 +61,8 @@ import { localModel } from "./resolve";
 import { aiComplete, requireAi } from "./run";
 import { cellPlain, nameLookup } from "./sources";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
-import { labelledItems, memberLabels } from "@/modules/documents/link-labels-server";
+import { memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
 
 type Locale = "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "hi" | "ja";
 const LANGUAGE = { de: "German", en: "English", fr: "French", pl: "Polish", pt: "Portuguese", zh: "Chinese", ru: "Russian", es: "Spanish", hi: "Hindi", ja: "Japanese" } satisfies Record<Locale, string>;

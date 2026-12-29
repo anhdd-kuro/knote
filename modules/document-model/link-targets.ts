@@ -24,7 +24,7 @@ import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { mentionColorField, mentionColorOf } from "./mention-colors";
 import type { OptionColor } from "@/modules/shared/option-colors";
-import { memberLabels } from "@/modules/documents/link-labels-server";
+import { memberLabels } from "./link-labels-server";
 
 export const LINK_TARGETS_LIMIT = 100;
 export type LinkTargetInfo = { icon: string; kind: string; title?: string; color?: OptionColor };

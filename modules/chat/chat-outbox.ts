@@ -5,9 +5,9 @@
 // encrypted conversation's only in the tab (as with drafts, modules/chat/chat-drafts.ts,
 // which also removes them on signing out). Sending again uses the same id: the
 // server answers a repeat with the stored message.
+import { onForgetUnsent, UNSENT_PREFIX } from "@/modules/shared/chat-device-texts";
 import type { ChatMessage } from "./chat-client";
 
-export const UNSENT_PREFIX = "flowplan-chat-unsent:";
 export const UNSENT_DAYS = 30;
 export const UNSENT_PER_CONVERSATION = 50;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -77,6 +77,7 @@ export function unsentOf(userId: string, channelId: string, device: boolean, sto
 export function forgetUnsentInTab(prefix = UNSENT_PREFIX) {
   for (const key of tab.keys()) if (key.startsWith(prefix)) tab.delete(key);
 }
+onForgetUnsent(forgetUnsentInTab);
 
 // One after the other per conversation: messages written quickly arrive in
 // the order they were written.

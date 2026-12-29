@@ -29,13 +29,15 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { allow } from "@/modules/platform/action-limits";
 import { apiTokenIdentity, noteTokenUse } from "./api-tokens";
-import { appUrl } from "@/modules/platform/app-url";
 import { HttpError } from "@/modules/platform/http-error";
 import { all, id, lockFor, one, run, transaction } from "@/modules/platform/db";
 import { instanceSettings } from "@/modules/instance/instance-settings";
-import { clientOf, isLoopback, OAuthError, redirectAllowed, redirectHost, type ClientProblem, type OAuthClient } from "./oauth-clients";
+import { connectedAppsOn, issuer, mcpResource, secureAddress } from "./oauth-address";
+import { clientOf, OAuthError, redirectAllowed, redirectHost, type ClientProblem, type OAuthClient } from "./oauth-clients";
 import { securityEvent } from "./security-events";
 import type { Identity } from "@/modules/shared/types";
+
+export { connectedAppsOn } from "./oauth-address";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -59,16 +61,7 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 
 // ---- Addresses and metadata ----
 
-export const issuer = () => new URL(appUrl()).origin;
-export const mcpResource = () => `${issuer()}/api/mcp`;
 const resourceMetadata = () => `${issuer()}/.well-known/oauth-protected-resource/api/mcp`;
-// The specification wants https for everything here; without it (except on
-// the machine itself) there is no signing in for apps.
-export const secureAddress = () => {
-  const url = new URL(appUrl());
-  return url.protocol === "https:" || isLoopback(url);
-};
-export const connectedAppsOn = async () => secureAddress() && (await instanceSettings()).connectedApps;
 // The same address in another spelling: the host's case, a slash at the end.
 function isResource(value: string) {
   try {
@@ -326,9 +319,6 @@ export async function appIdentity(header: string | null, now = Date.now()): Prom
   if (user) await noteTokenUse(row!.connection_id, now);
   return user;
 }
-// Whether a connection's tokens and links work now (modules/auth/api-tokens.ts).
-export const connectionWorks = async (resource: string) => resource === mcpResource() && (await connectedAppsOn());
-
 // ---- The settings ----
 
 export async function connectedApps(user: Identity, now = Date.now()) {

@@ -4,27 +4,21 @@
 // conversation – its text leaves the tab only encrypted; the caller names no
 // key there and calls forgetConversationDrafts. Edits of a sent message and
 // attachments are not kept. Removed when sent or emptied, on signing out and
-// with the offline copy (modules/auth/ui/sign-out.ts, modules/offline/ui/offline.ts).
+// with the offline copy (modules/shared/chat-device-texts.ts).
 import { z } from "zod";
 import type { ComposerRef } from "./chat-client";
-import { forgetUnsentInTab, UNSENT_PREFIX, unsentKey } from "./chat-outbox";
+import { deviceStore as here, DRAFT_PREFIX as PREFIX, dropStored as drop, storedKeys as keys, type DeviceStore as Store } from "@/modules/shared/chat-device-texts";
+import { unsentKey } from "./chat-outbox";
 
-const PREFIX = "flowplan-chat-draft:";
+export { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
+
 export const DRAFT_DAYS = 30;
 export const DRAFTS_PER_ACCOUNT = 50;
 export const DRAFT_MAX_CHARS = 20_000;
 const DAY = 86_400_000;
 
 export type ChatDraft = { text: string; refs: ComposerRef[] };
-type Store = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
 
-const here = (): Store | null => {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-};
 const conversation = (userId: string, channelId: string) => `${PREFIX}${userId}:${channelId}`;
 export const chatDraftKey = (userId: string, channelId: string, threadId?: string) => conversation(userId, channelId) + (threadId ? `:${threadId}` : "");
 
@@ -42,14 +36,6 @@ function parse(raw: string | null, now: number): Kept | null {
     return null;
   }
 }
-const keys = (store: Store, prefix: string) => {
-  const out: string[] = [];
-  for (let i = 0; i < store.length; i++) {
-    const key = store.key(i);
-    if (key?.startsWith(prefix)) out.push(key);
-  }
-  return out;
-};
 
 export const draftText = (raw: string | null) => parse(raw, Date.now())?.text ?? null;
 
@@ -90,22 +76,10 @@ function makeRoom(store: Store, key: string, now: number) {
   for (const old of left.slice(DRAFTS_PER_ACCOUNT - 1)) store.removeItem(old.key);
 }
 
-const drop = (store: Store | null, prefix: string, only?: (key: string) => boolean) => {
-  try {
-    if (store) for (const key of keys(store, prefix)) if (!only || only(key)) store.removeItem(key);
-  } catch {}
-};
 // A conversation that is encrypted (now): nothing of it stays, threads included.
 export const forgetConversationDrafts = (userId: string, channelId: string, store = here()) => {
   const own = conversation(userId, channelId);
   drop(store, own, (key) => key === own || key.startsWith(`${own}:`));
   const unsent = unsentKey(userId, channelId);
   drop(store, unsent, (key) => key === unsent);
-};
-// Of one account, or of everyone on this device (signing out).
-// What was not sent goes with them (modules/chat/chat-outbox.ts).
-export const forgetChatDrafts = (userId?: string, store = here()) => {
-  drop(store, userId ? `${PREFIX}${userId}:` : PREFIX);
-  drop(store, userId ? `${UNSENT_PREFIX}${userId}:` : UNSENT_PREFIX);
-  forgetUnsentInTab(userId ? `${UNSENT_PREFIX}${userId}:` : UNSENT_PREFIX);
 };

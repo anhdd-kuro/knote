@@ -25,7 +25,7 @@ import { VOCABULARY_LIMITS, vocabularyColorField, vocabularyColorOf, type Vocabu
 import { markable } from "@/modules/shared/vocabulary-match";
 import { anyNumber, storedObject } from "@/modules/shared/stored-object";
 import { vocabularySpacesFor } from "@/modules/document-model/vocabulary-spaces";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 type VocabularyPage = { page: Page; fields: Field[]; settings: VocabularySettings; role: NonNullable<Awaited<ReturnType<typeof pageRole>>> };
 

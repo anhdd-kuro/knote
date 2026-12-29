@@ -16,7 +16,7 @@ import { requirePage } from "@/modules/workspaces/permissions";
 import { lockedPageIds, requireUnlocked } from "@/modules/page-locks/page-locks";
 import { writable } from "@/modules/record-access/page-writable";
 import { htmlText } from "@/modules/document-model/html-text";
-import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 import { pageTargets } from "@/modules/databases/record-to-page";
 import { cellText } from "@/modules/shared/cell-text";
 import { moveTargets, type MoveTarget } from "@/modules/database-model/move-targets";

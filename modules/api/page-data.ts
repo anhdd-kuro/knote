@@ -43,7 +43,7 @@ import type { Identity, Page } from "@/modules/shared/types";
 import { richCommentSchema } from "@/modules/document-model/comment-content";
 import { commentPresenter } from "@/modules/document-model/comment-extras";
 import { listDateReminders } from "@/modules/databases/date-reminders";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { pageMetaFor } from "@/modules/documents/page-properties-server";
 import { dashboardData } from "@/modules/home/dashboard";
 import { notebookData } from "@/modules/notebooks/notebook";

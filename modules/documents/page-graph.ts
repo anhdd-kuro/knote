@@ -28,7 +28,7 @@ import { contentLocale } from "@/modules/platform/content-locale";
 import { localeTag } from "@/modules/i18n/i18n";
 import type { Field, Identity, Page } from "@/modules/shared/types";
 import { filterAsync } from "@/modules/shared/each-async";
-import { labelsFor } from "./link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // A link to a page, a record (#page=…&row=…) or an embedded board, database
 // or synced block. In stored HTML the "&" before row= is "&amp;".

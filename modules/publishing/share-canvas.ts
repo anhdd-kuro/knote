@@ -55,7 +55,8 @@ import { pageInkDocs, pageInkState, writePageInk } from "@/modules/notebooks/pag
 import { emptyInk, inkFiles } from "@/modules/shared/ink/model";
 import { createNotebook, notebookCommand, notebookOutline, notebookPaper, notebookSheets, type NotebookSheet } from "@/modules/notebooks/notebook";
 import type { Identity, Page } from "@/modules/shared/types";
-import { boardLabels, publicLabels } from "@/modules/documents/link-labels-server";
+import { publicLabels } from "@/modules/document-model/link-labels-server";
+import { boardLabels } from "@/modules/whiteboards/whiteboard-labels";
 
 type Kind = "whiteboard" | "notebook";
 
@@ -136,7 +137,7 @@ type BoardContext = {
   shared: Set<string>;
   // Files the board shows (src/url) and whether the link may serve them.
   files: Map<string, boolean>;
-  // Texts without titles of pages outside the link (modules/documents/link-labels-server.ts).
+  // Texts without titles of pages outside the link (modules/document-model/link-labels-server.ts).
   text?: (value: string) => string;
 };
 async function boardContext(token: string, page: Page, shared: Set<string>, items: Map<string, Props>): Promise<BoardContext> {

@@ -358,7 +358,7 @@ export async function journalDayDetails(user: Identity, journalId: string) {
       place: place || "",
       image: html?.match(imagePattern)?.[1] || null,
       words: words(html || ""),
-      excerpt: excerpt(plainText(await (await import("@/modules/documents/link-labels-server")).labelsFor(user, html || "")), 160),
+      excerpt: excerpt(plainText(await (await import("@/modules/document-model/link-labels-server")).labelsFor(user, html || "")), 160),
     };
   });
 }

@@ -139,7 +139,7 @@ import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async
 import { publishUpload, uploadSource } from "@/modules/platform/storage";
 import { withOptionColors } from "@/modules/database-model/option-colors";
 import { FORMER_NAMES_MAX, formerNames } from "@/modules/files/file-live-names";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // Workspace archives stream files from and to disk, so they may be large.
 export const LARGE_ARCHIVE_LIMIT = 2 * 1024 * 1024 * 1024;

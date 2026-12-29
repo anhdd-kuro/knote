@@ -4,8 +4,6 @@
 // the due records of a workspace for the daily digest.
 import { z } from "zod";
 import { and, eq, ne } from "drizzle-orm";
-import { cellLabel } from "@/modules/database-model/cell-label";
-import { recordTitle } from "@/modules/database-model/record-title";
 import { all, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
@@ -14,7 +12,8 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { cellText } from "@/modules/shared/cell-text";
-import { localeTag, type Locale } from "@/modules/i18n/i18n";
+import type { Locale } from "@/modules/i18n/i18n";
+import { contentLocale } from "@/modules/platform/content-locale";
 import { fileIdOf, fileUrls } from "@/modules/shared/file-cells";
 import { isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
 import { notificationHooks } from "./notification-hooks";
@@ -93,7 +92,7 @@ async function relatedTitles(field: Field, ids: string[], reader: Identity | nul
       .where(and(eq(r.id, rid), eq(r.page_id, page.id), ne(r.access, "private")))
       .limit(1))[0])).filter((row): row is NonNullable<typeof row> => !!row);
   const target = await fieldsOf(page.id);
-  return await mapAsync(await notificationHooks().recordAccess.visibleRows(reader, page, stored), async (r) => await recordTitle(target, JSON.parse(r.cells), lang));
+  return await mapAsync(await notificationHooks().recordAccess.visibleRows(reader, page, stored), async (r) => await notificationHooks().databases.recordTitle(target, JSON.parse(r.cells), lang));
 }
 
 // How many are ticked, as modules/database-model/cell-label.ts writes it
@@ -118,7 +117,7 @@ async function display(field: Field, value: Cells[string], reader: Identity | nu
     const ids = (Array.isArray(value) ? value : [value]).filter(isNoticeText).slice(0, 10);
     return (await relatedTitles(field, ids, reader, lang)).filter(Boolean).join(", ");
   }
-  if (field.type === "number") return cellLabel(field, value, { tag: localeTag(lang) });
+  if (field.type === "number") return notificationHooks().databases.numberLabel(field, value, lang);
   if (field.type === "checklist") return checklistText(value);
   if (field.type === "files") {
     const f = filesTable;
@@ -163,7 +162,7 @@ export async function buildNotice(event: NoticeEvent, data: NoticeData, actor?: 
   const fields = await fieldsOf(pageId);
   const [stored] = await orm.select({ cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.id, rowId)).limit(1);
   const cells: Cells = z.util.isObject(data.cells) || Array.isArray(data.cells) ? data.cells : stored ? JSON.parse(stored.cells) : {};
-  notice.title = await recordTitle(fields, cells, lang);
+  notice.title = await notificationHooks().databases.recordTitle(fields, cells, lang);
   const shown =
     event === "row.updated"
       ? fields.filter((f) => Array.isArray(data.changed) && data.changed.includes(f.id))
@@ -207,7 +206,7 @@ export async function dueItems(workspaceId: string, pageId: string | null, day: 
       if (!isNoticeText(value) || !/^\d{4}-\d{2}-\d{2}/.test(value)) continue;
       const date = value.slice(0, 10);
       if (date > day || isDone(rule, cells)) continue;
-      items.push({ pageId: page.id, rowId: row.id, title: await recordTitle(fields, cells), page: page.title, due: date, url: recordUrl(page.id, row.id), overdue: date < day });
+      items.push({ pageId: page.id, rowId: row.id, title: await notificationHooks().databases.recordTitle(fields, cells, contentLocale()), page: page.title, due: date, url: recordUrl(page.id, row.id), overdue: date < day });
     }
   }
   return items.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title)).slice(0, limit);

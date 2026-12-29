@@ -1805,7 +1805,7 @@
   "lib/link-check-write.ts": "api",
   "lib/link-check.ts": "api",
   "lib/link-edit.ts": "documents",
-  "lib/link-labels-server.ts": "documents",
+  "lib/link-labels-server.ts": "document-model",
   "lib/link-labels.ts": "document-model",
   "lib/link-pictures.ts": "whiteboards",
   "lib/link-targets.ts": "document-model",

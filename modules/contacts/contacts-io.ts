@@ -42,7 +42,7 @@ import type { Identity, Page, Row } from "@/modules/shared/types";
 import { mapAsync } from "@/modules/shared/each-async";
 import { withDefaults } from "@/modules/database-model/field-defaults";
 import { COMPANIES_FIELD, companyIdsFor, companyNames, companyRelation } from "./contact-companies";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // Records as vCards (contacts of a database the person may read).
 export async function contactsAsVCards(user: Identity, page: Page, rows: Row[], options: { photos?: boolean } = {}) {

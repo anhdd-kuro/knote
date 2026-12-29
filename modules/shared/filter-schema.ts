@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isMovingDate } from "@/modules/database-model/moving-dates";
+import { isMovingDate } from "./moving-date-tokens";
 import { relativeDateNames, isRelativeOperator, validTimeZone } from "./relative-operators";
 
 export const filterOperators = [

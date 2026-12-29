@@ -34,7 +34,7 @@ import { ROWS_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { headerNames } from "@/modules/database-model/table-database";
 import { contentMarkdown } from "@/modules/databases/content-column";
 import type { Field, Identity, Page, Role, Row, View } from "@/modules/shared/types";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // The largest window; the views ask for WINDOW_STEP at a time.

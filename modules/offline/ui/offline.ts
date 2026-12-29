@@ -25,7 +25,7 @@ import {
   withFailed,
   type OfflineFailed,
 } from "@/modules/offline/offline-plan";
-import { forgetChatDrafts } from "@/modules/chat/chat-drafts";
+import { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
 import type { OfflineChanges } from "@/modules/offline/offline-changes";
 import {
   fitsQuota,

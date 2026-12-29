@@ -36,7 +36,7 @@ import { writeWhiteboard } from "@/modules/whiteboards/whiteboard";
 import { copyNotebook, notebookSheets, writeSheetMeta } from "@/modules/notebooks/notebook";
 import { exportedFiles } from "@/modules/folders/folder-export";
 import * as Y from "yjs";
-import { publicLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { publicLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 // What a copy of a publication can hold (#1414): documents and databases,
 // whiteboards as their visitors see them, notebooks with their sheets, paper
@@ -157,7 +157,7 @@ export async function copyPublication(user: Identity, input: { token?: string; w
     const copied = await copyFile(url);
     return copied ? viewSource(copied, splitViewSource(url).view, "#") : copied;
   };
-  // Links name only pages the publication shows (modules/documents/link-labels-server.ts).
+  // Links name only pages the publication shows (modules/document-model/link-labels-server.ts).
   const labels = publicLabels(new Set(pages.map((p) => p.id)));
   const shownHtml = async (html: string) => await withLinkLabels(html, labels);
   const rewriteHtml = async (html: string) =>

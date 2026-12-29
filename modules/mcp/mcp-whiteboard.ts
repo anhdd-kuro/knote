@@ -55,7 +55,8 @@ import { webUrl } from "@/modules/whiteboards/whiteboard-embeds";
 import { ownColorProps, type OwnColorProp } from "@/modules/whiteboards/whiteboard-own-colors";
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/modules/whiteboards/whiteboard-text-fit";
 import type { Identity, Page } from "@/modules/shared/types";
-import { labelledItems, memberLabels } from "@/modules/documents/link-labels-server";
+import { memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
 
 export type WhiteboardTool<Result = unknown> = {
   name: string;

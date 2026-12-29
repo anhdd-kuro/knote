@@ -10,7 +10,7 @@ import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import type { Identity, Page } from "@/modules/shared/types";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
 import { excerpt } from "@/modules/shared/excerpt";
-import { labelsFor } from "./link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 export async function syncedUsage(user: Identity, page: Page) {
   // Raw: whole pages (they go to pageRole) from a UNION of two LIKE searches.

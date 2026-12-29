@@ -18,7 +18,6 @@
 // pages do not count: a restored one brings no tags back.
 //
 // Only numbers leave this module: what names a tag may be private.
-import * as Y from "yjs";
 import { all, sql } from "@/modules/platform/db";
 import { conditions, parseQuery } from "@/modules/database-model/collection-query";
 import { cleanTagName, type PageTag } from "@/modules/shared/page-properties";
@@ -27,7 +26,7 @@ import { foldName } from "@/modules/shared/fold-name";
 import { workspaceTags } from "./page-properties-server";
 import { tagCredits } from "@/modules/shared/tag-paths";
 import type { Field } from "@/modules/shared/types";
-import { draftGraph } from "@/modules/workflows/draft";
+import { tagPlaces } from "./tag-places";
 
 export type TagUsage = { pages: number; records: number; elsewhere: number; below: number };
 export const isUnused = (u: TagUsage) => !u.pages && !u.records && !u.elsewhere && !u.below;
@@ -149,10 +148,10 @@ export async function tagUsage(workspaceId: string, tags?: PageTag[]): Promise<M
     // Records in the trash of databases without tag-backed properties (the
     // others above).
     `SELECT t.payload html FROM row_trash t JOIN pages p ON p.id=t.page_id WHERE p.workspace_id=? AND ${html("t.payload")}`,
-    `SELECT j.html FROM journal_templates j JOIN pages p ON p.id=j.journal_id WHERE p.workspace_id=? AND ${html("j.html")}`,
   ];
   for (const statement of texts)
     for (const row of await all<{ html: string }>(statement, workspaceId)) place(namedIn(row.html.startsWith("{") ? parsed(row.html) : row.html, fields));
+  for (const template of await tagPlaces().journalTemplates(workspaceId, MARKERS)) place(namedIn(template.startsWith("{") ? parsed(template) : template, fields));
   for (const t of await all<{ cells: string; html: string }>(
     "SELECT t.cells,t.html FROM row_templates t JOIN pages p ON p.id=t.page_id WHERE p.workspace_id=?",
     workspaceId,
@@ -174,18 +173,7 @@ export async function tagUsage(workspaceId: string, tags?: PageTag[]): Promise<M
     place(namedIn(value, own.length ? new Set([...fields, ...own]) : fields));
   }
   // Workflows: the draft and the version that runs.
-  for (const w of await all<{ state: Uint8Array | null; graph: string | null }>(
-    `SELECT d.state,v.graph FROM workflows w LEFT JOIN workflow_drafts d ON d.page_id=w.page_id LEFT JOIN workflow_versions v ON v.id=w.active_version_id WHERE w.workspace_id=?`,
-    workspaceId,
-  )) {
-    const doc = new Y.Doc();
-    try {
-      if (w.state) Y.applyUpdate(doc, w.state);
-      place(namedIn([w.state ? draftGraph(doc) : null, parsed(w.graph)], fields));
-    } finally {
-      doc.destroy();
-    }
-  }
+  for (const w of await tagPlaces().workflowGraphs(workspaceId)) place(namedIn([w.draft, parsed(w.active)], fields));
 
   // A tag above a used one (#1045) holds its branch together.
   const credits = tagCredits(list);

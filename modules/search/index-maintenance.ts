@@ -37,7 +37,7 @@ import { inArea, shiftArea } from "@/modules/platform/server-metrics";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
 import { searchReadable, withLiveFileNames } from "@/modules/document-model/file-live-names-server";
 import { keepCellSearch } from "@/modules/databases/cell-search";
-import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 import { commentIndexText } from "@/modules/document-model/comment-extras";
 
 // Entries per transaction. The background drain yields to the event loop

@@ -20,7 +20,7 @@ import { moduleOff, pageModule } from "@/modules/feature-modules/instance-module
 import { publicTree } from "./publication";
 import { recordScope } from "./record-share";
 import type { Page } from "@/modules/shared/types";
-import { publicLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { publicLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 export type SiteNode = { id: string; title: string; parentId: string | null };
 

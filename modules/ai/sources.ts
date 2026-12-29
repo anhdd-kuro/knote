@@ -26,7 +26,7 @@ import { whiteboardSnapshotItems } from "@/modules/whiteboards/whiteboard";
 import { racksText } from "@/modules/whiteboards/whiteboard-rack";
 import { chunkHtml, chunkPlain, chunkParagraphs } from "@/modules/shared/chunks";
 import { htmlText } from "./content";
-import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 export type SourceText = {
   pageId: string;

@@ -5,7 +5,7 @@
 // are changed.
 //
 // A document has one text per link for all its readers. Where some of them
-// may not open the target (modules/documents/link-labels-server.ts everyReaderMayOpen),
+// may not open the target (modules/document-model/link-labels-server.ts everyReaderMayOpen),
 // the new title is not written into it: the link gets "…" instead, and
 // whoever may open the target sees its current title there
 // (modules/document-model/link-labels.ts). That holds in every such document, also one the
@@ -17,7 +17,8 @@ import { eq } from "drizzle-orm";
 import { all, sql, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
-import { everyReaderMayOpen } from "./link-labels-server";
+import { everyReaderMayOpen } from "@/modules/document-model/link-labels-server";
+import { isServedPagesNotRegistered } from "@/modules/document-model/served-pages";
 import { TITLE_PLACEHOLDER } from "@/modules/document-model/link-labels";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { journalLocked } from "@/modules/page-locks/page-locks";
@@ -180,7 +181,9 @@ export async function followRename(user: Identity, workspaceId: string, target: 
       } else if (page.kind !== "document") continue;
       const result = await rewriteDocument(page.id, source.row_id, user.id, retitle);
       if (result) publish.push(result.publish);
-    } catch {
+    } catch (error) {
+      // Unknown who reads this text: it must not keep the old title silently.
+      if (isServedPagesNotRegistered(error)) throw error;
       // No permission or no document: that text keeps its wording.
       if (!pages.has(source.page_id)) pages.set(source.page_id, null);
     }

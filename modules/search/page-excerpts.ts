@@ -16,7 +16,7 @@ import { pageShielded } from "@/modules/page-locks/page-locks";
 import { encryptedSpace } from "@/modules/auth/e2ee-server";
 import { htmlText } from "./search-index";
 import type { Identity, Page } from "@/modules/shared/types";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
 
 export const EXCERPTS_LIMIT = 100;

@@ -17,10 +17,10 @@ import { contentLocale } from "@/modules/platform/content-locale";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { pageShields } from "@/modules/workspaces/page-locks";
-import { HIDDEN_LINK_LABELS, isLabelPlaceholder, labelWithTitle, pageLinksIn, relabelLinks, showsTitle } from "@/modules/document-model/link-labels";
-import { documentPreview, type DocumentPreview } from "@/modules/document-model/document-preview";
+import { HIDDEN_LINK_LABELS, isLabelPlaceholder, labelWithTitle, pageLinksIn, relabelLinks, showsTitle } from "./link-labels";
+import { documentPreview, type DocumentPreview } from "./document-preview";
 import type { Identity, Page } from "@/modules/shared/types";
-import { relabelMentions } from "@/modules/whiteboards/whiteboard-richtext";
+import { registeredServedPages } from "./served-pages";
 
 export type LabelTarget = { pageId: string; rowId?: string };
 // What a reader may know of a target: null when there is none.
@@ -28,7 +28,7 @@ type Known = { title: string; may: boolean } | null;
 export type LabelReader = (target: LabelTarget) => Promise<Known>;
 type RowPart = { id: string; access: string; created_by: string | null; cells: string };
 
-const keyOf = (t: LabelTarget) => `${t.pageId}:${t.rowId || ""}`.toLowerCase();
+export const targetKey = (t: LabelTarget) => `${t.pageId}:${t.rowId || ""}`.toLowerCase();
 async function rowTitle(pageId: string, cells: string) {
   try {
     const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", pageId))?.fields || "[]") as { id: string }[];
@@ -57,7 +57,7 @@ function reader(mayPage: (page: Page) => Promise<boolean>, mayRow: (page: Page, 
     return { title: await rowTitle(target.pageId, row.cells), may: found.may && (await mayRow(found.page, row)) };
   };
   return (target) => {
-    const key = keyOf(target);
+    const key = targetKey(target);
     if (!known.has(key)) known.set(key, look(target));
     return known.get(key)!;
   };
@@ -86,7 +86,7 @@ export function commonLabels(source: LabelTarget, options: { quick?: boolean } =
   return async (target) => {
     const found = await reader(async () => true, async () => true)(target);
     if (!found) return null;
-    const key = keyOf(target);
+    const key = targetKey(target);
     if (!members.has(key)) members.set(key, await everyReaderMayOpen(source, target, options));
     return { title: found.title, may: members.get(key)! };
   };
@@ -105,7 +105,7 @@ export async function withLinkLabels(html: string, read: LabelReader, neutral?: 
   if (!html || !html.includes("#page=")) return html;
   const origin = new URL(appUrl()).origin;
   const labels = new Map<string, string>();
-  const key = (link: { pageId: string; rowId?: string; text: string }) => `${keyOf(link)}\n${link.text}`;
+  const key = (link: { pageId: string; rowId?: string; text: string }) => `${targetKey(link)}\n${link.text}`;
   for (const link of pageLinksIn(html, origin))
     if (!labels.has(key(link))) labels.set(key(link), await linkLabel(read, link, link.text, neutral));
   return relabelLinks(html, (link) => labels.get(key(link)) ?? null, origin);
@@ -116,21 +116,6 @@ export async function previewFor(user: Identity, preview: DocumentPreview): Prom
   if (!preview.html.includes("#page=")) return preview;
   const html = await labelsFor(user, preview.html);
   return html === preview.html ? preview : { ...documentPreview(html), hasContent: preview.hasContent };
-}
-
-// The mentions in the texts of a whiteboard's elements (modules/whiteboards/whiteboard-richtext.ts)
-// as one reader sees them.
-export async function boardLabels(texts: Iterable<unknown>, read: LabelReader): Promise<(text: string) => string> {
-  const labels = new Map<string, string>();
-  const key = (mention: LabelTarget, text: string) => `${keyOf(mention)}\n${text}`;
-  const asked: [LabelTarget, string][] = [];
-  for (const text of texts) if (typeof text === "string") relabelMentions(text, (mention, label) => (asked.push([mention, label]), null));
-  for (const [mention, text] of asked) if (!labels.has(key(mention, text))) labels.set(key(mention, text), await linkLabel(read, mention, text));
-  return (text) => relabelMentions(text, (mention, label) => labels.get(key(mention, label)) ?? null);
-}
-export async function labelledItems<T extends { text?: string }>(items: T[], read: LabelReader): Promise<T[]> {
-  const shown = await boardLabels(items.map((item) => item.text), read);
-  return items.map((item) => (typeof item.text === "string" ? { ...item, text: shown(item.text) } : item));
 }
 
 // ---- Whether everybody who may read a document may open a target ----
@@ -160,7 +145,7 @@ const MAX_ASKED = 100;
  * `quick`: without asking for each person (the search index).
  */
 export async function everyReaderMayOpen(source: LabelTarget, target: LabelTarget, options: { quick?: boolean } = {}): Promise<boolean> {
-  if (keyOf(source) === keyOf(target)) return true;
+  if (targetKey(source) === targetKey(target)) return true;
   const from = await placeOf(source.pageId),
     to = await placeOf(target.pageId);
   if (!from || !to || from.page.workspace_id !== to.page.workspace_id || (to.draft && !from.draft)) return false;
@@ -208,8 +193,7 @@ async function sharedAlike(source: LabelTarget, from: Place, target: LabelTarget
     from.page.space_id,
   );
   if (!tokens.length) return true;
-  // Loaded when needed: modules/publishing/publication.ts imports this module.
-  const { servedPageIds } = await import("@/modules/publishing/publication");
+  const servedPageIds = registeredServedPages();
   for (const { token } of tokens) {
     const served = await servedPageIds(token);
     if (served.has(source.pageId) && !served.has(target.pageId)) return false;

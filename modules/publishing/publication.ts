@@ -42,7 +42,7 @@ import { userExternalLinkIcon } from "@/modules/document-model/user-external-lin
 import { DEFAULT_PUBLIC_APPEARANCE, publicAppearanceJson, type PublicAppearance, type PublicAppearanceChange } from "./public-appearance";
 import { storedPublicAppearance, userPublicAppearance } from "./user-public-appearance";
 import { withLiveFileNames } from "@/modules/document-model/file-live-names-server";
-import { publicLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { publicLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 // The start page of a published space is changed in the space's menu.
 export const SPACE_START_PAGE = "Diese Seite ist die Startseite des veröffentlichten Bereichs. Ändere die Veröffentlichung im Menü des Bereichs.";
@@ -373,7 +373,7 @@ async function joinedSubPages(root: Page, publishedBy: string | null, descendant
 export async function publicTree(token: string) {
   return await resolveTree(token, true);
 }
-// The pages a link or publication serves, whoever asks (modules/documents/link-labels-server.ts).
+// The pages a link or publication serves, whoever asks (modules/document-model/link-labels-server.ts).
 export async function servedPageIds(token: string): Promise<ReadonlySet<string>> {
   return new Set(await resolveTree(token, false).then((tree) => tree.pages.map((p) => p.id), () => []));
 }

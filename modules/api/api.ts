@@ -6117,6 +6117,8 @@ import { quotaCheckpoint } from "@/modules/instance/workspace-quota";
 import { rowChanged, rowCreated } from "@/modules/workflows/automations";
 import { registerCommandRunner, type CommandRunner } from "@/modules/workflows/command-runner";
 import "./file-containers-registration";
+// What the page link labels and the tags ask of publishing, journal and workflows.
+import "./document-registrations";
 // The steps of the features that auth asks for (account deletion and merge, …): registered when this file loads.
 import "./auth-hooks";
 import { workflowCommand } from "@/modules/workflows/commands";

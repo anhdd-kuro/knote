@@ -20,7 +20,7 @@ import { htmlState } from "@/modules/document-model/document-server";
 import { HttpError } from "@/modules/platform/http-error";
 import { journalSettings } from "./journal-options";
 import { openTasks } from "./journal-open-tasks";
-import { commonLabels, withLinkLabels } from "@/modules/documents/link-labels-server";
+import { commonLabels, withLinkLabels } from "./link-labels-server";
 import type { Page } from "@/modules/shared/types";
 
 let cachedSchema: Awaited<ReturnType<typeof documentSchema>> | undefined;

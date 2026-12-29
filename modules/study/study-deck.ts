@@ -22,7 +22,7 @@ import { studyDirtyTable } from "./db-schema/study-dirty";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { databaseSettings, storeSettings } from "@/modules/databases/database-settings-store";
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import { rowRoleResolver } from "@/modules/record-access/row-access";

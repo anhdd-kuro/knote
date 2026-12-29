@@ -11,7 +11,7 @@ import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireRow } from "@/modules/record-access/require-row";
 import { applyDocumentUpdate, cleanHtml, escaped, stateHtml, storedCleanDocument } from "./document-server";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "./link-labels-server";
 import type { Identity, Row } from "@/modules/shared/types";
 import { documentChanged } from "./document-live";
 import { recordDocumentAuthors } from "@/modules/document-model/document-authors";

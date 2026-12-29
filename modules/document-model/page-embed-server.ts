@@ -29,7 +29,7 @@ import {
 import type { Identity, Page } from "@/modules/shared/types";
 import { withLiveFileNames } from "./file-live-names-server";
 import { readableFile } from "@/modules/files/file-access";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "./link-labels-server";
 
 export const pageEmbedParams = z.object({
   source: z.uuid(),

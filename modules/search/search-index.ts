@@ -35,7 +35,7 @@ import { isShortTerm } from "@/modules/shared/chunks";
 import { moduleOff } from "@/modules/feature-modules/instance-modules";
 import { splitTitle, refreshSearchIndex } from "./index-maintenance";
 export { documentText, ensureSearchIndex, processSearchIndex, drainSearchIndex, refreshSearchIndex, startSearchWorker } from "./index-maintenance";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { pageLinksIn } from "@/modules/document-model/link-labels";
 
 // Full-text index over page titles, document text, record cells and record

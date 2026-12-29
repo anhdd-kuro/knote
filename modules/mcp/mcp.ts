@@ -108,7 +108,7 @@ import {
   statelessVersion,
   unsupportedHeader,
 } from "./mcp-protocol";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // Protocol revisions (#1230): modules/mcp/mcp-protocol.ts.
 export const MCP_PROTOCOL_VERSIONS = MCP_INITIALIZE_VERSIONS;

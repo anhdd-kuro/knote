@@ -21,7 +21,7 @@ import { markdownSymbol } from "@/modules/document-model/task-status";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { aiFilter, requireAiRead } from "./access";
 import { aiCompletedSection } from "./journal-completed";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // A page (without its title heading) or one record of a database

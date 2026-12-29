@@ -27,7 +27,7 @@ import { hasListedChildren } from "@/modules/app-shell/document-list";
 import { compactHeaderCommand, compactHeaderOn } from "@/modules/database-model/compact-header";
 import { ReadersButton } from "@/modules/documents/ui/page-activity";
 import { DiscussionsButton } from "@/modules/comments/ui/discussions-popover";
-import { useOutlineOpen } from "@/modules/documents/ui/document-outline";
+import { useOutlineOpen } from "@/modules/documents/ui/outline-open";
 import { countWords } from "@/modules/documents/ui/focus-bar";
 import { setSmallText, useSmallTextPages } from "@/modules/document-model/small-text-client";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";

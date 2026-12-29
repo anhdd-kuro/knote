@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { stopStorage } from "./storage-state";
+import { registerStorageKick, stopStorage } from "./storage-state";
+import { renewWorkers } from "./worker-pool-state";
 import { DatabaseSync, type SQLOutputValue, type StatementSync } from "node:sqlite";
 import type { Row } from "./db-driver/types";
-import { registerStorageKick } from "./storage";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import { applyPendingRestore } from "@/modules/platform/instance-restore-apply";
@@ -5354,7 +5354,7 @@ export async function reopenDatabase() {
   noteWrite();
   const reopened = db();
   // The worker threads still read the file that was there before.
-  await (await import("./worker-pool")).renewWorkers();
+  await renewWorkers();
   return reopened;
 }
 // Prepared statements of the SQLite helpers, per connection, least recently

@@ -30,7 +30,7 @@ import { searchWorkspace } from "@/modules/platform/search-port";
 import { blockText, findBlock, linkableBlocks, newBlockId, validBlockId } from "../document-model/block-ids";
 import type { Identity, Page } from "@/modules/shared/types";
 import { z } from "zod";
-import { labelsFor } from "./link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 const htmlDoc = (html: string) => PMNode.fromJSON(rewriteSchema(), htmlJson(cleanHtml(html || "<p></p>")));
 
@@ -100,7 +100,7 @@ export async function ensureBlockIds(user: Identity, pageId: string, rowId: stri
     const doc = PMNode.fromJSON(rewriteSchema(), yDocToProsemirrorJSON(ydoc, "default"));
     const blocks = linkableBlocks(doc);
     const wanted = text.replace(/\s+/g, " ").trim();
-    // Also as this person read it (modules/documents/link-labels-server.ts).
+    // Also as this person read it (modules/document-model/link-labels-server.ts).
     const storedHtml = stored.html ?? "";
     const shown = await labelsFor(user, storedHtml);
     const read = shown === storedHtml ? [] : linkableBlocks(htmlDoc(shown));

@@ -57,7 +57,7 @@ import { redactSecrets } from "@/modules/platform/redact";
 import { localModel } from "./resolve";
 import { requireAi, type AiRunOptions } from "./run";
 import { AI_CARDS_MAX, AI_CARD_TYPES, type AiCardType, type CardSuggestion, type ProposeCardsResult } from "@/modules/shared/flashcards-shared";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 export const FLASHCARD_LIMITS = {
   // Cards of one run.

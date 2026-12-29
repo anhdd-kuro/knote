@@ -175,7 +175,7 @@ import { trackJob } from "@/modules/platform/background-jobs";
 import { recordBacklinks } from "@/modules/databases/relation-backlinks";
 import { recordContext } from "@/modules/api/record-context";
 import { pagePreview } from "@/modules/documents/page-preview";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { blockPreview, searchBlocks } from "@/modules/documents/block-links";
 import { withActivity } from "@/modules/documents/page-activity";
 import { myTasks, otherWorkspaceTasks } from "@/modules/tasks/doc-tasks";

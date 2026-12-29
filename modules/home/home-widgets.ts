@@ -68,7 +68,7 @@ import { MAX_HOME_WIDGETS, serverWidgetKinds, widgetConfigs, type ServerWidgetKi
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync, findAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { fitMonth, monthDays, monthOfDay } from "./home-month";
-import { labelsFor } from "@/modules/documents/link-labels-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // Bytes per widget answer (the phone's widgets get 2 KB).
