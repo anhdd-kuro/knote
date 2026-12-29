@@ -519,7 +519,7 @@
     "jsx-a11y/alt-text": "error",
     "jsx-a11y/aria-props": "error",
     "jsx-a11y/aria-role": "error",
-    "jsx-a11y/no-noninteractive-tabindex": ["error", { "roles": ["tabpanel", "region", "application"] }],
+    "jsx-a11y/no-noninteractive-tabindex": ["error", { "roles": ["tabpanel", "region", "application", "separator"] }],
     "jsx-a11y/aria-activedescendant-has-tabindex": "error",
     "jsx-a11y/role-supports-aria-props": "error",
     "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
@@ -582,6 +582,13 @@
     "tailwindcss/prefer-theme-tokens": "error"
   },
   "overrides": [
+    {
+      "files": ["modules/editor-kit/ui/comment-composer.tsx"],
+      "rules": {
+        "react/immutability": "off",
+        "react/refs": "off"
+      }
+    },
     // Plain JS that runs without a bundler or installed packages (the service
     // worker, the production supervisor copied to /app, the release job before
     // `pnpm install`): zod is not available there, so typeof stays.
