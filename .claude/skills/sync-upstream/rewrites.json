@@ -3450,6 +3450,17 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Port an upstream SQL change into the query. Check the table with satisfies over its key union instead of widening it. (anti-slop/no-known-value-widening)"
     },
     {
+      "from": "modules/editor-kit/auto-link-rules.ts",
+      "names": [
+        "saveWorkspaceLinkRules",
+        "importLinkRules"
+      ],
+      "to": [
+        "modules/editor-kit/auto-link-rules.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/offline/offline-changes.ts",
       "names": [
         "offlineChanges"
@@ -8093,6 +8104,27 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Port an upstream SQL change into the query; the column names are the SQL's. Project the stored role through the share row contract and use the page kind default. The fork also shares this projection with shareOf."
     },
     {
+      "from": "modules/calls/page-share.ts",
+      "names": [
+        "startPageShare"
+      ],
+      "to": [
+        "modules/calls/page-share.ts"
+      ],
+      "note": "Fork: a started share calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/calls/page-share.ts",
+      "names": [
+        "endPageShare",
+        "sharePeopleChanged"
+      ],
+      "to": [
+        "modules/calls/page-share-state.ts"
+      ],
+      "note": "Fork: an ended share calls treeChangedOnCommit(). sharePeopleChanged() asks the tabs of who joined or left a call with a share for the bootstrap."
+    },
+    {
       "from": "modules/calls/history.ts",
       "names": [
         "present",
@@ -10725,6 +10757,16 @@
         "modules/document-model/page-activity.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (modules/platform/db-schema); Raw: u.* in pageReaders; in recordPageEdit SELECT * FROM pages, the followers' u.* with notificationOn() and the notification insert whose columns come from notification-fields (NOTIFICATION_FIELDS). Port an upstream SQL change into the query; the column names are the SQL's."
+    },
+    {
+      "from": "modules/document-model/page-activity.ts",
+      "names": [
+        "visitPage"
+      ],
+      "to": [
+        "modules/document-model/page-activity.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/documents/page-tree.ts",
@@ -51602,6 +51644,34 @@
       "note": "Read SQLite result columns directly and validate numeric sequences and column names. Pass the unique violation predicate directly and retain the actual foreign key rejection as unknown for both classifier checks. no-fixed-sleep: Signals instead of sleeps: the update inside the transaction, pg_locks for the waiting lock (at least two pool connections, a 10 s deadline inside the transaction), the next turn on SQLite. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Fork schema 208 (users.sidebar_layout, sidebar_layout_set: the Notion-style sidebar layout): the migrated version is 208; port an upstream number change as the fork's next one. Schema 212: upstream 208-211 come after the fork migrations (sync 80bc1288). Sync f8bbb720: all of upstream's new lines are in."
     },
     {
+      "from": "tests/db-driver.test.ts",
+      "names": [],
+      "to": [
+        "tests/db-driver.test.ts"
+      ],
+      "note": "The schema 93 test drops the fork's trigger cache_tree_pages_update before it drops pages.seq, which the trigger names; the migration makes it anew."
+    },
+    {
+      "from": "modules/document-model/journal-options.ts",
+      "names": [
+        "setJournalOptions"
+      ],
+      "to": [
+        "modules/document-model/journal-options.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/admin/instance-settings-events.ts",
+      "names": [
+        "instanceSettingsChanged"
+      ],
+      "to": [
+        "modules/admin/instance-settings-events.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() for all workspaces when trashDays changes, for admin.settings and the import of the settings file alike."
+    },
+    {
       "from": "tests/number-unit.test.ts",
       "names": [],
       "to": [
@@ -53331,6 +53401,16 @@
         "modules/ui/ui/workspace-live.ts"
       ],
       "note": "Filter live payload fields individually, pair browser timers with cancellation, preserve notice tokens and subscriber snapshots during reentrant delivery, and report unexpected lock failures without private details. Derive the lock request result from LockManager.request so adapters can still return arbitrary values."
+    },
+    {
+      "from": "modules/ui/ui/workspace-live.ts",
+      "names": [
+        "LivePart"
+      ],
+      "to": [
+        "modules/ui/ui/workspace-live.ts"
+      ],
+      "note": "\"contents\": pages changed that the tree does not show, so the tab does not ask for the bootstrap."
     },
     {
       "from": "modules/import-export/importers/notion-api.ts",
@@ -56931,6 +57011,16 @@
       "note": "Share rule validation with the reader, retain authorization before request parsing and keep permission-filtered titles in database order."
     },
     {
+      "from": "modules/ai/access.ts",
+      "names": [
+        "setAiBlock"
+      ],
+      "to": [
+        "modules/ai/access.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/ai/actions.ts",
       "names": [
         "memberBy",
@@ -59516,6 +59606,16 @@
       "note": "Use stored row cells, parsed mobile actions and inferred selections. Preserve ownership, version checks, due times, approval outcomes and unread counts."
     },
     {
+      "from": "modules/notifications/notification-actions.ts",
+      "names": [
+        "notificationAction"
+      ],
+      "to": [
+        "modules/notifications/notification-actions.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/notifications/notification-display.ts",
       "names": [
         "notificationParams",
@@ -59891,6 +59991,26 @@
       "note": "Use row cell contracts and shared text and number guards. Preserve tag creation rights, guest restrictions, option order and copied values."
     },
     {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "rewriteTagValues"
+      ],
+      "to": [
+        "modules/databases/tag-fields-sync.ts"
+      ],
+      "note": "Fork: a renamed, merged or deleted tag calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "prepareTagFields"
+      ],
+      "to": [
+        "modules/databases/tag-fields.ts"
+      ],
+      "note": "Fork: a property that comes, goes, is renamed, moved in the order, gets another type or other field access calls treeChangedOnCommit(): the titles, the tags of guests and the My tasks badge follow the properties."
+    },
+    {
       "from": "modules/databases/linked-databases.ts",
       "names": [
         "mutateLinkedDatabase"
@@ -60034,6 +60154,17 @@
         "modules/databases/row-appearance.ts"
       ],
       "note": "Derive both command inputs from their existing parsers. Preserve row permissions, version checks, image validation and recurrence semantics."
+    },
+    {
+      "from": "modules/databases/row-appearance.ts",
+      "names": [
+        "setRowAppearance"
+      ],
+      "to": [
+        "modules/databases/row-appearance.ts",
+        "modules/databases/row-live.ts"
+      ],
+      "note": "Fork: a changed icon calls recordNamesChanged()."
     },
     {
       "from": "modules/databases/file-pages.ts",
@@ -61502,6 +61633,19 @@
       "note": "Validate stored breakout fields and removed IDs, use schema input types and infer transaction results. Preserve per-device identity, tick registration and recipient rights."
     },
     {
+      "from": "modules/calls/store.ts",
+      "names": [
+        "sweep",
+        "joinCall",
+        "leaveCall",
+        "keepalive"
+      ],
+      "to": [
+        "modules/calls/store.ts"
+      ],
+      "note": "Fork: who joins or leaves the call goes to sharePeopleChanged(). A new upstream way out of call_members needs it too."
+    },
+    {
       "from": "modules/calls/tokens.ts",
       "names": [
         "readToken",
@@ -62692,6 +62836,18 @@
         "modules/workspaces/protected-tree.ts"
       ],
       "note": "Infer projected root columns and treat a protected root without a space as locked. Keep descendant traversal and per-space caching."
+    },
+    {
+      "from": "modules/page-locks/protected-pages.ts",
+      "names": [
+        "setSpaceProtection",
+        "unlockFor",
+        "lockSpaceNow"
+      ],
+      "to": [
+        "modules/page-locks/protected-pages.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/workspaces/unlock-streams.ts",
@@ -68196,6 +68352,16 @@
       "note": "Use the existing save and layout schemas and narrow note and inline widgets. Keep member and owner checks, scope precedence, note redaction and strict config parsing."
     },
     {
+      "from": "modules/home/home-layout.ts",
+      "names": [
+        "setTeamDefault"
+      ],
+      "to": [
+        "modules/home/home-layout.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/home/home-widgets.ts",
       "names": [
         "Builder",
@@ -68249,6 +68415,17 @@
         "modules/home/ui/home.tsx"
       ],
       "note": "In the workspace-scoped WorkspaceHome, refresh stale batches on bootstrap and visibility changes and respond to customization signals without a raw effect. Share the widget error callback contract."
+    },
+    {
+      "from": "modules/home/ui/home.tsx",
+      "names": [
+        "WorkspaceHome"
+      ],
+      "to": [
+        "modules/home/ui/home.tsx",
+        "modules/home/ui/use-widget-loads.ts"
+      ],
+      "note": "Fork: loads the widgets with useWidgetLoads() (modules/home/ui/use-widget-loads.ts): also on useContentChanges(), at most every 20 s. A new bootstrap stops a load older than 20 s, as upstream. Within the 20 s, and for a content signal, one load is planned and the running one goes on."
     },
     {
       "from": "modules/home/ui/look.ts",
@@ -68422,6 +68599,16 @@
       "note": "Use the command runner input and retain only recognized numeric completion timestamps from stored JSON."
     },
     {
+      "from": "modules/onboarding/getting-started.ts",
+      "names": [
+        "setCompletion"
+      ],
+      "to": [
+        "modules/onboarding/getting-started.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/onboarding/onboarding-goals.ts",
       "names": [
         "GOAL_STARTERS"
@@ -68483,6 +68670,16 @@
         "modules/templates/page-templates.ts"
       ],
       "note": "Type raw command fields and row cells, preserve the default flag decoder, and validate tag names, relation IDs, icons and option text without changing scope checks or remaps."
+    },
+    {
+      "from": "modules/templates/page-templates.ts",
+      "names": [
+        "applyPageTemplate"
+      ],
+      "to": [
+        "modules/templates/page-templates.ts"
+      ],
+      "note": "Fork: replacing the records of a database calls treeChangedOnCommit(), because deleted records are not in the activity queue: tags of guests, the My tasks badge, favourite records and the inbox count follow it."
     },
     {
       "from": "modules/templates/template-catalog-client.ts",
@@ -70316,6 +70513,16 @@
         "modules/search/ui/collection-view.tsx"
       ],
       "note": "Remove the unused T alias. Key the shared abortable task by collection ID, bootstrap identity and query. Keep the loaded count across refreshes, reset it on collection switches and cancel obsolete page loads on refresh or unmount. CollectionView defines tags, items directly and leaves optional caching to the React Compiler."
+    },
+    {
+      "from": "modules/search/ui/collection-view.tsx",
+      "names": [
+        "CollectionView"
+      ],
+      "to": [
+        "modules/search/ui/collection-view.tsx"
+      ],
+      "note": "Fork: reads its results again with useContentChanges(), through the follow option of useAbortableTask(): a content signal never stops a reading or a page of Load more. A new bootstrap does, as upstream. A page of results asked for in vain for 60 s is asked for again (untilAnswered())."
     },
     {
       "from": "modules/forms/ui/database-form.tsx",
@@ -72841,6 +73048,29 @@
         "modules/ui/ui/use-workspace-signals.ts"
       ],
       "note": "Refresh with the latest callback without restarting the stream or throttle, release the gate on either outcome and cancel queued work on cleanup."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "wantedFor",
+        "useWorkspaceSignals"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts",
+        "modules/ui/ui/edited-times.ts"
+      ],
+      "note": "Fork: a signal about changed pages loads the bootstrap only in a tab that shows a list with edited times (edited-times.ts, useEditedTimes())."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "useWorkspaceSignals"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts",
+        "modules/ui/ui/content-changes.ts"
+      ],
+      "note": "Fork: a signal about changed pages that does not load the bootstrap is passed on as CONTENT_CHANGED_EVENT. A new upstream view that reads its own data again when the bootstrap changes needs useContentChanges() (content-changes.ts) too."
     },
     {
       "from": "modules/ui/ui/view-fallback.tsx",
@@ -80118,6 +80348,16 @@
       "note": "Type parameters that took unknown with their real input (anti-slop/no-unknown-parameters): stored or received JSON as JsonValue, total helpers and guards as generics, request bodies as z.core.$loose input."
     },
     {
+      "from": "modules/import-export/print-settings.ts",
+      "names": [
+        "setWorkspacePresets"
+      ],
+      "to": [
+        "modules/import-export/print-settings.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/instance/instance-settings.ts",
       "names": [
         "instanceSettingsSchema"
@@ -82069,6 +82309,16 @@
       "note": "The fork updates document-list to use inferred types and checked values at the assertion sites."
     },
     {
+      "from": "modules/app-shell/ui/document-list.tsx",
+      "names": [
+        "DocumentList"
+      ],
+      "to": [
+        "modules/app-shell/ui/document-list.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
       "from": "modules/app-shell/ui/drawer-swipe.ts",
       "names": [
         "useDrawerSwipe"
@@ -82466,6 +82716,18 @@
       "note": "The fork updates workspace-fonts to validate values before consuming them and check declared types at their source. Stored listings preserve future font formats; file responses use the MIME table to identify supported formats."
     },
     {
+      "from": "modules/appearance/workspace-fonts.ts",
+      "names": [
+        "setStoredTheme",
+        "deleteWorkspaceFont",
+        "renameWorkspaceFont"
+      ],
+      "to": [
+        "modules/appearance/workspace-fonts.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/appearance/workspace-theme.ts",
       "names": [
         "oklchToHex"
@@ -82816,6 +83078,17 @@
       "note": "The fork updates row-activity to validate values before consuming them and check declared types at their source. An unknown activity source retains its raw text, and stored field types, rollup displays and time formats accept future string values so the queue keeps draining."
     },
     {
+      "from": "modules/databases/row-activity.ts",
+      "names": [
+        "drainRowActivity"
+      ],
+      "to": [
+        "modules/databases/row-activity.ts",
+        "modules/databases/row-live.ts"
+      ],
+      "note": "Fork: in a workspace with guests, tagsInUseChanged() compares the tag names of each noted record write property by property; when they changed, treeChangedOnCommit() asks the tabs for the bootstrap, whose tags a guest sees by their use in records. A new direct delete of records needs treeChangedOnCommit(), because deletes are not noted. The people named on a changed or new record, who keeps a renamed record as a favourite, the workspace of a renamed record with pages below it and who sorts an inbox that got a record are asked for the bootstrap (recordNamesChanged(), recordsAdded())."
+    },
+    {
       "from": "modules/databases/ui/database-toolbar.tsx",
       "names": [
         "SortChipBody"
@@ -83131,6 +83404,16 @@
       "note": "The fork updates meta-scope-server to validate values before consuming them and check declared types at their source."
     },
     {
+      "from": "modules/documents/meta-scope-server.ts",
+      "names": [
+        "changeScope"
+      ],
+      "to": [
+        "modules/documents/meta-scope-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/documents/page-graph.ts",
       "names": [
         "readableRecords",
@@ -83153,6 +83436,50 @@
         "modules/documents/page-properties-server.ts"
       ],
       "note": "The fork updates page-properties-server to use inferred types and checked values at the assertion sites. no-unsafe-dictionary-type: setPageValues takes PageMeta[\"values\"]; the command input is typed Parameters<CommandRunner>[1] like the other command handlers, instead of Record<string, unknown>."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "setPageTags",
+        "syncMetaFromFrontmatter"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Fork: changed tags of a page call treeChangedOnCommit() (modules/workspaces/workspace-live.ts), because touching the page no longer signals \"tree\"."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "resolveTag"
+      ],
+      "to": [
+        "modules/databases/tag-resolve.ts"
+      ],
+      "note": "Fork: a new tag calls treeChangedOnCommit()."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "setPageValue"
+      ],
+      "to": [
+        "modules/document-model/page-meta-read.ts"
+      ],
+      "note": "Fork: the first and the last value of a property on a page signal \"tree\" (treeChangedOnCommit() for a space's property, treeChangedForGuests() for the workspace's), because touching the page no longer does. Another value does not."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "pagePropertiesCommand",
+        "applyPortableMeta",
+        "importTaxonomy",
+        "saveTag"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/documents/page-review.ts",
@@ -83663,6 +83990,26 @@
         "modules/documents/ui/tag-view.tsx"
       ],
       "note": "The fork updates tag-view to use inferred types and checked values at the assertion sites."
+    },
+    {
+      "from": "modules/documents/ui/tag-view.tsx",
+      "names": [
+        "TagView"
+      ],
+      "to": [
+        "modules/documents/ui/tag-view.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
+      "from": "modules/documents/ui/tag-view.tsx",
+      "names": [
+        "TagView"
+      ],
+      "to": [
+        "modules/documents/ui/tag-view.tsx"
+      ],
+      "note": "Fork: reads the record counts again with useContentChanges(), through the follow option of useAbortableTask(): a content signal never stops a running reading. A new taxonomy does, as upstream."
     },
     {
       "from": "modules/documents/ui/text-menu.tsx",
@@ -84420,6 +84767,17 @@
         "modules/publishing/branding.ts"
       ],
       "note": "The fork updates branding to validate values before consuming them."
+    },
+    {
+      "from": "modules/publishing/branding.ts",
+      "names": [
+        "uploadBranding",
+        "removeBrandingAsset"
+      ],
+      "to": [
+        "modules/publishing/branding.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/scheduling/ui/sidebar-calendar.tsx",
@@ -91068,6 +91426,16 @@
       "note": "Keeps formatDateValue (ISO, 24 hours) instead of formatDateValueHere (sync 80bc1288)."
     },
     {
+      "from": "modules/documents/ui/subspace-overview.tsx",
+      "names": [
+        "SubspaceOverview"
+      ],
+      "to": [
+        "modules/documents/ui/subspace-overview.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
       "from": "modules/documents/ui/page-properties.tsx",
       "names": [
         "PropertyValue",
@@ -94577,6 +94945,19 @@
       "note": "BootTheme lives in modules/shared/boot-theme.ts; inputs are parsed with zod; a theme without formattingToolbar leaves K-Note's own default (hidden)."
     },
     {
+      "from": "modules/appearance/ui-themes-server.ts",
+      "names": [
+        "saveTheme",
+        "deleteTheme",
+        "chooseTheme",
+        "setWorkspaceTheme"
+      ],
+      "to": [
+        "modules/appearance/ui-themes-server.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/appearance/workspace-theme.ts",
       "names": [
         "derivePalette"
@@ -97274,6 +97655,16 @@
         "modules/calls/media.ts"
       ],
       "note": "Sync ee1381b1: Lint rules of the fork (no type assertions, unknown parameters, void or empty handlers); behaviour unchanged."
+    },
+    {
+      "from": "modules/calls/media.ts",
+      "names": [
+        "removeParticipant"
+      ],
+      "to": [
+        "modules/calls/media.ts"
+      ],
+      "note": "Fork: the removed person goes to sharePeopleChanged()."
     },
     {
       "from": "modules/calls/ui/call-people.tsx",
@@ -102368,6 +102759,26 @@
       "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
     },
     {
+      "from": "modules/api/api.ts",
+      "names": [
+        "command"
+      ],
+      "to": [
+        "modules/api/api.ts"
+      ],
+      "note": "Fork: the signal for the own settings (changesOwnSettings()) goes out with bootstrapChangedOnCommit() inside the transaction, because pages.bulk runs the favourite command inside its own. database.settings calls treeChangedOnCommit(), because what counts as done and due is in the My tasks badge. workspace.update calls bootstrapChangedOnCommit() for all members, because their workspace menu shows the name in every workspace. snapshot.restore of a database calls treeChangedOnCommit(), because the records it deletes are not in the activity queue."
+    },
+    {
+      "from": "modules/api/api.ts",
+      "names": [
+        "OWN_SETTINGS"
+      ],
+      "to": [
+        "modules/api/api.ts"
+      ],
+      "note": "Fork: also names the commands for favourites, the capture inbox, tasks seen, the checklist, the sample space and the AI settings, so the person's other tabs load the bootstrap. A new command that writes what the bootstrap carries for one person belongs here."
+    },
+    {
       "from": "modules/api/data-steps.ts",
       "names": [
         "sortsByNameForExistingViews",
@@ -103341,6 +103752,18 @@
         "modules/journal/journal-extras.ts"
       ],
       "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
+    },
+    {
+      "from": "modules/journal/journal-extras.ts",
+      "names": [
+        "setJournalLock",
+        "unlockUntil",
+        "lockJournalNow"
+      ],
+      "to": [
+        "modules/journal/journal-extras.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
     },
     {
       "from": "modules/marketplace/plugins.ts",
@@ -106352,6 +106775,16 @@
       "note": "Sync fd6f308e: the start of an entry is checked instead of asserted; the end over midnight is ported."
     },
     {
+      "from": "modules/home/ui/widgets.tsx",
+      "names": [
+        "RecentWidget"
+      ],
+      "to": [
+        "modules/home/ui/widgets.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes(). A new upstream view that shows pages' updated_at from the bootstrap needs it too."
+    },
+    {
       "from": "modules/publishing/public-value.ts",
       "names": [
         "publicText"
@@ -107456,6 +107889,20 @@
       "note": "Sync fd6f308e: the worked-out value of a record's rollup, formula or progress is workedOut(); recordProperty also returns the field. Upstream's shown texts are ported."
     },
     {
+      "from": "modules/search/collections.ts",
+      "names": [
+        "createCollection",
+        "updateCollection",
+        "deleteCollection",
+        "restoreCollection",
+        "reorderCollections"
+      ],
+      "to": [
+        "modules/search/collections.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), or bootstrapChangedOnCommit() for what only one person sees, so the tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/marketplace/marketplace-official-extra/databases.ts",
       "names": [
         "extraDatabases"
@@ -107793,6 +108240,16 @@
       "note": "Sync fd6f308e: 'Beginnen mit' (useOfficeStarts) ported."
     },
     {
+      "from": "modules/folders/ui/folder-view.tsx",
+      "names": [
+        "FolderView"
+      ],
+      "to": [
+        "modules/folders/ui/folder-view.tsx"
+      ],
+      "note": "Fork: calls useEditedTimes()."
+    },
+    {
       "from": "modules/folders/ui/public-folder.tsx",
       "names": [
         "PublicFolder"
@@ -107951,6 +108408,17 @@
         "modules/platform/db.ts"
       ],
       "note": "Sync fd6f308e: The vocabulary_marks step reads the columns with pragmaColumnNames."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "migrate",
+        "migrateTreeVersions"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Fork: migrateTreeVersions() is the last step of migrate(): triggers cache_tree_* move \"tree:<workspace>\" in cache_versions with everything about a page but updated_at. Keep it after every upstream step that adds a column to pages; the trigger is made anew by itself, and scripts/db-pg-schema.mjs writes it for PostgreSQL. No schema number of its own, so upstream's next number stays free."
     },
     {
       "from": "modules/ui/ui/confirm-button.tsx",
@@ -108898,6 +109366,16 @@
       "note": "Sync fd6f308e: the un-tick check reads the stored cells with storedCells (requireRow answers their JSON text)."
     },
     {
+      "from": "modules/mobile/mobile-widget-actions.ts",
+      "names": [
+        "readAllMentions"
+      ],
+      "to": [
+        "modules/mobile/mobile-widget-actions.ts"
+      ],
+      "note": "Fork: calls bootstrapChangedOnCommit() (modules/workspaces/workspace-live.ts), so the person's tabs load the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
       "from": "modules/onboarding/ui/onboarding.tsx",
       "names": [
         "Onboarding"
@@ -109364,6 +109842,33 @@
         "modules/workspaces/workspace-live.ts"
       ],
       "note": "Sync fd6f308e: Lint: the global holder is typed once."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "Changes",
+        "BusMessage",
+        "empty",
+        "remoteChanges",
+        "received",
+        "versionChanges",
+        "round",
+        "deliver"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "Fork: \"tree\" is signalled for \"tree:<workspace>\", not \"pages:<workspace>\"; a workspace of which only \"pages:\" moved goes into `contents` and is signalled as \"pages\" without ids. On the bus it is named under `trees` as well, for instances without `contents`. A new upstream source of the bootstrap that only touches pages.updated_at calls treeChanged()."
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "LivePart"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "\"contents\": pages changed that the tree does not show, so the tab does not ask for the bootstrap."
     },
     {
       "from": "scripts/gallery/scenes.ts",
@@ -111034,6 +111539,16 @@
         "modules/tasks/doc-tasks.ts"
       ],
       "note": "Strict lint: typed declarations and zod for stored data instead of casts. Same behaviour. (Sync fd6f308e)"
+    },
+    {
+      "from": "modules/tasks/doc-tasks.ts",
+      "names": [
+        "syncTasksForActor"
+      ],
+      "to": [
+        "modules/tasks/doc-tasks.ts"
+      ],
+      "note": "Fork: badgesChanged() asks the people a changed task is listed for, for the bootstrap. newCountChanged() adds those whose number of new tasks changed. A new upstream rule in taskRows for who sees a task without a person needs it too."
     },
     {
       "from": "modules/office/ui/office-document.css",

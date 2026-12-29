@@ -24,7 +24,7 @@ import { z } from "zod";
 //   channel when they were last used.
 // "chat" (#951): conversations with new or changed messages (`chats`, only
 // those this person may read) – the chat asks for what is new.
-export type LivePart = "tree" | "notifications" | "profile" | "pages" | "chat" | "maintenance" | "calls";
+export type LivePart = "tree" | "notifications" | "profile" | "pages" | "contents" | "chat" | "maintenance" | "calls";
 // "ring" (#952): someone asks this person to join a call.
 export type LiveRing = { type: "ring"; call: string; context: string; by: string; at: number };
 // "ring-stop": the person joined that call on one of their devices.
@@ -37,7 +37,7 @@ export type LiveTyping = { type: "typing"; chat: string; thread: string | null; 
 export type LiveFlowlet = { type: "flowlet"; room: string; from: string; data: unknown };
 export type LiveEvent = { type: "ready" } | { type: "changed"; parts: LivePart[]; pages?: string[]; chats?: string[]; calls?: string[] } | LiveRing | LiveRingStop | LiveTyping | LiveFlowlet;
 export type LiveHandlers = { message: (event: LiveEvent) => void; state: (live: boolean) => void };
-const PARTS = z.enum(["tree", "notifications", "profile", "pages", "chat", "maintenance", "calls"] satisfies LivePart[]);
+const PARTS = z.enum(["tree", "notifications", "profile", "pages", "contents", "chat", "maintenance", "calls"] satisfies LivePart[]);
 const text = z.string();
 const ring = z.object({ call: text, context: text, by: text });
 const flowlet = z.object({ room: text, from: text });

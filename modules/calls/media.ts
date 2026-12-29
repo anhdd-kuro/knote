@@ -41,6 +41,7 @@ import { bestEffort, roomName } from "./livekit";
 import { routeFeatures, routeOfRow } from "./route";
 import { BREAKOUT_MAX_ROOMS, BREAKOUT_MESSAGE_MAX, QUESTION_MAX, QUESTIONS_MAX, assignBreakouts, breakoutEndsAt, mayRemoveQuestion, type SpeakerLevel } from "./media-rules";
 import { canModerate, requireModerator, announce, breakoutOf, contextOf, participant, personIdentities, registerCallTick, removedFrom, type Breakout, type CallRow } from "./store";
+import { sharePeopleChanged } from "./page-share-state";
 import { prepareBreakoutBoard } from "./breakout-board";
 
 export const MEDIA_TEXTS = {
@@ -104,6 +105,7 @@ export async function removeParticipant(user: Identity, callId: string, clientId
   const identities = await personIdentities(callId, target);
   // Every device of theirs goes (call_devices follow the row), with its call token (#955).
   await orm.delete(callMembersTable).where(memberOf(callId, target));
+  await sharePeopleChanged(callId, [target]);
   await revokeCallTokens(callId, target);
   deliver({ callId, to: target, payload: { type: "removed" } });
   for (const identity of identities) await bestEffort("remove", (api) => api.remove(roomName(callId, Number(member.room) || 0), identity));

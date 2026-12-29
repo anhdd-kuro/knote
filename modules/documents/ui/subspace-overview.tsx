@@ -11,6 +11,7 @@
 // property values come from GET /api/space-cards, for readable pages only.
 import { z } from "zod";
 import { documentFailed } from "./document-action";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { useState, useMemo } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
@@ -70,6 +71,7 @@ type Props = {
 export default function SubspaceOverview({ space, spaces, pages, taxonomy, members, clock, canEdit, canManage, onOpenPage, onOpenSpace, onNewPage, onNewSubspace, onSettings, act }: Props) {
   const t = useT();
   const locale = useLocale();
+  useEditedTimes();
   // Someone who may not change it still switches for themselves.
   const [own, setOwn] = useState<Overview | null>(null);
   const stored = overviewOf(space.overview);

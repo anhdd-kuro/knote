@@ -1,6 +1,7 @@
 // Web clipper: the readable text of an article (loaded server-side through
 // the SSRF-safe fetch), a bookmarks database per space, and importing the
 // bookmarks file browsers export (Netscape format).
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { colorOptions } from "@/modules/database-model/option-colors";
 import { escapeInline } from "@/modules/shared/inline-markdown";
 import sanitize from "sanitize-html";
@@ -285,6 +286,7 @@ export async function addBookmarks(
   // New sites and folders get colours in turn (#242).
   colorOptions(fields, JSON.parse(db.fields));
   await orm.update(databasesTable).set({ fields: JSON.stringify(fields) }).where(eq(databasesTable.page_id, pageId));
+  await taskRulesChanged(pageId, { fields: JSON.parse(db.fields) }, { fields });
   await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, pageId));
   return { added, skipped: items.length - added, ids };
 }

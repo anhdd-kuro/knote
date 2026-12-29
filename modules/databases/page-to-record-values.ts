@@ -11,6 +11,7 @@ import { z } from "zod";
 //   properties; their properties are the database's).
 // A page that stays a page below a new record (a whiteboard …) keeps its
 // own properties; the record gets the matched values only.
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
 import { Fragment, Node as PMNode } from "@tiptap/pm/model";
 import { all, one, run } from "@/modules/platform/db";
@@ -136,6 +137,7 @@ export async function addOptions(database: Page, options: Record<string, string[
   const fields = storedFieldsSchema.parse(JSON.parse(stored!.fields));
   for (const f of fields) if (options[f.id]) f.options = [...(f.options || []), ...options[f.id].filter((o) => !(f.options || []).includes(o))];
   await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(fields), database.id);
+  await taskRulesChanged(database.id, { fields: storedFieldsSchema.parse(JSON.parse(stored!.fields)) }, { fields });
 }
 
 // The record's text: without the carried list, with what did not fit as a

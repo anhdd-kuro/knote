@@ -41,6 +41,7 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { shareLinkPagesTable } from "@/modules/platform/db-schema/share-link-pages";
 import { shareLinksTable } from "@/modules/platform/db-schema/share-links";
 import type { Identity, Page } from "@/modules/shared/types";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { canModerate, announce, participant } from "./store";
 import { endPageShare, guestKey, secret, shareOf } from "./page-share-state";
 export { endPageShare, guestsChanged, pageShareView } from "./page-share-state";
@@ -100,6 +101,7 @@ export async function startPageShare(user: Identity, callId: string, clientId: s
     .insert(callPageSharesTable)
     .values({ call_id: callId, page_id: page.id, role: b.role, by_id: user.id, started_at: now, token, rev: 0, guests: await guestKey(callId) });
   await audit(user.id, "calls.pageShare", page.id, `start ${b.role} ${callId}`);
+  treeChangedOnCommit(page.workspace_id);
   await announce(row);
   return { ok: true, guests: !!token };
 }

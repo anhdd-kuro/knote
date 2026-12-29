@@ -10,6 +10,7 @@ import { callPageSharesTable } from "@/modules/platform/db-schema/call-page-shar
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { shareLinksTable } from "@/modules/platform/db-schema/share-links";
 import { usersTable } from "@/modules/platform/db-schema/users";
+import { bootstrapChangedOnCommit, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import type { PageShareRole, PageShareView } from "@/modules/document-model/call-view";
 
 type ShareRow = { call_id: string; page_id: string; role: PageShareRole; by_id: string | null; started_at: number; token: string | null; rev: number; guests: string | null };
@@ -43,7 +44,13 @@ export async function endPageShare(callId: string, actor: string | null = null, 
     const { dropLiveProjections } = await import("@/modules/document-model/shared-live");
     await dropLiveProjections(links.map((l) => l.token));
   }
-  if (s) await audit(actor ?? s.by_id ?? "", "calls.pageShare", s.page_id, `${why} ${callId}`);
+  if (!s) return;
+  await audit(actor ?? s.by_id ?? "", "calls.pageShare", s.page_id, `${why} ${callId}`);
+  const [page] = await orm.select({ workspace_id: pagesTable.workspace_id }).from(pagesTable).where(eq(pagesTable.id, s.page_id)).limit(1);
+  if (page?.workspace_id) treeChangedOnCommit(page.workspace_id);
+}
+export async function sharePeopleChanged(callId: string, userIds: string[]) {
+  if (userIds.length && (await shareOf(callId))) bootstrapChangedOnCommit(userIds);
 }
 
 // The guests in the call now, as the share remembers them.

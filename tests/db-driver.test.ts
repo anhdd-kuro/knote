@@ -258,7 +258,7 @@ test("a SQLite database at main's schema 93 (files in the trash, no seq) upgrade
   const old = new DatabaseSync(file);
   for (const table of [...legacy.SEQ_TABLES, "pages"]) {
     old.exec(`DROP TRIGGER IF EXISTS ${table}_seq`);
-    if (table === "pages") old.exec("DROP TRIGGER IF EXISTS pages_created_at");
+    if (table === "pages") old.exec("DROP TRIGGER IF EXISTS pages_created_at; DROP TRIGGER IF EXISTS cache_tree_pages_update");
     old.exec(`ALTER TABLE ${table} DROP COLUMN seq`);
   }
   old.exec("CREATE TRIGGER pages_created_at AFTER INSERT ON pages WHEN NEW.created_at IS NULL BEGIN UPDATE pages SET created_at=CURRENT_TIMESTAMP WHERE rowid=NEW.rowid; END");

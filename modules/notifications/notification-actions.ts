@@ -30,6 +30,7 @@ import { allow } from "@/modules/platform/action-limits";
 import { registeredCommandRunner } from "@/modules/platform/command-runner";
 import { ct } from "@/modules/platform/content-locale";
 import { validDateValue } from "@/modules/shared/date-values";
+import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { approvalTarget, chatMessageOf, taskKey, taskTarget, type CategoryInput, type TaskTarget } from "./notification-targets";
 import { notificationHooks, type ApprovalDevice } from "./notification-hooks";
 import type { Identity, Row } from "@/modules/shared/types";
@@ -186,6 +187,7 @@ export async function notificationAction(user: Identity, input: Parameters<typeo
     .update(n)
     .set({ read_at: sql`coalesce(${n.read_at}, ${nowText()})` })
     .where(and(eq(n.id, notification.id), eq(n.user_id, user.id)));
+  bootstrapChangedOnCommit([user.id]);
   return {
     ok: true,
     action: body.action,
