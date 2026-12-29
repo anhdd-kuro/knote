@@ -12969,7 +12969,7 @@
       "to": [
         "modules/forms/forms.ts"
       ],
-      "note": "Untangle (forms): databaseFields() (exported, parsed Field[] or undefined) replaces databaseRow() and the JSON.parse at each caller; getForm and saveFormSubmission take requireDatabaseFields(), which throws a plain Error (500) without a database row. notifyTeam loads the members and hands them to notifyRecordReaders() (also customerReply's), confirmFormAnswer's file count is fileCountText() (also the customer portal's). New export FormSettings (the type of formSettings), used by the database form and the survey builder. confirmFormAnswer's address is answeredEmail(), shared with createTicket. For notifyTeam, in notifyRecordReaders, construct a typed Identity with empty groups and no admin role before checking page and row visibility. For getForm, relationChoices, saveFormSubmission and confirmFormAnswer, use inferred database results and typed form fields, row cells and workspace IDs for reads, submissions and confirmation."
+      "note": "Untangle (forms): databaseFields() (exported, parsed Field[] or undefined) replaces databaseRow() and the JSON.parse at each caller; getForm and saveFormSubmission take requireDatabaseFields(), which throws a plain Error (500) without a database row. notifyTeam loads the members and hands them to notifyRecordReaders() (also customerReply's), confirmFormAnswer's file count is fileCountText() (also the customer portal's). New export FormSettings (the type of formSettings), used by the database form and the survey builder. confirmFormAnswer's address is answeredEmail(), shared with createTicket. For notifyTeam, in notifyRecordReaders, construct a typed Identity with empty groups and no admin role before checking page and row visibility. For getForm, relationChoices, saveFormSubmission and confirmFormAnswer, use inferred database results and typed form fields, row cells and workspace IDs for reads, submissions and confirmation. A form in the app also takes a file linked to the database (file_links, fileOfDatabase), as an upload that reuses a file of another page answers with it."
     },
     {
       "from": "modules/forms/service-desk.ts",
@@ -103386,7 +103386,7 @@
       "to": [
         "modules/forms/forms.ts"
       ],
-      "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
+      "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's. A form in the app also takes a file linked to the database (file_links, fileOfDatabase), as an upload that reuses a file of another page answers with it."
     },
     {
       "from": "modules/home/home-widgets.ts",
@@ -115714,7 +115714,7 @@
       "to": [
         "tests/media-reuse.test.ts"
       ],
-      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private. New test: a reused upload goes into a record's Files property, a file without a link does not."
+      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private. New test: a reused upload goes into a record's Files property, a file without a link does not. New test: a form in the app takes a reused upload as a file and as a picture of an answer."
     },
     {
       "from": "tests/access-audit.test.ts",
