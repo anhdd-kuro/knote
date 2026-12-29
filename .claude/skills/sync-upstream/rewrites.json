@@ -22508,7 +22508,7 @@
         "modules/databases/ui/inline-cell-editor.tsx",
         "modules/screens/ui/database-view.tsx"
       ],
-      "note": "Escape restores focus to the keyboard cell rather than its row; coordinate changes to focus with the database grid keyboard handling."
+      "note": "Escape restores focus to the keyboard cell rather than its row; coordinate changes to focus with the database grid keyboard handling. After the focus leaves, the cell waits with closing while something in it carries data-saving (an upload disables its button, which drops the focus)."
     },
     {
       "from": "modules/publishing/ui/share-dialog.tsx",
@@ -42799,7 +42799,7 @@
       "to": [
         "modules/databases/ui/cell-input.tsx"
       ],
-      "note": "Keep uploaded URLs for retry against the latest cell value without uploading again, and report unsaved attachments if edit permission is lost. After unmount, report a late upload failure or unsaved attachment once and skip the write. While mounted, retry only missing URLs against the latest files, permissions and file limit."
+      "note": "Keep uploaded URLs for retry against the latest cell value without uploading again, and report unsaved attachments if edit permission is lost. After unmount, report a late upload failure or unsaved attachment once and skip the write. While mounted, retry only missing URLs against the latest files, permissions and file limit. While it uploads or saves, the group carries data-saving, so the cell around it stays open; an error is also a toast when the cell is about to close."
     },
     {
       "from": "tests/editor-save-throttle.test.ts",
