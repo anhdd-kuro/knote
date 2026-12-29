@@ -179,7 +179,7 @@ test("the facade's rules compile into @layer legacy, on the spacing scale", asyn
 // between the two the actions wrap while the rest keeps the wide layout.
 test("the facade's record header switches at the width of its rules in globals.css", async () => {
   const globals = readFileSync("app/globals.css", "utf8");
-  const old = globals.match(/@media \(max-width: (\d+)px\) \{\s*\.modal-heading:has\(\.modal-heading-actions\) > \.icon-button/);
+  const old = globals.match(/@media \(max-width: (\d+)px\) \{\s*\.modal-heading > \.icon-button:has\(\+ \.modal-heading-actions\)/);
   assert.ok(old, "the close button's phone rule in app/globals.css");
   const compiler = await compile(readFileSync(ENTRY, "utf8"), { base: dirname(ENTRY), loadStylesheet });
   const legacy = compiler.build([]).replace(/\/\*[\s\S]*?\*\//g, "");
