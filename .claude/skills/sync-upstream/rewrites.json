@@ -20610,7 +20610,7 @@
       "to": [
         "modules/workspaces/unlock-streams.ts"
       ],
-      "note": "Cut verbatim into modules/workspaces/unlock-streams.ts (the lock checks that notifications ask load it); modules/page-locks/unlock-streams.ts re-exports it because upstream tests import that path. The module scope registers the cross-process lock listener (the top-level `if (!hub.flowplanUnlockBus) { onBus(...) }`): an upstream edit of that block is ported into this file, not the re-export. Parse bus targets independently and snapshot watchers before revocation. Observe asynchronous checks and retain queue order, cleanup and cancellation on lock."
+      "note": "Cut verbatim into modules/workspaces/unlock-streams.ts (the lock checks that notifications ask load it); modules/page-locks/unlock-streams.ts re-exports it because upstream tests import that path. The module scope registers the cross-process lock listener (the top-level `if (!hub.flowplanUnlockBus) { onBus(...) }`): an upstream edit of that block is ported into this file, not the re-export. Parse bus targets independently and snapshot watchers before revocation. Observe asynchronous checks and retain queue order, cleanup and cancellation on lock. guardUnlockedStream also returns open(): whether a chunk would go out at once, so a whiteboard sends content only then."
     },
     {
       "from": "tests/journal-pin-shares.test.ts",
@@ -46778,7 +46778,7 @@
       "to": [
         "tests/pg-failover.test.ts"
       ],
-      "note": "Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type the existing pool response rows, query timeout and rejection metadata. Keep all retry, rollback, connection and real backend checks. Use unconnected pg.Client and pg.Pool subclasses with typed in-memory query results, tracked releases and overridden acquisition and shutdown so failover tests exercise a compatible pool without opening a connection. Let console.warn print instead of silencing it, and observe the failover warning with a node:test spy (no-test-doubles). no-fixed-sleep: Holds the three transactions open with a barrier instead of 5 ms sleeps. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
+      "note": "Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type the existing pool response rows, query timeout and rejection metadata. Keep all retry, rollback, connection and real backend checks. Use unconnected pg.Client and pg.Pool subclasses with typed in-memory query results, tracked releases and overridden acquisition and shutdown so failover tests exercise a compatible pool without opening a connection. Let console.warn print instead of silencing it, and observe the failover warning with a node:test spy (no-test-doubles). no-fixed-sleep: Holds the three transactions open with a barrier instead of 5 ms sleeps. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Let an answer name its command tag and check that a COMMIT answered with ROLLBACK fails and runs the rollback callbacks."
     },
     {
       "from": "tests/server-restart.test.ts",
@@ -65613,6 +65613,17 @@
       "note": "Use the shared global holder and discriminate move and signal messages in the board bus subscription."
     },
     {
+      "from": "modules/whiteboards/whiteboard-presence.ts",
+      "names": [
+        "Listener",
+        "watchBoard"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-presence.ts"
+      ],
+      "note": "A listener also gets the board's change signal, so the open stream sends the new content itself instead of making every client ask for it."
+    },
+    {
       "from": "modules/whiteboards/whiteboard-private-mode.ts",
       "names": [
         "Routing",
@@ -65795,6 +65806,16 @@
         "modules/whiteboards/whiteboard.ts"
       ],
       "note": "Type stored map projections and sync inputs, use the shared text guard for mentions and ID mapping, and rewrite strings recursively in nested preview and comment data."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard.ts",
+      "names": [
+        "boardChanged"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard.ts"
+      ],
+      "note": "Signals the board's open streams with the change, which then send the content that the client does not have."
     },
     {
       "from": "modules/auth/account-deletion.ts",
@@ -84955,6 +84976,28 @@
         "modules/workspaces/permissions.ts"
       ],
       "note": "The fork updates permissions to check declared types at their source."
+    },
+    {
+      "from": "modules/workspaces/permissions.ts",
+      "names": [
+        "workspaceRoles",
+        "computeWorkspaceRoles"
+      ],
+      "to": [
+        "modules/workspaces/permissions.ts"
+      ],
+      "note": "A request answers with the rights it remembers, as upstream. The roles are kept for later requests only when a read in a memo of its own (confirmedAfresh) finds the same membership, guest flag and roles of the pages looked up on their own; computeWorkspaceRoles returns these beside the answer. Tests: tests/workspace-roles-kept.test.ts."
+    },
+    {
+      "from": "modules/workspaces/bootstrap-pages.ts",
+      "names": [
+        "fromBits",
+        "sidebarPages"
+      ],
+      "to": [
+        "modules/workspaces/bootstrap-pages.ts"
+      ],
+      "note": "The version \"roles\" is read before the version of the pages. The bits, the list, the page index and the tag are kept only when the kept roles of that version (keptRolesConfirm) have every stored page in the same place with the same readability; otherwise the list answers this request with the tag null. Bits whose index lacks a page are built again instead of asking about that page. Tests: tests/workspace-roles-kept.test.ts."
     },
     {
       "from": "modules/workspaces/space-manage.ts",
@@ -111870,7 +111913,7 @@
       "to": [
         "tests/rights-values.test.ts"
       ],
-      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests."
+      "note": "Strict lint: typed values and parsed answers instead of casts. The search for hidden story points leaves ids and times out, whose digits can match by chance. Same tests."
     },
     {
       "from": "tests/rights/access-admin.ts",

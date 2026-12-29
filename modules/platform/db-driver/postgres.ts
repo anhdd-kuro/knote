@@ -385,7 +385,8 @@ export function createPostgresDb(url: string, options: PostgresOptions = {}): Db
           await dbContext.hooks.beforeCommit?.(txOptions.actor);
           await dbContext.hooks.drainActivity?.();
         });
-        await onTx(root, { text: "COMMIT" }, "COMMIT");
+        const ended = await onTx(root, { text: "COMMIT" }, "COMMIT");
+        if (ended.command === "ROLLBACK") throw new Error("PostgreSQL rolled the transaction back at COMMIT: a statement in it had failed");
         committed = true;
         if (root.wrote) noteCommitted();
         return result;
