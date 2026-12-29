@@ -111375,7 +111375,7 @@
       "to": [
         "tests/rights-values.test.ts"
       ],
-      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests."
+      "note": "Strict lint: typed values and parsed answers instead of casts. The search for hidden story points leaves ids and times out, whose digits can match by chance. Same tests."
     },
     {
       "from": "tests/rights/access-admin.ts",
