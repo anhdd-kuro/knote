@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { createdResult } from "../helpers/created-result";
 
 // Several tags at once (#1874): chosen in Settings → Tags & Eigenschaften,
 // merged and deleted in dialogs with where they are used, and the unused
@@ -22,20 +23,23 @@ async function setup(page: Page) {
   }
   await page.addInitScript(() => localStorage.setItem("flowplan-offline-offer", "never"));
   await page.context().addCookies([{ name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" }]);
-  const send = async (data: Record<string, unknown>) => {
+  const send = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
-  const workspaceId = (await send({ action: "workspace.create", name: "Agentur" })).id as string;
-  const command = (data: Record<string, unknown>) => send({ workspaceId, ...data });
+  const workspaceId = createdResult(await send({ action: "workspace.create", name: "Agentur" })).id;
+  const command = <Input extends { action: string }>(data: Input) => send({ workspaceId, ...data });
   const boot = await (await page.request.get(`/api/bootstrap?workspace=${workspaceId}`)).json();
-  const spaceId = boot.spaces[0].id as string;
+  const spaceId: string = boot.spaces[0].id;
   const ids: Record<string, string> = {};
   for (const name of ["Kunde", "kunde alt", "Kunden", "Import 1", "Import 2", "Idee"]) ids[name] = (await command({ action: "tag.save", name })).id;
-  const doc = (await command({ action: "page.create", spaceId, title: "Angebot", kind: "document" })).id as string;
+  const doc = createdResult(await command({ action: "page.create", spaceId, title: "Angebot", kind: "document" })).id;
   await command({ action: "page.properties", pageId: doc, tags: [ids.Kunden, ids.Idee] });
-  const names = async () => ((await (await page.request.get(`/api/tags?workspace=${workspaceId}`)).json()) as { tags: { name: string }[] }).tags.map((x) => x.name).sort();
+  const names = async () => {
+    const { tags }: { tags: { name: string }[] } = await (await page.request.get(`/api/tags?workspace=${workspaceId}`)).json();
+    return tags.map((x) => x.name).sort();
+  };
   await page.goto("/#settings/tags");
   await expect(page.locator(".tag-settings-row")).toHaveCount(6);
   return { names };

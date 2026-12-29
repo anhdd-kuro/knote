@@ -38,18 +38,18 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
       const CONTROLS = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role^="menuitem"], [role="option"]';
       const W = document.documentElement.clientWidth;
       const H = innerHeight;
-      const out: { kind: any; what: string; detail: string }[] = [];
+      const out: PhoneProblem[] = [];
       const said = new Set<string>();
       const cls = (el: Element) => {
-        const c = typeof el.className === "string" ? el.className : (el.getAttribute("class") ?? "");
+        const c = el.getAttribute("class") ?? "";
         return `${el.tagName.toLowerCase()}${c.trim() ? `.${c.trim().split(/\s+/).slice(0, 3).join(".")}` : ""}`;
       };
-      const label = (el: Element) => (el.getAttribute("aria-label") || (el as HTMLElement).innerText || el.getAttribute("placeholder") || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 40);
+      const label = (el: Element) => (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : "") || el.getAttribute("placeholder") || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 40);
       const name = (el: Element) => {
         const near = el.parentElement?.closest("[class]");
         return `${near ? `${cls(near)} > ` : ""}${cls(el)}`;
       };
-      const say = (kind: string, el: Element, detail: string) => {
+      const say = (kind: PhoneProblem["kind"], el: Element, detail: string) => {
         const key = `${kind}|${name(el)}`;
         if (said.has(key)) return;
         said.add(key);
@@ -58,7 +58,7 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
       const frame = () => new Promise((r) => requestAnimationFrame(r));
       const shown = (el: Element) => {
         if (el.closest('[aria-hidden="true"], [inert], [hidden], .sr-only, .visually-hidden')) return false;
-        if (typeof (el as any).checkVisibility === "function" && !(el as any).checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
         const s = getComputedStyle(el);
         const r = el.getBoundingClientRect();
         return s.pointerEvents !== "none" && r.width > 1 && r.height > 1 && !/inset\(50%|rect\((0|1)px/.test(s.clipPath + s.clip);
@@ -69,8 +69,9 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
         return null;
       };
 
-      // What lies on top: dialogs, sheets, menus – else the page.
-      const layers = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="dialog"], [role="menu"], [role="alertdialog"], [data-radix-popper-content-wrapper] > *')].filter((el) => {
+      // What lies on top: dialogs, sheets, menus, the inbox's panel beside the
+      // sidebar (a phone in landscape) – else the page.
+      const layers = [...document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="dialog"], [role="menu"], [role="alertdialog"], [data-radix-popper-content-wrapper] > *, aside:has(> .inbox)')].filter((el) => {
         if (!shown(el)) return false;
         const r = el.getBoundingClientRect();
         return r.right > 0 && r.left < W && r.bottom > 0 && r.top < H;
@@ -89,7 +90,7 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
         say("sideways", el, `${el.scrollWidth} of ${el.clientWidth} px${wide ? ` by ${name(wide)} “${label(wide)}”` : ""}`);
       }
 
-      const controls = [...top.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => shown(el) && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-disabled") !== "true" && !el.closest(".wb-item, .react-flow__viewport, .ProseMirror svg, .skip-link"));
+      const controls = [...top.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => shown(el) && !el.matches(":disabled") && el.getAttribute("aria-disabled") !== "true" && !el.closest(".wb-item, .react-flow__viewport, .ProseMirror svg, .skip-link"));
       const fixedAround = (el: Element) => {
         for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).position === "fixed") return p;
         return null;
@@ -129,7 +130,7 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
         // Not a cover: a bar still on its way (it hides while scrolling), and
         // a frozen column the control scrolls out from under.
         if (hit && !target.contains(hit) && !hit.contains(target)) {
-          await Promise.race([Promise.allSettled(document.getAnimations().map((a) => (a.effect?.getComputedTiming().endTime === Infinity ? null : a.finished))), new Promise((r) => setTimeout(r, 600))]);
+          await Promise.allSettled(document.getAnimations().filter((a) => a.playState === "running" && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished));
           const scroller = scrollerX(target);
           let frozen: Element | null = scroller?.contains(hit) ? hit : null;
           while (frozen && frozen !== scroller && getComputedStyle(frozen).position !== "sticky") frozen = frozen.parentElement;
@@ -140,7 +141,7 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
           const now = target.getBoundingClientRect();
           hit = document.elementFromPoint(now.left + now.width / 2, now.top + now.height / 2);
         }
-        const labels = [...((el as HTMLInputElement).labels ?? [])];
+        const labels = [...document.querySelectorAll("label")].filter((l) => l.control === el);
         if (!hit || hit === target || target.contains(hit) || hit.contains(target) || labels.some((l) => l.contains(hit))) continue;
         // A link in several lines: its middle may be the line's end.
         const boxes = [...target.getClientRects()];
@@ -155,7 +156,7 @@ export async function phoneProblems(page: Page, { safe }: { safe: (typeof SAFE_A
 
       // 4. Fields iOS zooms into.
       for (const el of top.querySelectorAll<HTMLElement>('input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"]), textarea, select, [contenteditable="true"]')) {
-        if (!shown(el) || (el as HTMLInputElement).disabled || (el as HTMLInputElement).readOnly) continue;
+        if (!shown(el) || el.matches(":disabled, [readonly]")) continue;
         const size = parseFloat(getComputedStyle(el).fontSize);
         if (size < 15.99) say("small field", el, `${size} px`);
       }

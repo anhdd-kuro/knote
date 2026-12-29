@@ -66,7 +66,7 @@ test("copy and cut from the block menu, pasted as blocks into another page (#263
   await page.keyboard.press("Shift+ArrowDown");
   await expect(page.locator(".document-block-marked")).toHaveCount(3);
   await page.keyboard.press("/");
-  const menu = page.getByRole("menu", { name: "3 Blöcke" });
+  const menu = page.getByRole("dialog", { name: "3 Blöcke" });
   await expect(menu).toBeVisible();
   await expect(menu.locator(":focus")).toHaveCount(1);
   // Found by the search, in German and English.

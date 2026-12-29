@@ -10,7 +10,7 @@ test("letting go of the click that opened a menu chooses nothing", async ({ page
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -52,9 +52,12 @@ test("letting go of the click that opened a menu chooses nothing", async ({ page
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
-  // Pressed, moved to the entry, let go.
+  // Pressed, moved to the entry, let go (within 200 ms it still counts as the
+  // click that opened the menu).
   await press();
+  const pressed = await page.evaluate(() => performance.now());
   await entry.hover();
+  await page.waitForFunction((start) => performance.now() - start > 250, pressed);
   await page.mouse.up();
   await expect(dialog).toBeVisible();
 });

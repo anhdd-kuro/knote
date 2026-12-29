@@ -20,7 +20,7 @@ test("a database's PDF template: edit with preview and errors, then download a P
   const titleField = (await (await page.request.get(`/api/pages/${db}`)).json()).database.fields[0].id;
   for (const name of ["Wartung Nord", "Wartung Süd"]) await command({ action: "row.create", pageId: db, cells: { [titleField]: name } });
   await page.goto(`/#page=${db}`);
-  const welcome = page.getByRole("dialog", { name: "Willkommen bei Flowplan" });
+  const welcome = page.getByRole("dialog", { name: "Willkommen bei K-Note" });
   if (await welcome.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press("Escape");
   await expect(page.getByText("Wartung Süd").first()).toBeVisible();
 

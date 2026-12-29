@@ -2,7 +2,9 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { z } from "zod";
 import { onPhone } from "./phone-record";
+import { createdResult } from "../helpers/created-result";
 
 // Long press where a right click was the only way (modules/ui/ui/long-press.ts):
 // the tabs and groups of a frame on a tablet, the pages of an overview. And
@@ -28,14 +30,16 @@ const signIn = (page: Page, token: string) => page.context().addCookies([{ name:
 async function setup(page: Page) {
   const me = person("Hanna Halten");
   await signIn(page, me.token);
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "workspace.create", name: "Halten" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  return { me, command, workspaceId: boot.workspace.id as string, spaceId: boot.spaces[0].id as string };
+  const workspaceId: string = boot.workspace.id;
+  const spaceId: string = boot.spaces[0].id;
+  return { me, command, workspaceId, spaceId };
 }
 // A finger on the middle of an element, moved by `dx` and lifted after `ms`.
 async function finger(page: Page, target: Locator, { ms = 750, dx = 0, during }: { ms?: number; dx?: number; during?: () => Promise<void> } = {}) {
@@ -54,10 +58,9 @@ async function finger(page: Page, target: Locator, { ms = 750, dx = 0, during }:
 
 test("a finger held on a tab or a group opens its menu", async ({ page }) => {
   test.skip(!onPhone(page) || !process.env.FLOWPLAN_DATA_DIR, "By touch, with the server's data.");
-  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1180, height: 820 });
   const { command, workspaceId, spaceId } = await setup(page);
-  const create = async (title: string) => (await command({ action: "page.create", workspaceId, spaceId, title, kind: "document" })).id as string;
+  const create = async (title: string) => createdResult(await command({ action: "page.create", workspaceId, spaceId, title, kind: "document" })).id;
   const a = await create("Seite A"),
     b = await create("Seite B");
   await page.goto(`/#page=${a}`);
@@ -98,10 +101,9 @@ test("a finger held on a tab or a group opens its menu", async ({ page }) => {
 
 test("a finger held on a page of an overview offers the ways to open it, back closes them", async ({ page }) => {
   test.skip(!onPhone(page) || !process.env.FLOWPLAN_DATA_DIR, "By touch, with the server's data.");
-  test.setTimeout(90_000);
   const { command, workspaceId, spaceId } = await setup(page);
-  const sub = (await command({ action: "space.create", workspaceId, name: "Handbuch", parentId: spaceId })).id as string;
-  const id = (await command({ action: "page.create", workspaceId, spaceId: sub, title: "Anreise", kind: "document" })).id as string;
+  const sub = createdResult(await command({ action: "space.create", workspaceId, name: "Handbuch", parentId: spaceId })).id;
+  const id = createdResult(await command({ action: "page.create", workspaceId, spaceId: sub, title: "Anreise", kind: "document" })).id;
   await page.goto(`/#space/${sub}`);
   const entry = page.locator(`[data-open-page="${id}"]`).first();
   await expect(entry).toBeVisible({ timeout: LOAD });
@@ -121,14 +123,12 @@ test("a finger held on a page of an overview offers the ways to open it, back cl
 
 test("chat text not sent yet survives the end of the app, for this account and until it is sent", async ({ page }) => {
   test.skip(!onPhone(page) || !process.env.FLOWPLAN_DATA_DIR, "Phones, with the server's data.");
-  test.setTimeout(180_000);
   const { me, command, workspaceId, spaceId } = await setup(page);
   await command({ action: "workspace.modules", workspaceId, turnOn: ["chat"] });
   // Reading the list makes the space's "Allgemein".
   expect((await page.request.get(`/api/chat/channels?workspace=${workspaceId}`)).ok()).toBe(true);
   const db = open();
-  const channel = (db.prepare("SELECT id FROM chat_channels WHERE space_id=? AND general=1").get(spaceId) as { id: string }).id;
-  expect(channel).toBeTruthy();
+  const channel = z.object({ id: z.string().min(1) }).parse(db.prepare("SELECT id FROM chat_channels WHERE space_id=? AND general=1").get(spaceId)).id;
   const context = page.context();
   const field = (p: Page) => p.getByRole("textbox", { name: "Nachricht an #Allgemein" });
   // A new tab of the same browser: what the system ended starts anew.
@@ -137,8 +137,10 @@ test("chat text not sent yet survives the end of the app, for this account and u
     await next.goto(`/#workspace=${workspaceId}`);
     await expect(next.locator(".mobile-tab-bar")).toBeVisible({ timeout: LOAD });
     await expect(next).not.toHaveURL(/#workspace=/, { timeout: LOAD });
-    await next.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
-    await next.evaluate((id) => void (location.hash = `chat/${id}`), channel);
+    await expect(next.locator("html")).toHaveAttribute("data-flowplan-ready", "1", { timeout: LOAD });
+    await next.evaluate((id) => {
+      location.hash = `chat/${id}`;
+    }, channel);
     return next;
   };
   const start = async () => {
@@ -157,15 +159,14 @@ test("chat text not sent yet survives the end of the app, for this account and u
   app = await start();
   await expect(field(app)).toHaveValue("Bin gleich da");
   // Gone from the device before the server answered: ended now, it does not come back.
-  let answer = () => {};
-  const held = new Promise<void>((done) => (answer = done));
+  const held = Promise.withResolvers<void>();
   await app.route("**/api/command", async (route) => {
-    if (route.request().postData()?.includes("chat.send")) await held;
-    await route.continue().catch(() => {});
+    if (route.request().postData()?.includes("chat.send")) await held.promise;
+    await route.continue();
   });
   await app.getByRole("button", { name: "Senden", exact: true }).tap();
   await expect.poll(() => stored(app)).toBe(0);
-  answer();
+  held.resolve();
   await expect(app.locator("[data-chat-message]").filter({ hasText: "Bin gleich da" })).toBeVisible();
   await expect(field(app)).toHaveValue("");
   await app.close();

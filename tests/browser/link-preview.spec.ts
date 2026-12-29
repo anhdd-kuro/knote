@@ -58,7 +58,7 @@ test("the open page's own name in the path shows no preview", async ({ page }, i
   const create = async (title: string, parentId?: string) => {
     const response = await page.request.post("/api/command", {
       headers: { origin },
-      data: { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document", ...(parentId ? { parentId } : {}) },
+      data: { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document", ...(!!parentId && { parentId }) },
     });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();

@@ -222,7 +222,9 @@ test("one's own space for new pages is preselected, also from a page of another 
     await page.goto("about:blank");
     await page.goto(`/#page=${alpha}`);
     await expect(page.locator(".page-content .ProseMirror").first()).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: /^Neue Seite/ }).filter({ visible: true }).first().click();
+    // In the sidebar, Shift opens the dialog.
+    if (info.project.name === "desktop") await page.locator("aside.sidebar:not([inert]) .sidebar-new-page").click({ modifiers: ["Shift"] });
+    else await page.locator(".mobile-tab-bar").getByRole("button", { name: "Neue Seite" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("combobox", { name: "Bereich", exact: true })).toHaveValue(f.spaces[name]);
   };

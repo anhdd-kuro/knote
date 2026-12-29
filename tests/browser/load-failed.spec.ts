@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { switchOn } from "./workspace-modules";
+import { createdResult } from "../helpers/created-result";
 
 // What does not come says so in its own place, with "Erneut versuchen" –
 // the page itself, "Meine Aufgaben", a chat channel – instead of a bare
@@ -10,14 +11,14 @@ const broken = { status: 500, contentType: "application/json", body: '{"error":"
 
 async function workspace(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();
   };
   await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const create = async (title: string) => (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title })).id as string;
+  const create = async (title: string) => createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title })).id;
   return { boot, command, create };
 }
 

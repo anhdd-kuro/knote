@@ -7,7 +7,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("a document that could not be saved says so until it is", async ({ page }) => {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();
@@ -42,5 +42,5 @@ test("a document that could not be saved says so until it is", async ({ page }) 
   await message.getByRole("button", { name: "Erneut speichern" }).click();
   await expect(message).toHaveCount(0);
   await expect(state).toHaveCount(0);
-  await expect.poll(async () => (await (await page.request.get(`/api/pages/${id}`)).json()).html as string, { timeout: 20_000 }).toContain("Wichtiger Satz.");
+  await expect.poll(async () => (await (await page.request.get(`/api/pages/${id}`)).json()).html, { timeout: 20_000 }).toContain("Wichtiger Satz.");
 });

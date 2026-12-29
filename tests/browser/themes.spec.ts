@@ -113,11 +113,10 @@ test("the theme editor's preview shows a whole window scaled to its column", asy
 // server renders it; the theme follows when the workspace changes its face.
 test("an own theme keeps the workspace's uploaded typeface", async ({ page }) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Braucht den Datenordner des Testservers.");
-  test.setTimeout(120_000);
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await command(page, { action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const workspaceId = boot.workspace.id as string;
+  const workspaceId: string = boot.workspace.id;
   // The demo account may not upload: the face goes in as a row.
   const face = randomUUID();
   const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
@@ -138,9 +137,12 @@ test("an own theme keeps the workspace's uploaded typeface", async ({ page }) =>
     await expect.poll(paneFont).toContain(`wsf-${face}`);
     // The long choice stays inside its box on a narrow phone.
     const size = page.viewportSize()!;
-    await page.setViewportSize({ width: 320, height: size.height });
-    await expect.poll(() => editor.locator(".theme-editor-controls").evaluate((el) => [...el.querySelectorAll("fieldset, select")].every((x) => x.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1))).toBe(true);
-    await page.setViewportSize(size);
+    // (On the desktop K-Note shows the settings as a dialog of two columns.)
+    if (size.width < 700) {
+      await page.setViewportSize({ width: 320, height: size.height });
+      await expect.poll(() => editor.locator(".theme-editor-controls").evaluate((el) => [...el.querySelectorAll("fieldset, select")].every((x) => x.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1))).toBe(true);
+      await page.setViewportSize(size);
+    }
     await editor.getByRole("button", { name: "Speichern und anwenden" }).click();
     await expect(editor).toHaveCount(0);
     await expect.poll(() => rootVar(page, "--bg")).toMatch(/^#(ffffff|202020)$/);

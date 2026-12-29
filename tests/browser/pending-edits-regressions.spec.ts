@@ -22,7 +22,7 @@ test("record conversion includes an edit whose ordinary autosave is still in fli
   const { id, command } = await start(page, "database")
   const row = await command({ action: "row.create", pageId: id, cells: { title: "Idee" } })
   await page.goto(`/#page=${id}&row=${row.id}`)
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true })
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ })
   const editor = entry.getByLabel("Dokumentinhalt", { exact: true })
   await editor.click()
   const text = `Ungespeichert ${Date.now()}`

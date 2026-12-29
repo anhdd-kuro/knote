@@ -33,8 +33,9 @@ if (own) {
 // Which browser runs the specs: Chromium, or WebKit (Safari) and Firefox at
 // night (other-browsers.yml, the specs of tests/browser/other-browsers.txt).
 // The projects keep their names: the specs ask for "desktop" and "mobile".
-const browserName = (process.env.TEST_BROWSER || "chromium") as "chromium" | "webkit" | "firefox";
-if (!["chromium", "webkit", "firefox"].includes(browserName)) throw new Error(`TEST_BROWSER=${browserName}: chromium, webkit or firefox.`);
+const wantedBrowser = process.env.TEST_BROWSER || "chromium";
+const browserName = (["chromium", "webkit", "firefox"] as const).find((name) => name === wantedBrowser);
+if (!browserName) throw new Error(`TEST_BROWSER=${wantedBrowser}: chromium, webkit or firefox.`);
 
 const baseURL = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 

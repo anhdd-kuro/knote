@@ -169,13 +169,12 @@ test("sub-pages under a record: create, show, move, delete with the record, rest
 // Issue #1883: from the record's dialog, a page of another kind; and a
 // whiteboard made while embedding one lies below the record as well.
 test("a whiteboard below a record: from the record's dialog and from its document", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const { boot, command } = await setup(page);
   const tag = `${info.project.name}${Date.now()}`;
   const db = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Projekte ${tag}`, kind: "database", databaseKind: "empty" });
   const record = await command({ action: "row.create", pageId: db.id, cells: { title: `Umzug ${tag}` } });
   const stored = async (title: string) => {
-    const pages = (await (await page.request.get("/api/bootstrap")).json()).pages as { title: string; kind: string; parent_id: string; parent_row_id: string }[];
+    const pages: { title: string; kind: string; parent_id: string; parent_row_id: string }[] = (await (await page.request.get("/api/bootstrap")).json()).pages;
     const found = pages.find((p) => p.title === title);
     return found && [found.kind, found.parent_id, found.parent_row_id];
   };
@@ -206,7 +205,7 @@ test("a drawing imported in a record lies below the record", async ({ page }) =>
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => (await page.request.post("/api/command", { headers: { origin }, data })).json();
+  const command = async <Input extends { action: string }>(data: Input) => (await page.request.post("/api/command", { headers: { origin }, data })).json();
   const where = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
   const db = await command({ action: "page.create", ...where, title: `Zeichnungen ${Date.now()}`, kind: "database" });
   const record = await command({ action: "row.create", pageId: db.id, cells: { title: "Messe" } });

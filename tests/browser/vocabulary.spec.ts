@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
 
 // Vocabularies (#1799): switched on in the database's ⋯ menu, its terms are
 // marked in a document and on a whiteboard; hovering (desktop) or tapping
@@ -164,7 +165,7 @@ test("terms are marked, explained, added from a selection and hidden again", asy
 // target="_blank" took effect.
 test("a page link in the explanation opens here, an external one in a new tab", async ({ page }, info) => {
   const phone = info.project.name === "mobile";
-  const { db, doc, row, term, command, create } = await setup(page, `Link ${info.project.name} ${Date.now()}`);
+  const { db, doc, row, command, create } = await setup(page, `Link ${info.project.name} ${Date.now()}`);
   const goal = await create(`Vokabular Ziel ${info.project.name}`, "document");
   const { htmlState } = await import("../../modules/document-model/document-server");
   const { generation } = await (await page.request.get(`/api/pages/${db}/rows/${row}`)).json();
@@ -209,8 +210,8 @@ test("only in chosen spaces: marked there, not elsewhere", async ({ page }, info
   const { db, doc, row, term, command } = await setup(page, `Bereich ${info.project.name} ${Date.now()}`);
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const name = `Vertrieb ${info.project.name} ${Date.now()}`;
-  const space = (await command({ action: "space.create", workspaceId: boot.workspace.id, name })).id as string;
-  const other = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: space, title: "Vertriebstext", kind: "document" })).id as string;
+  const space = createdResult(await command({ action: "space.create", workspaceId: boot.workspace.id, name })).id;
+  const other = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: space, title: "Vertriebstext", kind: "document" })).id;
   const { htmlState } = await import("../../modules/document-model/document-server");
   const { generation } = await (await page.request.get(`/api/pages/${other}`)).json();
   await command({ action: "document.sync", pageId: other, generation, update: Buffer.from(htmlState(`<p>Auch hier ${term}.</p>`)).toString("base64") });

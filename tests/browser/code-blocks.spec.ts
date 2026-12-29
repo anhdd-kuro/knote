@@ -1,5 +1,6 @@
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
 import { allowClipboard, pageErrors, readClipboard } from "./engines";
 import { startWriting } from "./phone-bar";
 // The language picker (modules/documents/ui/code-language-picker.tsx): a button with
@@ -18,7 +19,9 @@ async function emptyCode(scope: Locator) {
   const code = scope.locator("pre code");
   await code.click();
   await code.evaluate((el) => {
-    const { editor } = el.closest(".ProseMirror") as HTMLElement & { editor: { state: { selection: { $from: { start(): number; end(): number } } }; commands: { setTextSelection(range: { from: number; to: number }): boolean } } };
+    const dom: (HTMLElement & { editor?: Editor }) | null = el.closest<HTMLElement>(".ProseMirror");
+    if (!dom?.editor) throw new Error("The code block is in no editor");
+    const { editor } = dom;
     const { $from } = editor.state.selection;
     editor.commands.setTextSelection({ from: $from.start(), to: $from.end() });
   });

@@ -143,14 +143,14 @@ test("a person's name offers the person first", async ({ page }) => {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const name = boot.user.name as string;
+  const name: string = boot.user.name;
   const create = async (title: string) => {
     const response = await page.request.post("/api/command", {
       headers: { origin },
       data: { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document" },
     });
     expect(response.ok(), await response.text()).toBe(true);
-    return (await response.json()).id as string;
+    return createdResult(await response.json()).id;
   };
   await create(`${name}: Notizen`);
   const doc = await create("Text");

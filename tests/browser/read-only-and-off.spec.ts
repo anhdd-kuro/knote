@@ -7,10 +7,9 @@ import { switchOn } from "./workspace-modules";
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("every kind of page says “Nur lesen” to whoever may only read it", async ({ page }, info) => {
-  test.setTimeout(120_000);
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -46,7 +45,7 @@ test("the chat, switched off: what is off, and for owners the way to switch it o
   try {
     await page.goto("/#chat");
     await page.reload();
-    await expect(page.locator(".chat-overview")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("#main-content").getByRole("heading", { level: 1, name: "Chat" })).toBeVisible({ timeout: 30_000 });
     await expect(off).toHaveCount(0);
   } finally {
     await back();

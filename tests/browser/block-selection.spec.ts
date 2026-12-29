@@ -187,8 +187,10 @@ test("a rectangle from the margin chooses blocks; keys act on all of them", asyn
   // Esc behind a "/" word without matches belongs to the menu that closed:
   // the caret stays, Enter starts the next line.
   await page.keyboard.type(" /xyzq");
-  await expect(page.locator(".slash-menu")).toHaveCount(0);
+  // (K-Note's menu stays with its footer until then.)
+  await expect(page.locator(".slash-menu").getByRole("option")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.locator(".slash-menu")).toHaveCount(0);
   await expect(page.locator(".document-block-marked")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await page.keyboard.type("Danach");

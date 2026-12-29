@@ -256,7 +256,10 @@ test("the keyboard passes the closed drawer, and reaches it once it is open", as
   await expect(page.getByLabel("Dokumentinhalt", { exact: true })).toBeVisible({ timeout: 30_000 });
   const inDrawer = () => page.evaluate(() => !!document.activeElement?.closest(".app-shell > .sidebar"));
 
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.evaluate(() => {
+    const active: (Element & { blur?(): void }) | null = document.activeElement;
+    active?.blur?.();
+  });
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("Tab");
     expect(await inDrawer(), `Tab ${i + 1}`).toBe(false);

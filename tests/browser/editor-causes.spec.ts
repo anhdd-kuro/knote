@@ -5,10 +5,13 @@ import { join } from "node:path";
 // Mistakes of the document editor that came back in ever new places, once
 // per cause (the many places are tried in tests/editor-edges.test.ts,
 // tests/editor-turn-insert.test.ts and tests/held-positions.test.ts).
+// Home and End only scroll on a Mac.
+const lineStart = process.platform === "darwin" ? "Meta+ArrowLeft" : "Home";
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function open(page: Page, title: string, html: string) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -34,7 +37,7 @@ test("⌫ and ⌦ around a toggle move into its title, which stays", async ({ pa
   const { editor } = await open(page, `Kanten ${Date.now()}`, TOGGLE);
   const title = editor.locator(".toggle-title");
   await editor.getByText("Inhalt", { exact: true }).click();
-  await page.keyboard.press("Home");
+  await page.keyboard.press(lineStart);
   await page.keyboard.press("Backspace");
   await expect(title).toBeFocused();
   await page.keyboard.type("!");
@@ -42,7 +45,7 @@ test("⌫ and ⌦ around a toggle move into its title, which stays", async ({ pa
   await expect(editor.locator("details > div > p")).toHaveText("Inhalt");
   // From the line before: ⌦ at its end.
   await editor.getByText("Davor", { exact: true }).click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(lineEnd);
   await page.keyboard.press("Delete");
   await expect(title).toBeFocused();
   await page.keyboard.type("Mein ");
@@ -55,7 +58,7 @@ test("⌫ and ⌦ around a toggle move into its title, which stays", async ({ pa
   // within the same few milliseconds would still belong to the old place.
   const caret = () => page.evaluate(() => `${getSelection()?.anchorNode?.textContent}:${getSelection()?.anchorOffset}`);
   await expect.poll(caret).toMatch(/^Danach:/);
-  await page.keyboard.press("Home");
+  await page.keyboard.press(lineStart);
   await expect.poll(caret).toBe("Danach:0");
   await page.keyboard.press("Backspace");
   await expect(editor.locator("details")).toHaveAttribute("open", "");
@@ -66,7 +69,7 @@ test("turning text inside a toggle into a heading keeps the toggle", async ({ pa
   test.skip(info.project.name !== "desktop", "Selecting with the keyboard: desktop.");
   const { editor } = await open(page, `Umwandeln ${Date.now()}`, TOGGLE);
   await editor.getByText("Inhalt", { exact: true }).click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(lineEnd);
   for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+ArrowLeft");
   await page.locator(".text-menu.selection").getByRole("menuitem", { name: "Umwandeln in: Text" }).click();
   await page.getByRole("menuitem", { name: /Überschrift 2/ }).or(page.getByRole("menuitemradio", { name: /Überschrift 2/ })).first().click();
@@ -90,7 +93,7 @@ test("a footnote goes where it was asked for while someone writes above", async 
   test.skip(info.project.name !== "desktop", "Two windows next to each other: desktop.");
   const { editor, address } = await open(page, `Fußnote ${Date.now()}`, "<p>Oben</p><p>Hier</p><p>Unten</p>");
   await editor.getByText("Hier", { exact: true }).click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(lineEnd);
   await page.keyboard.press("ControlOrMeta+Alt+f");
   const dialog = page.getByRole("dialog", { name: "Fußnote einfügen" });
   await dialog.getByLabel("Text der Fußnote").fill("Quelle");
@@ -98,7 +101,7 @@ test("a footnote goes where it was asked for while someone writes above", async 
   await second.goto(address);
   const theirs = second.getByLabel("Dokumentinhalt", { exact: true });
   await theirs.getByText("Oben", { exact: true }).click();
-  await second.keyboard.press("End");
+  await second.keyboard.press(lineEnd);
   await second.keyboard.type(" steht jetzt viel mehr Text");
   await expect(editor.getByText("Oben steht jetzt viel mehr Text")).toBeVisible({ timeout: 20_000 });
   await dialog.getByRole("button", { name: "Einfügen" }).click();
@@ -120,10 +123,11 @@ test("a picture is replaced while someone writes above it with the file window o
   await expect(theirs.locator('img[alt="Alt"]')).toBeVisible({ timeout: 20_000 });
   await image.hover();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("toolbar", { name: "Bild", exact: true }).getByRole("button", { name: "Bild ersetzen", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Bild", exact: true }).getByRole("button", { name: "Weitere Bildaktionen" }).click();
+  await page.getByRole("menuitem", { name: "Bild ersetzen", exact: true }).click();
   const window = await chooser;
   await theirs.getByText("Oben", { exact: true }).click();
-  await second.keyboard.press("End");
+  await second.keyboard.press(lineEnd);
   await second.keyboard.type(" steht jetzt viel mehr Text");
   await expect(editor.getByText("Oben steht jetzt viel mehr Text")).toBeVisible({ timeout: 20_000 });
   await window.setFiles({ name: "Neu", mimeType: "image/jpeg", buffer });

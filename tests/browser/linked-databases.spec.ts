@@ -74,7 +74,9 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
     const menu = page.locator(".slash-menu");
     await menu.waitFor();
     // Not the animations without an end: a loading shimmer, a fade that follows the scrolling.
-    await menu.evaluate((el) => Promise.all((el.closest(".slash-sheet") ?? el).getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {}))));
+    await menu.evaluate(async (el) => {
+      await Promise.allSettled((el.closest(".slash-sheet") ?? el).getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished));
+    });
     await menu.getByRole("option", { name: /^Verknüpfte Datenbank/ }).first().click();
     const picker = page.getByRole("dialog", {
       name: "Datenbank verknüpfen",

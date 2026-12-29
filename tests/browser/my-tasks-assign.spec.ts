@@ -105,7 +105,7 @@ test("a colleague who may not see the page is named, with the reason, and cannot
   db.close();
   const { id: spaceId } = await command({ action: "space.create", workspaceId: boot.workspace.id, name: `Privat ${stamp}`, private: true });
   const text = `Geschenk besorgen ${stamp}`;
-  const me = boot.user as { id: string; name: string };
+  const me: { id: string; name: string } = boot.user;
   await command({
     action: "page.import",
     workspaceId: boot.workspace.id,
@@ -126,6 +126,6 @@ test("a colleague who may not see the page is named, with the reason, and cannot
   await expect(dialog).toContainText("Teile zuerst die Seite, dann geht es.");
   await expect(dialog).not.toContainText("Niemand gefunden.");
   await dialog.getByRole("combobox").press("Enter");
-  await expect(dialog.locator(".people-picker-chip")).toHaveCount(1);
-  await expect(dialog.locator(".people-picker-chip")).not.toContainText(name);
+  await expect(dialog.getByRole("button", { name: `${me.name} entfernen`, exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: `${name} entfernen`, exact: true })).toHaveCount(0);
 });

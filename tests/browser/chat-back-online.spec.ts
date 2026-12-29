@@ -29,8 +29,12 @@ test("the chat first opened offline shows by itself once back online", async ({ 
     await page.reload();
     await expect(page.locator(".workspace-switch").first()).toBeAttached({ timeout: 60_000 });
     await expect(page.locator(".home-screen").first()).toBeVisible();
+    // The start page shows before the app runs (rendered by the server).
+    await expect(page.locator("html")).toHaveAttribute("data-flowplan-ready", "1");
     await context.setOffline(true);
-    await page.evaluate(() => void (location.hash = "chat"));
+    await page.evaluate(() => {
+      location.hash = "chat";
+    });
     await expect(page.locator(".view-unavailable, .load-failed").first()).toBeVisible({ timeout: 20_000 });
     await context.setOffline(false);
     await expect(page.locator("#main-content").getByRole("heading", { level: 1, name: "Chat" })).toBeVisible({ timeout: 20_000 });

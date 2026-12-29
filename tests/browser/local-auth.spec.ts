@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { pageErrors } from "./engines";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
+import { z } from "zod";
 import { openPasswordForm } from "./sign-in-form";
 
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
@@ -186,7 +187,7 @@ test("an invitation link creates the account while sign-ups are closed", async (
 
 test("an invitation to one page: who shares it, and after signing up straight to it", async ({ browser, page }, info) => {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();
@@ -197,7 +198,10 @@ test("an invitation to one page: who shares it, and after signing up straight to
   const title = `Hafenfest ${stamp}`;
   const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title });
   const { pending } = await command({ action: "page.share", pageId: id, email: `gast-${stamp}@example.test`, role: "viewer" });
-  const token = (pending as { email: string; inviteToken?: string }[]).find((p) => p.email.startsWith(`gast-${stamp}`))?.inviteToken;
+  const token = z
+    .array(z.looseObject({ email: z.string(), inviteToken: z.string().optional() }))
+    .parse(pending)
+    .find((p) => p.email.startsWith(`gast-${stamp}`))?.inviteToken;
   test.skip(!token, "The instance sends the invitation by e-mail.");
   const context = await browser.newContext();
   const guest = await context.newPage();

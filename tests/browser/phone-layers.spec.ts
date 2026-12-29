@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { onPhone } from "./phone-record";
+import { createdResult } from "../helpers/created-result";
 
 // Small panels made by hand – a cell's sheet, a list, a tab's menu – close on
 // back like every dialog (modules/ui/ui/use-back-layer.ts), in the browser and
@@ -13,13 +14,13 @@ const LOAD = 30_000;
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data: { workspaceId: boot.workspace.id, ...data } });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const create = async (title: string, kind: string) => (await command({ action: "page.create", spaceId: boot.spaces[0].id, title, kind })).id as string;
+  const create = async (title: string, kind: string) => createdResult(await command({ action: "page.create", spaceId: boot.spaces[0].id, title, kind })).id;
   const write = async (id: string, html: string) => {
     const { htmlState } = await import("../../modules/document-model/document-server");
     const { generation } = await (await page.request.get(`/api/pages/${id}`)).json();
@@ -32,12 +33,14 @@ const title = (page: Page) => page.getByLabel("Seitentitel", { exact: true });
 for (const way of ["browser", "app"] as const)
   test(`back closes a cell's sheet, the table stays (${way})`, async ({ page }) => {
     test.skip(!onPhone(page), "Phones only.");
-    test.setTimeout(90_000);
     if (way === "app")
       await page.addInitScript(() => {
-        (window as unknown as { FlowplanApp: unknown }).FlowplanApp = { platform: "android", version: "1.0.0", refresh: () => {}, haptic: () => {}, backState: () => {} };
+        Object.assign(window, { FlowplanApp: { platform: "android", version: "1.0.0", refresh: () => {}, haptic: () => {}, backState: () => {} } });
       });
-    const back = () => (way === "browser" ? page.goBack() : page.evaluate(() => void (window as unknown as { FlowplanNavigation: { back: () => boolean } }).FlowplanNavigation.back()));
+    const back = () => (way === "browser" ? page.goBack() : page.evaluate(() => {
+            const w: Window & { FlowplanNavigation?: { back: () => boolean } } = window;
+            return w.FlowplanNavigation?.back();
+          }));
     const { command, create } = await setup(page);
     const id = await create("Ebenen Tabelle", "database");
     const { database } = await (await page.request.get(`/api/pages/${id}`)).json();
@@ -70,7 +73,6 @@ for (const way of ["browser", "app"] as const)
 
 test("back closes the menu of a tabs block, the page stays", async ({ page }) => {
   test.skip(!onPhone(page), "Phones only.");
-  test.setTimeout(90_000);
   const { create, write } = await setup(page);
   const id = await create("Ebenen Tabs", "document");
   await write(id, '<div data-tabs="true" data-block-id="ebenentabs"><section data-tab="true"><h4 class="editor-tab-title">Erster</h4><div data-tab-body="true"><p>Inhalt eins</p></div></section><section data-tab="true"><h4 class="editor-tab-title">Zweiter</h4><div data-tab-body="true"><p>Inhalt zwei</p></div></section></div><p>Ende</p>');
@@ -88,7 +90,6 @@ test("back closes the menu of a tabs block, the page stays", async ({ page }) =>
 
 test("the keyboard's resize leaves a block's menu open, a turned tablet closes it", async ({ page }) => {
   test.skip(!onPhone(page), "The project with a touch screen, as a tablet.");
-  test.setTimeout(90_000);
   await page.setViewportSize({ width: 820, height: 1180 });
   const { create, write } = await setup(page);
   const id = await create("Ebenen Block", "document");
@@ -113,7 +114,6 @@ test("the keyboard's resize leaves a block's menu open, a turned tablet closes i
 
 test("a task's date picker stays on a phone's screen, whichever way it is held", async ({ page }) => {
   test.skip(!onPhone(page), "Phones only.");
-  test.setTimeout(90_000);
   const { create, write } = await setup(page);
   const id = await create("Ebenen Termin", "document");
   await write(id, `${"<p>Zeile</p>".repeat(4)}<ul data-type="taskList"><li data-type="taskItem" data-checked="false" data-due="2026-12-10"><p>Mit Datum</p></li></ul>`);
@@ -126,14 +126,17 @@ test("a task's date picker stays on a phone's screen, whichever way it is held",
     await page.reload();
     const due = page.getByLabel("Dokumentinhalt", { exact: true }).locator(".task-due").first();
     await expect(due).toBeVisible({ timeout: LOAD });
-    await page.waitForTimeout(1_000);
+    await expect(page.locator("html")).toHaveAttribute("data-flowplan-ready", "1", { timeout: LOAD });
+    await expect(page.getByLabel("Dokumentinhalt", { exact: true })).toHaveAttribute("contenteditable", "true");
     await due.click();
     const picker = page.locator(".task-due-popover");
     await expect(picker.locator(".task-due-calendar button").first()).toBeVisible();
-    await page.waitForTimeout(300);
-    const box = (await picker.boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    await expect
+      .poll(async () => {
+        const box = await picker.boundingBox();
+        return !!box && box.y >= 0 && box.y + box.height <= size.height;
+      })
+      .toBe(true);
     // Its last part can be reached.
     const last = picker.locator("select, input").last();
     await last.scrollIntoViewIfNeeded();
@@ -148,7 +151,6 @@ test("a task's date picker stays on a phone's screen, whichever way it is held",
 
 test("back closes the options of a board's tool, the board stays; sideways nothing lies over them", async ({ page }) => {
   test.skip(!onPhone(page), "Phones only.");
-  test.setTimeout(90_000);
   const { create } = await setup(page);
   const id = await create("Ebenen Tafel", "whiteboard");
   await page.goto(`/#page=${id}`);

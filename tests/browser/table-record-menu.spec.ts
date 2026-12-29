@@ -113,6 +113,8 @@ test("add view with a name, the header's visible properties, New's templates, se
   await expect(name).toHaveValue("Board der Woche");
   await page.getByRole("menuitem", { name: /^Board/ }).click();
   await expect.poll(views).toEqual(["table:Tabelle", "board:Board der Woche"]);
+  // The new view opens once it is saved; only then switch back.
+  await expect(page.locator(".database-tabs").getByRole("button", { name: "Board der Woche", exact: true })).toHaveAttribute("aria-current", "true");
   await page.locator(".database-tabs").getByRole("button", { name: "Tabelle", exact: true }).click();
   await expect(page.locator(".data-table")).toBeVisible();
 
@@ -256,7 +258,7 @@ test("undo of a duplicate keeps a copy whose text was written since", async ({ p
   // Another tab writes into the copy's text (no new version of the record).
   const other = await page.context().newPage();
   await other.goto(`/#page=${db.id}&row=${copy.id}`);
-  const editor = other.getByRole("dialog", { name: "Eintrag", exact: true }).getByLabel("Dokumentinhalt", { exact: true });
+  const editor = other.getByRole("dialog", { name: /^Eintrag „/ }).getByLabel("Dokumentinhalt", { exact: true });
   await editor.click();
   await other.keyboard.type("Neuer Text");
   await expect.poll(async () => (await read()).find((r) => r.id === copy.id)?.content ?? "", { timeout: 15_000 }).toContain("Neuer Text");

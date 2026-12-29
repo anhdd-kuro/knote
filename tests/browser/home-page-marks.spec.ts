@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { z } from "zod";
 
 // Read-only and protected pages on the start page (#1880): the lock and the
 // key of the page tree behind the title, in cards, lists and favourites; a
@@ -6,7 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const created: string[] = [];
 let workspaceId = "";
-async function command(page: Page, data: Record<string, unknown>) {
+async function command<Input extends { action: string }>(page: Page, data: Input) {
   const response = await page.request.post("/api/command", { headers: { origin }, data });
   expect(response.ok(), await response.text()).toBeTruthy();
   return await response.json();
@@ -19,7 +20,6 @@ test.afterEach(async ({ page }) => {
 });
 
 test("lock and key show behind the titles on the start page, long titles give way", async ({ page }) => {
-  test.setTimeout(90_000);
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await command(page, { action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
@@ -30,7 +30,7 @@ test("lock and key show behind the titles on the start page, long titles give wa
     const { id } = await command(page, { action: "page.create", workspaceId, spaceId, title });
     created.push(id);
     await command(page, { action: "favorite", pageId: id, value: true });
-    return id as string;
+    return z.string().parse(id);
   };
   const plain = await create(`Offen ${tag}`);
   const long = `Reisekostenrichtlinie ${tag} mit einem Titel, der in keine Karte und keine Zeile der Startseite passt, auch nicht auf breiten Fenstern, weil er immer weitergeht und weitergeht`;

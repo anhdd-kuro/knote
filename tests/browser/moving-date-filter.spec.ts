@@ -3,13 +3,12 @@ import { test, expect } from "@playwright/test";
 // Moving dates in filters (#1863): "Geplant vor heute" shows what is
 // overdue, follows the clock over midnight and is stored as "@today".
 test("a date filter compares with a moving value and moves on at midnight", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -61,7 +60,7 @@ test("a date filter compares with a moving value and moves on at midnight", asyn
   await kind.selectOption("@today");
   await expect(first.getByLabel("Filterwert", { exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("status")).toContainText("1 von 3");
-  await expect(first.getByText(/28\.03\.2026/)).toBeVisible();
+  await expect(first.getByText(/2026-03-28/)).toBeVisible();
   // N days: an empty number changes nothing, a valid one counts at once.
   await kind.selectOption("+");
   const days = first.getByLabel("Filterwert: Anzahl Tage", { exact: true });
