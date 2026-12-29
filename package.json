@@ -181,7 +181,7 @@
     "jsdom": "31.3.0",
     "oxc-transform-react": "0.156.0",
     "oxfmt": "0.81.0",
-    "oxlint": "1.97.0",
+    "oxlint": "1.99.0",
     "oxlint-tailwindcss": "1.17.2",
     "oxlint-tsgolint": "7.0.2008",
     "pluralize": "8.0.0",
