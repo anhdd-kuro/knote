@@ -1243,6 +1243,7 @@ function migrate(d: DatabaseSync) {
       d.exec(`ALTER TABLE ${table} ADD COLUMN seq INTEGER; UPDATE ${table} SET seq=rowid;`);
   for (const table of SEQ_TABLES)
     d.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_seq AFTER INSERT ON ${table} WHEN NEW.seq IS NULL BEGIN UPDATE ${table} SET seq=NEW.rowid WHERE rowid=NEW.rowid; END;`);
+  migrateFileNumbers(d);
   // Pages too, in the update that already gives a new page its created_at
   // (one statement per insert, as before).
   if (!pragmaColumnNames(d, "PRAGMA table_info(pages)").includes("seq"))
@@ -4521,6 +4522,24 @@ export function migrateFolders(d: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS files_folder_date ON files(page_id,created_at,id) WHERE in_folder=1 AND deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS files_folder_size ON files(page_id,size,id) WHERE in_folder=1 AND deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS files_folder_kind ON files(page_id,mime,lower(name),id) WHERE in_folder=1 AND deleted_at IS NULL;`);
+}
+function migrateFileNumbers(d: DatabaseSync) {
+  const nested = d.isTransaction;
+  d.exec(nested ? "SAVEPOINT file_numbers" : "BEGIN IMMEDIATE");
+  try {
+    d.exec(`CREATE TABLE IF NOT EXISTS file_numbers(one INTEGER PRIMARY KEY CHECK(one=1),last INTEGER NOT NULL);
+      INSERT INTO file_numbers(one,last) SELECT 1,COALESCE(MAX(seq),0) FROM files WHERE true ON CONFLICT(one) DO UPDATE SET last=MAX(last,excluded.last);`);
+    if (!/file_numbers/.test(String(d.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_seq'").get()?.sql || "")))
+      d.exec(`DROP TRIGGER IF EXISTS files_seq;
+        CREATE TRIGGER files_seq AFTER INSERT ON files WHEN NEW.seq IS NULL BEGIN
+          UPDATE file_numbers SET last=last+1;
+          UPDATE files SET seq=(SELECT last FROM file_numbers) WHERE rowid=NEW.rowid;
+        END;`);
+    d.exec(nested ? "RELEASE file_numbers" : "COMMIT");
+  } catch (error) {
+    if (d.isTransaction) d.exec(nested ? "ROLLBACK TO file_numbers; RELEASE file_numbers" : "ROLLBACK");
+    throw error;
+  }
 }
 // Schema 219 – versions of a file (#1659, modules/file-versions/file-versions.ts).
 // files.content_key: the name of the current content in the uploads folder

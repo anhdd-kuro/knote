@@ -147,13 +147,17 @@ async function storedRow(pageId: string, forUpdate = false): Promise<Stored | un
   const [row] = await (forUpdate ? query.for("update") : query);
   return row;
 }
+function emptyBoard() {
+  const doc = new Y.Doc();
+  doc.getMap("items");
+  const state = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return state;
+}
 async function stored(page: Page, forUpdate = false): Promise<Stored> {
   let row = await storedRow(page.id, forUpdate);
   if (!row) {
-    const doc = new Y.Doc();
-    doc.getMap("items");
-    await orm.insert(whiteboardsTable).values({ page_id: page.id, state: Y.encodeStateAsUpdate(doc), generation: id() }).onConflictDoNothing();
-    doc.destroy();
+    await orm.insert(whiteboardsTable).values({ page_id: page.id, state: emptyBoard(), generation: id() }).onConflictDoNothing();
     row = (await storedRow(page.id, forUpdate))!;
   }
   return row;
@@ -164,6 +168,9 @@ export async function whiteboardData(page: Page) {
     state: Buffer.from(s.state).toString("base64"),
     generation: s.generation,
   };
+}
+export async function whiteboardArchive(pageId: string) {
+  return Buffer.from((await storedRow(pageId))?.state ?? emptyBoard()).toString("base64");
 }
 export async function whiteboardSnapshotItems(page: Page) {
   // Only read: a board that was never opened has no row yet and no items

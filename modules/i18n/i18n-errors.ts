@@ -2920,6 +2920,7 @@ const patterns: [RegExp, string][] = [
   [/^FLOWPLAN_ENCRYPTION_KEY_FILE kann nicht gelesen werden: (.+)$/, "FLOWPLAN_ENCRYPTION_KEY_FILE cannot be read: $1"],
   [/^Höchstens (.+) Tokens pro Person\.$/, "At most $1 tokens per person."],
   [/^Datei „(.+)“ fehlt auf dem Server\. Sicherung abgebrochen\.$/, "File “$1” is missing on the server. Backup cancelled."],
+  [/^Datei „(.+)“ wurde während der Sicherung geändert oder gelöscht\. Bitte starte sie noch einmal\.$/, "File “$1” was changed or deleted during the backup. Please start it again."],
   [/^Höchstens (.+) Spalten nebeneinander\.$/, "At most $1 columns side by side."],
   [/^Bewertung zwischen 0 und (.+) Sternen\.$/, "Rating between 0 and $1 stars."],
   [/^(.+): Mitglied nicht gefunden\.$/, "$1: member not found."],

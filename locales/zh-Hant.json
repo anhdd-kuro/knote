@@ -7842,6 +7842,7 @@
   "File “{0}” is missing on the server. Backup cancelled.": "伺服器上缺少檔案「{0}」。備份已取消。",
   "File “{0}” kept as a note": "檔案「{0}」保留為便利貼",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "繪圖中的檔案「{0}」未匯入（僅支援 10 MB 以內的 PNG、JPEG、GIF 和 WebP）",
+  "File “{0}” was changed or deleted during the backup. Please start it again.": "檔案「{0}」在備份期間被變更或刪除。請重新開始備份。",
   "File (JSON)": "檔案（JSON）",
   "File {0} is neither local nor in the bucket.": "檔案 {0} 既不在本地，也不在儲存桶中。",
   "File {0} of {1} …": "第 {0} 個檔案，共 {1} 個…",

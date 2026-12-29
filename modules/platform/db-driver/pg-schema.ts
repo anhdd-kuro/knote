@@ -149,7 +149,7 @@ export function translateSqliteSchema(d: DatabaseSync): PgSchema {
   for (const o of objects) {
     if (o.type === "trigger") {
       // `<table>_seq` fills SQLite's insertion order; Postgres has an identity.
-      if (o.name.endsWith("_seq") && /SET seq=NEW\.rowid/.test(o.sql || ""))
+      if (o.name.endsWith("_seq") && /UPDATE \w+ SET seq=/.test(o.sql || ""))
         skipped.push({ kind: "trigger", name: o.name, reason: "seq is an identity column in Postgres" });
       else triggers.push(translateTrigger(o.sql!));
     }

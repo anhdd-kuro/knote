@@ -42,7 +42,7 @@ export async function GET(req: Request) {
         .string()
         .uuid()
         .parse(new URL(req.url).searchParams.get("workspace"));
-    const stream = await trackStream(user, "archive", "K-Note", await exportArchiveStream(user, wid));
+    const stream = await trackStream(user, "archive", "K-Note", await exportArchiveStream(user, wid, { owner: user.id, signal: req.signal }));
     return new Response(webReadable(stream), {
       headers: {
         "Content-Type": "application/zip",

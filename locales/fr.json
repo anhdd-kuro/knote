@@ -7842,6 +7842,7 @@
   "File “{0}” is missing on the server. Backup cancelled.": "Le fichier « {0} » est manquant sur le serveur. Sauvegarde annulée.",
   "File “{0}” kept as a note": "Fichier « {0} » conservé comme note",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "Fichier « {0} » du dessin non repris (uniquement PNG, JPEG, GIF et WebP jusqu’à 10 Mo)",
+  "File “{0}” was changed or deleted during the backup. Please start it again.": "Le fichier « {0} » a été modifié ou supprimé pendant la sauvegarde. Veuillez la relancer.",
   "File (JSON)": "Fichier (JSON)",
   "File {0} is neither local nor in the bucket.": "Le fichier {0} n’est ni en local ni dans le bucket.",
   "File {0} of {1} …": "Fichier {0} sur {1} …",

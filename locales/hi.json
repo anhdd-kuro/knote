@@ -7842,6 +7842,7 @@
   "File “{0}” is missing on the server. Backup cancelled.": "फ़ाइल “{0}” सर्वर पर नहीं है। बैकअप रद्द किया गया।",
   "File “{0}” kept as a note": "फ़ाइल “{0}” नोट के रूप में रखी गई",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "ड्रॉइंग की फ़ाइल “{0}” नहीं लाई गई (केवल 10 MB तक की PNG, JPEG, GIF और WebP)",
+  "File “{0}” was changed or deleted during the backup. Please start it again.": "बैकअप के दौरान फ़ाइल “{0}” बदली या हटाई गई। कृपया बैकअप फिर से शुरू करें।",
   "File (JSON)": "फ़ाइल (JSON)",
   "File {0} is neither local nor in the bucket.": "फ़ाइल {0} न तो लोकल है और न ही बकेट में।",
   "File {0} of {1} …": "फ़ाइल {0} / {1} …",

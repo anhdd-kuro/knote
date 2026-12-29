@@ -135,6 +135,7 @@ export function endScope(root: TxScope) {
 // The upload cleanup after a commit, outside the transaction; it never
 // fails the transaction that has committed.
 export async function afterCommit() {
+  if (readerThread()) return;
   try {
     await dbContext.als.exit(async () => dbContext.hooks.afterCommit?.());
   } catch (error) {

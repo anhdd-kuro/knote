@@ -7842,6 +7842,7 @@
   "File “{0}” is missing on the server. Backup cancelled.": "ファイル「{0}」がサーバーにありません。バックアップを中止しました。",
   "File “{0}” kept as a note": "ファイル「{0}」をノートとして保持しました",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "図面のファイル「{0}」は引き継がれませんでした（10 MBまでのPNG、JPEG、GIF、WebPのみ対応）",
+  "File “{0}” was changed or deleted during the backup. Please start it again.": "ファイル「{0}」はバックアップ中に変更または削除されました。もう一度バックアップを開始してください。",
   "File (JSON)": "ファイル（JSON）",
   "File {0} is neither local nor in the bucket.": "ファイル{0}は、ローカルにもバケットにもありません。",
   "File {0} of {1} …": "ファイル {0} / {1} …",
