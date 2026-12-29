@@ -422,7 +422,7 @@ async function moveCalendarRecord(user: Identity, m: MeetingRow) {
   if (end) cells[end.id] = new Date(m.starts_at + m.duration_min * 60_000).toISOString();
   const command = registeredCommandRunner();
   try {
-    await command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version: row.version, cells }, true);
+    await command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version: row.version, overwrite: true, cells }, true);
   } catch {}
 }
 

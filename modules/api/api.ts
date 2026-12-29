@@ -84,7 +84,7 @@ import { spacesAsShown } from "@/modules/workspaces/workspace-navigation";
 import { importPrintPresets, saveWorkspacePrintPresets, setUserPrintSettings, userPrintSettings, workspacePrintPresets } from "@/modules/import-export/print-settings";
 import { deletePdfTemplate, listPdfTemplates, savePdfTemplate, starterSource, usablePdfTemplate } from "@/modules/import-export/pdf-templates";
 import { requireDocumentSize } from "@/modules/document-model/document-size";
-import { patchStillApplies } from "@/modules/databases/row-patch";
+import { patchBase, patchStillApplies } from "@/modules/databases/row-patch";
 import { writeLinkResults } from "./link-check-write";
 import { bannersFor } from "@/modules/admin/banners-for";
 import type { TransactionHook } from "@/modules/platform/idempotency";
@@ -4128,24 +4128,36 @@ async function runCommand(
         }
         // The whole row goes to assertRowAccess(): raw.
         const rid = uuid.parse(b.rowId),
-          row = await one<{
+          lock = sql.forNoKeyUpdate();
+        const readRow = (suffix: string) => one<{
             id: string;
             version: number;
             cells: string;
             access: string;
             created_by: string;
-          }>("SELECT * FROM rows WHERE id=? AND page_id=?", rid, pid());
-        if (!row) throw new HttpError(404, "Datensatz fehlt.");
-        await assertRowAccess(user, p, row, true);
+          }>(`SELECT * FROM rows WHERE id=? AND page_id=?${suffix}`, rid, pid());
+        const seen = await readRow("");
+        if (!seen) throw new HttpError(404, "Datensatz fehlt.");
+        await assertRowAccess(user, p, seen, true);
         await autoDatabaseSnapshot(user, p);
+        const given = commandFields(b.cells) ?? {};
+        const lists = Object.fromEntries(Object.entries(given).filter(([, value]) => Array.isArray(value) && value.length <= 100));
+        if (lock && Object.keys(lists).length && !(await isGuest(user, p.workspace_id))) await tagCells(user, p, (await database(pid())).fields, lists, false);
+        const current = b.version === seen.version;
+        const overwrite = !!lock && b.overwrite === true && current && { fields: (await database(pid())).fields, cells: JSON.parse(seen.cells) };
+        const row = lock ? await readRow(lock) : seen;
+        if (!row) throw new HttpError(404, "Datensatz fehlt.");
+        if (row.access !== seen.access) await assertRowAccess(user, p, row, true);
         const before = JSON.parse(row.cells);
+        const base = current ? patchBase(JSON.parse(seen.cells), given) : b.base;
         // An older version still applies when the properties it changes
         // are as the person saw them (`base`, modules/databases/row-patch.ts): the newer
         // version only changed others – e.g. their own save of the title
         // a moment ago (#104).
         if (
           b.version !== row.version &&
-          !patchStillApplies(before, b.base, commandFields(b.cells) ?? {})
+          !overwrite &&
+          !patchStillApplies(before, base, given)
         )
           throw new HttpError(
             409,
@@ -4157,7 +4169,7 @@ async function runCommand(
             "Dokumentinhalt über den Dokumenteditor bearbeiten.",
           );
         const fieldsNow = (await database(pid())).fields;
-        const patch = await validateCellPatch(user, p, fieldsNow, b.cells || {}, before);
+        const patch = await validateCellPatch(user, p, overwrite ? overwrite.fields : fieldsNow, b.cells || {}, overwrite ? overwrite.cells : before);
         const cells = await contactCellsFor(pid(), fieldsNow, before, { ...before, ...patch }, Object.keys(patch));
         if (JSON.stringify(cells).length > 200000)
           throw new HttpError(413, "Datensatz zu groß.");

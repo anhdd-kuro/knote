@@ -334,7 +334,7 @@
       "to": [
         "tests/browser/guest-live-cursors.spec.ts"
       ],
-      "note": "Place the guest caret at the end of the first paragraph on macOS as well. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-fixed-sleep: Waits for the request or page state itself (tests/browser/frame-signals.ts) instead of fixed pauses."
+      "note": "Place the guest caret at the end of the first paragraph on macOS as well. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-fixed-sleep: Waits for the request or page state itself (tests/browser/frame-signals.ts) instead of fixed pauses. The guest's caret is measured until it is in the first line: the position of the click before may arrive on its own."
     },
     {
       "from": "tests/browser/space-export.spec.ts",
@@ -8223,7 +8223,7 @@
       "to": [
         "modules/calls/meetings.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Raw: the whole rows (SELECT *) of sched_meetings, sched_attendees, spaces and pages (meetingRow, attendeesOf, meetingAccess, isModerator, createMeeting's space, shareWithAttendees' page, listMeetings, meetingStatusFor, exportMeetings: they go to scheduling, the views and the export) and notifyMember's INSERT INTO notifications (notification-fields.ts lists). Port an upstream SQL change into the query; the column names are the SQL's. Retain meeting input parsers, date calculations and poll votes. Check captured record IDs and report optional calendar creation failures privately."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). Raw: the whole rows (SELECT *) of sched_meetings, sched_attendees, spaces and pages (meetingRow, attendeesOf, meetingAccess, isModerator, createMeeting's space, shareWithAttendees' page, listMeetings, meetingStatusFor, exportMeetings: they go to scheduling, the views and the export) and notifyMember's INSERT INTO notifications (notification-fields.ts lists). Port an upstream SQL change into the query; the column names are the SQL's. Retain meeting input parsers, date calculations and poll votes. Check captured record IDs and report optional calendar creation failures privately. moveCalendarRecord sends `overwrite`: the meeting's title and time win over a change somebody saves while row.update waits for the record's lock (PostgreSQL)."
     },
     {
       "from": "modules/calls/store.ts",
@@ -12969,7 +12969,7 @@
       "to": [
         "modules/forms/forms.ts"
       ],
-      "note": "Untangle (forms): databaseFields() (exported, parsed Field[] or undefined) replaces databaseRow() and the JSON.parse at each caller; getForm and saveFormSubmission take requireDatabaseFields(), which throws a plain Error (500) without a database row. notifyTeam loads the members and hands them to notifyRecordReaders() (also customerReply's), confirmFormAnswer's file count is fileCountText() (also the customer portal's). New export FormSettings (the type of formSettings), used by the database form and the survey builder. confirmFormAnswer's address is answeredEmail(), shared with createTicket. For notifyTeam, in notifyRecordReaders, construct a typed Identity with empty groups and no admin role before checking page and row visibility. For getForm, relationChoices, saveFormSubmission and confirmFormAnswer, use inferred database results and typed form fields, row cells and workspace IDs for reads, submissions and confirmation."
+      "note": "Untangle (forms): databaseFields() (exported, parsed Field[] or undefined) replaces databaseRow() and the JSON.parse at each caller; getForm and saveFormSubmission take requireDatabaseFields(), which throws a plain Error (500) without a database row. notifyTeam loads the members and hands them to notifyRecordReaders() (also customerReply's), confirmFormAnswer's file count is fileCountText() (also the customer portal's). New export FormSettings (the type of formSettings), used by the database form and the survey builder. confirmFormAnswer's address is answeredEmail(), shared with createTicket. For notifyTeam, in notifyRecordReaders, construct a typed Identity with empty groups and no admin role before checking page and row visibility. For getForm, relationChoices, saveFormSubmission and confirmFormAnswer, use inferred database results and typed form fields, row cells and workspace IDs for reads, submissions and confirmation. A form in the app also takes a file linked to the database (file_links, fileOfDatabase), as an upload that reuses a file of another page answers with it."
     },
     {
       "from": "modules/forms/service-desk.ts",
@@ -22508,7 +22508,7 @@
         "modules/databases/ui/inline-cell-editor.tsx",
         "modules/screens/ui/database-view.tsx"
       ],
-      "note": "Escape restores focus to the keyboard cell rather than its row; coordinate changes to focus with the database grid keyboard handling."
+      "note": "Escape restores focus to the keyboard cell rather than its row; coordinate changes to focus with the database grid keyboard handling. After the focus leaves, the cell waits with closing while something in it carries data-saving (an upload disables its button, which drops the focus)."
     },
     {
       "from": "modules/publishing/ui/share-dialog.tsx",
@@ -39945,7 +39945,7 @@
       "to": [
         "modules/api/api.ts"
       ],
-      "note": "Ticket numbers: reject ticket.numbers previews of hidden properties and preserve the source property’s access rules on takeover copies. Call assertFieldsWritable for ticket.next, ticketTakeover and ticketFloor, and validateTicketPrefix before saving updated or imported ticket fields. Derive command input and output from the schema and CommandRunner, narrow nested identifiers and keep mail dispatch detached after commit."
+      "note": "Ticket numbers: reject ticket.numbers previews of hidden properties and preserve the source property’s access rules on takeover copies. Call assertFieldsWritable for ticket.next, ticketTakeover and ticketFloor, and validateTicketPrefix before saving updated or imported ticket fields. Derive command input and output from the schema and CommandRunner, narrow nested identifiers and keep mail dispatch detached after commit. row.update reads the record a second time on PostgreSQL with sql.forNoKeyUpdate(), after the access check, the automatic version and the tags a new list value names (tagCells, not for guests, who create none), so two edits of different properties at the same moment both stay and rows that refer to the record can still be stored. A version that was current when the edit began counts as the old values it was read with (patchBase of the first read). The access is checked again when the record's access changed while the edit waited. With `overwrite` (moveCalendarRecord) the sent values win over such a change and are checked against the cells and properties from before the wait."
     },
     {
       "from": "tests/browser/my-tasks-assign.spec.ts",
@@ -42799,7 +42799,7 @@
       "to": [
         "modules/databases/ui/cell-input.tsx"
       ],
-      "note": "Keep uploaded URLs for retry against the latest cell value without uploading again, and report unsaved attachments if edit permission is lost. After unmount, report a late upload failure or unsaved attachment once and skip the write. While mounted, retry only missing URLs against the latest files, permissions and file limit."
+      "note": "Keep uploaded URLs for retry against the latest cell value without uploading again, and report unsaved attachments if edit permission is lost. After unmount, report a late upload failure or unsaved attachment once and skip the write. While mounted, retry only missing URLs against the latest files, permissions and file limit. While it uploads or saves, the group carries data-saving, so the cell around it stays open; an error is also a toast when the cell is about to close."
     },
     {
       "from": "tests/editor-save-throttle.test.ts",
@@ -68841,6 +68841,19 @@
     {
       "from": "modules/platform/db-driver/dialect.ts",
       "names": [
+        "Dialect",
+        "sqliteDialect",
+        "postgresDialect",
+        "sql"
+      ],
+      "to": [
+        "modules/platform/db-driver/dialect.ts"
+      ],
+      "note": "forNoKeyUpdate is the fork's: the weaker row lock for a record that is only updated."
+    },
+    {
+      "from": "modules/platform/db-driver/dialect.ts",
+      "names": [
         "uniqueViolation",
         "foreignKeyViolation"
       ],
@@ -70887,7 +70900,7 @@
       "to": [
         "app/api/[...path]/handler.ts"
       ],
-      "note": "Diagnose failed cursor cleanup without recording client or session details."
+      "note": "Diagnose failed cursor cleanup without recording client or session details. The live stream of a page asks for the access of a member with an empty read memo of its own, so a removal by another process ends the stream at once."
     },
     {
       "from": "app/api/admin/monitoring/handler.ts",
@@ -100331,7 +100344,7 @@
       "to": [
         "modules/databases/cell-patch.ts"
       ],
-      "note": "Sync 59fc4c9c: The inner checkCell names the property on every refusal."
+      "note": "Sync 59fc4c9c: The inner checkCell names the property on every refusal. A Files property also takes a file linked to the database (file_links), as an upload that reuses a file of another page answers with it."
     },
     {
       "from": "modules/database-model/collection-query.ts",
@@ -103410,7 +103423,7 @@
       "to": [
         "modules/forms/forms.ts"
       ],
-      "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
+      "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's. A form in the app also takes a file linked to the database (file_links, fileOfDatabase), as an upload that reuses a file of another page answers with it."
     },
     {
       "from": "modules/home/home-widgets.ts",
@@ -111278,7 +111291,7 @@
       "to": [
         "app/api/office/files/[id]/[action]/handler.ts"
       ],
-      "note": "Strict lint: Response instead of NextResponse, no floating promises. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: Response instead of NextResponse, no floating promises. Same behaviour. (Sync fd6f308e) Each check reads the access with an empty read memo of its own, so a removal by another process ends the stream at once."
     },
     {
       "from": "modules/appearance/ui/theme-swatch.tsx",
@@ -115738,7 +115751,7 @@
       "to": [
         "tests/media-reuse.test.ts"
       ],
-      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private."
+      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private. New test: a reused upload goes into a record's Files property, a file without a link does not. New test: a form in the app takes a reused upload as a file and as a picture of an answer."
     },
     {
       "from": "tests/access-audit.test.ts",
