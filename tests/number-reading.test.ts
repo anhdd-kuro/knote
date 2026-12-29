@@ -128,7 +128,7 @@ test("a changed type takes the values it can hold and leaves the others", () => 
   assert.equal(to("ja", { type: "text" }, { type: "checkbox" }), true);
   assert.equal(to("offen", { type: "text" }, { type: "checkbox" }), "offen");
   assert.equal(to(12.5, { type: "number" }, { type: "text" }), "12,5");
-  assert.equal(to(["*A*", "B"], { type: "multiselect" }, { type: "text" }), "\\*A\\*, B");
+  assert.equal(to(["*A*", "B"], { type: "multiselect" }, { type: "text" }), "*A*, B", "plain: the escaping is modules/platform/formatted-text.ts");
   assert.deepEqual(to("Offen", { type: "select" }, { type: "multiselect" }), ["Offen"]);
   assert.equal(to(["A"], { type: "multiselect" }, { type: "select" }), "A");
   assert.deepEqual(to(["A", "B"], { type: "multiselect" }, { type: "select" }), ["A", "B"]);
@@ -165,4 +165,20 @@ test("the records of a database follow, a version keeps how it was", async () =>
   const copy = (await one<{ cells: string }>("SELECT cells FROM rows WHERE page_id=?", target))!;
   assert.equal(JSON.parse(copy.cells).x, 1234.56);
   assert.equal(formatNumber(1234.56), "1.234,56");
+});
+
+test("surveys, study cards and filters read a number as it is written", async () => {
+  const { surveySchema, validateSurvey } = await import("../modules/database-model/survey");
+  const { studySettingsSchema } = await import("../modules/shared/study-schema");
+  const { planImport } = await import("../modules/study/study-import");
+  const { matchesPropertyFilter } = await import("../modules/shared/page-properties");
+  const fields: Field[] = [title, { id: "back", name: "Rückseite", type: "text" }, { id: "n", name: "Zahl", type: "number" }];
+  const survey = surveySchema.parse({ enabled: true, items: [{ kind: "question", id: "q1", type: "number", field: "n", title: "Wie viel?" }] });
+  const settings = studySettingsSchema.parse({ version: 1, front: { field: "title" }, back: { field: "back" } });
+  for (const [text, value] of [["12,5", 12.5], ["1.234,56", 1234.56], ["1,234.56", 1234.56]] as const) {
+    assert.deepEqual(validateSurvey(survey, fields, { n: text }), { cells: { n: value }, errors: {} }, text);
+    assert.equal(planImport([["Vorne", "Hinten", text]], ["title", "back", "n"], false, settings, fields).records[0].n, value, text);
+    assert.equal(matchesPropertyFilter({ type: "number" }, value, { propertyId: "", op: "eq", value: text }), true, text);
+    assert.equal(matchesPropertyFilter({ type: "number" }, value, { propertyId: "", op: "between", value: "1", to: text }), true, text);
+  }
 });

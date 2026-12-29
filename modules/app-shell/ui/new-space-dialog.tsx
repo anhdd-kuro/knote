@@ -5,7 +5,8 @@ import type { Bootstrap } from "@/modules/shared/types";
 import { type useE2ee, loadIdentity, createEncryptedSpace, openSpace } from "@/modules/auth/ui/e2ee-store";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { Modal } from "@/modules/ui/ui/ui";
-import { backgroundFailure } from "./background-tasks";
+import { useOnce } from "@/modules/ui/ui/use-once";
+import { backgroundFailure, runWorkspaceAction } from "./background-tasks";
 import { SpaceAppearance } from "@/modules/workspaces/ui/space-appearance";
 import { LockKey } from "@phosphor-icons/react";
 export function NewSpaceDialog({
@@ -53,6 +54,7 @@ export function NewSpaceDialog({
   setPrivateSpace: Dispatch<SetStateAction<boolean>>;
   setEncryptTitles: Dispatch<SetStateAction<boolean>>;
 }) {
+  const creatingSpace = useOnce();
   return (
     <>
     <Modal sheet
@@ -61,9 +63,21 @@ export function NewSpaceDialog({
       title={t("Bereich hinzufügen", "Add space")}
     >
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (encryptedSpace) {
+          runWorkspaceAction(creatingSpace.run(async () => {
+            if (!encryptedSpace) {
+              const r = await act({
+                action: "space.create",
+                workspaceId: boot.workspace.id,
+                name: spaceName,
+                private: privateSpace,
+                icon: spaceIcon,
+                iconColor: spaceColor,
+              });
+              if (r) setNewSpace(false);
+              return;
+            }
             // Keys first: set up or unlock, then the space key is made here.
             try {
               const identity = await loadIdentity(boot.user.id);
@@ -84,17 +98,7 @@ export function NewSpaceDialog({
             } catch (error) {
               notifyError(error);
             }
-            return;
-          }
-          const r = await act({
-            action: "space.create",
-            workspaceId: boot.workspace.id,
-            name: spaceName,
-            private: privateSpace,
-            icon: spaceIcon,
-            iconColor: spaceColor,
-          });
-          if (r) setNewSpace(false);
+          }));
         }}
       >
         <label>
@@ -158,7 +162,7 @@ export function NewSpaceDialog({
           <button type="button" className="button" onClick={() => setNewSpace(false)}>
             {t("Abbrechen", "Cancel")}
           </button>
-          <button className="button primary">{t("Bereich erstellen", "Create space")}</button>
+          <button className="button primary" disabled={creatingSpace.busy}>{t("Bereich erstellen", "Create space")}</button>
         </div>
       </form>
     </Modal>

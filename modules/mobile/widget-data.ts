@@ -6,7 +6,7 @@ import { orm } from "@/modules/platform/orm";
 import { calendarSyncMappingsTable } from "@/modules/platform/db-schema/calendar-sync-mappings";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { HttpError } from "@/modules/platform/http-error";
-import { cellText } from "@/modules/shared/cell-text";
+import { recordTitle } from "@/modules/database-model/record-title";
 import { ct } from "@/modules/platform/content-locale";
 import { calendarRange } from "@/modules/database-model/database-calendar";
 import { calendarWindow } from "@/modules/database-model/calendar-window";
@@ -91,9 +91,9 @@ export async function loadView(user: Identity, page: Page, viewKey?: string, now
 
 export { calendarWindow };
 
-export const rowTitle = (loaded: Pick<Loaded, "fields" | "shown">, row: Row) => {
+export const rowTitle = async (loaded: Pick<Loaded, "fields" | "shown">, row: Pick<Row, "cells">) => {
   const first = loaded.fields[0];
-  return first && loaded.shown.includes(first) ? clip(cellText(row.cells[first.id])) || untitled() : untitled();
+  return first && loaded.shown.includes(first) ? clip(await recordTitle(loaded.fields, row.cells)) || untitled() : untitled();
 };
 
 // ---- 3. Today / calendar and 11. Meeting now ----
@@ -188,7 +188,7 @@ export async function sourceEvents(user: Identity, src: { pageId: string; viewId
         const covered = range.timed ? zonedDay(startMs!, zone) <= d && d <= zonedDay(Math.max(startMs!, endMs! - 1), zone) : o.from <= d && d <= shift(o.from, Temporal.PlainDate.from(startDay).until(endDay, { largestUnit: "days" }).days);
         if (!covered) continue;
         events.push({
-          title: rowTitle(loaded, row),
+          title: await rowTitle(loaded, row),
           day: d,
           start: range.timed ? new Date(startMs!).toISOString() : o.from,
           end: range.timed ? new Date(endMs!).toISOString() : shift(o.from, Temporal.PlainDate.from(startDay).until(endDay, { largestUnit: "days" }).days),

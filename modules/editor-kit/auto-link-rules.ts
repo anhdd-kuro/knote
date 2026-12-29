@@ -8,6 +8,7 @@ import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireMember } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { z } from "zod";
 import { AUTO_LINK_LIMITS, autoLinkRuleSchema, autoLinkRulesSchema, ruleProblems, type AutoLinkProblem, type AutoLinkRuleInput } from "./auto-link";
 import type { AutoLinkRule, Identity } from "@/modules/shared/types";
@@ -68,6 +69,7 @@ export async function saveWorkspaceLinkRules(user: Identity, workspaceId: string
     if (problem) throw new HttpError(400, MESSAGES[problem]);
   }
   await orm.update(workspacesTable).set({ link_rules: rules.length ? JSON.stringify(rules) : null }).where(eq(workspacesTable.id, workspaceId));
+  treeChangedOnCommit(workspaceId);
   await audit(user.id, "workspace.linkRules", workspaceId, String(rules.length));
   return { rules };
 }
@@ -109,6 +111,9 @@ export async function importLinkRules(user: Identity, workspaceId: string, input
     rules.push(rule);
     added++;
   }
-  if (added) await orm.update(workspacesTable).set({ link_rules: JSON.stringify(rules) }).where(eq(workspacesTable.id, workspaceId));
+  if (added) {
+    await orm.update(workspacesTable).set({ link_rules: JSON.stringify(rules) }).where(eq(workspacesTable.id, workspaceId));
+    treeChangedOnCommit(workspaceId);
+  }
   return { added, dropped };
 }

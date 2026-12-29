@@ -5,7 +5,7 @@
 // DXF and DWG drawings open the drawing viewer (viewer2d/dialog.tsx), a
 // chunk of its own with nothing of three.js.
 import { lazy } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { isDrawingFormat } from "@/modules/files/model-formats";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { MODEL } from "./viewer-kinds";

@@ -28,6 +28,7 @@ import { Keyboard, Megaphone } from "@phosphor-icons/react";
 import { useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { LANGUAGES, LOCALES, isLocale } from "@/modules/i18n/i18n";
 import { clearLocale, setLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -88,7 +89,7 @@ import { AccentPicker, BackgroundPicker, SWATCHES } from "./look-pickers";
 import dynamic from "@/modules/ui/ui/lazy-view";
 
 // Themes (docs/specs/themes.md): loaded when its tab opens.
-const ThemesSection = dynamic(() => import("./themes"), { ssr: false });
+const ThemesSection = dynamic(() => loadView(() => import("./themes")), { ssr: false });
 const savedLook = z.object({ personalLook: personalLookSchema.nullish() });
 const toolbarState = z.object({ toolbarLayout: parsedJson.optional(), standard: parsedJson.optional(), custom: z.boolean().optional() }).nullish();
 

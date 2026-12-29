@@ -388,7 +388,11 @@ test("copy failure is visible and can be retried without exposing clipboard erro
   });
   await mount(t, h(ErrorIssueDialog, { report: { ...report, kind: "request" }, onClose: () => assert.fail() }));
   await click("Copy report");
-  assert.equal(document.querySelector('[role="alert"]')?.textContent, "Copying failed.");
+  // The dialog's notice, with the report in a field to copy by hand.
+  const notice = document.querySelector(".dialog-notice");
+  assert.match(notice?.textContent ?? "", /^Copying did not work\./);
+  assert.match(notice?.querySelector("textarea")?.value ?? "", /Failure/);
+  assert.doesNotMatch(document.body.textContent, /private clipboard/);
   await click("Copy report");
   assert.ok(button("Copied"));
   assert.equal(document.querySelector('[role="alert"]'), null);

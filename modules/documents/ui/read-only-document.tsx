@@ -18,12 +18,14 @@ import { citedWorks, parseItemAttribute, referenceText } from "@/modules/documen
 import { tr } from "@/modules/i18n/locale-tag";
 import { emptyBibliography, renderReferences } from "./citation-views";
 import { finishDocumentHtml, wrapTables } from "@/modules/documents/document-html";
+import { applyHeadingLevels } from "@/modules/editor-kit/heading-levels-shown";
 import { mountPluginBlock } from "@/modules/flowlets/ui/plugin-block";
 import { mountWorkflowButton } from "@/modules/editor-kit/ui/workflow-button";
 import { decorateLinkIcons, setLinkTargetPages } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { markVocabulary } from "@/modules/vocabulary/ui/vocabulary-store";
 import { decorateIssueStates, issueStateLabel } from "@/modules/editor-kit/ui/issue-links-store";
 import { formatDateChips } from "@/modules/document-model/date-chip-show";
+import { mountRecordValues } from "./record-value-view";
 import { decorateExpandImages } from "@/modules/ui/expand-items";
 type DecorateOptions = {
   captionNumbers: boolean;
@@ -31,6 +33,7 @@ type DecorateOptions = {
   shareToken?: string;
   pageId?: string;
   rowId?: string;
+  textPage?: string;
   title: string;
   embedDepth: number;
   embedChain?: string[];
@@ -38,17 +41,18 @@ type DecorateOptions = {
   locale: ReturnType<typeof useLocale>;
   t: ReturnType<typeof useT>;
 };
-function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareToken, pageId, rowId, title, embedDepth, embedChain, locale, t }: DecorateOptions) {
+function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareToken, pageId, rowId, textPage, title, embedDepth, embedChain, locale, t }: DecorateOptions) {
   // Right-to-left blocks and footnotes (numbers, list at the end).
   finishDocumentHtml(root, { captionNumbers });
   wrapTables(root);
+  applyHeadingLevels(root);
   // Page links: the target's own icon in front (#96).
   if (linkPages) setLinkTargetPages(linkPages, "share");
   const undecorate = decorateLinkIcons(root);
   // Issue links (#654): their state once the app knows it (never on share links).
   const undecorateIssues = shareToken ? () => {} : decorateIssueStates(root, (state) => issueStateLabel(state, t));
   // Vocabulary terms (#1799): in the app only, never on share links.
-  const unmarkVocabulary = shareToken ? () => {} : markVocabulary(root, rowId);
+  const unmarkVocabulary = shareToken ? () => {} : markVocabulary(root, textPage ?? pageId, rowId);
   const diagrams = Array.from(
     root.querySelectorAll<HTMLElement>("[data-mermaid]"),
   ).map((element) => mountDiagram(element, element.dataset.mermaid || ""));
@@ -57,6 +61,8 @@ function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareT
     mountDrawioPreview(element, element.dataset.drawioSvg || "", !!element.dataset.drawio);
   // Date chips (#983): in the reader's own format.
   formatDateChips(root);
+  // Properties of records (#1885): their current values for this reader.
+  const unmountRecordValues = mountRecordValues(root);
   for (const element of root.querySelectorAll<HTMLElement>("[data-math]")) {
     renderMathInto(element, element.dataset.math || "", element.tagName === "SPAN");
   }
@@ -277,6 +283,7 @@ function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareT
   );
   return () => {
     undecorate();
+    unmountRecordValues();
     undecorateImages();
     unmountConsent();
     unmountNextcloud();
@@ -309,6 +316,7 @@ export function ReadOnlyDocument({
   embedDepth = 0,
   embedChain,
   rowId,
+  textPage,
 }: {
   // Inside a live embed (#809, modules/documents/ui/page-embed-view.tsx): how deep,
   // and the pages it is shown inside – for the embeds in this HTML.
@@ -328,6 +336,9 @@ export function ReadOnlyDocument({
   // A record's document (#812): its drawing blocks are the record's.
   rowId?: string;
   title?: string;
+  // The page the text belongs to where `pageId` is not given (the feed):
+  // which vocabularies apply (#1879).
+  textPage?: string;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -335,8 +346,8 @@ export function ReadOnlyDocument({
   useSubscription(() => {
     const root = ref.current;
     if (!root) return () => {};
-    return decorateDocument(root, { captionNumbers, linkPages, shareToken, pageId, rowId, title, embedDepth, embedChain, html, locale, t });
-  }, [html, shareToken, pageId, rowId, title, captionNumbers, linkPages, embedDepth, embedChain, t, locale]);
+    return decorateDocument(root, { captionNumbers, linkPages, shareToken, pageId, rowId, textPage, title, embedDepth, embedChain, html, locale, t });
+  }, [html, shareToken, pageId, textPage, rowId, title, captionNumbers, linkPages, embedDepth, embedChain, t, locale]);
   return (
     <div
       ref={ref}

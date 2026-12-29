@@ -11,6 +11,7 @@ import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui"
 import type { StorageOverview } from "@/modules/admin/storage-overview";
 import { cn } from "@/modules/ui/cn";
 import { STORAGE_PARTS } from "./admin-parts";
+import { counted } from "@/modules/i18n/counted";
 
 // The parts' colours come from the theme (STORAGE_PARTS, #713): ten, then they repeat.
 const PART_COLORS = STORAGE_PARTS.length;
@@ -32,6 +33,12 @@ export function bytes(value: number) {
     i++;
   }
   return `${v.toLocaleString(LOCALE_TAG, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`;
+}
+// "7 days" or "24 hours" of the cache's age limit.
+function unusedFor(t: Awaited<ReturnType<typeof useT>>, seconds: number) {
+  if (seconds >= 86_400 && seconds % 86_400 === 0) return counted(t, "days", seconds / 86_400);
+  const hours = Math.round(seconds / 360) / 10;
+  return t(`${number(hours)} Std.`, `${number(hours)} h`);
 }
 const number = (n: number) => n.toLocaleString(LOCALE_TAG);
 
@@ -102,7 +109,7 @@ function Breakdown({
               <span>{p.label}</span>
               {p.files !== undefined && (
                 <small className="text-muted-foreground tabular-nums">
-                  {number(p.files)} {t("Dateien", "Files")}
+                  {counted(t, "files", p.files)}
                 </small>
               )}
               <strong className="font-[550] tabular-nums min-w-16 text-right">{bytes(p.bytes)}</strong>
@@ -163,14 +170,11 @@ export function StorageUsage({ storage }: { storage: Awaited<ReturnType<typeof u
       <SettingRow wide label={t("SQLite-Datenbank", "SQLite database")} description={bytes(data.local.databaseBytes)}>
         <Breakdown parts={data.local.database} label={t("Aufteilung der Datenbank", "Database breakdown")} />
       </SettingRow>
-      <SettingRow wide label={t("Hochgeladene Dateien", "Uploaded files")} description={`${bytes(data.local.uploads.bytes)} · ${number(data.local.uploads.files)} ${t("Dateien", "Files")}`}>
+      <SettingRow wide label={t("Hochgeladene Dateien", "Uploaded files")} description={`${bytes(data.local.uploads.bytes)} · ${counted(t, "files", data.local.uploads.files)}`}>
         <Breakdown parts={data.local.uploads.byType} label={t("Dateien nach Art", "Files by kind")} />
         <p className="muted">
           {data.local.uploads.versions.files
-            ? t(
-                `Davon frühere Versionen: ${bytes(data.local.uploads.versions.bytes)} in ${number(data.local.uploads.versions.files)} Dateien.`,
-                `Of these, earlier versions: ${bytes(data.local.uploads.versions.bytes)} in ${number(data.local.uploads.versions.files)} files.`,
-              )
+            ? t(`Davon frühere Versionen: ${bytes(data.local.uploads.versions.bytes)} in ${counted(t, "files", data.local.uploads.versions.files)}.`, `Of these, earlier versions: ${bytes(data.local.uploads.versions.bytes)} in ${counted(t, "files", data.local.uploads.versions.files)}.`)
             : t("Davon frühere Versionen: keine.", "Of these, earlier versions: none.")}{" "}
           <a href="#settings/instance/limits">{t("Grenzen ändern", "Change the limits")}</a>
         </p>
@@ -178,24 +182,29 @@ export function StorageUsage({ storage }: { storage: Awaited<ReturnType<typeof u
       {s3.enabled && s3.cache && (
         <SettingRow
           label={t("Lokaler Zwischenspeicher", "Local cache")}
-          description={
+          description={[
             s3.cache.limitBytes
               ? t(
                   `Die Dateien liegen im Bucket; lokal bleiben die zuletzt benutzten, bis zu ${bytes(s3.cache.limitBytes)} (S3_LOCAL_CACHE). Fehlt eine Datei, holt K-Note sie beim Aufruf aus dem Bucket.`,
                   `The files are in the bucket; the most recently used stay local, up to ${bytes(s3.cache.limitBytes)} (S3_LOCAL_CACHE). A missing file is fetched from the bucket when it is opened.`,
                 )
-              : t("Die Dateien liegen im Bucket; lokal bleiben die benutzten, ohne Grenze.", "The files are in the bucket; the ones in use stay local, without a limit.")
-          }
+              : s3.cache.maxAgeSeconds
+                ? t("Die Dateien liegen im Bucket; lokal bleiben die zuletzt benutzten.", "The files are in the bucket; the most recently used stay local.")
+                : t("Die Dateien liegen im Bucket; lokal bleiben die benutzten, ohne Grenze.", "The files are in the bucket; the ones in use stay local, without a limit."),
+            s3.cache.maxAgeSeconds
+              ? t(
+                  `Was ${unusedFor(t, s3.cache.maxAgeSeconds)} nicht benutzt wurde, geht lokal weg (S3_LOCAL_CACHE_MAX_AGE).`,
+                  `Files not used for ${unusedFor(t, s3.cache.maxAgeSeconds)} are removed locally (S3_LOCAL_CACHE_MAX_AGE).`,
+                )
+              : "",
+          ].filter(Boolean).join(" ")}
         >
           <span>
             {s3.cache.limitBytes
               ? t(`${bytes(s3.cache.bytes)} von ${bytes(s3.cache.limitBytes)} lokal`, `${bytes(s3.cache.bytes)} of ${bytes(s3.cache.limitBytes)} local`)
               : t(`${bytes(s3.cache.bytes)} lokal`, `${bytes(s3.cache.bytes)} local`)}
             {" · "}
-            {t(
-              `${number(s3.cache.onlyInBucketFiles)} Dateien (${bytes(s3.cache.onlyInBucketBytes)}) nur im Bucket`,
-              `${number(s3.cache.onlyInBucketFiles)} files (${bytes(s3.cache.onlyInBucketBytes)}) only in the bucket`,
-            )}
+            {t(`${counted(t, "files", s3.cache.onlyInBucketFiles)} (${bytes(s3.cache.onlyInBucketBytes)}) nur im Bucket`, `${counted(t, "files", s3.cache.onlyInBucketFiles)} (${bytes(s3.cache.onlyInBucketBytes)}) only in the bucket`)}
           </span>
         </SettingRow>
       )}
@@ -223,7 +232,7 @@ export function StorageCounts({ data }: { data: StorageOverview }) {
     [t("Datenbanken", "Databases"), c.databases],
     [t("Datensätze", "Records"), c.rows],
     [t("Whiteboards", "Whiteboards"), c.whiteboards],
-    [t("Journale", "Journals"), t(`${number(c.journals)} · ${number(c.journalDays)} Tage`, `${number(c.journals)} · ${number(c.journalDays)} days`)],
+    [t("Journale", "Journals"), `${number(c.journals)} · ${counted(t, "days", c.journalDays)}`],
     [t("Dateien", "Files"), c.files],
     [t("Kommentare", "Comments"), c.comments],
     [t("Versionen", "Versions"), c.versions],

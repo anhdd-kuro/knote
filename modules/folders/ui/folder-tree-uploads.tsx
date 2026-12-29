@@ -4,11 +4,12 @@
 // summary and progress (modules/folders/ui/folder-tree-upload.tsx, loaded with the
 // first one).
 import { useCallback, useRef, useState, type InputHTMLAttributes } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import type { TreeSource } from "@/modules/folders/folder-client";
 import type { TreePlace } from "@/modules/folders/tree-upload";
 
-const FolderTreeUpload = dynamic(() => import("./folder-tree-upload"), { ssr: false });
+const FolderTreeUpload = dynamic(() => loadView(() => import("./folder-tree-upload")), { ssr: false });
 
 // An attribute React's types do not know.
 export const FOLDER_PICKER: InputHTMLAttributes<HTMLInputElement> & { webkitdirectory: string } = { webkitdirectory: "" };

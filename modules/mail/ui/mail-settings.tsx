@@ -7,6 +7,7 @@
 // long, passkeys), the passphrase and recovery key, images allowed per
 // sender, and deleting the vault.
 import { lazy, Suspense, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { Fingerprint, Funnel, Key, LockSimple, Trash } from "@phosphor-icons/react";
 import { MAIL_PASSPHRASE_MIN } from "@/modules/mail/mail-vault";
 import { accountLabel, UNDO_CHOICES, type MailAccount } from "@/modules/mail/mail-app/accounts";
@@ -26,8 +27,8 @@ import { devicePrefs, setDevicePrefs } from "./background";
 import { setAccountWatch, useDesktopWatch } from "./desktop-watch";
 import { desktopKind, desktopMailWatch, type MailWatchState } from "@/modules/mail/mail-desktop-watch";
 
-const SnippetsEditor = lazy(() => import("./compose-helpers").then((m) => ({ default: m.SnippetsEditor })));
-const ContactsSetting = lazy(() => import("./compose-helpers").then((m) => ({ default: m.ContactsSetting })));
+const SnippetsEditor = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.SnippetsEditor }))));
+const ContactsSetting = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.ContactsSetting }))));
 
 // `focus: "passkey"`: opened from the lock screen's hint, at the passkey
 // button (modules/mail/ui/passkey-offer.tsx).

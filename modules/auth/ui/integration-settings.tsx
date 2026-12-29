@@ -1,6 +1,6 @@
 "use client";
-// Settings → API & KI-Assistenten: personal API tokens (modules/auth/api-tokens.ts)
-// and how AI assistants connect over MCP (modules/mcp/mcp.ts). The workspace's
+// Settings → API & KI-Assistenten: personal API tokens (modules/auth/api-tokens.ts),
+// connected apps (modules/auth/ui/connected-apps.tsx) and how AI assistants connect over MCP (modules/mcp/mcp.ts). The workspace's
 // webhooks have their own section (modules/notifications/ui/webhook-settings.tsx).
 import { accountMessage } from "./account-message";
 import { displayDateTime } from "@/modules/shared/display-date";
@@ -16,6 +16,7 @@ import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui"
 import { FreshSecret } from "@/modules/settings-kit/ui/fresh-secret";
 import { CONTROL, EmptyState, ResponsiveTable, StatusBadge, type Tone } from "@/modules/ui/ui/form-primitives";
 import { useModuleShown } from "@/modules/feature-modules/feature-modules-client";
+import { ConnectedAppsSettings, useConnectedApps } from "./connected-apps";
 
 type Token = {
   id: string;
@@ -32,7 +33,9 @@ type Token = {
 };
 type McpClient = "claude-code" | "claude-desktop" | "chatgpt" | "other";
 // How Claude, ChatGPT and other AI clients connect (modules/mcp/mcp.ts, app/api/mcp).
-function mcpConfig(client: McpClient, url: string, token: string) {
+// signIn: the app may connect by signing in (#1862), then ChatGPT needs the
+// address alone.
+function mcpConfig(client: McpClient, url: string, token: string, signIn: boolean) {
   if (client === "claude-code")
     return `claude mcp add --transport http flowplan ${url} \\\n  --header "Authorization: Bearer ${token}"`;
   if (client === "claude-desktop")
@@ -49,6 +52,7 @@ function mcpConfig(client: McpClient, url: string, token: string) {
       null,
       2,
     );
+  if (client === "chatgpt" && signIn) return url;
   if (client === "chatgpt") return `URL: ${url}\nAuthorization: Bearer ${token}`;
   return JSON.stringify(
     { mcpServers: { flowplan: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } } },
@@ -56,18 +60,22 @@ function mcpConfig(client: McpClient, url: string, token: string) {
     2,
   );
 }
-function McpSettings({ origin, token }: { origin: string; token: string }) {
+function McpSettings({ url, token, signIn }: { url: string; token: string; signIn: boolean }) {
   const t = useT();
   const [client, setClient] = useState<McpClient>("claude-code");
-  const url = `${origin}/api/mcp`;
-  const config = mcpConfig(client, url, token || "fp_…");
+  const config = mcpConfig(client, url, token || "fp_…", signIn);
   const hints = {
     "claude-code": t("Im Terminal ausführen. Mit --scope user gilt die Verbindung in allen Projekten.", "Run in a terminal. With --scope user the connection works in all projects."),
     "claude-desktop": t(
       "In Claude Desktop unter Einstellungen → Entwickler → Konfiguration bearbeiten in claude_desktop_config.json eintragen und Claude neu starten (benötigt Node.js).",
       "In Claude Desktop open Settings → Developer → Edit config, add this to claude_desktop_config.json and restart Claude (needs Node.js).",
     ),
-    chatgpt: t(
+    chatgpt: signIn
+      ? t(
+          "In ChatGPT (Entwicklermodus) unter Einstellungen → Apps & Konnektoren einen Konnektor mit dieser Adresse erstellen und als Authentifizierung OAuth wählen. ChatGPT öffnet dann K-Note: anmelden, Zugriff erlauben, fertig.",
+          "In ChatGPT (developer mode) create a connector under Settings → Apps & Connectors with this address and choose OAuth as authentication. ChatGPT then opens K-Note: sign in, allow access, done.",
+        )
+      : t(
       "In ChatGPT (Entwicklermodus) unter Einstellungen → Apps & Konnektoren einen Konnektor mit dieser Adresse erstellen und, falls angeboten, Authentifizierung per Token wählen.",
       "In ChatGPT (developer mode) create a connector under Settings → Apps & Connectors with this address and, where offered, choose token authentication.",
     ),
@@ -81,11 +89,11 @@ function McpSettings({ origin, token }: { origin: string; token: string }) {
       id="mcp"
       title={t("KI-Assistenten (MCP)", "AI assistants (MCP)")}
       description={t(
-        "Verbinde Claude, ChatGPT oder andere MCP-Clients mit deinem K-Note. Sie suchen, lesen und – mit einem Schreib-Token – erstellen Seiten und Datensätze, immer nur mit deinen Rechten. Erstelle dafür oben ein eigenes Token.",
-        "Connect Claude, ChatGPT or other MCP clients to your K-Note. They search, read and – with a write token – create pages and records, always with your permissions only. Create a dedicated token above.",
+        "Verbinde Claude, ChatGPT oder andere MCP-Clients mit deinem K-Note. Sie suchen, lesen und erstellen Seiten und Datensätze (wenn du Schreiben erlaubst), immer nur mit deinen Rechten.",
+        "Connect Claude, ChatGPT or other MCP clients to your K-Note. They search, read and create pages and records (if you allow writing), always with your permissions only.",
       )}
     >
-      <SettingRow label={t("Adresse", "Address")} description={t("Streamable HTTP; das Token kommt in die Kopfzeile Authorization.", "Streamable HTTP; the token goes into the Authorization header.")}>
+      <SettingRow label={t("Adresse", "Address")} description={signIn ? t("Apps wie ChatGPT melden dich damit an. Andere schicken ein Token von oben in der Kopfzeile Authorization mit.", "Apps such as ChatGPT sign you in with it. Others send a token from above in the Authorization header.") : t("Streamable HTTP; das Token kommt in die Kopfzeile Authorization.", "Streamable HTTP; the token goes into the Authorization header.")}>
         <code className="api-code p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-10)] rounded-[theme(--spacing-fixed-8)] [background:var(--hover)] [font-family:var(--font-mono)] [font-size:var(--text-md)] wrap-anywhere" aria-label={t("MCP-Adresse", "MCP address")}>
           {url}
         </code>
@@ -125,8 +133,8 @@ function McpSettings({ origin, token }: { origin: string; token: string }) {
       </div>
       <p className="setting-note">
         {t(
-          "Lese-Tokens bieten nur Lese-Werkzeuge. Widerrufe das Token oben, um die Verbindung sofort zu trennen. Das Token nie in eine Adresse schreiben.",
-          "Read tokens only offer read tools. Revoke the token above to cut the connection at once. Never put the token into an address.",
+          "Lese-Zugriff bietet nur Lese-Werkzeuge. Widerrufe das Token oder trenne die App, um die Verbindung sofort zu beenden. Das Token nie in eine Adresse schreiben.",
+          "Read access only offers read tools. Revoke the token or disconnect the app to end the connection at once. Never put the token into an address.",
         )}
       </p>
     </SettingGroup>
@@ -163,6 +171,7 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
     refresh(controller.signal);
     return () => controller.abort();
   }, [refresh]);
+  const apps = useConnectedApps(onError);
   const origin = globalThis.location?.origin ?? "";
   const scopes = {
     read: { label: t("Nur lesen", "Read only"), tone: "info" },
@@ -290,7 +299,8 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
           {t("Beispiel:", "Example:")} <code>curl -H &quot;Authorization: Bearer fp_…&quot; {origin}/api/bootstrap</code>
         </p>
       </SettingGroup>
-      {aiShown && <McpSettings origin={origin} token={fresh?.value.startsWith("fp_") ? fresh.value : ""} />}
+      {(aiShown || !!apps.state?.apps.length) && <ConnectedAppsSettings {...apps} onError={onError} />}
+      {aiShown && <McpSettings url={apps.state?.address || `${origin}/api/mcp`} signIn={apps.state?.available === "yes"} token={fresh?.value.startsWith("fp_") ? fresh.value : ""} />}
     </>
   );
 }

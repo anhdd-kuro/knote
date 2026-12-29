@@ -12,7 +12,7 @@
 // and counted once.
 import { errorMessage } from "@/modules/platform/error-message";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { open } from "node:fs/promises";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { all, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
@@ -30,7 +30,14 @@ export const sha256Buffer = (data: Uint8Array) => createHash("sha256").update(da
 
 export async function sha256File(path: string): Promise<string> {
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  const file = await open(path);
+  try {
+    const { size } = await file.stat();
+    const chunk = Buffer.allocUnsafeSlow(Math.min(1024 * 1024, Math.max(size, 1)));
+    for (let read; (read = (await file.read(chunk, 0, chunk.length, null)).bytesRead) > 0;) hash.update(chunk.subarray(0, read));
+  } finally {
+    await file.close();
+  }
   return hash.digest("hex");
 }
 

@@ -28,6 +28,7 @@ import { visibleRows, assertRowAccess } from "@/modules/record-access/row-access
 import { queryRows } from "@/modules/database-model/database";
 import { calendarRange, calendarSchema } from "@/modules/database-model/database-calendar";
 import { scheduleFields } from "@/modules/database-model/database-timeline";
+import { cellText } from "@/modules/shared/cell-text";
 import { rowEventLines } from "./ical-row";
 import { eventDecor, type EventDecor } from "./calendar-event-context";
 import { localDay, recurrenceSchema, type Recurrence } from "@/modules/shared/recurrence";
@@ -99,7 +100,7 @@ function eventIcs(ctx: Context, row: Row) {
     "VERSION:2.0",
     "PRODID:-//Flowplan//CalDAV//DE",
     ...rowEventLines(row, range, {
-      titleFieldId: ctx.fields[0]?.id || "",
+      title: cellText(row.cells[ctx.fields[0]?.id || ""]),
       decor: ctx.decor, zone: ctx.zone, uid: row.id, stamp: utc(new Date().toISOString()),
       link: `${appUrl()}/#page=${ctx.page.id}&row=${row.id}`,
     }),

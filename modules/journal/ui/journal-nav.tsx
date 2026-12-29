@@ -13,6 +13,7 @@ import { Collapse } from "@/modules/ui/ui/motion";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { neighbourDays, type DayLike } from "@/modules/shared/journal-nav";
 import { CalendarGrid, type DayState } from "@/modules/ui/ui/calendar-grid";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export const monthLabel = new Intl.DateTimeFormat(LOCALE_TAG, { month: "long", year: "numeric", timeZone: "UTC" });
 const longDate = (date: Date) => displayWeekdayDate(date, LOCALE_TAG, "long", "UTC");
@@ -82,7 +83,7 @@ export function JournalTreeItem({
   const folder = open !== undefined && !!onToggle;
   const activate = () => (onOpen ? onOpen() : folder ? onToggle!(!open) : onActivate?.());
   const name =
-    count === undefined || !folder ? label : count === 1 ? t(`${label}, 1 Tag`, `${label}, 1 day`) : t(`${label}, ${count} Tage`, `${label}, ${count} days`);
+    count === undefined ? label : count === 1 ? t(`${label}, 1 Tag`, `${label}, 1 day`) : t(`${label}, ${count} Tage`, `${label}, ${count} days`);
   return (
     <div>
       <div
@@ -264,6 +265,7 @@ function MonthPicker({
   useDocumentListener("pointerdown", ({ target }) => {
     if (target instanceof Element && !root.current?.contains(target) && !target.closest(".journal-daynav-month")) onClose();
   });
+  useBackLayer(true, onClose);
   const dayState = (cell: string): DayState => {
     const entry = byDate.get(cell);
     // Days after today stay locked.

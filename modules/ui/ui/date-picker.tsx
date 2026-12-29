@@ -17,6 +17,8 @@ import { escapeForLayer, layerHost } from "./layer-host";
 import { DatePart } from "./date-part";
 import { dayPart, isDay, pickRange, withDayPart, type DayRange } from "@/modules/shared/date-grid";
 import { followScroll, stopFollowing } from "@/modules/ui/scroll-follow";
+import { useBackLayer } from "./use-back-layer";
+import { popoverRoom } from "@/modules/ui/popover-room";
 
 // Today on this device (YYYY-MM-DD).
 export function deviceToday() {
@@ -147,15 +149,13 @@ export function DatePickerPopover({
     if (!el || !anchor) return;
     const place = () => {
       const at = anchor.getBoundingClientRect();
-      const width = el.offsetWidth,
-        height = el.offsetHeight;
+      const width = el.offsetWidth;
       const visible = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity);
-      const room = window.visualViewport?.height ?? window.innerHeight;
       const left = Math.max(8, Math.min(at.left, visible - width - 8));
-      const below = at.bottom + 4;
-      const top = below + height <= room - 8 || at.top - height - 4 < 8 ? below : at.top - height - 4;
+      const { top, maxHeight } = popoverRoom(el, at);
       el.style.setProperty("--date-picker-left", `${Math.round(left)}px`);
-      el.style.setProperty("--date-picker-top", `${Math.round(Math.max(8, top))}px`);
+      el.style.setProperty("--date-picker-top", `${Math.round(top)}px`);
+      el.style.setProperty("--date-picker-room", `${Math.round(maxHeight)}px`);
       // From there it moves with its button while the page scrolls (#1189).
       followScroll(el, anchor);
     };
@@ -175,6 +175,7 @@ export function DatePickerPopover({
       document.removeEventListener("pointerdown", outside, true);
     };
   }, [anchor]);
+  useBackLayer(!!anchor, () => onClose(false));
   if (!anchor) return null;
   return createPortal(
     <div

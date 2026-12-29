@@ -8,7 +8,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { RoutePendingPlaceholder } from "../route-pending";
 import HomeScreen from "@/modules/home/ui/home";
 import { PageGraph } from "@/modules/documents/ui/page-graph";
-import { AllCalendars, FolderTargetDialog, Inbox, TagView, TrashView, BrowseScreen, MediaLibrary, MediaTargetDialog, LibraryView, LibraryHome, SubspaceOverview, StudyScreen, StudyAiCards, StudyFocus, Settings, ChatView, MailView, MeetingScreen, MyTasks, OfficeScreen } from "../lazy-views";
+import { AllCalendars, FolderTargetDialog, Inbox, TagView, TrashView, BrowseScreen, MediaLibrary, MediaTargetDialog, LibraryView, LibraryHome, SubspaceOverview, StudyScreen, StudyAiCards, StudyFocus, Settings, ChatView, MailView, MeetingScreen, MyTasks, OfficeScreen, FeatureOff } from "../lazy-views";
 import { runWorkspaceAction } from "../background-tasks";
 import { openQuickCapture } from "../open-quick-capture";
 import { useDescribeStep } from "@/modules/settings-kit/ui/history-buttons";
@@ -16,6 +16,7 @@ import type { ThemeChoice } from "@/modules/appearance/theme";
 import { settingsHash } from "@/modules/settings-kit/settings-sections";
 import { SettingsFrame } from "@/modules/settings-kit/ui/settings-frame";
 import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
+import { ScreenHeading } from "@/modules/ui/ui/screen-heading";
 import { PageScreen } from "./page-screen";
 import type { ShellModel } from "../shell-model";
 // The start page's search hint, hidden for good with its × (#1374): per
@@ -87,7 +88,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
   const describePlace = useDescribeStep() ?? describeStep;
   const { openAddedWorkspace, openNotification, unreadNotifications } = sidebarModel;
   const { chatCtx, mailCtx, meetingCtx, meetingDatabases } = sidebarPlaces;
-  const { calendarShown, chatShown, meetingsShown } = sidebarTabState;
+  const { calendarShown, chatShown, featureOffFor, meetingsShown } = sidebarTabState;
   const { openSubspace } = spaceTree;
   const { activePages, canCreate, librarySpace, manageableSpaces } = view;
   return (
@@ -247,6 +248,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
       )}
       {screen === "chat" && chatPlace && (chatShown || chatPlace.channelId) && <ChatView ctx={chatCtx} place={chatPlace} />}
       {screen === "mail" && mailPlace && mailCtx && <MailView ctx={mailCtx} place={mailPlace} />}
+      {screen === "mail" && !mailCtx && <ScreenHeading title={t("Mail", "Mail")} />}
       {screen === "mail" && !mailCtx && (
         <EmptyState
           icon={<EnvelopeSimple />}
@@ -279,7 +281,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
         />
       )}
       {screen === "meetings" && !meetingsShown && !meetingId && (
-        <div className="loading-content p-fixed-50 text-muted-foreground [font-size:var(--text-md)]">{t("Meetings sind in diesem Arbeitsbereich ausgeschaltet.", "Meetings are switched off in this workspace.")}</div>
+        <FeatureOff module="scheduling" {...featureOffFor} />
       )}
       {screen === "office" && officeFile && (
         <OfficeScreen key={officeFile} fileId={officeFile} me={{ id: boot.user.id, name: boot.user.name }} dark={dark} onTitle={officeTitle} />
@@ -296,14 +298,10 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
             }}
           />
         ) : (
-          <div className="loading-content p-fixed-50 text-muted-foreground [font-size:var(--text-md)]">
-            {boot.workspace.guest
-              ? t("„Alle Kalender“ gibt es nur für Mitglieder. Kalender auf Seiten, die mit dir geteilt sind, öffnest du dort.", "“All calendars” is for members only. Calendars on pages shared with you open there.")
-              : t("Der Kalender ist in diesem Arbeitsbereich ausgeschaltet.", "The calendar is switched off in this workspace.")}
-          </div>
+          <FeatureOff module="calendar" {...featureOffFor} />
         ))}
       {screen === "chat" && chatPlace && !chatShown && !chatPlace.channelId && (
-        <div className="loading-content p-fixed-50 text-muted-foreground [font-size:var(--text-md)]">{t("Der Chat ist in diesem Arbeitsbereich ausgeschaltet.", "Chat is switched off in this workspace.")}</div>
+        <FeatureOff module="chat" {...featureOffFor} />
       )}
       {screen === "inbox" && (
         <div className="utility-content inbox-screen">

@@ -9,7 +9,7 @@ import { filesTable } from "@/modules/platform/db-schema/files";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
-import { fileContainers, hiddenFileIds } from "./file-containers";
+import { fileContainers, fileHidden } from "./file-containers";
 import { readableThroughLink, type LinkedFile } from "./file-link-access";
 import type { Identity } from "@/modules/shared/types";
 
@@ -32,7 +32,7 @@ export async function readableFile(user: Identity, fileId: string): Promise<Link
     const owner = await requirePage(user, file.page_id);
     await requireUnlocked(user, owner);
     // A file used only by a record hidden from this person stays hidden.
-    if ((await hiddenFileIds(user, owner)).has(file.id)) throw new HttpError(404, "Datei fehlt.");
+    if (await fileHidden(user, owner, file.id)) throw new HttpError(404, "Datei fehlt.");
     return file;
   } catch (error) {
     // Not through its own page: through a page that shows it, else the

@@ -41,7 +41,7 @@ test("a version whose bytes do not unpack is passed over for the next one", asyn
   const { pageId, rowId } = await withRecord();
   await version(pageId, "2026-01-01 10:00:00", oldVersion(rowId));
   await version(pageId, "2026-01-02 10:00:00", null, new TextEncoder().encode("not gzip"));
-  assert.equal(await restoreRemovedValues(pageId, [title], [title, removed]), 1);
+  assert.equal(await restoreRemovedValues(pageId, [title], [title, removed], ana), 1);
   assert.equal((await cells(rowId)).p, "alt");
 });
 
@@ -49,6 +49,6 @@ test("the newest version defining the property settles it, also when its records
   const { pageId, rowId } = await withRecord();
   await version(pageId, "2026-01-01 10:00:00", oldVersion(rowId));
   await version(pageId, "2026-01-02 10:00:00", JSON.stringify({ database: { fields: [title, removed] }, rows: null }));
-  assert.equal(await restoreRemovedValues(pageId, [title], [title, removed]), 0);
+  assert.equal(await restoreRemovedValues(pageId, [title], [title, removed], ana), 0);
   assert.equal(Object.hasOwn(await cells(rowId), "p"), false);
 });

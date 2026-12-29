@@ -10,12 +10,15 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { nodeOf } from "@/modules/ui/dom-target";
 import { safeInsets } from "@/modules/ui/ui/safe-area";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { onWindowResize } from "@/modules/ui/ui/window-resize";
 import { fieldTypeIcon } from "./field-type-icon";
 
 export type PickableType = { type: string; label: string; disabled?: boolean; group: "common" | "automatic" | "other" };
 
 const WIDTH = 304;
 const HEIGHT = 440;
+const windowSize = () => (typeof window === "undefined" ? { wide: 1200, high: 800 } : { wide: window.innerWidth, high: window.innerHeight });
 
 export default function PropertyTypePicker({
   x,
@@ -34,6 +37,8 @@ export default function PropertyTypePicker({
   const root = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [search, setSearch] = useState("");
+  // The on-screen keyboard of its own fields changes only the height: the popover moves.
+  const [{ wide, high }, setSize] = useState(windowSize);
   const closeFromListener = useEffectEvent(onClose);
   useSubscription(() => {
     const shut = () => closeFromListener();
@@ -41,16 +46,15 @@ export default function PropertyTypePicker({
     const key = (e: KeyboardEvent) => e.key === "Escape" && shut();
     document.addEventListener("mousedown", away, true);
     document.addEventListener("keydown", key);
-    window.addEventListener("resize", shut);
+    const unwatch = onWindowResize({ close: shut, place: () => setSize(windowSize()) });
     return () => {
       document.removeEventListener("mousedown", away, true);
       document.removeEventListener("keydown", key);
-      window.removeEventListener("resize", shut);
+      unwatch();
     };
   }, []);
+  useBackLayer(true, onClose);
   const safe = safeInsets();
-  const wide = typeof window === "undefined" ? 1200 : window.innerWidth;
-  const high = typeof window === "undefined" ? 800 : window.innerHeight;
   const left = Math.max(8 + safe.left, Math.min(x, wide - WIDTH - 8 - safe.right));
   const top = Math.max(8 + safe.top, Math.min(y, high - HEIGHT - 8 - safe.bottom));
   const needle = search.trim().toLowerCase();

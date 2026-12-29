@@ -7,17 +7,18 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useId, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowClockwise, ArrowCounterClockwise, Crop, PencilSimple, Trash, UploadSimple } from "@phosphor-icons/react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { CoverView } from "@/modules/document-model/ui/cover-frame";
 import { isPlainView, PLAIN_VIEW, rotateView, splitViewSource, viewSource, type ImageView } from "@/modules/shared/image-view";
 
 // Cropping (#804), loaded when opened.
-const ImageCropDialog = dynamic(() => import("@/modules/files/ui/image-crop").then((m) => m.ImageCropDialog), { ssr: false });
+const ImageCropDialog = dynamic(() => loadView(() => import("@/modules/files/ui/image-crop").then((m) => m.ImageCropDialog)), { ssr: false });
 // "Bildbibliothek" (#831), loaded when its tab opens.
-const CoverLibrary = dynamic(() => import("./cover-library").then((m) => m.CoverLibrary), { ssr: false });
+const CoverLibrary = dynamic(() => loadView(() => import("./cover-library").then((m) => m.CoverLibrary)), { ssr: false });
 // "Mediathek" (#947): images of other pages, loaded when its tab opens.
-const MediaPickerList = dynamic(() => import("@/modules/files/ui/media-picker").then((m) => m.MediaPickerList), { ssr: false });
+const MediaPickerList = dynamic(() => loadView(() => import("@/modules/files/ui/media-picker").then((m) => m.MediaPickerList)), { ssr: false });
 import { ApiError, Modal, needsConnection } from "@/modules/ui/ui/ui";
 import {
   imageAccept,
@@ -38,7 +39,7 @@ import type { InkDoc } from "@/modules/shared/ink/model";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 
 // The drawing canvas, loaded only when "Zeichnen" is chosen.
-const CoverDraw = dynamic(() => import("./cover-draw"), { ssr: false });
+const CoverDraw = dynamic(() => loadView(() => import("./cover-draw")), { ssr: false });
 
 // Whether each of the page's images is used, from the media library
 // (GET /api/media?page=…, modules/workspaces/file-usage.ts): at most this many calls of 60.
@@ -358,13 +359,8 @@ function CoverForm({
           </button>
         ))}
       </div>
-      <fieldset
-        disabled={busy}
-        className="cover-controls"
-        id={`${uploadId}-panel`}
-        role="tabpanel"
-        aria-labelledby={`${uploadId}-tab-${tab}`}
-      >
+      <div id={`${uploadId}-panel`} role="tabpanel" aria-labelledby={`${uploadId}-tab-${tab}`}>
+      <fieldset disabled={busy} className="cover-controls">
         {tab === "media" ? (
           <MediaPickerList
             workspaceId={page.workspace_id}
@@ -398,7 +394,7 @@ function CoverForm({
           />
         ) : (
         <>
-        <h4 className="cover-group-title">{t("Farbe", "Colour")}</h4>
+        <h3 className="cover-group-title">{t("Farbe", "Colour")}</h3>
         <div className="cover-colors display-grid grid-cols-[repeat(3,_1fr)] gap-fixed-10 mb-fixed-20">
           {[
             "#dce7f5",
@@ -420,7 +416,7 @@ function CoverForm({
         </div>
         {/* The file field as one of Flowplan's buttons: the input stays
             focusable but hidden, its label is the button. */}
-        <h4 className="cover-group-title">{t("Eigenes Bild", "Own image")}</h4>
+        <h3 className="cover-group-title">{t("Eigenes Bild", "Own image")}</h3>
         <div className="file-pick flex flex-wrap items-center gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)]">
           <input
             id={uploadId}
@@ -536,6 +532,7 @@ function CoverForm({
           </label>
         )}
       </fieldset>
+      </div>
       {error && (
         <p role="alert" className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere">
           {error}

@@ -10,6 +10,7 @@ import { aiError } from "./ai-error";
 import { useEffectEvent, useRef, useState } from "react";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { ArrowClockwise, Check, Sparkle, X } from "@phosphor-icons/react";
 import { suggestTitlesAi } from "@/modules/ai/client";
 import { DeviceAiError, deviceErrorText, runOnDevice, runRouted, type AiRoute } from "@/modules/ai/device";
@@ -98,6 +99,7 @@ export function AiTitleSuggest({
     return () => controller.current?.abort();
   }, [pageId, rowId, locale]);
   const retry = () => run({ pageId, ...(rowId && { rowId }), locale });
+  useBackLayer(true, onClose);
   useDocumentListener("keydown", (event) => {
     if (event.key === "Escape") onClose();
   });

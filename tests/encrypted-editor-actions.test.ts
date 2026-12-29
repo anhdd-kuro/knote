@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { Window, type Response as BrowserResponse } from "happy-dom";
 import type { Editor } from "@tiptap/core";
@@ -47,9 +48,17 @@ after(() => win.happyDOM.close());
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
+// The style sheet of a part that could not load is an empty module here.
+const styles = registerHooks({
+  load(url, context, next) {
+    return url.endsWith(".css") ? { shortCircuit: true, format: "module", source: "" } : next(url, context);
+  },
+});
 const { default: EncryptedEditor } = await import("../modules/screens/ui/encrypted-editor");
 const { loadIdentity, unlock, openSpace, lock, lockSoon } = await import("../modules/auth/ui/e2ee-store");
 const { aiReadOpen } = await import("../modules/editor-kit/editor-bridge");
+styles.deregister();
+const { currentToast } = await import("../modules/ui/ui/toast");
 
 async function mount(context: TestContext, initial = async () => win.Response.json(log)) {
   context.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
@@ -71,6 +80,7 @@ async function mount(context: TestContext, initial = async () => win.Response.js
     onStatus(value) {
       statuses.push(value);
       if (value === "saved" && statuses.includes("saving")) saved.resolve();
+      if (value === "failed" || value === "saved-offline") failed.resolve();
     },
     onError(value) { errors.push(value); failed.resolve(); },
   })));
@@ -93,9 +103,11 @@ async function mount(context: TestContext, initial = async () => win.Response.js
 
 test("a refused encrypted log never exposes the server detail and polling recovers", async (context) => {
   const page = await mount(context, async () => win.Response.json({ error: "private data" }, { status: 403 }));
-  assert.equal(page.statuses.at(-1), "failed");
-  assert.equal(page.errors.length, 1);
-  assert.doesNotMatch(page.errors[0], /private data/);
+  assert.equal(page.statuses.at(-1), "loading");
+  assert.deepEqual(page.errors, []);
+  const message = page.host.querySelector(".load-failed");
+  assert.ok(message);
+  assert.doesNotMatch(message.textContent, /private data/);
   replies.push(async () => win.Response.json(log));
   await page.tick(20_000);
   assert.equal(page.statuses.at(-1), "saved");
@@ -167,7 +179,8 @@ test("a refused append stays queued and retries with encrypted content", { timeo
   await page.tick(250);
   await act(async () => page.failed);
   assert.equal(page.statuses.at(-1), "failed");
-  const failure = page.errors[0];
+  const failure = currentToast()?.detail ?? "";
+  assert.ok(failure);
   await page.tick(1999);
   assert.equal(requests.length, 2);
   await page.tick(1);
@@ -273,7 +286,8 @@ test("an offline rejection keeps the encrypted update for the next retry", { tim
     await page.tick(250);
     await act(async () => page.failed);
     assert.equal(page.statuses.at(-1), "saved-offline");
-    assert.ok(page.errors[0]);
+    assert.deepEqual(page.errors, []);
+    assert.equal(currentToast(), null);
   } finally {
     Reflect.deleteProperty(win.navigator, "onLine");
   }

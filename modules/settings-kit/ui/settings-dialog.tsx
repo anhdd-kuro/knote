@@ -43,7 +43,7 @@
 //     render it only while something changed, or always for a form that
 //     saves as a whole.
 import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, createContext, useContext } from "react";
 import { CaretRight, type Icon } from "@phosphor-icons/react";
 import { Modal } from "@/modules/ui/ui/ui";
 import { SaveState, type SaveStatus } from "@/modules/ui/ui/form-primitives";
@@ -172,6 +172,10 @@ export function SettingsSection({ title, hint, status, children, className = "" 
   );
 }
 
+// The level of the groups' titles: below a dialog's title (h2) by default,
+// right below the screen's own (h1) where a screen is made of groups.
+export const GroupHeading = createContext<"h2" | "h3">("h3");
+
 // A bordered group of rows with a small uppercase label.
 export function SettingsGroup({
   title,
@@ -191,15 +195,21 @@ export function SettingsGroup({
   id?: string;
 }) {
   const titleId = useId();
+  const level = useContext(GroupHeading);
   const classes = `sd-group${danger ? " sd-danger" : ""}${className ? ` ${className}` : ""}`;
   const named = labelled && !!title;
   const inner = (
     <>
-      {title && (
-        <h4 className="sd-group-title" id={titleId}>
-          {title}
-        </h4>
-      )}
+      {title &&
+        (level === "h2" ? (
+          <h2 className="sd-group-title" id={titleId}>
+            {title}
+          </h2>
+        ) : (
+          <h3 className="sd-group-title" id={titleId}>
+            {title}
+          </h3>
+        ))}
       {children}
     </>
   );

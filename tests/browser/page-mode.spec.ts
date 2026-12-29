@@ -94,7 +94,7 @@ test("records follow their database's space; a switch beats it", async ({ page }
   const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: wiki, title: `Artikel ${tag}`, kind: "database" })).id;
   const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: "Heizung" } })).id;
   await page.goto(`/#page=${db}&row=${row}`);
-  const record = page.getByRole("dialog", { name: "Eintrag" });
+  const record = page.getByRole("dialog", { name: /^Eintrag „/ });
   await expect(record.getByLabel("Dokumentinhalt", { exact: true })).toHaveAttribute("contenteditable", "false", { timeout: 60_000 });
   // Reading mode is a checkbox item of the record's "Weitere Aktionen" menu.
   await record.getByRole("button", { name: "Weitere Aktionen" }).click();

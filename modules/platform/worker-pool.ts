@@ -43,6 +43,7 @@ import type { AuditEntry } from "./db";
 import { registeredJobWorker, type JobWorkerOptions, type WorkerJobName } from "./job-worker-registry";
 import { measureNative } from "./native-memory";
 import { errorMessage } from "./error-message";
+import { holder, pool, type Job, type Pool, type Slot } from "./worker-pool-state";
 
 const IDLE_MS = 60_000;
 export const QUEUE_PER_WORKER = 16;
@@ -126,37 +127,6 @@ export function transferables(value: JobSuccess["value"], into: ArrayBuffer[] = 
 
 export type JobMessage = { id: number; name: WorkerJobName; args: unknown[]; locale: string };
 export type ResultMessage = JobSuccess | { id: number; error: SerializedError } | { ready: true };
-
-type Job<Result = unknown> = {
-  id: number;
-  name: WorkerJobName;
-  args: unknown[];
-  locale: string;
-  timeoutMs: number;
-  resolve(value: Result): void;
-  reject: (error: Error) => void;
-  here: () => Promise<Result>;
-  quiet?: boolean;
-  // Whose job it is (#504): counted against MAX_PER_OWNER.
-  owner?: string;
-};
-type Slot = { worker: Worker; job: Job | null; ready: boolean; timer: ReturnType<typeof setTimeout> | null; idle: ReturnType<typeof setTimeout> | null };
-type Pool = {
-  slots: Set<Slot>;
-  queue: Job[];
-  next: number;
-  broken: boolean;
-  stopping: boolean;
-  shutdownHooked: boolean;
-  // Tests: a stand-in for the worker script, and counters.
-  script?: URL | string;
-  // Tests: the threads' memory limits (Node's resourceLimits).
-  resourceLimits?: WorkerOptions["resourceLimits"];
-  started: number;
-  completed: number;
-};
-const holder: typeof globalThis & { flowplanWorkerPool?: Pool } = globalThis;
-const pool = (): Pool => (holder.flowplanWorkerPool ??= { slots: new Set(), queue: [], next: 1, broken: false, stopping: false, shutdownHooked: false, started: 0, completed: 0 });
 
 function spawn(p: Pool): Slot | null {
   if (p.broken) return null;

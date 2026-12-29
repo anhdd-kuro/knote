@@ -7,6 +7,7 @@ import { useHydrated } from "@tanstack/react-router";
 import { ArrowDown, ArrowRight, ArrowUp, Star } from "@phosphor-icons/react";
 import { useT, useLocale } from "@/modules/i18n/ui/i18n";
 import { FormFiles } from "./form-questions";
+import { NumberTextInput } from "@/modules/database-model/ui/number-text-input";
 import { FormText } from "@/modules/ui/ui/inline-text";
 import { FlowNav, FlowProgress, FormThanks, useFocusFirstError, usePageFlow } from "./form-flow";
 import type { Draft } from "./form-draft";
@@ -314,24 +315,23 @@ function Answer({
     case "email":
     case "phone":
     case "url":
-    case "number":
     case "date":
     case "time":
       return (
         <input
           className={FIELD_WIDTH}
           aria-label={label}
-          type={{ short: "text", email: "email", phone: "tel", url: "url", number: "number", date: "date", time: "time" }[q.type]}
-          inputMode={q.type === "number" ? "decimal" : undefined}
-          min={q.type === "number" ? q.min : undefined}
-          max={q.type === "number" ? q.max : undefined}
-          step={q.type === "number" ? (q.step ?? "any") : undefined}
+          type={{ short: "text", email: "email", phone: "tel", url: "url", date: "date", time: "time" }[q.type]}
           placeholder={q.placeholder || (q.type === "url" ? "https://" : "")}
           disabled={disabled}
           value={value === undefined || value === null ? "" : String(value)}
-          onChange={(e) => set(q.type === "number" ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
+          onChange={(e) => set(e.target.value)}
         />
       );
+    // Typed as text, as in the app: a number field dropped or misread
+    // "1.234,56" without a word (modules/database-model/number-input.ts).
+    case "number":
+      return <NumberTextInput className={FIELD_WIDTH} aria-label={label} placeholder={q.placeholder || undefined} disabled={disabled} value={value} onValue={set} onUnreadable={set} />;
     case "single":
     case "yesno":
       return (
@@ -525,7 +525,9 @@ function Answer({
           <table className="w-full border-collapse text-md-plus">
             <thead className="survey-narrow:hidden">
               <tr className={MATRIX_ROW}>
-                <th scope="col" className={MATRIX_HEAD} />
+                <th scope="col" className={MATRIX_HEAD}>
+                  <span className="sr-only">{t("Zeile", "Row")}</span>
+                </th>
                 {q.columns.map((c) => (
                   <th scope="col" key={c} className={MATRIX_HEAD}>
                     {c}

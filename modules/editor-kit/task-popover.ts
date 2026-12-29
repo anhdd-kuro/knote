@@ -8,6 +8,8 @@ import { nodeOf } from "@/modules/ui/dom-target";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { validBlockId } from "@/modules/document-model/block-find";
+import { addBackCloser } from "@/modules/ui/back-layers";
+import { popoverRoom } from "@/modules/ui/popover-room";
 import { followScroll, stopFollowing } from "@/modules/ui/scroll-follow";
 import { nodeTargetPosition, openedNode } from "./node-target";
 import type { JsonValue } from "@/modules/shared/json-value";
@@ -72,6 +74,9 @@ export function openTaskPopover(
     onFinish?.();
     stopFollowing(box);
     box.remove();
+    unregister();
+    parts?.disconnect();
+    grown?.disconnect();
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", escape, true);
     if (refocus && !view.isDestroyed) view.focus();
@@ -87,8 +92,27 @@ export function openTaskPopover(
     finish(true);
   };
   document.body.append(box);
-  // Moves with the task while the page scrolls (#1189).
-  followScroll(box, anchor);
+  // Below what was clicked, or where there is room; again as its parts come
+  // (the caller fills it) and grow (a month, the choices of a repeat). It
+  // moves with the task while the page scrolls (#1189).
+  const place = () => {
+    if (!anchor.isConnected) return;
+    const at = popoverRoom(box, anchor.getBoundingClientRect());
+    box.style.top = `${Math.round(at.top)}px`;
+    box.style.maxHeight = `${Math.round(at.maxHeight)}px`;
+    followScroll(box, anchor);
+  };
+  place();
+  const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+  const parts =
+    typeof MutationObserver === "undefined"
+      ? null
+      : new MutationObserver(() => {
+          for (const part of box.children) grown?.observe(part);
+          place();
+        });
+  parts?.observe(box, { childList: true });
+  const unregister = addBackCloser(close);
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", escape, true);
   closeOpen = close;

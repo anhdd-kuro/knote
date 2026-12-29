@@ -9,6 +9,7 @@ import { safeInsets } from "./safe-area";
 import { escapeForLayer, layerHost } from "./layer-host";
 import { scrollSnapshot, useFollowScroll, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
 import { CaretDown, Check } from "@phosphor-icons/react";
+import { useBackLayer } from "./use-back-layer";
 
 type Choice = {
   value: string;
@@ -258,6 +259,7 @@ export function Select({
         ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
         ?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
+  useBackLayer(open, () => setOpen(false));
   const step = (from: number, delta: number) => {
     const all = read();
     for (let i = from + delta; i >= 0 && i < all.length; i += delta)
@@ -317,6 +319,7 @@ export function Select({
       ref={wrapper}
       className={`fp-select${props.disabled ? " disabled" : ""}${open ? " open" : ""} ${className}`}
       style={style}
+      aria-disabled={props.disabled || undefined}
       onPointerDown={(e) => {
         // Events from the list arrive here through the portal.
         if (e.button !== 0 || list.current?.contains(nodeOf(e.target))) return;

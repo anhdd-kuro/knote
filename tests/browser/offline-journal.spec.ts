@@ -67,7 +67,7 @@ test("offline: today's journal entry opens and is created later, records wait, n
 
   // A new record offline: shown at once, waiting for the connection.
   await newRow.click();
-  const entryDialog = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entryDialog = page.getByRole("dialog", { name: /^Eintrag „/ });
   if (await entryDialog.isVisible()) await entryDialog.getByRole("button", { name: "Schließen", exact: true }).click();
   // In a table the new row's title is typed in place: Escape keeps it.
   else await endInlineTitle(page);

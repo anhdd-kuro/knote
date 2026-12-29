@@ -20,6 +20,8 @@ Owners give the workspace a look of its own under **Settings → Appearance**, f
 
 Light or dark stays each person's own choice. Under **Settings → Appearance & language → Look in workspaces** you choose which look you see: the **Workspace**'s (the default), Flowplan's own (**Flowplan**) or **Your own**. This applies to your account in every workspace and on all devices.
 
+{since=0.17.1} If you don't see the appearance yourself because a theme, Flowplan's look or your own colours apply to you, the top of **Settings → Appearance** says so; **Show it for me** switches back.
+
 **Your own colours:** With **Your own** you pick your accent colour – from the same swatches as above or with **Own colour** – and your background. They replace every workspace's accent colour, background, typefaces and logo colour, just for you; the logo follows your accent, and Flowplan adjusts the colour for light and dark for readability just like a workspace's. Your **Font** stays. Other members, published pages and forms still see the workspace's look. If you switch back, your colours stay saved for later. {since=0.12.4}
 
 **Your own font:** Under **Settings → Appearance & language → Font** you choose a different typeface for menus, text and pages, just for you – the system font or one of the bundled typefaces, sans serif or serif. Large headings, code and pages set in serif or mono keep theirs. **Default** is the workspace's typeface or Flowplan's own. The choice applies only to you, on all devices and in the apps; others, published pages and forms still see the workspace's typeface. {since=0.11.5}
@@ -58,6 +60,8 @@ Clear, Lagoon and Atelier are inspired by Notion, AppFlowy and AFFiNE; only colo
 **Your own themes:** **Duplicate and edit** turns any theme into a copy you adjust. The controls are on the left – colours for light and dark, typefaces, sizes, density, corners, spacing and the formatting toolbar – and on the right a preview shows the sidebar, a document, a table, a card, a calendar, a menu, a dialog, buttons and fields in light and dark. The app changes only with **Save and apply**. If a text is too faint (below 4.5:1) or light and dark are swapped, the editor names the place and doesn't save; Flowplan makes the accent readable by itself. Your own theme belongs to you, to the workspace (owners) or to the instance (admins).
 
 **Formatting toolbar:** a theme sets whether it stands above the text or shows only on demand; your own setting wins. Themes from elsewhere may bring further layout switches (sidebar, page tree, top bar, empty pages, database tools): they stay in the file, but the app keeps its own layout.
+
+**Keeping the workspace's typeface:** a theme brings its own typefaces. In the editor, choose **Same as the workspace** under **Typefaces** for the interface, headings or code, and your theme uses the typeface from the appearance of the workspace that is open, an uploaded one too. If it has none of its own, Flowplan's applies. An exported file and the marketplace get Flowplan's typeface in that place. {since=0.17.1}
 
 **Sharing:** **Export as a file** saves a theme as a JSON file, **Import a theme from a file …** opens such a file in the editor. **Publish …** submits it to the [marketplace](/marketplace), with four preview pictures Flowplan draws from the theme – [straight from the dialog](/marketplace#submitting-straight-from-flowplan) if you like. {since=0.16.1}
 
@@ -103,6 +107,7 @@ Under **Settings → Workspace → Features** owners switch building blocks off 
 - **Hidden for every member:** the ways in are gone from **New page**, the "/" menu, **Add view** and everywhere else. In their own settings the card is greyed and locked with **Switched off in this workspace**.
 - **The server refuses it:** new pages, views, properties, comments, public links and the like answer 403 with "… switched off in this workspace" – also through the API and MCP. With **AI**, the AI is off in this workspace.
 - **What exists stays readable and editable:** a whiteboard from before opens as always, with the notice **“Whiteboards” is switched off in this workspace.**
+- {since=0.17.1} **Links to chat, meetings and calendar:** whoever opens one reads that the block is off; owners get to the switch with **Switch on in the settings**.
 
 A block another one needs takes it along (**More views** takes **Calendar sync**). If the workspace already has something of it, Flowplan asks first, such as "This workspace has 2 whiteboards – switch “Whiteboards” off anyway?". Members see the cards read-only with who changed them last; everyone can also hide more for themselves. What the administration switched off for the whole instance ([Features of this instance](/instance-features)) is greyed here as well. How the three levels – instance, workspace and you – work together is in [Choosing features](/feature-assistant#three-levels).
 

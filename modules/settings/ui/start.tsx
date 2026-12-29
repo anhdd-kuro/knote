@@ -24,6 +24,7 @@ import { displayDate, displayTime } from "@/modules/shared/display-date";
 import { errorMessage } from "@/modules/platform/error-message";
 import { useCallback, useState, type ReactNode } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import {
   ArrowsClockwise,
@@ -92,7 +93,7 @@ const TILES = "sv-start-tiles m-0 display-grid list-none gap-3 p-0 main-narrow:g
 const LINK = "min-w-0 text-foreground no-underline hover-any:bg-hover main-narrow:min-h-13";
 
 // The hint on a newer release (modules/admin/update-check.ts), loaded only when there is one.
-const UpdateHintCard = dynamic(() => import("./admin/update-hint"), { ssr: false });
+const UpdateHintCard = dynamic(() => loadView(() => import("./admin/update-hint"), { quiet: true }), { ssr: false });
 
 type StartProps = {
   boot: Bootstrap;

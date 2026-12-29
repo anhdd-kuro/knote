@@ -2,7 +2,7 @@ import { movedBindings } from "@/modules/shared/flowlet-surfaces";
 import * as Y from "yjs";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { z } from "zod";
-import { and, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { id, nowText, onTransactionRollback } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { documentsTable } from "@/modules/platform/db-schema/documents";
@@ -147,13 +147,17 @@ async function storedRow(pageId: string, forUpdate = false): Promise<Stored | un
   const [row] = await (forUpdate ? query.for("update") : query);
   return row;
 }
+function emptyBoard() {
+  const doc = new Y.Doc();
+  doc.getMap("items");
+  const state = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return state;
+}
 async function stored(page: Page, forUpdate = false): Promise<Stored> {
   let row = await storedRow(page.id, forUpdate);
   if (!row) {
-    const doc = new Y.Doc();
-    doc.getMap("items");
-    await orm.insert(whiteboardsTable).values({ page_id: page.id, state: Y.encodeStateAsUpdate(doc), generation: id() }).onConflictDoNothing();
-    doc.destroy();
+    await orm.insert(whiteboardsTable).values({ page_id: page.id, state: emptyBoard(), generation: id() }).onConflictDoNothing();
     row = (await storedRow(page.id, forUpdate))!;
   }
   return row;
@@ -164,6 +168,9 @@ export async function whiteboardData(page: Page) {
     state: Buffer.from(s.state).toString("base64"),
     generation: s.generation,
   };
+}
+export async function whiteboardArchive(pageId: string) {
+  return Buffer.from((await storedRow(pageId))?.state ?? emptyBoard()).toString("base64");
 }
 export async function whiteboardSnapshotItems(page: Page) {
   // Only read: a board that was never opened has no row yet and no items
@@ -358,7 +365,26 @@ export async function writeWhiteboard(
     to.destroy();
   }
 }
-export async function restoreWhiteboardSnapshot(page: Page, state: Uint8Array) {
+export async function restoreWhiteboardSnapshot(page: Page, state: Uint8Array, userId: string) {
+  // The current state is kept as a version first, as for documents (#943) –
+  // unless the latest version holds it already. Changes a device could not
+  // send yet were made on it (modules/documents/document-rescue.ts).
+  const current = await storedRow(page.id, true);
+  const [latest] = await orm
+    .select({ state: snapshotsTable.state })
+    .from(snapshotsTable)
+    .where(eq(snapshotsTable.page_id, page.id))
+    .orderBy(desc(snapshotsTable.created_at), desc(snapshotsTable.seq))
+    .limit(1);
+  if (current && !(latest?.state && Buffer.from(latest.state).equals(Buffer.from(current.state))))
+    await orm.insert(snapshotsTable).values({
+      id: id(),
+      page_id: page.id,
+      state: current.state,
+      html: whiteboardSummary(await whiteboardSnapshotItems(page)),
+      title: page.title,
+      created_by: userId,
+    });
   await orm.update(whiteboardsTable).set({ state, generation: id(), updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
   // A new generation: the open boards reload.
   boardChanged(page.id);

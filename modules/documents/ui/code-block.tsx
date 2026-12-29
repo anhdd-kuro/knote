@@ -1,7 +1,7 @@
 "use client";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { ConfirmButton, useConfirm } from "@/modules/ui/ui/confirm-button";
-import { copyToClipboard } from "@/modules/ui/ui/clipboard-fallback";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useEditorEditable } from "@/modules/editor-kit/ui/editor-editable";
 import { useId, useRef, useState, type ClipboardEvent  } from "react";
@@ -33,7 +33,6 @@ import { lineNumbersByDefault, onLineNumbersDefault, useLineNumbersByDefault } f
 import { mountCodePreview } from "@/modules/documents/code-preview";
 import { CodeLanguagePicker } from "./code-language-picker";
 import { CodeBlockMenu } from "./code-block-menu";
-import { showToast } from "@/modules/ui/ui/toast";
 import { z } from "zod";
 import { Copy, TextAlignLeft } from "@phosphor-icons/react";
 
@@ -106,15 +105,9 @@ function CodeView({ node, editor, updateAttributes, getPos }: NodeViewProps) {
     updateAttributes({ view: next });
   };
   const toggleWrap = () => updateAttributes({ wrap: !node.attrs.wrap });
-  const copy = () =>
-    copied.run(async () => {
-      if (await copyToClipboard(node.textContent)) return true;
-      showToast({
-        text: t("Kopieren fehlgeschlagen. Bitte den Code markieren und kopieren.", "Copying failed. Please select the code and copy it."),
-        tone: "error",
-      });
-      return false;
-    });
+  // Visible feedback (#707): the button confirms the copy, a refused copy
+  // shows the code in a field to copy by hand.
+  const copy = () => copied.run(() => copyOrShow(node.textContent));
   const toggleCollapsed = () => {
     if (editable) updateAttributes({ collapsed: !collapsed });
     else setOwnCollapsed(!collapsed);
@@ -212,8 +205,6 @@ function CodeView({ node, editor, updateAttributes, getPos }: NodeViewProps) {
               <TextAlignLeft size={16} aria-hidden="true" />
             </button>
           )}
-          {/* Visible feedback (#707): the button confirms the copy, a failure
-              is an error toast. */}
           <ConfirmButton
             className="code-block-icon"
             // An icon alone: its name says that the copy is there.

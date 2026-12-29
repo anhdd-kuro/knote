@@ -7,7 +7,7 @@ import { useCallback, useRef, useState } from "react";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { api, friendlyError, isTransient } from "@/modules/ui/ui/ui";
+import { api, isTransient } from "@/modules/ui/ui/ui";
 import { CHAT_CHANGED_EVENT } from "@/modules/ui/ui/use-workspace-signals";
 import { firstStoredSeq, lastStoredSeq, mergeMessages, type ChatMessage } from "@/modules/chat/chat-client";
 import type { ChannelSummary } from "@/modules/chat/chat";
@@ -19,7 +19,7 @@ export type Conversation = {
   messages: ChatMessage[];
   refs: ChatRefs;
   hasOlder: boolean;
-  error: string | null;
+  error: unknown;
   loaded: boolean;
   pinned: string[];
 };
@@ -57,6 +57,11 @@ export function useConversation(channelId: string, around: number | null) {
   const currentRef = useLiveRef(state);
   const latest = useRef(0);
   const lifetime = useRef<AbortSignal | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setState((s) => ({ ...EMPTY, channelId: s.channelId, around: s.around, messages: s.messages.filter(unsent) }));
+    setAttempt((n) => n + 1);
+  }, []);
   const pendingRefresh = useRef(false);
   const busyOlder = useRef<AbortSignal | null>(null);
   const catchUp = useCallback(async (initial?: Page) => {
@@ -106,6 +111,7 @@ export function useConversation(channelId: string, around: number | null) {
     return fetchPage(channelId, around !== null ? { before: String(around + 25), limit: "50" } : { limit: "50" }, signal);
   }, [around, channelId]);
   useAbortableTask(firstPage, {
+    reload: attempt,
     onSuccess(page) {
       if (!page) return;
       setState((s) => ({ ...s, channel: page.channel, messages: mergeMessages(s.messages, page.messages), refs: page.refs,
@@ -113,7 +119,7 @@ export function useConversation(channelId: string, around: number | null) {
       if (around !== null || pendingRefresh.current) catchUp(page).catch(refreshFailed);
     },
     onError(error) {
-      setState((s) => ({ ...s, error: friendlyError(error), loaded: true }));
+      setState((s) => ({ ...s, error, loaded: true }));
     },
   });
   useChatChanges(channelId, catchUp);
@@ -145,10 +151,10 @@ export function useConversation(channelId: string, around: number | null) {
   const drop = useCallback((id: string) => setState((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== id) })), []);
   const setChannel = useCallback((patch: Partial<ChannelSummary>) => setState((s) => (s.channel?.id === channelId ? { ...s, channel: { ...s.channel, ...patch } } : s)), [channelId]);
   const setPinned = useCallback((pinned: string[]) => setState((s) => s.channelId === channelId ? { ...s, pinned } : s), [channelId]);
-  return { ...state, catchUp, loadOlder, put, drop, setChannel, setPinned };
+  return { ...state, retry, catchUp, loadOlder, put, drop, setChannel, setPinned };
 }
 
-type Thread = { parent: ChatMessage | null; replies: ChatMessage[]; refs: ChatRefs; error: string | null };
+type Thread = { parent: ChatMessage | null; replies: ChatMessage[]; refs: ChatRefs; error: unknown };
 const EMPTY_THREAD: Thread = { parent: null, replies: [], refs: EMPTY.refs, error: null };
 
 export function useThread(channelId: string | null, messageId: string | null) {
@@ -169,7 +175,7 @@ export function useThread(channelId: string | null, messageId: string | null) {
       );
       if (signal?.aborted || request !== latest.current || currentRef.current?.scope !== scope) return;
       if (data.parent.id !== scope.messageId || data.parent.channelId !== scope.channelId || !Array.isArray(data.replies) || !data.refs) {
-        setState((s) => s.scope === scope ? { ...s, error: friendlyError(new Error("Invalid chat thread")) } : s);
+        setState((s) => s.scope === scope ? { ...s, error: new Error("Invalid chat thread") } : s);
         return;
       }
       const previous = new Set(before.replies);
@@ -179,11 +185,12 @@ export function useThread(channelId: string | null, messageId: string | null) {
         return { scope, parent: data.parent, replies: mergeMessages(keep, data.replies), refs: data.refs, error: null };
       });
     } catch (error) {
-      if (!signal?.aborted && request === latest.current && currentRef.current?.scope === scope) setState((s) => s.scope === scope ? { ...s, error: friendlyError(error) } : s);
+      if (!signal?.aborted && request === latest.current && currentRef.current?.scope === scope) setState((s) => s.scope === scope ? { ...s, error } : s);
     }
   }, [scope, currentRef]);
   useAbortableTask(load, { onError: refreshFailed });
   useChatChanges(channelId, load);
   const put = useCallback((replies: ChatMessage[]) => setState((s) => s.scope === scope ? { ...s, replies: mergeMessages(s.replies, replies) } : s), [scope]);
-  return { ...state, reload: load, put };
+  const drop = useCallback((id: string) => setState((s) => ({ ...s, replies: s.replies.filter((r) => r.id !== id) })), []);
+  return { ...state, reload: load, put, drop };
 }

@@ -19,6 +19,8 @@ Seiten erben die Rechte ihres Bereichs und ihrer übergeordneten Seiten; der Rei
 | **Ansehen** | Lesen und kommentieren |
 | **Bearbeiten** | Inhalte, Einträge und Ansichten ändern |
 
+{since=0.17.1} Darfst du eine Seite nur ansehen, steht oben rechts **Nur lesen** – auf Dokumenten, Datenbanken, Dashboards, Whiteboards und allen anderen Seiten.
+
 Private Bereiche und Seiten sind nur für Freigegebene sichtbar. Gäste sehen ausschließlich, was ihnen ausdrücklich freigegeben wurde (siehe [Arbeitsbereiche, Mitglieder und Rechte](/workspaces-and-permissions)).
 
 ### Eine Seite mit einer Person teilen
@@ -26,7 +28,7 @@ Private Bereiche und Seiten sind nur für Freigegebene sichtbar. Gäste sehen au
 Eine Seite oder Datenbank lässt sich mit einer Person teilen, die nicht im Arbeitsbereich ist – ohne sie in den ganzen Arbeitsbereich aufzunehmen. **Teilen**: E-Mail-Adresse eingeben (Mitglieder werden vorgeschlagen), **Ansehen** oder **Bearbeiten** wählen, **Einladen**.
 
 - **Die Person hat schon ein Konto auf dieser Instanz** (mit bestätigter Adresse)**:** Sie hat sofort Zugriff auf die Seite samt Unterseiten und bekommt eine Benachrichtigung im Posteingang („… hat „Seite“ mit dir geteilt“) und – wenn die Instanz E-Mails verschickt – sofort eine E-Mail mit Link zur Seite. Unter **Einstellungen → Benachrichtigungen → Mit dir geteilte Seiten** lässt sich die E-Mail abschalten. Ist sie noch nicht im Arbeitsbereich, kommt sie als **Gast** dazu und sieht nur, was mit ihr geteilt ist.
-- **Noch kein Konto:** Sie bekommt eine Einladung per E-Mail (wenn eingerichtet) und steht als „Eingeladen“ in der Liste. Legt sie mit dieser Adresse ein Konto an, ist die Seite sofort da. Das gilt auch für ein Konto, dessen Adresse noch nicht bestätigt ist – dann öffnet erst der Einladungslink (**Einstellungen → Mitglieder → Ausstehende Einladungen → Link kopieren**) die Seite. Verschickt die Instanz keine E-Mails, kopieren Eigentümer des Arbeitsbereichs neben der Adresse mit **Einladungslink kopieren** den Link. Gib ihn nur dieser Person. {since=0.17.0}
+- **Noch kein Konto:** Sie bekommt eine Einladung per E-Mail (wenn eingerichtet) und steht als „Eingeladen“ in der Liste. Legt sie mit dieser Adresse ein Konto an, ist die Seite sofort da. {since=0.17.1} Der Einladungslink nennt dich und die Seite, bietet zuerst **Konto erstellen** an und öffnet danach gleich die Seite. Das gilt auch für ein Konto, dessen Adresse noch nicht bestätigt ist – dann öffnet erst der Einladungslink (**Einstellungen → Mitglieder → Ausstehende Einladungen → Link kopieren**) die Seite. Verschickt die Instanz keine E-Mails, kopieren Eigentümer des Arbeitsbereichs neben der Adresse mit **Einladungslink kopieren** den Link. Gib ihn nur dieser Person. {since=0.17.0}
 - Gäste sehen die Liste der Personen mit Zugriff nicht; E-Mail-Adressen sehen nur, wer teilen darf. Pro Person gehen höchstens einige Dutzend Einladungen pro Stunde hinaus und an jede Adresse wenige E-Mails.
 - In der Liste lassen sich Rollen ändern und Personen wieder **Entfernen**. Hat ein Gast danach keine geteilte Seite mehr, ist er auch nicht mehr im Arbeitsbereich.
 - Teilen dürfen Eigentümer des Arbeitsbereichs und Eigentümer des Bereichs, in dem die Seite liegt. Alle anderen sehen die Liste nur.
@@ -58,7 +60,7 @@ Beides braucht Bearbeitungsrechte auf der Seite: **Erweitert** sieht nur, wer me
 
 ## Links mit eigenen Berechtigungen
 
-Unter **Erweitert** entstehen mit **+ Neuer Link** beliebig viele benannte Links, z. B. „Feedback vom Kunden“: Name und Berechtigung wählen, auf Wunsch Unterseiten, Passwort und Ablaufdatum, dann **Link erstellen**. Jeder Link in der Liste hat einen Knopf zum Kopieren und ein Menü **⋯**.
+Unter **Erweitert** entstehen mit **+ Neuer Link** beliebig viele benannte Links, z. B. „Feedback vom Kunden“: Name und Berechtigung wählen, auf Wunsch Unterseiten, Passwort und Ablaufdatum, dann **Link erstellen**. {since=0.17.1} Danach steht beim neuen Link gleich **Link kopieren**. Jeder Link in der Liste hat einen Knopf zum Kopieren und ein Menü **⋯**.
 
 | Linkberechtigung | Besucher dürfen |
 | --- | --- |

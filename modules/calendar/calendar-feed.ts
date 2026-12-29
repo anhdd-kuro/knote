@@ -4,6 +4,7 @@
 // active and may still read the database, and shows only records visible
 // to that person. Repeating entries become RRULE/EXDATE, so calendar apps
 // show the series themselves.
+import { recordTitle } from "@/modules/database-model/record-title";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { id, one } from "@/modules/platform/db";
@@ -83,7 +84,6 @@ export async function calendarFeed(token: string) {
   // records, as before.
   // A view placed by a formula (#1385) needs the records' computed cells.
   const shown = (await queryDatabaseRows(user, page, fields, view, { related: { related: {}, relatedSchemas: {} }, computed: scheduleFields(fields, view).computed })).rows;
-  const titleField = fields[0];
   // The view's properties in title and description (#844); null: as before.
   const decor = await eventDecor(user, page, fields, view, zone);
   const host = new URL(appUrl()).host;
@@ -103,7 +103,7 @@ export async function calendarFeed(token: string) {
     const range = calendarRange(row, fields, view, zone);
     if (!range) continue;
     lines.push(...rowEventLines(row, range, {
-      titleFieldId: titleField?.id || "",
+      title: await recordTitle(fields, row.cells),
       decor, zone, uid: `${row.id}@${host}`, stamp,
       link: `${appUrl()}/#page=${page.id}&row=${row.id}`,
     }));

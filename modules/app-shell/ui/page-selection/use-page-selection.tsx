@@ -10,6 +10,7 @@ import { runWorkspaceAction } from "../background-tasks";
 import { Lock, LockOpen, Star, Archive, Link as LinkIcon } from "@phosphor-icons/react";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { api } from "@/modules/ui/ui/ui";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { moveTargets, withDescendants, rememberMoveTarget } from "@/modules/database-model/move-targets";
 import { toastSerial, undoShownSince } from "@/modules/ui/ui/toast";
 import type { Command } from "@/modules/app-shell/optimistic-commands";
@@ -151,12 +152,7 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
           onSelect={async () => {
             // One link per line, in the order the pages were selected.
             const links = chosen.map((p) => `${location.origin}${location.pathname}${pageLocationHash({ pageId: p.id })}`);
-            try {
-              await navigator.clipboard.writeText(links.join("\n"));
-              notify(t("Links kopiert", "Links copied"));
-            } catch {
-              notifyError(t("Links konnten nicht kopiert werden.", "The links could not be copied."));
-            }
+            if (await copyOrShow(links.join("\n"))) notify(t("Links kopiert", "Links copied"));
           }}
         >
           <LinkIcon />

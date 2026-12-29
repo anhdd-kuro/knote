@@ -13,6 +13,7 @@ import { orm } from "@/modules/platform/orm";
 import { gettingStartedTable } from "@/modules/platform/db-schema/getting-started";
 import { HttpError } from "@/modules/platform/http-error";
 import { isGuest, memberRole, requireMember } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import {
   CHECKLIST_ITEMS,
   ONBOARDING_GOALS,
@@ -82,6 +83,7 @@ async function setCompletion(userId: string, workspaceId: string, item: Checklis
     done[item] = at;
   }
   await orm.update(gettingStartedTable).set({ done: JSON.stringify(done) }).where(key);
+  bootstrapChangedOnCommit([userId]);
   return true;
 }
 

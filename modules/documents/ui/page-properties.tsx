@@ -45,6 +45,9 @@ import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { formatDateValue, sqlTimestampToIso } from "@/modules/shared/date-values";
 import { appCache, pageKey } from "@/modules/shared/swr-cache";
 import { isLinkField } from "@/modules/database-model/cell-links";
+import { cellLabel } from "@/modules/database-model/cell-label";
+import { changedMeanwhile } from "@/modules/databases/row-patch";
+import { mineCounts } from "@/modules/ui/ui/confirm-dialog";
 import { ScopeBadge, ScopeChoice } from "./meta-scope";
 import { TagChip, TagPicker } from "./tag-picker";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
@@ -68,7 +71,7 @@ import {
   type PageTagColor,
   type WorkspaceTaxonomy,
 } from "@/modules/document-model/page-properties";
-import type { Field, Page, User } from "@/modules/shared/types";
+import type { Field, Page, Row, User } from "@/modules/shared/types";
 import { docsLanguage } from "@/modules/i18n/i18n";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { useLinkedDatabasesOf } from "@/modules/databases/ui/linked-database-registry";
@@ -447,9 +450,12 @@ function PropertyRow({
             related={{}}
             links={isLinkField(def.type)}
             placeholder={t("Leer", "Empty")}
-            onChange={(next) => {
-              const same = JSON.stringify(next ?? "") === JSON.stringify(value ?? "");
-              return same ? undefined : onChange(parsedJson.optional().parse(next === "" ? null : next));
+            onChange={async (next, from) => {
+              if (JSON.stringify(next ?? "") === JSON.stringify(value ?? "")) return undefined;
+              // Somebody else changed it while this one was typed.
+              const text = (v: Row["cells"][string]) => cellLabel(field, v, { t });
+              if (from && changedMeanwhile({ value }, from, { value: next }).length && !(await mineCounts(def.name, text(next), text(value)))) return undefined;
+              return onChange(parsedJson.optional().parse(next === "" ? null : next));
             }}
           />
         )}

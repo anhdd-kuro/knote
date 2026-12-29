@@ -5,13 +5,15 @@ import type { Screen } from "../screen";
 import type { useWorkspaceLayout } from "../use-workspace-layout";
 import type { useFrameTabs } from "../frame-tabs";
 import { type PageLocation, pageLocationHash } from "@/modules/ui/page-location";
-import { CaretRight, CalendarDot, Key, Lock } from "@phosphor-icons/react";
+import { CaretRight, CalendarDot } from "@phosphor-icons/react";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { Collapse } from "@/modules/ui/ui/motion";
 import { runWorkspaceAction } from "../background-tasks";
 import { HeldKeyBadge } from "../held-keys";
 import { favoriteNumber } from "@/modules/app-shell/workspace-shortcuts";
 import { openModeOf } from "@/modules/settings-kit/open-place";
 import { PageIcon, SIDEBAR_LIST_ICON } from "@/modules/ui/ui/ui";
+import { PageMarks } from "@/modules/ui/ui/page-marks";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { browseHash } from "@/modules/ui/browse-location";
 import { shownLimit, type SidebarSectionSort } from "@/modules/shared/sidebar-layout";
@@ -65,6 +67,7 @@ export function FavoritesSection({
   sort?: SidebarSectionSort;
 }) {
   const favFolded = !inTab && groupFolded("favorites");
+  useEditedTimes(sort === "edited" && !favFolded);
   // Page favourites and journals' "Heute" links (#537), then the favourite
   // records: one list, numbered for the favourite chord.
   const manual: Favorite[] = [
@@ -193,13 +196,7 @@ export function FavoritesSection({
               <PageIcon name={shownPageIcon(p.icon, p.kind)} size={SIDEBAR_LIST_ICON} />
               <span>{p.title}</span>
               {/* Locked and protected as in the page tree (#1007). */}
-              {p.locked === 1 && <Lock className="favorite-mark" size={12} role="img" aria-label={t("Schreibgeschützt", "Read-only")} />}
-              {!!p.protected_at && (
-                <span className="favorite-mark tree-protected inline-flex" title={t("Mit Passwort geschützt", "Protected with password")}>
-                  <Key size={12} weight="fill" aria-hidden />
-                  <span className="sr-only">{t("Mit Passwort geschützt", "Protected with password")}</span>
-                </span>
-              )}
+              <PageMarks page={p} />
               <HeldKeyBadge chord="favorites" number={favoriteNumber(item.at)} />
             </button>
           );

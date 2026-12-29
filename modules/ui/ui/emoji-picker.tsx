@@ -111,7 +111,7 @@ export default function EmojiPicker({
         </label>
       </div>
       <p className="muted" role="status">
-        {entries ? `${found.length} ${t("Emojis gefunden", "emojis found")}` : t("Emojis werden geladen …", "Loading emojis …")}
+        {entries ? found.length === 1 ? t("1 Emoji gefunden", "1 emoji found") : `${found.length} ${t("Emojis gefunden", "emojis found")}` : t("Emojis werden geladen …", "Loading emojis …")}
       </p>
       <div className="emoji-grid display-grid grid-cols-[repeat(auto-fill,_minmax(theme(--spacing-fixed-42),_1fr))] gap-fixed-5 max-h-fixed-320 overflow-y-auto p-fixed-3 m-[theme(--spacing-fixed-12)_0]" role="group" aria-label={t("Emoji-Auswahl", "Emoji picker")}>
         {found.slice(0, limit).map((e) => (

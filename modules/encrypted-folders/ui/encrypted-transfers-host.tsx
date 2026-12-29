@@ -4,10 +4,11 @@
 // every page.
 import { useState } from "react";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { SECRET_TRANSFER_EVENT } from "@/modules/folders/folder-client";
 
-const EncryptedTransfers = dynamic(() => import("./encrypted-transfers").then((m) => m.EncryptedTransfers), { ssr: false });
+const EncryptedTransfers = dynamic(() => loadView(() => import("./encrypted-transfers").then((m) => m.EncryptedTransfers), { quiet: true }), { ssr: false });
 
 export function EncryptedTransfersHost() {
   const [started, setStarted] = useState(false);

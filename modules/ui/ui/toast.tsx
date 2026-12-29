@@ -18,7 +18,8 @@
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ArrowCounterClockwise, Check, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Check, Copy, WarningCircle, X } from "@phosphor-icons/react";
+import { CopyByHand } from "./clipboard-fallback";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { eventMatches } from "@/modules/ui/keymap";
@@ -34,24 +35,36 @@ export type ToastInput = {
   action?: { label: string; run: () => void };
   // Milliseconds until it goes (paused while hovered or focused).
   duration?: number;
+  // A text to select and copy by hand (modules/ui/ui/copy-refused.tsx).
+  copy?: string;
+  // Stands until it is dealt with ("Not saved"): another message covers it
+  // only for as long as that one shows.
+  stays?: boolean;
+  // About the missing connection: goes once it is back.
+  offline?: boolean;
 };
 type Shown = ToastInput & { id: number; tone: ToastTone };
 
 export const UNDO_MS = 6000;
 export const UNDO_COMBO = "Mod+Z";
 let current: Shown | null = null;
+// The message that stays, while another one covers it.
+let covered: Shown | null = null;
 let serial = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 export function showToast(input: ToastInput) {
+  covered = input.stays ? null : current?.stays ? current : covered;
   current = { ...input, tone: input.tone || "info", id: ++serial };
   emit();
   return current.id;
 }
 export function dismissToast(id?: number) {
+  if (id !== undefined && covered?.id === id) covered = null;
   if (id !== undefined && current?.id !== id) return;
-  current = null;
+  current = covered;
+  covered = null;
   emit();
 }
 // "… gelöscht · Rückgängig": undo() takes the change back.
@@ -147,10 +160,17 @@ export function Toaster() {
         <WarningCircle size={18} weight="fill" aria-hidden="true" />
       ) : toast.tone === "undo" ? (
         <ArrowCounterClockwise size={18} aria-hidden="true" />
+      ) : toast.copy !== undefined ? (
+        <Copy size={18} aria-hidden="true" />
       ) : (
         <Check size={18} aria-hidden="true" />
       )}
-      {toast.detail ? (
+      {toast.copy !== undefined ? (
+        <span className="toast-text">
+          <span>{toast.text}</span>
+          <CopyByHand text={toast.copy} />
+        </span>
+      ) : toast.detail ? (
         <span className="toast-text">
           <strong>{toast.text}</strong>
           <span>{toast.detail}</span>

@@ -18,6 +18,7 @@ import { bootstrapResponse } from "@/modules/workspaces/bootstrap-pages";
 import { keepAnswer, keptNotModified, trackedAnswer } from "@/modules/platform/kept-answers";
 import { linkTargets } from "@/modules/document-model/link-targets";
 import { navigationAncestors, navigationChildren, navigationParams, navigationSection, navigationSectionParams, StaleCursor, withSummaries } from "@/modules/api/navigation";
+import { answerRecordProperties, answerRecordValues } from "@/modules/databases/record-values-server";
 import { vocabularyExplanation, workspaceVocabulary } from "@/modules/vocabulary/vocabulary-server";
 import { pageExcerpts } from "@/modules/search/page-excerpts";
 import { contentLocale, withRequestLocale } from "@/modules/platform/content-locale";
@@ -175,6 +176,7 @@ import { trackJob } from "@/modules/platform/background-jobs";
 import { recordBacklinks } from "@/modules/databases/relation-backlinks";
 import { recordContext } from "@/modules/api/record-context";
 import { pagePreview } from "@/modules/documents/page-preview";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { blockPreview, searchBlocks } from "@/modules/documents/block-links";
 import { withActivity } from "@/modules/documents/page-activity";
 import { myTasks, otherWorkspaceTasks } from "@/modules/tasks/doc-tasks";
@@ -1126,7 +1128,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
     // with include=summary also the title, space and place in the tree of
     // the pages (modules/api/navigation.ts).
     if (path[0] === "link-targets" && !path[1]) {
-      const targets = await linkTargets(user, (url.searchParams.get("ids") || "").split(",").filter(Boolean));
+      const targets = await linkTargets(user, (url.searchParams.get("ids") || "").split(",").filter(Boolean), { titles: url.searchParams.get("titles") === "1" });
       return Response.json(
         { targets: url.searchParams.get("include") === "summary" ? await withSummaries(user, targets) : targets },
         { headers: { "Cache-Control": "no-store" } },
@@ -1155,6 +1157,10 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       });
       return Response.json(await navigationSection(user, params.workspace, params.name, params), { headers: { "Cache-Control": "no-store" } });
     }
+    // The properties of a record that can stand in a text, with their
+    // values (#1885, modules/databases/record-values-server.ts).
+    if (path[0] === "record-values" && !path[1])
+      return Response.json(await answerRecordProperties(user, url.searchParams), { headers: { "Cache-Control": "no-store" } });
     // The terms marked in the workspace's texts (#1799, modules/document-model/vocabulary.ts),
     // with an ETag: 304 right away while nothing they were read from
     // changed; and what one term means.
@@ -2067,7 +2073,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             data:
               p.kind === "database"
                 ? { database: await readableDatabase(user, p, await database(p.id)), rows: await visibleRows(user, p, await rows(p.id)) }
-                : (await one("SELECT html FROM documents WHERE page_id=?", p.id)),
+                : { html: await labelsFor(user, (await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", p.id))?.html || "") },
           })),
         },
         {
@@ -2163,6 +2169,10 @@ async function handlePOST(
     // reads, with the conditions in the body.
     if (path.length === 3 && path[0] === "pages" && path[2] === "matching")
       return Response.json(await matchingRecords(user, z.uuid().parse(path[1]), await readJsonLimited(req, 1_000_000, "Anfrage zu groß.")), { headers: { "Cache-Control": "no-store" } });
+    // The values of record properties shown in a text (#1885): reads, with
+    // the references in the body.
+    if (path.length === 1 && path[0] === "record-values")
+      return Response.json(await answerRecordValues(user, await readJsonLimited(req, 100_000, "Anfrage zu groß.")), { headers: { "Cache-Control": "no-store" } });
     // The open app reports that it is open and how long it has been idle.
     if (path.length === 1 && path[0] === "activity") {
       const [body] = await Promise.allSettled([req.json()]);
@@ -2924,7 +2934,7 @@ async function handlePOST(
       const spaceId = z.string().min(1).safeParse(data.get("spaceId"));
       if (spaceId.success) await requirePlaintextSpace({ id: spaceId.data });
       const fields = Object.fromEntries(
-        ["pageId", "workspaceId", "spaceId", "parentId"]
+        ["pageId", "workspaceId", "spaceId", "parentId", "parentRowId"]
           .map((key) => [key, data.get(key)])
           .filter(([, value]) => z.string().min(1).safeParse(value).success),
       );

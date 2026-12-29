@@ -16,14 +16,26 @@
 // being typed ("übermo") offers its date after the pages
 // (dateChipPlace()).
 //
+// People the search names come before the pages ("@Ben" is Ben, not a
+// passage that says "Ben"), passages of pages after everything else
+// (modules/editor-kit/mention-people.ts). At the caret people always do.
+//
 // In a task's line (#997, peopleFirst): the people come first, the person
 // writing first among them – picking one gives the task to them (#998,
 // modules/screens/ui/editor.tsx).
+//
+// Properties of a record (#1885, where the caller takes them – documents):
+// the arrow to the right on a highlighted record, or the small arrow at its
+// row's end, opens its properties with their current values
+// (GET /api/record-values: only what the person may read); one picked is
+// shown live in the text. Escape and the arrow to the left go back. With
+// `properties="only"` ("/Eigenschaft eines Eintrags") the dialog finds
+// records only, and one picked goes straight on to its properties.
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { displayWeekdayDate } from "@/modules/shared/display-date";
-import { useCallback, useEffectEvent, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useCallback, useEffectEvent, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CalendarBlank, CalendarDots, FilePlus } from "@phosphor-icons/react";
+import { ArrowLeft, CalendarBlank, CalendarDots, CaretRight, FilePlus } from "@phosphor-icons/react";
 import { nodeOf } from "@/modules/ui/dom-target";
 import { useEscapeLayer } from "@/modules/ui/ui/escape-layers";
 import { layerHost } from "@/modules/ui/ui/layer-host";
@@ -38,7 +50,13 @@ import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { chipIso, type DateChipValue } from "@/modules/document-model/date-chip";
 import { dateChipPlace, dateChipSuggestions } from "@/modules/editor-kit/date-chip-parse";
 import { readerZone, shownDateChip } from "@/modules/document-model/date-chip-show";
-import { mentionPeople } from "@/modules/editor-kit/mention-people";
+import type { RecordProperty } from "@/modules/database-model/record-value";
+import { cn } from "@/modules/ui/cn";
+import { currentClockHours } from "@/modules/ui/clock";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { chipClass, recordValueText } from "@/modules/editor-kit/ui/record-value-text";
+import { mentionOrder, mentionPeople, namedBy, type MentionPart } from "@/modules/editor-kit/mention-people";
 
 // A page as the dialog needs it (the person's page list: only what they may read).
 export type MentionPage = {
@@ -60,6 +78,8 @@ export type MentionChoice =
   | { kind: "person"; member: MentionMember }
   | { kind: "file"; file: FileHit }
   | { kind: "day"; date: string }
+  // A property of a record, shown live (#1885).
+  | { kind: "property"; record: RecordHit; fieldId: string }
   // A date chip (#983).
   | { kind: "date"; value: DateChipValue };
 // One hit of the dialog: an option of its list.
@@ -97,6 +117,7 @@ export function MentionPicker({
   extra,
   files = false,
   dates = false,
+  properties,
   peopleFirst = false,
   selfId,
   anchor,
@@ -117,12 +138,14 @@ export function MentionPicker({
   // The page (and record) the text belongs to: not offered.
   excludePageId?: string;
   excludeRowId?: string;
-  // More hits after the pages (the document's headings and blocks).
+  // More hits after pages and records (the document's headings and blocks).
   extra?: { items: Item[]; render: (option: (key: string) => ReferenceOptionProps) => ReactNode };
   // Files of the media library too (the caller links them, #947).
   files?: boolean;
   // Dates as date chips too (#983).
   dates?: boolean;
+  // Properties of records too, or nothing else (#1885).
+  properties?: "too" | "only";
   // People first, the person writing first among them (#997: "@" in a
   // task line, where a person is who the task is given to).
   peopleFirst?: boolean;
@@ -143,6 +166,11 @@ export function MentionPicker({
   const popover = !!anchor && !phone;
   const panel = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<string | null>(null);
+  const only = properties === "only";
+  const [chosen, setChosen] = useState<RecordHit | null>(null);
+  // Back to the records: the search is still there.
+  const back = () => setChosen(null);
+  useBackLayer(open && !!chosen, back);
   const term = query.trim().toLowerCase();
   // Pages match by title or by an alias ("Chauffage · PAC"). Only while the
   // dialog is open: a workspace with years of journal days has thousands.
@@ -164,7 +192,7 @@ export function MentionPicker({
   const journalDays = new Set(open ? pages.filter((p) => p.journal_date).map((p) => p.journal_date) : []);
   // A day without a journal entry (other than today) cannot be linked.
   const dayOpen = !!day && (day.date === todayLocal() || journalDays.has(day.date));
-  const records = useRecordReferences(workspaceId, open ? query : "", excludeRowId);
+  const records = useRecordReferences(workspaceId, open ? query : "", only ? undefined : excludeRowId);
   const fileHits = useFileReferences(files ? workspaceId : undefined, open ? query : "");
   // In a task line (#997): yourself first.
   const people = open ? mentionPeople(members, term, peopleFirst ? selfId : null) : [];
@@ -180,28 +208,28 @@ export function MentionPicker({
       : dateChipSuggestions(query, dateContext);
   const dateItems = dateHits.dates.map((value) => ({ key: `date:${chipIso(value)}`, pick: () => onPick({ kind: "date", value }) }));
   const place = dateChipPlace({ exact: dateHits.exact, journalToday: !!day && dayOpen && day.label === "today" });
-  const items: Item[] = [
-    ...(peopleFirst ? peopleItems : []),
-    ...(place === "first" ? dateItems : []),
-    ...(day && dayOpen ? [{ key: "day", pick: () => onPick({ kind: "day", date: day.date }) }] : []),
-    ...(place === "after-journal" ? dateItems : []),
-    ...(popover && !peopleFirst ? peopleItems : []),
-    ...pageHits.map(({ page, alias }) => ({
+  // At the caret people stand before the pages, whatever is typed.
+  const named = popover || (!!term && people.some((u) => namedBy(u.name, term)));
+  const order: MentionPart[] = only ? ["records"] : mentionOrder({ peopleFirst, named, dates: place });
+  const itemsOf = {
+    people: peopleItems,
+    dates: dateItems,
+    day: day && dayOpen ? [{ key: "day", pick: () => onPick({ kind: "day", date: day.date }) }] : [],
+    pages: pageHits.map(({ page, alias }) => ({
       key: `page:${page.id}`,
       // Found by an alias: the alias is the link text.
       pick: () => onPick({ kind: "page", page, title: alias || page.title || untitled }),
     })),
-    ...(place === "after-pages" ? dateItems : []),
-    ...(extra?.items || []),
-    ...records.map((record) => ({
+    records: records.map((record) => ({
       key: `record:${record.rowId}`,
-      pick: () => onPick({ kind: "record", record, title: record.alias || record.title || untitled }),
+      pick: () => (only ? setChosen(record) : onPick({ kind: "record", record, title: record.alias || record.title || untitled })),
     })),
-    ...(peopleFirst || popover ? [] : peopleItems),
-    ...fileHits.map((file) => ({ key: `file:${file.id}`, pick: () => onPick({ kind: "file", file }) })),
-    // "Neue Seite" only before a search: the new page has no title yet.
-    ...(popover && onCreatePage && !term ? [{ key: "new-page", pick: () => onCreatePage() }] : []),
-  ];
+    passages: extra?.items || [],
+    files: fileHits.map((file) => ({ key: `file:${file.id}`, pick: () => onPick({ kind: "file", file }) })),
+  } satisfies Record<MentionPart, Item[]>;
+  // "Neue Seite" only before a search: the new page has no title yet.
+  const offerNewPage = popover && !!onCreatePage && !term && !only;
+  const items: Item[] = [...order.flatMap((part) => itemsOf[part]), ...(offerNewPage ? [{ key: "new-page", pick: () => onCreatePage() }] : [])];
   // The highlight follows its hit, not its place: records and blocks that
   // arrive later from the server do not move it. It starts at the first hit
   // when the dialog opens or the search changes, and goes back there when
@@ -214,6 +242,8 @@ export function MentionPicker({
   if (activeFor.open !== open || activeFor.query !== query) {
     setActiveFor({ open, query });
     setActive(null);
+    // On opening, not on closing: the closing dialog keeps what it shows.
+    if (open && !activeFor.open) setChosen(null);
   }
   const gone = active !== null && activeFound < 0;
   if (gone) setActive(null);
@@ -261,6 +291,61 @@ export function MentionPicker({
       ))}
     </div>
   );
+  const groups = {
+    people: peopleGroup,
+    dates: dateGroup,
+    day: day && (
+      <div role="group" aria-labelledby={`${listId}-day`}>
+        <h3 id={`${listId}-day`} role="presentation">{dates ? t("Link zum Journal-Tag", "Link to journal day") : t("Journal", "Journal")}</h3>
+        <button
+          className="reference-day"
+          disabled={!dayOpen}
+          {...(dayOpen ? option("day") : { role: "option", "aria-selected": false, "aria-disabled": true })}
+        >
+          <CalendarBlank />
+          <span>
+            {day.label === "today" ? t("Heute", "Today") : day.label === "yesterday" ? t("Gestern", "Yesterday") : day.date}
+            <small className="muted"> · {dayLabel(day.date)}</small>
+            {!dayOpen && <small className="muted"> · {t("kein Eintrag", "no entry")}</small>}
+          </span>
+        </button>
+      </div>
+    ),
+    pages: pageHits.length > 0 && (
+      <div role="group" aria-labelledby={`${listId}-pages`}>
+        <h3 id={`${listId}-pages`} role="presentation">{popover ? t("Link zur Seite", "Link to page") : t("Seiten", "Pages")}</h3>
+        {pageHits.map(({ page: p, alias }) => (
+          <button key={p.id} {...option(`page:${p.id}`)}>
+            <PageIcon name={shownPageIcon(p.icon || "", p.kind || "document")} />
+            {p.title}
+            {alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {alias}</span>}
+          </button>
+        ))}
+      </div>
+    ),
+    records: (!popover || term || only) && (
+      <RecordReferences hits={records} query={query} labelId={`${listId}-records`} option={option} onProperties={properties === "too" ? setChosen : undefined} />
+    ),
+    passages: extra?.render(option),
+    files: fileHits.length > 0 && (
+      <div role="group" aria-labelledby={`${listId}-files`}>
+        <h3 id={`${listId}-files`} role="presentation">{t("Dateien", "Files")}</h3>
+        {fileHits.map((file) => (
+          <button key={file.id} {...option(`file:${file.id}`)}>
+            <PageIcon name={file.kind === "image" ? file.url : "document"} />
+            <span>
+              {file.name}
+              {file.pageTitle && <small className="muted"> · {file.pageTitle}</small>}
+            </span>
+          </button>
+        ))}
+      </div>
+    ),
+  } satisfies Record<MentionPart, ReactNode>;
+  const activeRecord = properties ? records.find((r) => items[index]?.key === `record:${r.rowId}`) : undefined;
+  const chosenName = chosen?.title || untitled;
+  const heading = only ? t("Eigenschaft eines Eintrags", "Property of a record") : t("Seite, Eintrag oder Person erwähnen", "Mention a page, record or person");
+  const title = chosen ? t(`Eigenschaften von „${chosenName}“`, `Properties of “${chosenName}”`) : heading;
   const close = (unmatched: boolean) => {
     if (unmatched) onUnmatched?.();
     onClose();
@@ -269,7 +354,9 @@ export function MentionPicker({
       onCloseAutoFocus?.(event);
     }
   };
-  const content = (
+  const content = chosen ? (
+      <RecordProperties key={chosen.rowId} record={chosen} popover={popover} onBack={back} onPick={(fieldId) => onPick({ kind: "property", record: chosen, fieldId })} />
+  ) : (
       <div className={`reference-list${popover ? " reference-popover-list" : ""}`}>
         <input
           className="input"
@@ -297,64 +384,22 @@ export function MentionPicker({
               // Back over the "@": the popover goes, as in the text.
               e.preventDefault();
               close(false);
+            } else if (e.key === "ArrowRight" && activeRecord && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+              // Only at the end of what is typed: before it the caret moves.
+              const field = e.currentTarget;
+              if (field.selectionStart !== field.value.length || field.selectionEnd !== field.value.length) return;
+              e.preventDefault();
+              setChosen(activeRecord);
             }
           }}
-          placeholder={popover ? t("Seite, Person oder Datum …", "Page, person or date …") : t("Suchen …", "Search …")}
-          aria-label={t("Seiten, Einträge und Personen suchen", "Search pages, records and people")}
+          placeholder={popover && !only ? t("Seite, Person oder Datum …", "Page, person or date …") : t("Suchen …", "Search …")}
+          aria-label={only ? t("Einträge suchen", "Search records") : t("Seiten, Einträge und Personen suchen", "Search pages, records and people")}
         />
-        <div id={`${listId}-list`} role="listbox" aria-label={t("Seite, Eintrag oder Person erwähnen", "Mention a page, record or person")}>
-          {peopleFirst && peopleGroup}
-          {place === "first" && dateGroup}
-          {day && (
-            <div role="group" aria-labelledby={`${listId}-day`}>
-              <h3 id={`${listId}-day`} role="presentation">{dates ? t("Link zum Journal-Tag", "Link to journal day") : t("Journal", "Journal")}</h3>
-              <button
-                className="reference-day"
-                disabled={!dayOpen}
-                {...(dayOpen ? option("day") : { role: "option", "aria-selected": false, "aria-disabled": true })}
-              >
-                <CalendarBlank />
-                <span>
-                  {day.label === "today" ? t("Heute", "Today") : day.label === "yesterday" ? t("Gestern", "Yesterday") : day.date}
-                  <small className="muted"> · {dayLabel(day.date)}</small>
-                  {!dayOpen && <small className="muted"> · {t("kein Eintrag", "no entry")}</small>}
-                </span>
-              </button>
-            </div>
-          )}
-          {place === "after-journal" && dateGroup}
-          {popover && !peopleFirst && peopleGroup}
-          {pageHits.length > 0 && (
-            <div role="group" aria-labelledby={`${listId}-pages`}>
-              <h3 id={`${listId}-pages`} role="presentation">{popover ? t("Link zur Seite", "Link to page") : t("Seiten", "Pages")}</h3>
-              {pageHits.map(({ page: p, alias }) => (
-                <button key={p.id} {...option(`page:${p.id}`)}>
-                  <PageIcon name={shownPageIcon(p.icon || "", p.kind || "document")} />
-                  {p.title}
-                  {alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {alias}</span>}
-                </button>
-              ))}
-            </div>
-          )}
-          {place === "after-pages" && dateGroup}
-          {extra?.render(option)}
-          {(!popover || term) && <RecordReferences hits={records} query={query} labelId={`${listId}-records`} option={option} />}
-          {!peopleFirst && !popover && peopleGroup}
-          {fileHits.length > 0 && (
-            <div role="group" aria-labelledby={`${listId}-files`}>
-              <h3 id={`${listId}-files`} role="presentation">{t("Dateien", "Files")}</h3>
-              {fileHits.map((file) => (
-                <button key={file.id} {...option(`file:${file.id}`)}>
-                  <PageIcon name={file.kind === "image" ? file.url : "document"} />
-                  <span>
-                    {file.name}
-                    {file.pageTitle && <small className="muted"> · {file.pageTitle}</small>}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {popover && onCreatePage && !term && (
+        <div id={`${listId}-list`} role="listbox" aria-label={heading}>
+          {order.map((part) => (
+            <Fragment key={part}>{groups[part]}</Fragment>
+          ))}
+          {offerNewPage && (
             <div role="group" aria-label={t("Neu", "New")} className="reference-new">
               <button {...option("new-page")}>
                 <FilePlus />
@@ -363,6 +408,7 @@ export function MentionPicker({
             </div>
           )}
         </div>
+        {!only && activeRecord && <p className="muted reference-hint reference-keys">{t("→ zeigt die Eigenschaften des Eintrags", "→ shows the record's properties")}</p>}
       </div>
   );
   // The popover: under the caret, above it without room; a press elsewhere
@@ -392,7 +438,8 @@ export function MentionPicker({
   useEscapeLayer(popover && open, (event) => {
     event.preventDefault();
     event.stopPropagation();
-    close(true);
+    if (chosen) back();
+    else close(true);
   });
   if (popover) {
     if (!open || typeof document === "undefined") return null;
@@ -401,7 +448,7 @@ export function MentionPicker({
         ref={panel}
         data-layer=""
         role="dialog"
-        aria-label={t("Seite, Eintrag oder Person erwähnen", "Mention a page, record or person")}
+        aria-label={title}
         className="mention-popover"
         style={{ position: "fixed", left: spot?.left ?? -9999, top: spot?.top ?? 0, maxHeight: spot?.maxHeight }}
       >
@@ -414,12 +461,114 @@ export function MentionPicker({
     <Modal sheet
       onCloseAutoFocus={onCloseAutoFocus}
       open={open}
-      onEscapeKeyDown={() => onUnmatched?.()}
+      onEscapeKeyDown={(event) => {
+        if (!chosen) return onUnmatched?.();
+        event.preventDefault();
+        back();
+      }}
       onClose={onClose}
-      title={t("Seite, Eintrag oder Person erwähnen", "Mention a page, record or person")}
+      title={title}
     >
       {content}
     </Modal>
+  );
+}
+
+// The second step (#1885): the record's properties with their values.
+function RecordProperties({ record, popover, onBack, onPick }: { record: RecordHit; popover: boolean; onBack: () => void; onPick: (fieldId: string) => void }) {
+  const t = useT();
+  const listId = useId();
+  const [found, setFound] = useState<RecordProperty[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      api<{ properties: RecordProperty[] }>(
+        `/api/record-values?${new URLSearchParams({ page: record.id, row: record.rowId, zone: readerZone(), hours: String(currentClockHours()) })}`,
+        undefined,
+        {},
+        signal,
+      ),
+    [record.id, record.rowId],
+  );
+  useAbortableTask(load, { onSuccess: (answer) => setFound(answer.properties), onError: () => setFailed(true) });
+  const term = query.trim().toLowerCase();
+  const shown = (found || []).filter((p) => !term || p.property.toLowerCase().includes(term));
+  const index = Math.min(active, Math.max(0, shown.length - 1));
+  const optionId = useCallback((i: number) => `${listId}-option-${i}`, [listId]);
+  useLayoutSync(() => {
+    document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
+  }, [index, optionId]);
+  const label = t("Eigenschaften", "Properties");
+  return (
+    <div className={cn("reference-list", popover && "reference-popover-list")}>
+      <div className="reference-properties-head">
+        <button type="button" className="icon-button" onClick={onBack} aria-label={t("Zurück zu den Einträgen", "Back to the records")}>
+          <ArrowLeft />
+        </button>
+        <input
+          className="input"
+          autoFocus
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={`${listId}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={shown.length ? optionId(index) : undefined}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              if (shown.length) setActive((index + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length);
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              if (shown[index]) onPick(shown[index].id);
+            } else if (e.key === "ArrowLeft" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0) {
+              e.preventDefault();
+              onBack();
+            }
+          }}
+          placeholder={t("Eigenschaft suchen …", "Search properties …")}
+          aria-label={t("Eigenschaft suchen", "Search properties")}
+        />
+      </div>
+      <div id={`${listId}-list`} role="listbox" aria-label={label} aria-busy={!found && !failed}>
+        {shown.map((p, i) => {
+          const text = recordValueText(p);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="option"
+              id={optionId(i)}
+              className="reference-property"
+              aria-selected={i === index}
+              data-active={i === index}
+              onMouseMove={() => i !== index && setActive(i)}
+              onClick={() => onPick(p.id)}
+            >
+              <span className="reference-property-name">{p.property}</span>
+              <span className={cn("reference-property-value", !text && "muted")}>
+                {p.chips?.length
+                  ? p.chips.map((chip, at) => (
+                      <span key={at} className={chipClass(chip)}>
+                        {chip.text}
+                      </span>
+                    ))
+                  : text || t("Leer", "Empty")}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {failed && <p className="muted reference-hint" role="status">{t("Die Eigenschaften konnten nicht geladen werden.", "The properties could not be loaded.")}</p>}
+      {found && !shown.length && <p className="muted reference-hint" role="status">{t("Keine passende Eigenschaft.", "No matching property.")}</p>}
+    </div>
   );
 }
 
@@ -486,27 +635,43 @@ function RecordReferences({
   query,
   labelId,
   option,
+  onProperties,
 }: {
   hits: RecordHit[];
   query: string;
   labelId: string;
   option: (key: string) => ReferenceOptionProps;
+  // Opens a record's properties (#1885).
+  onProperties?: (hit: RecordHit) => void;
 }) {
   const t = useT();
+  if (query.trim() && !hits.length) return null;
   return (
     <div role="group" aria-labelledby={labelId}>
       <h3 id={labelId} role="presentation">{t("Einträge", "Records")}</h3>
       {!query.trim() && <p className="muted reference-hint">{t("Tippe, um Einträge aus Datenbanken zu finden.", "Type to find records in databases.")}</p>}
-      {hits.map((hit) => (
-        <button key={hit.rowId} {...option(`record:${hit.rowId}`)}>
-          <PageIcon name={shownPageIcon(hit.icon, "record")} />
-          <span>
-            {hit.title || t("Ohne Titel", "Untitled")}
-            {hit.alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {hit.alias}</span>}
-            {hit.pageTitle && <small className="muted"> · {hit.pageTitle}</small>}
-          </span>
-        </button>
-      ))}
+      {hits.map((hit) => {
+        const row = (
+          <button key={hit.rowId} {...option(`record:${hit.rowId}`)}>
+            <PageIcon name={shownPageIcon(hit.icon, "record")} />
+            <span>
+              {hit.title || t("Ohne Titel", "Untitled")}
+              {hit.alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {hit.alias}</span>}
+              {hit.pageTitle && <small className="muted"> · {hit.pageTitle}</small>}
+            </span>
+          </button>
+        );
+        if (!onProperties) return row;
+        const label = t("Eigenschaft einfügen", "Insert a property");
+        return (
+          <div key={hit.rowId} className="reference-record" role="presentation">
+            {row}
+            <button type="button" className="reference-more" tabIndex={-1} aria-label={label} title={label} onClick={() => onProperties(hit)}>
+              <CaretRight />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -3,18 +3,21 @@ import { nodeOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "./effects";
 import { CaretRight } from "@phosphor-icons/react";
 import { lazy, Suspense, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { loadView } from "./load-view";
 import { safeInsets } from "./safe-area";
 import { useMedia } from "./use-media";
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { phoneChunk } from "@/modules/ui/phone-chunk";
 import type { ContextMenuItem } from "./context-menu-item";
+import { useBackLayer } from "./use-back-layer";
+import { onWindowResize } from "./window-resize";
 
 // The phone's sheet loads when a menu first opens there: the Modal
 // (modules/ui/ui/ui.tsx) stays out of the pages that only import this file
 // for its floating menu (the PDF viewer of the shared shell, #1354).
 type SheetChunk = { ContextMenuSheet: (props: { title: string; items: ContextMenuItem[]; onClose: () => void }) => ReactNode };
-const loadSheet = phoneChunk<SheetChunk>(() => import("./context-menu-sheet"), SHEET_MEDIA, { ContextMenuSheet: () => null });
-const ContextMenuSheet = lazy(() => loadSheet().then((m) => ({ default: m.ContextMenuSheet })));
+const loadSheet = phoneChunk<SheetChunk>(() => import("./context-menu-sheet"), SHEET_MEDIA);
+const ContextMenuSheet = lazy(() => loadView(() => loadSheet().then((m) => ({ default: m.ContextMenuSheet })), { viewer: true }));
 
 export type { ContextMenuItem } from "./context-menu-item";
 
@@ -58,15 +61,16 @@ function FloatingContextMenu({ x, y, label, items, onClose, className = "" }: Co
     document.addEventListener("mousedown", away, true);
     document.addEventListener("keydown", key);
     window.addEventListener("scroll", scrolled, true);
-    window.addEventListener("resize", shut);
+    const unwatch = onWindowResize({ close: shut });
     menu.current?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)")?.focus();
     return () => {
       document.removeEventListener("mousedown", away, true);
       document.removeEventListener("keydown", key);
       window.removeEventListener("scroll", scrolled, true);
-      window.removeEventListener("resize", shut);
+      unwatch();
     };
   }, []);
+  useBackLayer(true, onClose);
   // The submenu open at the moment: the item's index and the box it opens beside.
   const [sub, setSub] = useState<{ index: number; box: DOMRect } | null>(null);
   // Stays inside the window and out of its safe areas (notch, home indicator).

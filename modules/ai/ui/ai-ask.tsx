@@ -30,6 +30,7 @@ import { AiModelRadios } from "@/modules/ui/ui/ai-model-choice";
 import { Fragment, lazy, Suspense, useCallback, useId, useRef, useState, type ReactNode, useMemo } from "react";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowClockwise, ArrowSquareOut, ArrowUp, CalendarCheck, CaretDown, ChatText, Check, Copy, FileText, Info, Lifebuoy, ListBullets, ListChecks, MagnifyingGlass, PencilLine, Plus, PushPin, PushPinSlash, Sparkle, Stop, Warning, X } from "@phosphor-icons/react";
 import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -66,6 +67,8 @@ const TOOL_BUTTON = "icon-button h-7 w-7 p-0 rounded-control text-muted-foregrou
 const PILL =
   "gap-1 h-7 py-0 px-2 border-0 border-none border-current rounded-control bg-transparent bg-position-[0_0] text-secondary-text text-sm-plus font-medium whitespace-nowrap hover:bg-hover hover:text-foreground";
 const PILL_FOCUS = "focus-visible:[outline:none] focus-visible:shadow-[0_0_0_0.125rem_var(--blue)]";
+// Right above the keyboard the row ends before the button that hides it.
+const DOCKED_TOOLS = "[html.keyboard-docked:has(.hide-keyboard-fab)_form:focus-within_&]:pr-[calc(var(--control-touch)+var(--space-3))]";
 // The round send (stop) button of the composer.
 const SEND =
   "flex-none w-8 h-8 ml-auto p-0 rounded-[50%] [background:var(--blue)] text-primary-foreground [transition:background-color_var(--motion-fast,0.15s)_ease,color_var(--motion-fast,0.15s)_ease] enabled:hover:bg-primary-hover disabled:[background:var(--hover)] disabled:text-muted-foreground disabled:opacity-100 disabled:cursor-default";
@@ -91,7 +94,7 @@ type Message = {
   plan?: PlanState;
 };
 // The plan card, loaded with the first plan.
-const AiPlanCard = lazy(() => import("./ai-plan").then((m) => ({ default: m.AiPlanCard })));
+const AiPlanCard = lazy(() => loadView(() => import("./ai-plan").then((m) => ({ default: m.AiPlanCard }))));
 // The open page as the panel knows it.
 export type AskCurrentPage = { id: string; title: string; kind?: string; editable?: boolean; encrypted?: boolean; hasDate?: boolean };
 type Stored = { messages: Message[]; scope: string; across?: boolean; onlyAnswer?: boolean };
@@ -788,7 +791,7 @@ function Conversation({
                 }
               }}
             />
-            <div className="flex items-center gap-0.5 min-w-0 -ml-1.5">
+            <div className={cn("flex items-center gap-0.5 min-w-0 -ml-1.5", DOCKED_TOOLS)}>
               <span className="relative inline-flex flex-initial items-center min-w-0" title={t("Wo soll gesucht werden?", "Where to look?")}>
                 <MagnifyingGlass size={13} aria-hidden="true" className="absolute left-2.25 z-1 text-muted-foreground pointer-events-none" />
                 <Select

@@ -7,8 +7,10 @@ import type { InstanceSettings } from "@/modules/instance/instance-settings";
 import { modulesOffChange } from "@/modules/feature-modules/instance-modules";
 import { securityEvent } from "@/modules/auth/security-events";
 import type { Identity } from "@/modules/shared/types";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 
 export async function instanceSettingsChanged(user: Identity, previous: InstanceSettings, saved: InstanceSettings) {
+  if (previous.trashDays !== saved.trashDays) treeChangedOnCommit("*");
   // Who may get in, and how: sign-up for anyone, demo accounts,
   // invitation links (#320) and the two-factor requirement – a
   // security event each; opening them alerts the administrators

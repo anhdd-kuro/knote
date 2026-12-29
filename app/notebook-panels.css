@@ -21,7 +21,7 @@
   background: var(--ink-bar-active);
   color: var(--ink-bar-bg);
 }
-.ink-panel-head h3 {
+.ink-panel-head h2 {
   margin: 0 auto 0 0;
   font-size: var(--text-base);
   font-weight: 600;

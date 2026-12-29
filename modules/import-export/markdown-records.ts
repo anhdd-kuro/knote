@@ -2,7 +2,8 @@
 // Obsidian keeps notes): the title from "title:", the first heading or the
 // file name, properties from the frontmatter by name, the rest as the
 // record document. Missing properties can be created with a guessed type.
-import { parseCheckbox, readNumber } from "@/modules/database-model/table-database";
+import { taskRulesChanged } from "@/modules/databases/row-live";
+import { columnReading, parseCheckbox, readColumnDate, readColumnNumber, type ColumnReading } from "@/modules/database-model/table-database";
 import { isMultiPerson, personCell } from "@/modules/database-model/person-values";
 import { colorOptions } from "@/modules/database-model/option-colors";
 import { isTagField, syncTagFieldOptions, tagCells } from "@/modules/databases/tag-fields";
@@ -24,7 +25,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { ACCESS_ROW, pageRole, requirePage, type AccessRow } from "@/modules/workspaces/permissions";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { readZip } from "./archive";
-import { storedDocument } from "@/modules/document-model/document-server";
+import { storedDocument, escaped } from "@/modules/document-model/document-server";
 import { markdownToHtmlAsync } from "./markdown-import";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { enforceUserStorage } from "@/modules/admin/user-limits";
@@ -129,6 +130,9 @@ export type MarkdownImportPlan = {
   skipped: string[];
   // Files exported from this database whose record still exists.
   existing: number;
+  // Values that are no number or date for their property: they stay as
+  // text at the end of a new record's document.
+  unread: { name: string; values: number }[];
 };
 
 export type MarkdownImportResult = MarkdownImportPlan & { created?: number; updated?: number; fieldsCreated?: string[]; files?: number };
@@ -187,12 +191,27 @@ export async function importMarkdownRecords(
       existing.set(file.path, row);
     } catch {}
   }
-  const plan: MarkdownImportPlan = { records: parsed.length, matched: [], missing: [], skipped: [], existing: existing.size };
+  const plan: MarkdownImportPlan = { records: parsed.length, matched: [], missing: [], skipped: [], existing: existing.size, unread: [] };
+  // How the files together write the numbers and days of a property.
+  const readings = new Map<string, ColumnReading>();
+  const readValue = (field: Field, key: string, value: FrontmatterValue) => {
+    if (isNumber(value) && field.type === "number") return Number.isFinite(value) ? value : null;
+    const text = asText(value).trim();
+    const reading = readings.get(lower(key));
+    return field.type === "number" ? readColumnNumber(text, reading ?? {}) : (importDate(text, reading) ?? readColumnDate(text, reading));
+  };
   for (const [key, entry] of keys) {
     const field = fieldFor(key);
     if (!field) plan.missing.push(key === ALIASES_KEY ? { name: "Aliases", type: "aliases" } : { name: entry.name, type: guessType(entry.values).type });
     else if (computedTypes.includes(field.type) || field.type === "sprint" || field === titleField) plan.skipped.push(field.name);
-    else plan.matched.push(field.name);
+    else {
+      plan.matched.push(field.name);
+      if (field.type !== "number" && field.type !== "date") continue;
+      const filled = entry.values.filter((v) => asText(v).trim());
+      readings.set(key, columnReading(filled.map(asText)));
+      const values = filled.filter((v) => readValue(field, key, v) === null).length;
+      if (values) plan.unread.push({ name: field.name, values });
+    }
   }
   if (options.dryRun) return plan;
 
@@ -248,18 +267,15 @@ export async function importMarkdownRecords(
       return value;
     };
     type ImportedCell = string | number | boolean | string[] | { text: string; done: boolean }[];
-    const cellOf = async (field: Field, value: FrontmatterValue): Promise<ImportedCell | undefined> => {
+    const cellOf = async (field: Field, key: string, value: FrontmatterValue): Promise<ImportedCell | undefined> => {
       const list = (isList(value) ? value : [value]).map(asText).map((v) => v.trim()).filter(Boolean);
       const text = asText(value).trim();
       switch (field.type) {
-        case "number": {
-          const n = isNumber(value) ? value : readNumber(text);
-          return n !== null && Number.isFinite(n) ? n : undefined;
-        }
         case "checkbox":
           return isBoolean(value) ? value : (parseCheckbox(text) ?? text === "1");
+        case "number":
         case "date":
-          return importDate(text) ?? undefined;
+          return readValue(field, key, value) ?? undefined;
         case "select":
           return option(field, list[0] || "") ?? undefined;
         case "multiselect":
@@ -344,13 +360,15 @@ export async function importMarkdownRecords(
     const created: string[] = [];
     const rows = await mapAsync(parsed, async (file) => {
       const cells = new Map<string, ImportedCell>([[titleField?.id || "title", file.title]]);
+      const unread: string[] = [];
       for (const [key, value] of file.values) {
         const field = fieldFor(key);
         if (!field || field === titleField || computedTypes.includes(field.type) || field.type === "sprint") continue;
-        const cell = await cellOf(field, value);
+        const cell = await cellOf(field, key, value);
+        if (cell === undefined && (field.type === "number" || field.type === "date") && asText(value).trim()) unread.push(`${field.name}: ${asText(value).trim()}`);
         if (cell !== undefined && !(Array.isArray(cell) && !cell.length && field.type !== "multiselect")) cells.set(field.id, cell);
       }
-      return { file, cells: Object.fromEntries(cells) };
+      return { file, cells: Object.fromEntries(cells), unread };
     });
     // Properties this person may not change (modules/record-access/field-access.ts).
     await assertFieldsWritable(user, page, next, new Set(rows.flatMap((r) => Object.keys(r.cells))));
@@ -361,9 +379,10 @@ export async function importMarkdownRecords(
         .update(databasesTable)
         .set({ fields: JSON.stringify(next), version: sql`${databasesTable.version} + 1` })
         .where(eq(databasesTable.page_id, page.id));
+    await taskRulesChanged(page.id, { fields }, { fields: next });
     await syncTagFieldOptions(page.workspace_id);
     let updated = 0;
-    await forEachAsync(rows, async ({ file, cells }, i) => {
+    await forEachAsync(rows, async ({ file, cells, unread }, i) => {
       const rid = rowIds.get(file.path)!;
       const html = file.body ? await markdownToHtmlAsync(file.body, resolver(file.path)) : "";
       // Round trip: the exported record gets the file's values and text.
@@ -381,7 +400,8 @@ export async function importMarkdownRecords(
         return;
       }
       // An import: only properties the file does not carry get their default (#411).
-      const document = html ? storedDocument(html) : null;
+      const text = html + unread.map((line) => `<p>${escaped(line)}</p>`).join("");
+      const document = text ? storedDocument(text) : null;
       const serialized = JSON.stringify(withDefaults(next, cells, { creator: user.id, mode: "missing" }));
       if (serialized.length > 200000) throw new HttpError(413, `${file.path}: Datensatz zu groß.`);
       await orm.insert(rowsTable).values({ id: rid, page_id: page.id, cells: serialized, position: start + i, created_by: user.id, updated_by: user.id, content: document?.html ?? "" });

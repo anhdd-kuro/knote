@@ -9,11 +9,12 @@ import { orm } from "@/modules/platform/orm";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { HttpError } from "@/modules/platform/http-error";
-import { jobProgress } from "@/modules/platform/background-jobs";
+import { JOB_CANCELLED, jobProgress } from "@/modules/platform/background-jobs";
 import { maxUploadMbFor } from "@/modules/admin/user-limits";
 import { foldName } from "@/modules/shared/fold-name";
 import { checkNotionToken, listNotionRoots, parseNotionApi, type NotionClientOptions } from "./notion-api";
 import { requireImportParent, requireSpace, writeImport, type ImportResult } from "./write";
+import { notionKept, sweepNotionKept } from "./notion-kept";
 import type { Identity } from "@/modules/shared/types";
 
 const refuseDemo = (user: Identity) => {
@@ -51,11 +52,22 @@ export async function importNotion(
     .where(eq(membersTable.workspace_id, workspaceId));
   const member = (person: { name?: string; email?: string }) =>
     members.find((m) => (person.email && m.email.toLowerCase() === person.email.toLowerCase()) || (person.name && foldName(m.name) === foldName(person.name)))?.id;
-  const tree = await parseNotionApi(secret, items, { ...test, member, maxFileBytes: Math.min(IN_MEMORY_FILE_MB, await maxUploadMbFor(user)) * 1024 * 1024 });
+  sweepNotionKept();
+  const kept = notionKept(user.id, secret);
   try {
-    await jobProgress(0.9);
-    return await writeImport(user, workspaceId, spaceId, tree, "pages", { progress: { from: 0.9, to: 1 }, ...(parentId && { parentId }) });
-  } finally {
-    tree.close?.();
+    const tree = await parseNotionApi(secret, items, { ...test, kept, member, maxFileBytes: Math.min(IN_MEMORY_FILE_MB, await maxUploadMbFor(user)) * 1024 * 1024 });
+    try {
+      await jobProgress(0.9);
+      const result = await writeImport(user, workspaceId, spaceId, tree, "pages", { progress: { from: 0.9, to: 1 }, ...(parentId && { parentId }) });
+      kept.drop();
+      return result;
+    } finally {
+      tree.close?.();
+    }
+  } catch (error) {
+    // Cancelled on purpose: nothing stays. After any other end the next
+    // import goes on from what was read.
+    if (error instanceof HttpError && error.status === JOB_CANCELLED) kept.drop();
+    throw error;
   }
 }

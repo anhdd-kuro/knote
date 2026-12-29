@@ -6,6 +6,7 @@ import type { CollectionInfo } from "@/modules/search/collections";
 import { useState, useCallback, useMemo, useRef } from "react";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
+import { useLongPress } from "@/modules/ui/ui/long-press";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { useCenterPage } from "../use-center-page";
 import { shownLook as lookShown } from "@/modules/appearance/workspace-theme";
@@ -38,17 +39,38 @@ export function useNavigation({ core, dialogs, env, frames, pageOpening, places 
   // three ways to open a page are its hook's (use-center-page.ts).
   const besideRoom = wide && tabs.on;
   const { centerId, setCenterId, centerFocusBack, openPageAs, openPageByClick } = useCenterPage({ besideRoom, openPage, openSplit });
-  // Right-click on a page of an overview (an element with data-open-page):
-  // the three ways (modules/app-shell/ui/open-as-menu.tsx).
+  // Right-click or a long press on a page of an overview (an element with
+  // data-open-page): the three ways (modules/databases/ui/open-as-menu.tsx).
   const [openAsMenu, setOpenAsMenu] = useState<{ x: number; y: number; id: string; title: string; origin: HTMLElement } | null>(null);
-  useDocumentListener("contextmenu", (event) => {
+  const openAsFrom = useRef<HTMLElement | null>(null);
+  const pressPage = useLongPress((id, at) => {
+    const origin = openAsFrom.current;
+    if (!origin?.isConnected) return;
+    const box = origin.getBoundingClientRect();
+    setOpenAsMenu({ x: at.x || box.left + 12, y: at.y || box.bottom, id, title: origin.dataset.openTitle || origin.textContent?.trim() || "", origin });
+  });
+  const pageUnder = (event: Event) => {
     const origin = elementOf(event.target)?.closest<HTMLElement>("[data-open-page]");
     const id = origin?.dataset.openPage;
-    if (!origin || !id || event.defaultPrevented) return;
-    event.preventDefault();
-    const box = origin.getBoundingClientRect();
-    setOpenAsMenu({ x: event.clientX || box.left + 12, y: event.clientY || box.bottom, id, title: origin.dataset.openTitle || origin.textContent?.trim() || "", origin });
+    if (!origin || !id || event.defaultPrevented) return null;
+    openAsFrom.current = origin;
+    return pressPage.bind(id);
+  };
+  useDocumentListener("contextmenu", (event) => pageUnder(event)?.onContextMenu(event));
+  useDocumentListener("pointerdown", (event) => {
+    const page = pageUnder(event);
+    if (page) page.onPointerDown(event);
+    else pressPage.cancel();
   });
+  useDocumentListener("pointermove", (event) => pressPage.bind("").onPointerMove(event));
+  useDocumentListener("pointerup", () => pressPage.cancel());
+  useDocumentListener("pointercancel", () => pressPage.cancel());
+  useDocumentListener("touchend", (event) => pageUnder(event)?.onTouchEnd(event), { passive: false });
+  useDocumentListener("click", (event) => {
+    if (!pageUnder(event) || !pressPage.swallowed()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
   // `keepNav`: the drawer on phones stays open – a workspace switched in
   // the sidebar shows its pages there to pick one (see switchWorkspace).
   function go(s: Screen, keepNav = false) {

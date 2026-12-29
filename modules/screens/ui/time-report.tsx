@@ -8,6 +8,7 @@ import { CheckCircle, DownloadSimple, Printer } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { Select } from "@/modules/ui/ui/select";
+import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 import { ChartGraphic } from "@/modules/databases/ui/database-chart";
 import { printPage } from "@/modules/ui/ui/print-page";
@@ -44,6 +45,8 @@ export function TimeReport({ pageId, workspaceId, title }: { pageId?: string; wo
   const [filters, setFilters] = useState<Filters>(initial);
   const [report, setReport] = useState<TimeReportData | null>(null);
   const [error, setError] = useState("");
+  // Why the report did not come (modules/ui/ui/load-state.tsx).
+  const [failed, setFailed] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [showEntries, setShowEntries] = useState(false);
@@ -72,13 +75,19 @@ export function TimeReport({ pageId, workspaceId, title }: { pageId?: string; wo
     if (!data) return;
     setReport(data);
     setError("");
+    setFailed(null);
     setSeen((s) => ({
       people: new Map([...s.people, ...data.options.people.map((p) => [p.id, p.name] as const)]),
       databases: new Map([...s.databases, ...data.options.databases.map((p) => [p.id, p.title] as const)]),
       projects: new Map([...s.projects, ...data.options.projects.map((p) => [p.id, p.title] as const)]),
     }));
   }
-  useAbortableTask(request, { onSuccess: showReport, onError: (error) => setError(error.message) });
+  const [attempt, setAttempt] = useState(0);
+  const loadAgain = () => {
+    if (!report) setFailed(null);
+    setAttempt((n) => n + 1);
+  };
+  useAbortableTask(request, { reload: attempt, onSuccess: showReport, onError: (error) => setFailed(error) });
   const options = (map: Map<string, string>): Option[] => [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   const money = (n: number | null) =>
     n === null || !report ? "–" : new Intl.NumberFormat(LOCALE_TAG, { style: "currency", currency: report.currency }).format(n);
@@ -105,7 +114,7 @@ export function TimeReport({ pageId, workspaceId, title }: { pageId?: string; wo
         setMessage(
           result.skipped
             ? t(`${result.changed} Einträge geändert, ${result.skipped} ohne Bearbeitungsrechte übersprungen.`, `${result.changed} entries changed, ${result.skipped} skipped without edit rights.`)
-            : t(`${result.changed} Einträge geändert.`, `${result.changed} entries changed.`),
+            : result.changed === 1 ? t("1 Eintrag geändert.", "1 entry changed.") : t(`${result.changed} Einträge geändert.`, `${result.changed} entries changed.`),
         );
       showReport(await request());
     } catch (e) {
@@ -269,7 +278,15 @@ export function TimeReport({ pageId, workspaceId, title }: { pageId?: string; wo
         </p>
       )}
       {!ready && <p className="muted">{t("Bitte Start- und Enddatum wählen.", "Please choose a start and an end date.")}</p>}
-      {ready && !report && !error && <p className="muted">{t("Wird geladen …", "Loading …")}</p>}
+      {failed !== null && report && <LoadFailed size="sm" error={failed} onRetry={loadAgain} />}
+      {ready && !report && (
+        <LoadState
+          error={failed}
+          onRetry={loadAgain}
+        >
+          <p className="muted">{t("Wird geladen …", "Loading …")}</p>
+        </LoadState>
+      )}
       {report && (
         <div ref={printable} className="time-report-body">
           <h2 className="time-report-print-title m-[0_0_theme(--spacing-fixed-12)] text-[length:theme(--spacing-fixed-15)]">

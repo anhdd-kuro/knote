@@ -3,13 +3,13 @@
    ratings are tokens with a dark variant; a colour never stands alone –
    every button and swipe label has its word. */
 :root {
-  --study-again: #c2362f;
-  --study-hard: #a15c00;
-  --study-good: #1f7a3a;
+  --study-again: #b93029;
+  --study-hard: #935400;
+  --study-good: #1b6f34;
   --study-easy: #2c5fc9;
   --study-new: #2c5fc9;
   --study-learning: #b4441f;
-  --study-review: #1f7a3a;
+  --study-review: #1b6f34;
 }
 [data-theme="dark"] {
   --study-again: #f0857c;

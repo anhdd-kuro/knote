@@ -10,7 +10,7 @@ import { ColorSwatch } from "@/modules/ui/ui/color-swatch";
 import { Select } from "@/modules/ui/ui/select";
 import { colorLabel } from "@/modules/document-model/ui/color-label";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { PAGE_TAG_COLORS, type PageTagColor } from "@/modules/shared/page-properties";
 import { MAX_TILE_RULES, tileRuleOps, type TileLook, type TileRule } from "@/modules/document-model/tile-look";
 

@@ -14,7 +14,7 @@ import * as PageMenu from "@/modules/documents/ui/page-menu";
 import { MenuSwitch } from "@/modules/ui/ui/menu-switch";
 import { promptText } from "@/modules/ui/ui/confirm-dialog";
 import { encryptTitle, openSpace } from "@/modules/auth/ui/e2ee-store";
-import { showsFullWidth } from "@/modules/document-model/page-width-pref";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { runWorkspaceAction } from "./background-tasks";
 import {
   CalendarDot,
@@ -35,6 +35,7 @@ import {
   Flag,
   DownloadSimple,
   FileZip,
+  FolderSimple,
   Lock,
   Key,
   Archive,
@@ -115,6 +116,9 @@ export function PageContextMenu({
   setComments,
   setCoverPicker,
   allPagesWide,
+  showsWide,
+  wideFromAbove,
+  writesIn,
 }: {
   safePadding: ReturnType<typeof safeCollisionPadding>;
   pageMenu: { page: Page; x: number; y: number; today?: boolean; focusBack?: HTMLElement } | null;
@@ -162,6 +166,11 @@ export function PageContextMenu({
   setComments: Dispatch<SetStateAction<boolean>>;
   setCoverPicker: Dispatch<SetStateAction<boolean>>;
   allPagesWide: boolean;
+  showsWide: (page: Page) => boolean;
+  // Folders at full width through a folder above (#1899).
+  wideFromAbove: ReadonlySet<string>;
+  // Whether the person may make pages in that space.
+  writesIn: (spaceId: string) => boolean;
 }) {
   return (
     <>
@@ -328,12 +337,7 @@ export function PageContextMenu({
                   <Dropdown.Item
                     className="dropdown-item"
                     onSelect={async () => {
-                      try {
-                        await navigator.clipboard.writeText(url());
-                        notify(t("Link kopiert", "Link copied"));
-                      } catch {
-                        notifyError(t("Der Link konnte nicht kopiert werden. Bitte erlaube den Zugriff auf die Zwischenablage.", "The link could not be copied. Please allow access to the clipboard."));
-                      }
+                      if (await copyOrShow(url())) notify(t("Link kopiert", "Link copied"));
                     }}
                   >
                     <LinkIcon />
@@ -366,7 +370,7 @@ export function PageContextMenu({
                       </Dropdown.Item>
                       {/* Wider screens: on the first level, as before; the
                           phone's sheet keeps it under "Mehr …". */}
-                      {!sheetMenus && (
+                      {!sheetMenus && writesIn(target.space_id) && (
                         <Dropdown.Item className="dropdown-item" onSelect={() => addPage("document", target.id, target.space_id)}>
                           <Plus />
                           {t("Unterseite hinzufügen", "Add sub-page")}
@@ -419,15 +423,28 @@ export function PageContextMenu({
                       </Dropdown.Item>
                       <Dropdown.CheckboxItem
                         className="dropdown-item"
-                        checked={showsFullWidth(target.full_width, allPagesWide)}
-                        disabled={allPagesWide}
+                        checked={showsWide(target)}
+                        disabled={allPagesWide || wideFromAbove.has(target.id)}
                         onSelect={() => runWorkspaceAction(act({ action: "page.update", pageId: target.id, patch: { full_width: !target.full_width } }))}
                       >
                         <ArrowsOutLineHorizontal />
                         {t("Volle Breite", "Full width")}
-                        {allPagesWide && <small className="dropdown-hint">{t("Deine Einstellung", "Your setting")}</small>}
-                        <MenuSwitch on={showsFullWidth(target.full_width, allPagesWide)} />
+                        {allPagesWide ? <small className="dropdown-hint">{t("Deine Einstellung", "Your setting")}</small> : wideFromAbove.has(target.id) && <small className="dropdown-hint">{t("Vom Ordner darüber", "From the folder above")}</small>}
+                        <MenuSwitch on={showsWide(target)} />
                       </Dropdown.CheckboxItem>
+                      {/* "Auch in Unterordnern" (#1899). */}
+                      {target.kind === "folder" && (
+                        <Dropdown.CheckboxItem
+                          className="dropdown-item"
+                          checked={!!target.full_width_below || wideFromAbove.has(target.id)}
+                          disabled={wideFromAbove.has(target.id)}
+                          onSelect={() => runWorkspaceAction(act({ action: "page.update", pageId: target.id, patch: { full_width_below: !target.full_width_below } }))}
+                        >
+                          <FolderSimple />
+                          {t("Auch in Unterordnern", "Subfolders as well")}
+                          <MenuSwitch on={!!target.full_width_below || wideFromAbove.has(target.id)} />
+                        </Dropdown.CheckboxItem>
+                      )}
                     </PageMenu.Sub>
                   )}
                   {/* A submenu beside the menu; on phones a level of its own. */}
@@ -451,7 +468,7 @@ export function PageContextMenu({
                         </Dropdown.Item>
                       )
                     )}
-                    {canCreate && (
+                    {writesIn(target.space_id) && (
                       <>
                         {sheetMenus && (
                           <Dropdown.Item className="dropdown-item" onSelect={() => addPage("document", target.id, target.space_id)}>
@@ -465,10 +482,16 @@ export function PageContextMenu({
                             {t("Icon ändern", "Change icon")}
                           </Dropdown.Item>
                         )}
-                        <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setPageExport(true))}>
-                          <DownloadSimple />
-                          {t("Exportieren", "Export")}
-                        </Dropdown.Item>
+                      </>
+                    )}
+                    {canCreate && (
+                      <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setPageExport(true))}>
+                        <DownloadSimple />
+                        {t("Exportieren", "Export")}
+                      </Dropdown.Item>
+                    )}
+                    {writesIn(target.space_id) && (
+                      <>
                         {target.kind === "folder" && (
                           <Dropdown.Item className="dropdown-item" onSelect={() => runWorkspaceAction(downloadFolder(target.id))}>
                             <FileZip />

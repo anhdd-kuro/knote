@@ -53,7 +53,7 @@ export const PIN_JOURNAL_NOT_SHARED = "Ein Journal mit PIN oder eine geschützte
 // The locks a page lies behind, whoever asks: journals with a PIN
 // ("journal:<id>") and protected pages (#950) by their space
 // ("protected:<space>" – one unlock opens all of a space's).
-async function pageShields(pageId: string) {
+export async function pageShields(pageId: string) {
   const out = new Set<string>();
   for (const lock of await enclosingLocks(pageId)) {
     if (lock.protected_at) out.add(`protected:${lock.space_id}`);

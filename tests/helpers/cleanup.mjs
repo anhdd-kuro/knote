@@ -2,6 +2,7 @@
 // temporary data folder when its process ends, so test runs do not fill
 // the disk (OCR language data alone is ~56 MB per folder).
 import { rmSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { isMainThread } from "node:worker_threads";
@@ -14,6 +15,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // when another test file in the same process loaded Next first – as in the
 // PostgreSQL run, where the files share a process.
 if (typeof globalThis.AsyncLocalStorage !== "function") globalThis.AsyncLocalStorage = AsyncLocalStorage;
+
+// Components import their style sheets, which only the build reads.
+registerHooks({ load: (url, context, next) => (/\.css(\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, context)) });
 
 // The server's language catalogues load on first use (instrumentation.ts
 // sets up the loader in the app; modules/i18n/i18n-catalogs-server.ts) – in the test

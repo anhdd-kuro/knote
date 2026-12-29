@@ -11,12 +11,13 @@ import { useCallback, lazy, Suspense, useState } from "react";
 import { useWindowListener, useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowsOut } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { RECORD_DOCK_MEDIA } from "@/modules/ui/side-panel";
 import { recordLinkOf } from "@/modules/publishing/public-nav";
 
-const SidePanel = lazy(() => import("@/modules/settings-kit/ui/side-panel"));
+const SidePanel = lazy(() => loadView(() => import("@/modules/settings-kit/ui/side-panel")));
 
 // What of the record's page the panel shows: not the page's frame (header,
 // publication line, back link, path, footer) nor anything that runs.

@@ -89,7 +89,8 @@ const swatchStyle = (color: string): CSSProperties & { "--swatch": string } => (
 const WEEK = "display-grid grid-cols-7 text-center text-sm";
 const WEEK_DAY = "relative pt-px pb-1.5 text-secondary-text tabular-nums";
 const WEEK_MARKED = `${MARK_DOT} after:bottom-px`;
-const WEEK_LETTER = "text-xs font-medium text-muted-foreground";
+// A mark: the day's name says the whole weekday.
+const WEEK_LETTER = "text-xs font-medium text-muted-foreground before:content-[attr(data-letter)]";
 const DAY_BUTTON = "group inline-flex h-full w-full cursor-pointer items-center justify-center [border:0] [background:none] p-0 text-inherit font-inherit focus-visible:outline-none";
 const WEEK_DAY_BUTTON = `${DAY_BUTTON} flex-col gap-px`;
 const DAY_NUMBER = "inline-flex items-center justify-center rounded-full group-focus-visible:outline-2 group-focus-visible:outline-offset-1 group-focus-visible:outline-primary";
@@ -99,7 +100,7 @@ const dayNumber = (size: "size-5.5" | "size-6", today: boolean, picked: boolean)
     : picked
       ? `${DAY_NUMBER} ${size} bg-hover font-semibold text-foreground inset-ring-[0.09375rem] inset-ring-primary`
       : `${DAY_NUMBER} ${size} group-hover-any:bg-hover`;
-const FOOT_LINK = "inline-flex items-center gap-1.25 text-sm text-muted-foreground no-underline hover-any:text-foreground";
+const FOOT_LINK = "inline-flex min-h-6 items-center gap-1.25 text-sm text-muted-foreground no-underline hover-any:text-foreground";
 
 export default function SidebarCalendar({
   workspaceId,
@@ -405,7 +406,7 @@ export default function SidebarCalendar({
 
   return (
     <div className="sidebar-calendar pb-2">
-      <section className="mx-2.5 mb-2.5 rounded-[0.5rem] border border-border px-1.5 pt-1.5 pb-1" aria-label={t("Kalender", "Calendar")}>
+      <section className="mx-2.5 mb-2.5 rounded-[0.5rem] border border-border px-1.5 pt-1.5 pb-1" aria-label={t("Kalender in der Seitenleiste", "Calendar in the sidebar")}>
         <div className="mb-0.5 flex items-center gap-0.5">
           <button
             type="button"
@@ -483,9 +484,7 @@ export default function SidebarCalendar({
                     day,
                     WEEK_DAY_BUTTON,
                     <>
-                      <span className={WEEK_LETTER} aria-hidden>
-                        {weekday(new Date(`${day}T12:00:00`).getDay())}
-                      </span>
+                      <span className={WEEK_LETTER} data-letter={weekday(new Date(`${day}T12:00:00`).getDay())} aria-hidden />
                       <span className={dayNumber("size-6", day === today, day === selected && day !== today)}>{Number(day.slice(8))}</span>
                     </>,
                   )}

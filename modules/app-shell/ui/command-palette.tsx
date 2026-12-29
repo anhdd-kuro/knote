@@ -38,12 +38,13 @@ import { openModeOf, type OpenMode } from "@/modules/settings-kit/open-place";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { usePanelQuery, waitForInput } from "@/modules/ui/ui/query-boundary";
-import { Modal, PageIcon, api, deviceOffline, friendlyError } from "@/modules/ui/ui/ui";
+import { Modal, PageIcon, api, deviceOffline } from "@/modules/ui/ui/ui";
 import { ago } from "@/modules/ui/ui/format";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { hiddenFeatureCommands } from "./palette-features";
 import { NO_NARROW, PaletteFilterRow, narrowed, type PaletteNarrow } from "./palette-filters";
+import { LoadState, SearchFailed } from "@/modules/ui/ui/load-state";
 import { SearchTagFilter, useTagSuggest } from "@/modules/documents/ui/tag-suggestions";
 import { isPdfName } from "@/modules/shared/file-url";
 import { openPdfPanel } from "@/modules/ui/ui/pdf-loader";
@@ -332,6 +333,8 @@ function PaletteBody({
   const commandsOnly = query.startsWith(">");
   const typed = !!query.trim();
   const searchingText = typed && !commandsOnly;
+  // Raised to search again: after a failure, or when an answer never comes.
+  const [attempt, setAttempt] = useState(0);
   // A person, a page or a date narrows the search even with no words typed.
   const narrowedNow = narrowed(narrow);
   const searchActive = (typed || narrowedNow) && !commandsOnly;
@@ -370,8 +373,8 @@ function PaletteBody({
     },
     !!chatSearch && searchingText && kind === "all" && !narrowedNow && !narrow.titleOnly,
   );
-  const { data: searchResults, isFetching: searching, error: searchError, refetch: retrySearch } = usePanelQuery<SearchResult[]>(
-    ["palette-search", workspaceId, query, kind, space, noDays, sort, commentsHidden, zone, narrow],
+  const { data: searchResults, isFetching: searching, error: searchError } = usePanelQuery<SearchResult[]>(
+    ["palette-search", workspaceId, query, kind, space, noDays, sort, commentsHidden, zone, narrow, attempt],
     async (signal) => {
       await waitForInput(signal, 200);
       const params = new URLSearchParams({ workspace: workspaceId, q: query, kind, tz: zone });
@@ -512,6 +515,11 @@ function PaletteBody({
     if (at.top < view.top + pad) box.scrollTop -= view.top + pad - at.top;
     else if (at.bottom > view.bottom - pad) box.scrollTop += at.bottom - (view.bottom - pad);
   }, [activeId, activeIndex, defaultIndex]);
+  // The button pressed goes away with the message: the focus back to the input.
+  const searchAgain = () => {
+    if (list.current?.contains(document.activeElement)) hashTags.fieldProps.ref.current?.focus();
+    setAttempt((n) => n + 1);
+  };
   const runItem = (item: PaletteItem, mode: OpenMode = "here") => {
     const target = { split, tab };
     if (item.kind === "ask") {
@@ -735,64 +743,10 @@ function PaletteBody({
           )}
         </PaletteFilterRow>
       </div>
-      {searchError && (
-        <div role="alert" className="flex items-center gap-fixed-8 p-fixed-12 text-danger">
-          <span>{friendlyError(searchError)}</span>
-          <button type="button" className="button compact" onClick={async () => {
-            hashTags.fieldProps.ref.current?.focus();
-            await retrySearch();
-          }}>
-            {t("Erneut versuchen", "Try again")}
-          </button>
-        </div>
-      )}
       <div className="palette-body flex-1 flex gap-(--palette-inset) p-[0_var(--palette-inset)]">
         {/* One list for hits, recent pages and commands: the input keeps the
             focus and names the highlighted row (aria-activedescendant). */}
-        <div ref={list} className="palette-list" id="palette-list" role="listbox" aria-label={t("Ergebnisse und Befehle", "Results and commands")}>
-          {askItems.map((item, i) =>
-            item.kind === "ask" &&
-            option(
-              item,
-              i,
-              <>
-                <Sparkle size={18} aria-hidden="true" />
-                <span className="palette-text">
-                  <span className="palette-title">
-                    {t("KI fragen", "Ask AI")}
-                    <span className="palette-ask-query"> — „{item.question}“</span>
-                  </span>
-                </span>
-              </>,
-            ),
-          )}
-          {recentGroups.map((group, g) => {
-            const offset = askItems.length + recentGroups.slice(0, g).reduce((n, x) => n + x.items.length, 0);
-            return (
-              <div key={group.bucket} className="search-results palette-group palette-recent" role="group" aria-labelledby={`palette-recent-${group.bucket}`}>
-                <small className="palette-group-title" id={`palette-recent-${group.bucket}`}>
-                  {ageLabel(group.bucket)}
-                </small>
-                {group.items.map((p, i) => {
-                  const path = resultPath(p);
-                  return option(
-                    items[offset + i],
-                    offset + i,
-                    <>
-                      <PageIcon name={shownPageIcon(p.icon, p.kind === "row" ? "row" : p.kind)} />
-                      <span className="palette-text">
-                        <span className="palette-title">
-                          {p.title || t("Ohne Titel", "Untitled")}
-                          {p.kind === "database" && <span className="palette-pill">{t("Datenbank", "Database")}</span>}
-                        </span>
-                        {meta(p, path)}
-                      </span>
-                    </>,
-                  );
-                })}
-              </div>
-            );
-          })}
+        <div ref={list} className="palette-list display-grid grid-cols-[minmax(0,1fr)] content-start">
           {paletteResults.length > 0 && (
             <div className="palette-results-head flex items-center justify-between gap-fixed-8 pr-fixed-10">
               <small className="palette-group-title" role="status">
@@ -821,133 +775,188 @@ function PaletteBody({
               </Dropdown.Root>
             </div>
           )}
-          {paletteResults.length > 0 && (
-            <div className="search-results palette-group" role="group" aria-label={t("Treffer", "Hits")}>
-              {paletteResults.map((p, i) => {
-                const path = resultPath(p);
-                const pdf = pdfHit(p);
-                return option(
-                  items[resultStart + i],
-                  resultStart + i,
-                  <>
-                    <PageIcon name={shownPageIcon(p.icon, p.kind === "comment" || p.kind === "file" ? "document" : p.kind)} />
-                    <span className="palette-text" {...(pdf ? { "data-pdf-src": pdf, "data-pdf": p.title } : {})}>
-                      <span className="palette-title">
-                        <Highlighted text={p.kind === "comment" ? commentHitTitle(p.title, t) : p.title} terms={terms} />
-                        {p.alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {p.alias}</span>}
-                        {p.kind === "database" && <span className="palette-pill">{t("Datenbank", "Database")}</span>}
-                      </span>
-                      {p.pageTitle && (p.kind === "comment" || p.kind === "file") && (
-                        <small className="search-context">
-                          {p.kind === "comment" ? t(`Kommentar in ${p.pageTitle}`, `Comment in ${p.pageTitle}`) : t(`Datei in ${p.pageTitle}`, `File in ${p.pageTitle}`)}
-                        </small>
-                      )}
-                      {meta(p, path)}
-                      {p.snippet && (
-                        <small className="search-snippet">
-                          <SearchSnippet text={p.snippet} />
-                        </small>
-                      )}
-                    </span>
-                    {pdf && (
-                      <button
-                        type="button"
-                        className="icon-button palette-side-panel"
-                        aria-label={t(`„${p.title}“ im Seitenfenster öffnen`, `Open “${p.title}” in the side panel`)}
-                        title={t("Im Seitenfenster öffnen", "Open in side panel")}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          close();
-                          openPdfPanel(pdf, p.title);
-                        }}
-                      >
-                        <SidebarSimple size={16} />
-                      </button>
-                    )}
-                  </>,
-                );
-              })}
-            </div>
-          )}
-          {shownChat.length > 0 && (
-            <div className="search-results palette-group chat-hits" role="group" aria-labelledby="palette-chat-title">
-              <small className="palette-group-title" id="palette-chat-title">
-                {t("Chat", "Chat")}
-              </small>
-              {shownChat.map((hit, i) =>
-                option(
-                  items[chatStart + i],
-                  chatStart + i,
-                  <>
-                    <ChatCircleText size={18} aria-hidden="true" />
-                    <span className="palette-text">
-                      <span className="palette-title">{hit.kind === "direct" ? t("Direktnachricht", "Direct message") : `#${hit.general ? t("Allgemein", "General") : hit.channelName}`}</span>
-                      <small className="palette-meta">
-                        {[hit.author, displayDateTime(new Date(hit.createdAt))].filter(Boolean).map((part) => <span key={part}>{part}</span>)}
-                      </small>
-                      {hit.snippet && <small className="search-snippet">{hit.snippet}</small>}
-                    </span>
-                  </>,
-                ),
-              )}
-            </div>
-          )}
+          {searchError && <SearchFailed onRetry={searchAgain} />}
           {none && !shownActions.length && (
             <div className="empty-state text-center items-center small" role="status">
               {t("Nichts gefunden.", "Nothing found.")}
             </div>
           )}
-          {unfilterItems.map((item) => (
-            <div key={item.id} className="command-actions gap-fixed-2 palette-group">
-              {option(
-                item,
-                unfilterStart,
-                <>
-                  <FunnelX size={17} aria-hidden="true" />
-                  <span>
-                    {hidden >= 50
-                      ? t("Mehr als 50 Treffer ohne den Filter zeigen", "Show more than 50 hits without the filter")
-                      : hidden === 1
-                        ? t("1 Treffer ohne den Filter zeigen", "Show 1 hit without the filter")
-                        : t(`${hidden} Treffer ohne den Filter zeigen`, `Show ${hidden} hits without the filter`)}
-                  </span>
-                </>,
-              )}
-            </div>
-          ))}
-          {shownActions.length > 0 && (
-            <div className="command-actions gap-fixed-2 palette-group" role="group" aria-labelledby="palette-actions-title">
-              <small className="palette-group-title" id="palette-actions-title">
-                {t("Aktionen", "Actions")}
-              </small>
-              {shownActions.map((action, i) =>
-                option(
-                  items[actionStart + i],
-                  actionStart + i,
+          {/* Only options: the number of hits, the order and "Nothing found"
+              stand before the listbox, not in it; "Ask AI" is shown above them. */}
+          <div className="palette-options-list" id="palette-list" role="listbox" aria-label={t("Ergebnisse und Befehle", "Results and commands")}>
+            {askItems.map((item, i) =>
+              item.kind === "ask" && (
+                <div key={item.id} className="-order-1">
+                  {option(
+                    item,
+                    i,
+                    <>
+                      <Sparkle size={18} aria-hidden="true" />
+                      <span className="palette-text">
+                        <span className="palette-title">
+                          {t("KI fragen", "Ask AI")}
+                          <span className="palette-ask-query"> — „{item.question}“</span>
+                        </span>
+                      </span>
+                    </>,
+                  )}
+                </div>
+              ),
+            )}
+            {recentGroups.map((group, g) => {
+              const offset = askItems.length + recentGroups.slice(0, g).reduce((n, x) => n + x.items.length, 0);
+              return (
+                <div key={group.bucket} className="search-results palette-group palette-recent" role="group" aria-labelledby={`palette-recent-${group.bucket}`}>
+                  <small className="palette-group-title" id={`palette-recent-${group.bucket}`}>
+                    {ageLabel(group.bucket)}
+                  </small>
+                  {group.items.map((p, i) => {
+                    const path = resultPath(p);
+                    return option(
+                      items[offset + i],
+                      offset + i,
+                      <>
+                        <PageIcon name={shownPageIcon(p.icon, p.kind === "row" ? "row" : p.kind)} />
+                        <span className="palette-text">
+                          <span className="palette-title">
+                            {p.title || t("Ohne Titel", "Untitled")}
+                            {p.kind === "database" && <span className="palette-pill">{t("Datenbank", "Database")}</span>}
+                          </span>
+                          {meta(p, path)}
+                        </span>
+                      </>,
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {paletteResults.length > 0 && (
+              <div className="search-results palette-group" role="group" aria-label={t("Treffer", "Hits")}>
+                {paletteResults.map((p, i) => {
+                  const path = resultPath(p);
+                  const pdf = pdfHit(p);
+                  return option(
+                    items[resultStart + i],
+                    resultStart + i,
+                    <>
+                      <PageIcon name={shownPageIcon(p.icon, p.kind === "comment" || p.kind === "file" ? "document" : p.kind)} />
+                      <span className="palette-text" {...(pdf ? { "data-pdf-src": pdf, "data-pdf": p.title } : {})}>
+                        <span className="palette-title">
+                          <Highlighted text={p.kind === "comment" ? commentHitTitle(p.title, t) : p.title} terms={terms} />
+                          {p.alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {p.alias}</span>}
+                          {p.kind === "database" && <span className="palette-pill">{t("Datenbank", "Database")}</span>}
+                        </span>
+                        {p.pageTitle && (p.kind === "comment" || p.kind === "file") && (
+                          <small className="search-context">
+                            {p.kind === "comment" ? t(`Kommentar in ${p.pageTitle}`, `Comment in ${p.pageTitle}`) : t(`Datei in ${p.pageTitle}`, `File in ${p.pageTitle}`)}
+                          </small>
+                        )}
+                        {meta(p, path)}
+                        {p.snippet && (
+                          <small className="search-snippet">
+                            <SearchSnippet text={p.snippet} />
+                          </small>
+                        )}
+                      </span>
+                      {pdf && (
+                        <button
+                          type="button"
+                          className="icon-button palette-side-panel"
+                          aria-label={t(`„${p.title}“ im Seitenfenster öffnen`, `Open “${p.title}” in the side panel`)}
+                          title={t("Im Seitenfenster öffnen", "Open in side panel")}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            close();
+                            openPdfPanel(pdf, p.title);
+                          }}
+                        >
+                          <SidebarSimple size={16} />
+                        </button>
+                      )}
+                    </>,
+                  );
+                })}
+              </div>
+            )}
+            {shownChat.length > 0 && (
+              <div className="search-results palette-group chat-hits" role="group" aria-labelledby="palette-chat-title">
+                <small className="palette-group-title" id="palette-chat-title">
+                  {t("Chat", "Chat")}
+                </small>
+                {shownChat.map((hit, i) =>
+                  option(
+                    items[chatStart + i],
+                    chatStart + i,
+                    <>
+                      <ChatCircleText size={18} aria-hidden="true" />
+                      <span className="palette-text">
+                        <span className="palette-title">{hit.kind === "direct" ? t("Direktnachricht", "Direct message") : `#${hit.general ? t("Allgemein", "General") : hit.channelName}`}</span>
+                        <small className="palette-meta">
+                          {[hit.author, displayDateTime(new Date(hit.createdAt))].filter(Boolean).map((part) => <span key={part}>{part}</span>)}
+                        </small>
+                        {hit.snippet && <small className="search-snippet">{hit.snippet}</small>}
+                      </span>
+                    </>,
+                  ),
+                )}
+              </div>
+            )}
+            {unfilterItems.map((item) => (
+              <div key={item.id} className="command-actions gap-fixed-2 palette-group">
+                {option(
+                  item,
+                  unfilterStart,
                   <>
-                    <action.icon size={17} />
-                    <span>{action.label}</span>
+                    <FunnelX size={17} aria-hidden="true" />
+                    <span>
+                      {hidden >= 50
+                        ? t("Mehr als 50 Treffer ohne den Filter zeigen", "Show more than 50 hits without the filter")
+                        : hidden === 1
+                          ? t("1 Treffer ohne den Filter zeigen", "Show 1 hit without the filter")
+                          : t(`${hidden} Treffer ohne den Filter zeigen`, `Show ${hidden} hits without the filter`)}
+                    </span>
                   </>,
-                ),
-              )}
-            </div>
+                )}
+              </div>
+            ))}
+            {shownActions.length > 0 && (
+              <div className="command-actions gap-fixed-2 palette-group" role="group" aria-labelledby="palette-actions-title">
+                <small className="palette-group-title" id="palette-actions-title">
+                  {t("Aktionen", "Actions")}
+                </small>
+                {shownActions.map((action, i) =>
+                  option(
+                    items[actionStart + i],
+                    actionStart + i,
+                    <>
+                      <action.icon size={17} />
+                      <span>{action.label}</span>
+                    </>,
+                  ),
+                )}
+              </div>
+            )}
+            {createItems.map((item) => (
+              <div key={item.id} className="command-actions gap-fixed-2 palette-group">
+                {option(
+                  item,
+                  createStart,
+                  <>
+                    <Plus size={17} aria-hidden="true" />
+                    <span className="palette-text">
+                      <span className="palette-title">{t(`Seite „${newTitle}“ erstellen`, `Create page “${newTitle}”`)}</span>
+                      {newPage?.place && <small className="palette-meta">{t(`In „${newPage.place}“`, `In “${newPage.place}”`)}</small>}
+                    </span>
+                  </>,
+                )}
+              </div>
+            ))}
+          </div>
+          {searching && !paletteResults.length && !commandsOnly && (
+            <LoadState key={query} error={null} onRetry={searchAgain}>
+              <ListSkeleton rows={4} label={t("Suche läuft …", "Searching …")} />
+            </LoadState>
           )}
-          {createItems.map((item) => (
-            <div key={item.id} className="command-actions gap-fixed-2 palette-group">
-              {option(
-                item,
-                createStart,
-                <>
-                  <Plus size={17} aria-hidden="true" />
-                  <span className="palette-text">
-                    <span className="palette-title">{t(`Seite „${newTitle}“ erstellen`, `Create page “${newTitle}”`)}</span>
-                    {newPage?.place && <small className="palette-meta">{t(`In „${newPage.place}“`, `In “${newPage.place}”`)}</small>}
-                  </span>
-                </>,
-              )}
-            </div>
-          ))}
-          {searching && !paletteResults.length && !commandsOnly && <ListSkeleton rows={4} label={t("Suche läuft …", "Searching …")} />}
           {!items.length && !searching && !searchError && !none && (
             <div className="empty-state text-center items-center small">
               {query.trim() || narrowedNow

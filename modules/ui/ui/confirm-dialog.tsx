@@ -23,20 +23,23 @@ import { htmlElementOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { Dialog } from "@base-ui/react/dialog";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { keepKeysGoing, useOutsidePressArmed, useUnmountOnClose } from "@/modules/ui/ui/escape-layers";
 import { useAboveModalMenus } from "@/modules/ui/ui/modal-menu";
 
 // "danger": the confirming button red; "ask": the primary one; "prompt": a
 // text field above the buttons, its value the answer (null: cancelled).
-type Kind = "danger" | "ask" | "prompt";
+// "which": two values of which one counts – "" for one's own, null for the
+// other; only its two buttons answer it.
+type Kind = "danger" | "ask" | "prompt" | "which";
 // A prompt's `suffix`: fixed text after the field (a file's extension,
 // #1138); `check`: what is wrong with the text, shown under the field
 // (the confirming button waits until it is right).
 // `choices`: a few ways to make what is named, the first one chosen; each
 // with the name it suggests, taken over as long as nothing was typed.
 type Choices = { label: string; list: { name: string; value: string }[]; onChoose: (index: number) => void };
-type Question = { id: number; kind: Kind; text: string; confirm: string; dismiss?: string; value: string; maxLength?: number; suffix?: string; check?: (value: string) => string | null; choices?: Choices; resolve: (answer: string | null) => void; returnTo: HTMLElement | null };
+type Question = { id: number; kind: Kind; text: string; confirm: string; dismiss?: string; values?: { label: string; text: string }[]; value: string; maxLength?: number; suffix?: string; check?: (value: string) => string | null; choices?: Choices; resolve: (answer: string | null) => void; returnTo: HTMLElement | null };
 // The safe button's label: the question's own, else "Abbrechen" – or
 // "Zurück" when the confirming button is already called "Abbrechen".
 export function dismissLabel(confirm: string, dismiss: string | undefined, t: (de: string, en: string) => string) {
@@ -70,7 +73,7 @@ const subscribe = (listener: () => void) => {
 // dropdown (which closes now), the dropdown's trigger.
 function focusOrigin() {
   const active = htmlElementOf(document.activeElement);
-  const menu = active?.closest<HTMLElement>("[role=menu]");
+  const menu = active?.closest<HTMLElement>("[role=menu], [data-fp-menu-content]");
   if (menu) {
     const trigger = menu.getAttribute("aria-labelledby");
     return trigger ? document.getElementById(trigger) : null;
@@ -89,7 +92,7 @@ function escape(event: KeyboardEvent) {
   if (event.key !== "Escape" || event.isComposing || !current) return;
   event.preventDefault();
   event.stopPropagation();
-  settle(false);
+  if (current.kind !== "which") settle(false);
 }
 
 // `answer`: the text (a prompt) or "" (confirmed); null: cancelled.
@@ -112,8 +115,10 @@ function cancelAfterEvent() {
   setTimeout(() => current === asked && settle(false));
 }
 
-function ask(kind: Kind, text: string, confirm: string, value = "", maxLength?: number, dismiss?: string, extra: Pick<Question, "suffix" | "check" | "choices"> = {}): Promise<string | null> {
-  // A newer question replaces an open one, which counts as cancelled.
+function ask(kind: Kind, text: string, confirm: string, value = "", maxLength?: number, dismiss?: string, extra: Pick<Question, "suffix" | "check" | "choices" | "values"> = {}): Promise<string | null> {
+  // A newer question replaces an open one, which counts as cancelled – but
+  // waits for one about two values: a text would go with it.
+  if (current?.kind === "which") return which.then(() => ask(kind, text, confirm, value, maxLength, dismiss, extra));
   settle(false);
   return new Promise<string | null>((resolve) => {
     current = { id: ++serial, kind, text, confirm, dismiss, value, maxLength, ...extra, resolve, returnTo: focusOrigin() };
@@ -139,6 +144,23 @@ export function confirmAsk(text: string, confirm: string, options: { dismiss?: s
   return ask("ask", text, confirm, "", undefined, options.dismiss).then((answer) => answer !== null);
 }
 
+// Somebody else changed a value while this person typed another: which one
+// counts. True for their own. Neither Escape nor a click beside it answers,
+// so what was typed never goes by accident.
+let which: Promise<unknown> = Promise.resolve();
+export function mineCounts(name: string, mine: string, theirs: string): Promise<boolean> {
+  const empty = tr("leer", "empty");
+  const text = tr(`„${name}“ wurde inzwischen geändert. Welcher Wert zählt?`, `“${name}” was changed meanwhile. Which value counts?`);
+  const values = [
+    { label: tr("Deine Änderung", "Your change"), text: mine || empty },
+    { label: tr("Aktueller Wert", "Current value"), text: theirs || empty },
+  ];
+  if (!hosts) return Promise.resolve(typeof window !== "undefined" && window.confirm([text, ...values.map((v) => `${v.label}: ${v.text}`)].join("\n\n")));
+  const answer = ask("which", text, tr("Meine Änderung übernehmen", "Apply my change"), "", undefined, tr("Aktuellen Wert behalten", "Keep current value"), { values });
+  which = answer;
+  return answer.then((mine) => mine !== null);
+}
+
 // A short text asked for (a name): resolves the trimmed text, or null when
 // cancelled or left empty. The field starts with `value`, selected.
 export function promptText(
@@ -159,6 +181,7 @@ export function ConfirmHost() {
   const question = useSyncExternalStore(subscribe, () => current, () => null);
   const cancel = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   // The prompt's text, started anew for every question.
   const [draft, setDraft] = useState({ id: 0, value: "", choice: 0 });
   const choice = question && draft.id === question.id ? draft.choice : 0;
@@ -181,6 +204,10 @@ export function ConfirmHost() {
     if (field.current) {
       field.current.focus({ preventScroll: true });
       field.current.select();
+    } else if (question?.kind === "which") {
+      // It may come while someone still types: neither choice has
+      // the focus, so no key press decides (#1611).
+      popup.current?.focus({ preventScroll: true });
     } else cancel.current?.focus({ preventScroll: true });
     return false;
   };
@@ -204,12 +231,15 @@ export function ConfirmHost() {
           details.allowPropagation();
           return;
         }
+        // Two values: only the two buttons answer.
+        if (question?.kind === "which") return details.cancel();
         cancelAfterEvent();
       }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="modal-overlay confirm-overlay" forceRender data-state={question ? "open" : "closed"} />
         {/* A question: role="alertdialog"; a prompt: role="dialog". */}
         <Dialog.Popup
+          ref={popup}
           role={prompt ? "dialog" : "alertdialog"}
           className={`modal confirm-dialog${prompt ? " confirm-prompt" : ""}`}
           aria-describedby={undefined}
@@ -273,7 +303,27 @@ export function ConfirmHost() {
                 )}
               </>
             ) : (
-              <Dialog.Title render={<p className="confirm-dialog-text [line-height:1.5] whitespace-pre-line wrap-anywhere" />}>{question?.text}</Dialog.Title>
+              <>
+                <Dialog.Title render={<p className="confirm-dialog-text [line-height:1.5] whitespace-pre-line wrap-anywhere" />}>{question?.text}</Dialog.Title>
+                {question?.values && (
+                  <dl className="confirm-values">
+                    {question.values.map(({ label, text }) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>
+                          {text.length > 200 ? (
+                            <span role="region" aria-label={label} tabIndex={0}>
+                              {text}
+                            </span>
+                          ) : (
+                            text
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </>
             )}
             <div className="modal-actions">
               <button ref={cancel} type="button" className="button" onClick={() => settle(false)}>

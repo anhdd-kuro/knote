@@ -12,6 +12,7 @@ import { toggleHeading } from "../document-model/document-schema";
 import { BLOCK_COLOR_TYPES, blockColor } from "../document-model/block-colors";
 import { MAX_COLUMNS } from "./document-blocks";
 import { containsColumns } from "../document-model/columns-block";
+import { blockPlainText } from "@/modules/document-model/inline-text";
 import { beginUndoStep } from "@/modules/editor-kit/node-target";
 import type { JsonValue } from "@/modules/shared/json-value";
 
@@ -219,7 +220,7 @@ export function blockToToggle(trn: Transaction, pos: number, heading: number | n
 export function blockToMath(trn: Transaction, pos: number): boolean {
   const node = trn.doc.nodeAt(pos);
   if (!node?.isTextblock) return false;
-  const math = textBlock(trn, { type: "mathBlock" }, node.textContent.trim(), node.attrs.blockId);
+  const math = textBlock(trn, { type: "mathBlock" }, blockPlainText(node).trim(), node.attrs.blockId);
   const fragment = Fragment.from(math);
   if (!canReplace(trn, pos, pos + node.nodeSize, fragment)) return false;
   trn.replaceWith(pos, pos + node.nodeSize, fragment);

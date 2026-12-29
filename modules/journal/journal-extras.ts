@@ -28,6 +28,7 @@ import { htmlState, stateHtml } from "@/modules/document-model/document-server";
 import { HttpError } from "@/modules/platform/http-error";
 import { appUnlockInfo, dropAppUnlockTarget } from "@/modules/auth/app-unlock";
 import { isGuest, memberRole, pageRole, requirePage } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { calendarRange } from "@/modules/database-model/database-calendar";
 import { visibleRows } from "@/modules/record-access/row-access";
@@ -76,6 +77,8 @@ export {
 import { dropLiveProjections } from "@/modules/document-model/shared-live";
 import { JOURNAL_TREE } from "@/modules/page-locks/lock-descendants";
 import { journalLocked, settingsRow } from "@/modules/page-locks/page-locks";
+import { excerpt } from "@/modules/shared/excerpt";
+import { mapAsync } from "@/modules/shared/each-async";
 
 let cachedSchema: Awaited<ReturnType<typeof documentSchema>> | undefined;
 const schema = () => (cachedSchema ??= documentSchema());
@@ -326,8 +329,8 @@ export async function saveDayEntry(journal: Page, day: Page, input: Parameters<t
 
 // The days with what the journal page shows about them: trackers, place,
 // first photo, number of words.
-export async function journalDayDetails(journalId: string) {
-  return (
+export async function journalDayDetails(user: Identity, journalId: string) {
+  return await mapAsync(
     await orm
       .select({
         id: pagesTable.id,
@@ -344,8 +347,8 @@ export async function journalDayDetails(journalId: string) {
       .leftJoin(documentsTable, eq(documentsTable.page_id, pagesTable.id))
       .leftJoin(journalEntriesTable, eq(journalEntriesTable.page_id, pagesTable.id))
       .where(and(eq(pagesTable.parent_id, journalId), isNotNull(pagesTable.journal_date), isNull(pagesTable.deleted_at)))
-      .orderBy(desc(pagesTable.journal_date))
-  ).map(({ html, data, place, ...day }) => {
+      .orderBy(desc(pagesTable.journal_date)),
+    async ({ html, data, place, ...day }) => {
     let values: Record<string, number | boolean> = {};
     try {
       values = data ? JSON.parse(data) : {};
@@ -356,7 +359,7 @@ export async function journalDayDetails(journalId: string) {
       place: place || "",
       image: html?.match(imagePattern)?.[1] || null,
       words: words(html || ""),
-      excerpt: plainText(html || "").slice(0, 160),
+      excerpt: excerpt(plainText(await (await import("@/modules/document-model/link-labels-server")).labelsFor(user, html || "")), 160),
     };
   });
 }
@@ -438,6 +441,7 @@ export async function setJournalLock(user: Identity, journal: Page, pin: string 
     .set({ lock_hash: pin ? pinHash(pinSchema.parse(pin)) : null, lock_set_by: pin ? user.id : null })
     .where(eq(journalSettingsTable.page_id, journal.id));
   await orm.delete(journalUnlocksTable).where(eq(journalUnlocksTable.page_id, journal.id));
+  treeChangedOnCommit(journal.workspace_id);
   // Face ID in the app (modules/auth/app-unlock.ts) was set up with the old PIN.
   await dropAppUnlockTarget({ kind: "journal", id: journal.id });
   if (pin) await unlockUntil(user, journal);
@@ -499,6 +503,7 @@ async function unlockUntil(user: Identity, journal: Page) {
     .insert(journalUnlocksTable)
     .values({ user_id: user.id, page_id: journal.id, until: Date.now() + UNLOCK_MS })
     .onConflictDoUpdate({ target: [journalUnlocksTable.user_id, journalUnlocksTable.page_id], set: { until: q`excluded.until` } });
+  bootstrapChangedOnCommit([user.id]);
 }
 export async function unlockJournal(user: Identity, journal: Page, pin: string, now = Date.now()) {
   const row = await settingsRow(journal.id);
@@ -603,6 +608,7 @@ export async function proveJournalPin(user: Identity, pageId: string, pin: strin
 }
 export async function lockJournalNow(user: Identity, journal: Page) {
   await orm.delete(journalUnlocksTable).where(and(eq(journalUnlocksTable.user_id, user.id), eq(journalUnlocksTable.page_id, journal.id)));
+  bootstrapChangedOnCommit([user.id]);
 }
 
 // ---- Appointments of a day ----

@@ -38,6 +38,7 @@ import { pageRemindersTable } from "@/modules/notifications/db-schema/page-remin
 import { asNote, shiftTaskReminders } from "@/modules/notifications/page-reminder-shift";
 import { isEncryptedPage } from "@/modules/workspaces/encrypted-space";
 import { asRecipient, mayHear } from "@/modules/document-model/comment-recipients";
+import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import type { JsonValue } from "@/modules/shared/json-value";
 import type { Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync } from "@/modules/shared/each-async";
@@ -169,9 +170,10 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
   const t = docTasksTable;
   const ofDocument = and(eq(t.page_id, page.id), eq(t.row_id, rowId || ""));
   const previous = await orm
-    .select({ idx: t.idx, text: t.text, assignee: t.assignee, checked: t.checked, status: t.status, assigned_at: t.assigned_at, block_id: t.block_id, repeat: t.repeat })
+    .select({ idx: t.idx, text: t.text, assignee: t.assignee, checked: t.checked, status: t.status, due: t.due, assigned_at: t.assigned_at, block_id: t.block_id, repeat: t.repeat })
     .from(t)
     .where(ofDocument);
+  const current: CountedTask[] = [];
   // When each task was given to its person (kept while it stays, #208).
   const known = new Map(previous.map((t) => [`${t.assignee}\u0000${t.text}`, t.assigned_at === null || t.assigned_at === undefined ? null : Number(t.assigned_at)]));
   // Tasks that were there and not done: ticked off now when they are done.
@@ -206,6 +208,7 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
       // New for its person when someone else gave it to them now (as the
       // notice below); "Neu" in My tasks until they open it.
       const assignedAt = known.has(key) ? known.get(key)! : notify && assignee && assignee !== user.id && !task.checked ? now : null;
+      current.push({ assignee, checked: task.checked ? 1 : 0, status: storedStatus(task.status), due: task.due ?? null, assigned_at: assignedAt });
       await orm.insert(t).values({
         id: id(),
         page_id: page.id,
@@ -252,7 +255,48 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
       }
     }
   }
+  await badgesChanged(page, rowId, previous, current);
   return assignees;
+}
+
+type CountedTask = { assignee: string | null; checked: number; status: string | null; due: string | null; assigned_at: number | null };
+function countedTasks(tasks: CountedTask[]) {
+  const of = new Map<string, string[]>();
+  for (const task of tasks) {
+    if (!task.assignee && !task.due) continue;
+    const list = of.get(task.assignee ?? "") ?? [];
+    list.push(JSON.stringify([Number(task.checked), task.status, task.due]));
+    of.set(task.assignee ?? "", list);
+  }
+  return of;
+}
+async function newCountChanged(previous: CountedTask[], current: CountedTask[]) {
+  const times = (tasks: CountedTask[], who: string) => tasks.filter((t) => t.assignee === who && !Number(t.checked) && t.assigned_at).map((t) => Number(t.assigned_at));
+  const people = [...new Set([...previous, ...current].flatMap((t) => t.assignee ?? []))].filter((who) => times(previous, who).sort().join() !== times(current, who).sort().join());
+  if (!people.length) return [];
+  const u = usersTable;
+  const seen = await orm.select({ id: u.id, at: u.tasks_seen_at }).from(u).where(inArray(u.id, people));
+  const fresh = (tasks: CountedTask[], who: string, at: number) => times(tasks, who).filter((time) => time > at).length;
+  return seen.filter(({ id: who, at }) => fresh(previous, who, Number(at || 0)) !== fresh(current, who, Number(at || 0))).map((person) => person.id);
+}
+async function badgesChanged(page: Page, rowId: string | null, previous: CountedTask[], current: CountedTask[]) {
+  const before = countedTasks(previous),
+    after = countedTasks(current);
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter((who) => before.get(who)?.sort().join() !== after.get(who)?.sort().join());
+  const people = changed.filter(Boolean);
+  const undated = people.length < changed.length;
+  people.push(...(await newCountChanged(previous, current)));
+  if (undated) {
+    if (page.created_by) people.push(page.created_by);
+    if (!rowId) {
+      const o = personalTaskPagesTable,
+        p = pagesTable;
+      people.push(...(await orm.select({ user_id: o.user_id }).from(o).where(eq(o.page_id, page.id))).map((r) => r.user_id));
+      if (page.parent_id)
+        people.push(...(await orm.select({ created_by: p.created_by }).from(p).where(and(eq(p.id, page.parent_id), eq(p.kind, "journal")))).flatMap((r) => r.created_by ?? []));
+    }
+  }
+  if (people.length) bootstrapChangedOnCommit([...new Set(people)]);
 }
 
 // A recurring task ticked off in this change (#1025, #810 – from My tasks,

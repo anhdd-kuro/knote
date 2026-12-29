@@ -21,7 +21,7 @@ import { storedFieldsSchema } from "@/modules/shared/stored-fields";
 import { parsedJson } from "@/modules/shared/json-value";
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { all, audit, id, one, run, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { pagePropertyDefsTable } from "@/modules/platform/db-schema/page-property-defs";
@@ -33,6 +33,7 @@ import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { pageRole, requireMember, spaceRole } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { journalLocked } from "@/modules/page-locks/page-locks";
 import {
   asDef,
@@ -54,7 +55,7 @@ import {
 import { cleanName, cleanTagName, MAX_OPTIONS, MAX_PROPERTY_NAME, MAX_TAG_NAME, PAGE_TAG_COLORS, PAGE_PROPERTY_TYPES } from "../document-model/page-properties";
 import { isTagField } from "@/modules/shared/tag-field";
 import { foldName } from "@/modules/shared/fold-name";
-import { rewriteTagValues, syncTagFieldOptions } from "@/modules/databases/tag-fields";
+import { rewriteTagValues, syncTagFieldOptions, type TagChange } from "@/modules/databases/tag-fields";
 import { choiceFor, metaKey, type ForeignMeta, type MetaKind, type MetaPlan } from "@/modules/document-model/meta-scope";
 import type { Field, Identity, Page, Space } from "@/modules/shared/types";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
@@ -220,6 +221,16 @@ async function recordTagNames(dbs: TagDb[]) {
   return counts;
 }
 
+type RecordTagNames = Awaited<ReturnType<typeof recordTagNames>>;
+const workspaceTagNames = async (workspaceId: string, except: string | null = null) =>
+  await recordTagNames(
+    await tagDatabasesOf(
+      (await orm.select({ id: pagesTable.id, space_id: pagesTable.space_id }).from(pagesTable).where(eq(pagesTable.workspace_id, workspaceId)))
+        .filter((p) => p.space_id !== except)
+        .map((p) => p.id),
+    ),
+  );
+
 // ---- Moving pages ----
 
 export type MoveTarget = { workspaceId: string; spaceId: string };
@@ -355,7 +366,9 @@ export type ScopeUsage = { spaceId: string; spaceName: string; pages: number; re
 // the tags as options. Pages in the trash count too (restored, they keep it).
 // Titles only of pages `reader` may open (an owner manages every scope but
 // does not read other people's private spaces or journals behind a PIN).
-export async function usageOutside(item: ScopeItem, target: string | null, reader?: Identity): Promise<ScopeUsage[]> {
+// `names`: the tag names in all records of the workspace, when several tags
+// are looked at in a row.
+export async function usageOutside(item: ScopeItem, target: string | null, reader?: Identity, names?: RecordTagNames): Promise<ScopeUsage[]> {
   if (!target) return [];
   const bySpace = new Map<string, ScopeUsage>();
   const entry = async (spaceId: string) => {
@@ -377,14 +390,8 @@ export async function usageOutside(item: ScopeItem, target: string | null, reade
     if (usage.titles.length < 5 && (!reader || ((await pageRole(reader, p)) && !(await journalLocked(reader, p))))) usage.titles.push(p.title);
   }
   if (item.kind === "tag") {
-    const dbs = (
-      await orm
-        .select({ id: pagesTable.id, space_id: pagesTable.space_id })
-        .from(pagesTable)
-        .where(and(eq(pagesTable.workspace_id, item.workspace_id), ne(pagesTable.space_id, target)))
-    ).map((p) => p.id);
-    for (const list of (await recordTagNames(await tagDatabasesOf(dbs))).get(foldName(item.name)) ?? [])
-      if (!item.space_id || item.space_id === list.spaceId) (await entry(list.spaceId)).records += list.records;
+    for (const list of (names ?? (await workspaceTagNames(item.workspace_id, target))).get(foldName(item.name)) ?? [])
+      if (list.spaceId !== target && (!item.space_id || item.space_id === list.spaceId)) (await entry(list.spaceId)).records += list.records;
   }
   return [...bySpace.values()];
 }
@@ -414,7 +421,13 @@ export async function metaUsage(user: Identity, input: { workspaceId?: unknown; 
 // "tag.scope" / "property.scope": { workspaceId, tagId | propertyId,
 // spaceId (null: whole workspace), resolve?: "block" | "copy" | "remove",
 // mergeSameName? }.
-export async function changeScope(user: Identity, kind: MetaKind, input: { workspaceId?: unknown; tagId?: unknown; propertyId?: unknown; spaceId?: unknown; resolve?: unknown; mergeSameName?: unknown }) {
+//
+// `batch`: one of several tags (tag.scopeMany, modules/documents/tag-bulk-server.ts). The
+// records are read once for all of them, and what leaves them is collected
+// in `changes` for one pass at the end, with the options of the databases –
+// the caller does both. `folded`: same-named tags merged into another.
+export type ScopeBatch = { changes: TagChange[]; folded: Set<string>; names?: RecordTagNames };
+export async function changeScope(user: Identity, kind: MetaKind, input: { workspaceId?: unknown; tagId?: unknown; propertyId?: unknown; spaceId?: unknown; resolve?: unknown; mergeSameName?: unknown }, batch?: ScopeBatch) {
   const b = z
     .object({
       workspaceId: uuid,
@@ -440,7 +453,8 @@ export async function changeScope(user: Identity, kind: MetaKind, input: { works
     throw new HttpError(409, "Gleichnamige Eigenschaften eines anderen Typs lassen sich nicht zusammenführen.");
   // Uses outside the target space: copied for the other spaces, removed
   // there, or the change is refused.
-  const usage = await usageOutside(item, b.spaceId);
+  if (batch && b.spaceId) batch.names ??= await workspaceTagNames(b.workspaceId);
+  const usage = await usageOutside(item, b.spaceId, undefined, batch?.names);
   if (usage.length && b.resolve === "block")
     throw new HttpError(
       409,
@@ -469,14 +483,20 @@ export async function changeScope(user: Identity, kind: MetaKind, input: { works
       const copy = await createCopy(item, b.workspaceId, use.spaceId, user.id);
       if (item.kind === "tag") {
         await relinkTag(pageIds, item.id, copy.id);
-        if (foldName(copy.name) !== foldName(item.name)) await rewriteTagValues(user, b.workspaceId, item.name, copy.name, use.spaceId, dbs);
+        if (foldName(copy.name) !== foldName(item.name)) {
+          await rewriteTagValues(user, b.workspaceId, item.name, copy.name, use.spaceId, dbs);
+          if (batch) batch.names = undefined;
+        }
       } else await relinkValues(pageIds, item, (await one<DefRow>("SELECT * FROM page_property_defs WHERE id=?", copy.id))!);
     } else if (item.kind === "tag") {
       await relinkTag(pageIds, item.id, null);
-      await rewriteTagValues(user, b.workspaceId, item.name, null, use.spaceId, dbs);
+      if (batch) batch.changes.push({ from: item.name, to: null, spaceId: use.spaceId });
+      else await rewriteTagValues(user, b.workspaceId, item.name, null, use.spaceId, dbs);
     } else await relinkValues(pageIds, item, null);
   }
-  if (kind === "tag") await syncTagFieldOptions(b.workspaceId);
+  treeChangedOnCommit(b.workspaceId);
+  if (batch) for (const clash of clashes) batch.folded.add(clash.id);
+  else if (kind === "tag") await syncTagFieldOptions(b.workspaceId);
   await audit(user.id, `${kind}.scope`, item.id, `${item.name}: ${item.space_id ?? "workspace"} → ${b.spaceId ?? "workspace"}`);
   return { ok: true, id: item.id };
 }
@@ -620,11 +640,13 @@ export async function createTemplateCopies(userId: string, copies: TemplateCopy[
   }
 }
 
-// Reading a template of a space: only who may open that space.
+// Reading a template of a space: only who may open that space. Managing the
+// workspace opens no private space, so none of its templates either.
 export async function canSeeScopedTemplate(user: Identity, template: { workspace_id: string; space_id?: string | null }) {
   if (!template.space_id) return true;
-  if (await canManageTaxonomy(user, template.workspace_id)) return true;
   // Raw: a whole space, it goes to spaceRole.
   const space = await one<Space>("SELECT * FROM spaces WHERE id=?", template.space_id);
+  const { privateSpaceOf } = await import("@/modules/workspaces/private-spaces");
+  if (!(space && (await privateSpaceOf(space))) && (await canManageTaxonomy(user, template.workspace_id))) return true;
   return !!space && !space.deleted_at && !!(await spaceRole(user, space));
 }

@@ -7,8 +7,12 @@
 import { displayDate } from "@/modules/shared/display-date";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { untilAnswered } from "@/modules/ui/until-answered";
+import { useContentChanges } from "@/modules/ui/ui/content-changes";
 import { CaretDown, CaretUp, Copy, FunnelSimple, ListBullets, PencilSimple, Rows, ShareNetwork, Table, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadState } from "@/modules/ui/ui/load-state";
+import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { TagChip } from "@/modules/documents/ui/tag-picker";
@@ -76,30 +80,40 @@ export function CollectionView({
   const t = useT();
   const collection = boot.collections?.find((c) => c.id === collectionId);
   const [results, setResults] = useState<Results | null>(null),
-    [failed, setFailed] = useState(false),
+    [failed, setFailed] = useState<unknown>(null),
+    [attempt, setAttempt] = useState(0),
     [view, setView] = useState<"list" | "table">("list"),
     [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "updated", desc: true }),
     [loadingMore, setLoadingMore] = useState(false),
-    [moreFailed, setMoreFailed] = useState(false);
+    [moreFailed, setMoreFailed] = useState(false),
+    [changes, setChanges] = useState(0);
+  useContentChanges(() => setChanges((n) => n + 1));
   // How many results are shown (a refresh keeps them all), and which
   // request is current (a page answered after a refresh is dropped).
   const loaded = useRef(PAGE),
     active = useRef<AbortSignal | null>(null),
+    more = useRef<Promise<void> | null>(null),
     opened = useRef<string | null>(null);
   // Again whenever the bootstrap changes (a change in the workspace, the
   // regular refresh) or the query does.
   const request = useMemo(() => ({ collectionId, boot, query: collection?.query }), [collectionId, boot, collection?.query]);
   const refresh = useCallback(async (signal: AbortSignal) => {
     active.current = signal;
-    const want = Math.max(PAGE, Math.ceil(loaded.current / PAGE) * PAGE);
+    await more.current;
+    const want = () => Math.max(PAGE, Math.ceil(loaded.current / PAGE) * PAGE);
     const page = (offset: number, limit: number) =>
-      api<Results>(resultsUrl(request.collectionId, offset, Math.min(limit, REFRESH_MAX)), undefined, {}, signal);
-    let result = await page(0, want);
-    while (!signal.aborted && result.nextOffset && result.items.length < want)
-      result = appendPage(result, await page(result.nextOffset, want - result.items.length));
+      untilAnswered((attempt) => api<Results>(resultsUrl(request.collectionId, offset, Math.min(limit, REFRESH_MAX)), undefined, {}, attempt), signal);
+    let result = await page(0, want());
+    await more.current;
+    while (!signal.aborted && result.nextOffset && result.items.length < want()) {
+      result = appendPage(result, await page(result.nextOffset, want() - result.items.length));
+      await more.current;
+    }
     return { request, result };
   }, [request]);
   useAbortableTask(refresh, {
+    reload: attempt,
+    follow: changes,
     onStart() {
       if (opened.current === null) setView(readView());
       // A collection opened anew starts without the old one's results.
@@ -107,35 +121,40 @@ export function CollectionView({
         opened.current = collectionId;
         loaded.current = PAGE;
         setResults(null);
+        setFailed(null);
       }
     },
     onSuccess(response) {
       if (response.request !== request) return;
       setResults(response.result);
-      setFailed(false);
+      setFailed(null);
       setLoadingMore(false);
     },
-    onError() {
-      setFailed(true);
-      setLoadingMore(false);
+    onError(error) {
+      setFailed(error);
+      if (!more.current) setLoadingMore(false);
     },
   });
   const loadMore = () => {
     const signal = active.current;
-    if (!results?.nextOffset || loadingMore || !signal || signal.aborted) return;
+    const offset = results?.nextOffset;
+    if (!offset || loadingMore || more.current || !signal || signal.aborted) return;
     setLoadingMore(true);
     setMoreFailed(false);
-    api<Results>(resultsUrl(collectionId, results.nextOffset, PAGE), undefined, {}, signal)
+    const reading = untilAnswered((attempt) => api<Results>(resultsUrl(collectionId, offset, PAGE), undefined, {}, attempt), signal)
       .then((next) => {
         if (signal.aborted) return;
-        setResults((prev) => {
-          const merged = prev ? appendPage(prev, next) : next;
-          loaded.current = merged.items.length;
-          return merged;
-        });
+        loaded.current = offset + next.items.length;
+        setResults((prev) => (prev ? appendPage(prev, next) : next));
       })
-      .catch(() => !signal.aborted && setMoreFailed(true))
-      .finally(() => !signal.aborted && setLoadingMore(false));
+      .catch(() => {
+        if (!signal.aborted) setMoreFailed(true);
+      })
+      .finally(() => {
+        if (more.current === reading) more.current = null;
+        if (!signal.aborted) setLoadingMore(false);
+      });
+    more.current = reading;
   };
   const tags = useMemo(() => new Map((boot.taxonomy?.tags ?? []).map((x) => [x.id, x])), [boot.taxonomy]);
   const spaceName = (id: string) => boot.spaces.find((s) => s.id === id)?.name ?? "";
@@ -205,9 +224,7 @@ export function CollectionView({
         <h1>{collection.name}</h1>
         <p>
           {!results
-            ? failed
-              ? t("Die Ergebnisse konnten nicht geladen werden. Lade die Seite neu.", "The results could not be loaded. Reload the page.")
-              : t("Wird geladen …", "Loading …")
+            ? failed === null && t("Wird geladen …", "Loading …")
             : total === 1
               ? t("1 Treffer", "1 match")
               : t(`${total} Treffer`, `${total} matches`)}
@@ -254,6 +271,17 @@ export function CollectionView({
             "End-to-end encrypted spaces are not searched – the server cannot read their content.",
           )}
         </p>
+      )}
+      {!results && (
+        <LoadState
+          error={failed}
+          onRetry={() => {
+            setFailed(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <ListSkeleton rows={6} />
+        </LoadState>
       )}
       {results && !items.length && (
         <EmptyState

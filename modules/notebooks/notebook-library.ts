@@ -319,6 +319,8 @@ export async function listTemplates(user: Identity, pageId: Parameters<typeof uu
     .leftJoin(usersTable, eq(usersTable.id, t.created_by))
     .where(eq(t.workspace_id, page.workspace_id))
     .orderBy(sql`lower(${t.name})`, t.created_at);
+  // Guests do not learn the workspace's members.
+  const guest = await isGuest(user, page.workspace_id);
   const out: TemplateEntry[] = [];
   for (const row of rows)
     out.push({
@@ -329,7 +331,7 @@ export async function listTemplates(user: Identity, pageId: Parameters<typeof uu
       height: row.height,
       fit: row.fit,
       url: `/api/notebook-library/${row.id}`,
-      author: row.author || "",
+      author: (!guest && row.author) || "",
       canEdit: await mayManage(user, row),
     });
   return out;

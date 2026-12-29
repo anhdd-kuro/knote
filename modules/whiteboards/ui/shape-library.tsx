@@ -184,13 +184,13 @@ export function ShapeLibrary({ board, onClose }: { board: BoardApi; onClose: () 
       <div className={libResults(board.dock)} ref={grid} onKeyDown={navigate} onScroll={(e) => !query && storeScroll(e.currentTarget.scrollTop)}>
         {timelineMatches && (
           <section aria-label={t("Planung", "Planning")}>
-            <h3 className={LIB_HEADING}>{t("Planung", "Planning")}</h3>
+            <h2 className={LIB_HEADING}>{t("Planung", "Planning")}</h2>
             <div className={libraryGrid}>{libraryButton("timeline", ["Zeitleiste", "Timeline"], 1, 1)}</div>
           </section>
         )}
         {groups.map((g) => (
           <section key={g.id} aria-label={t(...librarySetNames[g.id])}>
-            <h3 className={LIB_HEADING}>{t(...librarySetNames[g.id])}</h3>
+            <h2 className={LIB_HEADING}>{t(...librarySetNames[g.id])}</h2>
             <div className={libraryGrid}>{g.shapes.map((s) => libraryButton(s.id, s.name, s.w, s.h))}</div>
           </section>
         ))}

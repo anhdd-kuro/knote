@@ -161,7 +161,9 @@ export default function GettingStarted({
                     const keptPages = z.util.isObject(result) && result.keptPages;
                     setNote(
                       keptPages
-                        ? t(`Beispielseiten entfernt; ${String(keptPages)} eigene Seiten bleiben im Bereich.`, `Sample pages removed; ${String(keptPages)} pages of your own stay in the space.`)
+                        ? result.keptPages === 1
+                          ? t("Beispielseiten entfernt; 1 eigene Seite bleibt im Bereich.", "Sample pages removed; 1 page of your own stays in the space.")
+                          : t(`Beispielseiten entfernt; ${String(keptPages)} eigene Seiten bleiben im Bereich.`, `Sample pages removed; ${String(keptPages)} pages of your own stay in the space.`)
                         : t("Beispielbereich entfernt.", "Sample space removed."),
                     );
                   } catch (e) {

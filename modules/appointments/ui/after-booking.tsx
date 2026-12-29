@@ -32,7 +32,7 @@ export function AfterBooking({ after }: { after: After }) {
     return (
       <p role="status" className={BOOKING_TEXT}>
         {t("Gleich geht es weiter zu", "Next you go on to")}{" "}
-        <a href={url} target="_top" rel="noreferrer nofollow" referrerPolicy="no-referrer">
+        <a className="underline underline-offset-2" href={url} target="_top" rel="noreferrer nofollow" referrerPolicy="no-referrer">
           {host}
         </a>
       </p>
@@ -46,7 +46,7 @@ function OwnText({ text }: { text: string }) {
       {textParts(text).map((p, i) => {
         const link = linkPart.safeParse(p).data;
         return link ? (
-          <a key={i} href={link.url} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer">
+          <a key={i} className="underline underline-offset-2" href={link.url} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer">
             {link.label}
           </a>
         ) : (

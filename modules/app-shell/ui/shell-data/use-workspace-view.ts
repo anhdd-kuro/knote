@@ -8,6 +8,8 @@ import { setMentionTags } from "@/modules/documents/ui/tag-mention-store";
 import { onAppCacheClear as subscribeToAppCacheClear } from "@/modules/shared/swr-cache";
 import type { Bootstrap } from "@/modules/shared/types";
 import { pageTreeIndex } from "@/modules/shared/page-tree-index";
+import { foldersWideFromAbove } from "@/modules/shared/folder-width";
+import { showsFullWidth } from "@/modules/document-model/page-width-pref";
 import { compactHeaderOn } from "@/modules/database-model/compact-header";
 import { useDecryptedTitles } from "@/modules/auth/ui/e2ee";
 import { useE2ee } from "@/modules/auth/ui/e2ee-store";
@@ -18,13 +20,18 @@ import type { ShellDialogs } from "../dialogs/use-shell-dialogs";
 import type { ShellEnvironment } from "../use-shell-environment";
 import type { OpenPageView } from "../page-view/use-open-page-view";
 import type { Places } from "../navigation/use-places";
-export function useWorkspaceView({ core, dialogs, env, pageView, places }: { core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; pageView: OpenPageView; places: Places }) {
+import type { ShellPreferences } from "../preferences/use-shell-preferences";
+export function useWorkspaceView({ core, dialogs, env, pageView, places, prefs }: { core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; pageView: OpenPageView; places: Places; prefs: ShellPreferences }) {
   "use no memo";
-  const { boot, data, refreshInBackground, screen, signedOut } = core;
+  const { boot, data, pageId, refreshInBackground, screen, signedOut } = core;
   const { sourcePage } = dialogs;
   const { t } = env;
   const { mayEdit, reading } = pageView;
   const { collectionId, libraryPlace, officeShown, subspaceId } = places;
+  const { allPagesWide } = prefs;
+  // Folders at full width through a folder above ("Auch in Unterordnern", #1899).
+  const wideFromAbove = useMemo(() => foldersWideFromAbove(boot.pages), [boot.pages]);
+  const showsWide = (page: { id: string; full_width?: number } | null | undefined) => showsFullWidth(page?.full_width || (page && wideFromAbove.has(page.id)), allPagesWide);
   // Encrypted titles are decrypted here, in the browser, once unlocked.
   const titledPages = useDecryptedTitles(boot.pages, boot.spaces);
   // The record open in the database page (modules/screens/ui/database-view.tsx,
@@ -119,7 +126,7 @@ export function useWorkspaceView({ core, dialogs, env, pageView, places }: { cor
   // not in the tree, the pickers or the lists.
   const activePages = useMemo(() => titledPages.filter((p) => !p.deleted_at && !p.template_draft), [titledPages]);
   // Database pickers group by space and name twins apart (#520).
-  const databaseLabels = useMemo(() => ({ spaces: boot.spaces.filter((sp) => !sp.deleted_at).map((sp) => ({ id: sp.id, name: sp.name })), pages: activePages }), [boot.spaces, activePages]);
+  const databaseLabels = useMemo(() => ({ spaces: boot.spaces.filter((sp) => !sp.deleted_at).map((sp) => ({ id: sp.id, name: sp.name, parent_id: sp.parent_id, encrypted: !!sp.encrypted })), pages: activePages }), [boot.spaces, activePages]);
   // The tree's levels in one pass (modules/shared/page-tree-index.ts): no
   // search through all pages per row.
   const treeIndex = useMemo(() => pageTreeIndex(activePages, boot.recordParents), [activePages, boot.recordParents]);
@@ -153,6 +160,11 @@ export function useWorkspaceView({ core, dialogs, env, pageView, places }: { cor
       (data.page.kind === "folder" && !!data.folder) ||
       (data.page.kind === "whiteboard" && !!data.whiteboard)
     );
+  // The page that is opening, by its name.
+  const openingTitle = screen === "page" && !data && pageId ? titledPages.find((p) => p.id === pageId)?.title : undefined;
+  // The page's name for its heading (screen readers), loaded or not.
+  const headedPage = screen === "page" && pageId ? titledPages.find((p) => p.id === pageId) || (data?.page.id === pageId ? data.page : undefined) : undefined;
+  const openPageTitle = headedPage ? headedPage.title.trim() || t("Ohne Titel", "Untitled") : t("Seite", "Page");
   const canCreate = boot.workspace.role !== "viewer" && !boot.workspace.guest;
   const writesIn = (spaceId: string) => canCreate && (!writableSpaces || writableSpaces.has(spaceId));
   // One pass over the pages with a set each, not a search of the favourites per page.
@@ -173,7 +185,8 @@ export function useWorkspaceView({ core, dialogs, env, pageView, places }: { cor
   // Links in documents show the icons of these pages (#96) and follow
   // their changes like titles do (modules/editor-kit/ui/page-link-icons.tsx).
   // Tags in the text (#984, modules/documents/ui/tag-mention-view.tsx): their look and where they lead.
-  // Editors deep below read whether pages may be created here (#118).
+  // Editors deep below read whether pages may be created here (#118); the
+  // shortcut and the address #new ask it too.
   useSubscription(() => {
     if (signedOut) return () => {};
     setLinkTargetPages(activePages);
@@ -191,6 +204,6 @@ export function useWorkspaceView({ core, dialogs, env, pageView, places }: { cor
   // The person picked another AI model (#538, modules/ai/ui/ai-model-choice.tsx).
   useWindowListener("flowplan:ai-changed", refreshInBackground);
   const encryptedSpaces = useMemo(() => new Set(boot.spaces.filter((sp) => sp.encrypted).map((sp) => sp.id)), [boot.spaces]);
-  return { titledPages, recordView, setRecordView, recordFull, e2eeState, browserTabTitle, librarySpace, hasLibrary, manageableSpaces, writableSpaces, pageLibrary, boardFull, compactHead, activePages, databaseLabels, treeIndex, recordItems, editable, sourceOpen, blockRoom, canCreate, writesIn, favorites, todayFavorites, todayJournal, shareSpace, encryptedSpaces };
+  return { titledPages, recordView, setRecordView, recordFull, e2eeState, browserTabTitle, librarySpace, hasLibrary, manageableSpaces, writableSpaces, pageLibrary, boardFull, compactHead, activePages, databaseLabels, treeIndex, recordItems, editable, sourceOpen, blockRoom, canCreate, writesIn, favorites, todayFavorites, todayJournal, shareSpace, encryptedSpaces, wideFromAbove, showsWide, openingTitle, openPageTitle };
 }
 export type WorkspaceView = ReturnType<typeof useWorkspaceView>;

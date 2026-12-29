@@ -25,6 +25,7 @@ import {
   withFailed,
   type OfflineFailed,
 } from "@/modules/offline/offline-plan";
+import { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
 import type { OfflineChanges } from "@/modules/offline/offline-changes";
 import {
   fitsQuota,
@@ -164,7 +165,9 @@ async function offlineOwner(): Promise<string | null> {
 // Drops another person's copies, e.g. after a session expired without logout.
 export async function checkOfflineOwner(userId: string) {
   const owner = await offlineOwner();
-  if (owner && owner !== userId) await disableOffline();
+  if (!owner || owner === userId) return;
+  forgetChatDrafts(owner);
+  await disableOffline();
 }
 
 export async function enableOffline(
@@ -182,7 +185,9 @@ export async function enableOffline(
     includeRecords: previous?.user === userId ? (previous.includeRecords ?? includeRecords) : includeRecords,
   });
   await notifyWorker();
-  await persistOffline();
+  // Not waited for: Firefox asks the person first, and the copy would only
+  // start once they have answered.
+  persistOffline().catch(() => console.warn("Offline persistence request failed"));
   // The app's files follow with the refresh: all of them, not only the
   // ones this page loaded (#47).
   const result = await refreshOffline({ full: true, onProgress });
@@ -543,6 +548,7 @@ async function refreshNow({
     if (!boot.text) return { ...result, status: "incomplete" };
     const bootData: OfflineBootstrap = JSON.parse(boot.text);
     if (bootData.user?.id !== marker.user) {
+      forgetChatDrafts(marker.user);
       await disableOffline();
       return { ...result, status: "disabled" };
     }

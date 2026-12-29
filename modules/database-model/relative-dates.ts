@@ -78,6 +78,9 @@ export function filterCellDay(value: Row["cells"][string], timeZone?: string): n
   }
   return calendarDay(value);
 }
+// A calendar day by its number, as it is written in a cell and as people read it.
+export const dayText = (day: number) => new Date(day * dayMs).toISOString().slice(0, 10);
+export const dayLabel = (day: number) => displayDate(day * dayMs, "UTC");
 export type RelativeWindow = { start: number; end: number };
 const windows = new WeakMap<Date, Map<string, RelativeWindow | null>>();
 export function relativeDateWindow(
@@ -149,6 +152,5 @@ export function relativeWindowLabel(
 ) {
   const window = relativeDateWindow(range, timeZone, days, now);
   if (!window) return "Ungültiger Zeitraum";
-  const label = (day: number) => displayDate(day * dayMs, "UTC");
-  return `${label(window.start)} – ${label(window.end - 1)}`;
+  return `${dayLabel(window.start)} – ${dayLabel(window.end - 1)}`;
 }

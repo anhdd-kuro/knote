@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { CaretLeft, CaretRight, CornersOut, Notepad, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
-import { enterFullscreen, fullscreenElement, leaveFullscreen } from "@/modules/shared/fullscreen";
+import { enterFullscreen, fullscreenElement, leaveFullscreen, watchFullscreen } from "@/modules/shared/fullscreen";
 import { prefersReducedMotion } from "@/modules/ui/motion";
 import type { Deck, Slide } from "./model";
 import { slideText } from "./model";
@@ -106,16 +106,13 @@ export default function Present({ deck, start, frame, fonts, presenter, second, 
     watch.observe(area);
     el.focus();
     fill(el);
-    let was = false;
     // Escape in full screen only ends that; the presentation ends with it,
     // unless the presenter's window is there: opening it takes the full
     // screen away.
-    const screen = () => {
-      const is = !!fullscreenElement(document);
-      setFull(is);
-      if (!is && was && !hasSecondWindow()) close();
-      was = is;
-    };
+    const unwatch = watchFullscreen((element) => {
+      setFull(!!element);
+      if (!element && !hasSecondWindow()) close();
+    });
     const key = (event: KeyboardEvent) => {
       if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(event.key)) {
         if (event.key === "Enter" || event.key === " ") if (event.target instanceof Element && event.target.closest("button")) return;
@@ -138,11 +135,10 @@ export default function Present({ deck, start, frame, fonts, presenter, second, 
       event.preventDefault();
       event.stopPropagation();
     };
-    document.addEventListener("fullscreenchange", screen);
     window.addEventListener("keydown", key, true);
     return () => {
       watch.disconnect();
-      document.removeEventListener("fullscreenchange", screen);
+      unwatch();
       window.removeEventListener("keydown", key, true);
       leaveFullscreen(document);
       if (before instanceof HTMLElement || before instanceof SVGElement) before.focus({ preventScroll: true });

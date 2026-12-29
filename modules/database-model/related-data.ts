@@ -72,7 +72,7 @@ export async function relatedData(user: Identity, root: Page, options: { rootRow
 // Readable databases of the root's workspace by id: the page and its
 // visible properties (null: not readable – the view shows #ACCESS).
 type ReadableSchema = { page: Page; fields: Field[] } | null;
-function schemaReader(user: Identity, root: Page) {
+export function schemaReader(user: Identity, root: Page) {
   const schemas = new Map<string, ReadableSchema>();
   return async (pageId: string): Promise<ReadableSchema> => {
     if (!schemas.has(pageId)) {
@@ -93,6 +93,27 @@ function schemaReader(user: Identity, root: Page) {
     }
     return schemas.get(pageId) ?? null;
   };
+}
+// The properties of the databases the rollups among `wanted` read, without
+// their records: in whose currency and unit a rollup is written
+// (modules/database-model/cell-label.ts numberField).
+export async function rollupSchemas(user: Identity, root: Page, fields: Field[], wanted: readonly Field[]): Promise<Record<string, Field[]>> {
+  const schemas: Record<string, Field[]> = {};
+  const schemaOf = schemaReader(user, root);
+  const work = wanted.filter((f) => f.type === "rollup").map((field) => ({ field, own: fields }));
+  const seen = new Set<string>();
+  while (work.length) {
+    const { field, own } = work.shift()!;
+    const page = own.find((f) => f.id === field.relationField && f.type === "relation")?.relationPage;
+    const there = page ? await schemaOf(page) : null;
+    if (!page || !there) continue;
+    schemas[page] = there.fields;
+    const target = there.fields.find((f) => f.id === field.rollupField);
+    if (target?.type !== "rollup" || seen.has(`${page}:${target.id}`)) continue;
+    seen.add(`${page}:${target.id}`);
+    work.push({ field: target, own: there.fields });
+  }
+  return schemas;
 }
 const linkedRowsSql = () =>
   sql.name === "sqlite" ? `SELECT rows.* FROM ${sql.jsonValues()} link CROSS JOIN rows ON rows.id=link.value` : `SELECT * FROM rows WHERE id IN ${sql.jsonValues()}`;

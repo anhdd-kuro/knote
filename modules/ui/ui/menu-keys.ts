@@ -9,6 +9,7 @@ import { nodeOf } from "@/modules/ui/dom-target";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useEffectEvent, useRef, type KeyboardEvent, type RefObject } from "react";
 import { nextMenuIndex, type MenuOrientation } from "@/modules/ui/menu-keys";
+import { useBackLayer } from "./use-back-layer";
 
 const ITEMS = "[role^='menuitem']:not([aria-disabled='true']):not(:disabled)";
 
@@ -71,6 +72,7 @@ export function useMenuKeys<T extends HTMLElement = HTMLElement>({
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [open, dismissOnOutside]);
+  useBackLayer(open, close);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();

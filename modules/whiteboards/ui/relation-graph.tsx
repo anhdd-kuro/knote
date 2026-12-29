@@ -9,6 +9,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import type { Row } from "@/modules/shared/record-types";
 import { errorText } from "@/modules/platform/error-message";
 import { useCallback, useRef, useState } from "react";
+import { counted } from "@/modules/i18n/counted";
 import { ArrowsClockwise, PencilSimple, TreeStructure } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
@@ -51,8 +52,9 @@ async function insertGraph(board: BoardApi, spec: RelationGraphSpec, t: T) {
   const placed = board.insertDrafts(relationGraphDrafts(graph, spec, title));
   board.stopCapturing();
   board.fit(placed);
+  const lines = graph.edges.length;
   showToast({
-    text: t(`Diagramm eingefügt: ${graph.nodes.length} Einträge, ${graph.edges.length} Verbindungen`, `Diagram inserted: ${graph.nodes.length} records, ${graph.edges.length} links`),
+    text: `${t("Diagramm eingefügt:", "Diagram inserted:")} ${counted(t, "records", graph.nodes.length)}, ${lines === 1 ? t("1 Verbindung", "1 link||diagram") : t(`${lines} Verbindungen`, `${lines} links||diagram`)}`,
     ...(graph.truncated && { detail: tooMany(t, graph.limit), duration: 9000 }),
   });
 }

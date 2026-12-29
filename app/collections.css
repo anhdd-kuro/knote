@@ -49,6 +49,7 @@
   }
 }
 .collection-nav-heading {
+  overflow-wrap: anywhere;
   margin: 8px calc(var(--sidebar-list-inset) + 8px) 2px;
 }
 

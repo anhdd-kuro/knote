@@ -13,9 +13,9 @@ import type { PageImage } from "@/modules/ui/page-appearance";
 import { hasOwnIcon } from "@/modules/document-model/page-link-icons";
 import type { Page } from "@/modules/shared/types";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import type { JsonValue } from "@/modules/shared/json-value";
+import { loadView } from "@/modules/ui/ui/load-view";
 // Loads when the dialog opens (#788): neither the shell nor the database
 // view carries the icon tabs.
 const IconChoice = dynamic(() => loadView(() => import("@/modules/ui/ui/icon-choice").then((m) => ({ default: m.IconChoice }))), { ssr: false });

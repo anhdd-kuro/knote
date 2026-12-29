@@ -51,7 +51,7 @@ import {
 } from "@phosphor-icons/react";
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsArea } from "@/modules/settings-kit/settings-sections";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { AdminLoading } from "./shell";
 
 // Each section loads with its page (lazyView): the workspace bundle

@@ -18,6 +18,7 @@ import { useEventListener, useWindowListener } from "@/modules/ui/ui/browser-eff
 import { useResizeMeasure } from "@/modules/ui/ui/observer-effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import {
   ArrowDown,
@@ -96,7 +97,7 @@ import { LinkDialog, TitleDialog, TransferDialog, TrashDialog } from "./notebook
 // "Lernkarten aus Klebeband" (#814): loaded when opened.
 const loadNotebookPdf = () => import("@/modules/notebooks/ink/notebook-pdf");
 const loadTapeCards = () => import("./tape-cards");
-const TapeCardsDialog = dynamic(() => import("./tape-cards").then((m) => m.TapeCardsDialog), { ssr: false });
+const TapeCardsDialog = dynamic(() => loadView(() => import("./tape-cards").then((m) => m.TapeCardsDialog)), { ssr: false });
 import { NotebookPresentation } from "./notebook-presentation";
 import { useNotebookLive } from "./use-notebook-live";
 import { NotebookAttachments, SheetSources } from "./notebook-attachments";
@@ -104,6 +105,7 @@ import { clipFileName, pdfFileId, registerClipTarget, trackClipTarget, type PdfC
 import { addOutlineHeading, NOTEBOOK_STRUCTURE_EVENT, type NotebookStructureEvent } from "./outline-api";
 import { TAPE_COLORS, type NotebookLink, type NotebookLinkTarget, type NotebookTape, type OutlineEntry, type TapeColor } from "@/modules/notebooks/notebook-organize-model";
 import { shortcutLetter } from "@/modules/ui/keymap";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export type { NotebookPayload };
 type CommandAnswer = {
@@ -926,6 +928,8 @@ function NotebookSession({
     event.stopPropagation();
     setMenu(null);
   }, true);
+
+  useBackLayer(!!menu, () => setMenu(null));
 
   const sheetMenu = (sheet: NotebookSheet, index: number, closeArg?: () => void) => {
     const close = closeArg === undefined ? () => setMenu(null) : closeArg;

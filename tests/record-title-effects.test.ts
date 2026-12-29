@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { Window } from "happy-dom";
-import type { Field } from "../modules/shared/types";
+import type { Field, Row } from "../modules/shared/types";
 
 const win = new Window({ url: "https://flowplan.test/" });
 win.document.documentElement.lang = "en";
@@ -52,7 +52,7 @@ test("text keeps selection on rerender and saves the latest draft once when clos
   const { input, render, edit, key } = editor(t);
   const saved: string[] = [];
   const show = (version: number) => render(h(RowTitle, {
-    value: "Initial", focus: true, onSave: (title) => saved.push(version + "/" + title),
+    value: "Initial", focus: true, onSave: (title) => { saved.push(version + "/" + title); },
   }));
   await show(1);
   const el = input();
@@ -69,24 +69,23 @@ test("text keeps selection on rerender and saves the latest draft once when clos
   assert.deepEqual(saved, ["2/東京 計画"]);
 });
 
-test("a remote text change replaces the draft and Enter followed by close saves only once", async (t) => {
+test("a remote text change keeps what is typed, saves it with what it was typed over, and Enter then close saves once", async (t) => {
   const { input, render, edit, key } = editor(t);
-  const saved: string[] = [];
-  const show = (value: string) => render(h(RowTitle, { value, focus: true, onSave: (title) => saved.push(title) }));
+  const saved: [string, string][] = [];
+  const show = (value: string) => render(h(RowTitle, { value, focus: true, onSave: (title, from) => { saved.push([title, from.value]); } }));
   await show("Initial");
   await edit("Local");
   await show("Remote");
-  assert.equal(input().value, "Remote");
-  await show("Initial");
-  assert.equal(input().value, "Initial");
+  assert.equal(input().value, "Local");
   await act(async () => input().blur());
-  assert.deepEqual(saved, []);
+  assert.deepEqual(saved, [["Local", "Initial"]]);
+  // The other title counted: the stored one stands there again.
+  assert.equal(input().value, "Remote");
   await act(async () => input().focus());
   await edit("   New   title  ");
   await key("Enter");
-  assert.deepEqual(saved, ["New title"]);
   await render(null);
-  assert.deepEqual(saved, ["New title"]);
+  assert.deepEqual(saved.slice(1), [["New title", "Remote"]]);
 });
 
 const weight: Field = { id: "title", name: "Weight", type: "number", unit: "kg" };
@@ -95,7 +94,7 @@ test("typed titles follow clean updates and keep invalid input through blur and 
   const { host, input, render, edit, key } = editor(t);
   const saved: unknown[] = [];
   const show = (value: number) => render(h(TypedTitle, {
-    value, field: weight, members: [], focus: false, onSave: (title) => saved.push(title),
+    value, field: weight, members: [], focus: false, onSave: (title) => { saved.push(title); },
   }));
   await show(12);
   const el = input();
@@ -129,7 +128,7 @@ test("closing a typed title uses the latest options and save callback without a 
   const saved: string[] = [];
   const show = (version: number, options: string[]) => render(h(TypedTitle, {
     value: "A", field: { id: "title", name: "Stage", type: "select", options }, members: [], focus: true,
-    onSave: (title) => saved.push(version + "/" + title),
+    onSave: (title) => { saved.push(version + "/" + title); },
   }));
   await show(1, ["A"]);
   await edit("draft");
@@ -143,7 +142,7 @@ test("closing a typed title uses the latest options and save callback without a 
 test("IME Enter leaves both drafts focused until the completed input is blurred", async (t) => {
   const { input, render, edit, key } = editor(t);
   const saved: unknown[] = [];
-  const onSave = saved.push.bind(saved);
+  const onSave = (title: Row["cells"][string]) => { saved.push(title); };
   await render(h(RowTitle, { value: "Initial", focus: true, onSave }));
   await edit("か");
   await key("Enter", true);
@@ -166,7 +165,7 @@ test("refocusing before the typed save arrives keeps the spelling until the next
   const { input, render, edit } = editor(t);
   const saved: unknown[] = [];
   const props = { field: weight, members: [], focus: true };
-  const show = (value: number) => render(h(TypedTitle, { ...props, value, onSave: (title) => saved.push(title) }));
+  const show = (value: number) => render(h(TypedTitle, { ...props, value, onSave: (title) => { saved.push(title); } }));
   await show(12);
   await edit("23 kg");
   await act(async () => input().blur());

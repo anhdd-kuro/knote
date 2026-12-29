@@ -115,7 +115,7 @@ export function FindBar({ view, replace, readOnly, close }: { view: SheetView; r
       type="button"
       className="h-(--control-sm) flex-none px-2 py-0 text-sm font-semibold text-secondary-text aria-pressed:bg-blue-light aria-pressed:text-primary tasks-field-touch:h-11 tasks-field-touch:min-w-11"
       aria-pressed={on}
-      aria-label={label}
+      aria-label={sign === "Aa" ? label : `${sign}, ${label}`}
       title={label}
       onClick={() => set(!on)}
     >

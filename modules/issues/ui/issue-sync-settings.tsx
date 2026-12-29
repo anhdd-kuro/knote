@@ -142,7 +142,7 @@ function WorkspaceIssueSettings({ workspaceId, onError }: SettingsProps) {
     <SettingRow wide id={id} label={label}>
       <div className="copy-field flex gap-fixed-6">
         <input id={id} readOnly value={value} onFocus={(e) => e.target.select()} />
-        <CopyButton className="button" value={value} onRefused={onError} />
+        <CopyButton className="button" value={value} />
       </div>
     </SettingRow>
   );

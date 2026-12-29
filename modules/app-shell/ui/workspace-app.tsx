@@ -107,9 +107,9 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
   "use no memo";
   const { maintenance = null } = props;
   const shortcutState = useShortcutState();
-  const { toggleReadingRef, shortcutRef, printOpenPageRef, favoriteOpenersRef } = shortcutState;
+  const { toggleReadingRef, shortcutRef, printOpenPageRef, favoriteOpenersRef, mayCreateRef } = shortcutState;
   const env = useShellEnvironment({ props });
-  const { t, phone, locale, clock } = env;
+  const { t, phone, locale, clock, hydrated } = env;
   // The browser specs' build only (modules/platform/e2e-build.ts): how often the
   // workspace rendered, so tests/browser/search.spec.ts can assert that the
   // quick search opens and filters without it (#610).
@@ -128,6 +128,24 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
       showNavDrawer(false);
     };
   }, []);
+  // Closed on a phone the drawer is only moved out of view: without this the
+  // Tab key went through every row of it, unseen. (Collapsed on wider
+  // windows it is hidden, app/globals.css.) With the change itself, not with
+  // `mobile`, which follows later. Until the app is hydrated the sidebar is
+  // inert by its own attribute (sidebar/shell-sidebar.tsx).
+  useLayoutSync(() => {
+    const sidebar = shellRef.current?.querySelector<HTMLElement>(":scope > .sidebar");
+    if (!sidebar || !phone || !hydrated) return;
+    const apply = () => {
+      sidebar.inert = !navDrawerShown();
+    };
+    apply();
+    const off = subscribeNavDrawer(apply);
+    return () => {
+      off();
+      sidebar.inert = false;
+    };
+  }, [phone, hydrated]);
   const countWorkspaceRender = (node: HTMLDivElement | null) => {
     shellRef.current = node;
     if (!node) return;
@@ -164,7 +182,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
   // page request is in flight. Copying that render into the refs would
   // discard the answer even though the address still names the same page.
   currentWorkspace.current = boot.workspace.id;
-  const services = useWorkspaceServices({ core, env, props });
+  const services = useWorkspaceServices({ core, dialogs, env, props });
   const { cachePolicy } = services;
   // The tags for multi-selects with the workspace's tags as options (#79):
   // those of the open database's context – the workspace's and its space's
@@ -221,8 +239,9 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
   askRef.current = ask;
   const paneChrome = usePaneChrome({ core, frames, places });
   const { keyboardOpen, mainScroll } = paneChrome;
-  const view = useWorkspaceView({ core, dialogs, env, pageView, places });
-  const { browserTabTitle, activePages, databaseLabels, treeIndex, recordItems, canCreate, encryptedSpaces } = view;
+  const view = useWorkspaceView({ core, dialogs, env, pageView, places, prefs });
+  const { browserTabTitle, activePages, databaseLabels, treeIndex, recordItems, canCreate, encryptedSpaces, wideFromAbove } = view;
+  mayCreateRef.current = canCreate;
   const spaceOrder = useSpaceOrder({ core, env, treeUi });
   const revealedRecords = useMemo(() => {
     const out = new Set<string>();
@@ -498,6 +517,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
         spaces={boot.spaces}
         recordParents={boot.recordParents}
         allPagesWide={allPagesWide}
+        wideFromAbove={wideFromAbove}
         onAddSubPage={(parentId, spaceId) => {
           setCenterId(null);
           addPage("document", parentId, spaceId);

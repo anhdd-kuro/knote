@@ -7,11 +7,13 @@
 // shell's grid, app/document-list.css); on phones a screen of its own
 // between the drawer and the page. Opening a page keeps the list as it is.
 import { useHydrated } from "@tanstack/react-router";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { ArrowLeft, Key, Lock, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { ArrowLeft, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { PageMarks } from "@/modules/ui/ui/page-marks";
 import { PageIcon, SIDEBAR_EMOJI } from "@/modules/ui/ui/ui";
 import { relativeTime } from "@/modules/ui/ui/format";
 import { SidebarResize } from "@/modules/ui/ui/sidebar-resize";
@@ -27,6 +29,7 @@ import {
   type DocPlace,
 } from "@/modules/app-shell/document-list";
 import type { Page } from "@/modules/shared/types";
+import { counted } from "@/modules/i18n/counted";
 
 // The settings of the list on this device: sort and "with sub-pages".
 const PREFS_KEY = "flowplan.doclist";
@@ -106,6 +109,7 @@ export function DocumentList({
   const t = useT();
   const locale = useLocale();
   const hydrated = useHydrated();
+  useEditedTimes();
   const [devicePrefs, setPrefsState] = useState<DocListPrefs | null>(null);
   if (hydrated && !devicePrefs) setPrefsState(readPrefs(window));
   const prefs = devicePrefs ?? DOCLIST_DEFAULT_PREFS;
@@ -169,7 +173,7 @@ export function DocumentList({
   // Tab into the list lands on the open page's row, else the first.
   const stop = shown.some((e) => e.page.id === currentId) ? currentId : shown[0]?.page.id;
   const sortValue = `${prefs.by}-${prefs.dir}`;
-  const count = shown.length === entries.length ? t(`${entries.length} Seiten`, `${entries.length} pages`) : t(`${shown.length} von ${entries.length}`, `${shown.length} of ${entries.length}`);
+  const count = shown.length === entries.length ? counted(t, "pages", entries.length) : t(`${shown.length} von ${entries.length}`, `${shown.length} of ${entries.length}`);
   return (
     <aside className={`doclist${screen ? " doclist-screen" : ""}`} aria-label={t("Dokumentliste", "Document list")} data-doclist-place={placeId}>
       <header className="doclist-head flex items-center gap-fixed-6 [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]">
@@ -264,13 +268,7 @@ export function DocumentList({
                 {prefs.deep && entry.path.length > 0 && <span className="doclist-path">{entry.path.join(" / ")}</span>}
                 <span className="doclist-title-row flex items-baseline gap-fixed-5 min-w-[0]">
                   <span className="doclist-title flex-1 min-w-[0] overflow-hidden whitespace-nowrap text-ellipsis [font-weight:550] [font-size:var(--text-sm)]">{p.title || t("Ohne Titel", "Untitled")}</span>
-                  {p.locked === 1 && <Lock size={12} className="doclist-mark" role="img" aria-label={t("Schreibgeschützt", "Read-only")} />}
-                  {!!p.protected_at && (
-                    <span className="doclist-mark" title={t("Mit Passwort geschützt", "Protected with password")}>
-                      <Key size={12} weight="fill" aria-hidden />
-                      <span className="sr-only">{t("Mit Passwort geschützt", "Protected with password")}</span>
-                    </span>
-                  )}
+                  <PageMarks page={p} />
                   {p.updated_at && <time className="doclist-date shrink-0 [font-size:var(--text-2xs)] [font-variant-numeric:tabular-nums]" dateTime={p.updated_at}>{relativeTime(p.updated_at, clock, locale)}</time>}
                 </span>
                 <span className="doclist-preview">{preview || (prefs.deep ? "" : path)}</span>

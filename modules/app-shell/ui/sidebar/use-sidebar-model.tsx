@@ -38,7 +38,7 @@ import type { TreeUi } from "./use-tree-ui";
 import type { WorkspaceView } from "../shell-data/use-workspace-view";
 export function useSidebarModel({ addPageFlow, addressNav, commands, core, dialogs, env, frames, journalOpeners, navigation, newPageFlow, pageOpening, paletteHandle, prefs, shortcutState, treeDrag, treeFolds, treeUi, view }: { addPageFlow: AddPage; addressNav: AddressNavigation; commands: ShellCommands; core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; frames: ShellFrames; journalOpeners: JournalOpeners; navigation: Navigation; newPageFlow: NewPageFlow; pageOpening: PageOpening; paletteHandle: PaletteHandleState; prefs: ShellPreferences; shortcutState: ShortcutState; treeDrag: TreeDrag; treeFolds: TreeFolds; treeUi: TreeUi; view: WorkspaceView }) {
   "use no memo";
-  const { addPage } = addPageFlow;
+  const { addPage, namedPageSpace } = addPageFlow;
   const { switchWorkspace } = addressNav;
   const { canAsk, feedback } = commands;
   const { act, boot, mutate, notifyError, pageId, screen } = core;
@@ -199,13 +199,12 @@ export function useSidebarModel({ addPageFlow, addressNav, commands, core, dialo
       mutate={(b) => mutate({ workspaceId: boot.workspace.id, ...b })}
       onAction={(item) => {
         if (item === "page") {
-          const first = boot.spaces.find((sp) => !sp.deleted_at);
-          if (first) addPage("document", null, first.id);
+          if (namedPageSpace) addPage("document", null, namedPageSpace.id);
         } else if (item === "task") go("tasks");
         else if (item === "search") openSearch();
         // The deck of the template "Flowplan-Tastenkürzel".
         else if (item === "shortcuts") {
-          const first = boot.spaces.find((sp) => !sp.deleted_at);
+          const first = namedPageSpace;
           if (first)
             loadCatalog(CATALOG_LOCALE).then(
               (catalog) => newPageFromTemplate({ starter: "shortcuts", name: catalog.shortcuts?.name ?? "", kind: "database" }, first.id, null, false),

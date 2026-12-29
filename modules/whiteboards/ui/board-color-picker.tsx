@@ -13,6 +13,7 @@ import { ColorPicker } from "@/modules/notebooks/ui/ink/color-picker";
 import { loadRecentColors, rememberColor } from "@/modules/notebooks/ink/presets";
 import { isHexColor } from "@/modules/whiteboards/whiteboard-own-colors";
 import { fitBarMenu } from "./item-tools";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 const FALLBACK = "#1f2937";
 const isOwn = (value: string | undefined, presets: readonly string[]) =>
@@ -48,6 +49,7 @@ export function BoardColorPicker({
     setOpen(false);
     trigger.current?.focus();
   }, true);
+  useBackLayer(open && !inline, () => setOpen(false));
   const commit = (color: string) => {
     onPick(color, true);
     if (!presets.some((p) => p.toLowerCase() === color.toLowerCase())) setRecent(rememberColor(color));

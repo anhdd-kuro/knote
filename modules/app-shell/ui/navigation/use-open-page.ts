@@ -27,7 +27,7 @@ import type { NewPageDraft } from "../new-page/use-new-page-draft";
 import type { Places } from "./use-places";
 export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDraft, places }: { core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; frames: ShellFrames; journalDay: JournalDay; newPageDraft: NewPageDraft; places: Places }) {
   "use no memo";
-  const { bootMissed: bootMissedRef, bootRef, busyRef, currentId: currentIdRef, currentWorkspace: currentWorkspaceRef, dataRef, html: htmlRef, localWaiting, navigationPending: navigationPendingRef, navigationVersion: navigationVersionRef, notifyError, refresh, screenRef, setBoot, setBusy, setData, setMissingPage, setPageId, setRevalidating, setScreen } = core;
+  const { bootMissed: bootMissedRef, bootRef, busyRef, currentId: currentIdRef, currentWorkspace: currentWorkspaceRef, dataRef, html: htmlRef, localWaiting, navigationPending: navigationPendingRef, navigationVersion: navigationVersionRef, refresh, screenRef, setBoot, setBusy, setData, setFailedPage, setMissingPage, setPageId, setRevalidating, setScreen } = core;
   const { setAiSummary, setComments } = dialogs;
   const { setStatus } = env;
   const { setMobile } = frames;
@@ -45,6 +45,12 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
     const template = change.starterTemplate ? (await loadCatalog(CATALOG_LOCALE))[change.starterTemplate] : undefined;
     return buildLocalPage(change, { ...localPageOf(change, b.user.id, state) }, tr, template);
   }, [bootRef]);
+  // What is opened, for another try (the page area's "Erneut versuchen").
+  const lastOpened = useRef<{ id: string; target?: PageLocation } | null>(null);
+  const openAgain = useCallback(() => {
+    const last = lastOpened.current;
+    if (last && last.id === currentIdRef.current) runWorkspaceAction(openPageRef.current(last.id, last.target));
+  }, [currentIdRef, openPageRef]);
   const openPage = useCallback(
     async (id: string, target?: PageLocation, keepNav = false) => {
       // A book or chapter of a library opens as its overview (#329); its
@@ -60,6 +66,7 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
       navigationPendingRef.current = true;
       screenRef.current = "page";
       currentIdRef.current = id;
+      lastOpened.current = { id, target };
       // Today's journal entry written offline (#333): it exists only on this
       // device; online it gives way to the day it creates.
       const localEntry = offlineEntryById(readOfflineJournal(), id);
@@ -108,7 +115,7 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
         } catch (error) {
           if (version !== navigationVersionRef.current || screenRef.current !== "page") return;
           setData(null);
-          notifyError(error, () => runWorkspaceAction(openPageRef.current(id, target)));
+          setFailedPage({ id, error });
         } finally {
           if (version === navigationVersionRef.current) {
             navigationPendingRef.current = false;
@@ -158,6 +165,7 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
       if (location.hash !== hash) location.hash = hash;
       // Asked again: what the last answer said no longer counts.
       setMissingPage((missing) => (missing?.id === id ? null : missing));
+      setFailedPage(null);
       try {
         // A kept copy shown meanwhile gets only what changed since it.
         const kept = keptShown ? dataRef.current : null;
@@ -201,6 +209,7 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
         // Gone or no longer allowed: the kept copy goes too.
         if (e instanceof ApiError && [403, 404, 423].includes(e.status)) {
           appCache().delete(pageKey(id));
+          keptShown = false;
           if (version === navigationVersionRef.current && currentIdRef.current === id) setData(null);
         }
         // Not there or not shared: the page area says so (PageMissing) – no
@@ -209,28 +218,15 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
           if (version === navigationVersionRef.current && currentIdRef.current === id) setMissingPage({ id, status: e.status });
           return;
         }
+        if (version !== navigationVersionRef.current) return;
+        // Nothing to show: the page area says why and offers another try.
+        // The page loads by itself once the connection is back (#456).
+        if (!keptShown) return setFailedPage({ id, error: e });
         // The kept copy stays open offline (#332): that the fresh one could
         // not be fetched without a network is what the offline icon says –
         // no "Keine Verbindung" toast over the page one goes on editing.
-        // Without a kept copy, or online, the failure is shown – with Retry
-        // only where trying again can help (no network, a server error).
         const kind = classifyError(e).kind;
-        if (version === navigationVersionRef.current)
-          reportError(e, {
-            retry: kind === "offline" || kind === "server" ? () => runWorkspaceAction(openPageRef.current(id, target)) : undefined,
-            background: keptShown && currentIdRef.current === id,
-          });
-        // Opened without a connection and without a kept copy (a journal is
-        // never kept, modules/shared/swr-cache.ts): the page area stays empty until the
-        // connection is back, then the page loads by itself (#456) – unless
-        // another place was opened meanwhile.
-        if (kind === "offline" && !keptShown && deviceOffline() && version === navigationVersionRef.current) {
-          const again = () => {
-            if (version === navigationVersionRef.current && currentIdRef.current === id && screenRef.current === "page" && !dataRef.current)
-              runWorkspaceAction(openPageRef.current(id, target));
-          };
-          window.addEventListener("online", again, { once: true });
-        }
+        reportError(e, { retry: kind === "offline" || kind === "server" ? openAgain : undefined, background: currentIdRef.current === id });
       } finally {
         if (version === navigationVersionRef.current) {
           navigationPendingRef.current = false;
@@ -243,8 +239,8 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
         }
       }
     },
-    [notifyError, readOfflineJournal, offlineDayData, localWaiting, localPageData, refresh, setMobile, setStatus, htmlRef, setPageId, navigationPendingRef, navigationVersionRef, setRevalidating, currentWorkspaceRef, setMissingPage, bootRef, bootMissedRef, currentIdRef, setScreen, busyRef, setBoot, setBusy, setData, dataRef, screenRef, setComments, setAiSummary, setSpaceId, openPageRef, flushOfflineDayRef],
+    [readOfflineJournal, offlineDayData, localWaiting, localPageData, refresh, setMobile, setStatus, htmlRef, setPageId, navigationPendingRef, navigationVersionRef, setRevalidating, currentWorkspaceRef, setMissingPage, setFailedPage, openAgain, bootRef, bootMissedRef, currentIdRef, setScreen, busyRef, setBoot, setBusy, setData, dataRef, screenRef, setComments, setAiSummary, setSpaceId, openPageRef, flushOfflineDayRef],
   );
-  return { openedLocal, openPage };
+  return { openedLocal, openPage, openAgain };
 }
 export type PageOpening = ReturnType<typeof useOpenPage>;

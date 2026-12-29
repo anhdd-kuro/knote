@@ -295,6 +295,26 @@ Without a registration they throw `FileContainersNotRegisteredError` and
 names a folder already has (`folder.sameNames`) is in `folders`
 (`folder-same-names.ts`), because it reads a folder and its files' versions.
 
+### Titles in links, and what names a tag
+
+The titles of pages in link texts (`document-model/link-labels-server.ts`, for a
+board's texts `whiteboards/whiteboard-labels.ts`) and the count of what uses a
+tag (`documents/tag-usage-server.ts`) ask modules beside or above them through
+two slots, both filled by `modules/api/document-registrations.ts` with lazy
+loaders (`modules/api/api.ts` imports it, and through it `data-steps.ts` and
+the job worker):
+
+- `modules/document-model/served-pages.ts` (`registeredServedPages()`): the
+  pages a share link or publication serves, for whether every reader of a
+  document may open a link's target. A rename that needs it without a
+  registration fails instead of leaving the old title in the text.
+- `modules/documents/tag-places.ts` (`tagPlaces()`): the journals' templates
+  and the graphs of the workflows (`journal/tag-places.ts`,
+  `workflows/tag-places.ts`), so that no tag they name counts as unused.
+
+Without a registration they throw `ServedPagesNotRegisteredError` and
+`TagPlacesNotRegisteredError` naming the file to import.
+
 ### What the booking pages register
 
 `appointments` is built on `calls`, `calendar`, `scheduling`, `rooms`,

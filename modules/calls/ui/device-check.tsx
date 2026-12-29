@@ -20,7 +20,7 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { showError } from "@/modules/ui/ui/ui";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
-import { SettingsDisclosure, SettingsGroup, SettingsRow } from "@/modules/settings-kit/ui/settings-dialog";
+import { SettingsDisclosure, SettingsGroup, SettingsRow, GroupHeading } from "@/modules/settings-kit/ui/settings-dialog";
 import type { JoinStart } from "./call-session";
 import { listDevices, outputSelectable, readDeviceChoice, writeDeviceChoice, type Device, type DeviceChoice } from "./media";
 import "@/modules/calls/ui/device-check.css";
@@ -259,70 +259,72 @@ export function DeviceCheck({
     .join("")
     .toUpperCase();
   return (
-    <div className="display-grid min-w-0 gap-4">
-      <div className="relative display-grid aspect-video place-items-center overflow-hidden rounded-[0.75rem] bg-dc-stage text-dc-stage-text" data-video={preview ? "true" : "false"}>
-        {preview ? (
-          <video ref={video} className="dc-video h-full w-full object-cover [transform:scaleX(-1)]" autoPlay playsInline muted aria-label={t("Vorschau deiner Kamera", "Preview of your camera")} />
-        ) : (
-          <div className="display-grid justify-items-center gap-2 pb-10 text-md opacity-90">
-            {picture && brokenPicture !== picture ? (
-              <img className="h-16 w-16 rounded-[50%] object-cover" src={picture} alt="" onError={() => setBrokenPicture(picture)} />
-            ) : (
-              <span className="display-grid h-16 w-16 place-items-center rounded-[50%] bg-dc-initials text-[1.375rem] font-semibold text-white" aria-hidden>
-                {initials || "?"}
-              </span>
-            )}
-            <span>{(camError || !canCapture) && value.cam ? t("Kein Zugriff auf die Kamera", "No access to the camera") : t("Kamera aus", "Camera off")}</span>
+    <GroupHeading.Provider value="h2">
+      <div className="display-grid min-w-0 gap-4">
+        <div className="relative display-grid aspect-video place-items-center overflow-hidden rounded-[0.75rem] bg-dc-stage text-dc-stage-text" data-video={preview ? "true" : "false"}>
+          {preview ? (
+            <video ref={video} className="dc-video h-full w-full object-cover [transform:scaleX(-1)]" autoPlay playsInline muted aria-label={t("Vorschau deiner Kamera", "Preview of your camera")} />
+          ) : (
+            <div className="display-grid justify-items-center gap-2 pb-10 text-md opacity-90">
+              {picture && brokenPicture !== picture ? (
+                <img className="h-16 w-16 rounded-[50%] object-cover" src={picture} alt="" onError={() => setBrokenPicture(picture)} />
+              ) : (
+                <span className="display-grid h-16 w-16 place-items-center rounded-[50%] bg-dc-initials text-[1.375rem] font-semibold text-white" aria-hidden>
+                  {initials || "?"}
+                </span>
+              )}
+              <span>{(camError || !canCapture) && value.cam ? t("Kein Zugriff auf die Kamera", "No access to the camera") : t("Kamera aus", "Camera off")}</span>
+            </div>
+          )}
+          <div className="absolute bottom-3 left-1/2 flex max-w-[calc(100%-1.5rem)] gap-2 [translate:-50%_0]" role="group" aria-label={t("So trittst du bei", "How you join")}>
+            <button type="button" className={TOGGLE} aria-pressed={value.mic} data-on={value.mic} onClick={() => update({ ...value, mic: !value.mic })}>
+              {value.mic ? <Microphone size={18} aria-hidden /> : <MicrophoneSlash size={18} aria-hidden />}
+              <span>{value.mic ? t("Mit Mikrofon", "With microphone") : t("Stumm", "Muted||microphone")}</span>
+            </button>
+            <button type="button" className={TOGGLE} aria-pressed={value.cam} data-on={value.cam} onClick={() => update({ ...value, cam: !value.cam })}>
+              {value.cam ? <VideoCamera size={18} aria-hidden /> : <VideoCameraSlash size={18} aria-hidden />}
+              <span>{value.cam ? t("Mit Kamera", "With camera") : t("Ohne Kamera", "Without camera")}</span>
+            </button>
           </div>
-        )}
-        <div className="absolute bottom-3 left-1/2 flex max-w-[calc(100%-1.5rem)] gap-2 [translate:-50%_0]" role="group" aria-label={t("So trittst du bei", "How you join")}>
-          <button type="button" className={TOGGLE} aria-pressed={value.mic} data-on={value.mic} onClick={() => update({ ...value, mic: !value.mic })}>
-            {value.mic ? <Microphone size={18} aria-hidden /> : <MicrophoneSlash size={18} aria-hidden />}
-            <span>{value.mic ? t("Mit Mikrofon", "With microphone") : t("Stumm", "Muted||microphone")}</span>
-          </button>
-          <button type="button" className={TOGGLE} aria-pressed={value.cam} data-on={value.cam} onClick={() => update({ ...value, cam: !value.cam })}>
-            {value.cam ? <VideoCamera size={18} aria-hidden /> : <VideoCameraSlash size={18} aria-hidden />}
-            <span>{value.cam ? t("Mit Kamera", "With camera") : t("Ohne Kamera", "Without camera")}</span>
+        </div>
+        <div className="flex min-w-0 items-center gap-2.5 [&_.button]:flex-none [&>svg]:flex-none [&>svg]:text-muted-foreground">
+          <Microphone size={16} aria-hidden />
+          <span className="dc-meter inline-flex h-2.5 min-w-0 flex-auto items-center gap-0.75" role="meter" aria-label={t("Pegel des Mikrofons", "Microphone level")} aria-valuemin={0} aria-valuemax={BARS} aria-valuenow={lit} data-active={lit > 0}>
+            {Array.from({ length: BARS }, (_, i) => (
+              <span key={i} className="h-full flex-1 rounded-[0.125rem] bg-hover transition-dc-bar data-[lit=true]:bg-ok" data-lit={i < lit} />
+            ))}
+          </span>
+          <button
+            type="button"
+            className="button compact"
+            disabled={testing}
+            onClick={() => {
+              setTesting(true);
+              testSound(choice.audiooutput)
+                .finally(() => window.setTimeout(() => setTesting(false), 900))
+                .catch(() => showError("unknown"));
+            }}
+          >
+            <SpeakerHigh size={14} aria-hidden /> {t("Testton", "Test sound")}
           </button>
         </div>
-      </div>
-      <div className="flex min-w-0 items-center gap-2.5 [&_.button]:flex-none [&>svg]:flex-none [&>svg]:text-muted-foreground">
-        <Microphone size={16} aria-hidden />
-        <span className="dc-meter inline-flex h-2.5 min-w-0 flex-auto items-center gap-0.75" role="meter" aria-label={t("Pegel des Mikrofons", "Microphone level")} aria-valuemin={0} aria-valuemax={BARS} aria-valuenow={lit} data-active={lit > 0}>
-          {Array.from({ length: BARS }, (_, i) => (
-            <span key={i} className="h-full flex-1 rounded-[0.125rem] bg-hover transition-dc-bar data-[lit=true]:bg-ok" data-lit={i < lit} />
-          ))}
-        </span>
-        <button
-          type="button"
-          className="button compact"
-          disabled={testing}
-          onClick={() => {
-            setTesting(true);
-            testSound(choice.audiooutput)
-              .finally(() => window.setTimeout(() => setTesting(false), 900))
-              .catch(() => showError("unknown"));
-          }}
-        >
-          <SpeakerHigh size={14} aria-hidden /> {t("Testton", "Test sound")}
-        </button>
-      </div>
-      {(micError || !canCapture) && <p className="m-0 rounded-[0.5rem] bg-hover px-3 py-2 text-sm-plus text-secondary-text">{t("Kein Zugriff aufs Mikrofon – erlaube es im Browser.", "No access to the microphone – allow it in the browser.")}</p>}
-      <SettingsDisclosure label={t("Kamera, Mikrofon und Lautsprecher wählen", "Choose camera, microphone and speaker")}>
-        <SettingsGroup className="dc-devices">
-          <SettingsRow label={t("Mikrofon", "Microphone")} className="dc-row" wide>
-            {select("audioinput", t("Mikrofon", "Microphone"))}
-          </SettingsRow>
-          <SettingsRow label={t("Kamera", "Camera")} className="dc-row" wide>
-            {select("videoinput", t("Kamera", "Camera"))}
-          </SettingsRow>
-          {outputSelectable() && of("audiooutput").length > 0 && (
-            <SettingsRow label={t("Lautsprecher", "Speaker")} className="dc-row" wide>
-              {select("audiooutput", t("Lautsprecher", "Speaker"))}
+        {(micError || !canCapture) && <p className="m-0 rounded-[0.5rem] bg-hover px-3 py-2 text-sm-plus text-secondary-text">{t("Kein Zugriff aufs Mikrofon – erlaube es im Browser.", "No access to the microphone – allow it in the browser.")}</p>}
+        <SettingsDisclosure label={t("Kamera, Mikrofon und Lautsprecher wählen", "Choose camera, microphone and speaker")}>
+          <SettingsGroup className="dc-devices">
+            <SettingsRow label={t("Mikrofon", "Microphone")} className="dc-row" wide>
+              {select("audioinput", t("Mikrofon", "Microphone"))}
             </SettingsRow>
-          )}
-        </SettingsGroup>
-      </SettingsDisclosure>
-    </div>
+            <SettingsRow label={t("Kamera", "Camera")} className="dc-row" wide>
+              {select("videoinput", t("Kamera", "Camera"))}
+            </SettingsRow>
+            {outputSelectable() && of("audiooutput").length > 0 && (
+              <SettingsRow label={t("Lautsprecher", "Speaker")} className="dc-row" wide>
+                {select("audiooutput", t("Lautsprecher", "Speaker"))}
+              </SettingsRow>
+            )}
+          </SettingsGroup>
+        </SettingsDisclosure>
+      </div>
+    </GroupHeading.Provider>
   );
 }

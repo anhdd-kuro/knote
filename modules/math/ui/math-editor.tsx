@@ -18,6 +18,7 @@ import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { mathKeyAction, mathLeaveSide } from "@/modules/math/math-keys";
 import { COMMENT_SHEET_MAX_WIDTH, placeCommentPopover, placeFixed, unionBox, visibleViewport } from "@/modules/document-model/comment-popover-layout";
 import { stopFollowing } from "@/modules/ui/scroll-follow";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 export type MathTarget = {
   type: "mathBlock" | "mathInline";
   expression: string;
@@ -211,6 +212,8 @@ function MathPopover({
     if (anchor()?.contains(target) || target.closest(".modal, [role=dialog], [role=menu], [role=listbox]")) return;
     onOutside();
   }, true);
+  // As a press elsewhere: the formula is kept.
+  useBackLayer(true, onOutside);
   return (
     <section ref={root} className={POPOVER} role="dialog" aria-modal={false} aria-label={label}>
       {children}
@@ -453,6 +456,7 @@ export function MathEditorDialog({
       )}
       <div
         className={anchored ? `${PREVIEW} my-2 min-h-10 px-3 py-2.5` : `${PREVIEW} my-3 min-h-16 p-4`}
+        role="group"
         aria-label={t("Formelvorschau", "Formula preview")}
         {...(math ? { dangerouslySetInnerHTML: { __html: math.renderMath(expression, inline) } } : { children: expression })}
       />

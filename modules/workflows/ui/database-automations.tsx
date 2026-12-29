@@ -1,4 +1,5 @@
 "use client";
+import { counted } from "@/modules/i18n/counted";
 import { NumberTextInput } from "@/modules/database-model/ui/number-text-input";
 import { useState } from "react";
 import { formatClockTime } from "@/modules/ui/clock";
@@ -11,7 +12,10 @@ import type { Automation, AutomationAction, DatabaseSettings } from "@/modules/d
 import { doneRule, dueField } from "@/modules/database-model/database-settings-schema";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { browserZone } from "@/modules/shared/date-values";
-import { conditionTimeZone, filterOperators } from "@/modules/database-model/database-filters";
+import { conditionTimeZone, filterOperators, movedByOperator, operatorNames, valuelessOperators } from "@/modules/database-model/database-filters";
+import { isDateValueType } from "@/modules/database-model/date-field-types";
+import { MovingDate } from "@/modules/databases/ui/moving-date";
+import { DateField } from "@/modules/ui/ui/date-picker";
 import type { Field, User } from "@/modules/shared/types";
 import { ScheduleFields, CreateActionFields, scheduleLabel, scheduledTrigger, createAction, type RowTemplateRef } from "./automation-schedule";
 import { TaskActionFields, taskAction, taskLabel, taskProblems, type DatabaseRef } from "./automation-task";
@@ -32,6 +36,11 @@ type Props = {
 };
 type SetValue = Extract<AutomationAction, { type: "set" }>["value"];
 type Condition = Automation["conditions"][number];
+// The comparisons of a condition; on dates also by their order (#1863).
+const comparisonsFor = (field: Field): Condition["op"][] =>
+  isDateValueType(field.type)
+    ? ["eq", "neq", "before", "after", "on_or_before", "on_or_after", "empty", "notempty"]
+    : ["eq", "neq", "contains", "empty", "notempty"];
 const newId = () => crypto.randomUUID().slice(0, 12);
 // The natural first value of a "set" action for a property.
 const startValue = (f: Field | undefined): string | boolean =>
@@ -289,7 +298,7 @@ function describe(rule: Automation, fields: Field[], members: Pick<User, "id" | 
         : a.type === "create"
         ? t("Datensatz erstellen", "create a record") +
           Object.entries(a.dates)
-            .map(([id, days]) => ` · ${name(id)} ${days >= 0 ? "+" : "−"}${Math.abs(days)} ${t("Tage", "days")}`)
+            .map(([id, days]) => ` · ${name(id)} ${days >= 0 ? "+" : "−"}${counted(t, "days", Math.abs(days))}`)
             .join("")
         : a.type === "set"
         ? `${name(a.field)} = ${valueLabel(a.value, members, t)}`
@@ -508,9 +517,18 @@ function AutomationEditor({
         <legend>{t("Nur wenn (optional)", "Only if (optional)")}</legend>
         {r.conditions.map((c, i) => {
           const field = fields.find((f) => f.id === c.field) || fields[0];
+          const comparisons = comparisonsFor(field);
+          const compare = (value: string) => setCondition(i, { ...c, value });
           return (
             <div className={RULE_ROW} key={i}>
-              <Select aria-label={t("Eigenschaft der Bedingung", "Condition property")} value={c.field} onChange={(e) => setCondition(i, { ...c, field: e.target.value, value: "" })}>
+              <Select
+                aria-label={t("Eigenschaft der Bedingung", "Condition property")}
+                value={c.field}
+                onChange={(e) => {
+                  const next = fields.find((f) => f.id === e.target.value) || fields[0];
+                  setCondition(i, { ...c, field: e.target.value, op: comparisonsFor(next).includes(c.op) ? c.op : "eq", value: "" });
+                }}
+              >
                 {fields.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -519,17 +537,23 @@ function AutomationEditor({
               </Select>
               <Select aria-label={t("Vergleich", "Comparison")} value={c.op} onChange={(e) => {
                 const op = e.target.value;
-                if (isOneOf(filterOperators, op)) setCondition(i, { ...c, op });
+                if (isOneOf(filterOperators, op)) setCondition(i, { ...c, op, ...movedByOperator(c, op) });
               }}>
-                <option value="eq">{t("ist", "is")}</option>
-                <option value="neq">{t("ist nicht", "is not")}</option>
-                <option value="contains">{t("enthält", "contains")}</option>
-                <option value="empty">{t("ist leer", "is empty")}</option>
-                <option value="notempty">{t("ist nicht leer", "is not empty")}</option>
+                {/* One set through the API stays as it is. */}
+                {[...(comparisons.includes(c.op) ? [] : [c.op]), ...comparisons].map((op) => (
+                  <option key={op} value={op}>
+                    {t(operatorNames[op])}
+                  </option>
+                ))}
               </Select>
-              {!["empty", "notempty"].includes(c.op) && (
-                <ValueInput label={t("Wert", "Value")} field={field} members={members} value={c.value} plain onChange={(v) => setCondition(i, { ...c, value: String(v ?? "") })} />
-              )}
+              {!valuelessOperators.has(c.op) &&
+                (isDateValueType(field.type) && comparisons.includes(c.op) ? (
+                  <MovingDate label={t("Wert", "Value")} value={c.value} onChange={compare}>
+                    <DateField label={t("Wert", "Value")} value={c.value} onChange={compare} />
+                  </MovingDate>
+                ) : (
+                  <ValueInput label={t("Wert", "Value")} field={field} members={members} value={c.value} plain onChange={(v) => compare(String(v ?? ""))} />
+                ))}
               <button type="button" className="icon-button" aria-label={t("Bedingung entfernen", "Remove condition")} onClick={() => setR({ ...r, conditions: r.conditions.filter((_, j) => j !== i) })}>
                 <Trash />
               </button>

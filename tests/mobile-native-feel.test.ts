@@ -143,7 +143,7 @@ test("one sheet: every dialog by default, every dropdown through MenuContent, co
   // A long press's lift does not close or choose in the menu's sheet.
   assert.match(readFileSync("modules/ui/ui/lifted-finger.ts", "utf8"), /\["mousedown", "mouseup", "click", "contextmenu"\]/);
   assert.match(readFileSync("modules/ui/ui/menu-sheet.tsx", "utf8"), /swallowLiftedFinger\(element\)/, "not in the chunk that is missing offline");
-  assert.match(readFileSync("modules/ui/ui/menu-sheet.tsx", "utf8"), /lazy\(\(\) => loadChrome\(\)/);
+  assert.match(readFileSync("modules/ui/ui/menu-sheet.tsx", "utf8"), /lazy\(\(\) => loadView\(\(\) => loadChrome\(\)/);
   // One grab bar for every sheet.
   const before = (file: string) => (readFileSync(file, "utf8").match(/\.sheet-handle::before \{/g) ?? []).length;
   assert.equal(before("app/mobile-ux.css"), 1);
@@ -153,7 +153,7 @@ test("one sheet: every dialog by default, every dropdown through MenuContent, co
   assert.match(css, /html\.keyboard-docked :is\(\.modal\.modal-sheet:not\(\.np-dialog, :has\(\.editor-toolbar, \.rich-text-field\)\), \.menu-sheet\) \{\s*top: var\(--keyboard-visible-end\);/);
 });
 
-test("a phone's chunk falls back instead of failing offline (#1354)", async () => {
+test("a phone's chunk that failed offline is asked for again (#1354)", async () => {
   const { phoneChunk } = await import("../modules/ui/phone-chunk");
   let calls = 0;
   const get = phoneChunk(
@@ -162,9 +162,8 @@ test("a phone's chunk falls back instead of failing offline (#1354)", async () =
       return calls === 1 ? Promise.reject(new Error("Failed to load chunk")) : Promise.resolve("loaded");
     },
     "(max-width: 600px)",
-    "fallback",
   );
-  assert.equal(await get(), "fallback");
+  await assert.rejects(get(), /Failed to load chunk/);
   // A later try loads it again.
   assert.equal(await get(), "loaded");
   assert.equal(await get(), "loaded");

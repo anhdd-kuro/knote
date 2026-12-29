@@ -125,6 +125,7 @@ export default function SlidesPresenter({ id }: { id: string }) {
   return (
     <Pictures.Provider value={picture}>
       <main className="flex h-dvh flex-col gap-3 bg-background p-4 text-foreground max-phone:h-auto max-phone:min-h-dvh" aria-label={t("Referentenansicht", "Presenter view")}>
+        <h1 className="sr-only">{t("Referentenansicht", "Presenter view")}</h1>
         <header className="flex items-center gap-2">
           <span className="text-xl font-semibold tabular-nums" role="timer" aria-label={t("Verstrichene Zeit", "Elapsed time")}>
             {elapsed(now - shown.startedAt)}

@@ -10,6 +10,7 @@ import { remapViewReferences } from "@/modules/database-model/view-references";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
 import { readablePickerFilters } from "@/modules/database-model/relation-default-filter-server";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
+import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import { remapFlowletBindings } from "@/modules/document-model/flowlet-copy";
 import { movedViews } from "@/modules/shared/flowlet-surfaces";
 import { copyFileSync, mkdirSync, unlinkSync } from "node:fs";
@@ -31,6 +32,8 @@ import { requirePage } from "@/modules/workspaces/permissions";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { keepProtection } from "@/modules/page-locks/protected-pages";
 import { hiddenFileIds } from "@/modules/databases/row-files";
+import { linkFile } from "@/modules/files/file-links";
+import { pageUsesFile } from "@/modules/workspaces/file-usage";
 import { createPage } from "@/modules/workspaces/page-create";
 import { hiddenRecordPageIds } from "@/modules/databases/record-pages";
 import { cleanHtml, storedDocument } from "../document-model/document-server";
@@ -208,6 +211,25 @@ export async function duplicatePages(
     for (const f of await pageFileIds().execute({ pageId: p.id }))
       if (!hiddenFiles.has(f.id)) fileIds.set(f.id, id());
   }
+  // Files of other pages the copied ones show (#947, modules/files/file-links.ts): a
+  // picture that was already in the workspace. The copy shows the same file,
+  // through a link of its own; in another workspace, where links do not
+  // reach, it gets the file itself.
+  const links: { page: string; file: string }[] = [],
+    adopted = new Map<string, string>();
+  for (const p of tree)
+    for (const f of await all<{ id: string }>("SELECT f.id FROM files f JOIN file_links l ON l.file_id=f.id WHERE l.page_id=? AND f.page_id<>? AND f.deleted_at IS NULL", p.id, p.id)) {
+      if (hiddenFiles.has(f.id) || !(await pageUsesFile(p.workspace_id, p.id, f.id))) continue;
+      if (!fileIds.has(f.id)) {
+        const own = workspaceId !== p.workspace_id;
+        fileIds.set(f.id, own ? id() : f.id);
+        if (own) {
+          adopted.set(f.id, p.id);
+          continue;
+        }
+      }
+      links.push({ page: p.id, file: f.id });
+    }
   const rewrite = (value: string) =>
     value
       .replace(/(\/api\/files\/)([\w-]+)/g, (match, prefix, fid) =>
@@ -240,6 +262,7 @@ export async function duplicatePages(
         },
       );
       remapFlowletBindings(attribs, pageIds);
+      remapRecordValue(attribs, pageIds, rowIds);
       for (const key of ["href", "src"])
         if (attribs[key]) attribs[key] = rewrite(attribs[key]);
       return { tagName, attribs };
@@ -270,12 +293,23 @@ export async function duplicatePages(
           cover_position: p.cover_position ?? 50,
           position: p.id === root?.id ? p.position + 0.5 : p.position,
           full_width: p.full_width,
+          full_width_below: p.full_width_below || 0,
           caption_numbers: p.caption_numbers || 0,
           font: p.font,
           icon_size: p.icon_size || "",
         })
         .where(eq(pagesTable.id, target));
-      for (const f of await pageFiles().execute({ pageId: p.id })) {
+      const files = await pageFiles().execute({ pageId: p.id });
+      for (const [file, page] of adopted)
+        if (page === p.id)
+          // In no folder of its own page here.
+          files.push(
+            ...(await orm
+              .select({ id: filesTable.id, name: filesTable.name, mime: filesTable.mime, size: filesTable.size, in_folder: sql<number>`0` })
+              .from(filesTable)
+              .where(eq(filesTable.id, file))),
+          );
+      for (const f of files) {
         if (hiddenFiles.has(f.id)) continue;
         const fid = fileIds.get(f.id)!,
           dir = resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
@@ -390,6 +424,7 @@ export async function duplicatePages(
             .values({ page_id: target, token: id(), enabled: 0, internal: form.internal, anonymous: form.anonymous, config: form.config });
       }
     }
+    for (const link of links) await linkFile(fileIds.get(link.file)!, pageIds.get(link.page)!, owner.id);
     for (const pair of await relationPairs())
       if (pageIds.has(pair.left_page) && pageIds.has(pair.right_page)) {
         const copied = {
