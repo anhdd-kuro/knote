@@ -6,7 +6,7 @@
 import { util } from "zod";
 import { errorText } from "@/modules/platform/error-message";
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { api } from "@/modules/ui/ui/ui";
+import { api, ApiError, reportError } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/modules/ui/motion";
 import { isClosedStatus, type TaskStatus } from "@/modules/document-model/task-status";
@@ -22,6 +22,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { deviceZone, recordKey, sameRecord, sameTask, taskKey, today, type Others, type Task } from "./my-tasks-data";
 import type { RecordsResult, TaskRecord } from "./my-records";
 
+const isConflict = (cause: unknown) => cause instanceof ApiError && cause.status === 409;
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function useTaskActions({
@@ -96,6 +97,7 @@ export function useTaskActions({
     step: { apply: () => void; undo: () => void; commit: () => Promise<Result>; reload: () => Promise<void>; leaving?: boolean; sent?: () => void; reminders?: boolean },
   ) => {
     const leaving = !!step.leaving;
+    let conflict = false;
     setBusy(key);
     if (leaving) settle(key, true);
     const sent = await optimistic({
@@ -106,7 +108,10 @@ export function useTaskActions({
         step.undo();
         if (leaving) settle(key, false);
       },
-      onError: (e) => onError(errorText(e)),
+      onError: (e) => {
+        conflict = isConflict(e);
+        onError(errorText(e));
+      },
     });
     if (sent) step.sent?.();
     try {
@@ -115,7 +120,7 @@ export function useTaskActions({
         await step.reload();
         onChanged();
         if (step.reminders) window.dispatchEvent(new Event(PAGE_REMINDERS_CHANGED));
-      }
+      } else if (conflict) await step.reload();
     } finally {
       setBusy("");
       if (leaving) settle(key, false);
@@ -287,7 +292,6 @@ export function useTaskActions({
   // without a date gets its first one), a record's through row.repeat on
   // the date property its rule moves (else its due date property), with
   // its version – the same checks as in the editor and the record view.
-  // Resolves whether it was saved (the dialog stays open otherwise).
   const saved = async <Result>(key: string, commit: () => Promise<Result>, reload: () => Promise<void>) => {
     setBusy(key);
     try {
@@ -296,8 +300,13 @@ export function useTaskActions({
       onChanged();
       return true;
     } catch (e) {
-      onError(errorText(e));
-      return false;
+      if (!isConflict(e)) {
+        onError(errorText(e));
+        return false;
+      }
+      reportError(e, { toast: true });
+      await reload();
+      return true;
     } finally {
       setBusy("");
     }

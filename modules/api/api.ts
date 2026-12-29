@@ -932,7 +932,7 @@ async function restorableImage(
 // other tabs and apps hear of it over the live channel
 // (modules/workspaces/workspace-live.ts profileChanged) and load the bootstrap again.
 const OWN_SETTINGS_READS = new Set(["profile.toolbarLayoutState", "profile.sidebarLayoutState"]);
-const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "ai.settings", "ai.provider", "ai.rule"]);
+const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "recordView.save", "recordView.delete", "tasks.properties", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "ai.settings", "ai.provider", "ai.rule"]);
 export const changesOwnSettings = (action: string) => (action.startsWith("profile.") && !OWN_SETTINGS_READS.has(action)) || OWN_SETTINGS.has(action);
 const GIT_EXPORT_ENDS = new Set([
   "space.gitExport",

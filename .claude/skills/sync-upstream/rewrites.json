@@ -16127,7 +16127,17 @@
         "modules/tasks/ui/my-tasks-data.ts",
         "modules/tasks/ui/my-tasks-add.tsx"
       ],
-      "note": "Untangle tasks: the list's types, keys and loading (loadTasks, loadRecords, loadAll inside MyTasks; tasks.seen and the new-task marks once, in `received`) are useMyTasksData in my-tasks-data.ts. Sync 2fbe7c77: the task just added: AddResult (my-tasks-add.tsx) carries pageId/rowId, onAdded(result, text), preventScroll on refocus; MyTasks counts the tasks in added() before the reload (state justAdded), the show-or-toast logic is a useSubscription with useEffectEvent after resetFilters; active filters from activeTaskFilters, search.reset()."
+      "note": "Untangle tasks: the list's types, keys and loading (loadTasks, loadRecords, loadAll inside MyTasks; tasks.seen and the new-task marks once, in `received`) are useMyTasksData in my-tasks-data.ts. Sync 2fbe7c77: the task just added: AddResult (my-tasks-add.tsx) carries pageId/rowId, onAdded(result, text), preventScroll on refocus; MyTasks counts the tasks in added() before the reload (state justAdded), the show-or-toast logic is a useSubscription with useEffectEvent after resetFilters; active filters from activeTaskFilters, search.reset(). Reloads after a change (reloadTasks, reloadRecords, reloadBoth) are stable and call the loader of the filters and workspaces set by then (latestRef); upstream's calls to loadRecords in MyTasks are reloadRecords here. The hook also returns `failed` (a request for the present choice was lost; MyTasks shows an empty state with \"Try again\" for it), and useTaskActions loads the list again after a 409."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "spread"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts"
+      ],
+      "note": "Exported: the records of My tasks wait the same random time before they are asked for (modules/tasks/ui/use-live-records.ts)."
     },
     {
       "from": "modules/tasks/ui/my-tasks.tsx",
