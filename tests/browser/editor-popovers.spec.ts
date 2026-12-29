@@ -221,6 +221,7 @@ test("in a short window the link popover and the @ picker keep their last rows o
   await expect(page.getByRole("dialog", { name: "Link einfügen" }).getByRole("option")).not.toHaveCount(0);
   await inWindow("Link einfügen");
   await page.keyboard.press("Escape");
+  await expect(editor).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.type(" @");
   await expect(page.getByPlaceholder("Seite, Person oder Datum …")).toBeFocused();
