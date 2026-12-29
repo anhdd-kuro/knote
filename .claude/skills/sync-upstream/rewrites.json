@@ -70887,7 +70887,7 @@
       "to": [
         "app/api/[...path]/handler.ts"
       ],
-      "note": "Diagnose failed cursor cleanup without recording client or session details."
+      "note": "Diagnose failed cursor cleanup without recording client or session details. The live stream of a page asks for the access of a member with an empty read memo of its own, so a removal by another process ends the stream at once."
     },
     {
       "from": "app/api/admin/monitoring/handler.ts",
@@ -111254,7 +111254,7 @@
       "to": [
         "app/api/office/files/[id]/[action]/handler.ts"
       ],
-      "note": "Strict lint: Response instead of NextResponse, no floating promises. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: Response instead of NextResponse, no floating promises. Same behaviour. (Sync fd6f308e) Each check reads the access with an empty read memo of its own, so a removal by another process ends the stream at once."
     },
     {
       "from": "modules/appearance/ui/theme-swatch.tsx",
