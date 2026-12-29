@@ -164,6 +164,10 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
   const searching = open && !!query.trim();
   useSubscription(() => {
     if (!searching) return () => {};
+    return () => ranges.forEach((range) => range.setEnd(document, 0));
+  }, [searching, ranges]);
+  useSubscription(() => {
+    if (!searching) return () => {};
     drawForFind(true);
     return () => drawForFind(false);
   }, [searching]);
