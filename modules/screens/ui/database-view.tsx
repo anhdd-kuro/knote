@@ -8720,6 +8720,7 @@ function DatabaseViewBody({
           readOnlyFields={data.readOnlyFields}
           act={act}
           onOpen={setRowId}
+          viewId={view.id}
           listKey={longFor}
           memory={listMemory}
         />
@@ -8783,7 +8784,6 @@ function DatabaseViewBody({
           listKey={longFor}
           memory={listMemory}
           keep={[selected?.id, keyLift?.rowId]}
-          lifted={!!keyLift}
         />
       )}
       {view.type === "feed" && (

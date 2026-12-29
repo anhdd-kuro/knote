@@ -59,7 +59,6 @@ export default function DatabaseChecklist({
   listKey,
   memory,
   keep,
-  lifted,
 }: {
   databaseId: string;
   view: View;
@@ -88,7 +87,6 @@ export default function DatabaseChecklist({
   listKey: string;
   memory: RowMemory;
   keep: (string | null | undefined)[];
-  lifted: boolean;
 }) {
   const t = useT();
   const fold = usePhoneGroupFolds(databaseId, view.id, folds, checklistFoldedByDefault);
@@ -118,8 +116,7 @@ export default function DatabaseChecklist({
   const doneOpen = (key: string) => !fold.folded(doneFoldKey(key));
   const unfolded = sections.filter((s) => !groupFolded(s.key));
   const lines = unfolded.reduce((n, s) => n + s.open.length + (doneOpen(s.key) ? s.done.length : 0), doneOpen("*") ? doneAtEnd.length : 0);
-  const foldsNow = [sections.filter((s) => groupFolded(s.key)).map((s) => s.key), [...sections.map((s) => s.key), "*"].filter(doneOpen)];
-  const long = useLongList(".checklist-items", lines, listKey, lifted, JSON.stringify(foldsNow));
+  const long = useLongList(lines, `${databaseId} ${view.id}`);
   if (!rule)
     return (
       <div className="empty-state text-center items-center checklist-no-rule" role="note">

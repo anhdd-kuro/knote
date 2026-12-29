@@ -96,21 +96,12 @@ export function drawForFind(on: boolean) {
   for (const i of instances) i.all(0);
 }
 
-function selectedIn(lists: string) {
-  const selection = window.getSelection();
-  return !!selection?.rangeCount && [...document.querySelectorAll(lists)].some((list) => selection.getRangeAt(0).intersectsNode(list));
-}
-
-export function useLongList(lists: string, count: number, key: string, busy = false, folds = "") {
-  const [now, setNow] = useState<{ key: string | null; folds: string; long: boolean }>({ key: null, folds, long: false });
-  const long = count >= VIRTUAL_MIN;
-  const inUse = () => busy || !!held || selectedIn(lists);
-  let next = now;
-  if (now.key !== key) next = { key: count ? key : null, folds, long: count && now.key !== null && now.long !== long && inUse() ? now.long : long };
-  else if (now.folds !== folds) next = { key, folds, long: now.long || (long && !inUse()) };
-  else if (long && !now.long && count >= VIRTUAL_MIN + 100 && !inUse()) next = { key, folds, long };
-  if (next.key !== now.key || next.folds !== now.folds || next.long !== now.long) setNow(next);
-  return next.long;
+export function useLongList(count: number, view: string) {
+  const [opened, setOpened] = useState<{ view: string; long: boolean | null }>({ view, long: null });
+  if (opened.view === view && (opened.long !== null || !count)) return !!opened.long;
+  const long = count ? count >= VIRTUAL_MIN : null;
+  setOpened({ view, long });
+  return !!long;
 }
 
 /** Draws the row with this key (scrolled to it) when a list inside `root` has it but does not draw it. */
@@ -656,11 +647,16 @@ export function VirtualRows({
     beside = null;
     const beforePrint = () => flushSync(() => draw(PRINT_ROWS_MAX));
     const redraw = () => draw(0);
+    const focused = () => {
+      if (top.current?.parentElement?.contains(document.activeElement)) update();
+    };
     if (as === "li") {
+      document.addEventListener("focusin", focused);
       window.addEventListener("beforeprint", beforePrint);
       window.addEventListener("afterprint", redraw);
     }
     return () => {
+      document.removeEventListener("focusin", focused);
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
       gaps?.disconnect();

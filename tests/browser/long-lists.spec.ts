@@ -99,6 +99,19 @@ async function scrollToRow(page: Page, rows: string, n: number) {
     await aim();
   }).toPass({ timeout: 20_000 });
 }
+async function drawn(page: Page, rows: string, part: "whole" | "visible") {
+  if (part === "whole") return expect(page.locator(".virtual-spacer")).toHaveCount(0);
+  await expect(page.locator(".virtual-spacer").first()).toBeAttached();
+  await expect.poll(() => page.locator(rows).count()).toBeLessThan(BOUND);
+}
+const opened = z.object({ database: z.object({ version: z.number(), fields: z.array(z.json()), views: z.array(z.object({ id: z.string() }).catchall(z.json())) }) });
+async function change(app: App, id: string, view: JsonMembers | { groupBy: undefined }, which = "view") {
+  const seen = app.page.waitForResponse((r) => r.request().method() === "GET" && r.url().includes(id) && r.ok() && r.request().resourceType() === "fetch");
+  const { database } = opened.parse(await (await app.page.request.get(`/api/pages/${id}`)).json());
+  await app.command({ action: "database.update", pageId: id, version: database.version, fields: database.fields, views: database.views.map((v) => (v.id === which ? { ...v, ...view } : v)) } as JsonMembers);
+  await (await seen).finished();
+}
+const only = (areas: string[]) => ({ filters: AREAS.filter((a) => !areas.includes(a)).map((value) => ({ field: "area", op: "neq", value })) });
 async function reachEnd(page: Page, last: Locator) {
   await expect(async () => {
     await scrollPane(page, "end");
@@ -231,6 +244,8 @@ test("the bulk action of a long checklist covers the lines that are not drawn", 
   await expect(page.locator(".virtual-spacer")).toHaveCount(0);
   const list = page.getByRole("region", { name: "Checkliste" });
   await list.getByRole("button", { name: "Erledigt (1100)" }).click();
+  await expect(page.locator(CHECK)).toHaveCount(COUNT);
+  await page.reload();
   await expect(page.locator(".virtual-spacer").first()).toBeAttached();
   expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
   await reachEnd(page, row(page, CHECK, COUNT));
@@ -842,7 +857,7 @@ for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while other
         expect(selected === expected, `${JSON.stringify(done)}: ${selected.length} characters, ${expected.length} in a list drawn whole`).toBe(true);
       }
     }
-    for (const step of [["off"], ["narrow"], ["widen"], ["off"]] satisfies Step[]) await take(pair, step);
+    await take(pair, ["off"]);
     await expect.poll(() => page.locator(SPRINT).count()).toBeLessThan(BOUND);
     expect(app.errors).toEqual([]);
   });
@@ -912,7 +927,7 @@ test("a selection keeps its start while its group or another one is folded", asy
   expect(app.errors).toEqual([]);
 });
 
-test("unfolding a group past the limit keeps the selected text, the lines are let go afterwards", async ({ page }, info) => {
+test("unfolding a group past the limit keeps the selected text, the next opening draws the visible part", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);
   const id = await app.database("Aufklappen", { type: "checklist", groupBy: "area" });
@@ -937,7 +952,11 @@ test("unfolding a group past the limit keeps the selected text, the lines are le
   expect(await lines()).toBe(before);
   await page.evaluate(() => getSelection()!.removeAllRanges());
   await row(page, CHECK, 5).getByRole("checkbox").click();
-  await expect.poll(() => page.locator(CHECK).count()).toBeLessThan(BOUND);
+  await expect(row(page, CHECK, 5)).toHaveCount(0);
+  await drawn(page, CHECK, "whole");
+  await page.reload();
+  await expect(page.locator(CHECK).first()).toBeVisible();
+  await drawn(page, CHECK, "visible");
   expect(app.errors).toEqual([]);
 });
 
@@ -1178,6 +1197,194 @@ test("walking through the matches does not search the page again, a change of th
   await expect(find.locator(".find-count")).toHaveText("6/99");
   expect(app.errors).toEqual([]);
 });
+
+const open800 = "800 offen · 0 erledigt";
+const openAll = "1200 offen · 0 erledigt";
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    return `${el?.closest("li")?.textContent?.match(/Zeile (\d{4})/)?.[1] ?? "-"} ${el?.matches("input") ? "tick" : el?.matches(".checklist-title, .sprint-row-title") ? "title" : (el?.tagName ?? "")}`;
+  });
+const selectedLines = (page: Page) => page.evaluate(() => (getSelection()!.rangeCount ? (getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/le \d{4}/g)?.length ?? 0) : 0));
+async function selectLines(page: Page, rows: string, from: number, to: number) {
+  await page.evaluate(
+    ([rows, from, to]) => {
+      const text = (n: string) => [...document.querySelectorAll(`${rows} .checklist-title-text, ${rows} .sprint-row-title`)].find((el) => el.textContent!.includes(n))!.firstChild!;
+      getSelection()!.setBaseAndExtent(text(from), 3, text(to), 10);
+    },
+    [rows, name(from), name(to)] as const,
+  );
+}
+
+test("a filter changed by somebody else keeps the focus where it is: Tab and Space open the same record", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Fokus", { type: "checklist" });
+  await open(page, id, CHECK);
+  await row(page, CHECK, 5).getByRole("checkbox").focus();
+  await change(app, id, only(["Nord", "Süd"]));
+  await expect(page.getByText(open800)).toBeVisible();
+  await frames(page);
+  expect(await focused(page)).toBe("0005 tick");
+  await page.keyboard.press("Tab");
+  expect(await focused(page)).toBe("0005 title");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("dialog").getByText(name(5)).first()).toBeVisible();
+  expect((await app.read(id)).rows.filter((r) => r.cells.done)).toEqual([]);
+  expect(app.errors).toEqual([]);
+});
+
+test("a record focused far down stays focused when the filter changes before the next frame", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Sofort", { type: "checklist" });
+  await open(page, id, CHECK);
+  for (const [line, areas] of [[790, ["Süd", "West"]], [1190, ["Nord", "West"]]] as const) {
+    await scrollToRow(page, CHECK, line);
+    await page.evaluate(() => {
+      const real = window.requestAnimationFrame;
+      const late: FrameRequestCallback[] = [];
+      window.requestAnimationFrame = (run) => late.push(run);
+      Object.assign(window, {
+        framesAgain: () => {
+          window.requestAnimationFrame = real;
+          for (const run of late) real(run);
+        },
+      });
+    });
+    await row(page, CHECK, line).getByRole("checkbox").focus();
+    await change(app, id, only([...areas]));
+    await expect(page.getByText(open800)).toBeAttached({ timeout: 20_000 });
+    await page.evaluate(() => (window as unknown as { framesAgain: () => void }).framesAgain());
+    await frames(page);
+    expect(await focused(page)).toBe(`${name(line).slice(6)} tick`);
+    await page.keyboard.press("Tab");
+    expect(await focused(page)).toBe(`${name(line).slice(6)} title`);
+    await change(app, id, { filters: [] });
+    await expect(page.getByText(openAll)).toBeAttached({ timeout: 20_000 });
+  }
+  expect(app.errors).toEqual([]);
+});
+
+test("text selected while a wider search is still being drawn stays selected", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Search of the desktop.");
+  test.slow();
+  const app = await start(page);
+  const areas = Array.from({ length: 100 }, (_, i) => `Gruppe ${i + 1}`);
+  const id = await app.database("Suche", { type: "checklist", groupBy: "area", filters: [] }, { areas, long: (n) => n <= 800, text: " mit Titel" });
+  await open(page, id, CHECK);
+  await page.locator(".page-title").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  const search = page.locator(".toolbar-chip-search input");
+  await expect(search).toBeFocused();
+  await search.fill("mit Titel");
+  await expect(page.getByText(open800)).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const widen = (slice: number) =>
+    page.evaluate(
+      ([slice, rows, from, to]) =>
+        new Promise<boolean>((done) => {
+          const input = document.querySelector<HTMLInputElement>(".toolbar-chip-search input")!;
+          const texts = [...document.querySelectorAll(`${rows} .checklist-title-text`)];
+          const text = (n: string) => texts.find((el) => el.textContent!.includes(n))!.firstChild!;
+          const status = [...document.querySelectorAll("[role=status]")].find((el) => /\d+ offen/.test(el.textContent!))!;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Zeile");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          const { port1, port2 } = new MessageChannel();
+          let seen = 0;
+          let before = performance.now();
+          port1.onmessage = () => {
+            const now = performance.now();
+            if (now - before > 3) seen++;
+            before = now;
+            if (status.isConnected && status.textContent!.startsWith("800") && seen < slice) return port2.postMessage(0);
+            const early = status.isConnected && status.textContent!.startsWith("800");
+            if (early) getSelection()!.setBaseAndExtent(text(from), 3, text(to), 10);
+            done(early);
+          };
+          port2.postMessage(0);
+        }),
+      [slice, CHECK, name(2), name(8)] as const,
+    );
+  let early = 0;
+  for (const slice of [2, 3, 4, 6, 9]) {
+    const during = await widen(slice);
+    await expect(page.getByText(openAll)).toBeVisible();
+    await idle(page);
+    if (during) expect(await selectedLines(page), `${slice}`).toBe(7);
+    early += Number(during);
+    await page.evaluate(() => getSelection()!.removeAllRanges());
+    await search.fill("mit Titel");
+    await expect(page.getByText(open800)).toBeVisible();
+    await idle(page);
+  }
+  expect(early).toBeGreaterThan(1);
+  expect(app.errors).toEqual([]);
+});
+
+test("text stays selected when completed records are unfolded after the grouping was removed", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Gruppierung", { type: "checklist", groupBy: "area" }, { done: (n) => n % 4 === 0 });
+  await open(page, id, CHECK);
+  await expect(page.locator(CHECK)).toHaveCount(900);
+  await page.getByRole("button", { name: "Erledigt (100)" }).first().click();
+  await expect(page.locator(CHECK)).toHaveCount(1000);
+  await change(app, id, { groupBy: undefined });
+  await expect(page.locator(".checklist-group-header")).toHaveCount(0);
+  await selectLines(page, CHECK, 1, 199);
+  const before = await selectedLines(page);
+  expect(before).toBeGreaterThan(140);
+  await page.getByRole("button", { name: "Erledigt (300)" }).evaluate((el: HTMLElement) => el.click());
+  await expect(page.locator(CHECK)).toHaveCount(COUNT);
+  await idle(page);
+  expect(await selectedLines(page)).toBe(before);
+  expect(app.errors).toEqual([]);
+});
+
+for (const [what, steps] of [["1,200", [[], AREAS.slice(0, 2), AREAS]], ["800", [AREAS, AREAS.slice(0, 2)]]] as const)
+  test(`a checklist opened with ${what} lines is drawn the same way until it is opened again`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+    const app = await start(page);
+    const first = what === "800" ? ["Nord", "Süd"] : AREAS;
+    const id = await app.database("Wechsel", { type: "checklist", ...only(first) });
+    await open(page, id, CHECK);
+    const part = what === "800" ? "whole" : "visible";
+    await drawn(page, CHECK, part);
+    const add = page.getByRole("textbox", { name: "Eintrag hinzufügen" });
+    for (const use of ["typing", "focus", "selection"] as const) {
+      if (use === "typing") await add.fill("Halb fertig");
+      for (const areas of steps) {
+        if (use !== "typing" && !areas.length) continue;
+        if (use !== "typing") await scrollToRow(page, CHECK, 5);
+        if (use === "focus") await row(page, CHECK, 5).getByRole("checkbox").focus();
+        if (use === "selection") await selectLines(page, CHECK, 3, 9);
+        await change(app, id, only([...areas]));
+        await expect(page.getByText(`${areas.length * 400} offen · 0 erledigt`)).toBeAttached({ timeout: 20_000 });
+        await idle(page);
+        if (use === "typing") {
+          await expect(add).toHaveValue("Halb fertig");
+          await expect(add).toBeFocused();
+        }
+        if (use === "focus") expect(await focused(page)).toBe("0005 tick");
+        if (use === "selection") {
+          expect(await selectedLines(page)).toBe(7);
+          await page.evaluate(() => getSelection()!.removeAllRanges());
+        }
+        if (areas.length) await drawn(page, CHECK, part);
+      }
+      await add.fill("");
+      await change(app, id, only(first));
+      await expect(page.getByText(`${first.length * 400} offen · 0 erledigt`)).toBeAttached({ timeout: 20_000 });
+    }
+    await change(app, id, only(part === "whole" ? AREAS : ["Nord", "Süd"]));
+    await expect(page.getByText(part === "whole" ? openAll : open800)).toBeAttached();
+    await page.reload();
+    await expect(page.locator(CHECK).first()).toBeVisible();
+    await drawn(page, CHECK, part === "whole" ? "visible" : "whole");
+    expect(app.errors).toEqual([]);
+  });
 
 test("999 lines are all drawn as ever", async ({ page }) => {
   const app = await start(page);
