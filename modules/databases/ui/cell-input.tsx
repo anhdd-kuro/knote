@@ -933,6 +933,8 @@ function FilesInput({
   const limitError = t("Zu viele Dateien.", "Too many files.");
   const saveError = t("Konnte nicht gespeichert werden.", "Could not be saved.");
   const group = useRef<HTMLDivElement>(null);
+  const inCell = useInlineCell();
+  const closing = () => inCell && !group.current?.contains(document.activeElement);
   const fileInput = useRef<HTMLInputElement>(null);
   function save(next: string[], done?: (saved: boolean) => void) {
     const result = onChange(next);
@@ -957,6 +959,7 @@ function FilesInput({
       return;
     }
     const blocked = !!disabled || tooMany;
+    if (pending.length && blocked && closing()) reportError(tooMany ? limitError : saveError);
     setUnattached(pending.length ? { urls: pending, blocked } : null);
     if (!pending.length || blocked) {
       setBusy(null);
@@ -987,7 +990,7 @@ function FilesInput({
     });
   }
   return (
-    <div ref={registerGroup} className="files-input display-grid gap-fixed-8 min-w-[0]" role="group" aria-label={name}>
+    <div ref={registerGroup} className="files-input display-grid gap-fixed-8 min-w-[0]" role="group" aria-label={name} data-saving={busy ? "" : undefined}>
       {urls.length > 0 && (
         <ul>
           {urls.map((url) => (
@@ -1120,6 +1123,7 @@ function FilesInput({
                   } catch (e) {
                     const message = e instanceof Error && e.message ? e.message : t("Upload fehlgeschlagen.", "Upload failed.");
                     if (!group.current) return reportError(message);
+                    if (closing()) reportError(message);
                     setError(message);
                   }
                   attachUploaded.current(added);
