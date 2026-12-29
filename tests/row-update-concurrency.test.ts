@@ -7,7 +7,7 @@ import { createdResult } from "./helpers/created-result";
 import type { Identity } from "../modules/shared/types";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-row-update-"));
-const { id, lockFor, one, run, transaction } = await import("../modules/platform/db");
+const { id, one, run, transaction } = await import("../modules/platform/db");
 const { bootstrap, command, database } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { enterContentLocale } = await import("../modules/platform/content-locale");
@@ -237,4 +237,29 @@ test("a refused edit inside another change leaves no version of the database beh
     await assert.rejects(command(colleague, { action: "row.update", pageId, rowId: rows[0], version: 1, cells: { title: "Beta" } }, true));
   }, colleague);
   assert.equal(await one("SELECT 1 FROM snapshots WHERE page_id=?", pageId), undefined);
+});
+
+test("a meeting moved while somebody edits its calendar record moves the record as well", async () => {
+  const owner = await person("Owner10");
+  const { wid, pageId } = await tasks(owner, []);
+  await command(owner, { action: "workspace.modules", workspaceId: wid, turnOn: ["scheduling"] });
+  const { fields, views, version } = await database(pageId);
+  const calendar = { id: "plan", name: "Plan", type: "calendar", filters: [], sorts: [] };
+  await command(owner, { action: "database.update", pageId, version, fields, views: [...views, calendar] });
+  const day = (days: number) => `${new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)}T10:00`;
+  await command(owner, { action: "scheduling.create", workspaceId: wid, title: "Review", start: day(3), timeZone: "UTC", duration: 30, calendar: { pageId, viewId: "plan" } });
+  const meeting = await one<{ id: string; row_id: string }>("SELECT id,row_id FROM sched_meetings WHERE db_page_id=?", pageId);
+  assert.ok(meeting);
+  const made = await stored(meeting.row_id);
+  const [dateField] = Object.entries(made.cells).find(([, value]) => String(value).startsWith(day(3)))!;
+  const outcome = await whileHeld(
+    owner,
+    () => command(owner, { action: "row.update", pageId, rowId: meeting.row_id, version: made.version, cells: { title: "Review 2", priority: "Hoch" } }, true),
+    () => command(owner, { action: "scheduling.update", meetingId: meeting.id, start: day(5) }),
+  );
+  assert.deepEqual(outcome, ["saved", "saved"]);
+  const { cells } = await stored(meeting.row_id);
+  assert.ok(String(cells[dateField]).startsWith(day(5)), String(cells[dateField]));
+  assert.equal(cells.title, "Review");
+  assert.equal(cells.priority, "Hoch");
 });

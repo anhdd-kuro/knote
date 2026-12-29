@@ -421,9 +421,17 @@ async function moveCalendarRecord(user: Identity, m: MeetingRow) {
   const cells = { [fieldsList[0]?.id || "title"]: m.title, [start.id]: new Date(m.starts_at).toISOString() };
   if (end) cells[end.id] = new Date(m.starts_at + m.duration_min * 60_000).toISOString();
   const command = registeredCommandRunner();
+  const move = (version: number | null) => command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version, cells }, true);
   try {
-    await command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version: row.version, cells }, true);
-  } catch {}
+    await move(row.version);
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 409) return;
+    const [now] = await orm.select({ version: rowsTable.version }).from(rowsTable).where(eq(rowsTable.id, m.row_id)).limit(1);
+    if (!now || now.version === row.version) return;
+    try {
+      await move(now.version);
+    } catch {}
+  }
 }
 
 export async function updateMeeting(user: Identity, input: Parameters<typeof updateInput.parse>[0], now = Date.now(), visitor?: ByVisitor) {
