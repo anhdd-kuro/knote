@@ -86,7 +86,8 @@ async function scrollToRow(page: Page, rows: string, n: number) {
         const pane = main.getBoundingClientRect();
         const drawn = [...document.querySelectorAll<HTMLElement>(rows)].map((el) => ({ n: Number(el.textContent!.match(/Zeile (\d{4})/)?.[1]), box: el.getBoundingClientRect() })).filter((r) => !Number.isNaN(r.n));
         const there = drawn.find((r) => r.n === n);
-        const near = there ?? drawn.reduce((a, b) => (Math.abs(b.n - n) < Math.abs(a.n - n) ? b : a));
+        const away = ({ box }: { box: DOMRect }) => Math.abs(box.top - pane.top - pane.height / 2);
+        const near = there ?? drawn.reduce((a, b) => (away(b) < away(a) ? b : a));
         const height = drawn.reduce((sum, r) => sum + r.box.height, 0) / drawn.length;
         main.scrollTop += near.box.top + (n - near.n) * height - (pane.top + pane.height / 2);
       },
@@ -828,11 +829,8 @@ const FILTERED: Step[][] = [
   [["narrow"], ["click", 100], ["shift", 500], ["widen"], ["shift", 700]],
   [["narrow"], ["click", 1000], ["widen"], ["shift", 200]],
 ];
-const mixed = (seeds: number[]) => {
-  const left = { gone: new Set<number>(), narrow: false };
-  return seeds.map((seed) => randomSteps(seed, true, left));
-};
-for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while others change the records", CHANGED], ["backwards while others change its records", BACKWARDS], ["while others delete many records beside it", ABOVE], ["while the saved filter crosses the limit", FILTERED], ["while others change records in mixed order", mixed([11, 12, 13])], ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
+const mixed = (seed: number) => [randomSteps(seed, true, { gone: new Set<number>(), narrow: false })];
+for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while others change the records", CHANGED], ["backwards while others change its records", BACKWARDS], ["while others delete many records beside it", ABOVE], ["while the saved filter crosses the limit", FILTERED], ...[11, 12, 13].map((seed) => [`while others change records in mixed order ${seed}`, mixed(seed)] as const), ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
   test(`text clicked and pressed ${what} is selected as in a list drawn whole`, async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
     const app = await start(page);
@@ -918,7 +916,7 @@ test("a selection keeps its start while its group or another one is folded", asy
     const lines: string[] = [];
     for (const on of both) {
       await select(on, to, "extend");
-      lines.push(await on.evaluate(() => (getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/le \d{4}/g) ?? []).join()));
+      lines.push(await on.evaluate(() => (getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/(?:^|Zei)le \d{4}/g) ?? []).join()));
       await on.evaluate(() => getSelection()!.removeAllRanges());
     }
     expect(lines[0] === lines[1], `${from}, ${group}, ${to}: ${lines[0].length} characters, ${lines[1].length} in a list drawn whole`).toBe(true);
@@ -943,7 +941,7 @@ test("unfolding a group past the limit keeps the selected text, the next opening
   const line = (n: number) => row(page, CHECK, n).locator(".checklist-title-text");
   await line(100).evaluate((el) => getSelection()!.collapse(el.firstChild!, 3));
   await line(300).evaluate((el) => getSelection()!.extend(el.firstChild!, 3));
-  const lines = () => page.evaluate(() => getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/le \d{4}/g)?.length ?? 0);
+  const lines = () => page.evaluate(() => getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/(?:^|Zei)le \d{4}/g)?.length ?? 0);
   const before = await lines();
   await header.focus();
   await page.keyboard.press("Enter");
@@ -1206,7 +1204,7 @@ const focused = (page: Page) =>
     const el = document.activeElement;
     return `${el?.closest("li")?.textContent?.match(/Zeile (\d{4})/)?.[1] ?? "-"} ${el?.matches("input") ? "tick" : el?.matches(".checklist-title, .sprint-row-title") ? "title" : (el?.tagName ?? "")}`;
   });
-const selectedLines = (page: Page) => page.evaluate(() => (getSelection()!.rangeCount ? (getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/le \d{4}/g)?.length ?? 0) : 0));
+const selectedLines = (page: Page) => page.evaluate(() => (getSelection()!.rangeCount ? (getSelection()!.getRangeAt(0).cloneContents().textContent!.match(/(?:^|Zei)le \d{4}/g)?.length ?? 0) : 0));
 async function selectLines(page: Page, rows: string, from: number, to: number) {
   await page.evaluate(
     ([rows, from, to]) => {
