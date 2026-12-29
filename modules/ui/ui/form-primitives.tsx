@@ -231,7 +231,7 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
   return (
     <div className="settings-empty flex items-center gap-fixed-12 text-secondary-text">
       {icon && <span className="settings-empty-icon display-grid place-items-center shrink-0 w-fixed-36 h-fixed-36 rounded-[theme(--spacing-fixed-10)] [background:var(--surface)]" aria-hidden>{icon}</span>}
-      <div>
+      <div className="settings-empty-text">
         <strong>{title}</strong>
         {children && <p>{children}</p>}
       </div>

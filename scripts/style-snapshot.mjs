@@ -6,6 +6,7 @@
 //
 //   node --import tsx scripts/style-snapshot.mjs snap --out <file.json.gz> [--dist dist] [--only a,b] [--any-build]
 //   node scripts/style-snapshot.mjs diff <a.json.gz> <b.json.gz> [--max 20]
+//   node --import tsx scripts/style-snapshot.mjs swap --base <folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build]
 //
 // snap starts the production build in --dist (`pnpm run build` → dist,
 // default) with an empty data directory (scripts/production-server.mjs)
@@ -38,7 +39,7 @@ import { pinLiveAdmin } from "./style-snapshot-admin.mjs";
 export { pinLiveAdmin };
 import { request } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { createReadStream, createWriteStream, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
@@ -62,10 +63,24 @@ function args(argv) {
 
 // ---- in the page ----
 
+function finishAnimations() {
+  for (const animation of document.getAnimations()) {
+    if (animation.timeline !== document.timeline) continue;
+    try {
+      const timing = animation.effect?.getComputedTiming?.();
+      if (timing && timing.endTime === Infinity) {
+        animation.pause();
+        animation.currentTime = 0;
+      } else animation.finish();
+    } catch {}
+  }
+}
+
 // Runs in the browser: finishes animations, then records the computed style
 // of every element. Identical style strings are stored once (`styles`).
-export function captureInPage() {
+export function captureInPage(forSwap = false) {
   for (const animation of document.getAnimations()) {
+    if (animation.timeline !== document.timeline) continue;
     try {
       const timing = animation.effect?.getComputedTiming?.();
       if (timing && timing.endTime === Infinity) {
@@ -76,11 +91,12 @@ export function captureInPage() {
   }
   const styles = [];
   const index = new Map();
-  const ref = (cs) => {
+  const LAID_OUT = /^(grid-template-(columns|rows)|width|height|block-size|inline-size|perspective-origin|transform-origin)$/;
+  const ref = (cs, margins = false, skipped = false) => {
     const parts = [];
     for (let i = 0; i < cs.length; i++) {
       const name = cs[i];
-      if (!name.startsWith("--") && !name.startsWith("margin-")) parts.push(`${name}:${cs.getPropertyValue(name)}`);
+      if (!name.startsWith("--") && (margins || !name.startsWith("margin-")) && !(skipped && LAID_OUT.test(name))) parts.push(`${name}:${cs.getPropertyValue(name)}`);
     }
     const text = parts.join("\n");
     let id = index.get(text);
@@ -93,23 +109,24 @@ export function captureInPage() {
   };
   const elements = {};
   const round = (n) => Math.round(n * 100) / 100;
-  const walk = (el, path) => {
+  const walk = (el, path, skipped = false) => {
     const r = el.getBoundingClientRect();
     const own = getComputedStyle(el);
-    elements[path] = [ref(own), `${round(r.x)},${round(r.y)} ${round(r.width)}×${round(r.height)}`];
+    elements[path] = [ref(own, false, skipped), skipped ? "" : `${round(r.x)},${round(r.y)} ${round(r.width)}×${round(r.height)}`];
     // A list item's marker, whatever its content (`normal` is the counter or
     // bullet of list-style).
-    if (own.display.includes("list-item")) elements[`${path}::marker`] = [ref(getComputedStyle(el, "::marker")), ""];
+    if (own.display.includes("list-item")) elements[`${path}::marker`] = [ref(getComputedStyle(el, "::marker"), false, skipped), ""];
     for (const pseudo of ["::before", "::after"]) {
       const cs = getComputedStyle(el, pseudo);
-      if (cs.content !== "none" && cs.content !== "normal") elements[path + pseudo] = [ref(cs), ""];
+      if (cs.content !== "none" && cs.content !== "normal") elements[path + pseudo] = [ref(cs, forSwap === true, skipped), ""];
     }
     const seen = {};
     for (const child of el.children) {
       const tag = child.localName;
       if (tag === "head") continue;
       seen[tag] = (seen[tag] || 0) + 1;
-      walk(child, `${path}>${tag}${seen[tag] > 1 ? `[${seen[tag]}]` : ""}`);
+      const closed = forSwap === true && el.localName === "details" && !el.open && !(tag === "summary" && seen[tag] === 1);
+      walk(child, `${path}>${tag}${seen[tag] > 1 ? `[${seen[tag]}]` : ""}`, skipped || closed);
     }
   };
   walk(document.documentElement, "html");
@@ -146,7 +163,7 @@ export function unknownStates(only, states) {
   return only.split(",").filter((name) => !names.has(name));
 }
 
-async function snap(opts) {
+async function snap(opts, capture) {
   const { seedSnapshot, startServices, STATES, FIXED_TIME, settle, shownErrors } = await import("./style-snapshot-states.mjs");
   if (opts.only === true) throw new Error("--only needs state names: a,b");
   const onlyNames = z.string().safeParse(opts.only).data;
@@ -170,11 +187,11 @@ async function snap(opts) {
   });
   // Chromium's fake camera and a silent fake microphone for the calls' states
   // (their level meter stays dark), allowed without asking.
-  const { browser, error } = await launchChromium({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${silentWav()}`] });
+  const { browser, error } = await launch(opts.browser, { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${silentWav()}`] });
   if (!browser) {
     await server.stop();
     await services.stop();
-    throw new Error(`No Chromium: ${error}`);
+    throw new Error(`No browser: ${error}`);
   }
   const headers = { "Accept-Language": "ja-JP,ja;q=0.9" };
   const api = await request.newContext({ baseURL: server.origin, extraHTTPHeaders: headers });
@@ -188,15 +205,19 @@ async function snap(opts) {
     };
     const signedIn = await api.storageState();
     signedIn.origins = [{ origin: server.origin, localStorage: [{ name: "flowplan-offline-offer", value: "never" }] }];
-    for (const state of STATES) {
+    const [part, parts] = (z.string().safeParse(opts.shard).data ?? "1/1").split("/").map(Number);
+    if (!(part >= 1 && part <= parts)) throw new Error("--shard needs part/parts: 1/4");
+    for (const [index, state] of STATES.entries()) {
       const prepared = state.prepare ? await state.prepare(command, ids, { api, origin: server.origin, data: server.data }).then(() => null, (e) => String(e?.message || e)) : null;
-      if (only && !only.has(state.name)) continue;
+      if ((only && !only.has(state.name)) || index % parts !== part - 1) continue;
       const started = Date.now();
-      result.states[state.name] = prepared
-        ? { error: `prepare: ${prepared}`, styles: [], elements: {} }
-        : await record(browser, state, { origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors });
+      const open = async (again) => {
+        if (again) await state.prepare?.(command, ids, { api, origin: server.origin, data: server.data });
+        return record(browser, state, { again, origin: server.origin, ids, signedIn, FIXED_TIME, settle, shownErrors, capture, mobile: opts.browser !== "firefox" });
+      };
+      result.states[state.name] = prepared ? { error: `prepare: ${prepared}`, styles: [], elements: {} } : await untilStill(open);
       const r = result.states[state.name];
-      console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.styles.length} styles`} (${Date.now() - started} ms)`);
+      console.log(`${state.name}: ${r.error ? `ERROR ${r.error}` : `${Object.keys(r.elements).length} elements, ${r.summary ?? `${r.styles.length} styles`}`} (${Date.now() - started} ms)`);
     }
   } finally {
     await api.dispose();
@@ -207,12 +228,20 @@ async function snap(opts) {
   return result;
 }
 
+async function launch(name = "chromium", options) {
+  if (name === "chromium") return launchChromium(options);
+  const engines = await import("@playwright/test");
+  if (name !== "webkit" && name !== "firefox") return { error: `--browser ${name}` };
+  const fakeMedia = { "media.navigator.permission.disabled": true, "media.navigator.streams.fake": true };
+  return engines[name].launch(name === "firefox" ? { firefoxUserPrefs: fakeMedia } : {}).then((browser) => ({ browser }), (cause) => ({ error: String(cause?.message || cause).split("\n")[0] }));
+}
+
 async function record(browser, state, ctx) {
   // Keep the baseline browser's number and date formats. Select Japanese
   // explicitly for the UI, even on test builds that also offer German.
   const locale = state.locale ?? "de-DE";
   const context = await browser.newContext({
-    ...(state.phone ? PHONE : DESKTOP),
+    ...(state.phone ? { ...PHONE, isMobile: ctx.mobile } : DESKTOP),
     ...(!!state.userAgent && { userAgent: state.userAgent }),
     ...(!!state.width && { viewport: { width: state.width, height: DESKTOP.viewport.height } }),
     deviceScaleFactor: 1,
@@ -252,6 +281,7 @@ async function record(browser, state, ctx) {
     // A state that ended in an error message is not the state, unless it is exactly the state's message.
     const errors = unexpectedErrors(await ctx.shownErrors(page), state.alert);
     if (errors.length) throw new Error(`shows an error: ${errors.join(" | ")}`);
+    if (ctx.capture) return await ctx.capture(page, ctx.again);
     // Twice: an animation finished on the first pass may start another.
     await page.evaluate(captureInPage);
     await ctx.settle(page);
@@ -259,6 +289,8 @@ async function record(browser, state, ctx) {
   } catch (error) {
     return { error: String(error?.message || error).split("\n")[0], styles: [], elements: {} };
   } finally {
+    await Promise.all(context.pages().map((page) => page.unrouteAll({ behavior: "ignoreErrors" })));
+    await context.unrouteAll({ behavior: "ignoreErrors" });
     await context.close();
   }
 }
@@ -328,6 +360,120 @@ export function staleBuild(build, head) {
   if (head.startsWith(build.commit) || build.commit.startsWith(head)) return null;
   return `the build is of commit ${build.commit.slice(0, 12)} (built ${build.builtAt || "?"}), the checkout is at ${head.slice(0, 12)}`;
 }
+
+export const sheetName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\.css$/, "");
+
+export function readSheets(client) {
+  const sheets = {};
+  for (const folder of [client, join(client, "assets")])
+    for (const file of readdirSync(folder).filter((name) => name.endsWith(".css"))) {
+      const name = sheetName(file);
+      if (name in sheets) throw new Error(`two style sheets named ${name} in ${client}`);
+      sheets[name] = readFileSync(join(folder, file), "utf8");
+    }
+  return sheets;
+}
+
+export const changedSheets = (base, own) => Object.fromEntries(Object.entries(base).map(([name, css]) => [name, css === own[name] ? null : css]));
+
+function useSheets(base) {
+  const own = [...document.querySelectorAll('link[rel="stylesheet"]')];
+  const unloaded = own.filter((link) => !link.sheet).map((link) => `${new URL(link.href).pathname} (not loaded)`);
+  if (unloaded.length) return unloaded;
+  for (const style of document.querySelectorAll("style[data-style-swap]")) style.remove();
+  const nameOf = (link) => new URL(link.href).pathname.replace(/^.*\//, "").replace(/-[\w-]{8}\.css$/, "");
+  for (const link of own) link.sheet.disabled = Boolean(base) && base[nameOf(link)] !== null;
+  if (!base) return [];
+  const missing = [];
+  for (const link of own) {
+    const name = nameOf(link);
+    if (base[name] === null) continue;
+    if (!(name in base)) {
+      missing.push(name);
+      continue;
+    }
+    const style = document.createElement("style");
+    style.dataset.styleSwap = name;
+    if (link.media) style.media = link.media;
+    style.textContent = base[name];
+    link.after(style);
+    if (!style.sheet?.cssRules.length) missing.push(`${name} (not applied)`);
+  }
+  return missing;
+}
+
+export function remeasureSvgText() {
+  const texts = [...document.querySelectorAll("svg text")];
+  const kept = texts.map((text) => text.getAttribute("style"));
+  for (const text of texts) text.style.setProperty("display", "none", "important");
+  document.body.getBoundingClientRect();
+  for (const [i, text] of texts.entries()) {
+    text.setAttribute("style", kept[i] ?? "");
+    if (kept[i] === null) text.removeAttribute("style");
+  }
+}
+function transitionsOff(off) {
+  document.querySelector("style[data-style-still]")?.remove();
+  if (!off) return;
+  const still = document.createElement("style");
+  still.dataset.styleStill = "";
+  still.textContent = "*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }";
+  document.head.append(still);
+}
+
+const NOT_STILL = "not the same state after the swap";
+const RESTLESS = new Set(["math-popover-results"]);
+export const mustCompare = (name, error) => error.startsWith(NOT_STILL) && !RESTLESS.has(name);
+export async function untilStill(open) {
+  const first = await open(0);
+  if (!first.error?.startsWith(NOT_STILL)) return first;
+  for (let again = 1; again <= 2; again++) {
+    const next = await open(again).catch((error) => ({ error: String(error?.message || error) }));
+    if (!next.error) return next;
+  }
+  return first;
+}
+const firstDifference = (a, b) => {
+  const { changes, onlyA, onlyB } = diffSnapshots(a, b).states.state;
+  return changes[0] ? changes.slice(0, 3).map((c) => `${c.prop} ${cut(c.a)} → ${cut(c.b)} at ${c.paths[0]}`).join("; ") : (onlyA[0] ?? onlyB[0] ?? "");
+};
+
+export const swapWith = (base) => async (page, again = 0) => {
+  if (again) {
+    await page.waitForTimeout(5000 * again);
+    await page.route("**/api/**", () => {});
+  }
+  const read = async () => {
+    await page.evaluate(remeasureSvgText);
+    await page.evaluate(async () => {
+      document.body.getBoundingClientRect();
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    await stableLayout(page);
+    await page.evaluate(finishAnimations);
+    await page.evaluate(transitionsOff, false);
+    const taken = await page.evaluate(captureInPage, true);
+    await page.evaluate(transitionsOff, true);
+    return { meta: {}, states: { state: taken } };
+  };
+  await page.evaluate(transitionsOff, true);
+  const own = await read();
+  await Promise.allSettled([page.waitForFunction(() => [...document.querySelectorAll('link[rel="stylesheet"]')].every((link) => link.sheet), null, { timeout: 10_000 })]);
+  let change;
+  for (let round = 0; round < 2; round++) {
+    const missing = await page.evaluate(useSheets, base);
+    if (missing.length) throw new Error(`no sheet in --base for ${missing.join(", ")}`);
+    const other = await read();
+    await page.evaluate(useSheets, null);
+    const lost = firstDifference(own, await read());
+    if (lost) throw new Error(`${NOT_STILL}: ${lost}`);
+    change = diffSnapshots(other, own);
+    if (!change.total) break;
+  }
+  const { changes, onlyA, onlyB } = change.states.state;
+  return { styles: [], elements: own.states.state.elements, change, summary: change.total ? `${changes.length + onlyA.length + onlyB.length} DIFFERENCES` : "same" };
+};
 
 // ---- diff ----
 
@@ -455,7 +601,20 @@ if (command === "snap") {
 } else if (command === "diff" && files.length === 2) {
   const max = Number(opts.max) || 20;
   process.exit(printDiff(await load(files[0]), await load(files[1]), max) ? 1 : 0);
+} else if (command === "swap") {
+  const folder = z.string().parse(opts.base);
+  const { states } = await snap(opts, swapWith(changedSheets(readSheets(folder), readSheets(join(z.string().safeParse(opts.dist).data ?? "dist", "client")))));
+  const all = Object.entries(states);
+  const closed = all.filter(([, s]) => s.error), compared = all.filter(([, s]) => s.change), changed = compared.filter(([, s]) => s.change.total);
+  for (const [name, { change }] of changed) {
+    const { onlyA, onlyB, changes } = change.states.state;
+    for (const path of [...onlyA, ...onlyB].slice(0, 20)) console.log(`${name}: in one only: ${path}`);
+    for (const c of changes.slice(0, 20)) console.log(`${name}: ${c.prop}: ${cut(c.a)} → ${cut(c.b)} (${c.paths.length}×, e.g. ${c.paths[0]})`);
+  }
+  for (const [name, { error }] of closed) console.log(`${name}: not compared: ${error}`);
+  console.log(`${compared.length} states compared (${compared.reduce((sum, [, s]) => sum + Object.keys(s.elements).length, 0)} elements and pseudo-elements), ${changed.length} differ, ${closed.length} not compared`);
+  process.exit(changed.length || closed.some(([name, s]) => mustCompare(name, s.error)) || !compared.length || (opts.only && closed.length) ? 1 : 0);
 } else if (command) {
-  console.error("Usage: snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
+  console.error("Usage: swap --base <the other build's client folder> [--dist dist] [--browser chromium|webkit|firefox] [--shard 1/4] [--only a,b] [--any-build] | snap --out <file> [--dist dist] [--only a,b] [--any-build] | diff <a> <b> [--max n]");
   process.exit(2);
 }
