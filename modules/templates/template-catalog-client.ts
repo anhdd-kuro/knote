@@ -22,7 +22,7 @@ export const loadedCatalog = (locale: Locale): Catalog | undefined => loaded.get
 const online = () => globalThis.navigator === undefined || navigator.onLine !== false;
 const load = () => import("./template-catalogs");
 
-// As modules/ui/ui/view-fallback.tsx's loadView: online, a failed import is
+// As modules/ui/ui/load-view.tsx's loadView: online, a failed import is
 // tried once more (a short hiccup); still missing, the page may be of an
 // older build than the server's (modules/platform/stale-copy.ts checks).
 async function importCatalogs() {

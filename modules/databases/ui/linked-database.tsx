@@ -1,7 +1,7 @@
 "use client";
 import { commandAnswerSchema } from "@/modules/shared/command-answer";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { databaseError, reportDatabaseError, useLatestRequest } from "./database-action";
+import { reportDatabaseError, useLatestRequest } from "./database-action";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -11,13 +11,14 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { loadHost, type Hosts } from "@/modules/ui/host-slots";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { LinkedDatabase } from "@/modules/document-model/document-schema";
 import type { Page, MemberProfile, Role } from "@/modules/shared/types";
 import type { DatabaseData } from "@/modules/database-model/database-data";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { ViewSkeleton } from "@/modules/ui/ui/skeleton";
 import { useEditorEditable } from "@/modules/editor-kit/ui/editor-editable";
 import { linkedDatabaseAccess, readingAllows } from "@/modules/databases/embed-access";
@@ -66,7 +67,9 @@ function LinkedDatabaseView({
     hostRow = context().rowId,
     block = String(node.attrs.id);
   const [data, setData] = useState<LinkedData | null>(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // Why the database itself did not come; null while it loads.
+    [failed, setFailed] = useState<unknown>(null);
   // Just made here (modules/databases/ui/new-database-block.tsx): its title is
   // written first; `named`: shown until the data has it.
   const [naming, setNaming] = useState(() => !!freshDatabase(block)),
@@ -109,13 +112,14 @@ function LinkedDatabaseView({
       const next = await (takeLinked<LinkedData>(url) ?? api<LinkedData>(url));
       if (currentRequest()) {
         setData(next);
+        setFailed(null);
         setError("");
       }
       return next;
     } catch (error) {
       if (currentRequest()) {
         setData(null);
-        setError(databaseError(error));
+        setFailed(error);
       }
     }
   }, [url, start]);
@@ -296,7 +300,18 @@ function LinkedDatabaseView({
           </button>
         </div>
       )}
-      {!data && !error && <ViewSkeleton />}
+      {!data && (
+        <LoadState
+          size="sm"
+          error={failed}
+          onRetry={() => {
+            setFailed(null);
+            return load();
+          }}
+        >
+          <ViewSkeleton />
+        </LoadState>
+      )}
       {data &&
         data.database.views.some((v) =>
           unresolvedThisRecord(v, data.database.fields, data.thisRecord),

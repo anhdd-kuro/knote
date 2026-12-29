@@ -14,8 +14,9 @@ import { useCallback, useId, useState, useMemo } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
-import { ArrowClockwise, ArrowLeft, BookOpen, Books, CaretRight, GearSix, MagnifyingGlass, PencilSimple, Plus, UsersThree, WarningCircle } from "@phosphor-icons/react";
+import { ArrowLeft, BookOpen, Books, CaretRight, GearSix, MagnifyingGlass, PencilSimple, Plus, UsersThree } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { SearchFailed } from "@/modules/ui/ui/load-state";
 import { PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { CoverFrame } from "@/modules/document-model/ui/cover-frame";
@@ -38,6 +39,7 @@ import {
   type LibraryChapter,
   type LibraryEntry,
 } from "@/modules/document-model/library";
+import { titleInField } from "@/modules/shared/untitled";
 import type { Page, Space } from "@/modules/shared/types";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { z } from "zod";
@@ -386,6 +388,7 @@ function LibraryTitle({ page, onRename, label }: { page: Page; onRename?: (pageI
           className="library-title-input w-full [letter-spacing:inherit] p-[0_theme(--spacing-fixed-6)] -ml-fixed-7"
           aria-label={label}
           value={draft}
+          placeholder={t("Ohne Titel", "Untitled")}
           maxLength={500}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
@@ -414,7 +417,7 @@ function LibraryTitle({ page, onRename, label }: { page: Page; onRename?: (pageI
           disabled={saving}
           title={t("Umbenennen", "Rename")}
           aria-label={t(`${title} umbenennen`, `Rename ${title}`)}
-          onClick={() => setDraft(page.title)}
+          onClick={() => setDraft(titleInField(page.title))}
         >
           <PencilSimple size={18} aria-hidden />
         </button>
@@ -636,26 +639,6 @@ function LibrarySearch({
         }}
       />
     </label>
-  );
-}
-
-// A search that failed (#735): a server error, an expired session or no
-// connection – not the same as "nothing found", and it can be tried again.
-export function SearchFailed({ onRetry }: { onRetry: () => void }) {
-  const t = useT();
-  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-  return (
-    <div className="library-search-failed flex flex-wrap items-center gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)] text-danger" role="alert">
-      <WarningCircle size={18} aria-hidden="true" />
-      <p>
-        {offline
-          ? t("Die Suche hat nicht geklappt – du bist offline.", "Search failed – you're offline.")
-          : t("Die Suche hat nicht geklappt.", "Search failed.")}
-      </p>
-      <button type="button" className="button" onClick={onRetry}>
-        <ArrowClockwise size={14} aria-hidden="true" /> {t("Erneut versuchen", "Try again")}
-      </button>
-    </div>
   );
 }
 

@@ -214,6 +214,20 @@ export function commentPresenter(user: Identity, workspaceId: string) {
   };
 }
 
+// A comment's plain text as one person sees it (the first words in their
+// notification): pages it names they may not open have no title.
+export async function commentBodyFor(recipient: string, workspaceId: string, content: CommentNode | null | undefined, body: string) {
+  if (!content || !commentPageMentions(content).length) return body;
+  // Their rights go by the id alone.
+  const reader: Identity = { id: recipient, name: "", email: "", disabled: 0, created_at: "", groups: [], isAdmin: false };
+  return (await commentPresenter(reader, workspaceId)(content, body)).body;
+}
+// The same for everybody (the search index): without titles of pages.
+export function commentIndexText(content: CommentNode) {
+  const bare = (n: CommentNode): CommentNode => (n.type === "pageMention" ? { ...n, attrs: { ...n.attrs, label: "" } } : n.content ? { ...n, content: n.content.map(bare) } : n);
+  return commentText(bare(content)).replaceAll("@…", " ").trim();
+}
+
 // " · 📎 2 Anhänge" for notification texts (no names, no content);
 // modules/i18n/i18n-errors.ts translates it.
 export const attachmentNote = (content: CommentNode | null | undefined) => {

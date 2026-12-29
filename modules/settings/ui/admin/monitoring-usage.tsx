@@ -15,6 +15,7 @@ import { Traffic } from "./monitoring-traffic";
 import { useLive } from "./use-live";
 import { bytes, compact, dateTime, longDay, num, shortDay, weekday } from "./monitoring-format";
 import { Card, Grid, monitoringLabel, ShareBar, TabFrame, type Range } from "./monitoring-parts";
+import { counted } from "@/modules/i18n/counted";
 
 export default function UsageTab({ range, onRange, onPickErrors }: { range: Range; onRange: (range: Range) => void; onPickErrors: (from: number, to: number) => void }) {
   const live = useLive<MonitoringUsageTab>(`/api/admin/monitoring?view=usage&range=${range}`);
@@ -107,7 +108,7 @@ function AiUsage({ d }: { d: MonitoringUsageTab }) {
             {d.ai.features.map((f) => (
               <li key={f.feature} className="display-grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-0 py-2 text-md not-first:border-t not-first:border-t-border">
                 <span>{featureName(f.feature)}</span>
-                <strong className="text-right font-[550] tabular-nums">{t(`${compact(f.tokens)} · ${num(f.requests)} Anfragen`, `${compact(f.tokens)} · ${num(f.requests)} requests`)}</strong>
+                <strong className="text-right font-[550] tabular-nums">{`${compact(f.tokens)} · ${counted(t, "requests", f.requests)}`}</strong>
                 <ShareBar share={Math.max(0.02, f.tokens / max)} />
               </li>
             ))}

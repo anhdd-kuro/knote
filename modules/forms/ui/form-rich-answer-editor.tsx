@@ -14,6 +14,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { SafeCommands } from "@/modules/document-model/safe-commands";
 import { Node, type JSONContent } from "@tiptap/core";
 import { Code, ImageSquare, LinkSimple, ListBullets, ListNumbers, TextB, TextItalic } from "@phosphor-icons/react";
 import { parseInline, safeHref, serializeInline } from "@/modules/shared/inline-markdown";
@@ -26,6 +27,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
 
 // A picture of the answer: a block with its ref (never an outside
 // address: pasted HTML pictures are not read).
@@ -155,6 +157,8 @@ export default function FormRichAnswerEditor({
   const picker = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
 
+  const typedRef = useSendAsTyped(() => live.current?.onChange(saved.current));
+
   // Pictures chosen, pasted or dropped: checked, then kept (or uploaded).
   const addPictures = async (files: File[]) => {
     const editor = editorRef.current;
@@ -206,6 +210,7 @@ export default function FormRichAnswerEditor({
       editable: !disabled,
       content: toContent(value),
       extensions: [
+        SafeCommands,
         StarterKit.configure({
           heading: false,
           blockquote: false,
@@ -257,6 +262,7 @@ export default function FormRichAnswerEditor({
         const markdown = toMarkdown(editor.getJSON());
         if (markdown === saved.current) return;
         saved.current = markdown;
+        typedRef.current = true;
         live.current?.onChange(markdown);
       },
     };
@@ -267,8 +273,9 @@ export default function FormRichAnswerEditor({
   useLayoutSync(() => {
     if (!editor || editor.isFocused || value === saved.current) return;
     saved.current = value;
+    typedRef.current = false;
     editor.commands.setContent(toContent(value));
-  }, [editor, value]);
+  }, [editor, value, typedRef]);
   useLayoutSync(() => {
     editorRef.current = editor;
     editor?.setEditable(!disabled);

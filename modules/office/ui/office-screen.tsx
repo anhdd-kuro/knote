@@ -9,12 +9,14 @@
 // (modules/office/ui/types.ts), loaded when a file of their kind opens.
 import { Component, lazy, Suspense, useCallback, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowClockwise, CheckCircle, CloudArrowUp, CloudSlash, DownloadSimple, FileDoc, FilePpt, FileXls, FolderOpen, WarningCircle, X } from "@phosphor-icons/react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Avatar, downloadBlob } from "@/modules/ui/ui/ui";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { showToast } from "@/modules/ui/ui/toast";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
 import { askToStay, isOffline, OfficeChannel, OfficeError, openOffice, type ChannelStatus, type OfficePeer } from "@/modules/office/office-channel";
+import { SlowLoad } from "@/modules/ui/ui/load-state";
 import { cursorColor } from "@/modules/document-model/cursor-protocol";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -25,9 +27,9 @@ import type { OfficeEditorHandle, OfficeEditorProps } from "./types";
 import "@/modules/office/ui/office.css";
 
 const EDITORS = {
-  document: lazy(() => import("./document-editor")),
-  sheet: lazy(() => import("./sheet-editor")),
-  slides: lazy(() => import("./slides-editor")),
+  document: lazy(() => loadView(() => import("./document-editor"))),
+  sheet: lazy(() => loadView(() => import("./sheet-editor"))),
+  slides: lazy(() => loadView(() => import("./slides-editor"))),
 };
 const ICONS = { document: FileDoc, sheet: FileXls, slides: FilePpt };
 // Saved this long after the last change, or at the latest after a minute of
@@ -433,7 +435,7 @@ function OfficeFile({ fileId, fresh, me, dark, onTitle, reopen }: { fileId: stri
         <span className="flex-none rounded-full border border-border px-2 text-sm text-secondary-text max-phone:hidden" title={t("Dieser Editor ist neu. Die Fassung von vorher bleibt in den Versionen der Datei.", "This editor is new. The version from before stays among the file's versions.")}>
           {t("Beta", "Beta")}
         </span>
-        {opened && !editing && <span className="office-mode flex-none rounded-full border border-border px-2 text-sm text-secondary-text">{t("Nur ansehen", "View only")}</span>}
+        {opened && !editing && <span className="office-mode flex-none rounded-full border border-border px-2 text-sm text-secondary-text">{t("Nur lesen", "Read only")}</span>}
         {state && (
           <span className="office-state flex min-w-0 items-center gap-1 text-sm whitespace-nowrap text-muted-foreground data-[state=failed]:text-warn data-[state=offline]:text-warn [&>svg]:flex-none" role="status" data-state={status.offline ? "offline" : saving} title={state[0]}>
             {state[1]}
@@ -526,6 +528,7 @@ function OfficeFile({ fileId, fresh, me, dark, onTitle, reopen }: { fileId: stri
             </Suspense>
           </Crashed>
         )}
+        {!shown && !crashed && <SlowLoad onRetry={() => reopen(fresh)} />}
         {!shown && !crashed && <Loading>{t("Editor wird geladen …", "Loading the editor …")}</Loading>}
       </div>
     </div>

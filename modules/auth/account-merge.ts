@@ -58,6 +58,9 @@ const userReferences = {
   "local_accounts.user_id": "custom",
   "ldap_accounts.user_id": "custom",
   "scim_users.user_id": "custom",
+  // Earlier SCIM ids of accounts merged into the source: they go on leading
+  // to the account that stays (mergeSingles adds the source's own).
+  "scim_user_aliases.user_id": "move",
   // AI counts per person (modules/platform/metrics.ts forgetAiPerson): kept without a person.
   "metrics_ai_usage.user_id": "custom",
   // AI quota usage (modules/platform/quota-forget.ts forgetQuotaPerson, from forgetAiPerson):
@@ -145,6 +148,9 @@ const userReferences = {
   "call_answer_tickets.user_id": "drop",
   // Links for one file (#1751): ten minutes, and they go with their API token.
   "mcp_upload_links.user_id": "drop",
+  // Consents an app has not picked up yet (#1862): two minutes. The
+  // connections themselves go with the source's API tokens.
+  "oauth_codes.user_id": "drop",
   "call_rings.user_id": "drop",
   "call_devices.user_id": "drop",
   // The media server's features (#954): answers to recording requests and
@@ -377,6 +383,7 @@ const userReferences = {
   "user_avatars.user_id": "move",
   "user_shortcuts.user_id": "move",
   "capture_targets.user_id": "move",
+  "default_spaces.user_id": "move",
   // "Eingang sortieren" (#940, modules/capture/inbox-sort.ts): rules and history.
   "inbox_sort_rules.user_id": "move",
   "inbox_sort_history.user_id": "move",
@@ -639,6 +646,11 @@ async function mergeSingles(from: string, to: string) {
       await orm.delete(la).where(eq(la.user_id, from));
     }
   }
+  // Both have a SCIM id: the target keeps its own, the source's stays known
+  // as an alias (modules/auth/scim.ts GET /Users/{id}), so a service that noted it
+  // finds the merged account instead of a deleted one.
+  if (await has("scim_users", to))
+    await run("INSERT INTO scim_user_aliases(scim_id,user_id,created_at) SELECT id,?,? FROM scim_users WHERE user_id=? ON CONFLICT DO NOTHING", to, Date.now(), from);
   for (const table of ["ldap_accounts", "scim_users"]) {
     if (!(await has(table, to))) await run(`UPDATE ${table} SET user_id=? WHERE user_id=?`, to, from);
     await run(`DELETE FROM ${table} WHERE user_id=?`, from);

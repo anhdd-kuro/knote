@@ -78,7 +78,7 @@ test("bare and array snapshots keep their classification, numeric details and de
   assert.equal(tree.pages.find((p) => p.key === "db:set")?.database?.rows[0].cells.f1, 1);
   assert.match(page?.html ?? "", /future.*kept/);
   assert.equal(tree.report?.entries[0].detail, "future");
-  assert.ok(tree.warnings.some((w) => w.startsWith("1 Anytype-Objekte")));
+  assert.ok(tree.warnings.some((w) => w.startsWith("1 Anytype-Objekt ")));
 });
 
 test("tables preserve empty row and column positions when neighboring ids are malformed", () => {

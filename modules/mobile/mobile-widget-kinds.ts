@@ -339,7 +339,7 @@ export async function deadlineData(ctx: Context, config: WidgetConfig<"deadline"
   const due = dueFound ? dueOf(row.cells[dueFound.id], ctx.zone) : null;
   const rule = doneRule(fields, settings);
   const done = !!rule && shown.includes(rule.field) && isDone(rule, row.cells);
-  return answer(rowTitle({ fields, shown }, row), due, done, url(access.page.id, row.id), writable && !!rule && shown.includes(rule.field));
+  return answer(await rowTitle({ fields, shown }, row), due, done, url(access.page.id, row.id), writable && !!rule && shown.includes(rule.field));
 }
 
 // The index of a deadline's document task (its configuration may name only
@@ -520,14 +520,15 @@ async function deadlineChoices(user: Identity, pageId: string | null) {
           access.page,
           (await all<StoredWidgetRow>("SELECT * FROM rows WHERE page_id=? ORDER BY position LIMIT 2000", pageId)).map(decodeWidgetRow),
         );
-        records = rows
+        const listed = rows
           .flatMap((r) => {
             // A range whose end is empty on the record: its start (#1295).
             const value = r.cells[(recordDueField(due, r.cells) ?? due.field).id];
-            return validDateValue(value) ? [{ id: r.id, title: rowTitle({ fields, shown }, r), due: value, done: !!rule && shown.includes(rule.field) && isDone(rule, r.cells) }] : [];
+            return validDateValue(value) ? [{ id: r.id, r, due: value, done: !!rule && shown.includes(rule.field) && isDone(rule, r.cells) }] : [];
           })
           .sort((a, b) => Number(a.done) - Number(b.done) || a.due.localeCompare(b.due))
           .slice(0, 50);
+        records = await mapAsync(listed, async ({ r, ...record }) => ({ ...record, title: await rowTitle({ fields, shown }, r) }));
       } else records = [];
     }
   }

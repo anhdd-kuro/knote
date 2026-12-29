@@ -60,6 +60,9 @@ import { metaFrontmatter } from "@/modules/documents/page-properties-server";
 import { viewRowIds } from "@/modules/databases/view-rows";
 import { PDF_MAX_RECORDS } from "@/modules/shared/print-options";
 import { withLiveFileNames } from "@/modules/document-model/file-live-names-server";
+import { labelsFor, memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
+import { withRecordValues } from "@/modules/databases/record-values-server";
 
 export type ExportSelection = {
   pageId?: string;
@@ -401,7 +404,7 @@ async function collect(user: Identity, options: ExportSelection): Promise<Collec
     const page = await readable(pageId);
     if (!page || page.kind !== "whiteboard") return null;
     if (!boards.has(page.id)) {
-      const items = await whiteboardSnapshotItems(page);
+      const items = await labelledItems(await whiteboardSnapshotItems(page), memberLabels(user));
       boards.set(
         page.id,
         await withLookups<WhiteboardSvgContext, ReturnType<typeof whiteboardSvg>>(
@@ -459,10 +462,11 @@ async function collect(user: Identity, options: ExportSelection): Promise<Collec
     return source ? await still(source, html) : html;
   };
   const expand = async (host: Page, html: string, rowId?: string) =>
-    await withLiveFileNames(await expandQueryBlocks(user, host, await expandPageEmbeds(user, host.id, await still(host, html, rowId), embedMemo, [host.id], embedded), queryMemo), {
+    // Last the properties of records (#1885), also those in embedded pages.
+    await withRecordValues(user, await withLiveFileNames(await expandQueryBlocks(user, host, await expandPageEmbeds(user, host.id, await still(host, await labelsFor(user, html), rowId), embedMemo, [host.id], embedded), queryMemo), {
       workspaceId,
       readable: async (id) => !!(await fileInfo(`/api/files/${id}`)),
-    });
+    }));
   let name = space ? space.name : root!.title;
   // Tags and properties of a document page (#1205), as text.
   const pageMeta = async (page: Page) => {
@@ -671,7 +675,7 @@ async function propertyText(
         return id ? file?.name || ct("Datei nicht verfügbar", "File not available") : raw;
       }))
       .join(", ");
-  if (field.type === "checkbox") return value ? ct("Ja", "Yes") : ct("Nein", "No");
+  if (field.type === "checkbox" || (field.type === "formula" && (value === true || value === false))) return value ? ct("Ja", "Yes") : ct("Nein", "No");
   // Created and edited time as ISO 8601 instants, like dates with time.
   if (field.type === "created_at" || field.type === "updated_at") return cellText(sqlTimestampToIso(value));
   if (field.type === "checklist")

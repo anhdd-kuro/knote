@@ -13,7 +13,9 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useEditor, EditorContent } from "@tiptap/react";
+import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
 import StarterKit from "@tiptap/starter-kit";
+import { SafeCommands } from "@/modules/document-model/safe-commands";
 import { Node, Extension, isAndroid, isiOS } from "@tiptap/core";
 import { Plugin, Selection } from "@tiptap/pm/state";
 import {
@@ -202,7 +204,20 @@ export function CommentComposer({
   const dismissed = useRef(new Set<string>());
   const fileInput = useRef<HTMLInputElement>(null);
   const live = useRef({ onChange, onEscape, mention, choices, choice, files, previews, content });
-  live.current = { onChange, onEscape, mention, choices, choice, files, previews, content };
+  // The value drawn can be older than what the editor holds: the text it
+  // handed over itself comes back a moment later. Only a value that is not one
+  // of these counts – the field emptied after sending, another draft.
+  const drawn = useRef({ body, content });
+  const handed = useRef(new WeakSet<CommentNode>());
+  const fromOutside = (drawn.current.body !== body || drawn.current.content !== content) && !(content && handed.current.has(content));
+  live.current = {
+    onChange,
+    onEscape,
+    mention,
+    choices,
+    choice,
+    ...(fromOutside ? { files, previews, content } : { files: live.current.files, previews: live.current.previews, content: live.current.content }),
+  };
   const emit = (doc: CommentNode, next: { files?: CommentAttachment[]; previews?: CommentLinkPreview[] } = {}) => {
     const attachments = next.files ?? live.current.files,
       shown = next.previews ?? live.current.previews;
@@ -214,14 +229,17 @@ export function CommentComposer({
     live.current.content = value;
     live.current.files = attachments;
     live.current.previews = shown;
+    handed.current.add(value);
     live.current.onChange(commentText(value), value);
   };
+  const typed = useSendAsTyped(() => editor && !editor.isDestroyed && emit(normalizeCommentContent(editor.getJSON())));
   const field = useRef<HTMLFieldSetElement>(null);
   const selectMention = useRef<(person: MentionChoice) => void>(() => {});
   // Emoji suggestions after ":" (#388), as in the document.
   const emojiSuggest = useEmojiSuggest();
   const editor = useEditor({
     extensions: [
+      SafeCommands,
       StarterKit.configure({
         heading: false,
         horizontalRule: false,
@@ -260,7 +278,8 @@ export function CommentComposer({
         class: "comment-input",
         role: "textbox",
         "aria-autocomplete": "list",
-        "aria-expanded": mention ? "true" : "false",
+        // (aria-expanded belongs to a combobox, which a text of several
+        // lines is not; the list is announced through these.)
         ...(!!mention && { "aria-controls": listId }),
         ...(!!mention && !!choices[choice] &&
           { "aria-activedescendant": `${listId}-${choices[choice].id}` }),
@@ -363,6 +382,7 @@ export function CommentComposer({
       });
     },
     onUpdate: ({ editor }) => {
+      typed.current = true;
       emit(normalizeCommentContent(editor.getJSON()));
       setError("");
     },
@@ -418,13 +438,18 @@ export function CommentComposer({
   };
   useLayoutSync(() => {
     if (!editor || editor.isDestroyed || !field.current) return;
+    const outside = (drawn.current.body !== body || drawn.current.content !== content) && !(content && handed.current.has(content));
+    drawn.current = { body, content };
+    if (!outside) return;
+    handed.current = new WeakSet();
+    typed.current = false;
     const next = withoutAttrs(content || plainCommentContent(body));
     if (
       JSON.stringify(withoutAttrs(normalizeCommentContent(editor.getJSON()))) !==
       JSON.stringify(next)
     )
       editor.commands.setContent(next, { emitUpdate: false });
-  }, [editor, body, content]);
+  }, [editor, body, content, typed]);
   // Uploads go one after the other to the comment's page (POST /api/upload,
   // purpose=comment): the same checks and limits as every upload.
   const uploadScope = useRef<{ pageId: string; rowId?: string; signal: AbortSignal } | null>(null);

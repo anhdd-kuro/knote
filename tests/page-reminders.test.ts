@@ -33,7 +33,7 @@ const newPage = async (title: string, kind = "document") =>
 const pageId = await newPage("Quartalsbericht");
 const listReminders = async (filter: { workspaceId?: string; pageId?: string; rowId?: string | null }) => {
   const result = await command(anna, { action: "pageReminder.list", ...filter });
-  return z.object({ reminders: z.array(z.object({ id: z.string(), at: z.string() })) }).parse(result).reminders;
+  return z.object({ reminders: z.array(z.object({ id: z.string(), at: z.string(), title: z.string() })) }).parse(result).reminders;
 };
 const inbox = async (user: Identity) =>
   await all<Bootstrap["notifications"][number]>(
@@ -41,7 +41,7 @@ const inbox = async (user: Identity) =>
     user.id,
   );
 // 2027-03-28 is the day Europe/Berlin moves to summer time (02:00 → 03:00).
-const set = async (user: Identity, at: string, extra: { id?: string; note?: string; timeZone?: string } = {}, now = Date.parse("2027-03-01T00:00:00Z")) =>
+const set = async (user: Identity, at: string, extra: { pageId?: string; id?: string; note?: string; timeZone?: string } = {}, now = Date.parse("2027-03-01T00:00:00Z")) =>
   (await setPageReminder(user, { pageId, at, timeZone: "Europe/Berlin", ...extra }, now)).reminder;
 
 test("a reminder is due at its minute in the person's zone and goes out once", async () => {
@@ -137,6 +137,18 @@ test("reminders go with the page when it is deleted for good, and remind of reco
   const last = (await inbox(anna)).at(-1)!;
   assert.equal(last.row_id, rowId);
   assert.match(last.body, /ACME GmbH/);
+});
+
+test("a page behind a journal PIN tells no title, neither set nor listed", async () => {
+  const journal = await newPage("Tagebuch", "journal");
+  const child = createdResult(await command(anna, { action: "page.create", workspaceId: wid, spaceId: space, parentId: journal, title: "Kündigung" })).id;
+  await command(anna, { action: "journal.lock", pageId: journal, pin: "471108" });
+  await command(anna, { action: "journal.relock", pageId: journal });
+  const listed = async () => (await listReminders({ pageId: child })).map((r) => r.title);
+  assert.equal((await set(anna, "2027-04-01T09:00:00+02:00", { pageId: child })).title, "");
+  assert.deepEqual(await listed(), [""]);
+  await command(anna, { action: "journal.unlock", pageId: journal, pin: "471108" });
+  assert.deepEqual(await listed(), ["Kündigung"]);
 });
 
 test("the list of one page tells the page's own reminders (rowId null) from a record's", async () => {

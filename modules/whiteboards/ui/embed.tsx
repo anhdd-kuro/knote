@@ -11,11 +11,13 @@ import { useEditorEditable } from "@/modules/editor-kit/ui/editor-editable";
 import type { NodeViewProps } from "@tiptap/react";
 import { ArrowSquareOut, PresentationChart } from "@phosphor-icons/react";
 import { WhiteboardEmbed } from "@/modules/document-model/document-schema";
+import { VocabularyPage } from "@/modules/vocabulary/ui/vocabulary-store";
 import type { PageRef } from "./render";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { PageIcon } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
+import { keepLinkTexts } from "@/modules/editor-kit/ui/page-link-icons-store";
 
 // The board's renderer (shapes, racks, timelines … about 55 KB) loads with
 // the first embedded board, not with every document.
@@ -67,6 +69,7 @@ export function useBoard(pageId: string) {
         }
         if (data.page?.kind !== "whiteboard" || !data.whiteboard)
           throw new Error(t("Diese Seite ist kein Whiteboard.", "This page is not a whiteboard."));
+        keepLinkTexts(String(data.html || ""));
         if (!alive || request < applied) return;
         applied = request;
         const board = { title: data.page.title, icon: data.page.icon || "", items: decode(data.whiteboard.state) };
@@ -124,9 +127,11 @@ export function WhiteboardEmbedView({
         <p className="muted whiteboard-embed-error text-center">{error}</p>
       ) : board ? (
         board.items.length ? (
-          <Suspense fallback={loading}>
-            <WhiteboardStatic items={board.items} pages={pages} height={height} />
-          </Suspense>
+          <VocabularyPage.Provider value={pageId}>
+            <Suspense fallback={loading}>
+              <WhiteboardStatic items={board.items} pages={pages} height={height} />
+            </Suspense>
+          </VocabularyPage.Provider>
         ) : (
           <p className="muted whiteboard-embed-error text-center">
             {t("Dieses Whiteboard ist noch leer.", "This whiteboard is still empty.")}

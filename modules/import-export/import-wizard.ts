@@ -183,18 +183,14 @@ export const isZipJunk = (name: string) => /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.d
 
 // What a Markdown, Notion or AppFlowy ZIP will become (modules/import-export/zip-import.ts):
 // Markdown and HTML files pages, CSV files databases, drawings whiteboards,
-// the rest files; every folder a page. In Notion's export a folder belongs
+// the rest files. A folder is no page of its own; in Notion's export it belongs
 // to the page it is named like, and the pages in a database's folder are
 // its records (`records`, #1719).
-export type ZipSummary = { pages: number; records?: number; databases: number; whiteboards: number; files: number; folders: number; bytes: number; notion: boolean };
+export type ZipSummary = { pages: number; records?: number; databases: number; whiteboards: number; files: number; bytes: number; notion: boolean };
 export function zipSummary(entries: readonly ZipEntryInfo[]): ZipSummary {
-  const summary: ZipSummary = { pages: 0, databases: 0, whiteboards: 0, files: 0, folders: 0, bytes: 0, notion: false };
-  const folders = new Set<string>();
+  const summary: ZipSummary = { pages: 0, databases: 0, whiteboards: 0, files: 0, bytes: 0, notion: false };
   for (const entry of entries) {
-    if (isZipJunk(entry.name)) continue;
-    const parts = entry.name.split("/").filter(Boolean);
-    for (let i = 1; i < parts.length + (entry.dir ? 1 : 0); i++) folders.add(parts.slice(0, i).join("/"));
-    if (entry.dir) continue;
+    if (isZipJunk(entry.name) || entry.dir) continue;
     summary.bytes += entry.size;
     if (NOTION_ID.test(entry.name)) summary.notion = true;
     if (/\.(md|markdown|html?)$/i.test(entry.name)) summary.pages++;
@@ -202,7 +198,6 @@ export function zipSummary(entries: readonly ZipEntryInfo[]): ZipSummary {
     else if (/\.(excalidraw|drawio)$/i.test(entry.name)) summary.whiteboards++;
     else summary.files++;
   }
-  summary.folders = folders.size;
   if (summary.notion) {
     const names = entries.filter((e) => !e.dir && !isZipJunk(e.name)).map((e) => e.name);
     const keys = (re: RegExp) => new Set(names.filter((n) => re.test(n)).map((n) => n.replace(/\.[^./]+$/, "").replace(/_all$/, "")));
@@ -212,7 +207,6 @@ export function zipSummary(entries: readonly ZipEntryInfo[]): ZipSummary {
     const records = documents.filter((key) => pagesOf(folderOf(key)).some((page) => databases.has(page))).length;
     summary.databases = databases.size;
     summary.pages = documents.length - records;
-    summary.folders = [...folders].filter((folder) => !pagesOf(folder).length).length;
     if (records) summary.records = records;
   }
   return summary;
@@ -343,6 +337,11 @@ export function trackerSummary(fileName: string, text: string, parseCsv: (text: 
 // page.import takes at most 2 MB of text per file.
 export const PAGE_FILE_LIMIT = 2_000_000;
 export const pageFormat = (name: string) => (/\.html?$/i.test(name) ? "html" : /\.(md|markdown)$/i.test(name) ? "markdown" : "text");
+// The pages a new database from a sheet may go below: of the chosen space,
+// not in the trash, no database and no template being written.
+export type ParentPage = { space_id: string; kind?: string; deleted_at?: string | null; template_draft?: unknown };
+export const parentPages = <T extends ParentPage>(pages: readonly T[], spaceId: string) =>
+  pages.filter((p) => p.space_id === spaceId && p.kind !== "database" && !p.deleted_at && !p.template_draft);
 export const pageTitle = (name: string) => name.replace(/\.[^.]+$/, "") || name;
 
 // A CSV larger than one answer of POST /api/import/sheet-database (its

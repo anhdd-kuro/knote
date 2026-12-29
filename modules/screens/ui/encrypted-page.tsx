@@ -10,7 +10,8 @@ import dynamic from "@/modules/ui/ui/lazy-view";
 import { useCallback, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { LockKey } from "@phosphor-icons/react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
+import { titleInField } from "@/modules/shared/untitled";
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { EncryptedFolderProps } from "@/modules/encrypted-folders/ui/encrypted-folder";
 import type { SaveStatus } from "@/modules/document-model/save-status";
@@ -130,11 +131,12 @@ export function EncryptedTitleInput({
       key={`${page.id}-title-${known}-${state.unlocked}`}
       className="page-title"
       aria-label={t("Seitentitel", "Page title")}
-      defaultValue={known && state.unlocked ? (page.title_cipher ? title : "") : ""}
+      defaultValue={known && state.unlocked ? (page.title_cipher ? titleInField(title) : "") : ""}
       placeholder={state.unlocked ? t("Ohne Titel", "Untitled") : t("Verschlüsselter Titel", "Encrypted title")}
       readOnly={!editable || !state.unlocked}
       onBlur={async (e) => {
-        const value = e.target.value.trim();
+        // Emptied: a page without a name (modules/shared/untitled.ts).
+        const value = e.target.value.trim() || (page.title_cipher && titleInField(title) ? t("Ohne Titel", "Untitled") : "");
         if (!value || value === title) return;
         try {
           await onSave(await encryptTitle(page.space_id, page.id, value));

@@ -115,7 +115,9 @@ export function SurveyResults({ survey, fields, rows }: { survey: Survey; fields
             <table className="border-collapse text-md tabular-nums">
               <thead>
                 <tr>
-                  <th scope="col" className={CELL} />
+                  <th scope="col" className={CELL}>
+                    <span className="sr-only">{t("Zeile", "Row")}</span>
+                  </th>
                   {r.columns.map((c) => (
                     <th scope="col" key={c} className={CELL}>
                       {c}

@@ -27,6 +27,7 @@ import {
   type CommentLinkPreview,
   type CommentNode,
 } from "@/modules/document-model/comment-content";
+import { counted } from "@/modules/i18n/counted";
 
 export function fileSizeText(bytes: number) {
   const units = ["B", "KB", "MB", "GB"];
@@ -191,7 +192,7 @@ export function CommentFiles({
       </button>
     );
   return (
-    <div className="comment-files flex flex-wrap gap-fixed-8 m-[theme(--spacing-fixed-6)_0]" role="list" aria-label={t(`${files.length} Anhänge`, `${files.length} attachments`)}>
+    <div className="comment-files flex flex-wrap gap-fixed-8 m-[theme(--spacing-fixed-6)_0]" role="list" aria-label={counted(t, "attachments", files.length)}>
       {files.map((file, index) => {
         const kind = attachmentKind(file);
         const size = file.size ? fileSizeText(file.size) : "";

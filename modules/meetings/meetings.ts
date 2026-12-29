@@ -79,7 +79,7 @@ import { TASK_TEXT_MAX } from "@/modules/tasks/task-text-max";
 import { mayHear } from "@/modules/document-model/comment-recipients";
 import { personCell, personIds } from "@/modules/database-model/person-values";
 import { recordPageEdit } from "@/modules/documents/page-activity";
-import { assertMinutesLeft, liveEnabled, transcriptionLimits, transcriptionQuota } from "@/modules/transcription/transcription-quota";
+import { assertMinutesLeft, liveEnabled, transcriptionLimits, transcriptionQuota, recordingTooLong } from "@/modules/transcription/transcription-quota";
 import { TranscribeError, transcribe, transcribeMaxBytes, transcriptionEnabled, whisperPrompt } from "@/modules/transcription/transcribe";
 import type { TranscriptSegment } from "@/modules/shared/transcription";
 import { webmClusters, webmHeader, webmWindow } from "@/modules/transcription/webm";
@@ -315,7 +315,7 @@ const BLOCK_GONE = "Der Besprechungsblock wurde aus der Seite entfernt.";
 const INCOMPLETE = "Die Aufnahme ist unvollständig.";
 const NO_TRANSCRIPTION = "Transkription ist auf diesem Server nicht eingerichtet.";
 const CONSENT_FIRST = "Bitte bestätige zuerst, dass alle Teilnehmenden der Aufnahme zugestimmt haben.";
-const tooLong = (limitMs: number) => new HttpError(413, `Die Aufnahme ist zu lang: höchstens ${Math.round(limitMs / 60_000)} Minuten je Aufnahme.`);
+const tooLong = (limitMs: number) => new HttpError(413, recordingTooLong(Math.round(limitMs / 60_000)));
 const uuid = z.uuid();
 
 // ---- Access ----

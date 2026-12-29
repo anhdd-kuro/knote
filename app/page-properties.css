@@ -692,6 +692,9 @@ button.page-tag:focus-visible,
   gap: 8px;
   margin: 0 0 20px;
 }
+.tag-view-list {
+  display: contents;
+}
 .tag-view-chip {
   gap: 6px;
   min-height: 30px;
@@ -1039,8 +1042,14 @@ button.page-tag:focus-visible,
 }
 .tag-settings-scope {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
   margin-bottom: 8px;
+}
+.tag-settings-scope .admin-search {
+  flex: 1 1 200px;
+  margin-right: auto;
 }
 .tag-view-space {
   margin-left: 4px;

@@ -10,12 +10,13 @@
 // The thumbnails of a Files cell (#1311, modules/files/ui/file-thumbnails.tsx)
 // open the viewer with all of the cell's images, to page through.
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useViewerEntry } from "@/modules/ui/ui/use-viewer-entry";
 import { FILE_IMAGE_ATTRIBUTE, FILE_IMAGES_ATTRIBUTE, OWN_FILE, fileImageGroup, isViewableImage, type FileImage } from "@/modules/files/file-image-group";
 // The viewer loads with the first image that opens: every page carries this
 // host (app/layout.tsx), the sign-in page included.
-const ImagesViewer = dynamic(() => import("@/modules/editor-kit/ui/image-viewer").then((m) => ({ default: m.ImagesViewer })), { ssr: false });
+const ImagesViewer = dynamic(() => loadView(() => import("@/modules/editor-kit/ui/image-viewer").then((m) => ({ default: m.ImagesViewer })), { viewer: true }), { ssr: false });
 
 export { FILE_IMAGE_ATTRIBUTE, isViewableImage };
 // Images by name (shared records are rendered without their types).

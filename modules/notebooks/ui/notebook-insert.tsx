@@ -14,6 +14,7 @@ import { errorMessage } from "@/modules/platform/error-message";
 import { Camera, Image as ImageIcon, Images, Plus, Sticker } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, reportError } from "@/modules/ui/ui/ui";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { useMenuPlacement } from "./ink/menu-placement";
 import type { InkEditor } from "./ink/use-ink-editor";
 import { notebookPictures, PICTURE_TYPES, type NotebookPicture } from "./notebook-media";
@@ -38,6 +39,7 @@ export function NotebookInsertMenu({ pageId, editor, insert, current, onError }:
     event.stopPropagation();
     setOpen(false);
   }, true);
+  useBackLayer(open, () => setOpen(false));
   const choose = (input: React.RefObject<HTMLInputElement | null>) => {
     setOpen(false);
     input.current?.click();

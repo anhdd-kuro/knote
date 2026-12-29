@@ -21,6 +21,7 @@ import { cellText } from "@/modules/shared/cell-text";
 import { recordUrl } from "@/modules/notifications/notification-events";
 import { plainText, type RenderScope } from "../placeholders";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 export type PersonValue = { id: string; name: string; email?: string };
 export type PageRef = { id: string; title: string; url: string };
@@ -87,7 +88,7 @@ export async function pageValue(pageId: string, options: { text?: boolean } = {}
   let text = "";
   if (options.text !== false) {
     const [doc] = await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, p.id)).limit(1);
-    text = plainText(doc?.html || "").slice(0, 50_000);
+    text = plainText(await withLinkLabels(doc?.html || "", commonLabels({ pageId: p.id }, { quick: true }))).slice(0, 50_000);
   }
   const ref = pageRef(p);
   return {

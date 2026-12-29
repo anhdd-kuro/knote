@@ -30,6 +30,7 @@ import { StudySearchHelp } from "./search-help";
 import { matchesCardQuery, parseCardQuery, sortCards, type SortColumn } from "@/modules/study/study-search";
 import { localZone } from "@/modules/ui/ui/format";
 import { FLAG_COLOR } from "./flag-color";
+import { counted } from "@/modules/i18n/counted";
 
 type ListedCard = {
   rowId: string;
@@ -406,7 +407,7 @@ export default function StudyCardList({
               />
               <span className="muted">
                 {visible.length === listing.cards.length
-                  ? t(`${listing.cards.length} Karten`, `${listing.cards.length} cards`)
+                  ? counted(t, "cards", listing.cards.length)
                   : t(`${visible.length} von ${listing.cards.length} Karten`, `${visible.length} of ${listing.cards.length} cards`)}
                 {listing.truncated && t(" · die ersten 5.000", " · the first 5,000")}
               </span>

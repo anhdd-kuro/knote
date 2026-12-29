@@ -164,7 +164,7 @@ test("a dropped PDF: recognised, previewed as file pages; notebook previews agai
   assert.match(currentStep(), /Quelle/);
   await pick("Bericht.pdf");
   // The quick path: straight to "Was & wohin" with the preview.
-  await until(() => /1 Seiten/.test(found()?.textContent || ""));
+  await until(() => /1 Seite/.test(found()?.textContent || ""));
   assert.match(currentStep(), /Was & wohin/);
   assert.equal(sent[0].get("source"), "auto");
   assert.equal(sent[0].get("pdfAs"), "file", "file pages by default");
@@ -228,7 +228,7 @@ test("GoodNotes chosen as the source: notebooks without the question", async () 
   });
   assert.match(currentStep(), /Datei/);
   await pick("Heft.pdf");
-  await until(() => /Notizbücher/.test(found()?.textContent || ""));
+  await until(() => /Notizb(uch|ücher)/.test(found()?.textContent || ""));
   assert.equal(sent[0].get("source"), "goodnotes");
   assert.equal(sent[0].get("pdfAs"), null);
   assert.match(found()!.textContent || "", /GoodNotes: Bericht/);

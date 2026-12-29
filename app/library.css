@@ -629,15 +629,3 @@ span.book-nav-step {
     font-size: var(--text-field);
   }
 }
-
-/* A failed search (#735, modules/documents/ui/library-view.tsx SearchFailed): not
-   the same as "nothing found", with a way to try again. */
-.library-search-failed p {
-  flex: 1 1 12em;
-  margin: 0;
-}
-.library-search-failed .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}

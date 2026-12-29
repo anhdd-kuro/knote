@@ -60,7 +60,7 @@ const SIGNALS = {
       "lookChoice", "plainLook", "personalLook", "uiFont", "textSize", "hiddenSidebarTools", "textMenu", "print", "pageIcon", "externalLinkIcon", "discoveryFolds", "quoteShortcut",
       "googleEmbedsAuto", "nextcloudEmbedsAuto", "formattingToolbar", "toolbarLayout", "toolbarLayoutDefault", "toolbarLayoutCustom", "motion", "corners", "installHint", "fullWidthPages",
       "commentMargin", "subpageList", "pageComments", "strikeDoneTasks", "whiteboardCanvas", "pageOpen", "sidebarTabs", "sidebarTabLayout", "sidebarLayout", "pageMode", "notificationSound",
-      "taskDoneSound", "vocabularyMarks", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts",
+      "taskDoneSound", "vocabularyMarks", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts", "defaultSpace",
     ].map((field) => [field, OWN_SETTING]),
   ),
   localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, updateNotes: MINUTE, trashDays: EVERYBODY,
@@ -120,7 +120,10 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d
 test("what everybody in the workspace sees asks every tab for the bootstrap", async () => {
   const tag = await make({ action: "tag.save", name: "Alpha" }),
     second = await make({ action: "tag.save", name: "Beta" }),
-    third = await make({ action: "tag.save", name: "Gamma" });
+    third = await make({ action: "tag.save", name: "Gamma" }),
+    fourth = await make({ action: "tag.save", name: "Delta" }),
+    fifth = await make({ action: "tag.save", name: "Epsilon" }),
+    sixth = await make({ action: "tag.save", name: "Zeta" });
   let property = "",
     theme = "",
     collection = "";
@@ -132,6 +135,9 @@ test("what everybody in the workspace sees asks every tab for the bootstrap", as
     ["a tag's scope", "taxonomy", () => act({ action: "tag.scope", tagId: third, spaceId: team })],
     ["two tags become one", "taxonomy", () => act({ action: "tag.merge", tagId: second, into: tag })],
     ["a tag deleted", "taxonomy", () => act({ action: "tag.delete", tagId: tag })],
+    ["several tags' scope", "taxonomy", () => act({ action: "tag.scopeMany", tagIds: [fourth, fifth, sixth], spaceId: team })],
+    ["several tags become one", "taxonomy", () => act({ action: "tag.mergeMany", tagIds: [fourth, fifth], into: fifth })],
+    ["several tags deleted", "taxonomy", () => act({ action: "tag.deleteMany", tagIds: [fifth, sixth], used: true })],
     ["a property", "taxonomy", async () => { property = await make({ action: "property.save", name: "Stand", type: "select", options: ["offen"] }); }],
     ["a property's name", "taxonomy", () => act({ action: "property.save", propertyId: property, name: "Status" })],
     ["the order of the properties", "taxonomy", async () => act({ action: "property.reorder", order: [property, await make({ action: "property.save", name: "Ort", type: "text" })] })],

@@ -11,7 +11,7 @@ import { cellText } from "@/modules/shared/cell-text";
 import { z } from "zod";
 import { storedObject } from "@/modules/shared/stored-object";
 import { isEmptyValue } from "@/modules/database-model/empty-value";
-import { tr } from "@/modules/i18n/locale-tag";
+import { LOCALE_TAG, tr } from "@/modules/i18n/locale-tag";
 import { subtree, type Command, type PageLike } from "./optimistic-commands";
 import { scheduleFields } from "@/modules/database-model/database-timeline";
 import type { Bootstrap, Page, Row } from "@/modules/shared/types";
@@ -67,6 +67,9 @@ const COPY_VERSION = 1;
 const rowsLabel = (n: number) => (n === 1 ? tr("1 Eintrag", "1 record") : tr(`${n} Einträge`, `${n} records`));
 const pagesLabel = (n: number) => (n === 1 ? tr("1 Seite", "1 page") : tr(`${n} Seiten`, `${n} pages`));
 
+// What the server answers when a property's type changed: the version kept
+// before, the new property of taken over ticket numbers and how many were.
+const typeAnswer = z.object({ typeVersion: z.string().optional(), copyField: z.string().optional(), ticketNumbers: z.object({ taken: z.number() }).optional() });
 export function undoFor<Answer>(b: Command, before: UndoState, openPageId?: string | null, result?: Answer): UndoPlan | null {
   const pageId = str(b.pageId);
   const pages = before.boot.pages;
@@ -335,7 +338,40 @@ export function undoFor<Answer>(b: Command, before: UndoState, openPageId?: stri
       // A property removed: the definition comes back, its values from the
       // version the server kept before dropping them (`restoreValues`,
       // modules/databases/removed-field-values.ts).
-      if (!pageId || !data?.database || !Array.isArray(b.fields) || b.relation) return null;
+      if (!pageId || !data?.database || !Array.isArray(b.fields)) return null;
+      // Properties with another type: they become what they were again in
+      // the properties as they are then; their values come from the version
+      // kept before (`undoTypes`, modules/databases/type-undo.ts).
+      const old = data.database;
+      const retyped = new Map(z.array(z.object({ id: z.string(), type: z.string().optional() })).parse(b.fields).flatMap((f) => old.fields.filter((o) => o.id === f.id && o.type !== f.type).map((o) => [o.id, o])));
+      if (retyped.size) {
+        const { typeVersion, copyField, ticketNumbers } = typeAnswer.safeParse(result).data ?? {};
+        const names = [...retyped.values()].map((f) => f.name);
+        const taken = ticketNumbers?.taken ?? 0;
+        return {
+          message: ticketNumbers
+            ? taken === 1
+              ? tr("1 Nummer übernommen.", "1 number kept.")
+              : tr(`${taken.toLocaleString(LOCALE_TAG)} Nummern übernommen.`, `${taken.toLocaleString(LOCALE_TAG)} numbers kept.`)
+            : names.length === 1
+              ? tr(`Typ von „${names[0]}“ geändert`, `Type of “${names[0]}” changed`)
+              : tr(`Typ von ${names.length} Eigenschaften geändert`, `Type of ${names.length} properties changed`),
+          commands: (now) => {
+            const current = now.data?.page.id === pageId ? now.data.database : undefined;
+            const untouched = !current || current.version === old.version + 1;
+            const back: Command = {
+              action: "database.update",
+              pageId,
+              version: current?.version ?? old.version + 1,
+              fields: untouched ? old.fields : current.fields.filter((f) => f.id !== copyField).map((f) => retyped.get(f.id) ?? f),
+              views: untouched ? old.views : current.views,
+            };
+            if (typeVersion) back.undoTypes = typeVersion;
+            return [back];
+          },
+        };
+      }
+      if (b.relation) return null;
       const kept = new Set((z.array(z.object({ id: z.string() })).parse(b.fields)).map((f) => f.id));
       const removed = data.database.fields.filter((f) => !kept.has(f.id));
       if (!removed.length) return null;

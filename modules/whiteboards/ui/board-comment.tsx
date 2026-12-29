@@ -16,6 +16,7 @@ import { errorText } from "@/modules/platform/error-message";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { lazy, Suspense, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { Check, PencilSimple, Trash, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Avatar, Modal } from "@/modules/ui/ui/ui";
@@ -35,8 +36,9 @@ import {
   withMentionTitles,
 } from "@/modules/whiteboards/whiteboard-comments";
 import type { WhiteboardItem, WhiteboardMessage } from "@/modules/whiteboards/whiteboard-model";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
-const CommentComposer = lazy(() => import("@/modules/editor-kit/ui/comment-composer").then((m) => ({ default: m.CommentComposer })));
+const CommentComposer = lazy(() => loadView(() => import("@/modules/editor-kit/ui/comment-composer").then((m) => ({ default: m.CommentComposer }))));
 
 // ---- titles of mentioned pages, for this reader ----
 
@@ -266,6 +268,7 @@ export function BoardCommentPopover({
     setEditing(null);
     await notify(messageId, stored.content);
   }
+  useBackLayer(true, actions.close);
   return (
     <div
       ref={root}

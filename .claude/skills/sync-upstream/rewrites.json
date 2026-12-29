@@ -1486,14 +1486,6 @@
       "note": "Layout: also reads the component style sheets that moved from app/ next to their components (modules/**/*.css)."
     },
     {
-      "from": "tests/i18n.test.ts",
-      "names": [],
-      "to": [
-        "tests/i18n.test.ts"
-      ],
-      "note": "Japanese default (3c60a0169, 627db4d93): pickLocale falls back to Japanese and only ja and en are offered (offeredLocalesOnly), Russian keeps its catalogue but is not offered. Layout: reads modules/ (and app/) where upstream reads lib/ and components/, which the fork moved into modules/<m>/ (move.mjs leaves a whole root as is); server code is modules/ without modules/<m>/ui/. Fork setup (07582a060; owner, 2026-12-10: keep the fork's wording): pnpm, the fork's package manager, instead of npm in comments and messages. Remove the redundant cast through unknown for the Row fixture while retaining the target type. Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Observe console.warn with a node:test spy that still logs instead of replacing it (no-test-doubles). no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Spanish (#1244) joins as a catalogue language, not an offered one: upstream's \"Spanish is offered\" test checks instead that Spanish is not offered (every Spanish browser and a Spanish cookie get Japanese, it-IT,es-US with en gets English), keeps its catalogue, es-ES dates, decimal comma and the English docs; the pickLocale case it-IT,es stays (es is not offered). Hindi (upstream merge ae7c54eb) likewise: upstream's \"Hindi is offered\" test checks that Hindi is not offered (Hindi browsers and a Hindi cookie get Japanese; with en or en-US in the header that wins), keeps its catalogue, hi-IN dates and digit grouping, the English docs and Devanagari export names."
-    },
-    {
       "from": "tests/icon-weights.test.ts",
       "names": [],
       "to": [
@@ -1548,14 +1540,6 @@
         "tests/instance-banners.test.ts"
       ],
       "note": "Fork-added tests or assertions (upstream's stay): d8390ab3d refactor(admin): instance operations, health alerts, banners, the restart history and the cluster queues use the Drizzle query builder."
-    },
-    {
-      "from": "tests/instance-modules.test.ts",
-      "names": [],
-      "to": [
-        "tests/instance-modules.test.ts"
-      ],
-      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Use variable annotations to check Identity values without casts. Require a string action in instance-modules act input while preserving fields for workspace.modules, profile.modules, page.create and other commands. Validate the string id returned by successful page.create commands with createdResult before reading it. Check errors and MCP results and supply typed hook input."
     },
     {
       "from": "tests/integrations.test.ts",
@@ -1620,14 +1604,6 @@
         "tests/ldap.test.ts"
       ],
       "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Check complete fixtures against Identity without casting or changing their fields. Drop the redundant cast because TypeScript already infers Buffer. Use tcpAddress to reject unbound or pipe addresses before reading the listening server port, preserving the original address object. Use startsWith for literal string checks in place of anchored regular expressions. Type captured filters, binds, LDAP errors and the administrator fixture without changing directory calls or access checks."
-    },
-    {
-      "from": "tests/limits-file.test.ts",
-      "names": [],
-      "to": [
-        "tests/limits-file.test.ts"
-      ],
-      "note": "Fork-added tests or assertions (upstream's stay): 1af670991 fix(tests): limits-file golden names the host time zone <tz>; aab903115 refactor(admin): user and group limits, the limits and settings files, scheduled Markdown export and feedback target use the Drizzle query builder. Layers (admin upward edges): imports follow the files cut out of admin, now in modules/admin-console, modules/import-export/scheduled-markdown-export-run.ts and modules/api/instance-duties.ts. The stored settings include the null displayTimeZone row. Use variable annotations to check Identity values without casts. Type mutable limits fixtures and validate raw import and export replies without changing round trips, rollback or golden bytes. The golden lists the googleEmbeds and imageLibraryProvider settings of upstream 5ccd4679. The stored settings snapshot includes Flowlets, Flowlet origins and Nextcloud servers. Sync 2778fd2c: the golden export holds the mail client's settings. Sync ee1381b1: Golden with this sync's settings (displays, memberDisplays) and the AI feature flowlets. The golden holds the two settings of file versions. Sync f8bbb720: the golden holds the settings officeServerUrl, officeNewFormat and webdav, and the calm start's modulesDefault that the data step writes on a new database. Sync fd6f308e: The stored settings hold officeEditors."
     },
     {
       "from": "tests/list-indent.test.ts",
@@ -2076,14 +2052,6 @@
         "tests/sessions.test.ts"
       ],
       "note": "Fork-added tests or assertions (upstream's stay): a1e5eadf3 refactor(auth): second-factor policy, step-up, own sessions and security check, desktop hand-off, app devices, API tokens and avatars use the Drizzle query builder. Pass session identities directly to the device and activity checks without casting them to never."
-    },
-    {
-      "from": "tests/settings-file.test.ts",
-      "names": [],
-      "to": [
-        "tests/settings-file.test.ts"
-      ],
-      "note": "Fork-added tests or assertions (upstream's stay): aab903115 refactor(admin): user and group limits, the limits and settings files, scheduled Markdown export and feedback target use the Drizzle query builder. Layers (admin upward edges): imports follow the files cut out of admin, now in modules/admin-console, modules/import-export/scheduled-markdown-export-run.ts and modules/api/instance-duties.ts. Use variable annotations to check Identity values without casts. Validate raw settings and limits replies and type rule fixtures while retaining secret, permission, rollback and byte comparisons. The golden lists the googleEmbeds and imageLibraryProvider settings of upstream 5ccd4679. The golden export lists the AI feature dashboards (#1277) (sync 80bc1288). The settings export includes Flowlets, Flowlet origins and Nextcloud servers. Sync 2778fd2c: the golden export holds the mail client's settings. Sync ee1381b1: Golden with this sync's settings (displays, memberDisplays) and the AI feature flowlets. Sync cd3c8e4b: the golden lists the AI feature images. The golden holds the two limits of file versions. Sync f8bbb720: the golden export lists officeServerUrl, officeNewFormat and webdav, and the calm start's modulesDefault that the data step writes on a new database. Sync fd6f308e: The stored settings hold officeEditors."
     },
     {
       "from": "tests/settings-level.test.ts",
@@ -12777,14 +12745,6 @@
       "note": "Untangle comments: a comment with neither text nor files is refused as too short (the expected error is named). Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Use a guarded spread to include optional comment attributes. Require a string action in comment-attachments create input while preserving fields for page.create, row.create, comment.create. Validate the string id returned by successful page.create, comment.create, row.create commands with createdResult before reading it."
     },
     {
-      "from": "tests/comment-attachments.test.ts",
-      "names": [],
-      "to": [
-        "tests/comment-attachments.test.ts"
-      ],
-      "note": "Use CommentNode for rich inputs and check the first Zod issue for empty comments. Inspect unfiltered page responses for attachment metadata, private rows and redacted mentions. Also reads a text comment's attachment on a private record and asks fileHidden about every file (tests/helpers/same-hidden-files.ts)."
-    },
-    {
       "from": "tests/comment-edit.test.ts",
       "names": [],
       "to": [
@@ -16127,7 +16087,7 @@
         "modules/tasks/ui/my-tasks-data.ts",
         "modules/tasks/ui/my-tasks-add.tsx"
       ],
-      "note": "Untangle tasks: the list's types, keys and loading (loadTasks, loadRecords, loadAll inside MyTasks; tasks.seen and the new-task marks once, in `received`) are useMyTasksData in my-tasks-data.ts. Sync 2fbe7c77: the task just added: AddResult (my-tasks-add.tsx) carries pageId/rowId, onAdded(result, text), preventScroll on refocus; MyTasks counts the tasks in added() before the reload (state justAdded), the show-or-toast logic is a useSubscription with useEffectEvent after resetFilters; active filters from activeTaskFilters, search.reset(). Reloads after a change (reloadTasks, reloadRecords, reloadBoth) are stable and call the loader of the filters and workspaces set by then (latestRef); upstream's calls to loadRecords in MyTasks are reloadRecords here. The hook also returns `failed` (a request for the present choice was lost; MyTasks shows an empty state with \"Try again\" for it), and useTaskActions loads the list again after a 409."
+      "note": "Untangle tasks: the list's types, keys and loading (loadTasks, loadRecords, loadAll inside MyTasks; tasks.seen and the new-task marks once, in `received`) are useMyTasksData in my-tasks-data.ts. Sync 2fbe7c77: the task just added: AddResult (my-tasks-add.tsx) carries pageId/rowId, onAdded(result, text), preventScroll on refocus; MyTasks counts the tasks in added() before the reload (state justAdded), the show-or-toast logic is a useSubscription with useEffectEvent after resetFilters; active filters from activeTaskFilters, search.reset(). Reloads after a change (reloadTasks, reloadRecords, reloadBoth) are stable and call the loader of the filters and workspaces set by then (latestRef); upstream's calls to loadRecords in MyTasks are reloadRecords here. The hook also returns `failed` (why a request for the present choice was lost; MyTasks shows LoadFailed with it instead of rows of another choice, also after the first answer) and `loadAgain` (back to the placeholder, both sources asked); as upstream, onError speaks only after the first answer. useTaskActions loads the list again after a 409."
     },
     {
       "from": "modules/ui/ui/use-workspace-signals.ts",
@@ -16891,14 +16851,6 @@
         "modules/shared/page-kind-icon.ts"
       ],
       "note": "Untangle (offline, 2026-12-11): the icon a new page starts with is pageKindIcon in modules/shared/page-kind-icon.ts, used by modules/workspaces/seed.ts createPage and offline-create.ts pageChange; port an upstream change of the kind → icon rule there. The notebook sheet's id form is SHEET_ID in modules/shared/notebook-paper.ts (notebooks/notebook.ts sheetId, offline/client-ids.ts claimSheetId)."
-    },
-    {
-      "from": "tests/scheduling.test.ts",
-      "names": [],
-      "to": [
-        "tests/scheduling.test.ts"
-      ],
-      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Fork-added tests or assertions (upstream's stay): 9bce02af1 refactor(scheduling): the module's SQL is the Drizzle query builder. Untangle (scheduling): the poll test sends a known and an unknown slot and checks that nothing of it is stored. The free/busy test also checks `except` (a meeting being moved is not busy), which the edit dialog now sends. Pin waiting-room arrival times and compare same-millisecond guest positions with the moderator list; since upstream 2a23996b (e61e9109) knocks in the same millisecond keep their knock order, so the tied guests are expected in that order, not by id. Check complete fixtures against Identity without casting or changing their fields. Use variable annotations and contextual typing to check Mail and Identity values without casts. Require a string action in scheduling act input while preserving fields for scheduling.update, scheduling.respond, scheduling.freebusy and other commands. Run push in block callbacks and return undefined explicitly to preserve the inferred return type."
     },
     {
       "from": "modules/scheduling/freebusy.ts",
@@ -22150,14 +22102,6 @@
       "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout)."
     },
     {
-      "from": "tests/browser/record-input-keeps-typing.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/record-input-keeps-typing.spec.ts"
-      ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown."
-    },
-    {
       "from": "tests/browser/record-dialog-menus.spec.ts",
       "names": [
         "openRecord"
@@ -22200,14 +22144,6 @@
         "tests/browser/diagnostics-copy.spec.ts"
       ],
       "note": "Expect the K-Note display name or fork link in the user interface. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
-    },
-    {
-      "from": "tests/browser/sidebar-phone.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/sidebar-phone.spec.ts"
-      ],
-      "note": "Wait for the reordered sidebar rows to finish moving before measuring the next touch drag. The DOM order changes before the rows reach their final positions. Read or set the optional __flowplanWorkspaceRenders property without an intermediate unknown assertion. HTML and SVG elements both expose dataset. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-fixed-sleep: Waits for the page's next frames (tests/browser/frame-signals.ts) instead of fixed pauses."
     },
     {
       "from": "tests/browser/subspace-order.spec.ts",
@@ -25546,9 +25482,7 @@
         ".loading-content"
       ],
       "to": [
-        "modules/app-shell/ui/page-view/page-screen.tsx",
         "modules/app-shell/ui/page-view/shell-screens.tsx",
-        "modules/app-shell/ui/split-pane.tsx",
         "modules/scheduling/ui/meeting-view.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
@@ -30630,17 +30564,6 @@
       ],
       "to": [
         "modules/documents/ui/library-create-dialog.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/library.css",
-      "names": [
-        ".library-search-failed"
-      ],
-      "to": [
-        "modules/documents/ui/library-view.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -37143,14 +37066,6 @@
       "note": "Wait for the current save badge and the previous block move to finish before measuring the next drop target. The nested list item is still sliding when its DOM order changes. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
     },
     {
-      "from": "tests/browser/home-optimistic.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/home-optimistic.spec.ts"
-      ],
-      "note": "Hold scripts during reload to verify that server-rendered notes and both recent page layouts stay disabled until Home can handle input. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
-    },
-    {
       "from": "modules/databases/ui/database-timeline.tsx",
       "names": [
         "DatabaseTimeline"
@@ -37420,14 +37335,6 @@
         "tests/browser/space-icon-image.spec.ts"
       ],
       "note": "Check both the uploaded image and its container against the sidebar icon size token on desktop and mobile. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
-    },
-    {
-      "from": "tests/browser/space-order.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/space-order.spec.ts"
-      ],
-      "note": "Wait until the hydrated sidebar accepts input, then keep both drag movements on the space name so Chromium emits dragover on the same element. Use the Browser type inferred from the Playwright fixture."
     },
     {
       "from": "tests/browser/table-to-database.spec.ts",
@@ -40396,14 +40303,6 @@
       "note": "Check complete fixtures against Identity without casting or changing their fields. Match the expected numeric rejection status first and accept ZodError only when expecting 400. Callback types return a generic result or their real type instead of unknown (anti-slop no-unknown-returns). The exact version is checked in db-driver.test.ts. Keep the feature checks without the redundant lower bound."
     },
     {
-      "from": "tests/document-conversion-limits.test.ts",
-      "names": [],
-      "to": [
-        "tests/document-conversion-limits.test.ts"
-      ],
-      "note": "Check complete fixtures against Identity without casting or changing their fields. Validate 413 and the conversion error messages without stringifying the rejection. Keep success checks for undefined errors. Validate the string id returned by successful page.import commands with createdResult before reading it. Keep conversion errors and timing thresholds intact, validate page IDs and await reference DOM cleanup."
-    },
-    {
       "from": "tests/document-rescue.test.ts",
       "names": [],
       "to": [
@@ -40436,14 +40335,6 @@
       "note": "Check complete fixtures against Identity without casting or changing their fields. Match the expected numeric rejection status first and accept ZodError only when expecting 400."
     },
     {
-      "from": "tests/feature-modules.test.ts",
-      "names": [],
-      "to": [
-        "tests/feature-modules.test.ts"
-      ],
-      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Drop the redundant cast because TypeScript already infers (typeof FEATURE_MODULES)[number]. Check the original bulk command reply and distinguish validation errors without casts."
-    },
-    {
       "from": "tests/feed-folds.test.ts",
       "names": [],
       "to": [
@@ -40458,14 +40349,6 @@
         "tests/field-access.test.ts"
       ],
       "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
-    },
-    {
-      "from": "tests/field-access.test.ts",
-      "names": [],
-      "to": [
-        "tests/field-access.test.ts"
-      ],
-      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). New test: a file of a hidden property is served only to who may read the property."
     },
     {
       "from": "tests/field-defaults.test.ts",
@@ -43719,14 +43602,6 @@
       "names": [],
       "to": [
         "tests/browser/feed-inline.spec.ts"
-      ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
-    },
-    {
-      "from": "tests/browser/files-property.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/files-property.spec.ts"
       ],
       "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
     },
@@ -48107,7 +47982,7 @@
       "to": [
         "modules/ai/ask.ts"
       ],
-      "note": "Log the string message returned by errorMessage or a nonempty fallback while keeping the existing recovery path. The prompt calls the app K-Note instead of Flowplan."
+      "note": "Log the string message returned by errorMessage or a nonempty fallback while keeping the existing recovery path. The prompt calls the app K-Note instead of Flowplan. For \"the last …\" with matching journal days only the two best help sections stay after the ranking, so help text does not crowd out a day (tests/ai-ask-journal.test.ts)."
     },
     {
       "from": "modules/ai/database.ts",
@@ -74163,14 +74038,6 @@
       "note": "no-unsafe-dictionary-type: link and outline dictionaries use pdf-lib's own literal type (the dict of PDFContext.stream) instead of unknown with casts to never."
     },
     {
-      "from": "tests/browser/setup-restore.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/setup-restore.spec.ts"
-      ],
-      "note": "Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters)."
-    },
-    {
       "from": "tests/helpers/properties.ts",
       "names": [],
       "to": [
@@ -74702,14 +74569,6 @@
         "tests/browser/option-order.spec.ts"
       ],
       "note": "Strict lint: the command payload is typed as Record<string, JsonValue | undefined> (modules/shared/json-value.ts) instead of Record<string, unknown> (no-unsafe-dictionary-type). A click on a column header opens the column menu; Edit property opens the property dialog the test used to reach with the click, and the + at the header end opens the type popover (chooseNewPropertyType)."
-    },
-    {
-      "from": "tests/browser/quick-capture-task-list.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/quick-capture-task-list.spec.ts"
-      ],
-      "note": "Strict lint: the command payload is typed as Record<string, JsonValue | undefined> (modules/shared/json-value.ts) instead of Record<string, unknown> (no-unsafe-dictionary-type). The optional welcome dialog is dismissed by branching on waitFor(...).then(() => true, () => false) instead of an empty rejection handler (no-empty-catch-handler). Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
     },
     {
       "from": "tests/browser/record-activity.spec.ts",
@@ -75309,14 +75168,6 @@
         "tests/browser/delete-checked.spec.ts"
       ],
       "note": "Expect the K-Note display name or fork link in the user interface. Require a string action on forwarded command inputs and keep the payload intact. Validate the host page.create result before reading its ID and preserve other command responses. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. Drop an unused declaration or parameter (eslint/no-unused-vars)."
-    },
-    {
-      "from": "tests/browser/journal-days.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/journal-days.spec.ts"
-      ],
-      "note": "Append to the full wrapped title consistently on macOS and other platforms. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The graph label for today includes the year, as the app's long day title does (anti-slop/no-month-day-format). Fork quick search (Notion-style): \"Ohne Journaltage\" is switched on under the sliders icon at the bottom right (on a phone in \"Filter hinzufügen\") and shows as a chip while on."
     },
     {
       "from": "tests/browser/database-drop.spec.ts",
@@ -77627,14 +77478,6 @@
       "note": "Check the sidebar controls are 44 px on coarse pointers and compact with a mouse; retain the other touch target comparisons. Seed an unlinked mention and duplicate titles, wait for their controls and fail if any required target cannot be measured. Use createdResult in Playwright setup to check that template.save returns a string ID. Use guarded object spreads for property options in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
     },
     {
-      "from": "tests/browser/feature-assistant.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/feature-assistant.spec.ts"
-      ],
-      "note": "Use the desktop sidebar disclosure to reach the unpinned tools. Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Use tcpAddress to reject unbound or pipe addresses before reading the listening server port, preserving the original address object. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Fork \"New page\" in the sidebar creates an untitled page at once (P2 of the Notion parity work); the spec Shift-clicks it to get the \"Neue Seite\" window."
-    },
-    {
       "from": "tests/browser/feature-modules.spec.ts",
       "names": [],
       "to": [
@@ -77741,22 +77584,6 @@
         "tests/browser/invite-links.spec.ts"
       ],
       "note": "Expect the K-Note display name or fork link in the user interface. Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Waits for the introduction or the workspace switch with a poll: both show together, which a strict-mode locator refuses."
-    },
-    {
-      "from": "tests/browser/onboarding-migration.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/onboarding-migration.spec.ts"
-      ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Focus main before the search shortcut so a click at its center does not open quick capture. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
-    },
-    {
-      "from": "tests/browser/setup-link.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/setup-link.spec.ts"
-      ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Check the full K-Note upgrade guidance for a newer setup format and verify that the error dialog never displays the supplied secret. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
     },
     {
       "from": "tests/browser/csv-export-view.spec.ts",
@@ -78304,14 +78131,6 @@
         "tests/browser/drawing-palm.spec.ts"
       ],
       "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require the TipTap editor on the selected ProseMirror element before inserting the test paragraphs. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. no-fixed-sleep: Waits for the page's next frames (tests/browser/frame-signals.ts) instead of fixed pauses. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
-    },
-    {
-      "from": "tests/browser/e2ee.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/e2ee.spec.ts"
-      ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A space's \"+\" makes an untitled page at once; Alt+click opens the dialog with the kind, which this spec needs."
     },
     {
       "from": "tests/browser/feature-blocks.spec.ts",
@@ -79435,7 +79254,7 @@
       "to": [
         "tests/browser/chat.spec.ts"
       ],
-      "note": "Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]."
+      "note": "Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]. Sync 669adfa8: the message is sent only once the upload line is gone."
     },
     {
       "from": "tests/browser/notes-databases.spec.ts",
@@ -84471,16 +84290,6 @@
       "note": "The fork updates file-access to use inferred types and checked values at the assertion sites."
     },
     {
-      "from": "modules/files/file-access.ts",
-      "names": [
-        "readableFile"
-      ],
-      "to": [
-        "modules/files/file-access.ts"
-      ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). The file row is read with every column (select()). Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. Expose the size and deletion metadata from the existing full-row lookup to file linking without changing the chat, page or linked-read decision. The hidden check is fileHidden (modules/files/file-containers.ts), upstream's hiddenFileIds(user, owner).has(file.id) about one file."
-    },
-    {
       "from": "modules/files/file-hashes.ts",
       "names": [],
       "to": [
@@ -85642,14 +85451,6 @@
       "note": "The fork updates anki.fixture to check declared types at their source."
     },
     {
-      "from": "tests/helpers/cluster-instance.ts",
-      "names": [],
-      "to": [
-        "tests/helpers/cluster-instance.ts"
-      ],
-      "note": "The fork updates cluster-instance to narrow DOM elements and event targets and validate values before consuming them and check declared types at their source."
-    },
-    {
       "from": "tests/helpers/fake-redis.ts",
       "names": [],
       "to": [
@@ -85712,14 +85513,6 @@
         "tests/helpers/numbers.fixture.ts"
       ],
       "note": "The fork updates numbers.fixture to narrow DOM elements and event targets and validate values before consuming them."
-    },
-    {
-      "from": "tests/helpers/office.fixture.ts",
-      "names": [],
-      "to": [
-        "tests/helpers/office.fixture.ts"
-      ],
-      "note": "The fork updates office.fixture to validate values before consuming them and check declared types at their source."
     },
     {
       "from": "tests/helpers/pages.fixture.ts",
@@ -87383,7 +87176,7 @@
       "to": [
         "tests/browser/inbox.spec.ts"
       ],
-      "note": "The fork updates inbox.spec to validate values before consuming them. The inbox is a panel beside the sidebar: its filter (Status menu) and bulk actions (the ⋯ menu) replace the radio group and the button, its unread count is the bell's badge, and a row has a settings tool beside mark and remove. The fork's inbox is a button of the sidebar's top row whose badge stops at 99+; its accessible name carries the whole count. Under \"Ungelesen\" the menu's \"Gelesene entfernen\" is disabled (nothing read is shown). Wide screens keep no inbox address (a panel): a fresh load opens it again; the switch-off link stands in the action row, the three tools on one line at the top. The ⋯ menu is a sheet on phones that slides in (sheet-in); the check waits for its animations before testing what lies on top."
+      "note": "The fork updates inbox.spec to validate values before consuming them. The inbox is a panel beside the sidebar: its filter (Status menu) and bulk actions (the ⋯ menu) replace the radio group and the button, its unread count is the bell's badge, and a row has a settings tool beside mark and remove. The fork's inbox is a button of the sidebar's top row whose badge stops at 99+; its accessible name carries the whole count. Under \"Ungelesen\" the menu's \"Gelesene entfernen\" is disabled (nothing read is shown). Wide screens keep no inbox address (a panel): a fresh load opens it again; the switch-off link stands in the action row, the three tools on one line at the top. The ⋯ menu is a sheet on phones that slides in (sheet-in); the check waits for its animations before testing what lies on top. Sync 669adfa8: that wait is on the sheet, which is what slides; after Enter reopens the menu, the arrow key waits until the first item has the focus."
     },
     {
       "from": "tests/browser/inline-comments.spec.ts",
@@ -87447,7 +87240,7 @@
       "to": [
         "tests/browser/journal-days.spec.ts"
       ],
-      "note": "Append to the full wrapped title consistently on macOS and other platforms. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The graph label for today includes the year, as the app's long day title does (anti-slop/no-month-day-format). Fork quick search (Notion-style): \"Ohne Journaltage\" is switched on under the sliders icon at the bottom right (on a phone in \"Filter hinzufügen\") and shows as a chip while on. Sync f8bbb720: On phones \"Ohne Journaltage\" is in \"Filter hinzufügen\", not behind \"Suchoptionen\"."
+      "note": "Append to the full wrapped title consistently on macOS and other platforms. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The graph label for today includes the year, as the app's long day title does (anti-slop/no-month-day-format). Fork quick search (Notion-style): \"Ohne Journaltage\" is switched on under the sliders icon at the bottom right (on a phone in \"Filter hinzufügen\") and shows as a chip while on. Sync f8bbb720: On phones \"Ohne Journaltage\" is in \"Filter hinzufügen\", not behind \"Suchoptionen\". Sync 669adfa8: Enter in the title is pressed until the text has the focus."
     },
     {
       "from": "tests/browser/journal-nav.spec.ts",
@@ -87671,7 +87464,7 @@
       "to": [
         "tests/browser/my-tasks-menu.spec.ts"
       ],
-      "note": "The fork updates my-tasks-menu.spec to validate values before consuming them. Measure each touch target after the menu scales into place."
+      "note": "The fork updates my-tasks-menu.spec to validate values before consuming them. Measure each touch target after the menu scales into place. Sync 669adfa8: Shift+F10 waits until the row's checkbox is enabled again."
     },
     {
       "from": "tests/browser/my-tasks-record-align.spec.ts",
@@ -87951,7 +87744,7 @@
       "to": [
         "tests/browser/pointer-drag.spec.ts"
       ],
-      "note": "The fork updates pointer-drag.spec to narrow DOM elements and event targets and validate values before consuming them."
+      "note": "The fork updates pointer-drag.spec to narrow DOM elements and event targets and validate values before consuming them. Sync 669adfa8: the second drag by keyboard waits until the handle is enabled again after the save."
     },
     {
       "from": "tests/browser/postpone-options.spec.ts",
@@ -88825,14 +88618,6 @@
         "tests/pdf-templates.test.ts"
       ],
       "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\")), the language of upstream's expected texts. Fork lint: the rejected previews are caught as .catch((cause) => cause) instead of (e: unknown) => e (anti-slop/no-unknown-parameters); the assertions are upstream's. The identity fixture uses its declared return type, Zod checks command results for created IDs and template saves and lists, and the status helper checks the numeric status on rejected errors. Sync 2778fd2c: Parameters are typed as JSON and the aborted preview's error is narrowed with instanceof."
-    },
-    {
-      "from": "tests/browser/pdf-templates.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/pdf-templates.spec.ts"
-      ],
-      "note": "anti-slop/no-flake-masking: test.setTimeout(150_000) dropped. The welcome dialog is closed with the fork's if (await welcome.waitFor(…).then(() => true, () => false)) instead of an empty rejection handler (anti-slop/no-empty-catch-handler). The preview width check verifies that the element is a canvas before reading its width. The database toolbar follows Notion (a docked view settings panel, filter chips under the tabs, view added from a popover, Export and Import in the tools menu): the test reaches these controls through the helpers of tests/browser/database-controls.ts. Sync ee1381b1: upstream's design token sweep (#1354) and its sizes are not taken, the fork's version stays."
     },
     {
       "from": "modules/calls/meetings.ts",
@@ -90663,14 +90448,6 @@
       "note": "Strict lint: a typed ClipboardItem fake, instanceof instead of casts, globals swapped with saved descriptors (withGlobals), no void."
     },
     {
-      "from": "tests/browser/text-menu-clipboard.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/text-menu-clipboard.spec.ts"
-      ],
-      "note": "JsonValue command body; the raised test timeout is removed (anti-slop no-flake-masking)."
-    },
-    {
       "from": "components/chat/chat-message.tsx",
       "names": [
         "ChatMessageItem",
@@ -90984,28 +90761,12 @@
       "note": "Fork baseline: regenerated on ubuntu-latest (Visual regression workflow, update) for the fork's sidebar (Home and Meetings tabs, shortcuts, sections), branding and default locale; upstream's baseline shows upstream's UI. The desktop database toolbar now uses an icon strip and split New button with grouping in the settings panel. The table header also opens property visibility. Sync f8bbb720: K-Note's own rendering stays the baseline; upstream's new picture shows upstream's look. Renewed 2026-12-26 with the visual workflow: the sidebar without empty Collections and without 'Add sub-space', help beside the settings, no related pages below a database."
     },
     {
-      "from": "tests/visual/__screenshots__/document-en.png",
-      "names": [],
-      "to": [
-        "tests/visual/__screenshots__/document-en.png"
-      ],
-      "note": "Fork baseline: regenerated on ubuntu-latest (Visual regression workflow, update) for the fork's sidebar (Home and Meetings tabs, shortcuts, sections), branding, default locale and editor styles (quote, callout, code block); upstream's baseline shows upstream's UI. Renewed 2026-12-26 with the visual workflow: the sidebar without empty Collections and without 'Add sub-space', help beside the settings."
-    },
-    {
       "from": "tests/visual/__screenshots__/document.png",
       "names": [],
       "to": [
         "tests/visual/__screenshots__/document.png"
       ],
       "note": "Fork baseline: regenerated on ubuntu-latest (Visual regression workflow, update) for the fork's sidebar (Home and Meetings tabs, shortcuts, sections), branding, default locale and editor styles (quote, callout, code block); upstream's baseline shows upstream's UI. Renewed 2026-12-26 with the visual workflow: the sidebar without empty Collections and without 'Add sub-space', help beside the settings."
-    },
-    {
-      "from": "tests/visual/__screenshots__/home-dark.png",
-      "names": [],
-      "to": [
-        "tests/visual/__screenshots__/home-dark.png"
-      ],
-      "note": "Fork baseline: regenerated on ubuntu-latest (Visual regression workflow, update) for the fork's sidebar (Home and Meetings tabs, shortcuts, sections), branding and default locale; upstream's baseline shows upstream's UI. Sync ee1381b1: upstream's screen after its token sweep; the baseline stays K-Note's. Renewed 2026-12-26 with the visual workflow: the sidebar without empty Collections and without 'Add sub-space', help beside the settings, the top bar with the page's name alone."
     },
     {
       "from": "tests/visual/__screenshots__/home.png",
@@ -91136,28 +90897,12 @@
       "note": "Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters. The exact version is checked in db-driver.test.ts. Keep the feature checks without the redundant lower bound."
     },
     {
-      "from": "tests/browser/dashboard-ai.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/dashboard-ai.spec.ts"
-      ],
-      "note": "Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters. no-flake-masking: test.setTimeout dropped. The \"Bearbeiten\" button is matched exactly: another spec's page in the shared demo workspace may be titled \"Bearbeiten …\". Sort the fixture near the start of the capped source list in populated workspaces."
-    },
-    {
       "from": "tests/browser/form-rich-text.spec.ts",
       "names": [],
       "to": [
         "tests/browser/form-rich-text.spec.ts"
       ],
       "note": "Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters."
-    },
-    {
-      "from": "tests/browser/import-relation-match.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/import-relation-match.spec.ts"
-      ],
-      "note": "Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters. no-flake-masking: test.setTimeout dropped. The database toolbar follows Notion (a docked view settings panel, filter chips under the tabs, view added from a popover, Export and Import in the tools menu): the test reaches these controls through the helpers of tests/browser/database-controls.ts. Wait for the Import button on phones and the tools menu on desktop."
     },
     {
       "from": "tests/browser/page-layout-options.spec.ts",
@@ -94824,14 +94569,6 @@
       "note": "Sync 2778fd2c: Strict lint: command body typed JsonMembers, page id typed instead of cast. The property dialog opens from K-Note's column menu."
     },
     {
-      "from": "tests/browser/title-save.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/title-save.spec.ts"
-      ],
-      "note": "Sync 2778fd2c: Strict lint: typed answer instead of a cast."
-    },
-    {
       "from": "tests/computed-lookups.test.ts",
       "names": [],
       "to": [
@@ -95124,14 +94861,6 @@
         "tests/marketplace-theme.test.ts"
       ],
       "note": "PREVIEW_SCENES keeps the scene name components, which move.mjs rewrites to module paths. Strict lint: hasStatus and zod instead of assertions."
-    },
-    {
-      "from": "tests/browser/themes.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/themes.spec.ts"
-      ],
-      "note": "A theme changes colours, sizes and the toolbar's default, not K-Note's sidebar, top bar or empty page; Lagune is applied because Klar's page is as white as K-Note's. No test.setTimeout. Sync f8bbb720: upstream's checks of pageStartersPlace, documentListButton, defaultPageIcon, subpageButton, quietTree and Klar's greeting are left out, because K-Note keeps these switches in a theme's file but does not apply them. The test of the quiet page tree is left out with quietTree (#1704). Sync cbe065cc: upstream's checks of Klar's own navigation (Home as a row, the quiet grey, #1778) are left out: K-Note's sidebar does not change with the theme."
     },
     {
       "from": "tests/text-size-pref.test.ts",
@@ -104714,14 +104443,6 @@
       "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts, no raised timeouts. Waits until the file input is enabled (hydrated) before choosing files."
     },
     {
-      "from": "tests/browser/office-editing.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/office-editing.spec.ts"
-      ],
-      "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts, no raised timeouts; upstream's assertions stay. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
-    },
-    {
       "from": "tests/browser/webdav.spec.ts",
       "names": [],
       "to": [
@@ -106468,12 +106189,24 @@
         ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label > input",
         ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:focus-visible)",
         ".meeting-languages label:has(.meeting-languages-code) input[type=\"checkbox\"]",
+        ".advanced-filter-condition:has(.moving-date) > label",
+        ":has(> .linked-source-list, > .transfer-targets) > input",
         ".record-card-wrap.has-row-timer .card-bottom, .record-card:has(> .row-timer-copy) .card-bottom"
       ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules. The other subjects are turned round the same way: the neighbour that shows the state is asked with :has(+ …) (outline link, checkbox with an explanation, notebook radios, the meeting languages' code, a heading's close button, a dragged card's .card-bottom), a file block's or PDF's fallback link is a:not(.model-card) or a link not after .pdf-thumb, the over-limit board column asks its header, a sidebar row without sub-pages has span.tree-toggle, an empty state's text has the class .settings-empty-text (modules/ui/ui/form-primitives.tsx). body and html body in front of the notebook rules keep their old specificity. No tag and no type attribute as the only name of a subject: Chromium then restyles every such element."
+      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules. The other subjects are turned round the same way: the neighbour that shows the state is asked with :has(+ …) (outline link, checkbox with an explanation, notebook radios, the meeting languages' code, a heading's close button, a dragged card's .card-bottom), a file block's or PDF's fallback link is a:not(.model-card) or a link not after .pdf-thumb, the over-limit board column asks its header, a sidebar row without sub-pages has span.tree-toggle, an empty state's text has the class .settings-empty-text (modules/ui/ui/form-primitives.tsx). body and html body in front of the notebook rules keep their old specificity. No tag and no type attribute as the only name of a subject: Chromium then restyles every such element. A filter condition with a moving date aligns its grid to the top and only the trash button and the zone options to the end; the search above a list to choose from is input[placeholder]."
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".advanced-filter-condition:has(.moving-date)"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Performance: align-items: start here instead of align-self on its labels, see the :has() note of this sheet. (Sync 669adfa8)"
     },
     {
       "from": "app/block-display.css",
@@ -111703,14 +111436,6 @@
       "note": "Copied texts are kept in sessionStorage instead of a window property. Same checks."
     },
     {
-      "from": "tests/browser/dashboard-view-follows.spec.ts",
-      "names": [],
-      "to": [
-        "tests/browser/dashboard-view-follows.spec.ts"
-      ],
-      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests."
-    },
-    {
       "from": "tests/browser/data-loss-database.spec.ts",
       "names": [],
       "to": [
@@ -112100,7 +111825,7 @@
       "to": [
         "tests/rights-values.test.ts"
       ],
-      "note": "Strict lint: typed values and parsed answers instead of casts. The search for hidden story points leaves ids and times out, whose digits can match by chance. Same tests."
+      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests."
     },
     {
       "from": "tests/rights/access-admin.ts",
@@ -113085,6 +112810,2903 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".connect-app-from, .connect-app-scope",
+        ".connect-app-from",
+        ".connect-app-from > svg",
+        ".connect-app-from span",
+        ".connect-app-from strong",
+        ".connect-app-from p",
+        ".connect-app-scope",
+        ".connect-app-scope legend",
+        ".connect-app-scope label",
+        ".connect-app-scope input",
+        ".connect-app-scope strong, .connect-app-scope small",
+        ".connect-app-scope strong",
+        ".connect-app-scope small",
+        ".connect-app-actions",
+        ".auth-screen[data-screen=\"connect-app\"] .button.wide"
+      ],
+      "classes": [
+        "connect-app-from",
+        "connect-app-scope",
+        "connect-app-actions"
+      ],
+      "to": [
+        "modules/auth/ui/connect-app.tsx"
+      ],
+      "note": "Tailwind: the screen where an app asks to be connected (#1862) is utilities; its buttons keep the radius of every account page. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/page-properties.css",
+      "names": [
+        ".tag-bulk",
+        ".tag-bulk p",
+        ".tag-bulk .modal-actions",
+        ".tag-bulk .modal-actions .button",
+        ".tag-bulk-search",
+        ".tag-bulk-failed",
+        ".tag-bulk-list",
+        ".tag-bulk-merge .tag-bulk-list",
+        ".tag-bulk-list > :is(li, .checkbox-label)",
+        ".tag-bulk-list .page-tag",
+        ".tag-bulk-list > li > .muted",
+        "@media (pointer: coarse) › .tag-settings-bulk > .checkbox-label, .tag-settings-bulk > :is(.button, .icon-button), .tag-settings-more, .tag-bulk .button, .tag-bulk-list > .checkbox-label"
+      ],
+      "prefixes": [
+        "tag-bulk"
+      ],
+      "to": [
+        "modules/settings/ui/user/tag-bulk.tsx"
+      ],
+      "note": "Tailwind: the dialogs that merge or delete several tags (#1874) are utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/page-properties.css",
+      "names": [
+        ".tag-settings-bulk"
+      ],
+      "to": [
+        "modules/settings/ui/user/tags.tsx"
+      ],
+      "note": "Tailwind: the bar for several tags (#1874), its narrow and touch rules included, is utilities. (Sync 669adfa8)",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/page-properties.css",
+      "names": [
+        ".tag-settings-more"
+      ],
+      "to": [
+        "modules/settings/ui/user/tags.tsx"
+      ],
+      "note": "Tailwind: \"show more tags\" (#1874) is utilities. (Sync 669adfa8)",
+      "inlineUtilities": true
+    },
+    {
+      "from": "modules/platform/worker-pool.ts",
+      "names": [
+        "Slot",
+        "Pool",
+        "holder",
+        "pool",
+        "renewWorkers"
+      ],
+      "to": [
+        "modules/platform/worker-pool-state.ts"
+      ],
+      "note": "The threads and jobs are cut into worker-pool-state.ts, because the database ends them (reopenDatabase) and the pool reads the database. Slot, Pool, holder and pool are exported there, holder has a declared type instead of a cast, and a thread that cannot be ended is logged. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "registerStorageKick"
+      ],
+      "to": [
+        "modules/platform/storage-state.ts"
+      ],
+      "note": "Registers a kick that asks the shared state for the running worker (state.flowplanStorage?.kick()), so the database does not import the storage. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/chat/chat-drafts.ts",
+      "names": [
+        "PREFIX",
+        "Store",
+        "here",
+        "keys",
+        "drop",
+        "forgetChatDrafts"
+      ],
+      "to": [
+        "modules/shared/chat-device-texts.ts"
+      ],
+      "note": "What the device keeps of the chat is in chat-device-texts.ts, because signing out and the offline copy forget it and may not import the chat: PREFIX is DRAFT_PREFIX, Store DeviceStore, here deviceStore, keys storedKeys, drop dropStored. What only the tab holds, the outbox forgets through onForgetUnsent. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/moving-dates.ts",
+      "names": [
+        "NAMED",
+        "OFFSET",
+        "isMovingDate"
+      ],
+      "to": [
+        "modules/shared/moving-date-tokens.ts"
+      ],
+      "note": "The tokens are in moving-date-tokens.ts, because the filter schema in shared reads them. NAMED is gone: isMovingDate asks MOVING_DATES itself. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/tag-fields.ts",
+      "names": [
+        "rewriteTagNames"
+      ],
+      "to": [
+        "modules/databases/tag-fields-sync.ts"
+      ],
+      "note": "Cells are read as Row[\"cells\"] instead of being cast; the rewriting is upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/type-conversion-server.ts",
+      "names": [
+        "linkedTitles"
+      ],
+      "to": [
+        "modules/database-model/type-names.ts"
+      ],
+      "note": "Moved with namesFor, its only caller. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/type-conversion.ts",
+      "names": [
+        "linked",
+        "ID"
+      ],
+      "to": [
+        "modules/database-model/type-changes.ts"
+      ],
+      "note": "Private helpers of the functions that moved to type-changes.ts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/journal/journal-extras.ts",
+      "names": [
+        "pageShields"
+      ],
+      "to": [
+        "modules/workspaces/page-locks.ts"
+      ],
+      "note": "enclosingLocks takes the page's id instead of the page. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/notebooks/page-ink-store.ts",
+      "names": [
+        "pagePictureFiles"
+      ],
+      "to": [
+        "modules/notebooks/notebook-images.ts"
+      ],
+      "note": "Drizzle: the SQL is a query of the query builder. Port an upstream SQL change into it. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/link-labels-server.ts",
+      "names": [
+        "boardLabels",
+        "labelledItems"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-labels.ts"
+      ],
+      "note": "The labels of a whiteboard's texts are with the whiteboards; boardLabels reads a text through zod (boardText) instead of casting. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/database-filters.ts",
+      "names": [
+        "orderedDateOperators"
+      ],
+      "to": [
+        "modules/shared/filter-schema.ts"
+      ],
+      "note": "Beside filterSchema in shared, which checks a filter with it; exported there. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/journal/journal-summary.ts",
+      "names": [
+        "commonText"
+      ],
+      "to": [
+        "modules/document-model/journal-review.ts"
+      ],
+      "note": "Exported from journal-review.ts, whose stillOpenTasks and dayEntry read it too. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/search/search-index.ts",
+      "names": [
+        "indexedHtml"
+      ],
+      "to": [
+        "modules/search/index-maintenance.ts"
+      ],
+      "note": "Moved with the indexer (processSearchIndex). (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/ui/document-outline.tsx",
+      "names": [
+        "KEY",
+        "useOutlineOpen"
+      ],
+      "to": [
+        "modules/documents/ui/outline-open.ts"
+      ],
+      "note": "Whether the table of contents is open is in a file of its own, because the top bar shows the choice without the editor. useOutlineOpen listens to flowplan:outline-open, so both places share one state. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/capture/ui/start-capture.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/start-gate.tsx"
+      ],
+      "note": "start-gate.tsx in the shell loads the workspace, as the capture may not import it; loading shows its StartSplash. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "FeatureOff",
+        "FolderDrop",
+        "SpacePublishDialog",
+        "KeyboardShortcuts",
+        "CommandPalette",
+        "SidebarMail"
+      ],
+      "to": [
+        "modules/app-shell/ui/lazy-views.tsx"
+      ],
+      "note": "The shell split: lazy views are in lazy-views.tsx, each through loadView. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "JournalDayBar",
+        "JournalLockScreen"
+      ],
+      "to": [
+        "modules/app-shell/ui/lazy-views.tsx"
+      ],
+      "note": "The shell split: lazy views are in lazy-views.tsx. They load modules/journal/ui/journal-day-bar.tsx and modules/page-locks/ui/journal-lock-screen.tsx, not journal-parts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/navigation/use-open-page.ts",
+        "modules/app-shell/ui/page-view/page-screen.tsx"
+      ],
+      "note": "openAgain and lastOpened (trying a page that did not load again) are in useOpenPage; page-screen.tsx draws SlowLoad and LoadFailed with it. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/shell-data/use-workspace-view.ts",
+        "modules/app-shell/ui/dialogs/page-dialogs.tsx",
+        "modules/app-shell/ui/page-context-menu.tsx",
+        "modules/app-shell/ui/frames/split-frames.tsx",
+        "modules/app-shell/ui/breadcrumb-bar.tsx"
+      ],
+      "note": "showsWide and wideFromAbove (a folder's full width for the pages below), openingTitle and openPageTitle are in useWorkspaceView and handed on. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/shell-data/use-page-data.ts"
+      ],
+      "note": "failedPage (what a page could not load with) and overtaken (an older bootstrap answer is dropped) are in usePageData. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/new-page/use-add-page.ts",
+        "modules/app-shell/ui/new-page/new-page-dialogs.tsx",
+        "modules/app-shell/ui/new-space-dialog.tsx",
+        "modules/app-shell/ui/templates/save-template-dialog.tsx"
+      ],
+      "note": "The person's space for new pages (ownSpaceId, newPlaceId) is in useAddPage. Creating once: creatingPage, creatingSpace and savingTemplate are useOnce() in the dialog that creates. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/sidebar/use-sidebar-tabs.ts",
+        "modules/app-shell/ui/page-view/shell-screens.tsx"
+      ],
+      "note": "featureOffFor is in useSidebarTabs; ShellScreens draws FeatureOff for a switched-off calendar, chat or scheduling screen. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/oauth/authorize/page.tsx",
+      "names": [
+        "(module scope)",
+        "dynamic",
+        "generateMetadata",
+        "AuthorizePage"
+      ],
+      "to": [
+        "src/server/connect-app.ts",
+        "src/routes/oauth.authorize.tsx"
+      ],
+      "note": "TanStack Start route: connectAppData in src/server/connect-app.ts decides which screen comes and gives its title, the route draws it and sets no-referrer (meta and header) and noindex. The query is read with getAll, so a field sent twice is still refused; only fields with a value go to the consent. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/api/device-calendars/[[...path]]/handler.ts",
+      "names": [
+        "GET"
+      ],
+      "to": [
+        "app/api/device-calendars/[[...path]]/handler.ts"
+      ],
+      "note": "Fetch handler: Response.json instead of NextResponse. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/api/mcp/handler.ts",
+      "names": [
+        "handlePOST"
+      ],
+      "to": [
+        "app/api/mcp/handler.ts"
+      ],
+      "note": "The input is a JsonValue and the request's id is read through zod (requestId). Texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/api/oauth/[action]/handler.ts",
+      "names": [
+        "reply",
+        "json",
+        "refusal"
+      ],
+      "to": [
+        "app/api/oauth/[action]/handler.ts"
+      ],
+      "note": "Strict lint: answers and bodies are JsonValue instead of unknown; the caught error is called cause. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/admin/ui/admin-storage.tsx",
+      "names": [
+        "Breakdown"
+      ],
+      "to": [
+        "modules/admin/ui/admin-storage.tsx"
+      ],
+      "note": "Tailwind utilities in place of .storage-breakdown; a part's colour comes from STORAGE_PARTS instead of [data-part]. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/app-shell/back-online.ts",
+      "names": [
+        "Timers",
+        "browserTimers",
+        "backOnline"
+      ],
+      "to": [
+        "modules/app-shell/back-online.ts"
+      ],
+      "note": "The timers are generic in their handle and always handed in: browserTimers is exported and backOnline has no default for them. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/appearance/ui-theme.ts",
+      "names": [
+        "mapFonts"
+      ],
+      "to": [
+        "modules/appearance/ui-theme.ts"
+      ],
+      "note": "Strict lint: the tokens are ThemeTokens, without casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/api-tokens.ts",
+      "names": [
+        "PERSONAL",
+        "noteTokenUse"
+      ],
+      "to": [
+        "modules/auth/api-tokens.ts"
+      ],
+      "note": "Drizzle: PERSONAL is a dsql fragment and the update a query of the query builder. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/local-auth.ts",
+      "names": [
+        "invitationPreview"
+      ],
+      "to": [
+        "modules/auth/local-auth.ts"
+      ],
+      "note": "The token is checked with inviteTokenPattern, the pattern the other invitation functions use. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/oauth-clients.ts",
+      "names": [
+        "redirectUrl",
+        "validRedirect",
+        "redirectAllowed",
+        "cleanName",
+        "nameFor",
+        "registration",
+        "registerClient",
+        "ClientProblem",
+        "documentClient",
+        "clientOf"
+      ],
+      "to": [
+        "modules/auth/oauth-clients.ts"
+      ],
+      "note": "What an app sends and its metadata document are read through zod schemas (redirectUriList, appDocument) instead of typeof checks and casts. ClientProblem comes from CLIENT_PROBLEMS, and isClientProblem tells a problem from a client. Limits and refusals are upstream's: add a new check to the schema or beside it. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/oauth.ts",
+      "names": [
+        "requestFields",
+        "checkRequest",
+        "decide"
+      ],
+      "to": [
+        "modules/auth/oauth.ts"
+      ],
+      "note": "requestFields builds its object field by field, checkRequest asks isClientProblem, decide takes a JsonValue. The addresses are imported from oauth-address.ts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/ui/connect-app.tsx",
+      "names": [
+        "ConnectApp",
+        "ConnectAppProblem"
+      ],
+      "to": [
+        "modules/auth/ui/connect-app.tsx"
+      ],
+      "note": "Tailwind utilities in place of .connect-app-*, texts say K-Note, errors go through authMessage. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/ui/connected-apps.tsx",
+      "names": [
+        "useConnectedApps",
+        "ConnectedAppsSettings"
+      ],
+      "to": [
+        "modules/auth/ui/connected-apps.tsx"
+      ],
+      "note": "The list loads with useAbortableTask, errors go through accountMessage, times through displayDateTime. Utilities for the layout, texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/auth/ui/login.tsx",
+      "names": [
+        "SetupRestore"
+      ],
+      "to": [
+        "modules/auth/ui/login.tsx"
+      ],
+      "note": "Only the import path and a comment on why it loads late. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/calls/ui/call-panel.tsx",
+      "names": [
+        "SendDisplay"
+      ],
+      "to": [
+        "modules/calls/ui/call-panel.tsx",
+        "modules/app-shell/ui/host-registration.ts"
+      ],
+      "note": "The displays are built on the calls, so the dialog comes through the host slot \"SendDisplay\", filled in host-registration.ts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/chat/chat-drafts.ts",
+      "names": [
+        "parse"
+      ],
+      "to": [
+        "modules/chat/chat-drafts.ts"
+      ],
+      "note": "A kept draft is read through zod (keptDraft, composerRef) instead of casts; an unreadable one is no draft, as upstream. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/chat/chat-outbox.ts",
+      "names": [
+        "onUnsentChange",
+        "stored",
+        "forgetUnsentInTab",
+        "inOrder"
+      ],
+      "to": [
+        "modules/chat/chat-outbox.ts"
+      ],
+      "note": "The prefix comes from modules/shared/chat-device-texts.ts, where forgetUnsentInTab is registered (onForgetUnsent). Strict lint: no void callbacks, and inOrder settles a lane for success and failure alike with then(leave, leave). (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/chat/ui/chat-message.tsx",
+      "names": [
+        "ChatMessageItem"
+      ],
+      "to": [
+        "modules/chat/ui/chat-message.tsx"
+      ],
+      "note": "Utilities, displayDateTime for the times and place=\"message\" for the reactions. Unsent, failed and sending states are upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/comments/ui/page-comment-field.tsx",
+      "names": [
+        "PageCommentForm"
+      ],
+      "to": [
+        "modules/comments/ui/page-comment-field.tsx"
+      ],
+      "note": "The form loads through the shared loadForm, so preloading and showing use one chunk. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/database-filters.ts",
+      "names": [
+        "usesMovingDate",
+        "withoutMovingDates"
+      ],
+      "to": [
+        "modules/database-model/database-filters.ts"
+      ],
+      "note": "isDateValueType instead of the list of date types; the filter is copied with Object.assign instead of a cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/record-title.ts",
+      "names": [
+        "recordTitle"
+      ],
+      "to": [
+        "modules/database-model/record-title.ts"
+      ],
+      "note": "Strict lint: cells are Row[\"cells\"], without casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/relation-sync.ts",
+      "names": [
+        "reconnectPairs"
+      ],
+      "to": [
+        "modules/database-model/relation-sync.ts"
+      ],
+      "note": "The input is a cell's value; only an HttpError (no right to the other database) skips a pair, any other failure is thrown. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/relative-dates.ts",
+      "names": [
+        "dayLabel"
+      ],
+      "to": [
+        "modules/database-model/relative-dates.ts"
+      ],
+      "note": "The day is written with displayDate, K-Note's one date format. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/table-database.ts",
+      "names": [
+        "decimalOf",
+        "columnReading"
+      ],
+      "to": [
+        "modules/database-model/table-database.ts"
+      ],
+      "note": "Strict lint: the last separator is compared instead of cast, optional fields are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/database-model/ui/collection-editor.tsx",
+      "names": [
+        "QuickPicker"
+      ],
+      "to": [
+        "modules/database-model/ui/collection-editor.tsx"
+      ],
+      "note": "The focus is set once per kind in useLayoutSync; utilities for the layout. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/page-to-record.ts",
+      "names": [
+        "pageToRecord"
+      ],
+      "to": [
+        "modules/databases/page-to-record.ts"
+      ],
+      "note": "The command runs through registeredCommandRunner (modules/platform/command-runner.ts), as databases may not import the API. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/record-values-server.ts",
+      "names": [
+        "RecordValueOptions",
+        "readableDatabase",
+        "readableRows",
+        "idList",
+        "valuesOf",
+        "recordValues",
+        "answerRecordValues"
+      ],
+      "to": [
+        "modules/databases/record-values-server.ts"
+      ],
+      "note": "forAi is the AI's filter itself (aiFilter of modules/ai/access.ts), handed in by the caller, because this module may not import the AI. Rows, cells and the request are typed instead of cast. Every access check is upstream's: port new ones here. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/row-delta.ts",
+      "names": [
+        "presentRows"
+      ],
+      "to": [
+        "modules/databases/row-delta.ts"
+      ],
+      "note": "Strict lint: optional fields are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/row-patch.ts",
+      "names": [
+        "trimmed",
+        "changedMeanwhile"
+      ],
+      "to": [
+        "modules/databases/row-patch.ts"
+      ],
+      "note": "Strict lint: values are Row[\"cells\"] and texts are told by isCellText. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/type-undo.ts",
+      "names": [
+        "Cells",
+        "print",
+        "shape",
+        "eachRecord",
+        "valuesBeforeTypes"
+      ],
+      "to": [
+        "modules/databases/type-undo.ts"
+      ],
+      "note": "Cells are Row[\"cells\"] and the version kept is typed as KeptVersion. shape is called reading. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/database-chart.tsx",
+      "names": [
+        "FlowGraphic"
+      ],
+      "to": [
+        "modules/databases/ui/database-chart.tsx"
+      ],
+      "note": "Utilities beside .chart-flow. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/database-workflow.tsx",
+      "names": [
+        "DatabaseWorkflow"
+      ],
+      "to": [
+        "modules/databases/ui/database-workflow.tsx"
+      ],
+      "note": "save takes the three settings it changes instead of an open record; utilities for the layout. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/option-picker.tsx",
+      "names": [
+        "useLook"
+      ],
+      "to": [
+        "modules/databases/ui/option-picker.tsx"
+      ],
+      "note": "The signed-in person comes first, people with the same name show their e-mail address; utilities for the names. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/refused-values.ts",
+      "names": [
+        "Command",
+        "Cells",
+        "createRefusedValues"
+      ],
+      "to": [
+        "modules/databases/ui/refused-values.ts"
+      ],
+      "note": "Commands are the typed RowCommand (its cells through cellsOf) and values are Row[\"cells\"]; the hook hands its context in with connect(). (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/related-record.tsx",
+      "names": [
+        "JournalLockScreen"
+      ],
+      "to": [
+        "modules/databases/ui/related-record.tsx"
+      ],
+      "note": "Loads modules/page-locks/ui/journal-lock-screen.tsx instead of journal-parts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/replaced-draft.ts",
+      "names": [
+        "tellOverwritten"
+      ],
+      "to": [
+        "modules/databases/ui/replaced-draft.ts"
+      ],
+      "note": "Strict lint: a copy that fails is reported (reportBackgroundError) instead of void. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/databases/ui/timeline-frame.tsx",
+      "names": [
+        "OffscreenChip"
+      ],
+      "to": [
+        "modules/databases/ui/timeline-frame.tsx"
+      ],
+      "note": "Utilities beside .timeline-offscreen. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/displays/web/assets.ts",
+      "names": [
+        "DISPLAY_ASSETS"
+      ],
+      "to": [
+        "modules/displays/web/assets.ts"
+      ],
+      "note": "Generated: the hashes of the fork's own display build. Build it again after an upstream change to the displays' web files, never copy upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/code-block.ts",
+      "names": [
+        "FlowCodeBlock"
+      ],
+      "to": [
+        "modules/document-model/code-block.ts"
+      ],
+      "note": "Strict lint: && spreads and no cast of the attributes. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/code-highlighter-core.ts",
+      "names": [
+        "LINE_LENGTHS",
+        "tokenLines"
+      ],
+      "to": [
+        "modules/document-model/code-highlighter-core.ts"
+      ],
+      "note": "Strict lint: the lengths are a Map, so a language called like an Object member finds nothing. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/comment-extras.ts",
+      "names": [
+        "commentBodyFor"
+      ],
+      "to": [
+        "modules/document-model/comment-extras.ts"
+      ],
+      "note": "Strict lint: the reader is a full Identity; their rights still go by the id alone. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/document-server.ts",
+      "names": [
+        "recordValueAttributes",
+        "sanitizedHtml"
+      ],
+      "to": [
+        "modules/document-model/document-server.ts"
+      ],
+      "note": "Strict lint: optional attributes are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/inline-text.ts",
+      "names": [
+        "inlineText"
+      ],
+      "to": [
+        "modules/document-model/inline-text.ts"
+      ],
+      "note": "Strict lint: a declared type instead of a cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/link-labels.ts",
+      "names": [
+        "HIDDEN_LINK_LABELS",
+        "linkOf"
+      ],
+      "to": [
+        "modules/document-model/link-labels.ts"
+      ],
+      "note": "Japanese (ja) is one of the languages: a new label needs its text too. Optional fields are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/record-value-node.ts",
+      "names": [
+        "isRecordValueField",
+        "recordValueRef",
+        "RecordValue"
+      ],
+      "to": [
+        "modules/document-model/record-value-node.ts"
+      ],
+      "note": "Strict lint: the node's attributes are read through zod instead of casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/toggle-view.ts",
+      "names": [
+        "toggleEdgeKeys"
+      ],
+      "to": [
+        "modules/document-model/toggle-view.ts"
+      ],
+      "note": "Strict lint: one Object.fromEntries over both lists of keys. The keys are upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/vocabulary-spaces.ts",
+      "names": [
+        "encrypted"
+      ],
+      "to": [
+        "modules/document-model/vocabulary-spaces.ts"
+      ],
+      "note": "Strict lint: Space has the column. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/block-escape.ts",
+      "names": [
+        "escapeChoosesBlock",
+        "writeAt"
+      ],
+      "to": [
+        "modules/documents/block-escape.ts"
+      ],
+      "note": "Strict lint: declared types instead of casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/document-rescue.ts",
+      "names": [
+        "rescueWhiteboard"
+      ],
+      "to": [
+        "modules/documents/document-rescue.ts"
+      ],
+      "note": "Drizzle: the board (locked with .for(\"update\")), its versions and the kept copy are queries of the query builder. Port an upstream SQL change into them. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/meta-scope-server.ts",
+      "names": [
+        "workspaceTagNames"
+      ],
+      "to": [
+        "modules/documents/meta-scope-server.ts"
+      ],
+      "note": "Drizzle: the SQL is a query of the query builder. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/tag-bulk-server.ts",
+      "names": [
+        "refusal",
+        "tagBulkCommand"
+      ],
+      "to": [
+        "modules/documents/tag-bulk-server.ts"
+      ],
+      "note": "Strict lint: the input has the command runner's type, optional fields are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/tag-usage-server.ts",
+      "names": [
+        "parsed",
+        "namedIn",
+        "tagUsage"
+      ],
+      "to": [
+        "modules/documents/tag-usage-server.ts",
+        "modules/documents/tag-places.ts",
+        "modules/journal/tag-places.ts",
+        "modules/workflows/tag-places.ts"
+      ],
+      "note": "The documents may not read the journal's and the workflows' tables: their queries are in modules/journal/tag-places.ts and modules/workflows/tag-places.ts, registered through modules/documents/tag-places.ts (tagPlaces()). A new place that names a tag goes to the module that owns its table. Stored values are typed and told by isCellText and zod. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/ui/page-breadcrumb.tsx",
+      "names": [
+        "PageBreadcrumb"
+      ],
+      "to": [
+        "modules/documents/ui/page-breadcrumb.tsx"
+      ],
+      "note": "Utilities for the path. K-Note's icons are fixed, so upstream's hideDefaultIcon is not taken over. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/ui/page-missing.tsx",
+      "names": [
+        "PageMissing"
+      ],
+      "to": [
+        "modules/documents/ui/page-missing.tsx"
+      ],
+      "note": "Utilities for the layout; .page-missing stays as the hook. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/ui/query-block-view.tsx",
+      "names": [
+        "ItemList"
+      ],
+      "to": [
+        "modules/documents/ui/query-block-view.tsx"
+      ],
+      "note": "Utilities beside .query-table, .query-cards and .query-card. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/documents/ui/record-value-view.ts",
+      "names": [
+        "copySerializer"
+      ],
+      "to": [
+        "modules/documents/ui/record-value-view.ts"
+      ],
+      "note": "Strict lint: the rendered spec is checked with Array.isArray instead of cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/held-position.ts",
+      "names": [
+        "syncOf",
+        "holdRange"
+      ],
+      "to": [
+        "modules/editor-kit/held-position.ts"
+      ],
+      "note": "Strict lint: declared types instead of casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/remote-selection.ts",
+      "names": [
+        "clickedSelection"
+      ],
+      "to": [
+        "modules/editor-kit/remote-selection.ts"
+      ],
+      "note": "Strict lint: declared types instead of casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/shared-text.ts",
+      "names": [
+        "syncOf"
+      ],
+      "to": [
+        "modules/editor-kit/shared-text.ts"
+      ],
+      "note": "Strict lint: a declared type instead of a cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/slash-follow.ts",
+      "names": [
+        "SlashWord",
+        "followSlash"
+      ],
+      "to": [
+        "modules/editor-kit/slash-follow.ts"
+      ],
+      "note": "`bare`: the menu of K-Note's \"+\" beside a block opens without a \"/\", and all that is typed into the block is the query. Without bare the rules are upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/ui/comment-body.tsx",
+      "names": [
+        "CommentFiles"
+      ],
+      "to": [
+        "modules/editor-kit/ui/comment-body.tsx"
+      ],
+      "note": "Utilities beside .comment-file and .comment-files. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/ui/image-viewer.tsx",
+      "names": [
+        "Viewer"
+      ],
+      "to": [
+        "modules/editor-kit/ui/image-viewer.tsx"
+      ],
+      "note": "Only the import path. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/editor-kit/ui/record-value-store.ts",
+      "names": [
+        "load",
+        "subscribeRecordValues"
+      ],
+      "to": [
+        "modules/editor-kit/ui/record-value-store.ts"
+      ],
+      "note": "Strict lint: a declared type instead of a cast, no void. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/feature-modules/ui/feature-off.tsx",
+      "names": [
+        "FeatureOff"
+      ],
+      "to": [
+        "modules/feature-modules/ui/feature-off.tsx"
+      ],
+      "note": "Strict lint: no void; the failure is still reported. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/folders/folders.ts",
+      "names": [
+        "movable"
+      ],
+      "to": [
+        "modules/folders/folders.ts"
+      ],
+      "note": "Strict lint: space_id without a cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/forms/ui/form-rich-answer-editor.tsx",
+      "names": [
+        "FormRichAnswerEditor"
+      ],
+      "to": [
+        "modules/forms/ui/form-rich-answer-editor.tsx"
+      ],
+      "note": "K-Note's ToolbarButton, callbacks through useLiveRef, the editor's options kept in state, utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/home/ui/widgets.tsx",
+      "names": [
+        "PagesWidget"
+      ],
+      "to": [
+        "modules/home/ui/widgets.tsx"
+      ],
+      "note": "Shows the first pages (PAGES_WIDGET_STEP) and more on request, because a workspace with tens of thousands of top-level pages rendered every one; utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/home/ui/widgets.tsx",
+      "names": [
+        "FavoritesWidget",
+        "PinnedWidget",
+        "ActivityWidget",
+        "StudyWidget"
+      ],
+      "to": [
+        "modules/home/ui/widgets.tsx"
+      ],
+      "note": "The data is typed (WidgetData) instead of cast; utilities beside .home-list and .home-widget-head. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/import-export/export-jira.ts",
+      "names": [
+        "documentJira"
+      ],
+      "to": [
+        "modules/import-export/export-jira.ts"
+      ],
+      "note": "Texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/import-export/export-xhtml.ts",
+      "names": [
+        "documentXhtml"
+      ],
+      "to": [
+        "modules/import-export/export-xhtml.ts"
+      ],
+      "note": "Texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/import-export/importers/notion-kept.ts",
+      "names": [
+        "notionKept"
+      ],
+      "to": [
+        "modules/import-export/importers/notion-kept.ts"
+      ],
+      "note": "Kept answers and signed files are read through zod (requestBody, signedFile) and generics instead of casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/import-export/importers/write.ts",
+      "names": [
+        "previewImport"
+      ],
+      "to": [
+        "modules/import-export/importers/write.ts"
+      ],
+      "note": "Strict lint: optional counts are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/mcp/mcp-blocks.ts",
+      "names": [
+        "Existing"
+      ],
+      "to": [
+        "modules/mcp/mcp-blocks.ts"
+      ],
+      "note": "Strict lint: linked blocks are BlockJson. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/mcp/mcp-tags.ts",
+      "names": [
+        "TagTool",
+        "listTags",
+        "manageTags",
+        "tagTools"
+      ],
+      "to": [
+        "modules/mcp/mcp-tags.ts"
+      ],
+      "note": "manageTags runs its command through registeredCommandRunner and reads the answer with zod (manageAnswer); the tools are checked with satisfies. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/mcp/mcp.ts",
+      "names": [
+        "mcpLacksWrite",
+        "calledTool"
+      ],
+      "to": [
+        "modules/mcp/mcp.ts"
+      ],
+      "note": "The message is a JsonValue read through zod (envelope) instead of casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/office/ui/slides/model.ts",
+      "names": [
+        "OwnTexts",
+        "textAt"
+      ],
+      "to": [
+        "modules/office/ui/slides/model.ts"
+      ],
+      "note": "Strict lint: fields are ElFields, without casts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/platform/db-driver/dialect.ts",
+      "names": [
+        "isLocked"
+      ],
+      "to": [
+        "modules/platform/db-driver/dialect.ts"
+      ],
+      "note": "The error is read through zod (sqliteFailure). (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "finishOpening",
+        "startStorage"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "The object storage is reached through the registered data steps (registeredDataSteps().setupStorage), as the database may not import it; without data steps there is nothing to try again. A failure that nobody waits for goes to storageFailed. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "AGE_UNITS",
+        "parseCacheAge"
+      ],
+      "to": [
+        "modules/platform/storage.ts"
+      ],
+      "note": "Strict lint: the units are a Map. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/publishing/ui/public-page.tsx",
+      "names": [
+        "cardValue"
+      ],
+      "to": [
+        "modules/publishing/ui/public-page.tsx"
+      ],
+      "note": "Strict lint: t is taken out of the reader. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/screens/ui/database-feed.tsx",
+      "names": [
+        "FeedEntry"
+      ],
+      "to": [
+        "modules/screens/ui/database-feed.tsx"
+      ],
+      "note": "Utilities beside .feed-entry, displayDateTime for the time, typed members and comment result. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/screens/ui/database-phone.tsx",
+      "names": [
+        "PhoneGroupHeader",
+        "PhoneSelectBar"
+      ],
+      "to": [
+        "modules/screens/ui/database-phone.tsx"
+      ],
+      "note": "Utilities beside .phone-group-head and .phone-select-bar; values are Row[\"cells\"]. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings-kit/ui/settings-dialog.tsx",
+      "names": [
+        "SettingsGroup"
+      ],
+      "to": [
+        "modules/settings-kit/ui/settings-dialog.tsx"
+      ],
+      "note": "Both heading levels (h2, h3) are written out instead of a computed tag; utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/ai-rule.tsx",
+      "names": [
+        "Usage"
+      ],
+      "to": [
+        "modules/settings/ui/admin/ai-rule.tsx"
+      ],
+      "note": "Utilities for the usage. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/branding.tsx",
+      "names": [
+        "AddProfile"
+      ],
+      "to": [
+        "modules/settings/ui/admin/branding.tsx"
+      ],
+      "note": "The first free host is chosen while rendering instead of in an effect, onCall takes a typed command and creating awaits its answer. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/limits.tsx",
+      "names": [
+        "GroupLimits"
+      ],
+      "to": [
+        "modules/settings/ui/admin/limits.tsx"
+      ],
+      "note": "K-Note's AdminTableFrame in place of .mon-table; utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/live-panels.tsx",
+      "names": [
+        "livePanels"
+      ],
+      "to": [
+        "modules/settings/ui/admin/live-panels.tsx"
+      ],
+      "note": "Utilities in place of .sv-glance-*; texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/monitoring-comms.tsx",
+      "names": [
+        "LiveNumbers",
+        "History"
+      ],
+      "to": [
+        "modules/settings/ui/admin/monitoring-comms.tsx"
+      ],
+      "note": "Utilities in place of .mon-comms-*. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/monitoring-operations.tsx",
+      "names": [
+        "Queues",
+        "Workers",
+        "InstanceNumbers"
+      ],
+      "to": [
+        "modules/settings/ui/admin/monitoring-operations.tsx"
+      ],
+      "note": "Utilities in place of .mon-queues, .mon-sent and .mon-value; AdminTableFrame in place of .mon-table. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/monitoring-usage.tsx",
+      "names": [
+        "AiUsage"
+      ],
+      "to": [
+        "modules/settings/ui/admin/monitoring-usage.tsx"
+      ],
+      "note": "Utilities in place of .mon-bars and .mon-subhead. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/admin/workspaces.tsx",
+      "names": [
+        "WorkspacesSection"
+      ],
+      "to": [
+        "modules/settings/ui/admin/workspaces.tsx"
+      ],
+      "note": "Utilities for the head, the search and the usage bar. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/previews.tsx",
+      "names": [
+        "AppearancePreview",
+        "NotificationPreview"
+      ],
+      "to": [
+        "modules/settings/ui/previews.tsx"
+      ],
+      "note": "Utilities in place of .sv-preview and .sv-state; texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/user/about.tsx",
+      "names": [
+        "External"
+      ],
+      "to": [
+        "modules/settings/ui/user/about.tsx"
+      ],
+      "note": "Utilities beside .about-link. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/user/spaces.tsx",
+      "names": [
+        "NewPagesSpace"
+      ],
+      "to": [
+        "modules/settings/ui/user/spaces.tsx"
+      ],
+      "note": "Saves with useSettingsSave; a space one may no longer write in counts as none chosen, as upstream. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/user/tag-bulk.tsx",
+      "names": [
+        "Answer",
+        "TagBulkDialog"
+      ],
+      "to": [
+        "modules/settings/ui/user/tag-bulk.tsx"
+      ],
+      "note": "The usage loads with useAbortableTask and the answer is read through zod (answerSchema, in place of Answer). The list that scrolls is a labelled region that takes the focus, around a plain list; utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/settings/ui/user/workspace-look.tsx",
+      "names": [
+        "LookHiddenRow"
+      ],
+      "to": [
+        "modules/settings/ui/user/workspace-look.tsx"
+      ],
+      "note": "Errors go through settingsError; texts say K-Note. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/shared/fullscreen.ts",
+      "names": [
+        "watchFullscreen"
+      ],
+      "to": [
+        "modules/shared/fullscreen.ts"
+      ],
+      "note": "Strict lint: fullscreenElement gets the document; its webkit members are declared instead of cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/shared/untitled.ts",
+      "names": [
+        "UNTITLED"
+      ],
+      "to": [
+        "modules/shared/untitled.ts"
+      ],
+      "note": "Japanese (無題) is one of the languages. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/study/study-cards.ts",
+      "names": [
+        "listedCards"
+      ],
+      "to": [
+        "modules/study/study-cards.ts"
+      ],
+      "note": "Strict lint: the deck is a Deck. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/tasks/ui/my-records.tsx",
+      "names": [
+        "RecordTools"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Utilities beside .record-filters; a failed save is reported. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/tasks/ui/task-properties.tsx",
+      "names": [
+        "TaskPropertyChips"
+      ],
+      "to": [
+        "modules/tasks/ui/task-properties.tsx"
+      ],
+      "note": "`card`: on a card of K-Note's task board the properties are a row of their own below the source; utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/load-failure.ts",
+      "names": [
+        "loadFailure"
+      ],
+      "to": [
+        "modules/ui/load-failure.ts"
+      ],
+      "note": "The status is read through zod, also by refused(), which load-state.tsx asks. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/text-menu-clipboard.ts",
+      "names": [
+        "pasteContent"
+      ],
+      "to": [
+        "modules/ui/text-menu-clipboard.ts"
+      ],
+      "note": "Strict lint: the editor is typed as PasteTarget instead of cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/clipboard-fallback.tsx",
+      "names": [
+        "CopyByHand"
+      ],
+      "to": [
+        "modules/ui/ui/clipboard-fallback.tsx"
+      ],
+      "note": "The text is focused and selected by a ref callback (focusAll) and a key instead of an effect. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/context-menu.tsx",
+      "names": [
+        "loadSheet",
+        "FloatingContextMenu"
+      ],
+      "to": [
+        "modules/ui/ui/context-menu.tsx"
+      ],
+      "note": "K-Note's menu: submenus, shortcuts, a scroll of its own and className. On phones it is the sheet, as upstream. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/menu-sheet.tsx",
+      "names": [
+        "press",
+        "openingPress"
+      ],
+      "to": [
+        "modules/ui/ui/dropdown-menu.tsx"
+      ],
+      "note": "K-Note's menus are Base UI: the press that opened a menu is not taken for a choice by ignoreOpeningRelease in dropdown-menu.tsx, for menus and for the phone's sheet. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/load-state.tsx",
+      "names": [
+        "FailedProps",
+        "useRetryBackOnline",
+        "SlowLoad"
+      ],
+      "to": [
+        "modules/ui/ui/load-state.tsx"
+      ],
+      "note": "useEffectEvent, useSubscription and useTimeout instead of refs and effects. What the server refused (403, 404) is not tried again just after the connection came back. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/load-view.tsx",
+      "names": [
+        "ViewUnavailable",
+        "OnlineAgain",
+        "loadView"
+      ],
+      "to": [
+        "modules/ui/ui/load-view.tsx"
+      ],
+      "note": "useWindowListener instead of effects; loadView keeps the props' type of the view it loads instead of casting. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/long-press.ts",
+      "names": [
+        "useLongPress"
+      ],
+      "to": [
+        "modules/ui/ui/long-press.ts"
+      ],
+      "note": "useLiveRef and useSubscription instead of a ref set in an effect. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/not-saved.ts",
+      "names": [
+        "useNotSaved"
+      ],
+      "to": [
+        "modules/ui/ui/not-saved.ts"
+      ],
+      "note": "useState and useSubscription instead of a ref written while rendering. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/ui.tsx",
+      "names": [
+        "DialogNotice"
+      ],
+      "to": [
+        "modules/ui/ui/ui.tsx"
+      ],
+      "note": "Utilities beside .error-alert. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/use-back-layer.ts",
+      "names": [
+        "useBackLayer"
+      ],
+      "to": [
+        "modules/ui/ui/use-back-layer.ts"
+      ],
+      "note": "useEffectEvent and useSubscription instead of a ref written while rendering. The fork's own popovers call it as well: a new popover made by hand has to. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/use-send-as-typed.ts",
+      "names": [
+        "useSendAsTyped"
+      ],
+      "to": [
+        "modules/ui/ui/use-send-as-typed.ts"
+      ],
+      "note": "useEffectEvent and useSubscription instead of a ref written while rendering. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/vocabulary/ui/database-vocabulary.tsx",
+      "names": [
+        "VocabularySpaces"
+      ],
+      "to": [
+        "modules/vocabulary/ui/database-vocabulary.tsx"
+      ],
+      "note": "Utilities in place of .vocabulary-choice and .vocabulary-spaces; the first space is taken without a cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/whiteboards/ui/relation-graph.tsx",
+      "names": [
+        "insertGraph"
+      ],
+      "to": [
+        "modules/whiteboards/ui/relation-graph.tsx"
+      ],
+      "note": "Strict lint: optional fields are spread with &&. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/whiteboards/ui/rich-text.tsx",
+      "names": [
+        "SpanView"
+      ],
+      "to": [
+        "modules/whiteboards/ui/rich-text.tsx"
+      ],
+      "note": "The styles of a span are the BOARD_* class constants, the same in text-fit-measure.ts: change both together, or a text is measured differently from how it is drawn. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/whiteboards/ui/text-fit-measure.ts",
+      "names": [
+        "spanNode"
+      ],
+      "to": [
+        "modules/whiteboards/ui/text-fit-measure.ts"
+      ],
+      "note": "The styles of a span are the BOARD_* class constants, the same as in rich-text.tsx: change both together. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-lost-text.ts",
+      "names": [
+        "Entries",
+        "entryOf",
+        "builtOn",
+        "watchTexts"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-lost-text.ts"
+      ],
+      "note": "Strict lint: _map is read without a cast, so the type Entries is gone; texts are read through zod (written), and builtOn's map is called texts. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/workflows/ui/database-automations.tsx",
+      "names": [
+        "comparisonsFor"
+      ],
+      "to": [
+        "modules/workflows/ui/database-automations.tsx"
+      ],
+      "note": "isDateValueType instead of the list of date types. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/workflows/ui/workflow-view.tsx",
+      "names": [
+        "Canvas"
+      ],
+      "to": [
+        "modules/workflows/ui/workflow-view.tsx"
+      ],
+      "note": "The loading frame is utilities in place of .wf-canvas-loading. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/workspaces/private-spaces.ts",
+      "names": [
+        "mayTakeOut",
+        "requireCopyBeside"
+      ],
+      "to": [
+        "modules/workspaces/private-spaces.ts"
+      ],
+      "note": "Strict lint: isSpace tells a space from its id; space_id without a cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/workspaces/workspace-live.ts",
+      "names": [
+        "state"
+      ],
+      "to": [
+        "modules/workspaces/workspace-live.ts"
+      ],
+      "note": "Exported, because watchWorkspace is in modules/app-shell/watch-workspace.ts. (Sync 669adfa8)"
+    },
+    {
+      "from": "playwright.config.ts",
+      "names": [
+        "browserName"
+      ],
+      "to": [
+        "playwright.config.ts"
+      ],
+      "note": "An unknown TEST_BROWSER is refused instead of cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/axe-check.ts",
+      "names": [
+        "main"
+      ],
+      "to": [
+        "scripts/gallery/axe-check.ts"
+      ],
+      "note": "The report's parts are read through zod (axeReport). (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/axe.ts",
+      "names": [
+        "AxeNode",
+        "AxeFinding",
+        "runAxe"
+      ],
+      "to": [
+        "scripts/gallery/axe.ts"
+      ],
+      "note": "The types come from zod schemas, which also read axe's answer. (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/run.ts",
+      "names": [
+        "SETS"
+      ],
+      "to": [
+        "scripts/gallery/run.ts"
+      ],
+      "note": "Strict lint: a Map, so a set called like an Object member is unknown. (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "chatChannel",
+        "fileVersionScenes",
+        "recordValueFixture",
+        "TAG_BULK_COVERS",
+        "manyTags",
+        "authScenes"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Answers are read through zod. The covers name the fork's files: the connect screen is src/routes/oauth.authorize.tsx, the tag dialogs have no sheet, the file versions also show the HTML and model viewers. (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/states/scenes.ts",
+      "names": [
+        "S",
+        "button",
+        "View",
+        "VIEWS",
+        "show",
+        "scene",
+        "STATE_SCENES",
+        "openDrawer",
+        "LANGUAGES",
+        "saving"
+      ],
+      "to": [
+        "scripts/gallery/states/scenes.ts"
+      ],
+      "note": "The ids are read through zod (stateIds), a view's `then` is called `after` (an object with then() is a promise to await), and the kinds of page to lock are a Map. The languages are Japanese alone (K-Note offers ja, en, en-US); the share dialog's button is \"Invite\". (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/states/seed.ts",
+      "names": [
+        "StateIds",
+        "upload",
+        "seedStates",
+        "as",
+        "seedNothing",
+        "boardItems"
+      ],
+      "to": [
+        "scripts/gallery/states/seed.ts"
+      ],
+      "note": "Every answer is read through zod; StateIds comes from the schema stateIds. (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/states/ways.ts",
+      "names": [
+        "seedWays",
+        "button",
+        "WAY_SCENES"
+      ],
+      "to": [
+        "scripts/gallery/states/ways.ts"
+      ],
+      "note": "Answers are read through zod, the ids a way does not need are empty, optional steps are awaited with Promise.allSettled. Texts say K-Note, the steps use its controls: \"Advanced\" and \"Invite\" in the share dialog, a view from the \"Add view\" menu, the inbox panel closed before the tasks. (Sync 669adfa8)"
+    },
+    {
+      "from": "scripts/gallery/types.ts",
+      "names": [
+        "SceneContext"
+      ],
+      "to": [
+        "scripts/gallery/types.ts"
+      ],
+      "note": "Strict lint: a command's fields are JsonValue. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ":root",
+        "[data-theme=\"dark\"]"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Notion style: K-Note's own colours, sizes and corners. Upstream's stronger --muted (contrast) is met by K-Note's value: at least 4.5:1 on every background, light and dark. Check the ratio when a grey or a background changes. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".sidebar-tools",
+        ".sidebar-tools > button"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Notion style: the tools share one row and wrap when the sidebar is narrow (flex 1 0 26px). (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".home-greeting h1",
+        ".tag",
+        ".person-cell",
+        ".check-display",
+        ".record-card",
+        ".calendar-controls h2",
+        ".search-results mark",
+        ".switch > span",
+        ".row-detail h2",
+        ".chart-heading :is(h2, h3)",
+        ".database-group-header .group-toggle",
+        ".status-badge",
+        ".page-missing h2",
+        ".onboarding-card"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Notion style: K-Note's sizes, spacing and tokens; the selector (heading levels) is upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".cover-group-title",
+        ".wb-shape-menu",
+        ".wb-plus h2",
+        ".wb-sheet h2"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Notion style: K-Note's sizes, spacing and tokens; the selector (heading levels) is upstream's. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        "[data-theme=\"dark\"] .recent-illustration",
+        "[data-theme=\"dark\"] .illustration-1",
+        "[data-theme=\"dark\"] .illustration-2"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Notion style: the pictures' own dark colours. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".record-list-properties > span:has(> .tags, > .person-cells, > .file-cell, > .relation-links)",
+        ".record-list-properties > span > :is(.tags, .person-cells, .file-cell, .relation-links)"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "The values wrap or stay on one line as upstream; !important, because their flex-wrap is a utility in the fork's cells. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".page-select"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "The margin and shrink-0 of the row's checkbox are utilities in modules/app-shell/ui/page-tree-row.tsx (css-partials.json); the rest stays in the sheet. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        ".group-summary"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "The row, its gap and its size are utilities in modules/screens/ui/database-view.tsx (css-partials.json); the rest stays in the sheet. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/collections.css",
+      "selectors": [
+        ".collection-nav-heading"
+      ],
+      "to": [
+        "app/collections.css"
+      ],
+      "note": "Notion style: the inset of K-Note's sidebar sections. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/protected-pages.css",
+      "selectors": [
+        ".protected-lock .password-field"
+      ],
+      "to": [
+        "app/protected-pages.css"
+      ],
+      "note": "Notion style: the field is as wide as the form, which has its own gap instead of upstream's margin. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/record-value.css",
+      "selectors": [
+        ".reference-record"
+      ],
+      "to": [
+        "app/record-value.css"
+      ],
+      "note": "Only the comment differs: the mention picker is modules/editor-kit/ui/mention-picker.tsx. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/settings-screen.css",
+      "selectors": [
+        ".sk-settings-side",
+        ".sv-side"
+      ],
+      "to": [
+        "app/settings-screen.css",
+        "modules/settings/ui/nav.tsx",
+        "modules/settings/ui/nav-dialog.tsx"
+      ],
+      "note": "Tailwind: the list's card, its height (100dvh, so a phone's browser bar does not cover the end) and its scroll are utilities; the sheet keeps the grid area. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/study.css",
+      "selectors": [
+        ":root"
+      ],
+      "to": [
+        "app/study.css"
+      ],
+      "note": "The occlusion colours are upstream's; only the comment names the fork's files. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/option-colors.css",
+      "selectors": [
+        ".tag.option-input-chip",
+        ".option-picker"
+      ],
+      "to": [
+        "modules/ui/ui/option-colors.css"
+      ],
+      "note": "The layout of the chip and the picker is utilities in modules/databases/ui/option-picker.tsx; colours and sizes stay in the sheet. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".icon-tabs-list"
+      ],
+      "to": [
+        "modules/ui/ui/icon-choice.tsx"
+      ],
+      "note": "Tailwind: the row of tabs is laid out by `contents` in K-Note's icon choice. (Sync 669adfa8)",
+      "inlineUtilities": true
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 767.98px) › .topbar:has(.offline-status-note)",
+        "@media (max-width: 767.98px) › .offline-status",
+        "@media (max-width: 767.98px) › .offline-status-note"
+      ],
+      "to": [
+        "modules/offline/ui/offline-status.tsx"
+      ],
+      "note": "Tailwind: on phones the offline note is a line below the top bar (max-phone utilities). The bar is `relative` for it in modules/app-shell/ui/top-bar/shell-top-bar.tsx. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "K-Note has no .database-gallery-group: a gallery group's count is in the toggle of its head (.gallery-group-header, modules/screens/ui/database-view.tsx). (Sync 669adfa8)",
+      "selectors": [
+        ".database-gallery-group .group-count"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".inline-comment-panel h2"
+      ],
+      "to": [
+        "modules/comments/ui/inline-comments.tsx"
+      ],
+      "note": "Tailwind: the heading is utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (max-width: 600px) › .my-tasks-add[data-typing] > :is(input, .my-tasks-target, .my-tasks-add-chips, .my-tasks-add-hint)",
+        "@media (max-width: 600px) › .my-tasks-add[data-typing] > input",
+        "@media (max-width: 600px) › .my-tasks-add-hint-more"
+      ],
+      "to": [
+        "modules/tasks/ui/my-tasks-add.tsx"
+      ],
+      "note": "Tailwind: the wide field while typing and the shorter hint on phones are utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@container main (max-width: 480px) › .my-tasks-group li.my-record:has(.my-record-status)",
+        "@container main (max-width: 480px) › .my-tasks-group li.my-record > .my-record-meta",
+        "@container main (max-width: 480px) › .my-record-status"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx",
+        "modules/tasks/ui/task-classes.ts"
+      ],
+      "note": "Tailwind: a record's row in a narrow list is utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".dashboard-tile-body .load-slow:has(.load-slow-card)",
+        ".dashboard-tile-body .load-slow-card"
+      ],
+      "to": [
+        "app/page-loading.css"
+      ],
+      "note": "Moved with the other rules of a page that loads. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "selectors": [
+        "html.keyboard-docked:has(.hide-keyboard-fab) :is(.chat-composer:focus-within .chat-composer-bar, .mail-compose-foot, .ai-ask-composer:focus-within .ai-ask-tools, .call-chat-form:focus-within)"
+      ],
+      "to": [
+        "app/globals.css",
+        "modules/chat/ui/chat-composer.tsx",
+        "modules/ai/ui/ai-ask.tsx"
+      ],
+      "note": "Tailwind: room for the keyboard's button. The sheet keeps mail and the call's chat; the chat (DOCKED_BAR) and the AI (DOCKED_TOOLS) have it as utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "K-Note's path has no link to the workspace: it starts with the space (modules/app-shell/ui/breadcrumb-bar.tsx). (Sync 669adfa8)",
+      "selectors": [
+        ".breadcrumb a.breadcrumb-workspace"
+      ]
+    },
+    {
+      "from": "app/comment-content.css",
+      "names": [
+        ".comment-kind-internal"
+      ],
+      "to": [
+        "modules/comments/ui/page-comment.tsx"
+      ],
+      "note": "Tailwind: the mark of an internal comment is utilities (text-instance-warn-text). (Sync 669adfa8)"
+    },
+    {
+      "from": "app/moving-date.css",
+      "names": [
+        ".wf-condition > .moving-date, .wf-case > .moving-date"
+      ],
+      "to": [
+        "modules/workflows/ui/config-form.tsx"
+      ],
+      "note": "Tailwind: the field's place in a condition and a case is utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/page-properties.css",
+      "to": [
+        "app/page-properties.css"
+      ],
+      "note": "The bar for several tags (#1874), its phone rules included, is utilities in modules/settings/ui/user/tags.tsx. (Sync 669adfa8)",
+      "selectors": [
+        ".tag-settings-bulk",
+        ".tag-settings-bulk[data-chosen]",
+        ".tag-settings-bulk > .checkbox-label",
+        ".tag-settings-bulk > strong"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "names": [
+        ".sv-glance-panel h2",
+        ".sv-glance-panel h2 a",
+        ".sv-glance-panel h2 a:hover",
+        "@container main (max-width: 767.98px) › .sv-glance-panel h2 a"
+      ],
+      "to": [
+        "modules/settings/ui/admin/live-panels.tsx"
+      ],
+      "note": "Tailwind: the panels' headings and their links (44px on phones) are utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/share-dialog.css",
+      "selectors": [
+        ".sh-invited > .button"
+      ],
+      "to": [
+        "app/share-dialog.css"
+      ],
+      "note": "K-Note's button beside an invitation is an icon (ConfirmButton in modules/workspaces/ui/page-people.tsx), so the phone rule names .icon-button. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/study.css",
+      "names": [
+        ".study-empty h2",
+        ".study-today h2",
+        ".study-today .study-screen-total h2"
+      ],
+      "to": [
+        "modules/study/ui/screen.tsx",
+        "modules/study/ui/database-study.tsx"
+      ],
+      "note": "Tailwind: the headings are utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "app/study.css",
+      "names": [
+        ".study-import-preview h3"
+      ],
+      "to": [
+        "modules/study/ui/import.tsx"
+      ],
+      "note": "Tailwind: the heading is utilities. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/ui/ui/option-colors.css",
+      "to": [
+        "modules/ui/ui/option-colors.css"
+      ],
+      "note": "The names in the picker are cut off by utilities in modules/databases/ui/option-picker.tsx (useLook), not by a rule. (Sync 669adfa8)",
+      "selectors": [
+        ".person-chip-name",
+        ".chip-name"
+      ]
+    },
+    {
+      "from": "tests/back-layers.test.ts",
+      "names": [],
+      "to": [
+        "tests/back-layers.test.ts"
+      ],
+      "note": "Walks modules/, app/ and src/ instead of components/, reads the syntax tree through zod, also counts Base UI popups and names the board's own state (figureMenuOpen); modules/ui/ui/escape-layers.ts is the registry, not a layer. Same rule."
+    },
+    {
+      "from": "tests/back-online.test.ts",
+      "names": [],
+      "to": [
+        "tests/back-online.test.ts"
+      ],
+      "note": "Strict lint: the fake timer's functions have block bodies and no void. Assertions kept."
+    },
+    {
+      "from": "tests/block-escape.test.ts",
+      "names": [],
+      "to": [
+        "tests/block-escape.test.ts"
+      ],
+      "note": "Strict lint: each plugin's keydown gets a real KeyboardEvent instead of a cast object. Assertions kept."
+    },
+    {
+      "from": "tests/chat-drafts.test.ts",
+      "names": [],
+      "to": [
+        "tests/chat-drafts.test.ts"
+      ],
+      "note": "Strict lint: the storage stand-in's callbacks have block bodies. Assertions kept."
+    },
+    {
+      "from": "tests/chat-outbox.test.ts",
+      "names": [],
+      "to": [
+        "tests/chat-outbox.test.ts"
+      ],
+      "note": "Strict lint: a complete ChatMessage instead of a cast, and the failing send is checked with assert.rejects. Assertions kept."
+    },
+    {
+      "from": "tests/client-query-params.test.ts",
+      "names": [],
+      "to": [
+        "tests/client-query-params.test.ts"
+      ],
+      "note": "Walks modules/ instead of lib/ and components/, and reads the OpenAPI paths with zod instead of a cast. Same rule."
+    },
+    {
+      "from": "tests/column-reading.test.ts",
+      "names": [],
+      "to": [
+        "tests/column-reading.test.ts"
+      ],
+      "note": "Strict lint: typed maps and Identity, createdResult for created ids. Assertions kept."
+    },
+    {
+      "from": "tests/counted.test.ts",
+      "names": [],
+      "to": [
+        "tests/counted.test.ts"
+      ],
+      "note": "Walks modules/ instead of lib/ and components/; keys come from keysOf, and MoreValues is rendered instead of called because the React Compiler compiles it. Assertions kept."
+    },
+    {
+      "from": "tests/default-space.test.ts",
+      "names": [],
+      "to": [
+        "tests/default-space.test.ts"
+      ],
+      "note": "Strict lint: createdResult, a typed Identity and rejectionStatus instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/editor-edges.test.ts",
+      "names": [],
+      "to": [
+        "tests/editor-edges.test.ts"
+      ],
+      "note": "Strict lint: the node selection is narrowed with instanceof instead of a cast. Assertions kept."
+    },
+    {
+      "from": "tests/editor-turn-insert.test.ts",
+      "names": [],
+      "to": [
+        "tests/editor-turn-insert.test.ts"
+      ],
+      "note": "Walks modules/, app/ and src/ instead of components/; fixtures use satisfies instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/empty-block-together.test.ts",
+      "names": [],
+      "to": [
+        "tests/empty-block-together.test.ts"
+      ],
+      "note": "Strict lint: Yjs nodes are narrowed with instanceof Y.XmlElement instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/feature-off.test.ts",
+      "names": [],
+      "to": [
+        "tests/feature-off.test.ts"
+      ],
+      "note": "Paths in modules/, the window comes from installDom instead of global doubles, and the text may also be the fork's Japanese one. Assertions kept."
+    },
+    {
+      "from": "tests/folder-width.test.ts",
+      "names": [],
+      "to": [
+        "tests/folder-width.test.ts"
+      ],
+      "note": "Strict lint: createdResult, a typed Identity and rejectionStatus instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/gallery-axe.test.ts",
+      "names": [],
+      "to": [
+        "tests/gallery-axe.test.ts"
+      ],
+      "note": "Strict lint: the JSON files are parsed with zod instead of a cast. Assertions kept."
+    },
+    {
+      "from": "tests/heading-levels.test.ts",
+      "names": [],
+      "to": [
+        "tests/heading-levels.test.ts"
+      ],
+      "note": "The editor's paths are modules/screens/ui and modules/publishing/ui; installDom and zod instead of global doubles and casts. Assertions kept."
+    },
+    {
+      "from": "tests/held-positions.test.ts",
+      "names": [],
+      "to": [
+        "tests/held-positions.test.ts"
+      ],
+      "note": "Walks modules/ instead of lib/ and components/ and exempts the fork's touch shield (touch-shield.tsx, press). Same rule."
+    },
+    {
+      "from": "tests/helpers/document-editor.ts",
+      "names": [],
+      "to": [
+        "tests/helpers/document-editor.ts"
+      ],
+      "note": "Strict lint: happy-dom's globals are installed with provide(), including its own requestAnimationFrame, instead of assigned doubles. Same helper."
+    },
+    {
+      "from": "tests/lazy-parts.test.ts",
+      "names": [],
+      "to": [
+        "tests/lazy-parts.test.ts"
+      ],
+      "note": "Walks modules/, app/ and src/ and exempts the fork's lazy-view.tsx; installDom, and t.waitFor instead of 20 ms sleeps. The shared helper `shows` holds assertions upstream repeats."
+    },
+    {
+      "from": "tests/link-label-store.test.ts",
+      "names": [],
+      "to": [
+        "tests/link-label-store.test.ts"
+      ],
+      "note": "Strict lint: fetch is mocked with t.mock instead of a replaced global. Assertions kept."
+    },
+    {
+      "from": "tests/link-labels.test.ts",
+      "names": [],
+      "to": [
+        "tests/link-labels.test.ts"
+      ],
+      "note": "Strict lint: the answers are parsed with zod instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/lost-texts.test.ts",
+      "names": [],
+      "to": [
+        "tests/lost-texts.test.ts"
+      ],
+      "note": "Strict lint: a typed itemsOf reads the Y.Map and the title helper takes the id, instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/moving-dates.test.ts",
+      "names": [],
+      "to": [
+        "tests/moving-dates.test.ts"
+      ],
+      "note": "Strict lint: complete row and view fixtures instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/oauth.test.ts",
+      "names": [],
+      "to": [
+        "tests/oauth.test.ts"
+      ],
+      "note": "The fork runs on TanStack Start: a Request instead of NextRequest, the page is src/routes/oauth.authorize.tsx with src/server/connect-app.ts, and CSP and X-Frame-Options are read from an answer of handleHttp (app/http-entry.ts) instead of the proxy and next.config. Strict lint: zod and mock.method."
+    },
+    {
+      "from": "tests/once.test.ts",
+      "names": [],
+      "to": [
+        "tests/once.test.ts"
+      ],
+      "note": "The dialogs are in modules/app-shell/ui (new-space-dialog, templates/save-template-dialog, new-page/new-page-dialogs); the record's document is guarded by useDatabaseAction and the call features by their own `sending` state. Same rule."
+    },
+    {
+      "from": "tests/open-place.test.ts",
+      "names": [],
+      "to": [
+        "tests/open-place.test.ts"
+      ],
+      "note": "Strict lint: installDom and an app of its own for each test instead of global doubles. Assertions kept."
+    },
+    {
+      "from": "tests/page-marks.test.ts",
+      "names": [],
+      "to": [
+        "tests/page-marks.test.ts"
+      ],
+      "note": "The rows are the fork's (page-tree-row, sidebar/favorites-section, sidebar/recents-section, document-list); complete page and home fixtures instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/phone-css.test.ts",
+      "names": [],
+      "to": [
+        "tests/phone-css.test.ts"
+      ],
+      "note": "Reads the style sheets of app/ and modules/; the chat's and the AI's bars carry the rule as Tailwind utilities (DOCKED_BAR, DOCKED_TOOLS), and the touch-hover variant and modules/displays/web are left out. Same rules."
+    },
+    {
+      "from": "tests/private-spaces.test.ts",
+      "names": [],
+      "to": [
+        "tests/private-spaces.test.ts"
+      ],
+      "note": "Strict lint: createdResult and a typed archive instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/quick-drags.test.ts",
+      "names": [],
+      "to": [
+        "tests/quick-drags.test.ts"
+      ],
+      "note": "Components and selectors are the fork's (.annotator-stage img, .occlusion-edit-layer, .wb-frame-row button, Canvas with onFit); happy-dom through provide() and complete fixtures instead of doubles and casts. Assertions kept."
+    },
+    {
+      "from": "tests/record-title.test.ts",
+      "names": [],
+      "to": [
+        "tests/record-title.test.ts"
+      ],
+      "note": "Runs with the German content locale, so the date reads 2026-12-01 as in the fork's day format; answers parsed with zod. Assertions kept."
+    },
+    {
+      "from": "tests/record-value.test.ts",
+      "names": [],
+      "to": [
+        "tests/record-value.test.ts"
+      ],
+      "note": "Runs with the German content locale, uses the real display Reader and mcpClient instead of doubles. Assertions kept."
+    },
+    {
+      "from": "tests/refused-values.test.ts",
+      "names": [],
+      "to": [
+        "tests/refused-values.test.ts"
+      ],
+      "note": "Strict lint: typed inputs instead of any and casts. Assertions kept."
+    },
+    {
+      "from": "tests/reopened-workers.test.ts",
+      "names": [],
+      "to": [
+        "tests/reopened-workers.test.ts"
+      ],
+      "note": "Strict lint: t.waitFor instead of a fixed sleep; what was found is checked after the wait. Assertions kept."
+    },
+    {
+      "from": "tests/rights-link-titles.test.ts",
+      "names": [],
+      "to": [
+        "tests/rights-link-titles.test.ts"
+      ],
+      "note": "Runs with the German content locale; link-labels-server is in modules/document-model; answers parsed with zod. Assertions kept."
+    },
+    {
+      "from": "tests/send-as-typed.test.ts",
+      "names": [],
+      "to": [
+        "tests/send-as-typed.test.ts"
+      ],
+      "note": "Strict lint: happy-dom through provide() and the editor narrowed with instanceof instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/start-locked.test.ts",
+      "names": [],
+      "to": [
+        "tests/start-locked.test.ts"
+      ],
+      "note": "Strict lint: t.waitFor instead of sleeps and tcpAddress for the port instead of a cast. Assertions kept."
+    },
+    {
+      "from": "tests/storage-start.test.ts",
+      "names": [],
+      "to": [
+        "tests/storage-start.test.ts"
+      ],
+      "note": "Waits for the logged setup failure instead of 300 ms, t.waitFor instead of sleeps and tcpAddress instead of a cast. Assertions kept."
+    },
+    {
+      "from": "tests/tag-bulk-1874.test.ts",
+      "names": [],
+      "to": [
+        "tests/tag-bulk-1874.test.ts"
+      ],
+      "note": "Strict lint: zod for answers and mcpClient instead of casts; the task list's tag is set on taskBlock.tasks directly. Assertions kept."
+    },
+    {
+      "from": "tests/touch-menus.test.ts",
+      "names": [],
+      "to": [
+        "tests/touch-menus.test.ts"
+      ],
+      "note": "Walks modules/, app/ and src/; the counted files are the fork's (my-tasks-row, sidebar/favorites-section, sidebar/recents-section, sidebar-rows, use-space-tree). Same rule."
+    },
+    {
+      "from": "tests/type-undo.test.ts",
+      "names": [],
+      "to": [
+        "tests/type-undo.test.ts"
+      ],
+      "note": "Runs with the German content locale, with a real bootstrap and page row instead of cast objects. Assertions kept."
+    },
+    {
+      "from": "tests/untitled.test.ts",
+      "names": [],
+      "to": [
+        "tests/untitled.test.ts"
+      ],
+      "note": "Strict lint: happy-dom through provide(), zod for answers and a real KeyboardEvent instead of casts. Assertions kept."
+    },
+    {
+      "from": "tests/window-resize.test.ts",
+      "names": [],
+      "to": [
+        "tests/window-resize.test.ts"
+      ],
+      "note": "Walks modules/, app/ and src/ instead of components/; the target is built with Object.assign instead of a cast. Assertions kept."
+    },
+    {
+      "from": "tests/browser/chat-back-online.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/chat-back-online.spec.ts"
+      ],
+      "note": "Waits for K-Note's hydrated page (html[data-flowplan-ready]) before going offline; callbacks have block bodies (strict lint). Same steps."
+    },
+    {
+      "from": "tests/browser/chat-unsent.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/chat-unsent.spec.ts"
+      ],
+      "note": "The chat is on K-Note's Home tab, so there is no click on a chat tab; a message on its way is found by its paler look (opacity-60) and a failed one by its text \"Nicht gesendet.\". Strict lint: a held request instead of a 1500 ms sleep. Same checks."
+    },
+    {
+      "from": "tests/browser/create-once.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/create-once.spec.ts"
+      ],
+      "note": "In K-Note the sidebar's \"Neue Seite\" makes a page at once; Shift+click opens the dialog this test needs. Strict lint: typed command."
+    },
+    {
+      "from": "tests/browser/editor-causes.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/editor-causes.spec.ts"
+      ],
+      "note": "Uses the macOS line keys and finds \"Bild ersetzen\" under K-Note's \"Weitere Bildaktionen\". Strict lint: typed command."
+    },
+    {
+      "from": "tests/browser/engines.ts",
+      "names": [],
+      "to": [
+        "tests/browser/engines.ts"
+      ],
+      "note": "Strict lint: the engine is read with a zod enum and evaluated elements are typed instead of cast. Same helpers."
+    },
+    {
+      "from": "tests/browser/folders.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/folders.spec.ts"
+      ],
+      "note": "The view settings are in K-Note's submenu \"Darstellung & Layout\", opened with the keyboard, so upstream's mouse path into the submenu is left out. Same checks."
+    },
+    {
+      "from": "tests/browser/gone-and-hidden.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/gone-and-hidden.spec.ts"
+      ],
+      "note": "Strict lint: typed command, createdResult and tokenResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/home-page-marks.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/home-page-marks.spec.ts"
+      ],
+      "note": "Strict lint: typed command and createdResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/load-failed.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/load-failed.spec.ts"
+      ],
+      "note": "Strict lint: typed command and createdResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/long-values-phone.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/long-values-phone.spec.ts"
+      ],
+      "note": "Strict lint: typed command and createdResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/main-heading.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/main-heading.spec.ts"
+      ],
+      "note": "Strict lint: typed command and createdResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/menu-focus.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/menu-focus.spec.ts"
+      ],
+      "note": "K-Note's menus are Base UI's: they are found by role menu, and the focus is polled because it moves in after the opening frame. Same checks."
+    },
+    {
+      "from": "tests/browser/menu-release.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/menu-release.spec.ts"
+      ],
+      "note": "Base UI takes a release only after a short hold: the page's clock runs 250 ms before the release. Same checks."
+    },
+    {
+      "from": "tests/browser/moving-date-filter.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/moving-date-filter.spec.ts"
+      ],
+      "note": "Works with the fixed day 2026-03-28, so the test does not depend on today. Same steps."
+    },
+    {
+      "from": "tests/browser/not-saved.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/not-saved.spec.ts"
+      ],
+      "note": "Strict lint: typed command, createdResult and tokenResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/oauth.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/oauth.spec.ts"
+      ],
+      "note": "Expects K-Note's name in the texts of the consent page. Same steps."
+    },
+    {
+      "from": "tests/browser/phone-checks.ts",
+      "names": [],
+      "to": [
+        "tests/browser/phone-checks.ts"
+      ],
+      "note": "Strict lint: typed problems instead of any and no race against 600 ms. K-Note's inbox panel beside the sidebar counts as the top layer. Same measurements."
+    },
+    {
+      "from": "tests/browser/phone-layers.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/phone-layers.spec.ts"
+      ],
+      "note": "Strict lint: a typed native bridge and readiness signals instead of casts and sleeps; the sheet's box is polled until it stands still. Same steps."
+    },
+    {
+      "from": "tests/browser/phone-sweep.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/phone-sweep.spec.ts"
+      ],
+      "note": "One test for each size and area (long content, main views, settings, dialogs) instead of one long test with a raised timeout; animations settle and a problem is measured again before it counts. K-Note's controls and texts."
+    },
+    {
+      "from": "tests/browser/read-only-and-off.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/read-only-and-off.spec.ts"
+      ],
+      "note": "The chat is recognised by its level 1 heading, because K-Note has no .chat-overview. Strict lint: typed command and createdResult."
+    },
+    {
+      "from": "tests/browser/record-value.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-value.spec.ts"
+      ],
+      "note": "Strict lint: createdResult instead of a cast; the caret moves with ArrowRight because End does nothing on macOS. Same steps."
+    },
+    {
+      "from": "tests/browser/rollup-fresh-properties.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/rollup-fresh-properties.spec.ts"
+      ],
+      "note": "The property's type is chosen in K-Note's popover at the header's \"+\" (chooseNewPropertyType). Same checks."
+    },
+    {
+      "from": "tests/browser/same-empty-line.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/same-empty-line.spec.ts"
+      ],
+      "note": "The eight rounds run as two tests of four instead of one with a raised timeout, and wait for the live connection. Same checks."
+    },
+    {
+      "from": "tests/browser/share-link-copy.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/share-link-copy.spec.ts"
+      ],
+      "note": "K-Note's share panel has the links under \"Erweitert\" and shows the notice in the dialog or as a toast. Strict lint: the real clipboard, denied through CDP, instead of a double; so the clipboard's text is checked, not the number of writes."
+    },
+    {
+      "from": "tests/browser/signal-while-opening.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/signal-while-opening.spec.ts"
+      ],
+      "note": "Strict lint: the page's clock and a held request instead of a 3 s sleep, and a marker for the received signal. Same checks."
+    },
+    {
+      "from": "tests/browser/tag-bulk.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/tag-bulk.spec.ts"
+      ],
+      "note": "Strict lint: typed command and createdResult instead of casts, no test.setTimeout. Same steps."
+    },
+    {
+      "from": "tests/browser/touch-hold.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/touch-hold.spec.ts"
+      ],
+      "note": "Strict lint: typed values, readiness and a held promise instead of casts and sleeps. Same steps."
+    },
+    {
+      "from": "tests/browser/dashboard-ai.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/dashboard-ai.spec.ts"
+      ],
+      "note": "Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters. no-flake-masking: test.setTimeout dropped. The \"Bearbeiten\" button is matched exactly: another spec's page in the shared demo workspace may be titled \"Bearbeiten …\". Sort the fixture near the start of the capped source list in populated workspaces. The welcome dialog is found by K-Note's name.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/import-relation-match.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/import-relation-match.spec.ts"
+      ],
+      "note": "Lint (sync 80bc1288): typed command inputs, zod for answers, Row cell types, instanceof checks, no casts, any or unknown parameters. no-flake-masking: test.setTimeout dropped. The database toolbar follows Notion (a docked view settings panel, filter chips under the tabs, view added from a popover, Export and Import in the tools menu): the test reaches these controls through the helpers of tests/browser/database-controls.ts. Wait for the Import button on phones and the tools menu on desktop. The welcome dialog is found by K-Note's name.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/pdf-templates.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/pdf-templates.spec.ts"
+      ],
+      "note": "anti-slop/no-flake-masking: test.setTimeout(150_000) dropped. The welcome dialog is closed with the fork's if (await welcome.waitFor(…).then(() => true, () => false)) instead of an empty rejection handler (anti-slop/no-empty-catch-handler). The preview width check verifies that the element is a canvas before reading its width. The database toolbar follows Notion (a docked view settings panel, filter chips under the tabs, view added from a popover, Export and Import in the tools menu): the test reaches these controls through the helpers of tests/browser/database-controls.ts. Sync ee1381b1: upstream's design token sweep (#1354) and its sizes are not taken, the fork's version stays. The welcome dialog is found by K-Note's name.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/text-menu-clipboard.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/text-menu-clipboard.spec.ts"
+      ],
+      "note": "JsonValue command body; the raised test timeout is removed (anti-slop no-flake-masking). The welcome dialog is found by K-Note's name.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/quick-capture-task-list.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/quick-capture-task-list.spec.ts"
+      ],
+      "note": "Strict lint: the command payload is typed as Record<string, JsonValue | undefined> (modules/shared/json-value.ts) instead of Record<string, unknown> (no-unsafe-dictionary-type). The optional welcome dialog is dismissed by branching on waitFor(...).then(() => true, () => false) instead of an empty rejection handler (no-empty-catch-handler). Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Allow task-date chips to omit their time, and read a created ID only for commands that create entities. The welcome dialog is found by K-Note's name.",
+      "replace": true
+    },
+    {
+      "from": "tests/helpers/cleanup.mjs",
+      "names": [],
+      "to": [
+        "tests/helpers/cleanup.mjs"
+      ],
+      "note": "The fork's own test setup on top of upstream's cleanup: .css imports load as empty modules (registerHooks), the test locales default to German (NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES), and the data steps, the storage opening and the job worker's start are registered here, so services open only after a test has chosen its data directory and metrics.",
+      "replace": true
+    },
+    {
+      "from": "tests/limits-file.test.ts",
+      "names": [],
+      "to": [
+        "tests/limits-file.test.ts"
+      ],
+      "note": "Fork-added tests or assertions (upstream's stay): 1af670991 fix(tests): limits-file golden names the host time zone <tz>; aab903115 refactor(admin): user and group limits, the limits and settings files, scheduled Markdown export and feedback target use the Drizzle query builder. Layers (admin upward edges): imports follow the files cut out of admin, now in modules/admin-console, modules/import-export/scheduled-markdown-export-run.ts and modules/api/instance-duties.ts. The stored settings include the null displayTimeZone row. Use variable annotations to check Identity values without casts. Type mutable limits fixtures and validate raw import and export replies without changing round trips, rollback or golden bytes. The golden lists the googleEmbeds and imageLibraryProvider settings of upstream 5ccd4679. The stored settings snapshot includes Flowlets, Flowlet origins and Nextcloud servers. Sync 2778fd2c: the golden export holds the mail client's settings. Sync ee1381b1: Golden with this sync's settings (displays, memberDisplays) and the AI feature flowlets. The golden holds the two settings of file versions. Sync f8bbb720: the golden holds the settings officeServerUrl, officeNewFormat and webdav, and the calm start's modulesDefault that the data step writes on a new database. Sync fd6f308e: The stored settings hold officeEditors. Sync 669adfa8: the golden holds connectedApps.",
+      "replace": true
+    },
+    {
+      "from": "tests/settings-file.test.ts",
+      "names": [],
+      "to": [
+        "tests/settings-file.test.ts"
+      ],
+      "note": "Fork-added tests or assertions (upstream's stay): aab903115 refactor(admin): user and group limits, the limits and settings files, scheduled Markdown export and feedback target use the Drizzle query builder. Layers (admin upward edges): imports follow the files cut out of admin, now in modules/admin-console, modules/import-export/scheduled-markdown-export-run.ts and modules/api/instance-duties.ts. Use variable annotations to check Identity values without casts. Validate raw settings and limits replies and type rule fixtures while retaining secret, permission, rollback and byte comparisons. The golden lists the googleEmbeds and imageLibraryProvider settings of upstream 5ccd4679. The golden export lists the AI feature dashboards (#1277) (sync 80bc1288). The settings export includes Flowlets, Flowlet origins and Nextcloud servers. Sync 2778fd2c: the golden export holds the mail client's settings. Sync ee1381b1: Golden with this sync's settings (displays, memberDisplays) and the AI feature flowlets. Sync cd3c8e4b: the golden lists the AI feature images. The golden holds the two limits of file versions. Sync f8bbb720: the golden export lists officeServerUrl, officeNewFormat and webdav, and the calm start's modulesDefault that the data step writes on a new database. Sync fd6f308e: The stored settings hold officeEditors. Sync 669adfa8: the golden holds connectedApps.",
+      "replace": true
+    },
+    {
+      "from": "tests/fixtures/i18n-synonyms.json",
+      "names": [],
+      "to": [
+        "tests/fixtures/i18n-synonyms.json"
+      ],
+      "note": "The double German wordings of the fork's own catalogue: pairs for texts only upstream has are gone, as tests/i18n-synonyms.test.ts asks, and pairs of K-Note's own texts, each checked against the Japanese translation, are added.",
+      "replace": true
+    },
+    {
+      "from": "tests/fixtures/css-scale-allowlist.json",
+      "names": [],
+      "to": [
+        "tests/fixtures/css-scale-allowlist.json"
+      ],
+      "note": "Counts of the fork's own style sheets, not upstream's: upstream's design token sweep (#1354) is not taken, so app/globals.css and the sheets split from it keep literal sizes and colours upstream has replaced; the counts of sheets converted to Tailwind or K-Note tokens are lower or gone.",
+      "replace": true
+    },
+    {
+      "from": "tests/visual/__screenshots__/document-en.png",
+      "names": [],
+      "to": [
+        "tests/visual/__screenshots__/document-en.png"
+      ],
+      "note": "Fork baseline: regenerated on ubuntu-latest (Visual regression workflow, update) for the fork's sidebar (Home and Meetings tabs, shortcuts, sections), branding, default locale and editor styles (quote, callout, code block); upstream's baseline shows upstream's UI. Renewed 2026-12-26 with the visual workflow: the sidebar without empty Collections and without 'Add sub-space', help beside the settings. Sync 669adfa8: K-Note's own look, so upstream's new picture is not taken.",
+      "replace": true
+    },
+    {
+      "from": "tests/visual/__screenshots__/home-dark.png",
+      "names": [],
+      "to": [
+        "tests/visual/__screenshots__/home-dark.png"
+      ],
+      "note": "Fork baseline: regenerated on ubuntu-latest (Visual regression workflow, update) for the fork's sidebar (Home and Meetings tabs, shortcuts, sections), branding and default locale; upstream's baseline shows upstream's UI. Sync ee1381b1: upstream's screen after its token sweep; the baseline stays K-Note's. Renewed 2026-12-26 with the visual workflow: the sidebar without empty Collections and without 'Add sub-space', help beside the settings, the top bar with the page's name alone. Sync 669adfa8: K-Note's own look, so upstream's new picture is not taken.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/data-loss-database.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/data-loss-database.spec.ts"
+      ],
+      "note": "Strict lint: typed editors and answers instead of casts and window properties. Same cases. Each spec registers its tests itself: dataLossTests gives titles and tests, withEditor one test; the three minutes are set for the file (test.describe.configure). Sync 669adfa8: upstream's question which value counts is taken with all its steps; the fork's own case for a plain field is gone.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/office-editing.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/office-editing.spec.ts"
+      ],
+      "note": "Sync f8bbb720: typed setup and parsed answers (zod, createdResult) in place of casts, no raised timeouts; upstream's assertions stay. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Sync 669adfa8: the phone app's one window (#1891) is played by opening the new tab's address in the same page instead of replacing window.open and window.close; the bar is found by [data-window-bar].",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/files-property.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/files-property.spec.ts"
+      ],
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The record counts as loaded once its document shows, because K-Note shows the record's toolbar only when the fixed toolbar is switched on.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/space-order.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/space-order.spec.ts"
+      ],
+      "note": "Wait until the hydrated sidebar accepts input, then keep both drag movements on the space name so Chromium emits dragover on the same element. Use the Browser type inferred from the Playwright fixture. The dialog for a new page opens with Shift+click on the sidebar's button, on phones from the tab bar (#1889).",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/themes.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/themes.spec.ts"
+      ],
+      "note": "A theme changes colours, sizes and the toolbar's default, not K-Note's sidebar, top bar or empty page; Lagune is applied because Klar's page is as white as K-Note's. No test.setTimeout. Sync f8bbb720: upstream's checks of pageStartersPlace, documentListButton, defaultPageIcon, subpageButton, quietTree and Klar's greeting are left out, because K-Note keeps these switches in a theme's file but does not apply them. The test of the quiet page tree is left out with quietTree (#1704). Sync cbe065cc: upstream's checks of Klar's own navigation (Home as a row, the quiet grey, #1778) are left out: K-Note's sidebar does not change with the theme. The editor's width at 320 px is checked on phones only: on the desktop K-Note shows the settings as a dialog of two columns (#1882).",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/title-save.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/title-save.spec.ts"
+      ],
+      "note": "Sync 2778fd2c: Strict lint: typed answer instead of a cast. The welcome dialog is found by K-Note's name. Callbacks in the page have block bodies instead of void.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/setup-restore.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/setup-restore.spec.ts"
+      ],
+      "note": "Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). The restored file's sentence may name more than one file, on a server other specs ran on.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/record-input-keeps-typing.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-input-keeps-typing.spec.ts"
+      ],
+      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. The two reloads that overtake each other are held with a promise and counted when answered, instead of waits of 900, 1500 and 2500 ms. Sync 669adfa8: K-Note's record news does not reload the page list, so the second reload comes from a page.update with a new title and the pages route is not held.",
+      "replace": true
+    },
+    {
+      "from": "tests/browser/dashboard-view-follows.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/dashboard-view-follows.spec.ts"
+      ],
+      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests. The slow tile's request is held with a promise, and the test also checks that the note goes once it is answered.",
+      "replace": true
+    },
+    {
+      "from": "modules/document-model/link-labels-server.ts",
+      "names": [
+        "keyOf",
+        "rowTitle",
+        "reader",
+        "commonLabels",
+        "withLinkLabels",
+        "everyReaderMayOpen"
+      ],
+      "to": [
+        "modules/document-model/link-labels-server.ts"
+      ],
+      "note": "keyOf is exported as targetKey for the whiteboards' labels; fields and cells are typed instead of cast. (Sync 669adfa8)"
+    },
+    {
+      "from": "modules/document-model/link-labels-server.ts",
+      "names": [
+        "sharedAlike"
+      ],
+      "to": [
+        "modules/document-model/link-labels-server.ts",
+        "modules/document-model/served-pages.ts",
+        "modules/api/document-registrations.ts"
+      ],
+      "note": "Which pages a share link serves comes from registeredServedPages() (served-pages.ts, registered in modules/api/document-registrations.ts with publication.ts servedPageIds()) instead of a late import of the publishing module. Unregistered it fails: a title is never shown unasked. (Sync 669adfa8)"
+    },
+    {
+      "from": "tests/comment-attachments.test.ts",
+      "names": [],
+      "to": [
+        "tests/comment-attachments.test.ts"
+      ],
+      "note": "Use CommentNode for rich inputs and check the first Zod issue for empty comments. Inspect unfiltered page responses for attachment metadata, private rows and redacted mentions. Also reads a text comment's attachment on a private record and asks fileHidden about every file (tests/helpers/same-hidden-files.ts)."
+    },
+    {
+      "from": "tests/field-access.test.ts",
+      "names": [],
+      "to": [
+        "tests/field-access.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). New test: a file of a hidden property is served only to who may read the property."
+    },
+    {
+      "from": "modules/files/file-access.ts",
+      "names": [
+        "readableFile"
+      ],
+      "to": [
+        "modules/files/file-access.ts"
+      ],
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). The file row is read with every column (select()). Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. Expose the size and deletion metadata from the existing full-row lookup to file linking without changing the chat, page or linked-read decision. The hidden check is fileHidden (modules/files/file-containers.ts), upstream's hiddenFileIds(user, owner).has(file.id) about one file."
     },
     {
       "from": "tests/media-reuse.test.ts",

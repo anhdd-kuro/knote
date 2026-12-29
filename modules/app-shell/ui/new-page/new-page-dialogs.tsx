@@ -17,6 +17,7 @@ import { encryptTitle, openSpace } from "@/modules/auth/ui/e2ee-store";
 import { ENCRYPTED_TITLE } from "@/modules/auth/e2ee";
 import { queueDrawioOpen } from "@/modules/drawio/editor-session";
 import { CATALOG_LOCALE, catalogNow, TasksToDatabase, PageToRecord, PagesToRecords, DroppedFilesToRecords } from "../lazy-views";
+import { useOnce } from "@/modules/ui/ui/use-once";
 import { typeAhead } from "@/modules/editor-kit/typed-ahead";
 import { runWorkspaceAction } from "../background-tasks";
 import type { ShellModel } from "../shell-model";
@@ -33,7 +34,8 @@ export function NewPageDialogs({ shell }: { shell: ShellModel }) {
   const { clearSelection, pagesLabel } = pageSelection;
   const { featureShown, uiAi } = prefs;
   const { newPageShown } = titleFocus;
-  const { activePages, canCreate, e2eeState } = view;
+  const { activePages, canCreate, e2eeState, writesIn } = view;
+  const creatingPage = useOnce();
   // What a new office file can start with (modules/office/ui/starts.ts).
   const officeStartsOf = useOfficeStarts(boot.instance?.office);
   const leaveOffice = () => {
@@ -43,12 +45,14 @@ export function NewPageDialogs({ shell }: { shell: ShellModel }) {
   return (
     <>
       <NewPageDialog
+        busy={creatingPage.busy}
         open={create}
         onClose={() => {
           setCreate(false);
           leaveOffice();
         }}
-        boot={{ workspace: boot.workspace, spaces: boot.spaces, ai: uiAi }}
+        // Only spaces the person may write in; the one the dialog opened with stays.
+        boot={{ workspace: boot.workspace, spaces: boot.spaces.filter((s) => s.id === spaceId || (!s.deleted_at && writesIn(s.id))), ai: uiAi }}
         title={newTitle}
         onTitle={setNewTitle}
         officeKinds={canCreate && !parentRow && featureShown("folders") && !boot.spaces.find((s) => s.id === spaceId)?.encrypted ? newOfficeKinds(boot.instance?.office) : []}
@@ -134,138 +138,141 @@ export function NewPageDialogs({ shell }: { shell: ShellModel }) {
           runWorkspaceAction(openPage(id, rowId ? { pageId: id, rowId } : undefined));
         }}
         onError={notifyError}
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (newOffice) {
-            if (deviceOffline()) return showNotice(offlineNoteText());
-            const first = { document: t("Neues Textdokument", "New text document"), sheet: t("Neue Tabelle", "New spreadsheet"), slides: t("Neue Präsentation", "New presentation") }[newOffice];
-            try {
-              // Into the folder the dialog was opened for, else the space's "Office".
-              const under = parent ? boot.pages.find((p) => p.id === parent && p.kind === "folder") : undefined;
-              const start = newOfficeStart && officeStartsOf(newOffice).find((s) => s.id === newOfficeStart)?.name;
-              const made = await newOfficeFile(under ? { pageId: under.id } : { spaceId }, newOffice, newTitle.trim() || start || first, newOfficeStart);
-              setCreate(false);
-              setNewTitle("");
-              leaveOffice();
-              refreshInBackground();
-              if (boot.instance?.office?.own) location.hash = officeHash(made.id);
-              else location.hash = pageLocationHash({ pageId: made.pageId });
-            } catch (error) {
-              notifyError(error);
-            }
-            return;
-          }
-          // Where the caret goes once the page is open: with a name into the
-          // first line of the text – of a page without one (a database, a
-          // whiteboard …) to the end of the title – without a name into the
-          // title.
-          const caretFor = (kind: string) => (!newTitle.trim() ? "title" : kind === "document" ? "text" : "title-end");
-          // Offline – or below a page made offline that the server does not
-          // have yet – the page is made on this device and created once the
-          // connection is back (#370). Not offline: journals, dashboards,
-          // workflows, saved templates, AI databases, PDF notebooks, pages
-          // of encrypted spaces: they need the server, the note says so.
-          const space = boot.spaces.find((s) => s.id === spaceId);
-          if (deviceOffline() || (parent && isPendingPage(parent))) {
-            const catalog = catalogNow();
-            const starter = starterTemplate ? catalog[starterTemplate] : undefined;
-            const kind = starter?.kind ?? newKind;
-            const local =
-              isOfflinePageKind(kind) &&
-              !savedTemplate &&
-              !space?.encrypted &&
-              !parentRow &&
-              !(starterTemplate && !offlineTemplate(starterTemplate, starter)) &&
-              !(kind === "notebook" && notebookPdf) &&
-              !(kind === "database" && !starterTemplate && (aiCreate || databaseChoice.startsWith("template:")));
-            if (!local) {
-              showNotice(offlineNoteText());
-              return;
-            }
-            const id = crypto.randomUUID();
-            offlineQueue.addPage(
-              pageChange({
-                id,
-                workspaceId: boot.workspace.id,
-                spaceId,
-                parentId: parent,
-                kind,
-                title: newTitle.trim() || starter?.name || t("Ohne Titel", "Untitled"),
-                databaseKind: kind === "database" && !starterTemplate ? databaseChoice : undefined,
-                starter: starterTemplate && starter ? { key: starterTemplate, template: starter } : undefined,
-                newId: () => crypto.randomUUID(),
-                key: newIdempotencyKey(),
-                at: Date.now(),
-              }),
-            );
-            if (kind === "database" && !starterTemplate) rememberDatabaseKind(databaseChoice);
-            setNotebookPdf(null);
-            setCreate(false);
-            setAiCreate(false);
-            setAiProposal(null);
-            const typing = typeAhead();
-            runWorkspaceAction(openPage(id));
-            typing.into(caretFor(kind), newPageShown(id));
-            return;
-          }
           // A failure shows inside this dialog, with "Retry" submitting again.
           const form = e.currentTarget;
-          // Encrypted titles: the page starts with the placeholder, then
-          // gets its title encrypted in the browser.
-          const titleEncrypted = !!(boot.spaces.find((s) => s.id === spaceId))?.encrypt_titles;
-          if (titleEncrypted && !e2eeState.unlocked) return setE2eeDialog("unlock");
-          const typing = typeAhead();
-          const result = await act({
-            action: "page.create",
-            workspaceId: boot.workspace.id,
-            spaceId,
-            parentId: parent,
-            ...(!!parent && !!parentRow && { parentRowId: parentRow }),
-            title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogNow()[starterTemplate]?.name) || t("Ohne Titel", "Untitled"),
-            kind: newKind,
-            // A workflow's schedule and "today" in the creator's time zone,
-            // as the {{Heute}} of a page template (#653).
-            ...((newKind === "workflow" || !!savedTemplate) && { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }),
-            ...(savedTemplate
-              ? {
-                  templateId: savedTemplate.id,
-                  // Decided for the space the template was chosen for; in
-                  // another one the server's default.
-                  ...(!!savedTemplate.meta && savedTemplate.metaSpace === spaceId && { meta: savedTemplate.meta }),
-                  // The values typed under "Eigenschaftswerte" (#653): over
-                  // the template's, before its placeholders are filled.
-                  ...(!!templateFields && Object.keys(templateValues).length > 0 && { properties: templateValues }),
-                }
-              : { starterTemplate }),
-            ...(newKind === "database" && !starterTemplate && !savedTemplate &&
-              (aiCreate && aiProposal
-                ? { aiDatabase: proposalPayload(aiProposal) }
-                : databaseChoicePayload(databaseChoice))),
-          }, () => form.requestSubmit());
-          if (result?.id && titleEncrypted && newTitle.trim())
-            try {
-              await openSpace(spaceId);
-              await act({ action: "e2ee.title", pageId: String(result.id), cipher: await encryptTitle(spaceId, String(result.id), newTitle.trim()) });
-            } catch (error) {
-              notifyError(error);
+          // One at a time: a second click made a second page.
+          runWorkspaceAction(creatingPage.run(async () => {
+            if (newOffice) {
+              if (deviceOffline()) return showNotice(offlineNoteText());
+              const first = { document: t("Neues Textdokument", "New text document"), sheet: t("Neue Tabelle", "New spreadsheet"), slides: t("Neue Präsentation", "New presentation") }[newOffice];
+              try {
+                // Into the folder the dialog was opened for, else the space's "Office".
+                const under = parent ? boot.pages.find((p) => p.id === parent && p.kind === "folder") : undefined;
+                const start = newOfficeStart && officeStartsOf(newOffice).find((s) => s.id === newOfficeStart)?.name;
+                const made = await newOfficeFile(under ? { pageId: under.id } : { spaceId }, newOffice, newTitle.trim() || start || first, newOfficeStart);
+                setCreate(false);
+                setNewTitle("");
+                leaveOffice();
+                refreshInBackground();
+                if (boot.instance?.office?.own) location.hash = officeHash(made.id);
+                else location.hash = pageLocationHash({ pageId: made.pageId });
+              } catch (error) {
+                notifyError(error);
+              }
+              return;
             }
-          if (result?.id) {
-            if (newKind === "notebook" && notebookPdf && !savedTemplate) queueNotebookImport(String(result.id), notebookPdf);
-            // "Diagramm-Seite": draw.io opens for the new page's diagram.
-            if (starterTemplate && catalogNow()[starterTemplate]?.openDiagram)
-              queueDrawioOpen(String(result.id));
-            setNotebookPdf(null);
-            if (newKind === "database" && !starterTemplate && !savedTemplate && !aiCreate) rememberDatabaseKind(databaseChoice);
-            setCreate(false);
-            setAiCreate(false);
-            setAiProposal(null);
-            runWorkspaceAction(openPage(String(result.id)));
-            typing.into(caretFor(starterTemplate ? (catalogNow()[starterTemplate]?.kind ?? newKind) : newKind), newPageShown(String(result.id)));
-          } else {
-            // Not created: the words typed on go into the name's field.
-            const typed = typing.cancel();
-            if (typed) setNewTitle(newTitle + typed);
-          }
+            // Where the caret goes once the page is open: with a name into the
+            // first line of the text – of a page without one (a database, a
+            // whiteboard …) to the end of the title – without a name into the
+            // title.
+            const caretFor = (kind: string) => (!newTitle.trim() ? "title" : kind === "document" ? "text" : "title-end");
+            // Offline – or below a page made offline that the server does not
+            // have yet – the page is made on this device and created once the
+            // connection is back (#370). Not offline: journals, dashboards,
+            // workflows, saved templates, AI databases, PDF notebooks, pages
+            // of encrypted spaces: they need the server, the note says so.
+            const space = boot.spaces.find((s) => s.id === spaceId);
+            if (deviceOffline() || (parent && isPendingPage(parent))) {
+              const catalog = catalogNow();
+              const starter = starterTemplate ? catalog[starterTemplate] : undefined;
+              const kind = starter?.kind ?? newKind;
+              const local =
+                isOfflinePageKind(kind) &&
+                !savedTemplate &&
+                !space?.encrypted &&
+                !parentRow &&
+                !(starterTemplate && !offlineTemplate(starterTemplate, starter)) &&
+                !(kind === "notebook" && notebookPdf) &&
+                !(kind === "database" && !starterTemplate && (aiCreate || databaseChoice.startsWith("template:")));
+              if (!local) {
+                showNotice(offlineNoteText());
+                return;
+              }
+              const id = crypto.randomUUID();
+              offlineQueue.addPage(
+                pageChange({
+                  id,
+                  workspaceId: boot.workspace.id,
+                  spaceId,
+                  parentId: parent,
+                  kind,
+                  title: newTitle.trim() || starter?.name || t("Ohne Titel", "Untitled"),
+                  databaseKind: kind === "database" && !starterTemplate ? databaseChoice : undefined,
+                  starter: starterTemplate && starter ? { key: starterTemplate, template: starter } : undefined,
+                  newId: () => crypto.randomUUID(),
+                  key: newIdempotencyKey(),
+                  at: Date.now(),
+                }),
+              );
+              if (kind === "database" && !starterTemplate) rememberDatabaseKind(databaseChoice);
+              setNotebookPdf(null);
+              setCreate(false);
+              setAiCreate(false);
+              setAiProposal(null);
+              const typing = typeAhead();
+              runWorkspaceAction(openPage(id));
+              typing.into(caretFor(kind), newPageShown(id));
+              return;
+            }
+            // Encrypted titles: the page starts with the placeholder, then
+            // gets its title encrypted in the browser.
+            const titleEncrypted = !!(boot.spaces.find((s) => s.id === spaceId))?.encrypt_titles;
+            if (titleEncrypted && !e2eeState.unlocked) return setE2eeDialog("unlock");
+            const typing = typeAhead();
+            const result = await act({
+              action: "page.create",
+              workspaceId: boot.workspace.id,
+              spaceId,
+              parentId: parent,
+              ...(!!parent && !!parentRow && { parentRowId: parentRow }),
+              title: titleEncrypted ? ENCRYPTED_TITLE : newTitle.trim() || savedTemplate?.name || (starterTemplate && catalogNow()[starterTemplate]?.name) || t("Ohne Titel", "Untitled"),
+              kind: newKind,
+              // A workflow's schedule and "today" in the creator's time zone,
+              // as the {{Heute}} of a page template (#653).
+              ...((newKind === "workflow" || !!savedTemplate) && { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" }),
+              ...(savedTemplate
+                ? {
+                    templateId: savedTemplate.id,
+                    // Decided for the space the template was chosen for; in
+                    // another one the server's default.
+                    ...(!!savedTemplate.meta && savedTemplate.metaSpace === spaceId && { meta: savedTemplate.meta }),
+                    // The values typed under "Eigenschaftswerte" (#653): over
+                    // the template's, before its placeholders are filled.
+                    ...(!!templateFields && Object.keys(templateValues).length > 0 && { properties: templateValues }),
+                  }
+                : { starterTemplate }),
+              ...(newKind === "database" && !starterTemplate && !savedTemplate &&
+                (aiCreate && aiProposal
+                  ? { aiDatabase: proposalPayload(aiProposal) }
+                  : databaseChoicePayload(databaseChoice))),
+            }, () => form.requestSubmit());
+            if (result?.id && titleEncrypted && newTitle.trim())
+              try {
+                await openSpace(spaceId);
+                await act({ action: "e2ee.title", pageId: String(result.id), cipher: await encryptTitle(spaceId, String(result.id), newTitle.trim()) });
+              } catch (error) {
+                notifyError(error);
+              }
+            if (result?.id) {
+              if (newKind === "notebook" && notebookPdf && !savedTemplate) queueNotebookImport(String(result.id), notebookPdf);
+              // "Diagramm-Seite": draw.io opens for the new page's diagram.
+              if (starterTemplate && catalogNow()[starterTemplate]?.openDiagram)
+                queueDrawioOpen(String(result.id));
+              setNotebookPdf(null);
+              if (newKind === "database" && !starterTemplate && !savedTemplate && !aiCreate) rememberDatabaseKind(databaseChoice);
+              setCreate(false);
+              setAiCreate(false);
+              setAiProposal(null);
+              runWorkspaceAction(openPage(String(result.id)));
+              typing.into(caretFor(starterTemplate ? (catalogNow()[starterTemplate]?.kind ?? newKind) : newKind), newPageShown(String(result.id)));
+            } else {
+              // Not created: the words typed on go into the name's field.
+              const typed = typing.cancel();
+              if (typed) setNewTitle(newTitle + typed);
+            }
+          }));
         }}
       />
       {toRecord && (

@@ -41,7 +41,7 @@ test("react to a comment and to a paragraph", async ({ page }, info) => {
   await expect(menu).toBeVisible();
   if (info.project.name === "desktop") {
     // The compact selection menu opens the reactions in a separate popup.
-    await menu.getByRole("button", { name: "Auf den Absatz reagieren" }).click();
+    await menu.getByRole("menuitem", { name: "Auf den Absatz reagieren" }).click();
     await page.getByRole("menuitem", { name: "Mit 🎉 reagieren", exact: true }).click();
   } else {
     await menu.getByRole("menuitemcheckbox", { name: "Mit 🎉 reagieren" }).click();

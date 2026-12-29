@@ -123,7 +123,7 @@ async function mount(t: TestContext, { records = [record], random = 0, ...props 
     return n;
   };
   const click = async (name: string) => {
-    const button = [...host.querySelectorAll("button"), ...document.body.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || b.textContent) === name);
+    const button = [...host.querySelectorAll("button"), ...document.body.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || b.textContent.trim()) === name);
     assert.ok(button, `${name}: ${document.body.textContent}`);
     await act(async () => button.click());
   };
@@ -244,7 +244,7 @@ test("undoing a batch of all workspaces after going back to this one reloads its
   assert.deepEqual(list.paths.filter((path) => path.startsWith("/api/")), ["/api/tasks", "/api/records"]);
 });
 
-const failure = "Could not load. Please try again.";
+const failure = "Could not be loaded.";
 const rowsOf = (host: HTMLElement) => host.querySelectorAll("li[data-task-key]").length;
 const WORKSPACES = [{ id: "work", name: "Work" }, { id: "home", name: "Home" }];
 
@@ -254,14 +254,14 @@ for (const [view, widget] of [["page", undefined], ["widget", FILTERS]] as const
       const list = await mount(t);
       list.lost.add(path);
       await list.render(widget);
-      assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+      assert.deepEqual(list.errors, []);
       assert.match(list.host.textContent, new RegExp(failure));
       list.paths.length = 0;
       await list.settle();
       assert.equal(list.paths.length, 0);
       await list.click("Try again");
       await list.settle();
-      assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+      assert.deepEqual(list.errors, []);
       assert.match(list.host.textContent, new RegExp(failure));
       list.lost.clear();
       await list.click("Try again");
@@ -276,7 +276,7 @@ test("the first answer of all workspaces lost: \"Try again\" loads them", async 
   const list = await mount(t, { workspaces: WORKSPACES });
   list.lost.add("/api/tasks/all");
   await list.render();
-  assert.deepEqual(list.errors.splice(0), ["Connection lost"]);
+  assert.deepEqual(list.errors, []);
   assert.match(list.host.textContent, new RegExp(failure));
   list.lost.clear();
   await list.click("Try again");

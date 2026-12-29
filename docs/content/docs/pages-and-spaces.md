@@ -107,6 +107,8 @@ Der Stern in der Kopfzeile (auf dem Telefon **Favorit** im Menü `⋯`) legt ein
 - **Git-Export** (nur für Eigentümer des Bereichs, wenn die Administration ihn eingeschaltet hat): den Bereich täglich oder wöchentlich in ein Git-Repository übertragen, siehe [Git-Export eines Bereichs](/markdown-git-export#git-export-eines-bereichs),
 - in den Papierkorb verschieben. Der letzte aktive Bereich bleibt erhalten, bis ein weiterer existiert.
 
+**Bereich für neue Seiten** {since=0.17.1}: Unter **Einstellungen → Bereiche** wählst du für dich, welcher Bereich bei neuen Seiten vorausgewählt ist. **Automatisch** nimmt den der offenen Seite.
+
 ### Reihenfolge der Bereiche
 
 Eigentümer des Arbeitsbereichs legen die Reihenfolge der Bereiche in der Seitenleiste fest, für alle Mitglieder gleich:
@@ -128,7 +130,7 @@ Ein Klick auf den Namen eines Bereichs klappt seine Seiten zu oder wieder auf, e
 
 Flowplan merkt sich, was du auf- und zugeklappt hast – in deinem Konto, je Arbeitsbereich, geräteübergreifend: Seiten, Bereiche, Favoriten, Sammlungen und die Jahres- und Monatsordner von Journalen. Andere sehen deine Auswahl nicht.
 
-- **Geöffnete Seite:** Öffnest du eine Seite, klappen ihr Bereich und die Seiten darüber auf, damit sie in der Seitenleiste zu sehen ist; anderes klappt dabei nicht zu. Das gilt nur für den Besuch.
+- **Geöffnete Seite:** Ihr Bereich und die Seiten darüber klappen auf, anderes klappt nicht zu. Das gilt nur für den Besuch.
 - **Alle aufklappen / Alle zuklappen:** im Menü **…** eines Bereichs.
 - Beim Filtern des Seitenbaums ist alles mit Treffern offen.
 - Gelöschte Seiten und Bereiche fallen aus der gemerkten Auswahl heraus.
@@ -141,7 +143,7 @@ Oben links schließt ein Knopf die Leiste, rechts liegen **Posteingang** (mit Z�
 
 ### Einen Zweig in der Seitenleiste fokussieren {since=0.9.8}
 
-Rechtsklick auf eine Seite mit Unterseiten (auf dem Smartphone langes Drücken) → **Im Seitenbaum fokussieren**, oder `⋯` auf der geöffneten Seite → **Im Seitenbaum fokussieren**: Der Seitenbaum zeigt dann nur diese Seite und ihre Unterseiten, die Seite selbst oben und immer aufgeklappt.
+Rechtsklick (auf dem Smartphone langes Drücken) auf eine Seite mit Unterseiten oder `⋯` auf der geöffneten Seite → **Im Seitenbaum fokussieren**: Der Seitenbaum zeigt dann nur diese Seite und ihre Unterseiten, die Seite selbst oben und immer aufgeklappt.
 
 - Über dem Baum führt **←** eine Ebene höher, und der Pfad zeigt, wo du bist: Ein Klick auf eine Seite darüber fokussiert sie, ein Klick auf den Bereich zeigt den ganzen Baum. **×** (oder <kbd>Esc</kbd> im Baum) beendet den Fokus.
 - Öffnest du eine Seite außerhalb des Zweigs – über die Suche, einen Link oder Zurück/Vor –, zeigt der Seitenbaum wieder alles, mit einem kurzen Hinweis und **Wieder fokussieren**.

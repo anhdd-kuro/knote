@@ -307,7 +307,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                 <span className="ws-item-icon display-grid place-items-center rounded-fixed-10 bg-surface text-secondary-text" aria-hidden>
                   <EnvelopeSimple size={18} />
                 </span>
-                <div className="ws-item-text display-grid gap-fixed-3 min-w-0 text-md-plus">
+                <div className="ws-item-text display-grid gap-fixed-3 min-w-0 text-md-plus wrap-anywhere">
                   <strong>
                     {a.label || a.target.title || t("Ohne Titel", "Untitled")}
                     {a.target.deleted && <StatusBadge tone="warn">{t("Ziel im Papierkorb", "target in the trash")}</StatusBadge>}

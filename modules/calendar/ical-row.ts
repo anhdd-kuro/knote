@@ -1,20 +1,19 @@
 import type { CalendarRange } from "@/modules/database-model/database-calendar";
-import { cellText } from "@/modules/shared/cell-text";
 import { icsRecurrenceLines, parseRecurrence } from "@/modules/shared/recurrence";
 import type { Row } from "@/modules/shared/types";
 import type { EventDecor } from "./calendar-event-context";
 import { addDays, compactDate, icsText, utc } from "./ical-format";
 
 export function rowEventLines(row: Row, range: CalendarRange, options: {
-  titleFieldId: string;
+  title: string;
   decor: EventDecor | null;
   zone: string;
   uid: string;
   stamp: string;
   link: string;
 }) {
-  const { titleFieldId, decor, zone, uid, stamp, link } = options;
-  const title = cellText(row.cells[titleFieldId]) || "Ohne Titel";
+  const { decor, zone, uid, stamp, link } = options;
+  const title = options.title || "Ohne Titel";
   const lines = [
     "BEGIN:VEVENT",
     `UID:${uid}`,

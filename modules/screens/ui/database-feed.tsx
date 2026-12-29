@@ -24,6 +24,7 @@ import { cellText } from "@/modules/shared/cell-text";
 import type { Comment, Field, Row, MemberProfile, View } from "@/modules/shared/types";
 import { Avatar } from "@/modules/ui/ui/ui";
 function FeedEntry<CommentResult>({
+  databaseId,
   row,
   titleField,
   properties,
@@ -41,6 +42,7 @@ function FeedEntry<CommentResult>({
   folded,
   onFold,
 }: {
+  databaseId: string;
   // Folded (#981): title and properties, not the content; `onFold` toggles
   // (none when the view hides the content anyway).
   folded: boolean;
@@ -116,9 +118,9 @@ function FeedEntry<CommentResult>({
           <div className="feed-edit-document [border-top:theme(--spacing-fixed-1)_solid_var(--border)] pt-fixed-8">{editor.document}</div>
         </div>
       ) : (
-        <h3 className="feed-entry-title [line-height:1.4] m-[theme(--spacing-fixed-14)_0_theme(--spacing-fixed-12)]">
+        <h2 className="feed-entry-title [line-height:1.4] m-[theme(--spacing-fixed-14)_0_theme(--spacing-fixed-12)]">
           <button onClick={open}>{title}</button>
-        </h3>
+        </h2>
       )}
       {!editing && properties.length > 0 && (
         <dl className="feed-properties flex flex-wrap">
@@ -146,10 +148,10 @@ function FeedEntry<CommentResult>({
                 </p>
               }
             >
-              <ReadOnlyDocument html={preview.html} className="feed-document" />
+              <ReadOnlyDocument html={preview.html} className="feed-document" textPage={databaseId} />
             </FeedCompact>
           ) : (
-            <ReadOnlyDocument html={preview.html} className="feed-document" />
+            <ReadOnlyDocument html={preview.html} className="feed-document" textPage={databaseId} />
           )
         ) : (
           <p className="feed-empty muted">{t("Kein Dokumentinhalt", "No document content")}</p>
@@ -158,7 +160,7 @@ function FeedEntry<CommentResult>({
         {config.showComments && (
           <button
             onClick={open}
-            aria-label={t(`${comments} Kommentare zu ${title}`, `${comments} comments on ${title}`)}
+            aria-label={comments === 1 ? t(`1 Kommentar zu ${title}`, `1 comment on ${title}`) : t(`${comments} Kommentare zu ${title}`, `${comments} comments on ${title}`)}
           >
             <ChatCircle size={17} />
             {comments} {comments === 1 ? t("Kommentar", "Comment||noun") : t("Kommentare", "Comments")}
@@ -276,7 +278,7 @@ export default function DatabaseFeed<CommentResult>({
       {rows.length > 0 && (
         <div className="feed-toolbar flex items-center justify-between gap-fixed-12 flex-wrap m-[0_0_theme(--spacing-fixed-16)]">
           <p className="feed-count muted" role="status">
-            {Math.min(limit, rows.length)} {t("von", "of")}{" "}{rows.length} {t("Einträgen", "records")}
+            {rows.length === 1 ? t("1 Eintrag", "1 record") : <>{Math.min(limit, rows.length)} {t("von", "of")}{" "}{rows.length} {t("Einträgen", "records")}</>}
           </p>
           {foldable && (
             <button type="button" className="feed-fold-all gap-fixed-6 p-[theme(--spacing-fixed-4)_0]" onClick={() => setFolds(withFeedAllFolded(!allFolded))}>
@@ -289,6 +291,7 @@ export default function DatabaseFeed<CommentResult>({
       {shownRows.map((row) => (
         <FeedEntry
           key={`${row.id}-${view.feed?.content || "full"}`}
+          databaseId={databaseId}
           row={row}
           rowEvents={rowEvents(row)}
           titleField={fields[0]}

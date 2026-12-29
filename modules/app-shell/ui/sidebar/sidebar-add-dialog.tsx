@@ -15,6 +15,7 @@ import { ArrowLeft, CalendarCheck, CaretRight, ChatsCircle, ClockCounterClockwis
 import { Modal } from "@/modules/ui/ui/ui";
 import { nodeOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { isPhoneLayout } from "@/modules/ui/phone-media";
 import { MoveTargetPicker, searchHoldsEscape } from "@/modules/database-model/ui/move-target-picker";
 import { moveTargets, parseTargetValue } from "@/modules/database-model/move-targets";
@@ -72,6 +73,13 @@ export function SidebarAddDialog({ shell, tab, list, rows, anchor, onClose }: { 
   const pressed = useEffectEvent((e: Event) => {
     if (!phone && !box.current?.contains(nodeOf(e.target))) onClose();
   });
+  // From the second step back to the list, from the list out.
+  const leave = () => {
+    if (picking || databases) return back();
+    onClose();
+    // Else the focus is lost with the popover's search field.
+    if (anchor.opener.isConnected) anchor.opener.focus();
+  };
   // Escape closes only the popover (not the sidebar's edit mode), wherever
   // the focus is; in a page search with text it first empties the field.
   const escaped = useEffectEvent((e: KeyboardEvent) => {
@@ -79,13 +87,10 @@ export function SidebarAddDialog({ shell, tab, list, rows, anchor, onClose }: { 
     if (e.target instanceof HTMLInputElement && e.target.closest(".move-target-picker") && e.target.value) return;
     e.preventDefault();
     e.stopPropagation();
-    if (picking || databases) back();
-    else {
-      onClose();
-      // Else the focus is lost with the popover's search field.
-      if (anchor.opener.isConnected) anchor.opener.focus();
-    }
+    leave();
   });
+  // The phone's back does the same; its Modal is found by itself.
+  useBackLayer(!phone, leave);
   useSubscription(() => {
     const away = (e: Event) => pressed(e);
     const key = (e: KeyboardEvent) => escaped(e);

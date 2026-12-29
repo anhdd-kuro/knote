@@ -20,8 +20,12 @@ import { MigrationTermsButton } from "@/modules/onboarding/ui/migration-terms";
 function External({ href, children, label }: { href: string; children: ReactNode; label?: string }) {
   const t = useT();
   return (
-    <a className="about-link inline-flex items-center gap-fixed-6 min-w-[0] min-h-fixed-32 [font-weight:500]" href={href} target="_blank" rel="noopener" aria-label={label ? `${label} (${t("öffnet in neuem Tab", "opens in a new tab")})` : undefined}>
-      <span>{children}</span>
+    <a className="about-link inline-flex items-center gap-fixed-6 min-w-[0] min-h-fixed-32 [font-weight:500]" href={href} target="_blank" rel="noopener">
+      <span>
+        {label && <span className="sr-only">{label}: </span>}
+        {children}
+        {label && <span className="sr-only"> ({t("öffnet in neuem Tab", "opens in a new tab")})</span>}
+      </span>
       <ArrowSquareOut size={14} aria-hidden />
     </a>
   );

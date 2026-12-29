@@ -4,7 +4,7 @@
 // <iframe sandbox=""> from the preview route (modules/viewers/html-preview.ts):
 // no scripts, no forms, nothing loaded from elsewhere.
 import { lazy } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { HTML } from "./viewer-kinds";
 

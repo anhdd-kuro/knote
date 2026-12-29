@@ -5,7 +5,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { fileIdOf } from "@/modules/shared/file-cells";
-import { OFFICE_MODES, officeHash, officeModeFor, officePageUrl, type OfficeKind, type OfficeMode, type OfficeStart } from "@/modules/files/office-edit";
+import { OFFICE_MODES, officeHash, officeModeFor, officePageFrom, type OfficeKind, type OfficeMode, type OfficeStart } from "@/modules/files/office-edit";
 import { type OfficeOffer } from "@/modules/shared/office-formats";
 import { PAGE_LOCALE } from "@/modules/i18n/locale-tag";
 import { loadServerMessages, serverMessage } from "@/modules/i18n/server-message";
@@ -54,7 +54,7 @@ export function openOfficePage(fileId: string): boolean {
     location.hash = officeHash(fileId);
     return true;
   }
-  const tab = window.open(officePageUrl(fileId), "_blank");
+  const tab = window.open(officePageFrom(fileId, location.hash), "_blank");
   if (!tab) return false;
   // The page shows a frame of another server: it gets no way back here.
   tab.opener = null;

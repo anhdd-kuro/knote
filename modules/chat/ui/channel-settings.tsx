@@ -15,6 +15,8 @@ import { displayDateTime } from "@/modules/shared/display-date";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatClockTime } from "@/modules/ui/clock";
 import { useCallback, useId, useRef, useState, useMemo } from "react";
+import { useOnce } from "@/modules/ui/ui/use-once";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { Archive, ArrowsClockwise, Bell, ClockCounterClockwise, Copy, FileText, GearSix, Hash, LinkSimple, Lock, ShieldCheck, SignOut, Trash, UsersThree, WebhooksLogo, X } from "@phosphor-icons/react";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
@@ -44,7 +46,7 @@ import type { ChannelPerson } from "@/modules/chat/chat-settings";
 import type { ChatWebhookView } from "@/modules/chat/chat-webhooks";
 import { PresenceDot, usePresence, usePresenceWords } from "./presence";
 
-const EmojiPicker = dynamic(() => import("@/modules/ui/ui/emoji-picker"), { ssr: false });
+const EmojiPicker = dynamic(() => loadView(() => import("@/modules/ui/ui/emoji-picker")), { ssr: false });
 
 // How many people one request adds to a private channel.
 const MEMBERS_ADDED = 50;
@@ -927,6 +929,7 @@ function WebhooksSection({ channel }: { channel: ChannelSummary }) {
   const t = useT();
   const id = useId();
   const [status, run] = useSaveState();
+  const creating = useOnce();
   const [webhooks, setWebhooks] = useState<ChatWebhookView[] | null>(null);
   const [name, setName] = useState("");
   // The address just made: shown once, for this webhook.
@@ -999,13 +1002,13 @@ function WebhooksSection({ channel }: { channel: ChannelSummary }) {
         title={t("Neuer Webhook", "New webhook")}
         onSubmit={(e) => {
           e.preventDefault();
-          if (name.trim()) runSettingsAction(create());
+          if (name.trim()) runSettingsAction(creating.run(create));
         }}
       >
         <Row label={t("Name", "Name")} htmlFor={`${id}-name`} hint={t("So heißen seine Nachrichten im Kanal, solange das Programm keinen eigenen Namen schickt.", "The name its messages show in the channel, unless the program sends one of its own.")} wide>
           <div className="flex gap-2">
             <input id={`${id}-name`} className="input min-w-0 flex-1" value={name} maxLength={80} placeholder={t("z. B. Alertmanager", "e.g. Alertmanager")} onChange={(e) => setName(e.target.value)} disabled={channel.archived} />
-            <button type="submit" className="button primary flex-none" disabled={!name.trim() || channel.archived}>
+            <button type="submit" className="button primary flex-none" disabled={creating.busy || !name.trim() || channel.archived}>
               {t("Erstellen", "Create")}
             </button>
           </div>

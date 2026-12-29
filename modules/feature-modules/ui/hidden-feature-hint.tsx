@@ -5,10 +5,11 @@
 // every page, so only this check is in the shell; the hint itself loads
 // when a block is actually off.
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { FeatureModule } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 
-const HintBody = dynamic(() => import("./hidden-feature-hint-body"), { ssr: false });
+const HintBody = dynamic(() => loadView(() => import("./hidden-feature-hint-body"), { quiet: true }), { ssr: false });
 
 export function HiddenFeatureHint({ module, className, owner }: { module: FeatureModule | undefined; className?: string; owner?: boolean }) {
   const hidden = useHiddenModules();

@@ -10,10 +10,12 @@ With personal API tokens, scripts, n8n or Home Assistant access Flowplan; webhoo
 
 ## API tokens
 
-Under **Settings → API & AI assistants** you create tokens: with a name, **Read only**, **Read and write** or **Browser extension only**. The token is shown only once – afterwards only its beginning is visible. A **Read only** token is refused for every request that writes, including restoring backups and uploading files.
+Under **Settings → API & AI assistants** you create tokens: with a name, **Read only**, **Read and write** or **Browser extension only**. The token is shown only once, later just its beginning. A **Read only** token is refused for every request that writes, including restoring backups and uploading files.
 
 - **Browser extension only:** for the [browser extension](/browser-extension). The token only reaches /api/clipper/targets and /api/clipper/save; everywhere else it counts as no token.
 - **Marketplace check:** a tick when you create the token, off by default (not for **Browser extension only** tokens). The token then reaches the [import check](/marketplace#checking-an-import) of marketplace packages (`POST /api/marketplace/check`) – also as a **Read only** token, because the check keeps nothing. The permission never allows a real import; that still needs a **Read and write** token. Without the permission `/api/marketplace/check` answers 403.
+
+{since=0.17.1} ChatGPT [connects by signing in](/mcp#connect-by-signing-in).
 
 Every request with the token acts with your permissions:
 
@@ -45,13 +47,13 @@ Instead of `pageId`, `spaceId` exports a whole [space](/export#export-a-whole-sp
 
 {since=0.14.1} **Large databases:** `GET /api/pages/{pageId}?rows=slim` sends a database's records without what each one repeats or leaves empty (no `page_id`, no empty texts, `access` only when not `inherit` …), plus `rowsCursor`; with `&rowsSince=<cursor>` the answer has only what changed since (`rowsDelta`: changed records and the IDs of removed ones), or all records again when the cursor is too old. `GET /api/pages/{pageId}/rows?view=…&offset=…&limit=…` gives a view's records in windows, with its filters, sorts and search `q` applied on the server; `select=ids`, `all=1` and `format=csv` cover every record. Without `rows`, `GET /api/pages/{pageId}` keeps its full shape.
 
-Tokens never get administrator rights and cannot create further tokens. You can revoke them at any time in the same list; locked accounts lose their tokens automatically.
+Tokens never get administrator rights and cannot create further tokens. Revoke them at any time in the same list; locked accounts lose their tokens automatically.
 
 To connect Claude, ChatGPT or other AI assistants, use the [MCP server](/mcp) with a token like this.
 
 ## Idempotency-Key: retries without doubles
 
-A request can fail without an answer – the connection drops, a proxy times out – although Flowplan already applied it. So that a script can simply try again, every changing request takes the header `Idempotency-Key`: one key per logical action (e.g. a UUID v4, 8–128 characters of `A–Z a–z 0–9 _ -`), sent again **unchanged** with every retry of that action.
+A request can fail without an answer – the connection drops, a proxy times out – although Flowplan already applied it. For safe retries every changing request takes the header `Idempotency-Key`: one key per logical action (e.g. a UUID v4, 8–128 characters of `A–Z a–z 0–9 _ -`), sent again **unchanged** with every retry of that action.
 
 ```bash
 KEY=$(uuidgen)

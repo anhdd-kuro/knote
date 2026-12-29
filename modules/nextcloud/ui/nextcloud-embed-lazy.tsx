@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { Suspense, lazy } from "react";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import type { Locale } from "@/modules/i18n/i18n";
 
 import type { NextcloudContext } from "../nextcloud-consent";

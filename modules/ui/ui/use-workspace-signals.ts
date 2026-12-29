@@ -55,6 +55,10 @@ export const spread = (wanted: Wanted) => Math.random() * (wanted.boot ? 1000 : 
 // built anew for every viewer). The first change after a quiet time comes
 // at once.
 export const BOOT_GAP_MS = 10_000;
+// A refresh dropped because another page was just being opened is asked for
+// again after this long, until it goes through: lost, the page list stayed
+// old until the timed refresh.
+export const DROPPED_RETRY_MS = 400;
 export const PAGE_GAP_MS = 5_000;
 // When the first part of `wanted` may be fetched, given when each part was
 // fetched last.
@@ -66,7 +70,8 @@ export function useWorkspaceSignals(
   userId: string,
   workspaceId: string,
   openPage: RefObject<string | null>,
-  refresh: (only: { boot?: boolean; page?: boolean }) => Promise<void>,
+  // Answers `false` when the bootstrap was dropped for an opening page.
+  refresh: (only: { boot?: boolean; page?: boolean }) => Promise<false | void>,
   notified?: RefObject<() => void>,
   // false while the tab is signed out (the banner): no stream then.
   enabled = true,
@@ -79,6 +84,7 @@ export function useWorkspaceSignals(
     let pending: Wanted | null = null,
       timer: number | null = null,
       running = false,
+      stopped = false,
       timesOld = false;
     const last = { boot: -Infinity, page: -Infinity };
     const schedule = (delay: number) => {
@@ -96,14 +102,25 @@ export function useWorkspaceSignals(
       const wanted = { boot, page };
       pending = pending.boot && !boot ? { boot: true, page: false } : pending.page && !page ? { boot: false, page: true } : null;
       running = true;
+      const before = last.boot;
       if (boot) {
         last.boot = now;
         timesOld = false;
       }
       if (page) last.page = now;
       if (pending) schedule(nextAllowed(pending, last) - now);
-      const finish = () => { running = false; };
-      refreshWanted(wanted).then(finish, finish);
+      refreshWanted(wanted).then(
+        (done) => {
+          running = false;
+          if (done !== false || !boot || stopped) return;
+          last.boot = before;
+          pending = { boot: true, page: pending?.page ?? false };
+          schedule(DROPPED_RETRY_MS);
+        },
+        () => {
+          running = false;
+        },
+      );
     };
     const want = (wanted: Wanted) => {
       pending = pending ? { boot: pending.boot || wanted.boot, page: pending.page || wanted.page } : wanted;
@@ -174,6 +191,7 @@ export function useWorkspaceSignals(
       },
     });
     return () => {
+      stopped = true;
       stop();
       stopTimes();
       document.removeEventListener("visibilitychange", shown);

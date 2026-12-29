@@ -239,7 +239,7 @@ function RecordPanel<Result>({ open, onClose, pageId, rowId, title, mutate, onEr
             <>
               <div className="sh-url flex gap-fixed-6 items-center">
                 <input readOnly aria-label={t("Öffentlicher Link", "Public link")} value={publicUrl} onFocus={(e) => e.target.select()} />
-                <CopyButton className="button compact" value={publicUrl} onRefused={onError} />
+                <CopyButton className="button compact" value={publicUrl} />
                 <a className="icon-button" href={publicUrl} target="_blank" rel="noopener noreferrer" aria-label={t("Veröffentlichten Eintrag öffnen", "Open the published record")}>
                   <ArrowSquareOut aria-hidden />
                 </a>

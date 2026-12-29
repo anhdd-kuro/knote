@@ -9,6 +9,7 @@ import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { loadView } from "@/modules/ui/ui/load-view";
 import {
   AddressBook,
   ArrowsClockwise,
@@ -50,7 +51,7 @@ import { ContactAvatar } from "@/modules/ui/ui/contact-avatar";
 import { cn } from "@/modules/ui/cn";
 
 // Only loaded when opened (#1444).
-const ContactDuplicatesDialog = dynamic(() => import("./contact-duplicates"), { ssr: false });
+const ContactDuplicatesDialog = dynamic(() => loadView(() => import("./contact-duplicates")), { ssr: false });
 
 // GET /api/contacts?view=status (app/api/contacts/handler.ts).
 // carddavProperties: what the address book carries (#1444, modules/contacts/carddav.ts CARD_PROPERTIES).
@@ -284,8 +285,8 @@ function PageContactsMenu({ pageId, title, editable, selected, onChanged, onErro
       const details = [
         r.updated || r.skipped ? t(`${r.updated} aktualisiert, ${r.skipped} übersprungen (aus LDAP)`, `${r.updated} updated, ${r.skipped} skipped (from LDAP)`) : "",
         // The company as a link (#1444): new company records, or names left unlinked.
-        r.companiesCreated ? t(`${r.companiesCreated} Firmen neu angelegt`, `${r.companiesCreated} companies added`) : "",
-        r.companiesMissing ? t(`${r.companiesMissing} Firmen nicht verknüpft`, `${r.companiesMissing} companies not linked`) : "",
+        r.companiesCreated ? r.companiesCreated === 1 ? t("1 Firma neu angelegt", "1 company added") : t(`${r.companiesCreated} Firmen neu angelegt`, `${r.companiesCreated} companies added`) : "",
+        r.companiesMissing ? r.companiesMissing === 1 ? t("1 Firma nicht verknüpft", "1 company not linked") : t(`${r.companiesMissing} Firmen nicht verknüpft`, `${r.companiesMissing} companies not linked`) : "",
       ].filter(Boolean);
       showToast({
         text: r.created === 1 ? t("1 Kontakt importiert", "1 contact imported") : t(`${r.created} Kontakte importiert`, `${r.created} contacts imported`),

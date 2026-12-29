@@ -10,8 +10,8 @@
 // before that sends the comment once the composer has it.
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useRef, useState, type DragEvent } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { Avatar, reportError } from "@/modules/ui/ui/ui";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { commentKeySends } from "@/modules/editor-kit/comment-keys";
 import { takeDropped, type Dropped } from "@/modules/files/dropped-files";
@@ -19,8 +19,8 @@ import type { CommandAnswer } from "@/modules/shared/command-answer";
 import type { FieldTakeOver } from "@/modules/editor-kit/ui/comment-composer";
 import type { JsonValue } from "@/modules/shared/json-value";
 
-const loadForm = () => loadView(() => import("./page-comment-form"));
-const PageCommentForm = dynamic(loadForm, { ssr: false });
+const loadForm = () => import("./page-comment-form");
+const PageCommentForm = dynamic(() => loadView(loadForm), { ssr: false });
 let formLoaded: Promise<unknown> | null = null;
 
 export function PageCommentField({
@@ -73,7 +73,7 @@ export function PageCommentField({
     },
   }));
   const use = () => {
-    formLoaded ??= loadForm();
+    formLoaded ??= loadView(loadForm);
     formLoaded
       .then(() => {
         if (autoStart || field.current?.value || pressed.current) setFormShown(true);

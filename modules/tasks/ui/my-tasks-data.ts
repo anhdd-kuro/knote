@@ -88,6 +88,8 @@ export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 export const searchTexts = (entry: Entry) =>
   entry.kind === "task" ? [entry.task.text, entry.task.title, entry.task.record?.title ?? ""] : [entry.record.title, entry.record.database, entry.record.key];
 
+const asError = (e: Parameters<typeof errorText>[0]) => (e instanceof Error ? e : new Error(errorText(e)));
+
 export function useMyTasksData({
   ready,
   workspaceId,
@@ -146,12 +148,19 @@ export function useMyTasksData({
       }
     }, [onSeen, compact]);
   const behindRef = useRef({ tasks: false, records: false });
-  const [failed, setFailed] = useState({ tasks: false, records: false });
-  const answered = useCallback((source: "tasks" | "records", ok: boolean) => {
-    if (ok) behindRef.current[source] = false;
-    const value = behindRef.current[source];
+  // Why the shown filter's answer did not come (modules/ui/ui/load-state.tsx).
+  const [failed, setFailed] = useState<{ tasks: Error | null; records: Error | null }>({ tasks: null, records: null });
+  const answered = useCallback((source: "tasks" | "records", error: Error | null) => {
+    if (!error) behindRef.current[source] = false;
+    const value = behindRef.current[source] ? error : null;
     setFailed((now) => (now[source] === value ? now : { ...now, [source]: value }));
   }, []);
+  // Before the first answer the list itself says it; later, a message as well.
+  const loading = !tasks || (wantRecords && !records);
+  const loadingNowRef = useLiveRef(loading);
+  const announce = useCallback((error: Error) => {
+    if (loadingNowRef.current === false) onError(errorText(error));
+  }, [onError, loadingNowRef]);
   const tasksAsked = useRef(false);
   const recordsAsked = useRef(false);
   const tasksTurn = useRef(0);
@@ -168,19 +177,21 @@ export function useMyTasksData({
       tasksAsked.current = true;
       const result = await (first ? prefetchedOr(url, ask) : ask());
       if (signal?.aborted || turn !== tasksTurn.current || everywhereNowRef.current !== false) return;
-      answered("tasks", true);
+      answered("tasks", null);
       setTasks(result.tasks);
       setOthers(result.others || []);
       received([...result.tasks, ...(result.others || []).flatMap((w) => w.tasks)], result.personal, result.unassigned);
     } catch (e) {
       if (signal?.aborted) return;
-      if (turn === tasksTurn.current && everywhereNowRef.current === false) answered("tasks", false);
-      onError(errorText(e));
+      const error = asError(e);
+      if (turn === tasksTurn.current && everywhereNowRef.current === false) answered("tasks", error);
+      announce(error);
     }
-  }, [ready, workspaceId, done, onError, received, answered, everywhereNowRef]);
+  }, [ready, workspaceId, done, announce, received, answered, everywhereNowRef]);
   // Only the answer to the latest filter is shown (typing in the search
   // sends several).
   const recordsTurn = useRef(0);
+  const liveErrorRef = useRef<Error | null>(null);
   const askRecords = useCallback(async (signal?: AbortSignal, live = false) => {
     if (!ready || !wantRecords) return true;
     const turn = ++recordsTurn.current;
@@ -195,17 +206,21 @@ export function useMyTasksData({
       recordsAsked.current = true;
       const result = await (first ? prefetchedOr(url, ask) : ask());
       if (signal?.aborted || turn !== recordsTurn.current || everywhereNowRef.current !== false) return true;
-      answered("records", true);
+      answered("records", null);
       setRecords(result);
       return true;
     } catch (e) {
       if (signal?.aborted || turn !== recordsTurn.current) return true;
-      if (live) return false;
-      if (everywhereNowRef.current === false) answered("records", false);
-      onError(errorText(e));
+      const error = asError(e);
+      if (live) {
+        liveErrorRef.current = error;
+        return false;
+      }
+      if (everywhereNowRef.current === false) answered("records", error);
+      announce(error);
       return false;
     }
-  }, [ready, workspaceId, wantRecords, recordFilter, onError, answered, everywhereNowRef]);
+  }, [ready, workspaceId, wantRecords, recordFilter, announce, answered, everywhereNowRef]);
   const recordsRunning = useRef<Promise<boolean> | null>(null);
   const loadRecords = useCallback(async (signal?: AbortSignal) => {
     const request = askRecords(signal);
@@ -229,8 +244,8 @@ export function useMyTasksData({
         undefined, {}, signal,
       );
       if (signal?.aborted || turn !== allTurn.current || !everywhereNowRef.current) return;
-      answered("tasks", true);
-      answered("records", true);
+      answered("tasks", null);
+      answered("records", null);
       setTasks(result.tasks);
       setOthers([]);
       setRecords({ records: result.records, databases: [], limited: result.limited, views: [], properties: result.properties, statuses: result.statuses });
@@ -239,13 +254,14 @@ export function useMyTasksData({
       received(result.tasks, result.personal, result.unassigned);
     } catch (e) {
       if (signal?.aborted || turn !== allTurn.current) return;
+      const error = asError(e);
       if (everywhereNowRef.current) {
-        answered("tasks", false);
-        answered("records", false);
+        answered("tasks", error);
+        answered("records", error);
       }
-      onError(errorText(e));
+      announce(error);
     }
-  }, [ready, workspaceId, done, wantRecords, chosenKey, person, range, onError, received, answered, everywhereNowRef]);
+  }, [ready, workspaceId, done, wantRecords, chosenKey, person, range, announce, received, answered, everywhereNowRef]);
   const loadScope = useCallback((signal: AbortSignal) => (everywhere ? loadAll(signal) : loadTasks(signal)), [everywhere, loadAll, loadTasks]);
   useAbortableTask(loadScope, { onError: reportError });
   // Typing in the search waits for a pause.
@@ -271,7 +287,7 @@ export function useMyTasksData({
     lost: () => {
       if (latestRef.current?.everywhere !== false) return;
       behindRef.current.records = true;
-      answered("records", false);
+      answered("records", liveErrorRef.current ?? new Error());
     },
   }), [latestRef, answered]);
   const reloadBoth = useCallback(async () => {
@@ -283,10 +299,19 @@ export function useMyTasksData({
     setTasks(null);
     setRecords(null);
     setOthers([]);
-    setFailed({ tasks: false, records: false });
+    setFailed({ tasks: null, records: null });
   }, []);
+  // The placeholder again until both have answered.
+  const loadAgain = () => {
+    clear();
+    behindRef.current = { tasks: true, records: true };
+    reloadTasks().catch(reportError);
+    if (!everywhere) reloadRecords().catch(reportError);
+  };
   return {
-    failed: (failed.tasks && (filters.source !== "databases" || !tasks)) || (wantRecords && failed.records),
+    loading,
+    failed: (filters.source !== "databases" || !tasks ? failed.tasks : null) ?? (wantRecords ? failed.records : null),
+    loadAgain,
     tasks,
     setTasks,
     others,

@@ -218,8 +218,8 @@ export function useShellPreferences({ core, env }: { core: PageDataState; env: S
     if (!previous || previous.boot.startScreen !== boot.startScreen) setStartScreenLocal(boot.startScreen);
     // Vocabulary terms marked in texts (#1799, modules/vocabulary/ui/vocabulary-store.ts):
     // nothing is loaded where there is no vocabulary to read.
-    if (!previous || previous.boot.vocabulary !== boot.vocabulary || previous.boot.workspace.id !== boot.workspace.id || previous.boot.vocabularyMarks !== boot.vocabularyMarks)
-      configureVocabulary({ workspaceId: boot.vocabulary ? boot.workspace.id : null, marks: boot.vocabularyMarks !== false });
+    if (!previous || previous.boot.vocabulary !== boot.vocabulary || previous.boot.workspace.id !== boot.workspace.id || previous.boot.vocabularyMarks !== boot.vocabularyMarks || previous.boot.pages !== boot.pages)
+      configureVocabulary({ workspaceId: boot.vocabulary ? boot.workspace.id : null, marks: boot.vocabularyMarks !== false, pages: boot.pages });
     appliedPreferences.current = { boot, myTasksFolded, postponeKey };
     return subscribeToAppCacheClear(() => {
       appliedPreferences.current = null;

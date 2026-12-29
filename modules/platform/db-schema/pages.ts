@@ -39,4 +39,5 @@ export const pagesTable = pgTable("pages", {
   verified_at: text(),
   verified_by: text(),
   protected_at: text(),
+  full_width_below: bigint({ mode: "number" }).notNull().default(sql`0`),
 });

@@ -62,6 +62,7 @@ import { CardCheck } from "@/modules/ui/ui/card-check";
 import { SharedInteractions } from "./shared-interactions";
 import { SharedCanvas } from "./shared-canvas";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
+import { folderWideFromAbove } from "@/modules/folders/folder-width-server";
 import {
   PublicCalendar,
   PublicChart,
@@ -115,6 +116,16 @@ function publicValue(f: Field, value: Row["cells"][string], fields: Field[], opt
   if (!isFormattedText(f, fields)) return publicText(f, value, { ...options.reader, fields });
   if (!isTextCell(value) || !value.trim()) return "";
   return <InlineText value={value} links={options.links} oneLine={!options.block} />;
+}
+// The same on a card or in a list, which are links themselves: a checkbox
+// with its name, for a box or a "Yes" alone says nothing there.
+function cardValue(f: Field, row: Pick<Row, "cells">, fields: Field[], reader: PublicReader) {
+  const value = row.cells[f.id];
+  if (f.type === "checkbox") {
+    const { t } = reader;
+    return <CardCheck name={f.name} checked={value === true} state={value === true ? t("Abgehakt", "Checked") : t("Nicht abgehakt", "Not checked")} />;
+  }
+  return publicValue(f, value, fields, { links: false, reader });
 }
 
 type PublishedPageProps = {
@@ -399,7 +410,7 @@ async function renderPublishedPage({
     );
   return (
     <main
-      className={`${publicPageClass({ wide: !!page.full_width, database: page.kind === "database", compactHeader: compactHead, externalLinkIcon: !publication || !!publication.external_link_icon, appearance: look })}${nodes ? " with-site-nav" : ""}`}
+      className={`${publicPageClass({ wide: !!page.full_width || (await folderWideFromAbove(page)), database: page.kind === "database", compactHeader: compactHead, externalLinkIcon: !publication || !!publication.external_link_icon, appearance: look })}${nodes ? " with-site-nav" : ""}`}
     >
       {/* The look of the workspace (#196) with the publication's own accent
           over it – its palette derived for light and dark (#732). */}
@@ -629,12 +640,12 @@ async function renderPublishedPage({
             );
           })}
           {records.length > 50 && (
-            <p className="muted">{records.length - 50} {t("weitere Einträge – in der Tabelle oder Liste zu sehen.", "more records – visible in the table or list.")}</p>
+            <p className="muted">{records.length === 51 ? t("1 weiterer Eintrag – in der Tabelle oder Liste zu sehen.", "1 more record – visible in the table or list.") : <>{records.length - 50} {t("weitere Einträge – in der Tabelle oder Liste zu sehen.", "more records – visible in the table or list.")}</>}</p>
           )}
         </div>
       ) : d && !record && activeView?.type === "checklist" ? (
         await PublicChecklist({ records, fields: d.fields, view: activeView, settings: d.settings,
-          value: (f, r) => publicValue(f, r.cells[f.id], d.fields, { links: false, reader }),
+          value: (f, r) => cardValue(f, r, d.fields, reader),
           recordLink: (r) => rowHref(r.id) })
       ) : d && !record && activeView?.type === "chart" ? (
         await PublicChart({ records, fields: d.fields, view: activeView, sprints: reader.sprints })
@@ -664,7 +675,7 @@ async function renderPublishedPage({
                   {cardRows(cardFields(visible || [], r.cells, [d.fields[0]?.id])).map((row) => (
                     <span key={row.kind} className={`card-row card-row-${row.kind}`}>
                       {row.fields.map((f) => (
-                        <span key={f.id}>{f.type === "checkbox" ? <CardCheck name={f.name} checked={r.cells[f.id] === true} state={r.cells[f.id] === true ? t("Abgehakt", "Checked") : t("Nicht abgehakt", "Not checked")} /> : publicValue(f, r.cells[f.id], d.fields, { links: false, reader })}</span>
+                        <span key={f.id}>{cardValue(f, r, d.fields, reader)}</span>
                       ))}
                     </span>
                   ))}
@@ -686,7 +697,7 @@ async function renderPublishedPage({
                 {cardFields(visible || [], r.cells, [d.fields[0]?.id], { unticked: false })
                   .map((f) => (
                     <span key={f.id}>
-                      {publicValue(f, r.cells[f.id], d.fields, { links: false, reader })}
+                      {cardValue(f, r, d.fields, reader)}
                     </span>
                   ))}
               </span>
@@ -827,7 +838,7 @@ async function PublicBoard({
           aria-label={t(`Gruppe ${g.label}`, `Group ${g.label}`)}
         >
           <header>
-            <span className={field && g.value !== null && field.optionColors ? choiceChipClass(field, g.label) : "tag tag-gray"}>{g.label}</span>
+            <span className={field && g.value !== null && field.optionColors ? choiceChipClass(field, g.label) : "tag tag-gray"} title={g.label}>{g.label}</span>
             <span className="muted">{g.rows.length}</span>
           </header>
           {g.rows.map((r) => (
@@ -840,7 +851,7 @@ async function PublicBoard({
                 {cardRows(cardFields(visible, r.cells, [fields[0]?.id, field?.id])).map((row) => (
                   <span key={row.kind} className={`card-row card-row-${row.kind}`}>
                     {row.fields.map((f) => (
-                      <span key={f.id}>{f.type === "checkbox" ? <CardCheck name={f.name} checked={r.cells[f.id] === true} state={r.cells[f.id] === true ? t("Abgehakt", "Checked") : t("Nicht abgehakt", "Not checked")} /> : publicValue(f, r.cells[f.id], fields, { links: false, reader })}</span>
+                      <span key={f.id}>{cardValue(f, r, fields, reader)}</span>
                     ))}
                   </span>
                 ))}

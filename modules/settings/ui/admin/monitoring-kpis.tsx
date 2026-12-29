@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { HardDrives, PaperPlaneTilt, Sparkle, TrendDown, TrendUp, Users, WarningCircle, type Icon } from "@phosphor-icons/react";
 import type { MonitoringOverviewTab } from "@/modules/admin-console/admin-monitoring";
+import { counted } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Sparkline } from "@/modules/ui/ui/sparkline";
 import { cn } from "@/modules/ui/cn";
@@ -88,7 +89,7 @@ export function Kpis({ d }: { d: MonitoringOverviewTab }) {
               </Delta>
             )
           }
-          note={!d.health.ai.enabled ? t("KI ausgeschaltet", "AI switched off") : t(`${num(sum(d.ai.days.map((x) => x.requests)))} Anfragen`, `${num(sum(d.ai.days.map((x) => x.requests)))} requests`)}
+          note={!d.health.ai.enabled ? t("KI ausgeschaltet", "AI switched off") : counted(t, "requests", sum(d.ai.days.map((x) => x.requests)))}
         >
           <Sparkline values={tokens} label={t("KI-Tokens je Tag, 14 Tage", "AI tokens per day, 14 days")} height={26} />
         </KpiTile>
@@ -106,7 +107,7 @@ export function Kpis({ d }: { d: MonitoringOverviewTab }) {
               </Delta>
             )
           }
-          note={on ? t(`Quote ${percent(e.requests ? e.errors / e.requests : 0)} · ${num(e.requests)} Anfragen`, `rate ${percent(e.requests ? e.errors / e.requests : 0)} · ${num(e.requests)} requests`) : t("Statistik aus", "statistics off")}
+          note={on ? `${t(`Quote ${percent(e.requests ? e.errors / e.requests : 0)}`, `rate ${percent(e.requests ? e.errors / e.requests : 0)}`)} · ${counted(t, "requests", e.requests)}` : t("Statistik aus", "statistics off")}
         >
           <Sparkline values={e.hourly} label={t("Fehler (5xx) je Stunde, 24 Std.", "Errors (5xx) per hour, 24 h")} tone={2} height={26} />
         </KpiTile>

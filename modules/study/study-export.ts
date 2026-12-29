@@ -70,7 +70,7 @@ export async function studyExport(user: Identity, raw: z.input<typeof exportInpu
   const sorted = [...cards].sort((a, b) => a.position - b.position || (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0) || (a.sub < b.sub ? -1 : 1));
   for (let i = 0; i < sorted.length; i += 500) {
     const part = sorted.slice(i, i + 500);
-    const derived = await cardsOfRows(settings, deck.fields, await rowsOf(deck.page.id, [...new Set(part.map((c) => c.rowId))]));
+    const derived = await cardsOfRows(settings, deck.fields, await rowsOf(deck.page.id, [...new Set(part.map((c) => c.rowId))]), user);
     for (const c of part) {
       const card = derived.get(c.rowId)?.find((d) => d.sub === c.sub);
       if (!card) continue;
@@ -142,7 +142,7 @@ export async function studyAnkiExport(user: Identity, raw: z.input<typeof export
   for (let i = 0; i < rowIds.length; i += 500) {
     const part = rowIds.slice(i, i + 500);
     const stored = await rowsOf(deck.page.id, part);
-    const derived = await cardsOfRows(settings, deck.fields, stored);
+    const derived = await cardsOfRows(settings, deck.fields, stored, user);
     const cellsOf = new Map<string, Row["cells"]>(stored.map((r) => [r.id, JSON.parse(r.cells || "{}")]));
     for (const rowId of part) {
       const list = (derived.get(rowId) || []).filter((c) => allowed.has(cardKey(rowId, c.sub)));

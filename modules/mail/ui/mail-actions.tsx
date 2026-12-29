@@ -16,6 +16,7 @@ import { mailCardDate, mailCardFor, mailCardHtml, mailExcerpt, type MailCardAttr
 import { aiNoticeNeeded } from "@/modules/mail/mail-app/prefs";
 import { envelopeKey, type ListedEnvelope } from "@/modules/mail/mail-app/inbox";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { showCopyRefused } from "@/modules/ui/ui/copy-refused";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { api, Modal, showNotice } from "@/modules/ui/ui/ui";
@@ -109,9 +110,14 @@ export function MailCardDialog({ envelope, mail, onClose }: { envelope: ListedEn
       const attrs = await card();
       const html = mailCardHtml(attrs, { noSubject: t("(ohne Betreff)", "(no subject)") });
       const text = [attrs.subject || t("(ohne Betreff)", "(no subject)"), [attrs.from, mailCardDate(attrs.date)].filter(Boolean).join(" · "), attrs.excerpt].filter(Boolean).join("\n");
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write)
-        await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
-      else await navigator.clipboard.writeText(text);
+      try {
+        if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write)
+          await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
+        else await navigator.clipboard.writeText(text);
+      } catch {
+        showCopyRefused(text);
+        return setBusy("");
+      }
       showNotice(t("Mail-Karte kopiert. Füge sie in eine Seite ein.", "Mail card copied. Paste it into a page."));
       onClose();
     } catch (e) {

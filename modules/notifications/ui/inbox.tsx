@@ -88,27 +88,39 @@ const categoryIcon = {
 } satisfies Record<NotificationCategory, Icon>;
 // The styles of the inbox (Tailwind, unit U4+; formerly app/inbox.css).
 // A row (li, `group`): hover and focus show its tools in place of the time;
-// by touch (hover-none) the ⋯ menu instead. With a mouse nothing moves under
+// by touch (hover-none, any-pointer-coarse – also where a touch screen reports
+// a hover: an iPad with a trackpad, some Android phones) the ⋯ menu instead.
+// With a mouse alone (hover-hover:not-any-pointer-coarse) nothing moves under
 // the pointer (#1765): the time keeps its room while the tools stand over it,
 // and a row with a control at its end (ASIDE) keeps the room of the tools
 // free all the time. Its text takes the full width
 // (the panel is 390px wide); the action stands below the text.
 const ITEM =
-  "group relative flex flex-wrap border-b border-border last:border-b-0 hover:bg-hover focus-within:bg-hover touch-hover:bg-transparent touch-hover:bg-position-[0_0]";
+  "group relative flex flex-wrap border-b border-border last:border-b-0 not-any-pointer-coarse:hover:bg-hover focus-within:bg-hover touch-hover:bg-transparent touch-hover:bg-position-[0_0] any-pointer-coarse:hover:bg-transparent";
 const ROW =
-  "flex basis-full min-w-0 items-start gap-2.5 pt-3 pr-3 pb-3 pl-3 border-none text-left [font-size:inherit] hover-none:pr-10 pointer-coarse:pr-14";
+  "flex basis-full min-w-0 items-start gap-2.5 pt-3 pr-3 pb-3 pl-3 border-none text-left [font-size:inherit] hover-none:pr-10 any-pointer-coarse:pr-10";
 const TIME =
-  "flex-none pt-0.5 text-muted-foreground text-xs whitespace-nowrap tabular-nums group-hover:invisible hover-hover:group-focus-within:invisible";
-const ASIDE = "hover-hover:pr-28";
-const TIME_ASIDE = "hover-hover:absolute hover-hover:top-3 hover-hover:right-3";
+  "flex-none pt-0.5 text-muted-foreground text-xs whitespace-nowrap tabular-nums not-any-pointer-coarse:group-hover:invisible hover-hover:not-any-pointer-coarse:group-focus-within:invisible";
+const ASIDE = "hover-hover:not-any-pointer-coarse:pr-28";
+const TIME_ASIDE = "hover-hover:not-any-pointer-coarse:absolute hover-hover:not-any-pointer-coarse:top-3 hover-hover:not-any-pointer-coarse:right-3";
 const TEXT = "flex-1 min-w-0 flex flex-col gap-0.5";
 const LINE =
-  "inbox-line text-md-plus text-secondary-text line-clamp-2 leading-[1.4] [&_strong]:text-foreground";
+  "inbox-line text-md-plus text-secondary-text line-clamp-2 any-pointer-coarse:@max-[40rem]/inbox:line-clamp-3 any-pointer-coarse:@max-[40rem]/inbox:wrap-anywhere leading-[1.4] [&_strong]:text-foreground";
 const PLACE = "text-muted-foreground";
 const DETAIL = "inbox-detail text-sm-plus text-muted-foreground line-clamp-2";
-const CARET = "inbox-caret text-muted-foreground flex-none";
+const CARET = "inbox-caret text-muted-foreground flex-none any-pointer-coarse:@max-[40rem]/inbox:hidden";
 const TOOLS =
-  "inbox-tools absolute top-1.5 right-2 hidden gap-0.5 rounded-control bg-hover group-hover:flex hover-hover:group-focus-within:flex";
+  "inbox-tools absolute top-1.5 right-2 hidden gap-0.5 rounded-control bg-hover not-any-pointer-coarse:group-hover:flex hover-hover:not-any-pointer-coarse:group-focus-within:flex";
+// Narrow and by touch, a row of two lines gives the first one the whole width:
+// the time stands at the end of the second.
+const TWO_LINES = {
+  row: "any-pointer-coarse:@max-[40rem]/inbox:display-grid any-pointer-coarse:@max-[40rem]/inbox:grid-cols-[1.5rem_minmax(0,1fr)_auto] any-pointer-coarse:@max-[40rem]/inbox:gap-y-0.5",
+  face: "row-start-1 row-end-3",
+  text: "any-pointer-coarse:@max-[40rem]/inbox:contents",
+  line: "col-start-2 -col-end-1",
+  detail: "row-2 col-2",
+  time: "row-2 col-3",
+};
 // The face: the person (an avatar of a fixed size, #639) or the type, tinted by its group.
 const FACE =
   "relative flex-none inline-flex size-6 items-center justify-center rounded-[50%] [&_.avatar]:size-6 [&_.avatar]:text-[0.625rem]";
@@ -128,7 +140,7 @@ const TONES = {
 const CRITICAL_TONE = "text-inbox-red bg-inbox-red-bg";
 const WARN_TONE = "text-inbox-amber bg-inbox-amber-bg";
 const toneOf = (category: NotificationCategory, severity?: string) => (severity === "critical" ? CRITICAL_TONE : TONES[category]);
-const SEVERITY = "inline-flex items-center mr-1.5 px-1.5 rounded-control text-xs font-bold tracking-[0.03em] uppercase";
+const SEVERITY = "inline-block max-w-full overflow-hidden text-ellipsis align-bottom mr-1.5 px-1.5 rounded-control text-xs font-bold tracking-[0.03em] uppercase";
 const CTA = "flex basis-full flex-none items-center gap-1.5 -mt-1.5 pt-0 pr-3 pb-3 pl-11 pointer-coarse:[&>button]:min-h-11";
 // The filter's menu: 250px, rows of the app's menu.
 const MENU = "dropdown w-62.5";
@@ -283,7 +295,7 @@ export function Inbox(props: InboxProps) {
   // rows (#697).
   const moreMenu = (id: string, name: string, items: ReactNode) => (
     <Dropdown.Root open={menu === id} onOpenChange={(open) => setMenu(open ? id : null)}>
-      <Dropdown.Trigger className="icon-button inbox-more absolute top-1.5 right-1.5 hidden hover-none:inline-flex pointer-coarse:size-11" aria-label={t(`Aktionen: ${name}`, `Actions: ${name}`)}>
+      <Dropdown.Trigger className="icon-button inbox-more absolute top-1.5 right-1.5 hidden hover-none:inline-flex any-pointer-coarse:inline-flex any-pointer-coarse:size-11" aria-label={t(`Aktionen: ${name}`, `Actions: ${name}`)}>
         <DotsThree weight="bold" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Portal>
@@ -314,13 +326,14 @@ export function Inbox(props: InboxProps) {
     const decide = (decision: "approve" | "decline") =>
       command([i.n.id], { action: "share.request.decide", pageId: i.n.page_id, email: request, decision }, () => patchOlder(new Set([i.n.id]), "delete"));
     // The person's avatar; a row without one shows its type, tinted.
+    const twoLines = !i.n.markup && !!(i.line.detail || i.line.severity);
     const face = (
-      <span className={cn(FACE, !i.line.actor && toneOf(i.line.category, i.line.severity))} data-category={i.line.category} data-severity={i.line.severity}>
+      <span className={cn(FACE, twoLines && TWO_LINES.face, !i.line.actor && toneOf(i.line.category, i.line.severity))} data-category={i.line.category} data-severity={i.line.severity}>
         {i.line.actor ? <Avatar name={i.line.actor.name} userId={i.line.actor.id} /> : <Glyph size={14} weight="bold" aria-hidden />}
       </span>
     );
     const time = (
-      <time className={cn(TIME, !!i.n.markup && TIME_ASIDE)} dateTime={i.date.toISOString()} title={formatDateTime(i.date, undefined)}>
+      <time className={cn(TIME, !!i.n.markup && TIME_ASIDE, twoLines && TWO_LINES.time)} dateTime={i.date.toISOString()} title={formatDateTime(i.date, undefined)}>
         {relativeTime(i.n.created_at, now, props.locale)}
       </time>
     );
@@ -332,8 +345,8 @@ export function Inbox(props: InboxProps) {
     // Unread is a bold text, not a dot.
     const strong = i.unread ? "[&_strong]:font-semibold" : "[&_strong]:font-medium";
     const text = (
-      <span className={TEXT}>
-        <span className={cn(LINE, strong)}>
+      <span className={cn(TEXT, twoLines && TWO_LINES.text)}>
+        <span className={cn(LINE, twoLines && TWO_LINES.line, strong)}>
           {i.line.plain ? (
             <span className={cn("text-foreground", i.unread ? "font-semibold" : "font-medium")}>{i.line.title}</span>
           ) : i.line.actor ? (
@@ -346,7 +359,7 @@ export function Inbox(props: InboxProps) {
           {i.line.place && <span className={PLACE}> · {i.line.place}</span>}
         </span>
         {(i.line.detail || severity) && (
-          <span className={DETAIL}>
+          <span className={cn(DETAIL, TWO_LINES.detail)}>
             {severity}
             {i.line.detail}
           </span>
@@ -370,7 +383,7 @@ export function Inbox(props: InboxProps) {
             {i.unread && <span className="sr-only">{t("Ungelesen", "Unread")}</span>}
             {face}
             <span className={TEXT}>
-              <span className={cn(LINE, "line-clamp-none whitespace-normal text-foreground", strong)}>
+              <span className={cn(LINE, "line-clamp-none any-pointer-coarse:@max-[40rem]/inbox:line-clamp-none whitespace-normal text-foreground", strong)}>
                 <NotificationText value={i.n.markup} members={props.members} />
               </span>
             </span>
@@ -380,7 +393,7 @@ export function Inbox(props: InboxProps) {
             </button>
           </div>
         ) : (
-          <button type="button" className={cn("notification-row", ROW)} onClick={() => open(i)}>
+          <button type="button" className={cn("notification-row", ROW, twoLines && TWO_LINES.row)} onClick={() => open(i)}>
             {i.unread && <span className="sr-only">{t("Ungelesen", "Unread")}</span>}
             {face}
             {text}
@@ -484,20 +497,20 @@ export function Inbox(props: InboxProps) {
     return (
       <Fragment key={key}>
         <li className={cn("notification-item inbox-cluster", ITEM, unread && "unread")}>
-          <button type="button" className={cn("notification-row", ROW, ASIDE)} aria-expanded={isOpen} onClick={toggle}>
+          <button type="button" className={cn("notification-row", ROW, TWO_LINES.row, ASIDE)} aria-expanded={isOpen} onClick={toggle}>
             {unread > 0 && <span className="sr-only">{t(`${unread} ungelesen`, `${unread} unread`)}</span>}
-            <span className={cn(FACE, toneOf(first.line.category, severity))} data-category={first.line.category} data-severity={severity}>
+            <span className={cn(FACE, TWO_LINES.face, toneOf(first.line.category, severity))} data-category={first.line.category} data-severity={severity}>
               <Glyph size={14} weight="bold" aria-hidden />
               <span className={cn("inbox-stack", BADGE, toneOf(first.line.category, severity))} aria-hidden>
                 {list.length}
               </span>
             </span>
-            <span className={TEXT}>
-              <span className={cn(LINE, unread ? "[&_strong]:font-semibold" : "[&_strong]:font-medium")}>
+            <span className={cn(TEXT, TWO_LINES.text)}>
+              <span className={cn(LINE, TWO_LINES.line, unread ? "[&_strong]:font-semibold" : "[&_strong]:font-medium")}>
                 <strong>{title}</strong>
                 {first.line.place && <span className={PLACE}> · {first.line.place}</span>}
               </span>
-              <span className={DETAIL}>
+              <span className={cn(DETAIL, TWO_LINES.detail)}>
                 {first.line.severity && (
                   <span className={cn(SEVERITY, severity === "critical" ? CRITICAL_TONE : WARN_TONE)} data-severity={list.some((i) => i.line.severity === "critical") ? "critical" : first.line.severity}>
                     {list.some((i) => i.line.severity === "critical") ? t("Kritisch", "Critical") : t("Warnung", "Warning")}
@@ -510,7 +523,7 @@ export function Inbox(props: InboxProps) {
                   .join(" · ")}
               </span>
             </span>
-            <time className={cn(TIME, TIME_ASIDE)} dateTime={first.date.toISOString()}>{relativeTime(first.n.created_at, now, props.locale)}</time>
+            <time className={cn(TIME, TIME_ASIDE, TWO_LINES.time)} dateTime={first.date.toISOString()}>{relativeTime(first.n.created_at, now, props.locale)}</time>
             {isOpen ? <CaretDown className={CARET} aria-hidden /> : <CaretRight className={CARET} aria-hidden />}
           </button>
           <span className={TOOLS}>
@@ -558,7 +571,7 @@ export function Inbox(props: InboxProps) {
   const panel = !!props.onClose;
 
   return (
-    <div className={cn("inbox inbox-tints", panel ? "flex h-full min-h-0 flex-col" : "max-w-215")}>
+    <div className={cn("inbox inbox-tints @container/inbox", panel ? "flex h-full min-h-0 flex-col" : "max-w-215")}>
       <header className="flex flex-none items-center gap-0.5 px-3 pt-2.5 pb-1.5">
         <h1 className="m-0 mr-auto text-md-plus font-bold leading-[1.2]">{t("Posteingang", "Inbox")}</h1>
         {props.onClose && (

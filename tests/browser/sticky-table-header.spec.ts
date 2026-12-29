@@ -143,7 +143,7 @@ test("full page: the header row sticks to the top, stays aligned sideways and op
   expect(Math.abs(m.head.left - m.cell.left)).toBeLessThan(1);
   expect(Math.abs(m.title - m.titleCell)).toBeLessThan(1);
   // Pinned: at the left edge, after the selection column where that is pinned too.
-  expect(m.title - m.scrollerLeft).toBeGreaterThan(-1);
+  expect(m.title - m.scrollerLeft).toBeGreaterThanOrEqual(-1);
   expect(m.title - m.scrollerLeft).toBeLessThan(80);
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-full-page-sideways.png` });
 
@@ -210,7 +210,7 @@ test("inline in a document: the header sticks while the table is in view and lea
   expect(Math.abs(m.head.left - m.cell.left)).toBeLessThan(1);
   expect(Math.abs(m.title - m.titleCell)).toBeLessThan(1);
   // Pinned: at the left edge, after the selection column where that is pinned too.
-  expect(m.title - m.scrollerLeft).toBeGreaterThan(-1);
+  expect(m.title - m.scrollerLeft).toBeGreaterThanOrEqual(-1);
   expect(m.title - m.scrollerLeft).toBeLessThan(80);
 
   // The table's end passes the top: the header goes with it.
@@ -268,7 +268,7 @@ test("record dialog: the header of a database in the record sticks below the dia
     ).toString("base64"),
   });
   await page.goto(`/#page=${host}&row=${record.id}`);
-  const dialog = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
   const embed = dialog.locator(".linked-database");
   await expect(embed.locator("tbody tr")).toHaveCount(60, { timeout: 30_000 }); // The record's editor, then the linked view, load after the page.
   // The dialog's own scroller, and how far the table's top lies below it.

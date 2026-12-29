@@ -48,7 +48,7 @@ function MemberItem({ member: m }: { member: Member }) {
   return (
     <li className="ws-item [border-top:theme(--spacing-fixed-1)_solid_var(--border)] ws-member">
       <Avatar name={m.name} userId={m.id} />
-      <div className="ws-item-text display-grid gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
+      <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
         <strong>
           {m.name}
           {m.id === boot.user.id && <span className="ws-you p-[0_theme(--spacing-fixed-7)] rounded-control [background:var(--hover)] text-secondary-text [font-size:var(--text-sm)] [font-weight:500]">{t("du", "you")}</span>}
@@ -82,7 +82,13 @@ function MemberItem({ member: m }: { member: Member }) {
               const role = select.value;
               // The reset below comes back here as a change to the role the member has.
               if (role === m.role) return;
-              if (role === "remove" && !(await confirmDanger(t(`${m.name} aus dem Arbeitsbereich entfernen?`, `Remove ${m.name} from the workspace?`), t("Entfernen", "Remove")))) {
+              if (role === "remove" && !(await confirmDanger(
+                t(
+                  `${m.name} aus dem Arbeitsbereich entfernen? Die Bereiche der Person gehen an dich über, auch die privaten: Du kannst danach lesen, was darin steht.`,
+                  `Remove ${m.name} from the workspace? Their spaces go to you, private ones included: you can then read what is in them.`,
+                ),
+                t("Entfernen", "Remove"),
+              ))) {
                 // Back to the role, with the change event the styled Select
                 // shows its label from – a plain assignment left it on
                 // "Entfernen" (#745).
@@ -192,13 +198,13 @@ function GroupPicker({ id, value, onChange, disabled, note }: { id: string; valu
 function InviteItem({ invite: i }: { invite: Invite }) {
   const t = useT();
   const roleName = useRoleName();
-  const { boot, act, onError } = useUserSettings();
+  const { boot, act } = useUserSettings();
   return (
     <li className="ws-item [border-top:theme(--spacing-fixed-1)_solid_var(--border)] ws-invite">
       <span className="ws-item-icon display-grid place-items-center rounded-[theme(--spacing-fixed-10)] [background:var(--surface)] text-secondary-text" aria-hidden>
         <EnvelopeSimple size={18} />
       </span>
-      <div className="ws-item-text display-grid gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
+      <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
         <strong className="ws-break wrap-anywhere">{i.email}</strong>
         <span className="ws-badges flex flex-wrap items-center gap-fixed-6 mt-fixed-2">
           <StatusBadge tone="warn">{t("Ausstehend", "Pending")}</StatusBadge>
@@ -226,7 +232,6 @@ function InviteItem({ invite: i }: { invite: Invite }) {
             className="button"
             title={t("Wer den Link angemeldet öffnet, nimmt die Einladung an – gib ihn nur der eingeladenen Person.", "Whoever opens the link signed in takes the invitation – give it only to the invited person.")}
             value={() => `${location.origin}/?invite=${i.token}`}
-            onRefused={onError}
           >
             {t("Link kopieren", "Copy link")}
           </CopyButton>
@@ -255,7 +260,7 @@ function InviteLinkItem({ link: l }: { link: InviteLinkRow }) {
       <span className="ws-item-icon display-grid place-items-center rounded-[theme(--spacing-fixed-10)] [background:var(--surface)] text-secondary-text" aria-hidden>
         <LinkSimple size={18} />
       </span>
-      <div className="ws-item-text display-grid gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
+      <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
         <strong>{t("Einladungslink", "Invite link")}</strong>
         <span className="ws-badges flex flex-wrap items-center gap-fixed-6 mt-fixed-2">
           {l.usedUp ? <StatusBadge tone="warn">{t("Ausgeschöpft", "Used up")}</StatusBadge> : <StatusBadge tone="ok">{t("Aktiv", "Active")}</StatusBadge>}
@@ -264,7 +269,7 @@ function InviteLinkItem({ link: l }: { link: InviteLinkRow }) {
         </span>
         <small data-invite-link-uses>
           {[
-            l.maxUses ? t(`${l.uses} von ${l.maxUses} Beitritten`, `${l.uses} of ${l.maxUses} joins`) : t(`${l.uses} Beitritte`, `${l.uses} joins`),
+            l.maxUses ? t(`${l.uses} von ${l.maxUses} Beitritten`, `${l.uses} of ${l.maxUses} joins`) : l.uses === 1 ? t("1 Beitritt", "1 join") : t(`${l.uses} Beitritte`, `${l.uses} joins`),
             t(`gültig bis ${until}`, `valid until ${until}`),
             l.creator ? t(`von ${l.creator}`, `by ${l.creator}`) : null,
           ]

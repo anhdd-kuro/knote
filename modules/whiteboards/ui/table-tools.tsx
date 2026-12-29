@@ -12,6 +12,7 @@ import { fillColors, type WhiteboardItem } from "@/modules/whiteboards/whiteboar
 import { cellFill, setFill, tableOwnColors, tableGrid } from "@/modules/whiteboards/whiteboard-tables";
 import { fitBarMenu } from "./item-tools";
 import { BoardColorPicker } from "./board-color-picker";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type Cell = { r: number; c: number };
 type Target = `row:${number}` | `col:${number}`;
@@ -52,6 +53,7 @@ export function TableTools({
   const t = useT();
   const { cells, cols } = tableGrid(item);
   const [open, setOpen] = useState(false);
+  useBackLayer(open, () => setOpen(false));
   const [chosen, setChosen] = useState(0);
   listen();
   // The cell last edited or clicked picks the row (its column stays one

@@ -28,6 +28,7 @@ export const opsSweeps: readonly OpsSweep[] = [
   // What imports interrupted by the end of their process made
   // (modules/import-export/importers/batches.ts).
   async (now) => await (await import("@/modules/import-export/importers/batches")).sweepAbandonedImports(now),
+  async (now) => (await import("@/modules/import-export/importers/notion-kept")).sweepNotionKept(now),
   async (now) => await (await import("@/modules/import-export/print-snapshots")).sweepPrintSnapshots(now, { orphans: true }),
   // Spam protection of anonymous forms (#847): used challenges,
   // senders past their ten minutes, counters past their week.

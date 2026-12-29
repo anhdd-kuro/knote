@@ -29,6 +29,7 @@
 import { errorMessage } from "@/modules/platform/error-message";
 import { useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { counted } from "@/modules/i18n/counted";
 import { Cloud, HardDrives, Key, Password, ShieldCheck } from "@phosphor-icons/react";
 import {
   DEFAULT_BACKUP_FOLDER,
@@ -811,7 +812,7 @@ function RunningView({ initial, onDone }: { initial: SftpState; onDone: () => vo
       ) : last ? (
         <SetupNote tone="ok" title={t("Die erste Sicherung ist fertig", "The first backup is done")}>
           <p>
-            {last.name} · {t(`${last.files} Dateien`, `${last.files} files`)}
+            {last.name} · {counted(t, "files", last.files)}
           </p>
           <p>
             <SpaceText space={state.status.space} />

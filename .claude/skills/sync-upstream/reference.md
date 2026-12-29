@@ -163,6 +163,8 @@ A new upstream spec (`tests/browser`) or gallery scene (`scripts/gallery/scenes.
 |---|---|
 | Share dialog, tab "Links" | tabs "Share" and "Publish"; links and "Collect files" open with the button "Advanced" |
 | Share dialog, button "Add" | "Invite" |
+| "Add view" → a card → "Create view" (desktop) | the menu "Add view" → `menuitem` with the type makes the view at once; phone: the cards |
+| leaving `#inbox` (desktop) | the inbox is a panel over the page and stays open: "Close inbox" |
 | quick search, kind as radio buttons; phone "Search options" | "Add filter" → "Type" → the kind; phone: the filter row and "Sort order" |
 | click on a table column opens "Edit property" | the column's menu first, then "Edit property" (`editProperty` in the scenes) |
 | "Property" → menu → "New property …" | the dialog "New property" opens at once while the page has none |

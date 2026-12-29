@@ -13,6 +13,8 @@ export type WorkspaceAppProps = {
   useTemplate?: string;
   // Opened through an invitation link (?invite=…).
   inviteResult?: "accepted" | "invalid";
+  // The page the invitation shared.
+  invitePage?: string;
   // Opened through an invitation link for several people (?join=…, #320):
   // joined, a member already, or why the link did not open.
   joinResult?: string;

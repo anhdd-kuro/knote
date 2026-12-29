@@ -103,6 +103,8 @@ test("A document task: states, keyboard, delete and undo", async ({ page }, info
   // From the keyboard: Shift+F10 on the focused row, "Abgebrochen" closes it.
   // (The mouse out of the way: an item under it takes the focus.)
   await page.mouse.move(1, 1);
+  // (The checkbox is disabled until the change before is saved.)
+  await expect(row(page, first).getByRole("checkbox")).toBeEnabled();
   await row(page, first).getByRole("checkbox").focus();
   await page.keyboard.press("Shift+F10");
   await expect(menu(page)).toBeVisible();

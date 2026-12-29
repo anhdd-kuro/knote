@@ -27,6 +27,7 @@ import { desktopApp } from "@/modules/ui/native-app";
 import { longPressContext, sameSpot, pointerInput, showsMenuOnSelection, TOUCH_SETTLE_MS, type SelectionInput } from "@/modules/shared/text-menu-pref";
 import { textMenuPref } from "@/modules/documents/text-menu-pref-client";
 import { wordAt } from "@/modules/documents/spelling-word";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useEffectEvent, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -110,7 +111,7 @@ import { mathActionResult } from "@/modules/math/math-action";
 import { newPlot } from "@/modules/math/plot-config";
 import type { MathAction } from "@/modules/math/math-solve";
 import { showToast } from "@/modules/ui/ui/toast";
-import { ADD_TERM_EVENT, knownTerm, termToAdd } from "@/modules/vocabulary/ui/vocabulary-store";
+import { ADD_TERM_EVENT, knownTerm, termToAdd, type AddTerm } from "@/modules/vocabulary/ui/vocabulary-store";
 import { safeCollisionPadding, safeInsets } from "@/modules/ui/ui/safe-area";
 import { textMenuMarks, textMenuSide, touchMenuTop, type MenuRect } from "@/modules/documents/text-menu-placement";
 import { cutOrCopy, emptyContent, pasteContent, pasteSource, readClipboard, type ClipboardCommand } from "@/modules/ui/text-menu-clipboard";
@@ -119,6 +120,7 @@ import { floatingMenuOpened, onOtherFloatingMenu } from "@/modules/editor-kit/fl
 import { followScroll, inView, keepInside, stopFollowing } from "@/modules/ui/scroll-follow";
 import { requestBlockMenu } from "@/modules/documents/block-menu-request";
 import type { BlockMenuItem } from "@/modules/ui/ui/block-menu";
+import { onWindowResize } from "@/modules/ui/ui/window-resize";
 
 const loadMathSolve = () => import("@/modules/math/math-solve");
 const loadMathAnalysis = () => import("@/modules/math/math-analysis");
@@ -491,14 +493,14 @@ export function TextMenu({
       measureRef.current();
     };
     window.addEventListener("scroll", moved, true);
-    window.addEventListener("resize", close);
+    const unwatch = onWindowResize({ close, place: () => measureRef.current() });
     return () => {
       document.removeEventListener("mousedown", outside, true);
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("keydown", key);
       document.removeEventListener("keydown", typing);
       window.removeEventListener("scroll", moved, true);
-      window.removeEventListener("resize", close);
+      unwatch();
     };
   }, [place, editor]);
   const [mathFor, setMathFor] = useState({ place, editor, editable, locale });
@@ -646,8 +648,9 @@ export function TextMenu({
   }, [place, editor, compactMenu]);
   if (!editor || !place) return null;
   const { from, to, empty } = editor.state.selection;
+  const termSpace: string | undefined = editor.extensionManager.extensions.find((x) => x.name === "vocabularyMarks")?.options.space?.();
   const newTerm = empty ? null : termToAdd(editor.state.doc.textBetween(from, Math.min(to, from + 400), "\n"));
-  const newTermLabel = newTerm && knownTerm(newTerm) ? t("Im Vokabular öffnen", "Open in vocabulary") : t("Zum Vokabular hinzufügen", "Add to vocabulary");
+  const newTermLabel = newTerm && knownTerm(newTerm, termSpace) ? t("Im Vokabular öffnen", "Open in vocabulary") : t("Zum Vokabular hinzufügen", "Add to vocabulary");
   const block = reactionBlockAt(editor.state.doc, from);
   const blockNode = block !== null ? editor.state.doc.nodeAt(block) : null;
   const mine = new Set(
@@ -776,7 +779,7 @@ export function TextMenu({
     return (
     <Dropdown.Root modal={false} {...controlled}>
       <Dropdown.Trigger asChild>
-        <button type="button" data-sub={props.blockMenu?.key} className={props.className} aria-label={props.label} title={props.title ?? props.label} onMouseDown={(e) => e.preventDefault()}>
+        <button type="button" role="menuitem" data-sub={props.blockMenu?.key} className={props.className} aria-label={props.label} title={props.title ?? props.label} onMouseDown={(e) => e.preventDefault()}>
           {props.trigger}
         </button>
       </Dropdown.Trigger>
@@ -815,6 +818,13 @@ export function TextMenu({
     for (const name of CLEARED_MARKS) if (editor.schema.marks[name]) c = c.unsetMark(name);
     c.run();
   };
+  // Copies and says so (#707); a refused copy shows the text to copy by hand.
+  const copyWithToast = (text: string) => {
+    const copy = async () => {
+      if (await copyOrShow(text)) showToast({ text: t("Kopiert", "Copied") });
+    };
+    copy().catch(console.error);
+  };
   // A result's row: inserting it after the selection; the button at its
   // end copies it (a sibling, so Tab reaches it and Enter on either does
   // only its own thing).
@@ -837,10 +847,7 @@ export function TextMenu({
         aria-label={t("Ergebnis kopieren", "Copy result")}
         title={t("Ergebnis kopieren", "Copy result")}
         onClick={() => {
-          const text = mathActionResult(action);
-          (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard")))
-            .then(() => showToast({ text: t("Kopiert", "Copied") }))
-            .catch(() => showToast({ text: t("Kopieren nicht möglich.", "Copying failed."), tone: "error" }));
+          copyWithToast(mathActionResult(action));
         }}
       >
         <Copy size={15} />
@@ -1027,13 +1034,14 @@ export function TextMenu({
   const codeButton = mark("code", "Code", <Code size={16} />, () => editor.chain().focus().toggleCode().run());
   const highlightButton = mark("highlight", t("Markieren", "Highlight"), <HighlighterCircle size={16} />, () => editor.chain().focus().toggleHighlight().run());
   const linkButton = (
-    <button type="button" aria-label="Link" title="Link" onClick={run(onLink)}>
+    <button type="button" role="menuitem" aria-label="Link" title="Link" onClick={run(onLink)}>
       <LinkSimple size={16} />
     </button>
   );
   const mathButton = tools && (
     <button
       type="button"
+      role="menuitem"
       aria-label={t("Inline-Formel", "Inline formula")}
       title={t("Inline-Formel", "Inline formula")}
       onClick={run(() => tools.inlineMath())}
@@ -1044,6 +1052,7 @@ export function TextMenu({
   const clearButton = (
     <button
       type="button"
+      role="menuitem"
       aria-label={t("Formatierung entfernen", "Clear formatting")}
       title={t("Formatierung entfernen", "Clear formatting")}
       onClick={run(clearFormatting)}
@@ -1084,15 +1093,7 @@ export function TextMenu({
       <ChatCircle size={15} /> <span>{t("Kommentieren", "Comment")}</span>
     </button>
   );
-  const copySelection = () => {
-    // Feedback like "Copy result" above (#707); no clipboard at
-    // all (an insecure context) counts as a failure.
-    const text = editor.state.doc.textBetween(from, to, "\n");
-    const write = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"));
-    write
-      .then(() => showToast({ text: t("Kopiert", "Copied") }))
-      .catch(() => showToast({ text: t("Kopieren nicht möglich.", "Copying failed."), tone: "error" }));
-  };
+  const copySelection = () => copyWithToast(editor.state.doc.textBetween(from, to, "\n"));
   // The rarer formatting as the "Format" level of the block menu, when "…"
   // opens it (the compact panel).
   const formatItems = (): BlockMenuItem[] => {
@@ -1459,7 +1460,7 @@ export function TextMenu({
             type="button"
             role="menuitem"
             title={compact ? newTermLabel : undefined}
-            onClick={run(() => window.dispatchEvent(new CustomEvent(ADD_TERM_EVENT, { detail: { text: newTerm } })))}
+            onClick={run(() => window.dispatchEvent(new CustomEvent<AddTerm>(ADD_TERM_EVENT, { detail: { text: newTerm, space: termSpace } })))}
           >
             <BookBookmark size={15} /> <span className={compact ? "sr-only" : undefined}>{newTermLabel}</span>
           </button>

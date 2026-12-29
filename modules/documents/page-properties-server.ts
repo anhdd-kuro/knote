@@ -146,7 +146,7 @@ export async function canManageScope(user: Identity, workspaceId: string, spaceI
   const space = await one<Space>("SELECT * FROM spaces WHERE id=? AND workspace_id=?", spaceId, workspaceId);
   return !!space && !space.deleted_at && space.owner_id === user.id && (await memberRole(user, workspaceId)) === "editor";
 }
-async function requireManage(user: Identity, workspaceId: string, spaceId: string | null = null) {
+export async function requireManage(user: Identity, workspaceId: string, spaceId: string | null = null) {
   await requireMember(user, workspaceId, "editor");
   if (!(await canManageScope(user, workspaceId, spaceId)))
     throw new HttpError(

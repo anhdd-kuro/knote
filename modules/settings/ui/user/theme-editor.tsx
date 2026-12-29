@@ -8,9 +8,9 @@
 import { useMemo, useState } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
-import { BUNDLED_FONTS, CUSTOM_PREFIX, DEFAULT_FONTS, FONT_SLOTS, type FontSlot } from "@/modules/appearance/theme-fonts";
-import { COLOR_ROLES, contrastProblems, type ColorRole, type ThemeFile, type ThemeTokens } from "@/modules/appearance/ui-theme";
-import type { ThemeFont } from "@/modules/appearance/workspace-theme";
+import { BUNDLED_FONTS, CUSTOM_PREFIX, DEFAULT_FONTS, FONT_SLOTS, type FontSlot, SYSTEM_FONT, WORKSPACE_FONT, bundledFont, customFontId } from "@/modules/appearance/theme-fonts";
+import { COLOR_ROLES, contrastProblems, type ColorRole, type ThemeFile, type ThemeTokens, withWorkspaceFonts } from "@/modules/appearance/ui-theme";
+import type { ThemeFont, WorkspaceLook } from "@/modules/appearance/workspace-theme";
 import { ThemePreview } from "./theme-preview";
 
 export type EditorScope = "user" | "workspace" | "instance";
@@ -22,6 +22,8 @@ type Props = {
   // Where an existing one is saved (its uploaded faces are a workspace's).
   savedIn?: EditorScope;
   fonts: ThemeFont[];
+  // The open workspace's look: the faces of "Wie der Arbeitsbereich" (#1882).
+  look: WorkspaceLook | null | undefined;
   busy: boolean;
   onCancel: () => void;
   onSave: (theme: ThemeFile, scope: EditorScope, apply: boolean) => void;
@@ -60,7 +62,7 @@ function NumberField({ label, value, min, max, step, unit, onValue }: { label: s
   );
 }
 
-export default function ThemeEditor({ initial, scopes, savedIn, fonts, busy, onCancel, onSave }: Props) {
+export default function ThemeEditor({ initial, scopes, savedIn, fonts, look, busy, onCancel, onSave }: Props) {
   const t = useT();
   const [theme, setTheme] = useState<ThemeFile>(() => structuredClone(initial));
   const [scope, setScope] = useState<EditorScope>(savedIn ?? scopes?.[0] ?? "user");
@@ -89,6 +91,15 @@ export default function ThemeEditor({ initial, scopes, savedIn, fonts, busy, onC
     accent: t("Akzent", "Accent"),
   } satisfies Record<ColorRole, string>;
   const slotNames = { ui: t("Oberfläche", "Interface"), display: t("Überschriften", "Headings"), mono: t("Code", "Code") } satisfies Record<FontSlot, string>;
+  // The name of the workspace's face in a slot, Flowplan's own where it has none.
+  const workspaceFace = (slot: FontSlot) => {
+    const ref = look?.theme?.fonts?.[slot] ?? DEFAULT_FONTS[slot];
+    const custom = customFontId(ref);
+    if (ref === SYSTEM_FONT) return t("Systemschrift", "System typeface");
+    return (custom ? look?.fonts.find((f) => f.id === custom)?.name : bundledFont(ref)?.name) ?? bundledFont(DEFAULT_FONTS[slot])!.name;
+  };
+  const shown = useMemo(() => withWorkspaceFonts(theme, look?.theme), [theme, look]);
+  const faces = useMemo(() => [...(look?.fonts ?? []), ...(scope === "workspace" ? fonts : [])].filter((f, i, all) => all.findIndex((g) => g.id === f.id) === i), [look, fonts, scope]);
   const number = (label: string, value: number | undefined, fallback: number, min: number, max: number, step: number, set: (v: number) => void, unit = "px") => (
     <NumberField label={label} value={value ?? fallback} min={min} max={max} step={step} unit={unit} onValue={set} />
   );
@@ -122,7 +133,9 @@ export default function ThemeEditor({ initial, scopes, savedIn, fonts, busy, onC
           <legend>{t("Farben", "Colours")}</legend>
           <div className="theme-editor-colors" role="table" aria-label={t("Farben für hell und dunkel", "Colours for light and dark")}>
             <span role="row" className="theme-editor-colors-head">
-              <span role="columnheader" />
+              <span role="columnheader">
+                <span className="sr-only">{t("Farbe", "Colour")}</span>
+              </span>
               <span role="columnheader">{t("Hell", "Light")}</span>
               <span role="columnheader">{t("Dunkel", "Dark")}</span>
             </span>
@@ -170,6 +183,7 @@ export default function ThemeEditor({ initial, scopes, savedIn, fonts, busy, onC
                   })
                 }
               >
+                <option value={WORKSPACE_FONT}>{t(`Wie der Arbeitsbereich (${workspaceFace(slot)})`, `Same as the workspace (${workspaceFace(slot)})`)}</option>
                 {BUNDLED_FONTS.filter((f) => (slot === "mono" ? f.category === "mono" : f.category !== "mono")).map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.id === "system" ? t("Systemschrift", "System typeface") : f.name}
@@ -264,7 +278,7 @@ export default function ThemeEditor({ initial, scopes, savedIn, fonts, busy, onC
       </form>
       <div className="theme-editor-preview">
         <p className="muted theme-editor-hint">{t("Vorschau – die App ändert sich erst mit „Speichern und anwenden“.", "Preview – the app changes only with “Save and apply”.")}</p>
-        <ThemePreview theme={theme} fonts={scope === "workspace" ? fonts : []} />
+        <ThemePreview theme={shown} fonts={faces} />
       </div>
     </div>
   );

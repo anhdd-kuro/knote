@@ -207,7 +207,7 @@ export default function SpacePublishDialog({
             <>
               <div className="sh-url flex gap-fixed-6 items-center">
                 <input readOnly aria-label={t("Öffentlicher Link", "Public link")} value={url} onFocus={(e) => e.target.select()} />
-                <CopyButton className="button compact" value={url} onRefused={onError} />
+                <CopyButton className="button compact" value={url} />
                 <a className="icon-button" href={url} target="_blank" rel="noopener noreferrer" aria-label={t("Veröffentlichte Seite öffnen", "Open the published page")}>
                   <ArrowSquareOut aria-hidden />
                 </a>

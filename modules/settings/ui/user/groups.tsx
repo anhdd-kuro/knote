@@ -1,7 +1,9 @@
 "use client";
 // Settings → Arbeitsbereich → Gruppen & Rechte: groups and their members,
 // SSO group mappings, and the access of groups to spaces. Owners only.
+import { useOnce } from "@/modules/ui/ui/use-once";
 import { useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { MagnifyingGlass, Plus, ShieldCheck, Users } from "@phosphor-icons/react";
 import type { Space } from "@/modules/shared/types";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -18,9 +20,9 @@ import dynamic from "@/modules/ui/ui/lazy-view";
 
 // The group's AI (model and quota, modules/ai/model-policy.ts) – for the
 // instance's administrators only, loaded when the dialog opens.
-const AiRulePanel = dynamic(() => import("../admin/ai-rule").then((m) => m.AiRulePanel), { ssr: false });
+const AiRulePanel = dynamic(() => loadView(() => import("../admin/ai-rule").then((m) => m.AiRulePanel)), { ssr: false });
 // Rename and delete a group (#816), loaded when the dialog opens.
-const GroupEdit = dynamic(() => import("./group-edit"), { ssr: false });
+const GroupEdit = dynamic(() => loadView(() => import("./group-edit")), { ssr: false });
 
 function SpaceAccess({ space: s }: { space: Space }) {
   const t = useT();
@@ -98,6 +100,7 @@ export default function GroupsSection() {
   const t = useT();
   const { boot, owner, workspace: settings, act, onError } = useUserSettings();
   const { ssoVia, ssoNotice } = useSsoVia();
+  const creating = useOnce();
   const [groupName, setGroupName] = useState(""),
     [groupId, setGroupId] = useState<string | null>(null),
     [filter, setFilter] = useState("");
@@ -117,12 +120,14 @@ export default function GroupsSection() {
         <form
           onSubmit={settingsHandler(async (e) => {
             e.preventDefault();
-            if (await act({ action: "group.create", name: groupName })) setGroupName("");
+            await creating.run(async () => {
+              if (await act({ action: "group.create", name: groupName })) setGroupName("");
+            });
           }, onError)}
         >
           <SettingRow label={t("Neue Gruppe", "New group")} id="new-group">
             <input id="new-group" required className={CONTROL.md} value={groupName} maxLength={200} aria-label={t("Gruppenname", "Group name")} onChange={(e) => setGroupName(e.target.value)} />
-            <button className="button primary" disabled={!groupName.trim()}>
+            <button className="button primary" disabled={creating.busy || !groupName.trim()}>
               <Plus aria-hidden />
               {t("Erstellen", "Create")}
             </button>
@@ -144,7 +149,7 @@ export default function GroupsSection() {
                   <span className="ws-item-icon display-grid place-items-center rounded-[theme(--spacing-fixed-10)] [background:var(--surface)] text-secondary-text" aria-hidden>
                     <Users size={18} />
                   </span>
-                  <div className="ws-item-text display-grid gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
+                  <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
                     <strong>{g.name}</strong>
                     <small>{members.length ? `${members.length === 1 ? t("1 Mitglied", "1 member") : t(`${members.length} Mitglieder`, `${members.length} members`)} · ${members.slice(0, 3).map((m) => m.name).join(", ")}${members.length > 3 ? " …" : ""}` : t("Noch keine Mitglieder", "No members yet")}</small>
                   </div>

@@ -9,12 +9,13 @@ import type { WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import type { TextMeasure } from "@/modules/whiteboards/whiteboard-text-fit";
 import { boardFontClass } from "@/modules/whiteboards/whiteboard-text-style";
 import { mentionHref, parseMention } from "@/modules/whiteboards/whiteboard-links";
-import { linkIconFor } from "@/modules/editor-kit/ui/page-link-icons-store";
+import { linkIconFor, shownLinkText } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { iconType } from "@/modules/document-model/page-link-icons";
 import { BOARD_HEADING, BOARD_INLINE_ICON, BOARD_LINK, MENTION_EMOJI, MENTION_GLYPH, MENTION_ICON, PAGE_MENTION } from "./rich-styles";
 
 function spanNode(span: Span): Node {
-  let node: Node = document.createTextNode(span.text);
+  const mention = span.href ? parseMention(span.href) : null;
+  let node: Node = document.createTextNode(mention?.kind === "page" ? shownLinkText(mentionHref(mention), span.text) : span.text);
   // A library symbol takes 1em, as the board draws it (rich-text.tsx).
   if (span.icon) {
     const icon = document.createElement("span");
@@ -45,7 +46,6 @@ function spanNode(span: Span): Node {
   link.className = BOARD_LINK;
   // A mention of a page or record with its icon (#1086, rich-text.tsx):
   // the icon's room, as the board draws it.
-  const mention = parseMention(span.href);
   const name = mention?.kind === "page" ? linkIconFor(mentionHref(mention)) : null;
   if (name) {
     link.className = PAGE_MENTION;

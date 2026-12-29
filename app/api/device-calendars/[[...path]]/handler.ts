@@ -1,8 +1,9 @@
 // Device calendars (modules/calendar/device-calendars.ts): the apps for iPhone, iPad and
 // Android and the Mac desktop app bring the calendars on the device into
 // Flowplan, read-only.
-// POST   /api/device-calendars/sync    { workspaceId, source, range, events, restart? }
+// POST   /api/device-calendars/sync    { workspaceId, source, range, events, restart?, spaceId? }
 // GET    /api/device-calendars         the person's links
+// GET    /api/device-calendars/spaces  ?workspaceId=…: where a new database can go
 // DELETE /api/device-calendars         { deviceId, calendarId }: disconnect (the database stays)
 // POST   /api/device-calendars/unlink  the same, for the browser's settings
 // POST   /api/device-calendars/color   { deviceId, calendarId, color: "#rrggbb" | null }
@@ -12,7 +13,7 @@
 // desktop app's web view).
 import { serverError } from "@/modules/platform/request-context";
 import { errorMessage } from "@/modules/platform/error-message";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
 import { checkOrigin, requireUser } from "@/modules/auth/auth";
 import { HttpError } from "@/modules/platform/http-error";
 import { localeOfRequest, withRequestLocale } from "@/modules/platform/content-locale";
@@ -20,7 +21,7 @@ import { localizedMessage } from "@/modules/i18n/i18n-errors";
 import { withDevice } from "@/modules/mobile/mobile-device-route";
 import { writerOf } from "@/modules/mobile/mobile-widgets";
 import { readTextLimited } from "@/modules/platform/request-body";
-import { DEVICE_CALENDAR_MAX_BODY, colorInput, deviceCalendarLinks, limitDeviceCalendars, mergeDeviceCalendars, mergeInput, setDeviceCalendarColor, syncDeviceCalendar, syncInput, unlinkDeviceCalendar, unlinkInput } from "@/modules/calendar/device-calendars";
+import { DEVICE_CALENDAR_MAX_BODY, colorInput, deviceCalendarLinks, limitDeviceCalendars, mergeDeviceCalendars, mergeInput, setDeviceCalendarColor, syncDeviceCalendar, syncInput, unlinkDeviceCalendar, unlinkInput, deviceCalendarSpaces } from "@/modules/calendar/device-calendars";
 import type { Identity } from "@/modules/shared/types";
 
 const headers = { "Cache-Control": "no-store" };
@@ -54,6 +55,10 @@ const pathOf = async (params: Promise<{ path?: string[] }>) => ((await params).p
 export async function GET(req: Request, { params }: { params: Promise<{ path?: string[] }> }) {
   const path = await pathOf(params);
   return withPerson(req, async (user) => {
+    if (path === "spaces") {
+      const workspaceId = z.uuid().parse(new URL(req.url).searchParams.get("workspaceId"));
+      return Response.json({ spaces: await deviceCalendarSpaces(user, workspaceId) }, { headers });
+    }
     if (path !== "") throw new HttpError(404, "Nicht gefunden.");
     return Response.json(await deviceCalendarLinks(user), { headers });
   });

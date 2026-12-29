@@ -7,10 +7,12 @@
 // them, from the device: chosen, pasted or dropped, #1670), and video clips recorded right here (modules/calls/clips.ts,
 // modules/files/ui/clip-recorder.tsx). Used for new messages, replies and edits.
 import { DatePart } from "@/modules/ui/ui/date-part";
-import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
+import { useDocumentListener, useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { At, CircleNotch, Clock, Code, FilmStrip, Hash, Paperclip, PaperPlaneRight, TextB, TextItalic, VideoCamera, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -18,6 +20,7 @@ import { PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { applyChoice, CHAT_LIMITS, matchPeople, refsIn, toTokens, triggerAt, wrapSelection, type ComposerRef, type Trigger } from "@/modules/chat/chat-client";
 import { resolveDropped, takeDropped, takePasted, type Dropped } from "@/modules/files/dropped-files";
 import { FILE_IMAGE_ATTRIBUTE, FILE_IMAGES_ATTRIBUTE, isViewableImage } from "@/modules/files/file-image-group";
+import { draftText, readChatDraft, writeChatDraft } from "@/modules/chat/chat-drafts";
 import type { MediaPick } from "@/modules/files/ui/media-picker";
 import type { PersonPresence } from "@/modules/chat/chat-presence";
 import { PresenceDot } from "./presence";
@@ -38,8 +41,8 @@ const DOCKED_BAR = "[html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer
 const DOCKED_TOOLS =
   "[html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:min-w-0 [html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:overflow-x-auto [html.keyboard-docked:has(.hide-keyboard-fab)_.chat-composer:focus-within_&]:[scrollbar-width:none]";
 
-const MediaPickerDialog = dynamic(() => import("@/modules/files/ui/media-picker"), { ssr: false });
-const ClipRecorder = dynamic(() => import("@/modules/files/ui/clip-recorder").then((m) => ({ default: m.ClipRecorder })), { ssr: false });
+const MediaPickerDialog = dynamic(() => loadView(() => import("@/modules/files/ui/media-picker")), { ssr: false });
+const ClipRecorder = dynamic(() => loadView(() => import("@/modules/files/ui/clip-recorder").then((m) => ({ default: m.ClipRecorder }))), { ssr: false });
 const loadClipClient = () => import("@/modules/files/ui/clip-client");
 
 export type ComposerPage = { id: string; title: string; icon: string; kind: string };
@@ -62,12 +65,19 @@ type ComposerProps = {
   upload?: (file: File) => Promise<MediaPick>;
   disabled?: boolean;
   onSend: (text: string, files: MediaPick[]) => Promise<boolean>;
+  // The message stands in the conversation at once and is looked after there,
+  // also when it does not go out: the field is free for the next one right
+  // away. Waiting for the answer swallowed what was typed meanwhile.
+  instant?: boolean;
   onCancel?: () => void;
   extra?: React.ReactNode;
   submitLabel?: string;
   autoFocus?: boolean;
   // Unsent text kept per conversation in this tab.
   draftKey?: string;
+  // Where this device keeps it too (modules/chat/chat-drafts.ts). Never given for an
+  // encrypted conversation, nor while it is not known whether it is one.
+  deviceKey?: string;
   // Sending later (#951): the composer offers a time.
   schedule?: (text: string, files: MediaPick[], at: number) => Promise<boolean>;
   // Sending without text (a call's announcement, modules/chat/ui/chat-call.tsx).
@@ -85,11 +95,18 @@ type ComposerProps = {
   place?: ComposerPlace;
 };
 
-export function useComposerDraft(initial?: Draft, draftKey?: string) {
+export function useComposerDraft(initial?: Draft, draftKey?: string, deviceKey?: string) {
   const [draft, setDraft] = useState<Draft>(() => {
     const saved = draftKey ? drafts.get(draftKey) : undefined;
     return { text: initial?.text ?? saved?.text ?? "", refs: initial?.refs ?? saved?.refs ?? [] };
   });
+  // The device's copy is read once its key is known (the conversation loaded).
+  const [readKey, setReadKey] = useState<string>();
+  if (deviceKey && deviceKey !== readKey) {
+    setReadKey(deviceKey);
+    const onDevice = draft.text ? null : readChatDraft(deviceKey);
+    if (onDevice) setDraft(onDevice);
+  }
   const field = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const pending = useRef<{ prefix: string; latest: Draft; before?: number; deferred?: () => void } | null>(null);
@@ -104,6 +121,23 @@ export function useComposerDraft(initial?: Draft, draftKey?: string) {
   useLayoutSync(() => {
     if (field.current && draftKey) drafts.set(draftKey, draft);
   }, [draftKey, draft]);
+  // On its way out: no draft on the device any more, whatever happens to the app meanwhile.
+  useLayoutSync(() => {
+    if (!deviceKey || pending.current) return;
+    if (draftKey) kept.set(deviceKey, draftKey);
+    writeChatDraft(deviceKey, draft);
+  }, [draftKey, deviceKey, draft]);
+  const deviceKeyRef = useLiveRef(deviceKey);
+  const keepOnDevice = (what: Draft) => {
+    const key = field.current ? deviceKeyRef.current : deviceKey;
+    if (key) writeChatDraft(key, what);
+  };
+  // Sent or emptied in another tab: not a draft here either.
+  useWindowListener("storage", (event) => {
+    if (!deviceKey || event.key !== deviceKey || event.newValue !== null || !event.oldValue || pending.current) return;
+    const gone = draftText(event.oldValue);
+    setDraft((now) => (now.text === gone ? { text: "", refs: [] } : now));
+  });
   // Where the caret goes once the text changed by a choice, an insert or a
   // wrap is in the field: right after React writes it, before the next key
   // (a frame later, keys typed meanwhile would land behind the caret).
@@ -137,6 +171,7 @@ export function useComposerDraft(initial?: Draft, draftKey?: string) {
   const beginSend = () => {
     if (composing.current || pending.current) return false;
     pending.current = { prefix: draft.text, latest: draft };
+    keepOnDevice({ text: "", refs: [] });
     return true;
   };
   const clearSent = (adjustTrigger?: (offset: number) => void) => {
@@ -146,7 +181,7 @@ export function useComposerDraft(initial?: Draft, draftKey?: string) {
       pending.current = null;
       const el = field.current;
       const value = sent.deferred && el ? el.value : sent.latest.text;
-      if (!value.startsWith(sent.prefix)) return;
+      if (!value.startsWith(sent.prefix)) return keepOnDevice({ text: value, refs: sent.latest.refs });
       const offset = sent.prefix.length;
       const text = value.slice(offset);
       const next = { text, refs: refsIn(text, sent.latest.refs) };
@@ -155,6 +190,7 @@ export function useComposerDraft(initial?: Draft, draftKey?: string) {
         else drafts.delete(draftKey);
       }
       if (!el) {
+        keepOnDevice(next);
         setDraft(next);
         return;
       }
@@ -172,7 +208,11 @@ export function useComposerDraft(initial?: Draft, draftKey?: string) {
     else apply();
   };
   const endSend = () => {
-    if (!pending.current?.deferred) pending.current = null;
+    const sent = pending.current;
+    if (!sent || sent.deferred) return;
+    pending.current = null;
+    // Not taken (a time that did not work out): a draft again.
+    keepOnDevice(sent.latest);
   };
   const inputProps = {
     ref: bindField,
@@ -199,11 +239,13 @@ function DraftComposer({
   upload,
   disabled,
   onSend,
+  instant,
   onCancel,
   extra,
   submitLabel,
   autoFocus,
   draftKey,
+  deviceKey,
   schedule,
   allowEmpty,
   presence,
@@ -216,7 +258,7 @@ function DraftComposer({
   // cache it on `later` and let it fall behind while the composer stays open.
   "use no memo";
   const t = useT();
-  const { draft, field, inputProps, composing, setCaret, edit, beginSend, clearSent, endSend } = useComposerDraft(initial, draftKey);
+  const { draft, field, inputProps, composing, setCaret, edit, beginSend, clearSent, endSend } = useComposerDraft(initial, draftKey, deviceKey);
   const { text, refs } = draft;
   const [files, setFiles] = useState<MediaPick[]>([]);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
@@ -295,12 +337,21 @@ function DraftComposer({
   };
   const send = async () => {
     const body = toTokens(text.trim(), refsIn(text, refs));
-    if ((!body && !files.length && !allowEmpty) || busy || disabled || !beginSend()) return;
-    setSending(true);
+    if ((!body && !files.length && !allowEmpty) || busy || disabled) return;
+    const at = later ? new Date(later).getTime() : NaN;
+    if (later !== null && schedule && !(at > Date.now())) return field.current?.focus();
+    if (!beginSend()) return;
+    onTyping?.(false);
+    if (instant && later === null) {
+      clearSent();
+      setTrigger(null);
+      setFiles([]);
+      field.current?.focus();
+      await onSend(body, files);
+      return;
+    }
     const work = async () => {
-      onTyping?.(false);
-      const at = later ? new Date(later).getTime() : NaN;
-      if (later !== null && schedule && !(at > Date.now())) return;
+      setSending(true);
       if (await (later !== null && schedule ? schedule(body, files, at) : onSend(body, files))) {
         setLater(null);
         clearSent((offset) => {
@@ -431,8 +482,7 @@ function DraftComposer({
           disabled={disabled}
           aria-label={label}
           placeholder={placeholder}
-          role="combobox"
-          aria-expanded={open}
+          // A text of several lines stays a text field (no combobox).
           aria-controls={open ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={open ? `${listId}-${active}` : undefined}
@@ -643,3 +693,13 @@ function localInput(ms: number) {
 }
 // Unsent texts of this tab, per conversation (and thread).
 const drafts = new Map<string, Draft>();
+// Which of them this device keeps under which key: sent or emptied in another
+// tab, a conversation that is not open here forgets it as well.
+const kept = new Map<string, string>();
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    if (!e.key || e.newValue !== null || !e.oldValue) return;
+    const draftKey = kept.get(e.key);
+    if (!draftKey || drafts.get(draftKey)?.text !== draftText(e.oldValue)) return;
+    drafts.delete(draftKey);
+  });

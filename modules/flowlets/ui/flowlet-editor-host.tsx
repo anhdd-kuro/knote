@@ -4,7 +4,7 @@
 // (openFlowletEditor).
 import { Suspense, lazy, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerLoading } from "@/modules/ui/ui/viewer-state";
 import { FLOWLET_EDITOR, type FlowletEditorTarget } from "@/modules/ui/ui/flowlet-editor-open";
 

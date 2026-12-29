@@ -57,8 +57,9 @@ export function ShellSidebar({ shell }: { shell: ShellModel }) {
         className="sidebar"
         data-customizing={customizing ? "" : undefined}
         inert={!hydrated}
+        data-pending={hydrated ? undefined : ""}
         tabIndex={mobile ? -1 : undefined}
-        aria-label={mobile ? t("Navigation", "Navigation") : undefined}
+        aria-label={t("Navigation", "Navigation")}
         // The phone's compact drawer (#1082, app/mobile-ux.css): the filter
         // fields of the tabs stay folded until the magnifier opens them.
         data-drawer-compact={chipNav ? "" : undefined}

@@ -61,6 +61,8 @@ import { localModel } from "./resolve";
 import { aiComplete, requireAi } from "./run";
 import { cellPlain, nameLookup } from "./sources";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
+import { memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
 
 type Locale = "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "hi" | "ja";
 const LANGUAGE = { de: "German", en: "English", fr: "French", pl: "Polish", pt: "Portuguese", zh: "Chinese", ru: "Russian", es: "Spanish", hi: "Hindi", ja: "Japanese" } satisfies Record<Locale, string>;
@@ -90,7 +92,7 @@ async function boardFor(user: Identity, pageId: string) {
   const resolved = await requireAi(user, "whiteboard", { workspaceId: page.workspace_id, pageId: page.id });
   return { page, resolved };
 }
-const visibleItems = async (page: Page) => (await whiteboardSnapshotItems(page)).filter((i) => !i.covered);
+const visibleItems = async (page: Page, user: Identity) => (await labelledItems(await whiteboardSnapshotItems(page), memberLabels(user))).filter((i) => !i.covered);
 const fence = (tag: string, text: string) => `<${tag}>\n${text.replaceAll(`</${tag}>`, "")}\n</${tag}>`;
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -113,7 +115,7 @@ export async function clusterNotes(user: Identity, raw: Parameters<typeof cluste
   const b = clusterInput.parse(raw);
   const { page } = await boardFor(user, b.pageId);
   const wanted = new Set(b.ids);
-  const notes = (await visibleItems(page)).filter((i) => wanted.has(i.id) && i.type === "sticky");
+  const notes = (await visibleItems(page, user)).filter((i) => wanted.has(i.id) && i.type === "sticky");
   const withText = notes.filter((i) => (i.text || "").trim());
   const sent = withText.slice(0, WB_AI_LIMITS.notes);
   if (sent.length < 2) throw new HttpError(400, "Zu wenige Notizzettel mit Text zum Gruppieren.");
@@ -307,7 +309,7 @@ export async function summarizeBoard(user: Identity, raw: Parameters<typeof summ
   const b = summarizeInput.parse(raw);
   const { page, resolved } = await boardFor(user, b.pageId);
   const wanted = b.ids ? new Set(b.ids) : null;
-  const items = (await visibleItems(page)).filter((i) => !wanted || wanted.has(i.id));
+  const items = (await visibleItems(page, user)).filter((i) => !wanted || wanted.has(i.id));
   const board = await boardText(user, items);
   if (!board.text.trim()) throw new HttpError(400, "Auf dem Whiteboard steht noch nichts, das sich zusammenfassen ließe.");
   const local = localModel(resolved.config);
@@ -455,7 +457,7 @@ export async function splitNotes(user: Identity, raw: Parameters<typeof splitInp
   await requireUnlocked(user, db);
   if (!(await aiMayRead(user, db.id))) throw new HttpError(403, AI_BLOCKED_MESSAGE);
   const wanted = new Set(b.ids);
-  const notes = (await visibleItems(page)).filter((i) => wanted.has(i.id) && i.type === "sticky" && (i.text || "").trim());
+  const notes = (await visibleItems(page, user)).filter((i) => wanted.has(i.id) && i.type === "sticky" && (i.text || "").trim());
   if (!notes.length) throw new HttpError(400, "Keine Notizzettel mit Text ausgewählt.");
   const fields = await writableFields(user, db);
   const allFields = (await database(db.id)).fields;

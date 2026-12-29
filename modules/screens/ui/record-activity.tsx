@@ -8,6 +8,7 @@
 // (modules/screens/ui/record-history.tsx, loaded when first shown). The choice is
 // remembered on this device only.
 import { Fragment, useCallback, useMemo, useState, type ReactNode } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ArrowBendUpLeft, EnvelopeSimple, ArrowRight, CheckSquare, ClockCounterClockwise, Copy, DownloadSimple, PencilSimple, Plus, Robot, Square, Trash, ArrowsLeftRight, Hash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -22,7 +23,7 @@ import { FeedDays, type FeedItem } from "./feed-days";
 import type { ActivityEntry, ActivityPage, ActivityValue } from "@/modules/databases/row-activity";
 import type { Comment } from "@/modules/shared/types";
 
-const RecordHistory = dynamic(() => import("./record-history"), { ssr: false, loading: () => null });
+const RecordHistory = dynamic(() => loadView(() => import("./record-history")), { ssr: false, loading: () => null });
 
 export type RecordFeedMode = "comments" | "activity" | "all" | "history";
 const MODE_KEY = "flowplan-record-feed";

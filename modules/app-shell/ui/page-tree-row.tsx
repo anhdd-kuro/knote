@@ -9,10 +9,11 @@
 // else. The sub-pages below the row stay with the caller.
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { memo, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { CaretRight, DotsSixVertical, DotsThree, Key, Lock, Plus } from "@phosphor-icons/react";
+import { CaretRight, DotsSixVertical, DotsThree, Plus } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { OfflineMark } from "@/modules/offline/ui/offline-mark";
 import { PageIcon, SIDEBAR_LIST_ICON } from "@/modules/ui/ui/ui";
+import { PageMarks } from "@/modules/ui/ui/page-marks";
 import { haptic } from "@/modules/ui/haptics";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import type { Page } from "@/modules/shared/types";
@@ -260,7 +261,7 @@ export const PageTreeRow = memo(function PageTreeRow({
       {selecting && (
         <input
           type="checkbox"
-          className="page-select m-[0_theme(--spacing-fixed-2)_0_0] shrink-0"
+          className="page-select m-[0_theme(--spacing-fixed-5)] shrink-0"
           aria-label={t(`${p.title} auswählen`, `Select ${p.title}`)}
           checked={multiSelected}
           onChange={() => actions.select(p.id)}
@@ -283,14 +284,7 @@ export const PageTreeRow = memo(function PageTreeRow({
             <span className="sr-only">{t(`${unsorted} ungeordnet`, `${unsorted} unsorted`)}</span>
           </span>
         )}
-        {p.locked === 1 && <Lock size={12} />}
-        {/* Protected (#950): a key (the read-only mark is the lock, #1833) with its name for screen readers. */}
-        {!!p.protected_at && (
-          <span className="tree-protected inline-flex" title={t("Mit Passwort geschützt", "Protected with password")}>
-            <Key size={12} weight="fill" aria-hidden />
-            <span className="sr-only">{t("Mit Passwort geschützt", "Protected with password")}</span>
-          </span>
-        )}
+        <PageMarks page={p} />
         {p.offline && <OfflineMark state={p.offline} />}
       </button>
       {canCreate && (

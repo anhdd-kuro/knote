@@ -19,6 +19,7 @@ import { errorMessage } from "@/modules/platform/error-message";
 import type { Row } from "@/modules/shared/record-types";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useCallback, useRef, useState, type ReactNode } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowSquareOut, Database, FileText, Info, Sparkle, Stop, TreeStructure, UsersFour, Warning } from "@phosphor-icons/react";
 import { aiLocale } from "@/modules/i18n/i18n";
 import { aiPageReadable, aiUsable } from "@/modules/ui/ai-usable";
@@ -43,9 +44,10 @@ import { Modal, PageIcon, api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import type { BoardAiControl } from "./board-ai-control";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
+import { counted } from "@/modules/i18n/counted";
 
 // Loaded when opened.
-const BoardPictureDialog = dynamic(() => import("./ai-picture"), { ssr: false });
+const BoardPictureDialog = dynamic(() => loadView(() => import("./ai-picture")), { ssr: false });
 
 type Rect = { x: number; y: number; w: number; h: number };
 type BoardAction = { key: string; label: string; title: string; icon: ReactNode; run: () => void };
@@ -187,7 +189,7 @@ export function useBoardAi(ctl: BoardAiControl) {
         for (const p of positions) ctl.setProps(p.id, { x: Math.round(p.x), y: Math.round(p.y) });
         for (const label of labels) ctl.addItem({ type: "text", x: label.x, y: label.y, w: label.w, h: 32, text: label.text, fontSize: 18, bold: true, align: "left" });
       },
-      t(`${present.length} Zettel in ${labels.length} Themen gruppiert`, `${present.length} notes grouped into ${labels.length} themes`),
+      labels.length === 1 ? t(`${present.length} Zettel in 1 Thema gruppiert`, `${present.length} notes grouped into 1 theme`) : t(`${present.length} Zettel in ${labels.length} Themen gruppiert`, `${present.length} notes grouped into ${labels.length} themes`),
     );
     setView(null);
   }
@@ -414,10 +416,7 @@ export function useBoardAi(ctl: BoardAiControl) {
             <>
               <p role="status">{t(`Die Seite „${summaryDone.title}“ wurde neben dem Board erstellt.`, `The page “${summaryDone.title}” was created next to the board.`)}</p>
               <p className="muted small">
-                {t(
-                  `${summaryDone.counts.themes} Themen · ${summaryDone.counts.decisions} Entscheidungen · ${summaryDone.counts.questions} offene Fragen · ${summaryDone.counts.actions} Aufgaben`,
-                  `${summaryDone.counts.themes} themes · ${summaryDone.counts.decisions} decisions · ${summaryDone.counts.questions} open questions · ${summaryDone.counts.actions} action items`,
-                )}
+                {`${counted(t, "themes", summaryDone.counts.themes)} · ${counted(t, "decisions", summaryDone.counts.decisions)} · ${counted(t, "openQuestions", summaryDone.counts.questions)} · ${counted(t, "actionItems", summaryDone.counts.actions)}`}
               </p>
               {(summaryDone.included < summaryDone.total || summaryDone.truncated || summaryDone.parts > 1) && (
                 <p className="ai-summary-note flex gap-fixed-6 m-[0] [font-size:var(--text-sm)] text-secondary-text">

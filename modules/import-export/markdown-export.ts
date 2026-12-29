@@ -1,3 +1,4 @@
+import { aiFilter } from "@/modules/ai/access";
 import { expandQueryBlocks } from "@/modules/documents/query-block-export";
 import { exportedFiles, sizeText } from "@/modules/folders/folder-export";
 import { expandFlowletSnapshots } from "@/modules/flowlets/flowlet-snapshots";
@@ -91,6 +92,9 @@ import { offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
 import { splitViewSource, viewFromParams, viewQuery, viewSource } from "@/modules/shared/image-view";
 import { drawImageView, viewableMime } from "@/modules/files/image-view-render";
 import { withLiveFileNames } from "@/modules/document-model/file-live-names-server";
+import { labelsFor, memberLabels } from "@/modules/document-model/link-labels-server";
+import { labelledItems } from "@/modules/whiteboards/whiteboard-labels";
+import { recordValueTexts } from "@/modules/databases/record-values-server";
 export type MarkdownExportOptions = {
   // One page (with its sub-pages) or a whole space: every top-level page
   // in a folder of its own, named like the scheduled export
@@ -131,6 +135,11 @@ export type MarkdownExportOptions = {
   // what MCP's read_page gives, so a round trip keeps them. The download
   // keeps the human-friendly forms.
   directives?: boolean;
+  // Properties of records shown in the text (#1885) keep their reference
+  // instead of the value this person sees now (backups and Git: a value
+  // would change the file with every edit of the record, and a restored
+  // text would no longer follow it).
+  recordRefs?: boolean;
   // Only these records of the database (MCP read_page, by position after
   // the person's visibility): the table and the records' texts of a large
   // database are read in parts; the answer says how many there are.
@@ -608,7 +617,7 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     const path = `${folder}assets/${exportName(page.title)}-${page.id}.svg`;
     if (boards.has(path)) return boards.get(path)!;
     const images = context(path);
-    const items = await whiteboardSnapshotItems(page);
+    const items = await labelledItems(await whiteboardSnapshotItems(page), memberLabels(user));
     const svg = await withLookups<WhiteboardSvgContext, ReturnType<typeof whiteboardSvg>>(
       prepareBoardSvg({
         image: (src) => images.url(src),
@@ -644,9 +653,14 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     if (host && options.pageBlocks) html = await expandPageBlocks(user, host, html);
     // Blocks that name a renamed file show its current name (#1143), for
     // the files this person may take along.
-    html = await withLiveFileNames(html, { workspaceId, readable: async (id) => !!(await fileInfo(id)) });
+    // Titles of linked pages only as far as this person may open them.
+    html = await withLiveFileNames(await labelsFor(user, html), { workspaceId, readable: async (id) => !!(await fileInfo(id)) });
+    // Properties of records in the text (#1885): their values for this
+    // person; none for a trusted contact, whom the export shows no other
+    // database.
+    const recordValue = options.recordRefs ? undefined : options.emergency ? unavailable : await recordValueTexts(user, html, options.forAi ? { forAi: aiFilter } : {});
     try {
-      return await withLookups<MarkdownContext, string>(prepareMarkdown(ctx), (lookups) => htmlToMarkdown(html, lookups, { directives: options.directives }));
+      return await withLookups<MarkdownContext, string>(prepareMarkdown(ctx), (lookups) => htmlToMarkdown(html, lookups, { directives: options.directives, recordValue, recordRefs: options.recordRefs }));
     } catch (error) {
       if (
         error instanceof Error &&
@@ -740,7 +754,7 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     const plain =
       names !== null
         ? names
-        : field.type === "checkbox"
+        : field.type === "checkbox" || (field.type === "formula" && (value === true || value === false))
         ? value
           ? ct("Ja", "Yes")
           : ct("Nein", "No")

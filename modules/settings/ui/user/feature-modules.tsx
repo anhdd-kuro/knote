@@ -10,6 +10,7 @@
 // (modules/settings/ui/user/workspace-features.tsx) and the instance's
 // (modules/settings/ui/admin/modules-default.tsx).
 import { useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import type { FeatureModule } from "@/modules/instance/feature-modules";
 import { resolveLevels } from "@/modules/feature-modules/feature-levels";
@@ -24,7 +25,7 @@ import { aiUsable } from "@/modules/ai/client";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
 
 // The feature assistant (#838) loads when it is opened.
-const FeatureAssistantDialog = dynamic(() => import("@/modules/feature-modules/ui/feature-assistant").then((m) => m.FeatureAssistantDialog), { ssr: false });
+const FeatureAssistantDialog = dynamic(() => loadView(() => import("@/modules/feature-modules/ui/feature-assistant").then((m) => m.FeatureAssistantDialog)), { ssr: false });
 
 export function FeatureModulesSettings() {
   const t = useT();

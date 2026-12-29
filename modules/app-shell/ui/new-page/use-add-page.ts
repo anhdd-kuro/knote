@@ -53,10 +53,14 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
     liveSpaces.find((sp) => !folds.has(`s:${sp.id}`))?.id ??
     liveSpaces[0]?.id ??
     "";
+  // The person's own space for new pages (Settings → Spaces, #1889): it goes
+  // ahead wherever nothing else names the space.
+  const ownSpaceId = boot.defaultSpace && liveSpaces.some((sp) => sp.id === boot.defaultSpace) && writesIn(boot.defaultSpace) ? boot.defaultSpace : undefined;
+  const newPlaceId = ownSpaceId ?? currentSpaceId;
   // "New page" (the sidebar, the start page, the phone's bar): an untitled
-  // document in the space one is in, opened with its title selected; the
-  // kind, space and template are chosen on the page or – held Shift – in
-  // the "Neue Seite" dialog (addPage).
+  // document in the person's own space for new pages or the one they are in,
+  // opened with its title selected; the kind, space and template are chosen on
+  // the page or – held Shift – in the "Neue Seite" dialog (addPage).
   const creating = useRef(false);
   async function newBlankPage(preferred?: string) {
     if (!boot.spaces.length) {
@@ -66,7 +70,7 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
     const usable = (id?: string) => (id && liveSpaces.some((sp) => sp.id === id) && writesIn(id) ? id : undefined);
     const sid =
       usable(preferred) ??
-      usable(currentSpaceId) ??
+      usable(newPlaceId) ??
       usable(liveSpaces.find((sp) => sp.visibility === "team")?.id) ??
       usable(liveSpaces.find((sp) => writesIn(sp.id))?.id);
     // No space to write in here: the dialog says why or lets one choose.
@@ -198,8 +202,8 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
   }
   function newPageFromNavigation(choose = false) {
     setMobile(false);
-    // Prefer the open page's space when the reader can edit there.
-    const here = screen === "page" && data && ["editor", "owner"].includes(data.role) ? data.page.space_id : undefined;
+    // Without an own space for new pages, the open page's when the reader can edit there.
+    const here = !ownSpaceId && screen === "page" && data && ["editor", "owner"].includes(data.role) ? data.page.space_id : undefined;
     if (choose) addPage("document", null, here);
     else runWorkspaceAction(newBlankPage(here));
   }
@@ -226,7 +230,9 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
     setParent(parentId);
     setSpaceId(
       sid ||
-        boot.spaces.find((s) => s.visibility === "team")?.id ||
+        ownSpaceId ||
+        boot.spaces.find((s) => s.visibility === "team" && writesIn(s.id))?.id ||
+        boot.spaces.find((s) => writesIn(s.id))?.id ||
         boot.spaces[0]?.id ||
         "",
     );
@@ -234,10 +240,12 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
     setCreate(true);
   }
   // "Seite „…“ erstellen" in the quick search, where nothing was found: the
-  // page at once, in the space of the open page when the reader may write
+  // page at once, in the person's own space for new pages (#1889), else in
+  // the space of the open page when the reader may write
   // there, else where "Neue Seite" puts it – never one they cannot write in.
   const namedPageSpaces = liveSpaces.filter((s) => writesIn(s.id));
   const namedPageSpace =
+    namedPageSpaces.find((s) => s.id === ownSpaceId) ??
     (screen === "page" && data && ["editor", "owner"].includes(data.role) ? namedPageSpaces.find((s) => s.id === data.page.space_id) : undefined) ??
     namedPageSpaces.find((s) => s.visibility === "team") ??
     namedPageSpaces[0];
@@ -370,6 +378,7 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
       window.dispatchEvent(new Event("flowplan:pages-changed"));
       return { id, title };
     },
+    ask: (hostId, rowId, spaceId) => addPage("document", hostId, spaceId, rowId),
     rename: async (id, title) => {
       const sid = encryptedSubPages.current.get(id);
       if (sid) await openSpace(sid);
@@ -380,7 +389,7 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
       // In another frame than the main one it stays there.
       const from = frameOfElement(origin);
       if (tabs.on && from && tabs.openPlace(`page=${id}`, "here", from)) return;
-      // "Ohne Titel" (#444) is selected: typing replaces it.
+      // The caret stands in its empty title (#444).
       const typing = typeAhead();
       location.hash = pageLocationHash({ pageId: id });
       typing.into("title", newPageShown(id));
@@ -390,11 +399,12 @@ export function useAddPage({ core, dialogs, env, frames, newPageDraft, newPageFl
     () =>
       setSubPageCreator({
         create: (hostId, rowId, kind) => subPageImpl.current!.create(hostId, rowId, kind),
+        ask: (hostId, rowId, spaceId) => subPageImpl.current!.ask(hostId, rowId, spaceId),
         rename: (id, title) => subPageImpl.current!.rename(id, title),
         open: (id, origin) => subPageImpl.current!.open(id, origin),
       }),
     [],
   );
-  return { liveSpaces, currentSpaceId, newBlankPage, emptyPageToDatabase: canConvert ? emptyPageToDatabase : undefined, converting, newPageFromNavigation, addPage, namedPageSpace, createNamedPage, filePagesCreated, filePages, setSheetDatabases, filesDrop, setFilesDrop, dropFilesOnDatabase, sheetDatabases, fileDrop, setFileDrop, fileUploadDialog, setFileUploadDialog, uploadFilePages, pickFilePages, folderTrees, pickFolderTree, folderDrop, setFolderDrop, downloadFolder, createLibraryPage, subPageImpl, subPageCreator };
+  return { liveSpaces, newPlaceId, newBlankPage, emptyPageToDatabase: canConvert ? emptyPageToDatabase : undefined, converting, newPageFromNavigation, addPage, namedPageSpace, createNamedPage, filePagesCreated, filePages, setSheetDatabases, filesDrop, setFilesDrop, dropFilesOnDatabase, sheetDatabases, fileDrop, setFileDrop, fileUploadDialog, setFileUploadDialog, uploadFilePages, pickFilePages, folderTrees, pickFolderTree, folderDrop, setFolderDrop, downloadFolder, createLibraryPage, subPageImpl, subPageCreator };
 }
 export type AddPage = ReturnType<typeof useAddPage>;

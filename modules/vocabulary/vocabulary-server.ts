@@ -24,6 +24,8 @@ import type { Field, Identity, Page } from "@/modules/shared/types";
 import { VOCABULARY_LIMITS, vocabularyColorField, vocabularyColorOf, type VocabularyAnswer, type VocabularyExplanation, type VocabularyList, type VocabularySettings } from "@/modules/document-model/vocabulary";
 import { markable } from "@/modules/shared/vocabulary-match";
 import { anyNumber, storedObject } from "@/modules/shared/stored-object";
+import { vocabularySpacesFor } from "@/modules/document-model/vocabulary-spaces";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 type VocabularyPage = { page: Page; fields: Field[]; settings: VocabularySettings; role: NonNullable<Awaited<ReturnType<typeof pageRole>>> };
 
@@ -83,6 +85,11 @@ export async function workspaceVocabulary(user: Identity, workspaceId: string): 
   let room: number = VOCABULARY_LIMITS.terms;
   let truncated = false;
   for (const { page, fields, settings, role } of await vocabularies(user, workspaceId)) {
+    const spaces = await vocabularySpacesFor(user, workspaceId, settings.spaces);
+    const unwritable = await unwritableFieldIds(user, page, fields);
+    const add = role !== "viewer" && !page.locked && user.apiScope !== "read" && !unwritable.has(fields[0].id);
+    // Marked in no space this person sees (#1879), and nothing to add to.
+    if (spaces && !spaces.length && !add) continue;
     const hidden = await hiddenFieldsFor(user, page, fields, role);
     const colorField = vocabularyColorField(fields, settings);
     const color = colorField && !hidden.has(colorField.id) ? colorField : undefined;
@@ -99,14 +106,13 @@ export async function workspaceVocabulary(user: Identity, workspaceId: string): 
     for (const row of rows.slice(0, room)) {
       if (!mayRead(row)) continue;
       const cells = cellsOf(row.cells);
-      const names = [titleOf(fields, cells), ...(readAliases ? recordAliases(fields, cells) : [])].filter(markable);
+      const title = titleOf(fields, cells);
+      const names = [title, ...(readAliases ? recordAliases(fields, cells) : [])].filter(markable);
       if (!names.length) continue;
       const own = color && vocabularyColorOf(color, cells[color.id]);
-      terms.push({ id: row.id, names, ...(!!own && { color: own }) });
+      terms.push({ id: row.id, names, ...(!markable(title) && { untitled: true as const }), ...(!!own && { color: own }) });
     }
     room -= terms.length;
-    const unwritable = await unwritableFieldIds(user, page, fields);
-    const add = role !== "viewer" && !page.locked && user.apiScope !== "read" && !unwritable.has(fields[0].id);
     // For an explanation written while adding: where every reader sees it.
     const text = add ? fields.slice(1).find((f) => f.type === "text" && !f.access?.read && !hidden.has(f.id) && !unwritable.has(f.id)) : undefined;
     lists.push({
@@ -117,6 +123,7 @@ export async function workspaceVocabulary(user: Identity, workspaceId: string): 
       ...(add && { add: true as const }),
       field: fields[0].id,
       ...(!!text && { text: text.id }),
+      ...(!!spaces && { spaces }),
       terms,
     });
   }
@@ -155,7 +162,7 @@ export async function vocabularyExplanation(user: Identity, pageId: string, rowI
   const content = firstBlocks(row.html ?? row.content ?? "");
   // Files renamed since show their current name, for files the person may read.
   const live = content.html.trim()
-    ? await withLiveFileNames(content.html, { workspaceId: page.workspace_id, readable: async (fileId) => !!(await readableFile(user, fileId)) })
+    ? await withLiveFileNames(await labelsFor(user, content.html), { workspaceId: page.workspace_id, readable: async (fileId) => !!(await readableFile(user, fileId)) })
     : "";
   const preview = live ? documentPreview(live) : null;
   if (preview?.hasContent) return { ...answer, html: preview.html, ...(content.truncated && { truncated: true as const }) };

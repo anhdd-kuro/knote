@@ -711,7 +711,7 @@ function WebhookEditor({
             )}
             <details open={!chat}>
               <summary>{t("Gesendeter Inhalt", "Sent content")}</summary>
-              <pre className="mcp-config max-h-65 overflow-auto">{JSON.stringify(preview.raw, null, 2)}</pre>
+              <pre className="mcp-config max-h-65 overflow-auto" tabIndex={0} role="region" aria-label={t("Gesendeter Inhalt", "Sent content")}>{JSON.stringify(preview.raw, null, 2)}</pre>
             </details>
           </div>
         </SettingGroup>
