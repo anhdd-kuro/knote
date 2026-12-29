@@ -4144,7 +4144,7 @@ async function runCommand(
         const lists = Object.fromEntries(Object.entries(given).filter(([, value]) => Array.isArray(value) && value.length <= 100));
         if (lock && Object.keys(lists).length && !(await isGuest(user, p.workspace_id))) await tagCells(user, p, (await database(pid())).fields, lists, false);
         const current = b.version === seen.version;
-        const overwrite = b.overwrite === true && current && { fields: (await database(pid())).fields, cells: JSON.parse(seen.cells) };
+        const overwrite = !!lock && b.overwrite === true && current && { fields: (await database(pid())).fields, cells: JSON.parse(seen.cells) };
         const row = lock ? await readRow(lock) : seen;
         if (!row) throw new HttpError(404, "Datensatz fehlt.");
         if (row.access !== seen.access) await assertRowAccess(user, p, row, true);
