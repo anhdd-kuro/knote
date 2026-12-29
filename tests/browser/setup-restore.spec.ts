@@ -104,7 +104,8 @@ test("a new instance restores an encrypted backup on the setup screen", async ({
     await expect(page.locator(".setup-restore[role=status]")).toContainText(/: (1 Konto|\d+ Konten), /);
     // Its file is neither in the backup nor in a bucket: the page says so and
     // (an upload has no source of its own) suggests restoring from S3 or SFTP.
-    await expect(page.getByText(/^1 Datei ist weder in der Sicherung noch im Dateispeicher.*stelle von dort wieder her/)).toBeVisible();
+    // One file, or more on a server other specs ran on.
+    await expect(page.getByText(/^(1 Datei ist|\d+ Dateien sind) weder in der Sicherung noch im Dateispeicher.*stelle von dort wieder her/)).toBeVisible();
     // The key was entered, not configured: a hint to set it.
     await expect(page.getByText(/als FLOWPLAN_ENCRYPTION_KEY ein, damit neue Sicherungen/)).toBeVisible();
     await page.getByRole("link", { name: "Mit einem Konto der Sicherung anmelden" }).click();

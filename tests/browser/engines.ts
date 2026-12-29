@@ -1,9 +1,11 @@
 // What differs between the browsers the specs run in: Chromium (browser.yml),
 // WebKit and Firefox (other-browsers.yml).
 import type { Locator, Page } from "@playwright/test";
+import type { Editor } from "@tiptap/core";
+import { z } from "zod";
 
 type Point = { x: number; y: number };
-const engine = (page: Page) => page.context().browser()!.browserType().name() as "chromium" | "webkit" | "firefox";
+const engine = (page: Page) => z.enum(["chromium", "webkit", "firefox"]).parse(page.context().browser()?.browserType().name());
 
 // Playwright's WebKit names itself a Mac in the user agent on every system,
 // while "ControlOrMeta" is Control on Linux. The app reads the user agent
@@ -18,7 +20,7 @@ export const appMod = (page: Page) => (engine(page) === "webkit" ? "Meta" : "Con
 export async function selectAll(field: Locator) {
   const page = field.page();
   if (engine(page) !== "webkit" || !(await page.evaluate(() => "ontouchend" in document))) return field.press("ControlOrMeta+a");
-  await field.evaluate((el) => (el as HTMLElement & { editor: { commands: { selectAll(): boolean } } }).editor.commands.selectAll());
+  await field.evaluate((el: HTMLElement & { editor: Editor }) => el.editor.commands.selectAll());
 }
 
 // The pointer events of a finger or a pen, on the element under `from`.
@@ -121,9 +123,9 @@ export async function readClipboard(page: Page) {
     field.focus();
   });
   await page.keyboard.press("ControlOrMeta+v");
-  return page.locator("#read-clipboard").evaluate((el) => {
+  return page.locator("#read-clipboard").evaluate((el: HTMLTextAreaElement) => {
     el.remove();
-    return (el as HTMLTextAreaElement).value;
+    return el.value;
   });
 }
 

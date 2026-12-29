@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
 
 // What screen readers hear first: an open page has one main heading, its
 // title – also when its text starts with a heading of its own –, and an
@@ -8,7 +9,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 test("the main heading is the page's title, a record's dialog names the record", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Once is enough.");
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -16,9 +17,9 @@ test("the main heading is the page's title, a record's dialog names the record",
   await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const where = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
-  const doc = (await command({ action: "page.create", ...where, title: "Protokoll der Runde" })).id as string;
-  const db = (await command({ action: "page.create", ...where, title: "Vorgänge", kind: "database" })).id as string;
-  const row = (await command({ action: "row.create", pageId: db, cells: { title: "Angebot prüfen" } })).id as string;
+  const doc = createdResult(await command({ action: "page.create", ...where, title: "Protokoll der Runde" })).id;
+  const db = createdResult(await command({ action: "page.create", ...where, title: "Vorgänge", kind: "database" })).id;
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: "Angebot prüfen" } })).id;
 
   // By hand: Playwright reads an <h1> as level 1 even with an aria-level of its own.
   const main = page.locator('[role="heading"][aria-level="1"], h1:not([aria-level])');

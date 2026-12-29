@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { allowClipboard, readClipboard } from "./engines";
 
 // The link just made offers "Link kopieren" in words, apart from the page's
 // internal link below. When the browser refuses the clipboard, the link
@@ -6,21 +7,13 @@ import { test, expect, type Page } from "@playwright/test";
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function shareDialog(page: Page, refuse: boolean) {
-  await page.addInitScript((refuse) => {
-    const copied: string[] = [];
-    (window as unknown as { copied: string[] }).copied = copied;
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text: string) => {
-          if (refuse) throw new DOMException("Refused.", "NotAllowedError");
-          copied.push(text);
-        },
-      },
-    });
-  }, refuse);
+  if (refuse) {
+    const cdp = await page.context().newCDPSession(page);
+    const { browserContextId } = (await cdp.send("Target.getTargetInfo")).targetInfo;
+    await cdp.send("Browser.setPermission", { origin, browserContextId, permission: { name: "clipboard-write" }, setting: "denied" });
+  } else await allowClipboard(page, origin);
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => (await page.request.post("/api/command", { headers: { origin }, data })).json();
+  const command = async <Input extends { action: string }>(data: Input) => (await page.request.post("/api/command", { headers: { origin }, data })).json();
   await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Link ${Date.now()}` });
@@ -36,7 +29,8 @@ async function shareDialog(page: Page, refuse: boolean) {
 
 test("a new link offers to copy it in words", async ({ page }) => {
   const { dialog } = await shareDialog(page, false);
-  await dialog.getByRole("tab", { name: /Links/ }).click();
+  // "Erweitert" unfolds the links.
+  await dialog.getByRole("button", { name: "Erweitert", exact: true }).click();
   await dialog.getByRole("button", { name: "Neuer Link" }).click();
   await dialog.getByLabel("Linkname").fill("Familie");
   await dialog.getByRole("button", { name: "Link erstellen" }).click();
@@ -45,9 +39,7 @@ test("a new link offers to copy it in words", async ({ page }) => {
   await expect(copy).toHaveText("Link kopieren");
   await copy.click();
   await expect(copy).toHaveText("Kopiert");
-  const copied = await page.evaluate(() => (window as unknown as { copied: string[] }).copied);
-  expect(copied).toHaveLength(1);
-  expect(copied[0]).toMatch(/\/share\/[\w-]+$/);
+  expect(await readClipboard(page)).toMatch(/\/share\/[\w-]+$/);
   // The page's own address has another name.
   await expect(dialog.getByRole("button", { name: "Interner Link (nur Mitglieder)" })).toBeVisible();
 });
@@ -55,7 +47,8 @@ test("a new link offers to copy it in words", async ({ page }) => {
 test("a refused copy shows the link to select, not an error", async ({ page }) => {
   const { id, dialog } = await shareDialog(page, true);
   await dialog.getByRole("button", { name: "Interner Link (nur Mitglieder)" }).click();
-  const notice = dialog.locator(".dialog-notice");
+  // In the phone's dialog, or as a message beside the desktop's popover.
+  const notice = page.locator(".dialog-notice, .toast").filter({ hasText: "Kopieren ging nicht." });
   await expect(notice).toContainText("Kopieren ging nicht. Markiere den Link:");
   const field = notice.getByRole("textbox", { name: "Zum Kopieren" });
   await expect(field).toHaveValue(new RegExp(`#page=${id}$`));

@@ -20,7 +20,7 @@ async function signIn(page: Page) {
   return { boot, command };
 }
 const dismissWelcome = async (page: Page) => {
-  const welcome = page.getByRole("dialog", { name: "Willkommen bei Flowplan" });
+  const welcome = page.getByRole("dialog", { name: "Willkommen bei K-Note" });
   if (await welcome.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press("Escape");
 };
 // A field keeps all its settings: it goes back with database.update.

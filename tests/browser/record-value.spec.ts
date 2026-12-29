@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
 
 // A property of a record in the text (#1885): "@", the record, the arrow to
 // the right, the property – with the keyboard, and on a phone with the small
@@ -8,7 +9,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -17,7 +18,7 @@ async function setup(page: Page) {
   // Letters only, and in no page title, so the search finds this run's record alone.
   const name = `Bruecke${Array.from({ length: 8 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("")}`;
   const at = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
-  const db = (await command({ action: "page.create", ...at, title: "Vorhaben im Text", kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", ...at, title: "Vorhaben im Text", kind: "database" })).id;
   const { database } = await (await page.request.get(`/api/pages/${db}`)).json();
   await command({
     action: "database.update",
@@ -30,16 +31,16 @@ async function setup(page: Page) {
       { id: "city", name: "Ort", type: "text" },
     ],
   });
-  const row = (await command({ action: "row.create", pageId: db, cells: { title: name, status: "Offen", city: "Hamburg" } })).id as string;
-  const doc = (await command({ action: "page.create", ...at, title: "Bericht", kind: "document" })).id as string;
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: name, status: "Offen", city: "Hamburg" } })).id;
+  const doc = createdResult(await command({ action: "page.create", ...at, title: "Bericht", kind: "document" })).id;
   // The workspace search knows the record.
   await expect
-    .poll(async () => ((await (await page.request.get(`/api/search?workspace=${boot.workspace.id}&kind=row&q=${name}`)).json()) as unknown[]).length, { timeout: 30_000 })
+    .poll(async () => (await (await page.request.get(`/api/search?workspace=${boot.workspace.id}&kind=row&q=${name}`)).json()).length, { timeout: 30_000 })
     .toBeGreaterThan(0);
   await page.goto(`/#page=${doc}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
   await editor.click();
-  const stored = async () => (await (await page.request.get(`/api/pages/${doc}`)).text()) as string;
+  const stored = async () => (await page.request.get(`/api/pages/${doc}`)).text();
   return { command, name, db, row, doc, editor, stored };
 }
 const dialog = (page: Page, name: string | RegExp) => page.getByRole("dialog", { name });
@@ -93,10 +94,14 @@ test("a property goes into the sentence, follows its record and opens it", async
     await page.keyboard.press("ControlOrMeta+a");
     await page.evaluate(() => document.addEventListener("copy", (e) => Object.assign(window, { copied: [e.clipboardData!.getData("text/html"), e.clipboardData!.getData("text/plain")] }), { once: true }));
     await page.keyboard.press("ControlOrMeta+c");
-    const [html, text] = await page.evaluate(() => (window as unknown as { copied: string[] }).copied);
+    const [html, text] = await page.evaluate(() => {
+      const w: Window & { copied?: string[] } = window;
+      return w.copied ?? [];
+    });
     expect(text).toContain("Der Stand ist Offen heute");
     expect(html).toContain(">Offen</span>");
-    await page.keyboard.press("End");
+    // To the end of what was selected ("End" only scrolls on a Mac).
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await page.keyboard.press("ControlOrMeta+v");
     await expect(value).toHaveText(["Offen", "Offen"]);

@@ -95,18 +95,21 @@ test("a new record stays open while two reloads overtake each other", async ({ p
   await expect(page.locator(".database")).toBeVisible();
   let boots = 0;
   let pages = 0;
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let answered = 0;
+  const overtaken = Promise.withResolvers<void>();
   await page.route("**/api/bootstrap*", async (route) => {
     const first = ++boots === 1;
     const response = await route.fetch();
-    if (first) await wait(900);
-    await route.fulfill({ response }).catch(() => {});
+    if (first) await overtaken.promise;
+    await route.fulfill({ response });
+    if (!first) overtaken.resolve();
   });
   await page.route((url) => url.pathname === `/api/pages/${db.id}`, async (route) => {
     const response = await route.fetch();
     pages++;
-    await wait(1500);
-    await route.fulfill({ response }).catch(() => {});
+    await overtaken.promise;
+    await route.fulfill({ response });
+    answered++;
   });
   await (await newRecordButton(page)).click();
   const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
@@ -115,8 +118,7 @@ test("a new record stays open while two reloads overtake each other", async ({ p
   await title.evaluate((el) => el.setAttribute("data-same", ""));
   // Both reloads have come and gone: still the same field, with the focus.
   await expect.poll(() => boots, { timeout: 15000 }).toBeGreaterThan(1);
-  await expect.poll(() => pages, { timeout: 15000 }).toBeGreaterThan(0);
-  await wait(2500);
+  await expect.poll(() => pages > 0 && answered === pages, { timeout: 15000 }).toBe(true);
   await expect(title).toBeFocused();
   await expect(title).toHaveAttribute("data-same", "");
   await page.unrouteAll({ behavior: "ignoreErrors" });

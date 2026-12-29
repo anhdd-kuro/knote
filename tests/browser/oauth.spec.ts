@@ -34,7 +34,7 @@ test("an app connects by signing in, reads, and is disconnected in the settings"
   const shot = async (name: string) => info.attach(`${name}-${info.project.name}`, { body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png" });
   const { email } = account();
   const app = await playwright.request.newContext({ baseURL: origin });
-  const client = (await (await app.post("/api/oauth/register", { data: { client_name: "ChatGPT", redirect_uris: ["http://127.0.0.1/callback"] } })).json()).client_id as string;
+  const client: string = (await (await app.post("/api/oauth/register", { data: { client_name: "ChatGPT", redirect_uris: ["http://127.0.0.1/callback"] } })).json()).client_id;
   const verifier = randomBytes(32).toString("base64url");
   const request = new URLSearchParams({
     response_type: "code",
@@ -53,14 +53,14 @@ test("an app connects by signing in, reads, and is disconnected in the settings"
 
   // Signed out: the sign-in first, on this same address.
   await page.goto(`/oauth/authorize?${request}`);
-  await expect(page.getByText("Eine App möchte sich mit Flowplan verbinden.")).toBeVisible();
+  await expect(page.getByText("Eine App möchte sich mit K-Note verbinden.")).toBeVisible();
   await shot("anmelden");
   await openPasswordForm(page);
   await page.locator("input[name=email]").fill(email);
   await page.locator("input[name=password]").fill(PASSWORD);
   await page.locator("input[name=password]").press("Enter");
 
-  await expect(page.getByRole("heading", { name: "„ChatGPT“ möchte auf Flowplan zugreifen" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "„ChatGPT“ möchte auf K-Note zugreifen" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(`Du bist angemeldet als Anna Berg (${email}).`)).toBeVisible();
   await expect(page.locator("[data-connect-host]")).toHaveText("einem Programm auf diesem Gerät");
   await expect(page.getByRole("radio", { name: /^Nur lesen/ })).toBeChecked();

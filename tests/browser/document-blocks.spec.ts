@@ -474,13 +474,13 @@ test("handles stay centred on large headings after a move and tasks adapt when d
   // busy machine. A handle copies its block's timing, already slowed.
   await page.addInitScript(() => {
     const own = Element.prototype.animate,
-      slowed = new Set<unknown>(),
-      w = window as unknown as { slowGlide: boolean };
-    w.slowGlide = true;
+      slowed = new Set<number>(),
+      w = Object.assign(window, { slowGlide: true });
     Element.prototype.animate = function (frames, options) {
-      if (w.slowGlide && options && typeof options === "object" && typeof options.duration === "number" && !slowed.has(options.duration)) {
-        slowed.add(options.duration * 4);
-        options = { ...options, duration: options.duration * 4 };
+      const duration = options instanceof Object ? Number(options.duration) : NaN;
+      if (w.slowGlide && options instanceof Object && duration > 0 && !slowed.has(duration)) {
+        slowed.add(duration * 4);
+        options = { ...options, duration: duration * 4 };
       }
       return own.call(this, frames, options);
     };
@@ -525,7 +525,9 @@ test("handles stay centred on large headings after a move and tasks adapt when d
   await expect
     .poll(() => heading.evaluate((h) => h.getAnimations().length), { timeout: 10_000 })
     .toBe(0);
-  await page.evaluate(() => ((window as unknown as { slowGlide: boolean }).slowGlide = false));
+  await page.evaluate(() => {
+    Object.assign(window, { slowGlide: false });
+  });
   expect(await centred()).toBeLessThan(4);
   const glide = await page.evaluate(
     () => {

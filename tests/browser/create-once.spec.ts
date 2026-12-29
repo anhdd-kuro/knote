@@ -8,7 +8,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function slow(page: Page, action: string) {
   let sent = 0;
   await page.route("**/api/command", async (route) => {
-    if ((route.request().postDataJSON() as { action?: string } | null)?.action === action) {
+    if (route.request().postDataJSON()?.action === action) {
       sent++;
       await new Promise((done) => setTimeout(done, 1500));
     }
@@ -22,7 +22,8 @@ test("a double click and a second click a moment later create one page", async (
   await page.goto("/");
   const sent = await slow(page, "page.create");
   if ((page.viewportSize()?.width ?? 1280) < 700) await page.locator(".mobile-tab-bar").getByRole("button", { name: "Neue Seite" }).tap();
-  else await page.getByRole("button", { name: /Neue Seite/ }).first().click();
+  // Shift opens the window; a plain click creates an untitled page.
+  else await page.locator(".sidebar-toolbar .sidebar-new-page").click({ modifiers: ["Shift"] });
   const dialog = page.getByRole("dialog", { name: "Neue Seite", exact: true });
   await dialog.getByRole("textbox", { name: "Name" }).fill("Einmal erstellt");
   const create = dialog.getByRole("button", { name: "Seite erstellen" });

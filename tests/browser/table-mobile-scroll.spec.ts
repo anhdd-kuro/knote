@@ -124,7 +124,9 @@ test("a wide first column stays below 40 % of a phone and the table scrolls side
   const edge = async (color: string) => {
     const style = await page.addStyleTag({ content: `.data-table tbody td:not(.sticky-col-lead) { background: ${color} !important; }` });
     const shot = await page.screenshot({ clip: { x: box.x, y: cell.y + 4, width: 4, height: cell.height - 8 } });
-    await style.evaluate((el) => (el as HTMLStyleElement).remove());
+    await style.evaluate((el) => {
+      el.parentNode?.removeChild(el);
+    });
     return shot.toString("base64");
   };
   expect(await edge("red")).toBe(await edge("blue"));

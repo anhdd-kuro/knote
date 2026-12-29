@@ -2139,7 +2139,7 @@ test("chart views aggregate filtered rows, persist settings, export and open sou
   await page.goto(`/#page=${p.id}`);
   await addViewOfType(page, addViewButton(page), "Diagramm");
   const chart = page.getByRole("region", {
-    name: /^Datenbankdiagramm: Auswertung/,
+    name: /^Datenbankdiagramm: Diagramm/,
   });
   await expect(chart).toBeVisible();
   const configure = async () =>

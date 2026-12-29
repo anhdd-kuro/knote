@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { onPhone } from "./phone-record";
 import { openPageMenu } from "./page-top-bar";
 import { phoneProblems, setSafeAreas, SAFE_AREAS } from "./phone-checks";
+import { createdResult } from "../helpers/created-result";
 
 // Every main view and the common dialogs on a small phone, a usual one and a
 // phone held sideways, with content that does not fit: words without a break,
@@ -26,31 +27,43 @@ const ALLOWED: { kind: string; what: RegExp; reason: string }[] = [
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data: { workspaceId: boot.workspace.id, ...data } });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const create = async (title: string, kind: string) => (await command({ action: "page.create", spaceId: boot.spaces[0].id, title, kind })).id as string;
+  const create = async (title: string, kind: string) => createdResult(await command({ action: "page.create", spaceId: boot.spaces[0].id, title, kind })).id;
   return { command, create };
 }
 
-async function look(page: Page, name: string, found: string[]) {
-  for (const size of SIZES) {
-    await page.setViewportSize({ width: size.width, height: size.height });
-    await setSafeAreas(page, size.kind);
-    await page.waitForTimeout(300);
-    for (const p of await phoneProblems(page, { safe: SAFE_AREAS[size.kind] }))
-      if (!ALLOWED.some((a) => a.kind === p.kind && a.what.test(`${p.what} ${p.detail}`))) found.push(`${name} ${size.width}×${size.height}: ${p.kind} ${p.what} ${p.detail}`);
+// The layout has followed the window's new size and nothing slides any more.
+async function settled(page: Page) {
+  await page.evaluate(async () => {
+    for (let i = 0; i < 2; i++) await new Promise((painted) => requestAnimationFrame(painted));
+  });
+  await expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().endTime !== Infinity).map((a) => (a.effect instanceof KeyframeEffect ? a.effect.target?.className : ""))))
+    .toEqual([]);
+}
+
+async function look(page: Page, size: (typeof SIZES)[number], name: string, found: string[]) {
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await setSafeAreas(page, size.kind);
+  await settled(page);
+  const measure = async () => (await phoneProblems(page, { safe: SAFE_AREAS[size.kind] })).filter((p) => !ALLOWED.some((a) => a.kind === p.kind && a.what.test(`${p.what} ${p.detail}`)));
+  // What was still loading moved the rest: only what stays counts.
+  let problems = await measure();
+  if (problems.length) {
+    await settled(page);
+    problems = await measure();
   }
+  found.push(...problems.map((p) => `${name} ${size.width}×${size.height}: ${p.kind} ${p.what} ${p.detail}`));
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
-test("nothing is cut off, covered or too small on a phone, whatever the content", async ({ page }) => {
-  test.skip(!onPhone(page), "Phones only.");
-  test.setTimeout(300_000);
-  const found: string[] = [];
+// A page, a database and a record full of words without a break.
+async function longContent(page: Page) {
   const { command, create } = await setup(page);
   const doc = await create(`${LONG} und mehr`, "document");
   const { htmlState } = await import("../../modules/document-model/document-server");
@@ -86,55 +99,96 @@ test("nothing is cut off, covered or too small on a phone, whatever the content"
     const row = await command({ action: "row.create", pageId: db, cells: { title: `${i} ${LONG}`, state: i % 2 ? LONG : "Offen", due: "2026-12-10", link: `https://example.org/${LONG}/${LONG}`, t1: LONG } });
     first ||= row.id;
   }
+  return { doc, db, first };
+}
 
-  const views: [string, string][] = [
-    ["Seite", `page=${doc}`],
-    ["Tabelle", `page=${db}`],
-    ["Datensatz", `page=${db}&row=${first}`],
-    ["Start", "home"],
-    ["Posteingang", "inbox"],
-    ["Meine Aufgaben", "tasks"],
-    ["Papierkorb", "trash"],
-    ["Medien", "media"],
-    ["Lernen", "study"],
-    ["Kalender", "calendars"],
-    ["Einstellungen", "settings"],
-    ["Darstellung", "settings/appearance"],
-    ["Konto", "settings/account"],
-  ];
-  for (const [name, hash] of views) {
-    await page.goto(`/#${hash}`);
-    await page.reload();
-    await expect(page.locator(".mobile-tab-bar, .app-shell").first()).toBeAttached({ timeout: LOAD });
-    await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
-    await look(page, name, found);
-  }
-
-  // The common dialogs, over the page with the long title.
-  await page.goto(`/#page=${doc}`);
+async function openView(page: Page, hash: string) {
+  await page.goto(`/#${hash}`);
   await page.reload();
-  await expect(page.getByLabel("Seitentitel", { exact: true })).toBeVisible({ timeout: LOAD });
-  await page.waitForTimeout(1_000);
-  await openPageMenu(page);
-  await look(page, "Seitenmenü", found);
-  await page.getByRole("menuitem", { name: "Teilen", exact: true }).click();
-  await expect(page.getByRole("dialog").last()).toBeVisible();
-  await look(page, "Teilen", found);
-  await page.keyboard.press("Escape");
-  await page.locator(".mobile-tab-bar").getByRole("button", { name: "Suchen", exact: true }).tap();
-  await expect(page.getByRole("dialog", { name: "Schnellsuche", exact: true })).toBeVisible();
-  await look(page, "Suche", found);
-  await page.keyboard.press("Escape");
-  await page.locator(".mobile-tab-bar").getByRole("button", { name: /Navigation öffnen|Menü|Navigation/ }).first().tap();
-  await expect(page.locator(".app-shell.nav-open")).toHaveCount(1);
-  await look(page, "Navigation", found);
+  await expect(page.locator(".mobile-tab-bar, .app-shell").first()).toBeAttached({ timeout: LOAD });
+  await expect(page.locator("html")).toHaveAttribute("data-flowplan-ready", "1", { timeout: LOAD });
+  await expect(page.locator(".skeleton")).toHaveCount(0, { timeout: LOAD });
+}
 
-  expect(found).toEqual([]);
-});
+for (const size of SIZES) {
+  const at = `(${size.width} × ${size.height})`;
+  test(`nothing in long content is cut off, covered or too small on a phone ${at}`, async ({ page }) => {
+    test.skip(!onPhone(page), "Phones only.");
+    const found: string[] = [];
+    const { doc, db, first } = await longContent(page);
+    for (const [name, hash] of [
+      ["Seite", `page=${doc}`],
+      ["Tabelle", `page=${db}`],
+      ["Datensatz", `page=${db}&row=${first}`],
+    ]) {
+      await openView(page, hash);
+      await look(page, size, name, found);
+    }
+    expect(found).toEqual([]);
+  });
+
+  test(`nothing in the main views is cut off, covered or too small on a phone ${at}`, async ({ page }) => {
+    test.skip(!onPhone(page), "Phones only.");
+    const found: string[] = [];
+    await longContent(page);
+    for (const [name, hash] of [
+      ["Start", "home"],
+      ["Posteingang", "inbox"],
+      ["Meine Aufgaben", "tasks"],
+      ["Papierkorb", "trash"],
+      ["Medien", "media"],
+      ["Lernen", "study"],
+      ["Kalender", "calendars"],
+    ]) {
+      await openView(page, hash);
+      if (hash === "inbox") await expect(page.locator(".inbox")).toBeVisible();
+      await look(page, size, name, found);
+    }
+    expect(found).toEqual([]);
+  });
+
+  test(`nothing in the settings is cut off, covered or too small on a phone ${at}`, async ({ page }) => {
+    test.skip(!onPhone(page), "Phones only.");
+    const found: string[] = [];
+    await setup(page);
+    for (const [name, hash] of [
+      ["Einstellungen", "settings"],
+      ["Darstellung", "settings/appearance"],
+      ["Konto", "settings/account"],
+    ]) {
+      await openView(page, hash);
+      await look(page, size, name, found);
+    }
+    expect(found).toEqual([]);
+  });
+
+  // Over the page with the long title.
+  test(`nothing in the common dialogs is cut off, covered or too small on a phone ${at}`, async ({ page }) => {
+    test.skip(!onPhone(page), "Phones only.");
+    const found: string[] = [];
+    const { doc } = await longContent(page);
+    await openView(page, `page=${doc}`);
+    await expect(page.getByLabel("Seitentitel", { exact: true })).toBeVisible({ timeout: LOAD });
+    await page.waitForTimeout(1_000);
+    await openPageMenu(page);
+    await look(page, size, "Seitenmenü", found);
+    await page.getByRole("menuitem", { name: "Teilen", exact: true }).click();
+    await expect(page.getByRole("dialog").last()).toBeVisible();
+    await look(page, size, "Teilen", found);
+    await page.keyboard.press("Escape");
+    await page.locator(".mobile-tab-bar").getByRole("button", { name: "Suchen", exact: true }).tap();
+    await expect(page.getByRole("dialog", { name: "Schnellsuche", exact: true })).toBeVisible();
+    await look(page, size, "Suche", found);
+    await page.keyboard.press("Escape");
+    await page.locator(".mobile-tab-bar").getByRole("button", { name: /Navigation öffnen|Menü|Navigation/ }).first().tap();
+    await expect(page.locator(".app-shell.nav-open")).toHaveCount(1);
+    await look(page, size, "Navigation", found);
+    expect(found).toEqual([]);
+  });
+}
 
 test("long names, many values and the foot of a dialog fit a phone", async ({ page }) => {
   test.skip(!onPhone(page), "Phones only.");
-  test.setTimeout(120_000);
   const { command, create } = await setup(page);
   const width = page.viewportSize()!.width;
   // Nothing of it beyond the screen's edges.
@@ -191,17 +245,17 @@ test("long names, many values and the foot of a dialog fit a phone", async ({ pa
   await expect(page.getByLabel("Seitentitel", { exact: true })).toBeVisible({ timeout: LOAD });
   await openPageMenu(page);
   await page.getByRole("menuitem", { name: "Teilen", exact: true }).click();
-  const address = page.locator(".sh-invited .sh-who strong");
+  const address = page.getByRole("listitem").filter({ hasText: "Eingeladen, noch nicht angenommen" }).locator("strong");
   await expect(address).toBeVisible();
   expect((await address.boundingBox())!.width).toBeGreaterThan(width / 2);
-  await inside(".sh-invited *");
+  await inside('li:has-text("Eingeladen, noch nicht angenommen") *');
   await page.keyboard.press("Escape");
 
   // A task while it is typed: the field has the line, the destination is below.
   await page.goto("/#tasks");
   await page.reload();
   const field = page.getByRole("combobox", { name: "Aufgabe hinzufügen" });
-  await field.fill("Getränke für die Bühne am Hafen bestellen");
+  await field.fill("Getränke für die Bühne am Hafen holen");
   await inside(".my-tasks-add > *");
   const target = page.locator(".my-tasks-target");
   if (await target.count()) expect((await target.boundingBox())!.y).toBeGreaterThan((await field.boundingBox())!.y + 10);

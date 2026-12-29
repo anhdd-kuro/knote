@@ -157,7 +157,7 @@ test("a date shows in a list after a long text", async ({ page }, info) => {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   const { db } = await setup(page, `Listendatum ${info.project.name} ${Date.now()}`);
   const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
-  const post = async (data: Record<string, unknown>) => {
+  const post = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
   };
@@ -180,7 +180,7 @@ test("several choices stay whole in a list, with the date after them", async ({ 
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   const { db } = await setup(page, `Listenthemen ${Date.now()}`);
   const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
-  const post = async (data: Record<string, unknown>) => {
+  const post = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
   };
@@ -209,7 +209,7 @@ test("long choices in a list are shortened and counted, with the date after them
   await page.setViewportSize({ width: 1100, height: 900 });
   const { db } = await setup(page, `Lange Themen ${Date.now()}`);
   const { database } = await (await page.request.get(`/api/pages/${db.id}`)).json();
-  const post = async (data: Record<string, unknown>) => {
+  const post = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
   };

@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
+import { tokenResult } from "../helpers/token-result";
 
 // Long values stay in their place on narrow phones: a choice ends in "…" in
 // the table's cards and the list, and a shared page is never wider than the
@@ -19,7 +21,7 @@ test("long choices and titles fit a phone, in the app and shared", async ({ page
     }
   });
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -27,7 +29,7 @@ test("long choices and titles fit a phone, in the app and shared", async ({ page
   await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const where = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
-  const db = (await command({ action: "page.create", ...where, title: "Lange Werte", kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", ...where, title: "Lange Werte", kind: "database" })).id;
   const { database } = await (await page.request.get(`/api/pages/${db}`)).json();
   const view = (id: string, name: string, type: string) => ({ id, name, type, filters: [], sorts: [] });
   await command({
@@ -41,9 +43,9 @@ test("long choices and titles fit a phone, in the app and shared", async ({ page
     ],
     views: [view("table", "Tabelle", "table"), view("list", "Liste", "list")],
   });
-  const row = (await command({ action: "row.create", pageId: db, cells: { title: "Angebot", state: LONG, tags: ["Marketing", LONG] } })).id as string;
-  const doc = (await command({ action: "page.create", ...where, title: "Rindfleischetikettierungsüberwachungsaufgaben" })).id as string;
-  const share = async (pageId: string) => (await command({ action: "share.create", pageId, role: "viewer", name: "Gast" })).token as string;
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: "Angebot", state: LONG, tags: ["Marketing", LONG] } })).id;
+  const doc = createdResult(await command({ action: "page.create", ...where, title: "Rindfleischetikettierungsüberwachungsaufgaben" })).id;
+  const share = async (pageId: string) => tokenResult(await command({ action: "share.create", pageId, role: "viewer", name: "Gast" })).token;
 
   for (const size of [320, 390]) {
     await page.setViewportSize({ width: size, height: 844 });

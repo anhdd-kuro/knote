@@ -58,7 +58,7 @@ test("files & media cells upload several files, add links, remove entries and sh
   // record that grows never moves a value away from under the click.
   if (testInfo.project.name === "desktop") {
     const top = () => entry.evaluate((el) => Math.round(el.getBoundingClientRect().top));
-    await entry.locator(".record-toolbar").waitFor();
+    await entry.getByLabel("Dokumentinhalt", { exact: true }).waitFor();
     await expect.poll(() => entry.evaluate((el) => el.getAnimations().length)).toBe(0);
     const full = await top();
     await entry.evaluate((el) => (el.querySelector<HTMLElement>(".row-main")!.style.display = "none"));

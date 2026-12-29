@@ -9,23 +9,31 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 test("a page made elsewhere is known although its signal came while it was being opened", async ({ page }) => {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
+  await page.clock.install();
   const live = page.waitForResponse((r) => r.url().includes("/api/live?"));
   await page.goto("/#home");
   await live;
+  // The app says so in the page once the signal is there (modules/ui/ui/use-workspace-signals.ts).
+  await page.evaluate(() => window.addEventListener("flowplan:workspace-changed", () => document.documentElement.setAttribute("data-signalled", "")));
 
   const made = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Signal ${Date.now()}` });
   // Opening takes longer than the signal: it falls into the opening.
+  const opening = Promise.withResolvers<void>();
   await page.route(`**/api/pages/${made.id}?*`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await opening.promise;
     await route.continue();
   }, { times: 1 });
   await page.evaluate((id) => { location.hash = `page=${id}`; }, made.id);
+  await expect(page.locator("html")).toHaveAttribute("data-signalled", "", { timeout: 15_000 });
+  // The tab acts on it within a second, picked at random.
+  await page.clock.fastForward(1_000);
+  opening.resolve();
   await page.getByRole("button", { name: "Seitenaktionen" }).click();
   await page.getByRole("menuitem", { name: "Verschieben", exact: true }).click();
   const search = page.getByRole("dialog", { name: "Seite verschieben" }).getByRole("combobox", { name: "Ziel suchen" });

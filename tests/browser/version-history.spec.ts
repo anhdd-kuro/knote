@@ -121,6 +121,9 @@ test("record versions show changes and compare two saved versions", async ({
       .snapshots.length);
   const save = async () => {
     const before = await saved();
+    // On a phone the room for the formatting tools goes with the focus and
+    // moves the button.
+    await doc.blur();
     await entry.getByTitle("Datensatz-Versionen").click();
     const dialog = page.getByRole("dialog", { name: "Datensatz-Versionen" });
     await dialog

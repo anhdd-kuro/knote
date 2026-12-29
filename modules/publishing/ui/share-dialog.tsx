@@ -573,7 +573,7 @@ function SharePanel({
             )}
           </section>
 
-          <div className="sh-footer position-sticky z-5 flex justify-between gap-fixed-8 [background:var(--bg)] [border-top:theme(--spacing-fixed-1)_solid_var(--border)]">
+          <div className="sh-footer position-sticky z-5 flex flex-wrap justify-between gap-fixed-8 [background:var(--bg)] [border-top:theme(--spacing-fixed-1)_solid_var(--border)]">
             {links ? (
               <button
                 type="button"

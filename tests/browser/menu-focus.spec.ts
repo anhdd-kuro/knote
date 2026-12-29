@@ -20,11 +20,13 @@ test("Tab does not leave an open menu, and Escape leads back to its button", asy
   await button.focus();
   await page.keyboard.press("Enter");
   // On phones the page's actions are a sheet of their own.
-  const menu = page.locator(info.project.name === "mobile" ? '[role="dialog"]' : "[data-radix-menu-content]").first();
+  const menu = page.locator(info.project.name === "mobile" ? '[role="dialog"]' : '[role="menu"]').first();
   await expect(menu).toBeVisible();
   for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
     await page.keyboard.press(key);
-    expect(await menu.evaluate((el) => el.contains(document.activeElement)), key).toBe(true);
+    // From the sheet's first control backwards, focus passes the dialog's guard
+    // element, which hands it to the last control a frame later.
+    await expect.poll(() => menu.evaluate((el) => el.contains(document.activeElement)), key).toBe(true);
   }
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();

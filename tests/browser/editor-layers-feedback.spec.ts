@@ -162,7 +162,7 @@ test("copying a code block and text shows that it worked or failed (#707)", asyn
   const menu = page.locator(".text-menu.selection");
   await expect(menu).toBeVisible();
   // The compact panel's "…" opens the block menu; copying sits in its "Formatieren" level.
-  await menu.getByRole("button", { name: "Weitere Formatierungen", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Weitere Formatierungen", exact: true }).click();
   await page.getByRole("menuitem", { name: "Formatieren" }).click();
   await page.getByRole("menuitem", { name: "Kopieren", exact: true }).click();
   await expect(page.getByText("Kopiert", { exact: true })).toBeVisible();

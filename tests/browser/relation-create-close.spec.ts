@@ -41,7 +41,7 @@ test("a record linked by someone else survives closing the picker while creating
   const stored = async () => (await load(orders)).rows.find((r) => r.id === order);
 
   await page.goto(`/#page=${orders}&row=${order}`);
-  const entry = page.getByRole("dialog", { name: "Eintrag", exact: true });
+  const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   await entry.getByRole("button", { name: /^Kunde: .*, ändern$/ }).click();
   const search = page.getByRole("searchbox", { name: "Kunde: Einträge suchen" });
   await search.fill("Nordwind");
