@@ -4143,12 +4143,12 @@ async function runCommand(
         const given = commandFields(b.cells) ?? {};
         const lists = Object.fromEntries(Object.entries(given).filter(([, value]) => Array.isArray(value) && value.length <= 100));
         if (lock && Object.keys(lists).length && !(await isGuest(user, p.workspace_id))) await tagCells(user, p, (await database(pid())).fields, lists, false);
+        const current = b.version === seen.version;
+        const overwrite = b.overwrite === true && current && { fields: (await database(pid())).fields, cells: JSON.parse(seen.cells) };
         const row = lock ? await readRow(lock) : seen;
         if (!row) throw new HttpError(404, "Datensatz fehlt.");
         if (row.access !== seen.access) await assertRowAccess(user, p, row, true);
         const before = JSON.parse(row.cells);
-        const current = b.version === seen.version;
-        const overwrite = b.overwrite === true && current;
         const base = current ? patchBase(JSON.parse(seen.cells), given) : b.base;
         // An older version still applies when the properties it changes
         // are as the person saw them (`base`, modules/databases/row-patch.ts): the newer
@@ -4169,7 +4169,7 @@ async function runCommand(
             "Dokumentinhalt über den Dokumenteditor bearbeiten.",
           );
         const fieldsNow = (await database(pid())).fields;
-        const patch = await validateCellPatch(user, p, fieldsNow, b.cells || {}, overwrite ? JSON.parse(seen.cells) : before);
+        const patch = await validateCellPatch(user, p, overwrite ? overwrite.fields : fieldsNow, b.cells || {}, overwrite ? overwrite.cells : before);
         const cells = await contactCellsFor(pid(), fieldsNow, before, { ...before, ...patch }, Object.keys(patch));
         if (JSON.stringify(cells).length > 200000)
           throw new HttpError(413, "Datensatz zu groß.");
