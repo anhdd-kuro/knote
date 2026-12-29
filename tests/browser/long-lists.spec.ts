@@ -1483,6 +1483,33 @@ test("the find bar steps to the next match at once after it is opened again or i
   expect(app.errors).toEqual([]);
 });
 
+test("Enter right after the text of the find bar is cleared leaves this list and the next one bounded", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+  const app = await start(page);
+  const next = await app.database("Danach", { type: "checklist" });
+  await open(page, await app.database("Geleert", { type: "checklist" }), CHECK);
+  await openFind(page);
+  const box = page.locator(".find-bar").getByRole("searchbox");
+  await box.fill("Zeile 099");
+  await expect(page.locator(".find-count")).toHaveText("1/10");
+  await box.evaluate(async (el: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, "");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await new Promise((r) => queueMicrotask(() => queueMicrotask(() => r(null))));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await idle(page);
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".find-bar")).toHaveCount(0);
+  const { rows } = await app.read(next);
+  await page.goto(`/#page=${next}`);
+  await expect(page.locator(`[data-row-id="${rows[0].id}"]`)).toBeVisible({ timeout: 30_000 });
+  await idle(page);
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  expect(app.errors).toEqual([]);
+});
+
 test("Tab goes on from a press that the page cancels, also after the focused record was filtered out", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
   const app = await start(page);

@@ -207,6 +207,7 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
 
   if (!open) return null;
   const step = (by: number) => {
+    if (!searching) return;
     let matches = ranges;
     if (matches[0]?.startContainer === document) {
       flushSync(() => drawForFind(true));
