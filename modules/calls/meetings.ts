@@ -47,6 +47,7 @@ import { contentLocale } from "@/modules/platform/content-locale";
 import { translate, type Locale } from "@/modules/i18n/i18n";
 import { userLocale } from "@/modules/platform/user-locale";
 import { userClockHours } from "@/modules/notifications/user-clock";
+import { withoutNewTimes } from "@/modules/shared/date-values";
 import { recurrenceSchema, recurrenceText, type Recurrence } from "@/modules/shared/recurrence";
 import type { Field, Identity, Space, View } from "@/modules/shared/types";
 import { leaveRoom, meetingRoom, meetingRoomName, roomInput, setMeetingRoom } from "@/modules/rooms/book";
@@ -421,15 +422,15 @@ async function moveCalendarRecord(user: Identity, m: MeetingRow) {
   const cells = { [fieldsList[0]?.id || "title"]: m.title, [start.id]: new Date(m.starts_at).toISOString() };
   if (end) cells[end.id] = new Date(m.starts_at + m.duration_min * 60_000).toISOString();
   const command = registeredCommandRunner();
-  const move = (version: number | null) => command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version, cells }, true);
+  const move = (version: number | null, values: typeof cells) => command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version, cells: values }, true);
   try {
-    await move(row.version);
+    await move(row.version, cells);
   } catch (error) {
     if (!(error instanceof Error && "changedWhileWaiting" in error && error.changedWhileWaiting)) return;
-    const [now] = await orm.select({ version: rowsTable.version }).from(rowsTable).where(eq(rowsTable.id, m.row_id)).limit(1);
+    const [now] = await orm.select({ version: rowsTable.version, cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.id, m.row_id)).limit(1);
     if (!now) return;
     try {
-      await move(now.version);
+      await move(now.version, withoutNewTimes(fieldsList, cells, m.time_zone, JSON.parse(now.cells)));
     } catch {}
   }
 }
