@@ -14,6 +14,7 @@ import { join } from "node:path";
 import * as Y from "yjs";
 import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
+import { sameHiddenFiles } from "./helpers/same-hidden-files";
 import { tokenResult } from "./helpers/token-result";
 
 const dir = mkdtempSync(join(tmpdir(), "flowplan-media-reuse-"));
@@ -341,6 +342,13 @@ test("media.toRecord and media.toPage use the existing file", async () => {
   assert.deepEqual(cells[made.record.fileField], [`/api/files/${fid}`]);
   assert.equal(Object.values(cells).includes("Rechnung Mai"), true);
   assert.equal((await all("SELECT id FROM files WHERE name='Rechnung Mai.pdf'")).length, 1);
+  const own = await file(db, "Beleg.pdf", "%PDF-1.4 beleg", { mime: "application/pdf" });
+  await run("UPDATE rows SET content=? WHERE id=?", `/api/files/${own}`, made.record.rowId);
+  assert.equal(await readable(viewer, own), true);
+  await command(owner, { action: "row.access", pageId: db, rowId: made.record.rowId, access: "private", grants: [] });
+  assert.equal(await readable(viewer, own), false);
+  assert.equal(await readable(viewer, fid), true);
+  await sameHiddenFiles([owner, viewer], db);
 
   const target = await page("Ziel");
   await setHtml(target, "<p>Erster Absatz</p>");

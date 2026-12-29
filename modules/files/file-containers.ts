@@ -12,7 +12,7 @@
 // HTTP 500), never allows a read or a change or skips a hidden file. On
 // globalThis because bundles may hold this module more than once.
 import type { CommandRunner } from "@/modules/platform/command-runner";
-import { all } from "@/modules/platform/db";
+import { all, one } from "@/modules/platform/db";
 import type { Identity, Page } from "@/modules/shared/types";
 import type { OfficeMode } from "./office-edit";
 
@@ -48,6 +48,7 @@ export type FileContainers = {
   ): Promise<{ id: string; url: string; name: string; mime: string; size: number }>;
   hiddenFileIds(user: Identity, page: PageRef): Promise<Set<string>>;
   hiddenRowFileIds(user: Identity, page: PageRef): Promise<Set<string>>;
+  rowFileHidden(user: Identity, page: PageRef, fileId: string): Promise<boolean>;
   // Inside a transaction: the name a file gets in the folder (`except`: the
   // file itself), and that the folder's content changed.
   nameInFolder(pageId: string, name: string, except?: string): Promise<string>;
@@ -109,4 +110,8 @@ export async function hiddenFileIds(user: Identity, page: PageRef): Promise<Set<
 export async function hiddenRowFileIds(user: Identity, page: PageRef): Promise<Set<string>> {
   if (page.kind !== "database") return new Set();
   return await fileContainers().hiddenRowFileIds(user, page);
+}
+export async function fileHidden(user: Identity, page: PageRef, fileId: string): Promise<boolean> {
+  if (await one("SELECT 1 FROM files WHERE id=? AND page_id=? AND deleted_at IS NOT NULL", fileId, page.id)) return true;
+  return page.kind === "database" && (await fileContainers().rowFileHidden(user, page, fileId));
 }

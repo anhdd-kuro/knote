@@ -526,14 +526,6 @@
       "note": "The exact UI settings include displayTimeZone set to null when no instance time zone is configured. Use createdResult to verify a string id on workspace.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
     },
     {
-      "from": "tests/media-reuse.test.ts",
-      "names": [],
-      "to": [
-        "tests/media-reuse.test.ts"
-      ],
-      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content."
-    },
-    {
       "from": "modules/whiteboards/file-duplicates.ts",
       "names": [
         "duplicateGroups"
@@ -4512,16 +4504,6 @@
         "modules/marketplace/plugins.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over modules/platform/db-schema (plugins stays in platform: document-model, admin and feature-modules read it); pluginAt (new) is the SELECT * FROM plugins WHERE workspace_id AND url of registerPlugin, workspacePlugins (new) the list of listPlugins and pluginsForPage; updatePlugin's UPDATE plugins SET … per field is one helper. Raw: checkGrantable's SELECT * FROM pages (read as a Page). Port an upstream SQL change into the query. Bind raw inputs to schema and command contracts, check the HTTPS prefix and carry stored field and cell types through existing access filters."
-    },
-    {
-      "from": "modules/files/file-access.ts",
-      "names": [
-        "readableFile"
-      ],
-      "to": [
-        "modules/files/file-access.ts"
-      ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). The file row is read with every column (select()). Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. Expose the size and deletion metadata from the existing full-row lookup to file linking without changing the chat, page or linked-read decision."
     },
     {
       "from": "modules/files/file-credits.ts",
@@ -12793,6 +12775,14 @@
         "tests/comment-attachments.test.ts"
       ],
       "note": "Untangle comments: a comment with neither text nor files is refused as too short (the expected error is named). Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Use a guarded spread to include optional comment attributes. Require a string action in comment-attachments create input while preserving fields for page.create, row.create, comment.create. Validate the string id returned by successful page.create, comment.create, row.create commands with createdResult before reading it."
+    },
+    {
+      "from": "tests/comment-attachments.test.ts",
+      "names": [],
+      "to": [
+        "tests/comment-attachments.test.ts"
+      ],
+      "note": "Use CommentNode for rich inputs and check the first Zod issue for empty comments. Inspect unfiltered page responses for attachment metadata, private rows and redacted mentions. Also reads a text comment's attachment on a private record and asks fileHidden about every file (tests/helpers/same-hidden-files.ts)."
     },
     {
       "from": "tests/comment-edit.test.ts",
@@ -40076,14 +40066,6 @@
       "note": "Keep the exact match for 完了, the default Japanese task database’s Done option, when updating automatic status detection. 未完了 must remain open. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
     },
     {
-      "from": "tests/access-audit.test.ts",
-      "names": [],
-      "to": [
-        "tests/access-audit.test.ts"
-      ],
-      "note": "Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Type database fields and views, narrow page variants and check raw journal, CalDAV and webhook results before testing private records and locks."
-    },
-    {
       "from": "tests/account-confirm-delete.test.ts",
       "names": [],
       "to": [
@@ -40466,6 +40448,14 @@
         "tests/field-access.test.ts"
       ],
       "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+    },
+    {
+      "from": "tests/field-access.test.ts",
+      "names": [],
+      "to": [
+        "tests/field-access.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create and token.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Narrow database pages, validate capture IDs and use the MCP client contract. Type asynchronous field-access checks by their promise results while preserving status and message assertions for denied writes. Sync f8bbb720: upstream did not change it; only an import path moved (modules/database-model/visible-fields.ts, modules/shared/chunks.ts). New test: a file of a hidden property is served only to who may read the property."
     },
     {
       "from": "tests/field-defaults.test.ts",
@@ -41110,14 +41100,6 @@
         "tests/print-options.test.ts"
       ],
       "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate DOM elements and print results, retain raw last options and verify no presets leak even if the non-owner import is refused."
-    },
-    {
-      "from": "tests/private-record-file-reference.test.ts",
-      "names": [],
-      "to": [
-        "tests/private-record-file-reference.test.ts"
-      ],
-      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Narrow the page file list and validate the destination ID with the original pageId and id fallback before checking copied files."
     },
     {
       "from": "tests/protected-database-lock.test.ts",
@@ -56016,14 +55998,6 @@
       "note": "Infer alias fixtures, check command IDs and share tokens, and narrow page HTML and copied previews before comparing their original values."
     },
     {
-      "from": "tests/comment-attachments.test.ts",
-      "names": [],
-      "to": [
-        "tests/comment-attachments.test.ts"
-      ],
-      "note": "Use CommentNode for rich inputs and check the first Zod issue for empty comments. Inspect unfiltered page responses for attachment metadata, private rows and redacted mentions."
-    },
-    {
       "from": "tests/comment-edit.test.ts",
       "names": [],
       "to": [
@@ -59827,17 +59801,6 @@
         "modules/databases/row-documents.ts"
       ],
       "note": "Keep raw template identifiers and names at their existing validation points. Preserve null and default selection, stored placeholders and unwritable cells."
-    },
-    {
-      "from": "modules/databases/row-files.ts",
-      "names": [
-        "hiddenFileIds",
-        "hiddenRowFileIds"
-      ],
-      "to": [
-        "modules/databases/row-files.ts"
-      ],
-      "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks."
     },
     {
       "from": "modules/databases/row-order-server.ts",
@@ -84496,6 +84459,16 @@
         "modules/files/file-access.ts"
       ],
       "note": "The fork updates file-access to use inferred types and checked values at the assertion sites."
+    },
+    {
+      "from": "modules/files/file-access.ts",
+      "names": [
+        "readableFile"
+      ],
+      "to": [
+        "modules/files/file-access.ts"
+      ],
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). The file row is read with every column (select()). Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. Expose the size and deletion metadata from the existing full-row lookup to file linking without changing the chat, page or linked-read decision. The hidden check is fileHidden (modules/files/file-containers.ts), upstream's hiddenFileIds(user, owner).has(file.id) about one file."
     },
     {
       "from": "modules/files/file-hashes.ts",
@@ -113102,6 +113075,42 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
+    },
+    {
+      "from": "tests/media-reuse.test.ts",
+      "names": [],
+      "to": [
+        "tests/media-reuse.test.ts"
+      ],
+      "note": "Checks the duplicate response key and ordering for pending and unreadable hashes alongside a known hash. Fork layout (modules.json): the import follows a file that moved to another module: modules/files/file-usage → modules/workspaces/file-usage. Layers (files upward edges): imports follow files that moved out of modules/files: upload-request, file-pages, media-reuse and file-records → modules/databases, file-duplicates → modules/whiteboards. Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Use tokenResult to check for a string token in successful share.create results and keep the original object. Validate the string id returned by successful publication.copy commands with createdResult before reading it. Validate raw upload, reuse, conversion and merge replies and narrow the Yjs board item before inspecting its content. media.toRecord also checks the record's own upload and the linked file once the record is private."
+    },
+    {
+      "from": "tests/access-audit.test.ts",
+      "names": [],
+      "to": [
+        "tests/access-audit.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create, space.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Type database fields and views, narrow page variants and check raw journal, CalDAV and webhook results before testing private records and locks. Also asks fileHidden about every file (tests/helpers/same-hidden-files.ts), with trashed records and meeting audio."
+    },
+    {
+      "from": "tests/private-record-file-reference.test.ts",
+      "names": [],
+      "to": [
+        "tests/private-record-file-reference.test.ts"
+      ],
+      "note": "Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Validate the string id returned by successful template.save commands with createdResult before reading it. Narrow the page file list and validate the destination ID with the original pageId and id fallback before checking copied files. Also asks fileHidden about every file (tests/helpers/same-hidden-files.ts)."
+    },
+    {
+      "from": "modules/databases/row-files.ts",
+      "names": [
+        "hiddenFileIds",
+        "hiddenRowFileIds",
+        "uploadedForHidden"
+      ],
+      "to": [
+        "modules/databases/row-files.ts"
+      ],
+      "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks. rowFileHidden (new) asks the same about one file, for GET /api/files: port an upstream change of hiddenRowFileIds (a new place a record keeps files in, another rule for a shared file) into it as well; tests/row-file-hidden.test.ts compares the two. It reads in a transaction with the option snapshot (modules/platform/db-driver: context.ts TxOptions, BEGIN and the hooks around the commit in sqlite.ts and postgres.ts), keep that when upstream changes the drivers. audioRefs is the audio loop of hiddenRowFileIds. uploadedForHidden reads the grants through one JSON list parameter, as a file can be used by more private records than a statement takes parameters."
     }
   ]
 }
