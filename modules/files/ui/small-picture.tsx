@@ -1,57 +1,37 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { fileThumbUrl } from "@/modules/files/file-thumb-url";
+import { OFFLINE_MARKER, SETTINGS_CACHE, offlineStore } from "@/modules/ui/offline-store";
 
-const ANSWER_TIMEOUT = 500;
-let worker: "asked" | "knows" | "silent" | undefined;
-let question = 0;
+const READ_TIMEOUT = 500;
+let tiles: "reading" | "small" | "original" | undefined;
 const listeners = new Set<() => void>();
-function set(next: typeof worker) {
-  worker = next;
+function decide(next: "small" | "original") {
+  if (tiles !== "reading") return;
+  tiles = next;
   for (const listener of listeners) listener();
 }
-function ask() {
-  const controller = navigator.serviceWorker?.controller;
-  const mine = ++question;
-  if (!controller) {
-    set("knows");
-    return;
-  }
-  if (worker !== "silent") set("asked");
-  const { port1, port2 } = new MessageChannel();
-  port1.addEventListener("message", () => {
-    port1.close();
-    if (mine === question) set("knows");
-  });
-  port1.start();
-  controller.postMessage({ type: "flowplan-small-pictures" }, [port2]);
-  setTimeout(() => {
-    if (mine === question && worker === "asked") set("silent");
-  }, ANSWER_TIMEOUT);
-}
-function start() {
-  if (worker) return;
-  worker = "asked";
-  ask();
-  navigator.serviceWorker?.addEventListener("controllerchange", ask);
+async function keepsCopy() {
+  const store = offlineStore();
+  return !!store && !!(await (await store.open(SETTINGS_CACHE)).match(OFFLINE_MARKER));
 }
 function subscribe(listener: () => void) {
-  start();
   listeners.add(listener);
+  if (!tiles) {
+    tiles = "reading";
+    setTimeout(() => decide("original"), READ_TIMEOUT);
+    keepsCopy().then(
+      (kept) => decide(kept ? "original" : "small"),
+      () => decide("original"),
+    );
+  }
   return () => {
     listeners.delete(listener);
   };
 }
-const current = () => worker ?? (navigator.serviceWorker?.controller ? "asked" : "knows");
-
-export function useSmallPicture(url: string) {
-  const state = useSyncExternalStore(subscribe, current, () => "knows");
-  const known = state === "knows" || !url.startsWith("/api/files/") ? fileThumbUrl(url) : state === "silent" ? url : undefined;
-  const [shown, setShown] = useState({ url, src: known });
-  if (known && (shown.url !== url || shown.src !== known)) setShown({ url, src: known });
-  return known ?? (shown.url === url ? shown.src : undefined);
-}
 
 export function SmallPicture({ url, decoding }: { url: string; decoding?: "async" }) {
-  return <img src={useSmallPicture(url)} alt="" loading="lazy" decoding={decoding} />;
+  const state = useSyncExternalStore(subscribe, () => tiles ?? "reading", () => "reading");
+  const src = state === "small" || !url.startsWith("/api/files/") ? fileThumbUrl(url) : state === "original" ? url : undefined;
+  return <img src={src} alt="" loading="lazy" decoding={decoding} />;
 }

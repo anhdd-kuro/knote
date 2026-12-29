@@ -51254,7 +51254,7 @@
         "public/sw.js",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
+      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. Keep that line: a page opened before offline use was switched on goes on asking for w=640 (modules/files/ui/small-picture.tsx reads the marker once per page load)."
     },
     {
       "from": "modules/offline/offline-app.ts",

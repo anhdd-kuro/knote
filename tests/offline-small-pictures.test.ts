@@ -322,10 +322,3 @@ test("random steps end as with the original's address", async () => {
   }
   assert.ok(Object.values(seen).every((count) => count > 5), JSON.stringify(seen));
 });
-
-test("the service worker says that it knows small pictures", () => {
-  const worker = installWorker(async () => new Response());
-  const answers: boolean[] = [];
-  worker.message({ data: { type: "flowplan-small-pictures" }, ports: [{ postMessage: (message) => answers.push(message) }] });
-  assert.deepEqual(answers, [true]);
-});

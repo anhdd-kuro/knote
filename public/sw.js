@@ -82,7 +82,6 @@ self.addEventListener("message", (event) => {
     offlineEnabled = undefined;
     staticCache = undefined;
   }
-  if (event.data?.type === "flowplan-small-pictures") event.ports?.[0]?.postMessage(true);
 });
 // A second tab may still lazy-load code from its original build.
 async function retireBuilds(build, sourceId) {
