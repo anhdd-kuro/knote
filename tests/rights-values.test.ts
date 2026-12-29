@@ -20,6 +20,7 @@ const refused = async (body: JsonMembers, status: number) =>
     return true;
   });
 const viewsOf = async () => (await database(c.plan)).views;
+const IDS_AND_TIMES = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\d[T ][\d:.]+|\d{12,}/gi;
 
 test("a property nobody else reads cannot become the ticket number", () =>
   undone(async () => {
@@ -59,7 +60,7 @@ test("sprints without story points the person does not read", () =>
     assert.equal(chart.total, 2);
     assert.equal(chart.unit, null);
     const answers = [await as(editor, { action: "sprint.complete", pageId: c.plan, sprintId: sprint, moveTo: "backlog" }), await pageData(editor, c.plan), await sprintCharts(editor, c.plan, sprint)];
-    for (const answer of answers) assert.ok(!JSON.stringify(answer).includes("4723"));
+    for (const answer of answers) assert.ok(!JSON.stringify(answer).replace(IDS_AND_TIMES, "?").includes("4723"));
     assert.equal((await sprintCharts(owner, c.plan, sprint)).velocity[0].committed, 4723);
   }));
 

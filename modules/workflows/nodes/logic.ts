@@ -65,7 +65,7 @@ export async function evaluateConditions(group: WorkflowConditionGroup, scope: R
       const fields = record?.fields;
       const cell = z.util.isObject(fields) ? fields[target.field] : undefined;
       const at = { ...field, id: "x" };
-      return matches({ x: cell }, conditionFilter(c, scope, timeZone, at), at, now, isFormattedText(field, dbFields));
+      return matches({ x: cell }, conditionFilter(c, scope, timeZone, at, cell), at, now, isFormattedText(field, dbFields));
     }
     let value = cellOf(renderValue(c.left, scope));
     let type = inferredType(value);
@@ -74,7 +74,7 @@ export async function evaluateConditions(group: WorkflowConditionGroup, scope: R
       type = "number";
     }
     const at: Field = { id: "x", name: "x", type };
-    return matches({ x: value }, conditionFilter(c, scope, timeZone, at), at, now);
+    return matches({ x: value }, conditionFilter(c, scope, timeZone, at, value), at, now);
   };
   const evaluate = async (g: WorkflowConditionGroup): Promise<boolean> => {
     const results: boolean[] = [];
