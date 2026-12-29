@@ -11,7 +11,7 @@ const picture = (width: number, height: number) =>
   sharp({ create: { width, height, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 60 } } }).jpeg().toBuffer();
 
 async function throughProxy() {
-  const state = { build: 1, old: false, down: false, cut: "", asked: [] as string[] };
+  const state = { build: 1, old: false, slow: 0, down: false, cut: "", asked: [] as string[] };
   const server: Server = createServer((req, res) => {
     if (state.down) {
       req.socket.destroy();
@@ -34,8 +34,9 @@ async function throughProxy() {
           const { "content-length": _, "content-encoding": __, ...rest } = answer.headers;
           const now = Buffer.concat(body).toString();
           const old = now.replace("if (original) return", "if (false) return");
+          const text = `${state.old ? old : now}\n//${state.build}`;
           if (old === now) res.destroy(new Error("The service worker no longer reads small pictures there."));
-          else res.writeHead(200, rest).end(`${state.old ? old : now}\n//${state.build}`);
+          else setTimeout(() => res.writeHead(200, rest).end(text), state.slow);
         });
         return;
       }
@@ -161,6 +162,40 @@ test("offline use switched on in another tab: the photos of this tab are kept as
         return (await createImageBitmap(await answer.blob())).width;
       });
     expect([await offline(first), await offline(last)]).toEqual([1200, 1600]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("offline use switched on while an older service worker is in charge: the photos seen then open offline", async ({ page, context }, info) => {
+  const { state, server, url } = await throughProxy();
+  state.old = true;
+  try {
+    const { folder, first, last } = await setup(page, `${info.project.name}${Date.now()}`);
+    await page.goto(`${url}/#page=${folder}`);
+    await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
+    const settings = await context.newPage();
+    await settings.goto(`${url}/#settings/devices`);
+    const enable = settings.getByRole("button", { name: "Auf diesem Gerät offline verfügbar machen" });
+    await expect(enable).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe("activated");
+    state.old = false;
+    state.build++;
+    state.slow = 3000;
+    await page.evaluate(() => {
+      const watch = setInterval(async () => {
+        if (!(await (await caches.open("flowplan-settings")).match("/__flowplan-offline"))) return;
+        clearInterval(watch);
+        document.documentElement.dataset.marked = "1";
+      }, 20);
+    });
+    await enable.click();
+    await page.locator("html[data-marked]").waitFor({ state: "attached", timeout: 20_000 });
+    await tile(page, last).evaluate((image) => image.scrollIntoView());
+    await expect.poll(() => width(page, last)).toBeGreaterThan(0);
+    await expect.poll(async () => (await kept(page)).filter((key) => key.includes(last))).toEqual([`/api/files/${last}`]);
+    expect(await width(page, last)).toBe(1600);
   } finally {
     server.closeAllConnections();
     server.close();

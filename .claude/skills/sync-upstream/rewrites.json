@@ -51257,6 +51257,16 @@
       "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. Keep that line: a page opened before offline use was switched on goes on asking for w=640 (modules/files/ui/small-picture.tsx reads the marker once per page load)."
     },
     {
+      "from": "modules/offline/ui/offline.ts",
+      "names": [
+        "enableOffline"
+      ],
+      "to": [
+        "modules/offline/ui/offline.ts"
+      ],
+      "note": "It waits until the server's current service worker is in charge (currentServiceWorker) before it writes the marker. An older worker does not take w=640 off the address of a small picture and would keep it instead of the original."
+    },
+    {
       "from": "modules/offline/offline-app.ts",
       "names": [
         "appOfflineFetch"
