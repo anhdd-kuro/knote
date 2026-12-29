@@ -49,6 +49,7 @@ type Instance = {
   /** The element of a row, drawn if it is not. */
   element: (index: number) => HTMLElement | null;
   now: () => void;
+  resume: () => void;
   spans: () => boolean;
   records: boolean;
 };
@@ -282,6 +283,7 @@ function onKey(event: KeyboardEvent) {
   if (event.key === "Tab") {
     beside = null;
     for (const i of instances) i.now();
+    for (const i of instances) i.resume();
   } else if (event.shiftKey && EXTENDS.test(event.key) && selection?.rangeCount) {
     if (typesIn(event.target) || event.target instanceof HTMLSelectElement || staysInText(event, selection)) return;
     extending = true;
@@ -380,6 +382,7 @@ export function VirtualRows({
 
   const ends = useRef<End[]>([]);
   const placing = useRef(false);
+  const focusAt = useRef<End>(null);
   const lastKeys = useRef(keys);
   const lastAll = useRef(all);
 
@@ -458,14 +461,16 @@ export function VirtualRows({
     lastKeys.current = keys;
     lastAll.current = all;
     if (as !== "li") return;
+    const moved = (end: End) => {
+      const key = end && rowInPlace(before, keys, end.key);
+      return end && { key, after: end.after || key !== end.key };
+    };
     if (before === keys || (before.length === keys.length && before.every((k, i) => k === keys[i]))) readEnds();
-    else if (all) return checkSelection();
-    else
-      ends.current = endsNow().map((now, i) => {
-        const end = now?.after ? (ends.current[i] ?? now) : now;
-        const key = end && rowInPlace(before, keys, end.key);
-        return end && { key, after: end.after || key !== end.key };
-      });
+    else {
+      focusAt.current = moved(focusAt.current);
+      if (all) return checkSelection();
+      ends.current = endsNow().map((now, i) => moved(now?.after ? (ends.current[i] ?? now) : now));
+    }
     if ((!all || turned) && ends.current.some((end) => end?.after)) placeEnds();
     else placing.current = false;
   };
@@ -478,7 +483,7 @@ export function VirtualRows({
       readEnds();
       if (near.after === anchor) around.push(keys[0]);
       if (near.before === anchor) around.push(keys[keys.length - 1]);
-      for (const end of ends.current) {
+      for (const end of [...ends.current, focusAt.current?.after ? focusAt.current : null]) {
         const at = end ? (end.key === null ? -1 : (index.get(end.key) ?? -1)) : -2;
         if (at > -2) around.push(keys[at], keys[at + 1]);
       }
@@ -615,6 +620,17 @@ export function VirtualRows({
       anchor: () => top.current,
       keys: () => live.current?.keys ?? [],
       now: () => update(),
+      resume: () => {
+        const place = focusAt.current;
+        if (!place?.after || document.activeElement !== document.body) return;
+        const next = (place.key === null ? top.current : drawnRow(place.key))?.nextElementSibling;
+        if (!(next instanceof HTMLElement)) return;
+        next.tabIndex = -1;
+        next.focus({ preventScroll: true });
+        next.blur();
+        next.removeAttribute("tabindex");
+        focusAt.current = place;
+      },
       spans: () => as === "li" && selectsRows(top.current?.parentElement, attribute),
       records: attribute === "data-row-id",
       has: (row) => !!row.parentElement && row.parentElement === top.current?.parentElement && row instanceof HTMLElement && drawnRow(keyOf(row, attribute)) === row,
@@ -648,15 +664,22 @@ export function VirtualRows({
     const beforePrint = () => flushSync(() => draw(PRINT_ROWS_MAX));
     const redraw = () => draw(0);
     const focused = () => {
-      if (top.current?.parentElement?.contains(document.activeElement)) update();
+      const key = rowAround(document.activeElement, top.current?.parentElement, attribute);
+      focusAt.current = key === null ? null : { key, after: false };
+      if (key !== null) update();
+    };
+    const pointed = () => {
+      focusAt.current = null;
     };
     if (as === "li") {
       document.addEventListener("focusin", focused);
+      document.addEventListener("pointerdown", pointed, true);
       window.addEventListener("beforeprint", beforePrint);
       window.addEventListener("afterprint", redraw);
     }
     return () => {
       document.removeEventListener("focusin", focused);
+      document.removeEventListener("pointerdown", pointed, true);
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
       gaps?.disconnect();
