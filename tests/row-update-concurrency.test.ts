@@ -186,20 +186,55 @@ test("what readers store for a record does not wait for an open edit of that rec
   assert.equal((await stored(rows[0])).cells.title, "Beta");
 });
 
-test("an edit bound to the database's version that creates a tag takes the tags before the database", { skip: !postgres }, async () => {
+test("an edit without old values keeps what somebody else changed while it waited", { skip: !postgres }, async () => {
   const owner = await person("Owner7");
+  const { wid, pageId, rows } = await tasks(owner, ["Alpha", "Beta"]);
+  const colleague = await editor(wid, "Editor7");
+  const edit = (rowId: string, cells: Record<string, string>) => ({ action: "row.update", pageId, rowId, version: 1, cells });
+  const other = await whileHeld(
+    owner,
+    () => command(owner, edit(rows[0], { title: "Alpha 2" }), true),
+    () => command(colleague, edit(rows[0], { priority: "Hoch" })),
+  );
+  assert.deepEqual(other, ["saved", "saved"]);
+  const { cells } = await stored(rows[0]);
+  assert.equal(cells.title, "Alpha 2");
+  assert.equal(cells.priority, "Hoch");
+  const same = await whileHeld(
+    owner,
+    () => command(owner, edit(rows[1], { title: "Beta 2" }), true),
+    () => command(colleague, edit(rows[1], { title: "Beta 3" })),
+  );
+  assert.equal(same[0], "saved");
+  assert.match(same[1], /Datensatz wurde geändert/);
+  assert.equal((await stored(rows[1])).cells.title, "Beta 2");
+});
+
+test("a record made private while an edit waited for it refuses the edit", { skip: !postgres }, async () => {
+  const owner = await person("Owner8");
   const { wid, pageId, rows } = await tasks(owner, ["Alpha"]);
-  const { fields, views, version } = await database(pageId);
-  await command(owner, { action: "database.update", pageId, version, views, fields: [...fields, { id: "topics", name: "Topics", type: "multiselect", options: [], tagOptions: true }] });
-  const databaseVersion = (await database(pageId)).version;
+  const colleague = await editor(wid, "Editor8");
   const outcome = await whileHeld(
     owner,
-    () => lockFor(`tags:${wid}`),
-    () => command(owner, { action: "row.update", pageId, rowId: rows[0], version: 1, databaseVersion, cells: { topics: ["Fresh"] } }),
-    async () => {
-      await run("UPDATE databases SET version=version WHERE page_id=?", pageId);
-    },
+    () => command(owner, { action: "row.access", pageId, rowId: rows[0], access: "private", grants: [] }, true),
+    () => command(colleague, { action: "row.update", pageId, rowId: rows[0], version: 1, cells: { title: "Beta" } }),
   );
-  assert.deepEqual(outcome, ["saved", "saved"]);
-  assert.deepEqual((await stored(rows[0])).cells.topics, ["Fresh"]);
+  assert.equal(outcome[0], "saved");
+  assert.notEqual(outcome[1], "saved");
+  assert.equal((await stored(rows[0])).cells.title, "Alpha");
+});
+
+test("a refused edit inside another change leaves no version of the database behind", async () => {
+  const owner = await person("Owner9");
+  const { wid, pageId, rows } = await tasks(owner, ["Alpha"]);
+  const colleague = await editor(wid, "Editor9");
+  await command(owner, { action: "row.access", pageId, rowId: rows[0], access: "private", grants: [] });
+  const quiet = "2020-01-01 00:00:00";
+  await run("UPDATE rows SET updated_at=? WHERE page_id=?", quiet, pageId);
+  await run("UPDATE pages SET updated_at=? WHERE id=?", quiet, pageId);
+  await run("DELETE FROM snapshots WHERE page_id=?", pageId);
+  await transaction(async () => {
+    await assert.rejects(command(colleague, { action: "row.update", pageId, rowId: rows[0], version: 1, cells: { title: "Beta" } }, true));
+  }, colleague);
+  assert.equal(await one("SELECT 1 FROM snapshots WHERE page_id=?", pageId), undefined);
 });
