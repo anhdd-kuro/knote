@@ -10,7 +10,7 @@
 // (restoreRemovedValues). The data step removed-property-values
 // (modules/api/data-steps.ts) drops what earlier versions left behind.
 import { z } from "zod";
-import { all, run, sql } from "@/modules/platform/db";
+import { all, one, run, sql } from "@/modules/platform/db";
 import { versionHtml } from "@/modules/document-model/version-payload";
 import { storedObject } from "@/modules/shared/stored-object";
 import type { Field, Identity } from "@/modules/shared/types";
@@ -58,6 +58,17 @@ export async function holdsValues(pageId: string, ids: string[]) {
     if (cells && ids.some((id) => Object.hasOwn(cells, id))) return true;
   }
   return false;
+}
+
+export async function mayHoldValues(pageId: string, ids: string[], unchangedSince: number) {
+  if (!prefiltered(ids)) return true;
+  const signs = [...ids.map((id) => `"${id}"`), String.raw`\u00`];
+  return !!(await one(
+    `SELECT 1 AS x FROM rows WHERE page_id=? AND (${signs.map(() => `${sql.instr("cells", "?")}>0`).join(" OR ")}) AND NOT EXISTS(SELECT 1 FROM row_changes c WHERE c.page_id=rows.page_id AND c.row_id=rows.id AND c.seq>?) LIMIT 1`,
+    pageId,
+    ...signs,
+    unchangedSince,
+  ));
 }
 
 // A record in the trash: its cells, the rest of it kept as stored.

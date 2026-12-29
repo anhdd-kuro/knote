@@ -2,6 +2,7 @@
 // the same functions the request thread calls – inside the worker their
 // offThread() runs the work right there. Loaded only by the worker (and
 // by tests); arguments and results are structured-cloneable.
+import { archiveSnapshot } from "@/modules/import-export/archive";
 import { exportMarkdown } from "@/modules/import-export/markdown-export";
 import { exportDocx } from "@/modules/import-export/export-docx";
 import { exportEpub } from "@/modules/import-export/export-epub";
@@ -19,6 +20,7 @@ import { storedCleanDocument } from "@/modules/document-model/document-server";
 import { checkBackupDatabase } from "@/modules/admin/instance-backup";
 
 export const workerJobs = {
+  "export.archive": archiveSnapshot,
   "export.markdown": exportMarkdown,
   "export.docx": exportDocx,
   "export.epub": exportEpub,

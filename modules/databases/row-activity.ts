@@ -31,6 +31,10 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
+import { bootstrapChangedOnCommit, hasGuests, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
+import { recordNamesChanged, recordsAdded, manyRecordsAdded } from "@/modules/databases/row-live";
+import { foldName } from "@/modules/shared/fold-name";
+import { isTagField } from "@/modules/shared/tag-field";
 import { optionColor } from "@/modules/shared/option-colors";
 import { cellText } from "@/modules/shared/cell-text";
 import { contentLocale } from "@/modules/platform/content-locale";
@@ -168,6 +172,20 @@ async function apply(note: Note, fieldsOf: (pageId: string) => Promise<Map<strin
   }
 }
 
+type Cells = ReturnType<typeof parse>;
+function tagsInUseChanged(before: Cells, after: Cells, tagFields: Field[]) {
+  const used = (values: Cells) => JSON.stringify(tagFields.map((f) => [...new Set([values[f.id] ?? []].flat().map((name) => foldName(String(name))))].sort()));
+  return used(before) !== used(after);
+}
+const TASK_FIELDS = new Set(["person", "select", "checkbox", "date"]);
+function peopleOfTask(fields: Field[], before: Cells, after: Cells) {
+  const people = fields.filter((f) => f.type === "person");
+  if (!people.length || !fields.some((f) => TASK_FIELDS.has(f.type) && !same(before[f.id], after[f.id]))) return [];
+  return people.flatMap((f) => [...personIds(before[f.id] ?? null), ...personIds(after[f.id] ?? null)]);
+}
+const isNew = (note: Note) => note.old_cells === null && note.new_cells === null;
+const MANY_NEW_RECORDS = 100;
+
 // The queue into entries, in the order of the writes. Inside a commit
 // (modules/platform/db.ts) and before reading; PostgreSQL: rows another transaction
 // drains are skipped.
@@ -182,15 +200,57 @@ export async function drainRowActivity(limit = 500) {
     }
     return known;
   };
+  const watched = new Map<string, { workspaceId: string; tagFields: Field[] } | null>();
+  const watchedBy = async (pageId: string) => {
+    let known = watched.get(pageId);
+    if (known === undefined) {
+      const tagFields = [...(await fieldsOf(pageId)).values()].filter(isTagField);
+      const workspaceId = tagFields.length ? (await one<{ workspace_id: string }>("SELECT workspace_id FROM pages WHERE id=?", pageId))?.workspace_id : undefined;
+      known = workspaceId && (await hasGuests(workspaceId)) ? { workspaceId, tagFields } : null;
+      watched.set(pageId, known);
+    }
+    return known;
+  };
+  const people = new Set<string>(),
+    renamed = new Set<string>(),
+    filled = new Set<string>(),
+    imported = new Set<string>();
   let done = 0;
   for (;;) {
     const notes = await all<Note>(`SELECT * FROM row_activity_queue ORDER BY id LIMIT ${limit}${sql.skipLocked()}`);
-    if (!notes.length) return done;
-    for (const note of notes) await apply(note, fieldsOf);
+    if (!notes.length) break;
+    const added = notes.filter(isNew).map((n) => n.row_id);
+    const many = added.length > MANY_NEW_RECORDS;
+    const created = new Map(
+      (added.length && !many ? await all<{ id: string; cells: string }>(`SELECT id,cells FROM rows WHERE id IN ${sql.jsonValues()}`, JSON.stringify(added)) : []).map((r) => [r.id, r.cells]),
+    );
+    for (const note of notes) {
+      await apply(note, fieldsOf);
+      if (many && isNew(note)) {
+        imported.add(note.page_id);
+        continue;
+      }
+      const list = [...(await fieldsOf(note.page_id)).values()];
+      const before = parse(note.old_cells),
+        after = parse(isNew(note) ? (created.get(note.row_id) ?? null) : note.new_cells);
+      for (const id of peopleOfTask(list, before, after)) people.add(id);
+      if (isNew(note)) filled.add(note.page_id);
+      else if (!same(before[list[0]?.id ?? "title"], after[list[0]?.id ?? "title"])) renamed.add(note.row_id);
+      const guests = await watchedBy(note.page_id);
+      if (guests && tagsInUseChanged(before, after, guests.tagFields)) {
+        treeChangedOnCommit(guests.workspaceId);
+        watched.set(note.page_id, null);
+      }
+    }
     await run(`DELETE FROM row_activity_queue WHERE id IN (${notes.map(() => "?").join(",")})`, ...notes.map((n) => n.id));
     done += notes.length;
-    if (notes.length < limit) return done;
+    if (notes.length < limit) break;
   }
+  if (people.size) bootstrapChangedOnCommit([...people]);
+  await recordNamesChanged(renamed);
+  await recordsAdded(filled);
+  await manyRecordsAdded(imported);
+  return done;
 }
 // Before a commit: a failure is logged and leaves the notes for later,
 // the command itself goes through. A worker thread (modules/platform/worker-pool.ts) only

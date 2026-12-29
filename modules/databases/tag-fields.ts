@@ -21,6 +21,7 @@ import { all, one, run, nowText } from "@/modules/platform/db";
 import { HttpError } from "@/modules/platform/http-error";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { isGuest } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { guestKnownTags } from "@/modules/record-access/guest-tags";
 import {
   rewriteTagNames,
@@ -138,6 +139,8 @@ export async function prepareTagFields(user: Identity, page: Page, fields: Field
   for (const f of fields) if (f.tagOptions && f.type !== "multiselect") delete f.tagOptions;
   if (fields.some(isTagField) && await isEncryptedPage(page))
     throw new HttpError(409, "Seiten verschlüsselter Bereiche haben keine Tags und Eigenschaften.");
+  const listed = (list: Field[]) => JSON.stringify(list.map((f) => [f.id, f.name, f.type, f.access ?? null, isTagField(f)]));
+  if (listed(fields) !== listed(before)) treeChangedOnCommit(page.workspace_id);
   const switched = fields.filter((f) => isTagField(f) && !before.some((b) => b.id === f.id && isTagField(b)));
   for (const f of switched) {
     const old = before.find((b) => b.id === f.id);

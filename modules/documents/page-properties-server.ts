@@ -67,6 +67,7 @@ import {
 } from "@/modules/shared/fold-name";
 import type { Identity, Page, Space } from "@/modules/shared/types";
 import { rewriteTagValues, syncTagFieldOptions, syncTagFieldOptionsAsync, taggedRecords } from "@/modules/databases/tag-fields-sync";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 // Finding and creating tags live in modules/databases/tag-resolve.ts (the tag-backed properties need them).
 import { clashMessage, nextPosition, pageTagNames, resolveTag, scopeClash, scopeOf, tagCount, type MetaScope, type MetaTable, type TagLook } from "@/modules/databases/tag-resolve";
 export { clashMessage, nextPosition, pageTagNames, resolveTag, scopeClash, scopeOf, type MetaScope, type MetaTable, type TagLook };
@@ -246,7 +247,8 @@ async function setPageTags(user: Identity | null, page: Pick<Page, "id" | "works
     if (tagId && !ids.includes(tagId)) ids.push(tagId);
   }
   if (ids.length > MAX_TAGS_PER_PAGE) throw new HttpError(400, "Höchstens 50 Tags je Seite.");
-  const had = new Set((await orm.select({ tag_id: tl.tag_id }).from(tl).where(eq(tl.page_id, page.id))).map((t) => t.tag_id));
+  const before = (await orm.select({ tag_id: tl.tag_id }).from(tl).where(eq(tl.page_id, page.id)).orderBy(asc(tl.position))).map((t) => t.tag_id);
+  const had = new Set(before);
   // At most MAX_TAGS_PER_PAGE ids: bound one by one.
   await orm.delete(tl).where(and(eq(tl.page_id, page.id), notInArray(tl.tag_id, ids)));
   await forEachAsync(ids, async (tagId, i) =>
@@ -259,6 +261,7 @@ async function setPageTags(user: Identity | null, page: Pick<Page, "id" | "works
   const added = ids.filter((tagId) => !had.has(tagId));
   if (added.length)
     await pageTaggedEvent(page.id, user?.id ?? null, await orm.select({ id: tg.id, name: tg.name }).from(tg).where(inArray(tg.id, added)));
+  if (before.join() !== ids.join()) treeChangedOnCommit(page.workspace_id);
   return ids;
 }
 // Values by property id or name, of the definitions of the page's context
@@ -396,6 +399,7 @@ async function renameTagBranch(user: Identity, workspaceId: string, renames: Bra
 
 // `write` is the command's page check (editor rights, journal PIN, lock).
 export async function pagePropertiesCommand(user: Identity, action: string, input: Parameters<CommandRunner>[1], write: () => (Page) | Promise<Page>) {
+  if (action !== "page.properties" && action !== "pages.tag") treeChangedOnCommit(uuid.parse(input.workspaceId));
   switch (action) {
     // { pageId, tags?: [id or name], addTags?, removeTags?, values?: { id or name: value | null } }
     case "page.properties": {
@@ -786,6 +790,7 @@ export async function applyPortableMeta(
         created_by: user?.id ?? null,
         created_at: Date.now(),
       });
+      treeChangedOnCommit(page.workspace_id);
       stored = await one<DefRow>("SELECT * FROM page_property_defs WHERE id=?", propertyId);
     }
     if (!stored) continue;
@@ -798,6 +803,7 @@ export async function applyPortableMeta(
       const merged = cleanOptions([...def.options, ...wanted].slice(0, MAX_OPTIONS));
       if (merged.length !== def.options.length) {
         await orm.update(pd).set({ options: JSON.stringify(merged) }).where(eq(pd.id, def.id));
+        treeChangedOnCommit(page.workspace_id);
         def = { ...def, options: merged };
       }
     }
@@ -1045,7 +1051,10 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
   await orm.delete(pv).where(eq(pv.page_id, page.id));
   await applyPortableMeta(user, page, meta);
   const changed = before !== JSON.stringify(await portableMeta(page.id) ?? {});
-  if (changed) await touch(page.id);
+  if (changed) {
+    await touch(page.id);
+    treeChangedOnCommit(page.workspace_id);
+  }
   return changed;
 }
 
@@ -1082,6 +1091,7 @@ export async function importTaxonomy(
       }
     }
   if (!createDefinitions) return;
+  treeChangedOnCommit(workspaceId);
   for (const property of taxonomy.properties) {
     const name = cleanName(property.name, MAX_PROPERTY_NAME);
     const spaceId = scopeFor(property.spaceId);
@@ -1162,6 +1172,7 @@ async function createTag(user: Identity, workspaceId: string, spaceId: string | 
 export async function saveTag(user: Identity, input: z.input<typeof tagSaveSchema>): Promise<{ ok: true; id: string }> {
   const b = tagSaveSchema.parse(input);
   return db.tx(async () => {
+    treeChangedOnCommit(b.workspaceId);
     await requireMember(user, b.workspaceId, "editor");
     const name = tagPath(cleanTagName(b.name));
     if (!name) throw new HttpError(400, "Bitte einen Namen angeben.");

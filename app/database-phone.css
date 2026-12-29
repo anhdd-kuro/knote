@@ -473,7 +473,7 @@
 .modal.modal-sheet:is(.phone-action-sheet, .phone-quick-add, .phone-tool-sheet, .phone-quick-field-sheet, .meeting-popover-sheet:has(.phone-date)) > .sheet-handle {
   background: var(--modal-bg);
 }
-.modal.modal-sheet:is(.phone-action-sheet, .phone-quick-add, .phone-tool-sheet, .phone-quick-field-sheet, .meeting-popover-sheet:has(.phone-date)) .modal-heading h2 {
+.modal.modal-sheet:is(.phone-action-sheet, .phone-quick-add, .phone-tool-sheet, .phone-quick-field-sheet, .modal-sheet.meeting-popover-sheet) .modal-heading h2 {
   font-size: var(--text-section-title);
 }
 

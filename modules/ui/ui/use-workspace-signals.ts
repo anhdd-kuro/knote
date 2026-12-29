@@ -9,6 +9,8 @@
 // or not (the sound for new ones, modules/notifications/ui/use-notification-sound-alerts.ts).
 import { useSubscription } from "./effects";
 import { useEffectEvent, useState, type RefObject } from "react";
+import { CONTENT_CHANGED_EVENT } from "./content-changes";
+import { editedTimesShown, onEditedTimes } from "./edited-times";
 import { FLOWLET_LIVE_EVENT } from "./flowlet-live-event";
 import { followWorkspace, type LiveEvent } from "./workspace-live";
 
@@ -29,12 +31,12 @@ export const CHAT_CHANGED_EVENT = "flowplan:chat-changed";
 // (modules/ui/ui/workspace-live.ts LiveTyping).
 export const CHAT_TYPING_EVENT = "flowplan:chat-typing";
 // What a message asks this tab to fetch (null: nothing). Exported for tests.
-export function wantedFor(event: LiveEvent, openPageId: string | null): Wanted | null {
+export function wantedFor(event: LiveEvent, openPageId: string | null, timesShown = false): Wanted | null {
   if (event.type === "ready") return { boot: true, page: true };
   if (event.type === "ring" || event.type === "ring-stop" || event.type === "typing" || event.type === "flowlet") return null;
   // "profile" (#945): the person's own settings changed in another tab or
   // app – the bootstrap carries them.
-  const boot = event.parts.includes("tree") || event.parts.includes("notifications") || event.parts.includes("profile");
+  const boot = event.parts.includes("tree") || event.parts.includes("notifications") || event.parts.includes("profile") || (timesShown && event.parts.includes("contents"));
   const page = !!openPageId && event.parts.includes("pages") && !!event.pages?.includes(openPageId);
   return boot || page ? { boot, page } : null;
 }
@@ -78,7 +80,8 @@ export function useWorkspaceSignals(
     let pending: Wanted | null = null,
       timer: number | null = null,
       running = false,
-      stopped = false;
+      stopped = false,
+      timesOld = false;
     const last = { boot: -Infinity, page: -Infinity };
     const schedule = (delay: number) => {
       if (timer === null) timer = window.setTimeout(run, Math.max(0, delay));
@@ -96,7 +99,10 @@ export function useWorkspaceSignals(
       pending = pending.boot && !boot ? { boot: true, page: false } : pending.page && !page ? { boot: false, page: true } : null;
       running = true;
       const before = last.boot;
-      if (boot) last.boot = now;
+      if (boot) {
+        last.boot = now;
+        timesOld = false;
+      }
       if (page) last.page = now;
       if (pending) schedule(nextAllowed(pending, last) - now);
       refreshWanted(wanted).then(
@@ -121,6 +127,9 @@ export function useWorkspaceSignals(
       if (document.visibilityState !== "hidden" && pending && timer === null) run();
     };
     document.addEventListener("visibilitychange", shown);
+    const stopTimes = onEditedTimes(() => {
+      if (timesOld) want({ boot: true, page: false });
+    });
     let first = true;
     const stop = followWorkspace(userId, workspaceId, {
       message: (event) => {
@@ -162,7 +171,11 @@ export function useWorkspaceSignals(
         // all of them after (re)connecting.
         if (event.type === "ready" || event.parts.includes("chat"))
           window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: event.type === "changed" ? (event.chats ?? []) : null }));
-        const wanted = wantedFor(event, openPage.current);
+        const wanted = wantedFor(event, openPage.current, editedTimesShown());
+        if (event.type === "changed" && event.parts.includes("contents") && !wanted?.boot) {
+          timesOld = true;
+          window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
+        }
         if (wanted) want(wanted);
       },
       state: setLive,
@@ -170,6 +183,7 @@ export function useWorkspaceSignals(
     return () => {
       stopped = true;
       stop();
+      stopTimes();
       document.removeEventListener("visibilitychange", shown);
       if (timer !== null) window.clearTimeout(timer);
       setLive(false);

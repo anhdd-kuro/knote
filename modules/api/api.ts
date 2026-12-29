@@ -944,7 +944,7 @@ async function restorableImage(
 // other tabs and apps hear of it over the live channel
 // (modules/workspaces/workspace-live.ts profileChanged) and load the bootstrap again.
 const OWN_SETTINGS_READS = new Set(["profile.toolbarLayoutState", "profile.sidebarLayoutState"]);
-const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config"]);
+const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "ai.settings", "ai.provider", "ai.rule"]);
 export const changesOwnSettings = (action: string) => (action.startsWith("profile.") && !OWN_SETTINGS_READS.has(action)) || OWN_SETTINGS.has(action);
 const GIT_EXPORT_ENDS = new Set([
   "space.gitExport",
@@ -1713,6 +1713,8 @@ async function runCommand(
             );
           await orm.update(workspacesTable).set({ icon }).where(eq(workspacesTable.id, wid()));
         }
+        const people = await orm.select({ user_id: membersTable.user_id }).from(membersTable).where(eq(membersTable.workspace_id, wid()));
+        bootstrapChangedOnCommit(people.map((m) => m.user_id));
         // "Arbeitsbereich als Bibliothek" and the hidden places (#564).
         if (b.library !== undefined || b.hidden !== undefined)
           result = { ok: true, navigation: await saveWorkspaceNavigation(user, wid(), { library: b.library, hidden: b.hidden }) };
@@ -3230,6 +3232,7 @@ async function runCommand(
           if (Array.isArray(data.comments))
             await orm.delete(commentsTable).where(eq(commentsTable.page_id, p.id));
           await orm.delete(rowsTable).where(eq(rowsTable.page_id, p.id));
+          treeChangedOnCommit(p.workspace_id);
           // The records keep the ticket numbers of the version (#1087): a
           // version from before numbers were taken over brings the old ones
           // back. New records continue after the highest.
@@ -3491,11 +3494,6 @@ async function runCommand(
         if (workspaceOffView) throw workspaceModuleOffError(workspaceOffView);
         if (fields.filter((f) => f.type === "aliases").length > 1)
           throw new HttpError(400, "Eine Datenbank hat höchstens eine Alias-Eigenschaft.");
-        // Aliases weigh like the title in the search: index the records again
-        // when the aliases property changes.
-        // INSERT … SELECT: raw (here and below).
-        if (aliasField(fields)?.id !== aliasField(d.fields)?.id)
-          await run("INSERT INTO search_dirty SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
         // Renamed options: records, views, settings and forms follow
         // (before the done rule is copied to progress properties).
         afterCommit.push(...(await applyOptionRenames(user, await write(), d.fields, fields, views, b.optionRenames)));
@@ -3545,21 +3543,17 @@ async function runCommand(
         await validateViewRowOrders(pid(), views);
         // Changed read rules change what search may index, so does "In
         // Suche einbeziehen" (#1170).
-        if (
+        const listChanged =
           JSON.stringify(d.fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true])) !==
-          JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]))
-        ) {
-          // INSERT … SELECT: raw.
-          await run(
-            "INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING",
-            pid(),
-          );
-          await run(
-            "INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? UNION ALL SELECT ?,'' WHERE true ON CONFLICT DO NOTHING",
-            pid(),
-            pid(),
-          );
-        }
+          JSON.stringify(fields.map((f) => [f.id, f.access?.read ?? null, f.searchable ?? true]));
+        // INSERT … SELECT: raw (here and below).
+        if (listChanged)
+          await run("INSERT INTO ai_embed_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
+        // Aliases weigh like the title in the search: index the records again
+        // when the aliases property changes.
+        if (listChanged || aliasField(fields)?.id !== aliasField(d.fields)?.id)
+          await run("INSERT INTO search_dirty(page_id,row_id) SELECT page_id,id FROM rows WHERE page_id=? ON CONFLICT DO NOTHING", pid());
+        if (listChanged) await run("INSERT INTO ai_embed_dirty(page_id,row_id) VALUES(?,'') ON CONFLICT DO NOTHING", pid());
         // Another type: values the new one can hold are written its way.
         await convertTypes(user, await write(), d.fields, fields);
         // Formatted text (#126): a property that becomes or stops being
@@ -3605,6 +3599,7 @@ async function runCommand(
           .set({ fields: JSON.stringify(fields), views: JSON.stringify(views), version: dsql`${databasesTable.version} + 1` })
           .where(eq(databasesTable.page_id, pid()));
         await typesBack?.pairs();
+        await taskRulesChanged(pid(), d, { fields, views });
         await dropCells(pid(), (key) => deletedFields.has(key), [...deletedFields]);
         // "Rückgängig" of a removal (modules/app-shell/undo.ts): the values come back
         // from the version kept above.
@@ -3927,7 +3922,8 @@ async function runCommand(
         // modules/databases/import-mapping.ts) – with the right database.update needs to
         // add one: writing the database page (above); an embedding never
         // changes its source's properties (modules/databases/linked-databases.ts).
-        const newFields = importNewFields((await database(pid())).fields, b.newFields);
+        const fieldsBefore = (await database(pid())).fields;
+        const newFields = importNewFields(fieldsBefore, b.newFields);
         if (newFields.length) {
           await autoDatabaseSnapshot(user, await write());
           const fields = [...(await database(pid())).fields, ...newFields];
@@ -3996,6 +3992,7 @@ async function runCommand(
             .set({ fields: JSON.stringify(importFields), version: dsql`${databasesTable.version} + 1` })
             .where(eq(databasesTable.page_id, pid()));
         }
+        await taskRulesChanged(pid(), { fields: fieldsBefore }, { fields: importFields });
         // Optional: each record's document (HTML, sanitized), by the
         // index of its record – the AI flashcards of a deck that reads a
         // side from the documents (modules/ai/flashcards.ts, #342).
@@ -4204,6 +4201,7 @@ async function runCommand(
         const before = (await database(p.id)).fields;
         const wasLocked = commentsLockedBy(await databaseSettings(p.id));
         const saved = await updateDatabaseSettings(user, p, before, b.settings);
+        treeChangedOnCommit(p.workspace_id);
         // Switched on (#1090): the existing record comments are stamped and
         // stay so, also when it is switched off again.
         if (!wasLocked && commentsLockedBy(saved)) await stampLockedComments(p.id);
@@ -5902,10 +5900,10 @@ async function runCommand(
   if (GIT_EXPORT_ENDS.has(action)) afterCommit.push(sweepSpaceGitCopies);
   // The person's own settings changed (#945): their other tabs and apps
   // load the bootstrap again – only theirs, and the signal names nothing.
-  if (changesOwnSettings(action)) afterCommit.push(() => profileChanged([user.id]));
   const applied = async () => {
     await keyed?.begin(action);
     const value = await checked();
+    if (changesOwnSettings(action)) bootstrapChangedOnCommit([user.id]);
     await keyed?.end(value, action);
     return value;
   };
@@ -6082,7 +6080,8 @@ import { addSsoMapping, deleteSsoMapping } from "@/modules/auth/sso-mappings";
 import { dispatchMail, mailConfig, queueInviteMail } from "@/modules/notifications/mail";
 import { documentChanged, publishDocumentUpdate, threadsChanged } from "@/modules/document-model/document-live";
 import { documentKey } from "@/modules/shared/live-key";
-import { notificationsChanged, pagesChanged, profileChanged, treeChanged } from "@/modules/workspaces/workspace-live";
+import { taskRulesChanged } from "@/modules/databases/row-live";
+import { bootstrapChangedOnCommit, notificationsChanged, pagesChanged, profileChanged, treeChanged, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { setDateReminder } from "@/modules/databases/date-reminders";
 import { deletePageReminder, listPageReminders, setPageReminder } from "@/modules/notifications/page-reminders";
 import { setRowAppearance, setRowRecurrence } from "@/modules/databases/row-appearance";

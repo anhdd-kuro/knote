@@ -5,6 +5,7 @@ import { all } from "@/modules/platform/db";
 import { db, type Dialect } from "@/modules/platform/db-driver";
 import { orm } from "@/modules/platform/orm";
 import { pageEditsTable } from "@/modules/platform/db-schema/page-edits";
+import { pagePropertyDefsTable } from "@/modules/platform/db-schema/page-property-defs";
 import { pagePropertyValuesTable } from "@/modules/platform/db-schema/page-property-values";
 import { pageTagLinksTable } from "@/modules/platform/db-schema/page-tag-links";
 import { pageTagsTable } from "@/modules/platform/db-schema/page-tags";
@@ -20,6 +21,7 @@ import {
   type PageTag,
 } from "./page-properties";
 import { cleanTagIcon } from "@/modules/document-model/tag-look";
+import { treeChangedForGuests, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 
 // The SQL dialect of this instance (modules/platform/db-driver/dialect.ts).
 const d = () => db.dialect;
@@ -127,12 +129,23 @@ export async function pageMeta(pageId: string): Promise<PageMeta> {
 }
 
 export async function setPageValue(pageId: string, propertyId: string, value: PageMeta["values"][string]) {
-  if (value === null || isEmptyValue(value)) await orm.delete(pv).where(and(eq(pv.page_id, pageId), eq(pv.property_id, propertyId)));
+  const stored = and(eq(pv.page_id, pageId), eq(pv.property_id, propertyId));
+  const had = !!(await orm.select({ property_id: pv.property_id }).from(pv).where(stored).limit(1)).length;
+  const empty = value === null || isEmptyValue(value);
+  if (empty) await orm.delete(pv).where(stored);
   else
     await orm
       .insert(pv)
       .values({ page_id: pageId, property_id: propertyId, value: JSON.stringify(value) })
       .onConflictDoUpdate({ target: [pv.page_id, pv.property_id], set: { value: q`excluded.value` } });
+  if (had !== empty) return;
+  const [def] = await orm
+    .select({ workspace_id: pagePropertyDefsTable.workspace_id, space_id: pagePropertyDefsTable.space_id })
+    .from(pagePropertyDefsTable)
+    .where(eq(pagePropertyDefsTable.id, propertyId))
+    .limit(1);
+  if (def?.space_id) treeChangedOnCommit(def.workspace_id);
+  else if (def) await treeChangedForGuests(def.workspace_id);
 }
 
 const tagOrder = (d: Dialect) => `ORDER BY position,${d.nocase("name")}`;

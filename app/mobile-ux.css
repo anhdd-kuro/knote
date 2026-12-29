@@ -460,7 +460,8 @@ label.hit-check {
   .data-table .add-property > .add-property-more {
     display: none;
   }
-  .data-table .add-property:has(.add-property-more) > button {
+  .data-table .add-property > button:has(+ .add-property-more),
+  .data-table .add-property > button.add-property-more {
     width: 100%;
   }
   .heading-fold::after {

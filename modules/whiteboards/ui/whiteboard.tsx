@@ -243,6 +243,7 @@ import { useBreakoutFollow } from "./breakout-follow";
 import { watchTexts } from "@/modules/whiteboards/whiteboard-lost-text";
 import { tellOverwritten } from "@/modules/databases/ui/replaced-draft";
 import { sharedUpdate } from "@/modules/whiteboards/whiteboard-private-mode";
+import { applyPushedChange } from "@/modules/whiteboards/whiteboard-push";
 // Rack planning: racks, devices, ports and cables (#90).
 import { applyRackLayout, cableTypeFor, deviceOf, isCable, portAt, rackOf, remapRack, snapDevice, RACK_HEADER, RACK_U, RACK_FOOTER, RACK_MAX_U } from "@/modules/whiteboards/whiteboard-rack";
 import { DeviceCard, useDeviceCard } from "./rack-card";
@@ -557,6 +558,7 @@ export default function Whiteboard({
   const t = useT();
   const keyHints = useKeyboardHints();
   const statusLabel = useStatusLabel();
+  const [openedBy] = useState(userId);
   const docKey = `${pageId}:${generation}`;
   const [kept, setKept] = useState(() => ({ key: docKey, doc: remoteDoc(state) }));
   let doc = kept.doc;
@@ -808,9 +810,6 @@ export default function Whiteboard({
     travelling = useRef(false),
     // Up to which own change the page's leaving sent them already.
     leftWith = useRef(-1),
-    // The board's live channel (the cursors' event stream) is open: changes
-    // of the others arrive as a "changed" signal, the board asks the server
-    // only then (and after own changes), not every second.
     boardLive = useRef(false),
     signaled = useRef(false),
     lastExchange = useRef(0),
@@ -1123,6 +1122,9 @@ export default function Whiteboard({
     if (inflight.current) signaled.current = true;
     else sync().catch(reportError);
   });
+  const takeChange = useEffectEvent((signal: { update?: unknown; generation?: unknown }) => {
+    if (!applyPushedChange(doc, generation, signal) || dirty.current) syncNow();
+  });
   useSubscription(() => {
     syncAgain.current = () => syncNow();
     const timer = setInterval(() => {
@@ -1140,6 +1142,7 @@ export default function Whiteboard({
         update: to64(
           sharedUpdate(doc, lastVector.current),
         ),
+        client: syncClient.current || undefined,
         cursor: null,
       });
       // Kept first: the request may never get through.
@@ -1281,7 +1284,8 @@ export default function Whiteboard({
     if (globalThis.EventSource === undefined) {
       if (!guest) startPolling();
     } else {
-      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors`);
+      syncClient.current = syncClient.current || crypto.randomUUID();
+      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}&client=${syncClient.current}`);
       source.onopen = () => {
         // Anything missed while the channel was down: one exchange now.
         boardLive.current = true;
@@ -1292,7 +1296,7 @@ export default function Whiteboard({
         boardLive.current = true;
         const data = JSON.parse(event.data);
         if (data.type === "changed") {
-          if (data.from !== syncClient.current) syncNow();
+          if (data.from !== syncClient.current) takeChange(data);
           return;
         }
         if (data.type === "audience") {
@@ -1345,7 +1349,7 @@ export default function Whiteboard({
         keepalive: true,
       }).catch(() => console.warn("Whiteboard cursor cleanup failed"));
     };
-  }, [pageId, guest, queueCursor, addTrail]);
+  }, [pageId, guest, openedBy, queueCursor, addTrail]);
 
   // ---- coordinates ----
   const toWorld = useCallback((clientX: number, clientY: number): Point => {

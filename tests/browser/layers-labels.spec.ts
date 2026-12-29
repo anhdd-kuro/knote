@@ -161,13 +161,14 @@ test("page break and callout labels follow the interface language, also in print
     await expect(page.locator("html")).toHaveAttribute("lang", lang, { timeout: 30_000 });
     const content = page.locator(".ProseMirror").first();
     await expect(content.locator(".page-break")).toHaveCount(1, { timeout: 20_000 });
-    const label = (selector: string, pseudo: string) => content.locator(selector).first().evaluate((el, p) => getComputedStyle(el, p).content, pseudo);
-    expect(await label(".page-break", "::after")).toBe(`"${labels.pageBreak}"`);
-    expect(await label('[data-callout="caution"]', "::before")).toBe(`"${labels.caution}"`);
-    expect(await label('[data-callout="note"]', "::before")).toBe(`"${labels.note}"`);
+    const expectLabel = (selector: string, pseudo: string, text: string) =>
+      expect.poll(() => content.locator(selector).first().evaluate((el, p) => getComputedStyle(el, p).content, pseudo)).toBe(`"${text}"`);
+    await expectLabel(".page-break", "::after", labels.pageBreak);
+    await expectLabel('[data-callout="caution"]', "::before", labels.caution);
+    await expectLabel('[data-callout="note"]', "::before", labels.note);
     // Printed: the callout keeps its title in the language.
     await page.emulateMedia({ media: "print" });
-    expect(await label('[data-callout="caution"]', "::before")).toBe(`"${labels.caution}"`);
+    await expectLabel('[data-callout="caution"]', "::before", labels.caution);
     await context.close();
   }
 });

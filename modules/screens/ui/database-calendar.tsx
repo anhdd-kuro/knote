@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   CalendarBlank,
   CaretLeft,
@@ -74,6 +75,7 @@ import { cn } from "@/modules/ui/cn";
 // An entry in its calendar's colour (.calendar-tinted, #1737) keeps it on the
 // month's and all-day row's white cards, whose own background outranks it.
 const TINTED_CARD = "[background:color-mix(in_srgb,var(--swatch)_18%,var(--bg))]";
+const UNDATED_STEP = 100;
 const PX = 1; // One elapsed minute per pixel; DST days have 23/24/25 real hours.
 type Drag = {
   row: Row;
@@ -753,6 +755,16 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     if (date.year >= 1 && date.year <= 9999) go(date.toString());
   }
   const undated = rows.filter((r) => !ranges.get(r.id));
+  const [undatedLimit, setUndatedLimit] = useState(UNDATED_STEP);
+  const undatedLeft = undated.length - undatedLimit;
+  function showMoreUndated() {
+    flushSync(() => setUndatedLimit(undatedLimit + UNDATED_STEP));
+    if (undatedLeft <= UNDATED_STEP)
+      unscheduleZone.current
+        ?.querySelectorAll(".calendar-unscheduled")
+        [undatedLimit]?.querySelector("button")
+        ?.focus();
+  }
   const unscheduleTarget =
     chipDrag ??
     (drag?.operation === "move-time" && (drag.moved || drag.unschedule) && clearable(drag.row) ? { row: drag.row, over: !!drag.unschedule } : null);
@@ -1436,6 +1448,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 </p>
               )}
               {undated
+                .slice(0, undatedLimit)
                 .map((r) => (
                   <div className="calendar-unscheduled flex items-center gap-fixed-12" key={r.id}>
                     <button onClick={() => openRow(r.id)}>{title(r)}</button>
@@ -1451,6 +1464,11 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                     )}
                   </div>
                 ))}
+              {undatedLeft > 0 && (
+                <button type="button" className="text-button more-rows pointer-coarse:min-h-(--control-touch)" onClick={showMoreUndated}>
+                  {t(`Weitere ${Math.min(undatedLeft, UNDATED_STEP)} von ${undatedLeft} anzeigen`, `Show ${Math.min(undatedLeft, UNDATED_STEP)} more of ${undatedLeft}`)}
+                </button>
+              )}
             </div>
           )}
         </>

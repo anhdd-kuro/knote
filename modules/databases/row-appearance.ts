@@ -5,6 +5,7 @@ import { coverSchema, pageIconSchema } from "@/modules/ui/page-appearance";
 import { validateCover, validateIcon } from "@/modules/document-model/page-covers";
 import { requireRow } from "@/modules/record-access/require-row";
 import { recurrenceSchema } from "@/modules/shared/recurrence";
+import { recordNamesChanged } from "@/modules/databases/row-live";
 import type { Identity } from "@/modules/shared/types";
 
 const schema = z.object({
@@ -33,6 +34,7 @@ export async function setRowAppearance(user: Identity, input: Parameters<typeof 
     user.id, nowText(),
     row.id,
   );
+  if (b.icon !== undefined) await recordNamesChanged([row.id]);
   return { ok: true };
 }
 

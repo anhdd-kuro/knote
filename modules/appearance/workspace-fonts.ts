@@ -22,6 +22,7 @@ import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { ct } from "@/modules/platform/content-locale";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireMember } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { enforceUserStorage } from "@/modules/admin/user-limits";
 import { sanitizeFileName } from "@/modules/shared/file-name";
@@ -127,6 +128,7 @@ async function fontCount(workspaceId: string) {
 }
 async function setStoredTheme(workspaceId: string, theme: WorkspaceTheme | null) {
   await orm.update(workspacesTable).set({ theme: theme ? JSON.stringify(theme) : null }).where(eq(workspacesTable.id, workspaceId));
+  treeChangedOnCommit(workspaceId);
 }
 type NewFont = { id: string; workspaceId: string; name: string; sniffed: { mime: string; format: FontFormat; variable: boolean }; data: Uint8Array; createdBy: string };
 async function insertFont(font: NewFont) {
@@ -242,6 +244,7 @@ export async function deleteWorkspaceFont(user: Identity, workspaceId: string, k
     await setStoredTheme(workspaceId, next);
   }
   await orm.delete(workspaceFontsTable).where(eq(workspaceFontsTable.id, row.id));
+  treeChangedOnCommit(workspaceId);
   await audit(user.id, "workspace.font.delete", workspaceId, row.name);
   return await workspaceLook(workspaceId, true);
 }
@@ -256,6 +259,7 @@ export async function renameWorkspaceFont(user: Identity, workspaceId: string, k
       .where(and(eq(workspaceFontsTable.id, key), eq(workspaceFontsTable.workspace_id, workspaceId))),
   );
   if (!renamed) throw new HttpError(404, "Schrift nicht gefunden.");
+  treeChangedOnCommit(workspaceId);
   return await workspaceLook(workspaceId, true);
 }
 

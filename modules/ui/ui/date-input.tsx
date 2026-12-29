@@ -205,6 +205,7 @@ export default function DateInput({
     <div
       ref={saveOnUnmount}
       className="date-input"
+      data-timed={timed || undefined}
       // iOS shows an empty date field as a blank box; the stylesheet puts
       // this hint in it on touch screens (app/globals.css, .date-input).
       data-placeholder={draft || disabled ? undefined : t("Datum wählen", "Pick a date")}

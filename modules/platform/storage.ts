@@ -45,6 +45,7 @@ import { state } from "./storage-state";
 import { errorMessage, errorText } from "./error-message";
 export { stopStorage } from "./storage-state";
 import { CONTENT_IN_USE, STORED_CONTENTS, all, one, run, sql } from "@/modules/platform/db";
+import { currentTx } from "@/modules/platform/db-driver/context";
 import { orm } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
 import { storageQueueTable as queueT } from "@/modules/platform/db-schema/storage-queue";
@@ -439,6 +440,7 @@ export async function ensureLocal(key: string) {
   if (existsSync(path)) return true;
   const config = storageConfig();
   if (!config) return false;
+  if (currentTx()) return await fetchLocal(config, key, path);
   // One download per file at a time: the others wait for it.
   const fetching = (fetchingState.flowplanFetching ??= new Map());
   const running = fetching.get(key);
@@ -448,8 +450,14 @@ export async function ensureLocal(key: string) {
   return await job;
 }
 const fetchingState: typeof globalThis & { flowplanFetching?: Map<string, Promise<boolean>> } = globalThis;
+const DELETED_CONTENT = -1;
+const CONTENT_OWNER = `SELECT seq FROM files WHERE id=? AND content_key IS NULL UNION ALL SELECT seq FROM files WHERE content_key=?
+  UNION ALL SELECT f.seq FROM file_versions v JOIN files f ON f.id=v.file_id WHERE v.content_key=?
+  UNION ALL SELECT ${DELETED_CONTENT} FROM storage_queue WHERE key=? AND op='delete' LIMIT 1`;
+const contentOwner = async (key: string) => (await one<{ seq: number }>(CONTENT_OWNER, key, key, key, key))?.seq;
 async function fetchLocal(config: StorageConfig, key: string, path: string) {
   try {
+    const before = await contentOwner(key);
     let response = await aws(config).fetch(objectUrl(config, key));
     // Cluster mode: written moments ago on another instance, whose upload
     // is still under way – wait for it a little (up to 5 s).
@@ -462,9 +470,19 @@ async function fetchLocal(config: StorageConfig, key: string, path: string) {
     // Streamed to disk (files of several gigabytes), decrypted from there.
     mkdirSync(uploadsDir(), { recursive: true });
     const partial = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.part`;
-    await settleDownload(key, response, partial, `${partial}.raw`);
-    renameSync(partial, path);
-    return true;
+    try {
+      await settleDownload(key, response, partial, `${partial}.raw`);
+      const after = await contentOwner(key);
+      if (existsSync(path)) return true;
+      if (after === DELETED_CONTENT) return false;
+      if (after === before) {
+        renameSync(partial, path);
+        return true;
+      }
+    } finally {
+      rmSync(partial, { force: true });
+    }
+    return await fetchLocal(config, key, path);
   } catch (error) {
     const message = errorMessage(error);
     if (message && /Schlüssel|Entschlüsseln|verschlüsselt/.test(message)) console.error(`Dateispeicher: ${key} – ${message}`);

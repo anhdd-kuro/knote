@@ -7,6 +7,7 @@
 // content, comments, versions, time and Git links travel with it – and
 // gives it a number in the new database. Its sub-pages go along (#231).
 import { requireTakeOut } from "@/modules/workspaces/private-spaces";
+import { taskRulesChanged } from "@/modules/databases/row-live";
 import { revokeRecordSharesOfRow } from "@/modules/workspaces/record-share-revoke";
 import { moveRecordSubPages } from "./record-pages";
 import { escapeInline, isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
@@ -157,6 +158,7 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
   const sourceFields = await fieldsOf(source.id);
   const targetFields = await fieldsOf(target.id);
   const targetBefore = structuredClone(targetFields);
+  const targetStored = structuredClone(targetFields);
   // Properties the target lacks, created on request.
   const created: string[] = [];
   const mapping = new Map<string, Field>();
@@ -276,6 +278,7 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
   if (created.length || optionsAdded) colorOptions(targetFields, targetBefore);
   if (created.length || optionsAdded)
     await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(targetFields), target.id);
+  await taskRulesChanged(target.id, { fields: targetStored }, { fields: targetFields });
   if (targetFields.some(isTagField)) await syncTagFieldOptions(target.workspace_id);
   await run("UPDATE pages SET updated_at=? WHERE id IN (?,?)", nowText(), source.id, target.id);
   await maintainRowOrders(target.id);

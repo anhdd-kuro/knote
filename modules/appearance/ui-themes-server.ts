@@ -9,6 +9,7 @@ import { all, audit, id, one, run } from "@/modules/platform/db";
 import { HttpError } from "@/modules/platform/http-error";
 import { ct } from "@/modules/platform/content-locale";
 import { requireAdmin, requireMember } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { FONT_SLOTS, customFontId } from "./theme-fonts";
 import { BUILTIN_THEMES, BUILTIN_THEME_IDS, DEFAULT_THEME_ID, THEME_LIMITS, ThemeError, resolveTheme, themeBackground, validateTheme, type ThemeEntry, type ThemeFile, type ThemeScope, usesWorkspaceFonts, withWorkspaceFonts } from "./ui-theme";
 import { workspaceFonts, storedTheme } from "./workspace-fonts";
@@ -119,6 +120,11 @@ async function requireEditable(user: Identity, themeId: string) {
   return row;
 }
 
+function themeChanged(row: Row) {
+  if (row.workspace_id) treeChangedOnCommit(row.workspace_id);
+  else if (row.user_id) bootstrapChangedOnCommit([row.user_id]);
+}
+
 // Saves a new theme or changes one (`id`). A workspace's theme may use its
 // uploaded faces; the instance's and a person's only bundled ones or the
 // open workspace's ("workspace").
@@ -130,6 +136,7 @@ export async function saveTheme(user: Identity, input: { id?: ThemeInput; scope?
     const theme = themeOrFail(input.theme, row.scope === "workspace");
     if (row.scope === "workspace") await requireOwnFonts(theme, row.workspace_id!);
     await run("UPDATE ui_themes SET data=?,updated_at=? WHERE id=?", JSON.stringify(theme), Date.now(), row.id);
+    themeChanged(row);
     await audit(user.id, "theme.save", row.workspace_id ?? workspaceId, row.id);
     return { id: row.id, scope: row.scope, theme };
   }
@@ -172,6 +179,7 @@ export async function deleteTheme(user: Identity, themeId: ThemeInput) {
   // workspace's default goes back to K-Note's explicitly.
   await run("UPDATE workspaces SET ui_theme=NULL WHERE ui_theme=?", row.id);
   await run("UPDATE users SET ui_theme=NULL WHERE ui_theme=?", row.id);
+  themeChanged(row);
   await audit(user.id, "theme.delete", row.workspace_id ?? "", row.id);
   return { deleted: row.id };
 }
@@ -192,6 +200,7 @@ export async function chooseTheme(user: Identity, input: ThemeInput, workspaceId
   if (choice && !BUILTIN_THEME_IDS.includes(choice) && !(await availableThemes(user.id, workspaceId)).some((e) => e.id === choice))
     throw bad("Dieses Theme gibt es nicht.", "This theme does not exist.", 404);
   await run("UPDATE users SET ui_theme=? WHERE id=?", choice, user.id);
+  bootstrapChangedOnCommit([user.id]);
   return await bootTheme(user.id, workspaceId);
 }
 // The workspace's default (owners): a built-in, the instance's or its own.
@@ -203,6 +212,7 @@ export async function setWorkspaceTheme(user: Identity, workspaceId: string, inp
     if (!entry || entry.scope === "user") throw bad("Nur eingebaute, installierte oder Themes des Arbeitsbereichs.", "Only built-in, installed or the workspace's themes.");
   }
   await run("UPDATE workspaces SET ui_theme=? WHERE id=?", choice === DEFAULT_THEME_ID ? null : choice, workspaceId);
+  treeChangedOnCommit(workspaceId);
   await audit(user.id, "workspace.uiTheme", workspaceId, choice ?? DEFAULT_THEME_ID);
   return await bootTheme(user.id, workspaceId);
 }

@@ -66,6 +66,7 @@ Month, week and day view by a date field.
 - In week and day, ++Alt ↑/↓++ moves by 15 minutes.
 - **Header:** the month at the left, **Subscribe** and **‹ Today ›** at the right. The **Calendar options** hold the view (month, week, day), date property, open as, weekends, icons, **Wrap titles**, week start, **Go to date**, time zone and **Plan a meeting**. {since=0.15.1}
 - New records: a month day's **+** (on hover or by keyboard), an hour or **All day +**. Records over several days are one bar per week; right-clicking opens their menu with **Edit date …**. {since=0.15.1}
+- Records without a date are listed below the calendar in steps of 100; **Show … more** brings the next ones. {since=0.17.1}
 - **On a phone** {since=0.11.0}: the month shows all seven days with the titles as short bars. A tap on a day lists its records below – with the ⋮⋮ handle to move, the calendar icon for the date and **+ New**. The week shows three days at a time and swipes sideways.
 
 ### Subscribe to a calendar

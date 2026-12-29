@@ -8056,6 +8056,7 @@
   "File “{0}” is missing on the server. Backup cancelled.": "",
   "File “{0}” kept as a note": "Datei „{0}“ als Notiz übernommen",
   "File “{0}” of the drawing not carried over (only PNG, JPEG, GIF and WebP up to 10 MB)": "Datei „{0}“ der Zeichnung nicht übernommen (nur PNG, JPEG, GIF und WebP bis 10 MB)",
+  "File “{0}” was changed or deleted during the backup. Please start it again.": "",
   "File (JSON)": "Datei (JSON)",
   "File {0} is neither local nor in the bucket.": "",
   "File {0} of {1} …": "Datei {0} von {1} …",

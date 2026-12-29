@@ -7,6 +7,7 @@
 // shell's grid, app/document-list.css); on phones a screen of its own
 // between the drawer and the page. Opening a page keeps the list as it is.
 import { useHydrated } from "@tanstack/react-router";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -108,6 +109,7 @@ export function DocumentList({
   const t = useT();
   const locale = useLocale();
   const hydrated = useHydrated();
+  useEditedTimes();
   const [devicePrefs, setPrefsState] = useState<DocListPrefs | null>(null);
   if (hydrated && !devicePrefs) setPrefsState(readPrefs(window));
   const prefs = devicePrefs ?? DOCLIST_DEFAULT_PREFS;

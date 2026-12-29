@@ -28,6 +28,7 @@ import { htmlState, stateHtml } from "@/modules/document-model/document-server";
 import { HttpError } from "@/modules/platform/http-error";
 import { appUnlockInfo, dropAppUnlockTarget } from "@/modules/auth/app-unlock";
 import { isGuest, memberRole, pageRole, requirePage } from "@/modules/workspaces/permissions";
+import { bootstrapChangedOnCommit, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { calendarRange } from "@/modules/database-model/database-calendar";
 import { visibleRows } from "@/modules/record-access/row-access";
@@ -440,6 +441,7 @@ export async function setJournalLock(user: Identity, journal: Page, pin: string 
     .set({ lock_hash: pin ? pinHash(pinSchema.parse(pin)) : null, lock_set_by: pin ? user.id : null })
     .where(eq(journalSettingsTable.page_id, journal.id));
   await orm.delete(journalUnlocksTable).where(eq(journalUnlocksTable.page_id, journal.id));
+  treeChangedOnCommit(journal.workspace_id);
   // Face ID in the app (modules/auth/app-unlock.ts) was set up with the old PIN.
   await dropAppUnlockTarget({ kind: "journal", id: journal.id });
   if (pin) await unlockUntil(user, journal);
@@ -501,6 +503,7 @@ async function unlockUntil(user: Identity, journal: Page) {
     .insert(journalUnlocksTable)
     .values({ user_id: user.id, page_id: journal.id, until: Date.now() + UNLOCK_MS })
     .onConflictDoUpdate({ target: [journalUnlocksTable.user_id, journalUnlocksTable.page_id], set: { until: q`excluded.until` } });
+  bootstrapChangedOnCommit([user.id]);
 }
 export async function unlockJournal(user: Identity, journal: Page, pin: string, now = Date.now()) {
   const row = await settingsRow(journal.id);
@@ -605,6 +608,7 @@ export async function proveJournalPin(user: Identity, pageId: string, pin: strin
 }
 export async function lockJournalNow(user: Identity, journal: Page) {
   await orm.delete(journalUnlocksTable).where(and(eq(journalUnlocksTable.user_id, user.id), eq(journalUnlocksTable.page_id, journal.id)));
+  bootstrapChangedOnCommit([user.id]);
 }
 
 // ---- Appointments of a day ----
