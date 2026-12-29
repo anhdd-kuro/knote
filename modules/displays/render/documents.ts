@@ -197,9 +197,11 @@ class Converter {
         }
         // A record's property (#1885): a screen on the wall is read by
         // anyone, so it says neither the value nor whose it is.
-        case "recordValue":
-          add(this.t("Nicht verfügbar", "Not available"), { ...style, color: "gray" });
+        case "recordValue": {
+          const t = this.t;
+          add(t("Nicht verfügbar", "Not available"), { ...style, color: "gray" });
           break;
+        }
         case "mathInline":
           add(String(a.expression || ""), { ...style, code: true });
           break;

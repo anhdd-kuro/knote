@@ -121,8 +121,10 @@ function publicValue(f: Field, value: Row["cells"][string], fields: Field[], opt
 // with its name, for a box or a "Yes" alone says nothing there.
 function cardValue(f: Field, row: Pick<Row, "cells">, fields: Field[], reader: PublicReader) {
   const value = row.cells[f.id];
-  if (f.type === "checkbox")
-    return <CardCheck name={f.name} checked={value === true} state={value === true ? reader.t("Abgehakt", "Checked") : reader.t("Nicht abgehakt", "Not checked")} />;
+  if (f.type === "checkbox") {
+    const { t } = reader;
+    return <CardCheck name={f.name} checked={value === true} state={value === true ? t("Abgehakt", "Checked") : t("Nicht abgehakt", "Not checked")} />;
+  }
   return publicValue(f, value, fields, { links: false, reader });
 }
 
