@@ -3,7 +3,7 @@
 .protected-lock {
   max-width: 380px;
 }
-.protected-lock .password-input,
+.protected-lock .password-field,
 .protected-lock input {
   width: 100%;
   font-size: var(--text-field);
