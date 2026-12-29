@@ -136,7 +136,8 @@ test("copying a code block and text shows that it worked or failed (#707)", asyn
   await expect(copy).toHaveAccessibleName("Kopiert");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("const a = 1;");
   await expect(copy).toHaveAccessibleName("Kopieren", { timeout: 5000 });
-  // A denied clipboard: an error on screen.
+  // A denied clipboard: the editor would undo a selection of the code, so the
+  // text stands in a field to copy by hand (modules/ui/ui/confirm-button.tsx).
   const denyClipboard = async (route: Route) => {
     const response = await route.fetch();
     await route.fulfill({ response, headers: { ...response.headers(), "permissions-policy": `${response.headers()["permissions-policy"]}, clipboard-write=()` } });
@@ -146,7 +147,8 @@ test("copying a code block and text shows that it worked or failed (#707)", asyn
   await page.reload();
   await editor.locator("pre").first().hover();
   await copy.click();
-  await expect(page.getByText("Kopieren fehlgeschlagen. Bitte den Code markieren und kopieren.").first()).toBeVisible();
+  await expect(page.locator(".copy-by-hand")).toHaveValue("const a = 1;");
+  await expect(page.locator(".copy-by-hand")).toBeFocused();
   await expect(copy).toHaveAccessibleName("Kopieren");
   await page.unroute(appPage, denyClipboard);
 
@@ -160,7 +162,7 @@ test("copying a code block and text shows that it worked or failed (#707)", asyn
   const menu = page.locator(".text-menu.selection");
   await expect(menu).toBeVisible();
   // The compact panel's "…" opens the block menu; copying sits in its "Formatieren" level.
-  await menu.getByRole("button", { name: "Weitere Formatierungen", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Weitere Formatierungen", exact: true }).click();
   await page.getByRole("menuitem", { name: "Formatieren" }).click();
   await page.getByRole("menuitem", { name: "Kopieren", exact: true }).click();
   await expect(page.getByText("Kopiert", { exact: true })).toBeVisible();

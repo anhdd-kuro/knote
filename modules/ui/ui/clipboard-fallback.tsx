@@ -1,5 +1,6 @@
 "use client";
 import { htmlElementOf } from "@/modules/ui/dom-target";
+import { useT } from "@/modules/i18n/ui/i18n";
 // Browsers offer navigator.clipboard only in secure contexts. On a plain-http
 // instance (#62) every "Copy" button would throw on `undefined.writeText`;
 // this stand-in copies text the old way (a selected text field and
@@ -59,6 +60,29 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function focusAll(field: HTMLTextAreaElement | null) {
+  field?.focus({ preventScroll: true });
+  field?.select();
+}
+
+// The text that could not be copied, selected in a field of its own
+// (modules/ui/ui/copy-refused.tsx).
+export function CopyByHand({ text }: { text: string }) {
+  const t = useT();
+  return (
+    <textarea
+      key={text}
+      ref={focusAll}
+      className="copy-by-hand"
+      readOnly
+      rows={text.length > 60 || text.includes("\n") ? 2 : 1}
+      value={text}
+      aria-label={t("Zum Kopieren", "To copy")}
+      onFocus={(e) => e.currentTarget.select()}
+    />
+  );
 }
 
 // What a copy button says when copying did not work: the text stays in its

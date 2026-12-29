@@ -7,6 +7,7 @@
 // Shared by the server (modules/api/api.ts) and the browser; no Node APIs here.
 
 import { z } from "zod";
+import { isCellText } from "@/modules/database-model/empty-value";
 import type { Row } from "@/modules/shared/types";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 
@@ -44,4 +45,13 @@ export function patchStillApplies(
 // The base of a change: the values of its properties as the person saw them.
 export function patchBase(cells: Row["cells"] | undefined, patch: Row["cells"]) {
   return Object.fromEntries(Object.keys(patch).map((k) => [k, cells?.[k] ?? null]));
+}
+
+// The changed properties that somebody else changed as well since `base`:
+// which value counts is asked (modules/screens/ui/database-view.tsx). The same text
+// without its spaces around it – as the server stores it – is no change.
+const trimmed = (v: Row["cells"][string]) => (isCellText(v) ? v.trim() : v);
+export function changedMeanwhile(now: Row["cells"], base: Row["cells"], patch: Row["cells"]) {
+  const same = (a: Row["cells"][string], b: Row["cells"][string]) => sameCell(trimmed(a), trimmed(b));
+  return Object.keys(patch).filter((k) => !same(now[k], base[k]) && !same(now[k], patch[k]));
 }

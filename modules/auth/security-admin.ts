@@ -43,6 +43,7 @@ import { isSecurityKind, securityRules, type SecurityRule } from "@/modules/i18n
 import { incidentThreshold, notificationPrefs } from "@/modules/notifications/notification-prefs";
 import type { Identity } from "@/modules/shared/types";
 import { authHooks } from "./auth-hooks";
+import { connectedAppOf } from "./api-tokens";
 import { ct } from "@/modules/platform/content-locale";
 import { proxyAuthConfig, wideTrustedProxies } from "./proxy-auth-config";
 
@@ -494,7 +495,7 @@ async function tokens() {
   const t = apiTokensTable;
   return (
     await orm
-      .select({ id: t.id, name: t.name, scope: t.scope, prefix: t.prefix, created_at: t.created_at, last_used_at: t.last_used_at, expires_at: t.expires_at, owner: u.name, email: u.email })
+      .select({ id: t.id, name: t.name, scope: t.scope, prefix: t.prefix, created_at: t.created_at, last_used_at: t.last_used_at, expires_at: t.expires_at, owner: u.name, email: u.email, host: q<string | null>`(SELECT c.host FROM oauth_connections c WHERE c.token_id=${t.id})` })
       .from(t)
       .innerJoin(u, eq(u.id, t.user_id))
       .where(or(isNull(t.expires_at), gt(t.expires_at, Date.now())))
@@ -505,6 +506,9 @@ async function tokens() {
     name: t.name,
     scope: t.scope,
     prefix: t.prefix,
+    // An app connected by signing in (#1862, modules/auth/oauth.ts), and its host.
+    app: t.host !== null,
+    host: t.host,
     createdAt: t.created_at,
     lastUsedAt: t.last_used_at,
     expiresAt: t.expires_at,
@@ -765,10 +769,12 @@ export async function securityAction(admin: Identity, input: Parameters<typeof a
       await setUserDisabled(b.userId, true);
       securityEvent("admin.user", { actorId: admin.id, headers: requestHeaders, detail: `disabled ${b.userId}` });
       break;
-    case "token.revoke":
+    case "token.revoke": {
+      const app = await connectedAppOf(b.id);
       if (await changes(orm.delete(apiTokensTable).where(eq(apiTokensTable.id, b.id))))
-        securityEvent("account.token_revoked", { actorId: admin.id, headers: requestHeaders, detail: `by an administrator ${b.id}` });
+        securityEvent(app ? "account.app_disconnected" : "account.token_revoked", { actorId: admin.id, headers: requestHeaders, detail: `by an administrator ${b.id}` });
       break;
+    }
     case "share.revoke": {
       // Asked first: without the projections' step no link is revoked (auth-hooks.ts).
       const { dropLiveProjections } = authHooks();

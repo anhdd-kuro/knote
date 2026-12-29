@@ -35,6 +35,7 @@ import { SlashMenu, type SlashItem } from "@/modules/editor-kit/ui/slash-menu";
 import { AlignMenu, HeadingMenu } from "@/modules/documents/ui/format-menus";
 import { canShiftText, pressTab } from "@/modules/documents/block-indent";
 import { slashSections } from "@/modules/editor-kit/slash-commands";
+import { followSlash, type SlashWord } from "@/modules/editor-kit/slash-follow";
 import { typedMenu } from "@/modules/editor-kit/mention-trigger";
 import { blockForInsert, emptyBlockNear } from "@/modules/documents/document-blocks";
 import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
@@ -46,11 +47,13 @@ import {
   MathEditorDialog,
   type MathTarget,
 } from "@/modules/math/ui/math-editor";
+import { RecordValueView } from "@/modules/documents/ui/record-value-view";
 import { documentExtensions, FlowTaskItem, Media, widthStyle } from "@/modules/document-model/document-schema";
 import { DrawBlock } from "@/modules/document-model/draw-block-node";
 import { DrawioBlock } from "@/modules/document-model/drawio-node";
 import { mountDrawioPreview } from "@/modules/drawio/drawio-preview";
 import { BlockDirectionExtension } from "@/modules/document-model/text-direction";
+import { HeadingLevels } from "@/modules/editor-kit/heading-levels";
 import {
   mermaidNodeView,
   DiagramEditorDialog,
@@ -95,7 +98,7 @@ export default function SharedEditor({
   // ("button", with its own search field). The handle's "+" opens it inline
   // in a new block below without a "/" ("bare": the typed text is the
   // query), as in the app's editor.
-  const [slash, setSlash] = useState<{ from: number; mode: "inline" | "button"; bare?: boolean; query: string } | null>(null);
+  const [slash, setSlash] = useState<(SlashWord & { mode: "inline" | "button" }) | null>(null);
   const [slashActive, setSlashActive] = useState(0);
   const slashRef = useLiveRef(slash);
   const lastKey = useRef("");
@@ -155,6 +158,9 @@ export default function SharedEditor({
                   };
                 },
               })
+            : e.name === "recordValue"
+            ? // A record's property (#1885): "Not available" on share links.
+              RecordValueView
             : e.name === "taskItem"
             ? // The box names its state in the reader's language (#201).
               FlowTaskItem.configure({ nested: true, translate: t })
@@ -225,6 +231,7 @@ export default function SharedEditor({
         ),
       // Captions below images, tables and code (modules/document-model/block-captions.ts).
       BlockCaptions,
+      HeadingLevels,
       ...(ydoc ? [Collaboration.configure({ document: ydoc }), RemoteSelection] : []),
       ...(ydoc && presence ? [guestCursors(presence)] : []),
     ],
@@ -279,17 +286,11 @@ export default function SharedEditor({
       if (!editor) return;
       const menu = slashRef.current;
       if (menu?.mode !== "inline") return;
-      const { selection, doc } = editor.state;
-      const close = () => setSlash(null);
-      if (!selection.empty || selection.from < menu.from || (!menu.bare && selection.from === menu.from) || menu.from > doc.content.size) return close();
-      if (doc.resolve(menu.from).parent !== selection.$from.parent) return close();
-      const typed = doc.textBetween(menu.from, selection.from, "\n", "\ufffc");
-      const query = menu.bare ? typed : typed.slice(1);
-      if ((!menu.bare && !typed.startsWith("/")) || /[\n\ufffc]/.test(typed) || typed.length > 40 || /^\s/.test(query)) return close();
-      if (query !== menu.query) {
-        setSlash({ ...menu, query });
-        setSlashActive(0);
-      }
+      const word = followSlash(editor.state, menu);
+      if (!word) return setSlash(null);
+      if (word === menu) return;
+      setSlash({ ...menu, ...word });
+      if (word.query !== menu.query) setSlashActive(0);
     };
     editor?.on("transaction", follow);
     return () => {

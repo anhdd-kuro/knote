@@ -10,6 +10,7 @@ import { errorMessage } from "@/modules/platform/error-message";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { ARRANGE_ANCHOR, ARRANGE_MENU } from "./arrange-styles";
 import { useRef, useState, useMemo } from "react";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { useMenuKeys } from "@/modules/ui/ui/menu-keys";
 import { FlowArrow, PencilSimple, TreeStructure } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
@@ -113,12 +114,7 @@ export async function dropDiagramFile(board: BoardApi, file: File, t: T, at?: { 
 export async function copyMermaid(board: BoardApi, t: T) {
   const text = boardToMermaid(board.items, new Set(board.selection));
   if (!text) return board.onError(t("Keine Formen zum Kopieren.", "No shapes to copy."));
-  try {
-    await navigator.clipboard.writeText(text);
-    showToast({ text: t("Als Mermaid kopiert", "Copied as Mermaid") });
-  } catch {
-    board.open({ kind: "import", text, source: "mermaid" });
-  }
+  if (await copyOrShow(text)) showToast({ text: t("Als Mermaid kopiert", "Copied as Mermaid") });
 }
 
 // A field of the import dialog. Its spans are small: the name and the

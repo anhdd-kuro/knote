@@ -16,6 +16,7 @@ import {
   searchLanguages,
   type CodeLanguage,
 } from "@/modules/document-model/code-languages";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // The language of a code block: a button with the full name, opening a
 // searchable list (names, ids, aliases, file extensions) with the person's
@@ -119,6 +120,8 @@ export function CodeLanguagePicker({
       window.removeEventListener("scroll", reposition, true);
     };
   }, [open]);
+
+  useBackLayer(open, close);
 
   const keyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {

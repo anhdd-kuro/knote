@@ -3,6 +3,7 @@ import { all, run, nowText } from "@/modules/platform/db";
 import { db } from "@/modules/platform/db-driver";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { pageRole } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
@@ -193,11 +194,18 @@ function rewriteViews(views: View[], fields: Field[], map: (name: string) => str
 // follows – in the whole workspace, or for a space's tag (#136) in that
 // space; `only` limits it to some databases (pages moved, modules/documents/meta-scope-server.ts).
 export async function rewriteTagValues(user: Identity, workspaceId: string, from: string, to: string | null, spaceId: string | null = null, only?: Set<string>) {
-  const gone = foldName(from);
-  const map = (name: string) => (foldName(name) === gone ? to : undefined);
+  await rewriteTagNames(user, workspaceId, [{ from, to, spaceId }], only);
+}
+// The same for several tags in one pass over each database (#1874). Within
+// one database a name is one tag, so each value has at most one change.
+export type TagChange = { from: string; to: string | null; spaceId: string | null };
+export async function rewriteTagNames(user: Identity, workspaceId: string, changes: TagChange[], only?: Set<string>) {
+  treeChangedOnCommit(workspaceId);
   for (const db of await tagDatabases(workspaceId)) {
-    if (spaceId && db.page.space_id !== spaceId) continue;
     if (only && !only.has(db.page.id)) continue;
+    const next = new Map(changes.filter((c) => !c.spaceId || c.spaceId === db.page.space_id).map((c) => [foldName(c.from), c.to]));
+    if (!next.size) continue;
+    const map = (name: string) => next.get(foldName(name));
     let kept = false,
       touched = false;
     for (const row of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", db.page.id)) {

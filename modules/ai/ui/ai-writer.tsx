@@ -19,6 +19,7 @@ import { aiError } from "./ai-error";
 import { AiQuotaNote } from "@/modules/admin/ui/ai-quota";
 import { useCallback, useEffectEvent, useRef, useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import type { Editor } from "@tiptap/react";
 import { DOMParser as ProseMirrorDOMParser, type Schema } from "@tiptap/pm/model";
 import { ArrowBendDownLeft, ArrowClockwise, ArrowsClockwise, Check, Link as LinkIcon, PaperPlaneRight, Sparkle, Stop, X } from "@phosphor-icons/react";
@@ -321,6 +322,8 @@ export function AiWriter({
     onClose();
     if (!editor.isDestroyed) editor.commands.focus();
   }, [editor, onClose]);
+  // As Escape: the first one only stops a running answer.
+  useBackLayer(!actions, () => (phase === "running" ? controller.current?.abort() : close()));
   useSubscription(() => {
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || actions) return;

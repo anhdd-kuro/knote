@@ -10,6 +10,7 @@ import "@/modules/settings/ui/themes.css";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useCallback, useRef, useState } from "react";
 import { z } from "zod";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { CopySimple, DownloadSimple, PencilSimple, Trash, UploadSimple } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -22,11 +23,11 @@ import { ThemeSwatch, useThemeName } from "@/modules/appearance/ui/theme-swatch"
 import { PublishButton } from "@/modules/editor-kit/ui/marketplace";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { settingsError, useUserSettings } from "../user-context";
-import { DEFAULT_THEME_ID, FLOWPLAN_THEME, ThemeError, editableCopy, portableTheme, readThemeFile, serializeTheme, themeFileName, type ThemeEntry, type ThemeFile } from "@/modules/appearance/ui-theme";
+import { DEFAULT_THEME_ID, FLOWPLAN_THEME, ThemeError, editableCopy, readThemeFile, serializeTheme, themeFileName, type ThemeEntry, type ThemeFile, withoutUploadedFonts } from "@/modules/appearance/ui-theme";
 import type { ThemeFont } from "@/modules/appearance/workspace-theme";
 import type { EditorScope } from "./theme-editor";
 
-const ThemeEditor = dynamic(() => import("./theme-editor"), { ssr: false, loading: () => <p className="muted">…</p> });
+const ThemeEditor = dynamic(() => loadView(() => import("./theme-editor")), { ssr: false, loading: () => <p className="muted">…</p> });
 
 type ListEntry = ThemeEntry & { editable: boolean };
 type View = { themes: ListEntry[]; choice: string | null; workspaceDefault: string | null; active: string; source: string; canSetDefault: boolean; canInstall: boolean; fonts: ThemeFont[] };
@@ -88,7 +89,7 @@ export default function ThemesSection() {
     if (!editing) return;
     setBusy(true);
     try {
-      const saved = savedTheme.parse(await mutate({ action: "theme.save", workspaceId, ...(editing.id ? { id: editing.id } : { scope }), theme: scope === "workspace" ? theme : portableTheme(theme) }));
+      const saved = savedTheme.parse(await mutate({ action: "theme.save", workspaceId, ...(editing.id ? { id: editing.id } : { scope }), theme: scope === "workspace" ? theme : withoutUploadedFonts(theme) }));
       if (apply) await mutate({ action: "theme.choose", workspaceId, themeId: saved.id });
       setEditing(null);
       await load();
@@ -131,7 +132,7 @@ export default function ThemesSection() {
   if (editing && view)
     return (
       <SettingGroup id="theme-editor" title={editing.id ? t("Theme bearbeiten", "Edit theme") : t("Neues Theme", "New theme")}>
-        <ThemeEditor initial={editing.theme} scopes={editing.id ? null : editing.scopes} savedIn={editing.scope} fonts={view.fonts} busy={busy} onCancel={() => setEditing(null)} onSave={(theme, scope, apply) => { save(theme, scope, apply).catch(failed); }} />
+        <ThemeEditor initial={editing.theme} scopes={editing.id ? null : editing.scopes} savedIn={editing.scope} fonts={view.fonts} look={boot.look} busy={busy} onCancel={() => setEditing(null)} onSave={(theme, scope, apply) => { save(theme, scope, apply).catch(failed); }} />
       </SettingGroup>
     );
 

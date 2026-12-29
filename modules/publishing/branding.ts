@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import { all, audit, id, one, run, transaction } from "@/modules/platform/db";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireMember } from "@/modules/workspaces/permissions";
+import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { requireOpsAdmin } from "@/modules/admin/admin-ops";
 import { instanceSettings } from "@/modules/instance/instance-settings";
 import { BRAND_STORED_SLOTS, BRAND_UPLOAD_SLOTS, ICON_SIZES, prepareBrandUpload, type BrandStoredSlot, type BrandUploadSlot } from "./brand-images";
@@ -226,6 +227,7 @@ export async function uploadBranding(user: Identity, input: { brandingId?: unkno
       );
     }
     await run("UPDATE brandings SET updated_by=?,updated_at=? WHERE id=?", user.id, now, row.id);
+    if (row.workspace_id) treeChangedOnCommit(row.workspace_id);
     await audit(user.id, row.kind === "workspace" ? "workspace.branding" : "admin.branding", auditTarget(row), `${slot} hochgeladen`);
     return row;
   }, user);
@@ -240,6 +242,7 @@ export async function removeBrandingAsset(user: Identity, input: { brandingId?: 
   const row = await editable(user, input);
   await removeSlot(row.id, slot);
   await run("UPDATE brandings SET updated_by=?,updated_at=? WHERE id=?", user.id, Date.now(), row.id);
+  if (row.workspace_id) treeChangedOnCommit(row.workspace_id);
   await audit(user.id, row.kind === "workspace" ? "workspace.branding" : "admin.branding", auditTarget(row), `${slot} entfernt`);
   return row.kind === "workspace" ? await workspaceBrandingView(user, row.workspace_id!) : await adminBrandingView(user);
 }

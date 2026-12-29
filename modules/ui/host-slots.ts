@@ -12,7 +12,7 @@
 // through workspace-app.tsx (the table in the doc).
 //
 // A missing registration throws at once, inside the caller's loader, not as
-// a rejected import(): modules/ui/ui/view-fallback.tsx (loadView) turns a
+// a rejected import(): modules/ui/ui/load-view.tsx (loadView) turns a
 // rejected import into "This part of the app could not be loaded" and
 // reports an outdated build, which would hide the cause. loadHost() also
 // checks the slots, so a host that reads a slot when its module loads never

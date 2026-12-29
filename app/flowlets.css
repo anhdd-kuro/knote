@@ -17,6 +17,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* On a phone the actions wrap as whole words below the Flowlet's name. */
+@media (max-width: 600px) {
+  .flowlet-caption {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0 var(--space-2);
+  }
+  .flowlet-caption > span {
+    flex-basis: 100%;
+  }
+}
 .flowlet-bind-button {
   padding: 2px var(--space-2);
   border-radius: var(--radius-sm);
@@ -38,7 +49,7 @@
 .flowlet-block:is(:hover, :focus-within) .flowlet-action {
   opacity: 1;
 }
-@media (hover: none) {
+@media (hover: none), (any-pointer: coarse) {
   .icon-button.flowlet-action {
     width: var(--control-touch);
     height: var(--control-touch);

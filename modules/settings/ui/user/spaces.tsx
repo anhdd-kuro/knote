@@ -3,16 +3,66 @@
 // sidebar's order; each opens the space dialog (name, visibility,
 // appearance, AI, Git export, duplicate, delete). Workspace owners move the
 // spaces they see in the sidebar up and down (issue #48, modules/workspaces/space-order.ts).
+// Above it everybody's own choice where new pages start (#1889,
+// modules/workspaces/default-space.ts), once there is more than one space to choose from.
 import { useState } from "react";
 import { ArrowDown, ArrowUp, FolderSimple } from "@phosphor-icons/react";
 import { moveSpaceBy } from "@/modules/workspaces/space-moves";
+import { spaceAncestors } from "@/modules/workspaces/subspace-tree";
 import type { Space } from "@/modules/shared/types";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SpaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { SpaceManager } from "@/modules/settings/ui/space-manager";
-import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
-import { EmptyState, StatusBadge } from "@/modules/ui/ui/form-primitives";
-import { settingsHandler, useUserSettings } from "../user-context";
+import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
+import { CONTROL, EmptyState, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
+import { Select } from "@/modules/ui/ui/select";
+import { cn } from "@/modules/ui/cn";
+import { settingsHandler, useSettingsSave, useUserSettings } from "../user-context";
+
+function NewPagesSpace() {
+  const t = useT();
+  const { boot, mutate, onRefresh } = useUserSettings();
+  const [status, save] = useSettingsSave();
+  // What was just chosen, until the workspace says the same.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  const writable = boot.spaces.filter((s) => !s.deleted_at && boot.writableSpaces?.includes(s.id));
+  if (writable.length < 2) return null;
+  const preferred = picked === undefined ? boot.defaultSpace : picked;
+  const chosen = writable.find((s) => s.id === preferred)?.id ?? "";
+  const choose = (spaceId: string | null) => {
+    setPicked(spaceId);
+    save(async () => {
+      try {
+        await mutate({ action: "profile.defaultSpace", workspaceId: boot.workspace.id, spaceId });
+        await onRefresh();
+      } finally {
+        setPicked(undefined);
+      }
+    });
+  };
+  return (
+    <SettingGroup id="new-pages" title={t("Neue Seiten", "New pages")}>
+      <SettingRow
+        anchor="default-space"
+        label={t("Bereich für neue Seiten", "Space for new pages")}
+        description={t(
+          "Vorausgewählt, wenn du eine Seite, Datenbank oder Datei anlegst. „Automatisch“ nimmt den Bereich der offenen Seite, sonst einen des Teams. Mit dem + eines Bereichs und bei Unterseiten bleibt es bei deren Ort. Gilt nur für dich, in diesem Arbeitsbereich und auf allen Geräten.",
+          "Preselected when you create a page, database or file. “Automatic” takes the space of the open page, else one of the team’s. The + of a space and sub-pages keep their own place. Applies only to you, in this workspace and on all devices.",
+        )}
+      >
+        <SaveState status={status} />
+        <Select className={CONTROL.md} value={chosen} onChange={(e) => choose(e.target.value || null)} aria-label={t("Bereich für neue Seiten", "Space for new pages")}>
+          <option value="">{t("Automatisch", "Automatic")}</option>
+          {writable.map((s) => (
+            <option key={s.id} value={s.id}>
+              {[...spaceAncestors(boot.spaces, s).reverse(), s].map((sp) => sp.name).join(" / ")}
+            </option>
+          ))}
+        </Select>
+      </SettingRow>
+    </SettingGroup>
+  );
+}
 
 export default function SpacesSection() {
   const t = useT();
@@ -39,6 +89,7 @@ export default function SpacesSection() {
   }, onError);
   return (
     <>
+      <NewPagesSpace />
       <SettingGroup
         id="spaces"
         title={t(`Bereiche verwalten · ${spaces.length}`, `Manage spaces · ${spaces.length}`)}
@@ -52,11 +103,11 @@ export default function SpacesSection() {
           <ul className="ws-list display-grid m-[0] p-[0] [list-style:none]" aria-label={t("Bereiche", "Spaces")}>
             {spaces.map((space) => {
               return (
-                <li className="ws-item [border-top:theme(--spacing-fixed-1)_solid_var(--border)] ws-space-item" key={space.id}>
+                <li className={cn("ws-item [border-top:theme(--spacing-fixed-1)_solid_var(--border)] ws-space-item", !reorderable && "ws-item-inline")} key={space.id}>
                   <span className="ws-item-icon display-grid place-items-center rounded-[theme(--spacing-fixed-10)] [background:var(--surface)] text-secondary-text" aria-hidden>
                     <SpaceIcon icon={space.icon} color={space.icon_color} />
                   </span>
-                  <div className="ws-item-text display-grid gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
+                  <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
                     <strong className="ws-break wrap-anywhere">{space.name}</strong>
                     <span className="ws-badges flex flex-wrap items-center gap-fixed-6 mt-fixed-2">
                       {space.visibility === "private" ? <StatusBadge tone="warn">{t("Privat", "Private")}</StatusBadge> : <StatusBadge tone="off">{t("Gesamtes Team", "Whole team")}</StatusBadge>}

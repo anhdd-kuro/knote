@@ -1,4 +1,6 @@
 "use client";
+import { useOnce } from "@/modules/ui/ui/use-once";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { mailCardNode } from "@/modules/mail/ui/mail-card-view";
 import { z } from "zod";
 import { elementOf, htmlElementOf } from "@/modules/ui/dom-target";
@@ -26,18 +28,24 @@ import { CalcHint, calcHintShown } from "@/modules/math/calc-hint-plugin";
 import { atOpensMention, typedMenu } from "@/modules/editor-kit/mention-trigger";
 import type { AnnotationResult } from "@/modules/documents/ui/image-annotator";
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { loadView } from "@/modules/ui/ui/load-view";
+// A page link this person puts in: they know its text.
+function ownLink(...[href, title, display]: Parameters<typeof pageChipContent>) {
+  keepLinkText(href, title);
+  return pageChipContent(href, title, display);
+}
 // The mask editor of flashcards (image occlusion) loads when it opens.
 // Only after "Annotate image": its own chunk, out of the document page's first load.
-const ImageAnnotator = dynamic(() => import("@/modules/documents/ui/image-annotator").then((m) => m.ImageAnnotator), { ssr: false });
-const DocumentPictureDialog = dynamic(() => import("@/modules/ai/ui/ai-picture-document"), { ssr: false });
-const OcclusionEditor = dynamic(() => import("@/modules/study/ui/occlusion-editor").then((m) => m.OcclusionEditor), { ssr: false });
+const ImageAnnotator = dynamic(() => loadView(() => import("@/modules/documents/ui/image-annotator").then((m) => m.ImageAnnotator)), { ssr: false });
+const DocumentPictureDialog = dynamic(() => loadView(() => import("@/modules/ai/ui/ai-picture-document")), { ssr: false });
+const OcclusionEditor = dynamic(() => loadView(() => import("@/modules/study/ui/occlusion-editor").then((m) => m.OcclusionEditor)), { ssr: false });
 // "In Tabelle umwandeln" of a spreadsheet card (#790): its dialog and the embed.
-const SheetToTable = dynamic(() => import("@/modules/import-export/ui/sheet-to-table"), { ssr: false });
-const MarkdownSourceView = dynamic(() => import("@/modules/documents/ui/markdown-source").then((m) => m.MarkdownSourceView), { ssr: false });
-const CitationDialog = dynamic(() => import("@/modules/documents/ui/citation-dialog").then((m) => m.CitationDialog), { ssr: false });
-const LinkPopover = dynamic(() => import("@/modules/documents/ui/link-popover").then((m) => m.LinkPopover), { ssr: false });
+const SheetToTable = dynamic(() => loadView(() => import("@/modules/import-export/ui/sheet-to-table")), { ssr: false });
+const MarkdownSourceView = dynamic(() => loadView(() => import("@/modules/documents/ui/markdown-source").then((m) => m.MarkdownSourceView)), { ssr: false });
+const CitationDialog = dynamic(() => loadView(() => import("@/modules/documents/ui/citation-dialog").then((m) => m.CitationDialog)), { ssr: false });
+const LinkPopover = dynamic(() => loadView(() => import("@/modules/documents/ui/link-popover").then((m) => m.LinkPopover)), { ssr: false });
 // "Aus der Mediathek" (#947): loaded when opened.
-const MediaPickerDialog = dynamic(() => import("@/modules/files/ui/media-picker"), { ssr: false });
+const MediaPickerDialog = dynamic(() => loadView(() => import("@/modules/files/ui/media-picker")), { ssr: false });
 import { FunctionPlotView } from "@/modules/math/ui/function-plot-view";
 import { FlowDiagramView, openNextFlowDiagram } from "@/modules/editor-kit/ui/flow-diagram-view";
 import { MetricView } from "@/modules/editor-kit/ui/metric-view";
@@ -60,7 +68,7 @@ import { meetingNode, MeetingCiteView, MeetingTranscriptView, type MeetingContex
 import { MeetingAgenda, MeetingSegmentNode, MeetingSummary } from "@/modules/document-model/meeting-schema";
 import { VoiceRecorder } from "@/modules/transcription/ui/voice-recorder";
 // A video clip (modules/calls/clips.ts): the recorder loads when "/Clip" opens it.
-const ClipRecorder = dynamic(() => import("@/modules/files/ui/clip-recorder").then((m) => ({ default: m.ClipRecorder })), { ssr: false });
+const ClipRecorder = dynamic(() => loadView(() => import("@/modules/files/ui/clip-recorder").then((m) => ({ default: m.ClipRecorder }))), { ssr: false });
 import { TextMenu } from "@/modules/documents/ui/text-menu";
 import { TableControls } from "@/modules/documents/ui/table-controls";
 import { ImageTools } from "@/modules/documents/ui/image-tools";
@@ -151,6 +159,8 @@ import { quoteShortcut } from "@/modules/documents/quote-shortcut-pref-client";
 import { useFormattingToolbar } from "@/modules/documents/toolbar-pref-client";
 import { showsFormattingToolbar } from "@/modules/shared/toolbar-pref";
 import { textLoaded } from "@/modules/editor-kit/typed-ahead";
+import { shownText } from "@/modules/document-model/shown-text";
+import { keepLinkText, keepLinkTexts, useLinkTargetsVersion } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { floatingMenuOpened, onOtherFloatingMenu } from "@/modules/editor-kit/floating-menu";
 import { useToolbarLayout } from "@/modules/documents/toolbar-layout-client";
 import { moduleShownIn, SLASH_MODULE, VIEW_MODULE } from "@/modules/instance/feature-modules";
@@ -177,11 +187,12 @@ import {
   type LinkedEditorContext,
 } from "@/modules/databases/ui/linked-database";
 import { freshLinkedIds } from "@/modules/documents/linked-paste";
-import { NodeSelection, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { NodeSelection, Selection, TextSelection, type Transaction, type EditorState } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 import { useEditor, EditorContent, useEditorState } from "@tiptap/react";
 import { CLIP_TYPE, clipFileName, clipHref, getClip, registerClipTarget, trackClipTarget, type PdfClip } from "@/modules/ui/pdf-clip";
 import StarterKit from "@tiptap/starter-kit";
+import { SafeCommands } from "@/modules/document-model/safe-commands";
 import TaskList from "@tiptap/extension-task-list";
 import {
   TableCell,
@@ -200,6 +211,8 @@ import { EmojiSuggest, useEmojiSuggest } from "@/modules/ui/ui/emoji-suggest";
 import { TaskDateSuggest, useTaskDateSuggest } from "@/modules/tasks/ui/task-date-suggest";
 import { TagSuggest, useTagSuggest } from "@/modules/documents/ui/tag-mention-suggest";
 import { TagMentionView, useMentionTags } from "@/modules/documents/ui/tag-mention-view";
+import { RecordValueView } from "@/modules/documents/ui/record-value-view";
+import { RECORD_VALUE, recordValueHref } from "@/modules/document-model/record-value-node";
 import { tagsForPage } from "@/modules/document-model/tag-mention";
 import { useTagOptions } from "@/modules/document-model/ui/tag-options-context";
 import { AlignMenu, HeadingMenu, ListMenu, ToolbarGroupMenu, ToolbarMoreMenu, type ToolbarGroupEntry } from "@/modules/documents/ui/format-menus";
@@ -298,6 +311,7 @@ import { followKeyboard, keepCaretAboveKeyboard } from "@/modules/documents/ui/k
 import type { PluginInfo } from "@/modules/shared/plugin-info";
 import { fitsSurface, PluginBlockView, pagePlugins } from "@/modules/flowlets/ui/plugin-block";
 import { WorkflowButtonView } from "@/modules/editor-kit/ui/workflow-button";
+import { useNotSaved } from "@/modules/ui/ui/not-saved";
 import { api, ApiError, avatarPicture, conditionalGet, deviceOffline, endedSession, heldBySession, isTransient, Modal, needsConnection, requireConnection, sessionEnded, showNotice } from "@/modules/ui/ui/ui";
 // The editor's check of its document (304: the answer it applied already).
 const apiIfChanged = conditionalGet<{ state: string | null; generation: string }>();
@@ -341,9 +355,12 @@ import { Authorship, authorshipKey, type AuthorShares } from "@/modules/document
 import { authorColor } from "@/modules/document-model/authorship";
 import { BibliographyView, CitationView } from "@/modules/documents/ui/citation-views";
 import { Footnote, footnoteText, MAX_FOOTNOTE, type FootnoteEdit } from "@/modules/document-model/footnotes";
+import { heldNode, heldRange, holdNode, holdRange, type HeldNode, type HeldRange } from "@/modules/editor-kit/held-position";
+import { followSlash } from "@/modules/editor-kit/slash-follow";
 import { beginUndoStep } from "@/modules/editor-kit/node-target";
 import { applyLinkEdit, linkTarget, removeLink, targetFits, type LinkTarget } from "@/modules/documents/link-edit";
 import { BlockDirectionExtension } from "@/modules/document-model/text-direction";
+import { HeadingLevels } from "@/modules/editor-kit/heading-levels";
 import { BlockColorAttribute, blockColorLabels } from "@/modules/document-model/block-colors";
 import { blockForInsert, blockRange, emptyBlockNear } from "@/modules/document-model/document-blocks";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -424,6 +441,7 @@ function hasSelectedNode(selection: Selection): selection is Selection & Pick<No
 type EditorDraft = { ensure: () => Promise<boolean>; journal?: boolean };
 
 type EditorPluginData = {
+  spaceId: string;
   draft?: EditorDraft;
   linked: LinkedEditorContext;
   synced: SyncedContext;
@@ -458,6 +476,7 @@ function editorPluginBindings(doc: Y.Doc, initial: EditorPluginData) {
     synced: () => data.synced,
     meeting: () => meeting,
     workspaceId: () => data.meeting.workspaceId,
+    spaceId: () => data.spaceId,
     names: () => data.names,
     readOnlyHint: () => data.readOnlyHint,
     suggesting: () => data.suggesting,
@@ -547,7 +566,14 @@ function caretCoordinates(editor: TiptapEditor, from: number, _tick: number) {
 
 export default memo(DocumentEditor);
 function DocumentEditor(props: DocumentEditorProps) {
-  const { pageId, rowId, generation, pages, members, place } = props;
+  const { pageId, rowId, generation, pages, members, place, html } = props;
+  // The link texts this person may read, as the server sent them
+  // (modules/document-model/link-labels.ts) – before the text is drawn.
+  const [keptHtml, setKeptHtml] = useState<string | null>(null);
+  if (keptHtml !== html) {
+    keepLinkTexts(html);
+    setKeptHtml(html);
+  }
   const liveKey = documentKey(pageId, rowId, generation);
   const host = pages.find((p) => p.id === pageId);
   const names = new Map(members.map((m) => [m.id, m.name]));
@@ -567,18 +593,21 @@ function DocumentEditor(props: DocumentEditorProps) {
   );
 }
 
-function documentHeadings(doc: PMNode | undefined) {
+// `_linkTexts` only keys the React Compiler's cache: link texts in headings
+// change when the store learns who may read what.
+function documentHeadings(doc: PMNode | undefined, _linkTexts: number) {
   const headings: { text: string; pos: number; level: number }[] = [];
   doc?.descendants((node, pos) => {
     if (node.type.name === "heading")
-      headings.push({ text: node.textContent, pos, level: node.attrs.level });
+      headings.push({ text: shownText(node), pos, level: node.attrs.level });
   });
   return headings;
 }
 
 function useDocumentIndex(doc: PMNode | undefined, embedded: boolean) {
   "use memo";
-  return { headings: documentHeadings(doc), groups: doc && !embedded ? suggestionGroups(doc) : [] };
+  const linkTexts = useLinkTargetsVersion();
+  return { headings: documentHeadings(doc, linkTexts), groups: doc && !embedded ? suggestionGroups(doc) : [] };
 }
 
 const loadYAdapter = () => import("@tiptap/y-tiptap");
@@ -640,16 +669,20 @@ function TiptapSession({
 }) {
   const t = useT();
   const workspaceId = home.workspace_id;
-  const actionFailed = useCallback((cause: unknown, fallback?: string) => {
-    if (isCancelled(cause) || (cause instanceof Error && cause.name === "AbortError")) return;
-    if (cause instanceof UnreadableFile || cause instanceof FolderNotUploadable) return onError(cause.message);
+  const failureText = useCallback((cause: unknown, fallback?: string) => {
+    if (isCancelled(cause) || (cause instanceof Error && cause.name === "AbortError")) return "";
+    if (cause instanceof UnreadableFile || cause instanceof FolderNotUploadable) return cause.message;
     const kind = cause instanceof ApiError ? kindForStatus(cause.status) : "unknown";
     // A refusal the server explains ("Only public HTTPS addresses are
     // allowed.", HTTP 400) shows that reason; other messages stay private.
     const reason = cause instanceof ApiError && kind === "unknown" && (cause.status === 400 || cause.status === 422) ? classifyError(cause).detail : undefined;
-    if (reason) return onError(reason);
-    onError(kind === "unknown" && fallback ? fallback : describeError({ kind }, t).title);
-  }, [onError, t]);
+    if (reason) return reason;
+    return kind === "unknown" && fallback ? fallback : describeError({ kind }, t).title;
+  }, [t]);
+  const actionFailed = useCallback((cause: unknown, fallback?: string) => {
+    const text = failureText(cause, fallback);
+    if (text) onError(text);
+  }, [failureText, onError]);
   const runAction = useCallback((action: Promise<unknown>) => {
     action.catch(actionFailed);
   }, [actionFailed]);
@@ -774,6 +807,7 @@ function TiptapSession({
   // entry whose second level (the callout kinds) is open.
   const [slash, setSlash] = useState<{
       from: number;
+      held?: HeldRange;
       mode: "inline" | "button";
       // Opened by a block's "+": no "/" stands in the text, the typed text
       // is the query.
@@ -791,16 +825,16 @@ function TiptapSession({
     [linkUrl, setLinkUrl] = useState(""),
     // The link's text, edited together with its address (#530).
     [linkText, setLinkText] = useState(""),
-    [linkEdit, setLinkEdit] = useState<LinkTarget | null>(null),
+    [linkEdit, setLinkEdit] = useState<(LinkTarget & { held: HeldRange }) | null>(null),
     [linkAnchor, setLinkAnchor] = useState<{ left: number; top: number; bottom: number } | null>(null),
     [diagram, setDiagram] = useState<DiagramTarget | null>(null),
     [drawio, setDrawio] = useState<DrawioTarget | null>(null),
     [math, setMath] = useState<MathTarget | null>(null),
-    // The image being marked up (position and its attributes).
-    [annotate, setAnnotate] = useState<{ pos: number; src: string; original: string | null; annotations: string | null } | null>(null),
-    [occlusion, setOcclusion] = useState<{ pos: number; src: string; alt: string; value: string | null } | null>(null),
-    // The note being written: an existing one (pos) or a new one at `at`.
-    [footnote, setFootnote] = useState<{ pos: number | null; note: string; at: number; original: string } | null>(null);
+    // The image being marked up (its node and attributes).
+    [annotate, setAnnotate] = useState<{ image: HeldNode | null; src: string; original: string | null; annotations: string | null } | null>(null),
+    [occlusion, setOcclusion] = useState<{ image: HeldNode | null; src: string; alt: string; value: string | null } | null>(null),
+    // The note being written: an existing one (node) or a new one at `at`.
+    [footnote, setFootnote] = useState<{ node: HeldNode | null; note: string; at: HeldRange; original: string } | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   // "Aus der Mediathek" (#947, modules/files/ui/media-picker.tsx).
   const [mediaPicker, setMediaPicker] = useState(false);
@@ -840,6 +874,10 @@ function TiptapSession({
   // inserted as a card; any other opening of the dialog clears it.
   const [referenceAsCard, setReferenceAsCard] = useState(false);
   if (!references && referenceAsCard) setReferenceAsCard(false);
+  // Opened by "/Eigenschaft eines Eintrags" (#1885): records only, and one
+  // picked goes on to its properties.
+  const [referenceProperty, setReferenceProperty] = useState(false);
+  if (!references && referenceProperty) setReferenceProperty(false);
   // …in a task's line (#997, #998): people first, a person picked is who
   // the task is given to (modules/document-model/task-assignee.ts), not a mention in its text.
   const [referenceTask, setReferenceTask] = useState(false);
@@ -848,6 +886,7 @@ function TiptapSession({
   const lastKey = useRef("");
   const [boardPicker, setBoardPicker] = useState(false),
     [boardSearch, setBoardSearch] = useState("");
+  const creatingBoard = useOnce();
   const [voice, setVoice] = useState(false);
   const [clipping, setClipping] = useState(false);
   const [citeOpen, setCiteOpen] = useState(false);
@@ -926,6 +965,7 @@ function TiptapSession({
   const [sheetToTable, setSheetToTable] = useState<{ pos: number; card: PMNode } | null>(null);
   const numberCaptions = !rowId && captionNumbers;
   const pluginData = useMemo<EditorPluginData>(() => ({
+    spaceId: home.space_id,
     draft,
     linked: {
       pageId,
@@ -982,6 +1022,7 @@ function TiptapSession({
   // every change, also others' while the dialog is open) and its value.
   const [dateChip, setDateChip] = useState<{ pos: number; value: DateChipValue } | null>(null);
   const dateChipPos = useRef(-1);
+  const dateChipNode = useRef<HeldNode | null>(null);
   // The menu of a task's states (#201): right click or long press on its box.
   const [statusMenu, setStatusMenu] = useState<TaskStatusTarget | null>(null);
   // Emoji suggestions after ":" (#388).
@@ -1025,22 +1066,13 @@ function TiptapSession({
   const slashFollow = useRef((current: TiptapEditor) => {
     const menu = slashState.current;
     if (menu?.mode !== "inline") return;
-    const { selection, doc: content } = current.state;
-    const close = () => setSlash(null);
-    if (!selection.empty || selection.from < menu.from || (!menu.bare && selection.from === menu.from)) return close();
-    if (content.resolve(menu.from).parent !== selection.$from.parent)
-      return close();
-    const text = content.textBetween(menu.from, selection.from, "\n", "\ufffc");
-    if ((!menu.bare && !text.startsWith("/")) || /[\n\ufffc]/.test(text) || text.length > 40)
-      return close();
-    const query = menu.bare ? text : text.slice(1);
-    // "/ " is a plain slash: a space right after it closes the menu.
-    if (/^\s/.test(query)) return close();
-    if (query !== menu.query) {
-      // Typing on leaves a second level: the matches cover every entry.
-      setSlash({ ...menu, query, sub: null });
-      setSlashActive(0);
-    }
+    const word = followSlash(current.state, menu);
+    if (!word) return setSlash(null);
+    if (word === menu) return;
+    // Typing on leaves a second level: the matches cover every entry.
+    const typed = word.query !== menu.query;
+    setSlash({ ...menu, ...word, sub: typed ? null : menu.sub });
+    if (typed) setSlashActive(0);
   });
   // Block links (#88): copy the link of a block, paste one as "Page › text".
   const editor = useEditor(
@@ -1048,6 +1080,7 @@ function TiptapSession({
       immediatelyRender: false,
       editable,
       extensions: [
+        SafeCommands,
         StarterKit.configure({
           code: false,
           codeBlock: false,
@@ -1073,7 +1106,7 @@ function TiptapSession({
         TableShortcuts,
         PlainNewLine,
         TaskList,
-        FlowTaskItem.configure({ nested: true, translate: t, onStatusMenu: (pos, anchor) => setStatusMenu({ pos, anchor }), readOnlyHint: bindings.readOnlyHint }),
+        FlowTaskItem.configure({ nested: true, translate: t, onStatusMenu: (pos, anchor, state) => setStatusMenu({ task: holdNode(state, pos), anchor }), readOnlyHint: bindings.readOnlyHint }),
         ListTidy,
         // Last of the Tab handlers: Tab never leaves the text (#254).
         TabStaysInText,
@@ -1180,13 +1213,15 @@ function TiptapSession({
         PageLink,
         // Tags in the text (#984): chips in the tag's look that open its pages.
         TagMentionView,
+        // Properties of records (#1885): their current values, a click opens the record.
+        RecordValueView,
         // Dates (#983): a click opens the chip's dialog.
         DateChip.configure({ onOpen: bindings.openDateChip }),
         // The linked page's or record's own icon in front of the link (#96).
         PageLinkIcons,
         // Vocabulary terms (#1799): marked as shown, never in the document;
         // a term's own record does not mark itself.
-        VocabularyMarks.configure({ skip: rowId || undefined }),
+        VocabularyMarks.configure({ skip: rowId || undefined, space: bindings.spaceId }),
         // Android keyboards next to mentions and badges (#916).
         ImeGuards,
         // Markdown shortcuts with Android keyboards, menu formatting without
@@ -1224,6 +1259,7 @@ function TiptapSession({
         drawBlockNode({ pageId, rowId: rowId || "", enabled: true }),
         Footnote.configure({ edit: bindings.openFootnote }),
         BlockDirectionExtension.configure({ auto: true }),
+        HeadingLevels,
         BlockColorAttribute,
         // Folding headings, per person and device (not in a synced block).
         HeadingFolds.configure({ pageId, rowId, enabled: !embedded }),
@@ -1382,7 +1418,7 @@ function TiptapSession({
         // lands on the image's far side (seen without the editor's focus).
         handleDoubleClickOn: (_view, _pos, node, nodePos) => {
           if (!editable || node.type.name !== "image") return false;
-          setAnnotate({ pos: nodePos, src: node.attrs.src, original: node.attrs.original, annotations: node.attrs.annotations });
+          setAnnotate({ image: holdNode(_view.state, nodePos), src: node.attrs.src, original: node.attrs.original, annotations: node.attrs.annotations });
           return true;
         },
         handleKeyDown: (_view, event) => {
@@ -1529,13 +1565,11 @@ function TiptapSession({
     },
     [doc],
   );
-  const colorSelection = useRef<{ from: number; to: number } | null>(null);
+  const colorSelection = useRef<HeldRange | null>(null);
   const colorChain = () => {
-    const saved = colorSelection.current,
+    const saved = editor && colorSelection.current ? heldRange(editor.state, colorSelection.current) : null,
       chain = editor?.chain().focus();
-    return saved && editor && saved.to <= editor.state.doc.content.size
-      ? chain?.setTextSelection(saved)
-      : chain;
+    return saved ? chain?.setTextSelection(saved) : chain;
   };
   function insertBoard(id: string) {
     editor
@@ -1573,7 +1607,8 @@ function TiptapSession({
       action: "page.create",
       workspaceId,
       spaceId: home.space_id,
-      ...(!rowId && { parentId: home.id }),
+      parentId: home.id,
+      ...(!!rowId && { parentRowId: rowId }),
       title,
       kind: "document",
     });
@@ -1629,7 +1664,7 @@ function TiptapSession({
       return;
     }
     if (!created || editor.isDestroyed) return;
-    const link = pageChipContent(`/#page=${created.id}`, created.title);
+    const link = ownLink(`/#page=${created.id}`, created.title);
     // Typed on meanwhile: where the cursor is now.
     const chain = editor.chain().focus();
     (editor.state.doc === before ? chain.insertContentAt(at, link) : chain.insertContent(link)).run();
@@ -1683,7 +1718,8 @@ function TiptapSession({
   }, [loadAuthors, editor]);
   const openFootnote = useCallback((target: FootnoteEdit) => {
     if (!editor) return;
-    setFootnote({ ...target, at: editor.state.selection.to, original: target.note });
+    const { to } = editor.state.selection;
+    setFootnote({ node: target.pos === null ? null : holdNode(editor.state, target.pos), note: target.note, at: holdRange(editor.state, { from: to, to }), original: target.note });
   }, [editor]);
   // A date chip's dialog (#983): opened on the chip at `pos`, it follows
   // the chip while the text changes; when the chip is gone, it closes.
@@ -1692,6 +1728,7 @@ function TiptapSession({
     const value = node?.type.name === DATE_CHIP ? chipValue(node) : null;
     if (!value) return;
     dateChipPos.current = pos;
+    dateChipNode.current = editor ? holdNode(editor.state, pos) : null;
     setDateChip({ pos, value });
   }, [editor, setDateChip]);
   // The id of the block at `pos`: its own, a new one (written into the
@@ -1738,7 +1775,7 @@ function TiptapSession({
           }),
         ]);
       } catch {
-        await navigator.clipboard.writeText(url);
+        if (!(await copyOrShow(url))) return;
       }
       showToast({ text: t("Link zum Block kopiert", "Link to block copied") });
     } catch (e) {
@@ -1878,6 +1915,8 @@ function TiptapSession({
     }, [doc]);
   // Changes go out shortly after typing instead of on the next interval.
   const saveSoon = useRef<(() => void) | null>(null);
+  const notSaved = useNotSaved();
+  const saveAgain = useRef<(() => void) | null>(null);
   const sync = useCallback(async () => {
     // Signed out: the changes wait on this device until the next sign-in.
     if (!editor || !ready.current || inflight.current || outdated.current || !navigator.onLine || sessionEnded())
@@ -1890,6 +1929,8 @@ function TiptapSession({
     inflight.current = true;
     // A cursor waiting to go out rides along with this save (#418).
     let ride: Ride | null = null;
+    // Something is waiting to be saved; otherwise this only checks.
+    const unsaved = editable && dirty.current;
     const finish = () => {
       ride?.done(null);
       inflight.current = false;
@@ -1918,6 +1959,7 @@ function TiptapSession({
           onStatus("saving");
           ride = takeRide(liveId);
           const movedComments = commentMoves.snapshot();
+          currentHtml.current();
           const result = await api<{ state: string; peers?: CursorPeer[] }>("/api/command", {
             action: rowId ? "row.document.sync" : "document.sync",
             rowId,
@@ -1927,7 +1969,6 @@ function TiptapSession({
             movedComments,
             vector: bytesTo64(Y.encodeStateVector(doc)),
             client: liveId,
-            html: currentHtml.current(),
             ...(!!ride && { presence: ride.presence }),
           }, accountHeaders(userId));
           commentMoves.acknowledge(movedComments);
@@ -1948,6 +1989,7 @@ function TiptapSession({
           if (!rowId) announcePageSaved(pageId);
         }
         checkPending.current = false;
+        notSaved.clear();
         onStatus(dirty.current ? "unsaved" : "saved");
       } else {
         const poll = () => {
@@ -1987,8 +2029,14 @@ function TiptapSession({
       }
     } catch (e) {
       try {
-        dirty.current = true;
-        sendAll.current = true;
+        if (unsaved) {
+          dirty.current = true;
+          sendAll.current = true;
+        } else {
+          // Only the check failed: asked again with the next tick.
+          checkPending.current = true;
+          lastPoll.current = 0;
+        }
         // A new generation of the document (a version restored meanwhile,
         // #943): the changes stay in this device's store (marked unsent) and
         // go to the server once the editor of the new generation opens
@@ -2014,8 +2062,10 @@ function TiptapSession({
         // and goes out after the next unlock.
         if (sessionEnded() || (e instanceof ApiError && e.status === 423)) onStatus("unsaved");
         else {
-          onStatus(!navigator.onLine ? (notKept.current ? "not-kept" : "saved-offline") : away ? "retrying" : "failed");
-          if (!away) actionFailed(e, t("Speichern fehlgeschlagen", "Saving failed"));
+          onStatus(!navigator.onLine ? (notKept.current ? "not-kept" : "saved-offline") : away || !unsaved ? "retrying" : "failed");
+          const text = away ? "" : failureText(e, t("Speichern fehlgeschlagen", "Saving failed"));
+          if (text && unsaved) notSaved.show("text", text, () => saveAgain.current?.());
+          else if (text) onError(text);
         }
       } catch (cause) {
         finish();
@@ -2023,7 +2073,8 @@ function TiptapSession({
       }
     }
     finish();
-  }, [doc, commentMoves, editor, editable, pageId, rowId, userId, generation, liveId, applyRemote, onStatus, actionFailed, ensureCreated, t]);
+  }, [doc, commentMoves, editor, editable, pageId, rowId, userId, generation, liveId, applyRemote, onStatus, onError, failureText, notSaved, ensureCreated, t]);
+  useImperativeHandle(saveAgain, () => () => runAction(sync()), [runAction, sync]);
   // "In Datenbank umwandeln" (#118): the table around the cursor becomes a
   // database below this document (the server creates it with its records);
   // an embedded view of it takes the table's place in one step, so undo
@@ -2537,7 +2588,8 @@ function TiptapSession({
       const form = new FormData();
       form.set("workspaceId", workspaceId);
       form.set("spaceId", home.space_id);
-      if (!rowId) form.set("parentId", home.id);
+      form.set("parentId", home.id);
+      if (rowId) form.set("parentRowId", rowId);
       form.set("file", file);
       const r = await fetch("/api/whiteboards/import", { method: "POST", body: form });
       const data = await r.json();
@@ -2691,10 +2743,14 @@ function TiptapSession({
       if (!editor || editor.isDestroyed) return;
       const at = slot ? placeholderPosition(editor.state, slot.id) : null;
       const drop = (tr: Transaction) => (slot && removePlaceholder(tr, slot.id), true);
+      // A step of its own in the undo history: a file that arrives while
+      // someone types on was taken back together with the typing.
+      beginUndoStep(editor.state);
       // Still where the file was dropped (or no placeholder): as before, at
       // the selection; moved on: at the placeholder, the caret stays.
       if (at === null || editor.state.selection.from === at) editor.chain().focus().insertContent(content).command(({ tr }) => drop(tr)).run();
       else editor.chain().insertContentAt(at, content, { updateSelection: false }).command(({ tr }) => drop(tr)).run();
+      beginUndoStep(editor.state);
       if (slot) announce(t(`„${original.name}“ hochgeladen`, `“${original.name}” uploaded`));
       return data.url;
     };
@@ -2821,6 +2877,12 @@ function TiptapSession({
       setReferenceAsCard(true);
       setReferenceTask(false);
       setReferenceAnchor(null);
+      setReferences(true);
+    },
+    "record-property": () => {
+      referenceByAt.current = false;
+      setReferenceTask(false);
+      setReferenceProperty(true);
       setReferences(true);
     },
     voice: () => (canRecordInApp() ? runAction(recordVoice()) : setVoice(true)),
@@ -3354,6 +3416,15 @@ function TiptapSession({
       description: t("Mit @ Wissen verknüpfen", "Connect knowledge with @"),
       icon: LinkIcon,
     },
+    // A record's property, shown live in the sentence (#1885).
+    {
+      id: "record-property",
+      group: "database",
+      name: t("Eigenschaft eines Eintrags", "Property of a record"),
+      keywords: ["eigenschaft", "property", "propriété", "wert", "value", "eintrag", "record", "live", "feld", "field", "status"],
+      description: t("Den aktuellen Wert einer Eigenschaft im Text zeigen", "Show a property's current value in the text"),
+      icon: Tag,
+    },
     // A page link as a card over the full width (#1000): the same choice
     // of a page or record, inserted as a card.
     {
@@ -3659,6 +3730,9 @@ function TiptapSession({
     // keyboard only then.
     if (menu.mode === "button") flushSync(() => setSlash(null));
     else setSlash(null);
+    // Closed for the deletion below too: of a bare query nothing stays, and
+    // following it would open the menu again.
+    slashState.current = null;
     setSlashRecents(rememberSlashCommand(item.id));
     if (menu.mode === "inline" && editor) {
       // The command is an undo step of its own (#464): less than half a
@@ -3713,25 +3787,23 @@ function TiptapSession({
     // less than half a second after typing or another change, Yjs merged it
     // with that – ⌘Z after removing a note took the whole text back.
     beginUndoStep(editor.state);
-    if (footnote.pos === null) {
-      if (note && !remove)
-        editor
-          .chain()
-          .focus()
-          .insertContentAt(Math.min(footnote.at, editor.state.doc.content.size), { type: "footnote", attrs: { note } })
-          .run();
+    if (!footnote.node) {
+      // The line it was meant for is gone: where the caret is.
+      const at = heldRange(editor.state, footnote.at)?.to ?? editor.state.selection.to;
+      if (note && !remove) editor.chain().focus().insertContentAt(at, { type: "footnote", attrs: { note } }).run();
       setFootnote(null);
       return;
     }
-    const current = editor.state.doc.nodeAt(footnote.pos);
-    if (current?.type.name !== "footnote" || String(current.attrs.note || "") !== footnote.original) {
+    const pos = heldNode(editor.state, footnote.node);
+    const current = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+    if (pos === undefined || current?.type.name !== "footnote" || String(current.attrs.note || "") !== footnote.original) {
       onError(t("Die Fußnote wurde inzwischen geändert. Bitte erneut öffnen.", "The footnote was changed in the meantime. Please open it again."));
       setFootnote(null);
       return;
     }
     const tr = editor.state.tr;
-    if (remove || !note) tr.delete(footnote.pos, footnote.pos + current.nodeSize);
-    else tr.setNodeMarkup(footnote.pos, undefined, { ...current.attrs, note });
+    if (remove || !note) tr.delete(pos, pos + current.nodeSize);
+    else tr.setNodeMarkup(pos, undefined, { ...current.attrs, note });
     editor.view.dispatch(tr);
     editor.commands.focus();
     setFootnote(null);
@@ -3759,6 +3831,7 @@ function TiptapSession({
   // markings belonged to the old picture and go.
   async function replaceImage(pos: number, original: File) {
     if (!editor || !original.type.startsWith("image/") || needsConnection()) return;
+    const image = holdNode(editor.state, pos);
     try {
       const file = await compressImage(original);
       const form = new FormData();
@@ -3769,11 +3842,14 @@ function TiptapSession({
       checkUploadResponse(r, "Image upload failed");
       primePlaceholder(data.url, data.placeholder);
       if (editor.isDestroyed) return;
-      const node = editor.state.doc.nodeAt(pos);
-      if (node?.type.name !== "image") return;
+      const now = heldNode(editor.state, image);
+      const node = now === undefined ? null : editor.state.doc.nodeAt(now);
+      if (now === undefined || node?.type.name !== "image") return;
+      beginUndoStep(editor.state);
       editor.view.dispatch(
-        editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: data.url, alt: original.name, original: null, annotations: null, occlusion: null, height: null, crop: null, rotate: null, flip: null }),
+        editor.state.tr.setNodeMarkup(now, undefined, { ...node.attrs, src: data.url, alt: original.name, original: null, annotations: null, occlusion: null, height: null, crop: null, rotate: null, flip: null }),
       );
+      beginUndoStep(editor.state);
     } catch (e) {
       actionFailed(e);
     }
@@ -3793,22 +3869,25 @@ function TiptapSession({
     const { selection } = editor.state;
     const node = hasSelectedNode(selection) ? selection.node : null;
     if (node?.type.name !== "image") return;
-    setAnnotate({ pos: selection.from, src: node.attrs.src || "", original: node.attrs.original, annotations: node.attrs.annotations });
+    setAnnotate({ image: holdNode(editor.state, selection.from), src: node.attrs.src || "", original: node.attrs.original, annotations: node.attrs.annotations });
   }
   // Image occlusion (flashcards): the masks of an image, kept on it as
   // data-occlusion; the picture stays.
   function editOcclusion(pos: number) {
     const node = editor?.state.doc.nodeAt(pos);
-    if (node?.type.name !== "image") return;
-    setOcclusion({ pos, src: String(node.attrs.src || ""), alt: String(node.attrs.alt || ""), value: node.attrs.occlusion || null });
+    if (!editor || node?.type.name !== "image") return;
+    setOcclusion({ image: holdNode(editor.state, pos), src: String(node.attrs.src || ""), alt: String(node.attrs.alt || ""), value: node.attrs.occlusion || null });
   }
   function saveOcclusion(target: NonNullable<typeof occlusion>, result: { occlusion: string | null; alt: string }) {
-    const current = editor?.state.doc.nodeAt(target.pos);
-    if (!editor || current?.type.name !== "image" || current.attrs.src !== target.src) {
+    const pos = editor ? heldNode(editor.state, target.image) : undefined;
+    const current = pos === undefined ? null : editor?.state.doc.nodeAt(pos);
+    if (!editor || pos === undefined || current?.type.name !== "image" || current.attrs.src !== target.src) {
       onError(t("Das Bild wurde inzwischen geändert. Bitte erneut öffnen.", "The image was changed in the meantime. Please open it again."));
       return;
     }
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(target.pos, undefined, { ...current.attrs, occlusion: result.occlusion, alt: result.alt || current.attrs.alt }));
+    beginUndoStep(editor.state);
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, occlusion: result.occlusion, alt: result.alt || current.attrs.alt }));
+    beginUndoStep(editor.state);
   }
   // Copies the selected image to the system clipboard (toolbar button; the
   // right-click menu does not exist on a phone).
@@ -3827,9 +3906,16 @@ function TiptapSession({
   }
   // Uploads the marked-up image and keeps original and markings on it.
   async function saveAnnotation(target: NonNullable<typeof annotate>, result: AnnotationResult) {
-    const current = editor?.state.doc.nodeAt(target.pos);
-    if (!editor || current?.type.name !== "image" || current.attrs.src !== target.src)
-      throw new Error(t("Das Bild wurde inzwischen geändert. Bitte erneut öffnen.", "The image was changed in the meantime. Please open it again."));
+    // Asked again after the upload: others may have written, moved or
+    // removed the image meanwhile.
+    const now = () => {
+      const pos = editor && !editor.isDestroyed ? heldNode(editor.state, target.image) : undefined;
+      const node = pos === undefined ? null : editor?.state.doc.nodeAt(pos);
+      if (!editor || pos === undefined || node?.type.name !== "image" || node.attrs.src !== target.src)
+        throw new Error(t("Das Bild wurde inzwischen geändert. Bitte erneut öffnen.", "The image was changed in the meantime. Please open it again."));
+      return { editor, pos, attrs: node.attrs };
+    };
+    const current = now();
     requireConnection();
     const form = new FormData();
     form.set("pageId", pageId);
@@ -3839,10 +3925,13 @@ function TiptapSession({
     if (!response.ok) throw new Error(t("Die Anmerkungen konnten nicht gespeichert werden.", "The annotations could not be saved."));
     primePlaceholder(data.url, data.placeholder);
     // Without markings the original comes back.
+    const place = now();
     const attrs = result.shapes
-      ? { ...current.attrs, src: data.url, original: result.original, annotations: result.shapes }
-      : { ...current.attrs, src: result.original, original: null, annotations: null };
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(target.pos, undefined, attrs));
+      ? { ...place.attrs, src: data.url, original: result.original, annotations: result.shapes }
+      : { ...place.attrs, src: result.original, original: null, annotations: null };
+    beginUndoStep(place.editor.state);
+    place.editor.view.dispatch(place.editor.state.tr.setNodeMarkup(place.pos, undefined, attrs));
+    beginUndoStep(place.editor.state);
   }
   const documentEmpty = useEditorState({ editor, selector: ({ editor: current }) => !!current && current.isEmpty });
   const activeFormats = useEditorState({
@@ -3918,7 +4007,7 @@ function TiptapSession({
       editor
         ?.chain()
         .focus()
-        .insertContent(pageChipContent(`/#page=${link.dayId}`, link.title))
+        .insertContent(ownLink(`/#page=${link.dayId}`, link.title))
         .run();
       setReferences(false);
       setReferenceQuery("");
@@ -3931,7 +4020,7 @@ function TiptapSession({
   const openLinkDialog = () => {
     if (!editor || editor.isDestroyed) return;
     const target = linkTarget(editor.state);
-    setLinkEdit(target);
+    setLinkEdit({ ...target, held: holdRange(editor.state, target) });
     setLinkText(target.text);
     setLinkUrl(target.href || String(editor.getAttributes("link").href || ""));
     // Under the end of the selection (Notion's link popover).
@@ -3946,6 +4035,13 @@ function TiptapSession({
       setLinkAnchor({ left: box.left, top: box.top, bottom: box.top });
     }
     setLink(true);
+  };
+  // What the popover was opened for, where it is now; null when its text
+  // was changed meanwhile.
+  const linkEditNow = (state: EditorState): LinkTarget | null => {
+    const range = linkEdit && heldRange(state, linkEdit.held);
+    const target = linkEdit && range ? { ...linkEdit, ...range } : null;
+    return target && targetFits(state, target) ? target : null;
   };
   const closeLinkPopover = useCallback(() => {
     setLink(false);
@@ -3976,7 +4072,7 @@ function TiptapSession({
       editor
         ?.chain()
         .focus()
-        .insertContent(pageChipContent(blockLinkHref({ pageId: hit.pageId, blockId }), blockLinkLabel(hit.pageTitle || t("Ohne Titel", "Untitled"), hit.text)))
+        .insertContent(ownLink(blockLinkHref({ pageId: hit.pageId, blockId }), blockLinkLabel(hit.pageTitle || t("Ohne Titel", "Untitled"), hit.text)))
         .run();
       setReferences(false);
       setReferenceQuery("");
@@ -3997,6 +4093,17 @@ function TiptapSession({
         ?.chain()
         .focus()
         .insertContent([{ type: DATE_CHIP, attrs: choice.value }, { type: "text", text: " " }])
+        .run();
+      setReferences(false);
+      setReferenceQuery("");
+      return;
+    }
+    // A record's property (#1885): the reference and a space after it.
+    if (choice.kind === "property") {
+      editor
+        ?.chain()
+        .focus()
+        .insertContent([{ type: RECORD_VALUE, attrs: { href: recordValueHref({ pageId: choice.record.id, rowId: choice.record.rowId }), field: choice.fieldId } }, { type: "text", text: " " }])
         .run();
       setReferences(false);
       setReferenceQuery("");
@@ -4032,9 +4139,9 @@ function TiptapSession({
     }
     const chain = editor?.chain().focus();
     const display = referenceAsCard ? "card" : "chip";
-    if (choice.kind === "page") chain?.insertContent(pageChipContent(`/#page=${choice.page.id}`, choice.title, display));
+    if (choice.kind === "page") chain?.insertContent(ownLink(`/#page=${choice.page.id}`, choice.title, display));
     else if (choice.kind === "record")
-      chain?.insertContent(pageChipContent(`/${pageLocationHash({ pageId: choice.record.id, rowId: choice.record.rowId })}`, choice.title, display));
+      chain?.insertContent(ownLink(`/${pageLocationHash({ pageId: choice.record.id, rowId: choice.record.rowId })}`, choice.title, display));
     else chain?.insertContent({ type: "mention", attrs: { userId: choice.member.id, label: choice.member.name } });
     chain?.run();
     setReferences(false);
@@ -4052,11 +4159,14 @@ function TiptapSession({
     // the dialog after every change. A chip that is really gone leaves
     // something else at the position, so the node's type decides.
     const follow = ({ transaction }: { transaction: { mapping: { mapResult: (pos: number, assoc?: number) => { pos: number; deleted: boolean } } } }) => {
-      const mapped = transaction.mapping.mapResult(dateChipPos.current, -1);
-      const node = editor.state.doc.nodeAt(mapped.pos);
+      // Others' changes replace the whole document: then the chip's own
+      // element tells (modules/editor-kit/held-position.ts).
+      const pos = heldNode(editor.state, dateChipNode.current) ?? transaction.mapping.mapResult(dateChipPos.current, -1).pos;
+      const node = editor.state.doc.nodeAt(pos);
       const value = node?.type.name === DATE_CHIP ? chipValue(node) : null;
-      dateChipPos.current = value ? mapped.pos : -1;
-      setDateChip(value ? { pos: mapped.pos, value } : null);
+      dateChipPos.current = value ? pos : -1;
+      if (value) dateChipNode.current = holdNode(editor.state, pos);
+      setDateChip(value ? { pos, value } : null);
     };
     editor.on("transaction", follow);
     return () => {
@@ -4124,7 +4234,7 @@ function TiptapSession({
       editor.chain().focus().insertContentAt(at, { type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }).run();
       return;
     }
-    editor.chain().focus().insertContentAt(at, pageChipContent(href, label)).run();
+    editor.chain().focus().insertContentAt(at, ownLink(href, label)).run();
   };
   useImperativeHandle(editorInput, () => ({
     aiVisible: aiWrite !== "hidden",
@@ -4242,8 +4352,7 @@ function TiptapSession({
               const rememberSelection = () => {
                 // The menu takes focus; colours apply to the remembered text.
                 if (!editor) return;
-                const { from, to } = editor.state.selection;
-                colorSelection.current = { from, to };
+                colorSelection.current = holdRange(editor.state);
               };
               const colourItems = () => (
                 <>
@@ -4272,7 +4381,7 @@ function TiptapSession({
                         title={colorNames[id]}
                         style={{ background: color }}
                         onSelect={() =>
-                          editor?.chain().focus().setHighlight({ color }).run()
+                          colorChain()?.setHighlight({ color }).run()
                         }
                       >
                         A
@@ -5193,26 +5302,27 @@ function TiptapSession({
           placeholder={t("Whiteboard suchen …", "Search whiteboards …")}
         />
         <div className="linked-source-list display-grid gap-fixed-8 max-h-fixed-360 overflow-y-auto mt-fixed-16">
-          <button
+          {canCreatePages && <button
             className="button primary"
-            onClick={async () => {
-              try {
+            disabled={creatingBoard.busy}
+            onClick={() => {
+              const create = async () => {
                 const created = await api<{ id: string }>("/api/command", {
                   action: "page.create",
                   workspaceId,
                   spaceId: home.space_id,
-                  ...(!rowId && { parentId: home.id }),
+                  parentId: home.id,
+                  ...(!!rowId && { parentRowId: rowId }),
                   title: boardSearch.trim() || t("Whiteboard", "Whiteboard"),
                   kind: "whiteboard",
                 });
                 insertBoard(created.id);
-              } catch (error) {
-                actionFailed(error);
-              }
+              };
+              runAction(creatingBoard.run(create));
             }}
           >
             {t("Neues Whiteboard erstellen", "Create new whiteboard")}
-          </button>
+          </button>}
           {pages
             .filter(
               (p) =>
@@ -5374,7 +5484,7 @@ function TiptapSession({
             // Someone may have edited the text meanwhile: then the
             // selection decides again.
             const state = editor.state;
-            const target = linkEdit && targetFits(state, linkEdit) ? linkEdit : linkTarget(state);
+            const target = linkEditNow(state) ?? linkTarget(state);
             const tr = applyLinkEdit(state, target, { text, href });
             if (tr) {
               beginUndoStep(state);
@@ -5387,7 +5497,8 @@ function TiptapSession({
           onRemove={() => {
             if (editor.isDestroyed) return;
             const state = editor.state;
-            const tr = linkEdit && targetFits(state, linkEdit) ? removeLink(state, linkEdit) : null;
+            const now = linkEditNow(state);
+            const tr = now ? removeLink(state, now) : null;
             if (tr) editor.view.dispatch(tr);
             else editor.chain().focus().extendMarkRange("link").unsetLink().run();
             editor.commands.focus();
@@ -5445,6 +5556,7 @@ function TiptapSession({
         excludeRowId={rowId}
         files
         dates
+        properties={referenceProperty ? "only" : "too"}
         peopleFirst={referenceTask}
         selfId={userId}
         anchor={referenceAnchor}
@@ -5581,7 +5693,7 @@ function TiptapSession({
         }}
         open={!!footnote}
         onClose={() => setFootnote(null)}
-        title={footnote?.pos === null ? t("Fußnote einfügen", "Insert footnote") : t("Fußnote bearbeiten", "Edit footnote")}
+        title={!footnote?.node ? t("Fußnote einfügen", "Insert footnote") : t("Fußnote bearbeiten", "Edit footnote")}
       >
         <form
           onSubmit={(e) => {
@@ -5614,12 +5726,12 @@ function TiptapSession({
             {t("Erscheint nummeriert unter „Fußnoten“ am Ende der Seite.", "Appears numbered under “Footnotes” at the end of the page.")}
           </p>
           <div className="modal-actions">
-            {footnote?.pos !== null && (
+            {!!footnote?.node && (
               <button type="button" className="button" onClick={() => saveFootnote(true)}>
                 {t("Fußnote entfernen", "Remove footnote")}
               </button>
             )}
-            <button className="button primary">{footnote?.pos === null ? t("Einfügen", "Insert") : t("Speichern", "Save")}</button>
+            <button className="button primary">{!footnote?.node ? t("Einfügen", "Insert") : t("Speichern", "Save")}</button>
           </div>
         </form>
       </Modal>

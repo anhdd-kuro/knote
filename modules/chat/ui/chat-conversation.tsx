@@ -12,7 +12,9 @@ import { Fragment, useCallback, useId, useRef, useState, useMemo } from "react";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { loadView } from "@/modules/ui/ui/load-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ArrowLeft, Bell, BellSlash, BellSimpleRinging, GearSix, Hash, Lock, PushPin, UsersThree, X } from "@phosphor-icons/react";
@@ -20,6 +22,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { classifyError } from "@/modules/shared/error-kinds";
 import { redactSecrets } from "@/modules/platform/redact";
 import { ApiError, PageIcon, api, deviceOffline, isTransient, reportError, showNotice } from "@/modules/ui/ui/ui";
+import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
 import { showToast } from "@/modules/ui/ui/toast";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useE2ee, decryptChats, decryptedChat, encryptChat, openedSpace, openSpace } from "@/modules/auth/ui/e2ee-store";
@@ -32,6 +35,8 @@ import { TypingLine, useTypers, useTypingSender } from "./typing";
 import type { ChatContext } from "@/modules/chat/ui/chat-context";
 import { PENDING_SEQ, chatHash, conversationTitle, dayKey, firstUnread, mentionsOf, readMark, runsOn, type ChatMessage } from "@/modules/chat/chat-client";
 import type { NotifyLevel } from "@/modules/chat/chat-access";
+import { chatDraftKey, forgetConversationDrafts } from "@/modules/chat/chat-drafts";
+import { dropUnsent, inOrder, keepUnsent, onUnsentChange, unsentOf } from "@/modules/chat/chat-outbox";
 import type { PersonPresence } from "@/modules/chat/chat-presence";
 import type { MediaPick } from "@/modules/files/ui/media-picker";
 import { CallAnnounce, CallBanner, CallStartButton, startConversationCall, useConversationCall, VoiceRoomBar } from "./chat-call";
@@ -47,10 +52,10 @@ const LOADING = "muted px-5 py-4";
 const READONLY = "border-t border-t-border px-5 py-3 text-sm";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 
-const ChannelSettingsDialog = dynamic(() => import("./channel-settings").then((m) => ({ default: m.ChannelSettingsDialog })), { ssr: false });
-const MessageToDialog = dynamic(() => import("./chat-dialogs").then((m) => ({ default: m.MessageToDialog })), { ssr: false });
-const RemindDialog = dynamic(() => import("./chat-dialogs").then((m) => ({ default: m.RemindDialog })), { ssr: false });
-const E2eeUnlockDialog = dynamic(() => import("@/modules/auth/ui/e2ee").then((m) => ({ default: m.E2eeUnlockDialog })), { ssr: false });
+const ChannelSettingsDialog = dynamic(() => loadView(() => import("./channel-settings").then((m) => ({ default: m.ChannelSettingsDialog }))), { ssr: false });
+const MessageToDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.MessageToDialog }))), { ssr: false });
+const RemindDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.RemindDialog }))), { ssr: false });
+const E2eeUnlockDialog = dynamic(() => loadView(() => import("@/modules/auth/ui/e2ee").then((m) => ({ default: m.E2eeUnlockDialog }))), { ssr: false });
 
 class ChatLockedError extends Error {}
 
@@ -65,11 +70,6 @@ function reportChatFailure(cause: unknown) {
 function chatRefreshFailed(cause: unknown) {
   if (cause instanceof Error && cause.name === "AbortError") return;
   if (!deviceOffline() && !isTransient(cause)) console.warn("Chat refresh failed");
-}
-
-let pendingCounter = 0;
-function nextPending() {
-  return ++pendingCounter;
 }
 
 type ConversationProps = { ctx: ChatContext; channelId: string; messageId: string | null; pane: boolean; onBack: (() => void) | null };
@@ -118,6 +118,13 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
   // Encryption: the space's key, and the messages decrypted with it.
   const e2ee = useE2ee();
   const encrypted = !!channel?.encrypted;
+  // What is typed stays on this device, but never in an encrypted
+  // conversation: only once the server said just now that it is none.
+  const keepsDrafts = conv.channel?.encrypted === false;
+  const forgetDrafts = useCallback(async () => {
+    if (encrypted) forgetConversationDrafts(me, channelId);
+  }, [encrypted, me, channelId]);
+  useAbortableTask(forgetDrafts, { onError: chatRefreshFailed });
   const spaceId = channel?.spaceId ?? null;
   const keyOpen = encrypted && e2ee.unlocked && !!spaceId && !!openedSpace(spaceId);
   const decrypt = useCallback(async (signal: AbortSignal) => {
@@ -265,7 +272,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
       : {
           id,
           channelId,
-          seq: PENDING_SEQ + nextPending(),
+          seq: Math.max(PENDING_SEQ, ...unsentOf(me, channelId, keepsDrafts).map((m) => m.seq)) + 1,
           author: { id: me, name: ctx.me.name },
           text,
           cipher: null,
@@ -287,23 +294,27 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
       if (!threadId || alsoChannel) conv.put([message]);
       if (threadId && threadId === thread) threadState.put([message]);
     };
-    place(pending);
+    // Shown from there, also after leaving the conversation (modules/chat/chat-outbox.ts).
+    keepUnsent(me, pending, keepsDrafts);
     atEnd.current = true;
     setNewSince(null);
     try {
       const body = await contentOf(id, existing ? (existing.text ?? "") : text);
-      const { message } = await api<{ message: ChatMessage }>("/api/command", {
-        action: "chat.send",
-        channelId,
-        messageId: id,
-        ...body,
-        ...(!!threadId && { threadId, alsoChannel }),
-        ...(!!files.length && { attachments: files.map((f) => f.id) }),
-      });
+      const { message } = await inOrder(channelId, () =>
+        api<{ message: ChatMessage }>("/api/command", {
+          action: "chat.send",
+          channelId,
+          messageId: id,
+          ...body,
+          ...(!!threadId && { threadId, alsoChannel }),
+          ...(!!pending.attachments.length && { attachments: pending.attachments.map((f) => f.id) }),
+        }),
+      );
+      dropUnsent(me, channelId, [id]);
       place(message);
       return true;
     } catch (e) {
-      place({ ...pending, pending: false, failed: true });
+      keepUnsent(me, { ...pending, pending: false, failed: true }, keepsDrafts);
       reportChatFailure(e);
       return true;
     }
@@ -360,18 +371,44 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
       : undefined,
     copyLink: (m) => {
       const link = `${location.origin}${location.pathname}#${chatHash(channelId, m.id)}`;
-      if (!navigator.clipboard) return showNotice(link);
-      navigator.clipboard.writeText(link).then(
-        () => showNotice(t("Link kopiert.", "Link copied.")),
-        () => showNotice(link),
-      );
+      copyOrShow(link).then((copied) => copied && showNotice(t("Link kopiert.", "Link copied."))).catch(reportChatFailure);
     },
     retry: (m) => {
-      send(m.text ?? "", m.attachments, m.threadId, m.alsoChannel, m).catch(reportChatFailure);
+      send(m.text ?? "", [], m.threadId, m.alsoChannel, m).catch(reportChatFailure);
+    },
+    discard: (m) => {
+      dropUnsent(me, channelId, [m.id]);
+      conv.drop(m.id);
+      threadState.drop(m.id);
     },
     openPage: (pageId, rowId) => ctx.onOpenPage(pageId, rowId),
   };
   const threadState = useThread(channelId, thread);
+  // One's own messages not confirmed yet: shown here again after leaving the
+  // conversation or reloading, until they went out or were discarded.
+  const { put: putMessages, messages: shownMessages } = conv;
+  const { put: putReplies, replies: shownReplies, parent: threadParent } = threadState;
+  useSubscription(() => {
+    const show = () => {
+      if (!loaded || !conv.channel) return;
+      const waiting = unsentOf(me, channelId, keepsDrafts);
+      if (!waiting.length) return;
+      const arrived = new Set([...shownMessages, ...shownReplies].filter((m) => m.seq < PENDING_SEQ).map((m) => m.id));
+      const done = waiting.filter((m) => arrived.has(m.id));
+      if (done.length) dropUnsent(me, channelId, done.map((m) => m.id));
+      const differs = (list: readonly ChatMessage[], m: ChatMessage) => {
+        const now = list.find((x) => x.id === m.id);
+        return !now || !!now.failed !== !!m.failed || !!now.pending !== !!m.pending;
+      };
+      const open = waiting.filter((m) => !arrived.has(m.id));
+      const main = open.filter((m) => (!m.threadId || m.alsoChannel) && differs(shownMessages, m));
+      if (main.length) putMessages(main);
+      const replies = threadParent ? open.filter((m) => m.threadId === thread && differs(shownReplies, m)) : [];
+      if (replies.length) putReplies(replies);
+    };
+    show();
+    return onUnsentChange(show);
+  }, [me, channelId, keepsDrafts, loaded, conv.channel, shownMessages, shownReplies, thread, threadParent, putMessages, putReplies]);
   // One's own messages waiting to be sent later.
   const [scheduled, setScheduled] = useState<{ id: string; text: string | null; sendAt: number }[]>([]);
   const lastSeq = conv.channel?.lastSeq;
@@ -458,12 +495,13 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
   if (conv.error)
     return (
       <div className={cn(CONVERSATION, "flex-col items-center justify-center gap-3 px-4 py-10")}>
-        <p>{conv.error}</p>
-        {onBack && (
-          <button type="button" className="button" onClick={onBack}>
-            {t("Zu allen Unterhaltungen", "To all conversations")}
-          </button>
-        )}
+        <LoadFailed error={conv.error} onRetry={conv.retry}>
+          {onBack && (
+            <button type="button" className="button" onClick={onBack}>
+              {t("Zu allen Unterhaltungen", "To all conversations")}
+            </button>
+          )}
+        </LoadFailed>
       </div>
     );
   const pinnedMessages = conv.messages.filter((m) => conv.pinned.includes(m.id));
@@ -602,7 +640,13 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
               </p>
             )}
           </div>
-          {!conv.loaded ? <p className={LOADING}>{t("Lädt …", "Loading…")}</p> : renderList(conv.messages, false)}
+          {!conv.loaded ? (
+            <LoadState error={null} onRetry={conv.retry}>
+              <p className={LOADING}>{t("Lädt …", "Loading…")}</p>
+            </LoadState>
+          ) : (
+            renderList(conv.messages, false)
+          )}
           {seenBy.length > 0 && (
             <p className="muted mt-0.5 mr-5 mb-0 ml-15.5 text-xs" data-chat-seen="">
               {(channel?.members?.length ?? 0) <= 2 ? t("Gesehen", "Seen") : t(`Gesehen von ${seenBy.join(", ")}`, `Seen by ${seenBy.join(", ")}`)}
@@ -657,6 +701,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
           <ChatComposer
             key={channelId}
             draftKey={`chat:${me}:${channelId}`}
+            deviceKey={keepsDrafts ? chatDraftKey(me, channelId) : undefined}
             label={placeholder}
             placeholder={placeholder}
             people={mentionable}
@@ -668,6 +713,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
             clips={!encrypted}
             presence={presence}
             disabled={!channel || (encrypted && !keyOpen)}
+            instant
             onSend={(text, files) => send(text, files)}
             schedule={(text, files, at) => send(text, files, null, false, undefined, at)}
             onTyping={sayTyping}
@@ -684,7 +730,13 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
             </button>
           </header>
           <div className={MESSAGES} role="log" aria-label={t("Antworten", "Replies")}>
-            {threadState.parent ? renderList([threadState.parent, ...threadState.replies], true) : <p className={LOADING}>{threadState.error ?? t("Lädt …", "Loading…")}</p>}
+            {threadState.parent ? (
+              renderList([threadState.parent, ...threadState.replies], true)
+            ) : (
+              <LoadState size="sm" error={threadState.error} onRetry={() => { threadState.reload().catch(chatRefreshFailed); }}>
+                <p className={LOADING}>{t("Lädt …", "Loading…")}</p>
+              </LoadState>
+            )}
           </div>
           <TypingLine ids={threadTypers} people={people} />
           {mayPost && channel?.mayReply !== false && (
@@ -692,6 +744,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
               key={thread}
               ctx={ctx}
               threadId={thread}
+              deviceKey={keepsDrafts ? chatDraftKey(me, channelId, thread) : undefined}
               people={mentionable}
               channelMention={channel?.kind === "channel" && channel.mayMentionChannel}
               alsoChannel={channel?.mayAlsoChannel !== false}
@@ -731,6 +784,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
 function ThreadComposer({
   ctx,
   threadId,
+  deviceKey,
   people,
   channelMention,
   alsoChannel,
@@ -743,6 +797,7 @@ function ThreadComposer({
 }: {
   ctx: ChatContext;
   threadId: string;
+  deviceKey?: string;
   people: readonly { id: string; name: string }[];
   channelMention: boolean;
   // "Auch in den Kanal senden": not with "threads only" (modules/chat/chat-rules.ts).
@@ -759,6 +814,7 @@ function ThreadComposer({
   return (
     <ChatComposer
       draftKey={`thread:${ctx.me.id}:${threadId}`}
+      deviceKey={deviceKey}
       label={t("Antworten", "Reply")}
       placeholder={t("Antworten …", "Reply …")}
       people={people}
@@ -771,10 +827,10 @@ function ThreadComposer({
       disabled={disabled}
       autoFocus
       onTyping={onTyping}
+      instant
       onSend={async (text, files) => {
-        const ok = await onSend(text, files, also && alsoChannel);
-        if (ok) setAlso(false);
-        return ok;
+        setAlso(false);
+        return onSend(text, files, also && alsoChannel);
       }}
       extra={
         alsoChannel && <label className="order-2 flex flex-[1_0_100%] flex-row items-center gap-1.5 px-1.5 py-0 text-sm whitespace-nowrap text-secondary-text">

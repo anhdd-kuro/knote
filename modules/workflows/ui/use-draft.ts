@@ -172,7 +172,9 @@ export function useWorkflowDraft(input: { pageId: string; state: string; generat
         // A new generation of the draft (restored, replaced): load it again.
         if (e instanceof ApiError && e.status === 409) currentRef.current?.onReload();
         else {
-          setSave(navigator.onLine ? "failed" : "offline");
+          // Only asking for the others' changes failed: nothing of one's own
+          // is unsaved, and the next try is a second away.
+          if (send || !navigator.onLine) setSave(navigator.onLine ? "failed" : "offline");
           if (navigator.onLine && send) currentRef.current?.onError(errorText(e));
         }
       }

@@ -3,7 +3,7 @@
 // text documents (.docx, .odt): openOffice() opens it from anywhere
 // (viewer-host.tsx). A .ppt or .doc is only downloaded.
 import { lazy } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { OFFICE } from "./viewer-kinds";
 

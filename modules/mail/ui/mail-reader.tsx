@@ -9,6 +9,7 @@
 // the AI, both only on a click.
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import {
   Archive,
   ArrowBendDoubleUpLeft,
@@ -52,7 +53,7 @@ export type ReplyKind = "reply" | "replyAll" | "forward";
 
 // "Abmelden" and invitations (modules/mail/ui/mail-extras.tsx), loaded with
 // the first mail that has one.
-const MailExtras = lazy(() => import("./mail-extras"));
+const MailExtras = lazy(() => loadView(() => import("./mail-extras"), { quiet: true }));
 const mayHaveExtras = (mail: ParsedMail) =>
   mail.headers.some((h) => h.key.toLowerCase() === "list-unsubscribe") || mail.attachments.some((a) => /^text\/calendar\b/i.test(a.mimeType) || /\.ics$/i.test(a.filename ?? ""));
 

@@ -9,7 +9,7 @@
 // nothing beyond fonts.css. Free of React and the DOM.
 
 import { type FontCategory, type Face, SYSTEM_FONT, SYSTEM_SANS_FONT, BUNDLED_FONTS, CUSTOM_PREFIX } from "@/modules/shared/theme-fonts";
-export { type FontCategory, type BundledFont, SYSTEM_FONT, SYSTEM_SANS_FONT, BUNDLED_FONTS, BUNDLED_FONT_IDS, CUSTOM_PREFIX } from "@/modules/shared/theme-fonts";
+export { type FontCategory, type BundledFont, SYSTEM_FONT, SYSTEM_SANS_FONT, BUNDLED_FONTS, BUNDLED_FONT_IDS, CUSTOM_PREFIX, WORKSPACE_FONT } from "@/modules/shared/theme-fonts";
 export type FontSlot = "ui" | "display" | "mono";
 export const FONT_SLOTS: FontSlot[] = ["ui", "display", "mono"];
 

@@ -6423,6 +6423,126 @@
       "names": [
         "Source"
       ]
+    },
+    {
+      "from": "modules/auth/oauth.ts",
+      "to": "modules/auth/oauth-address.ts",
+      "names": [
+        "issuer",
+        "mcpResource",
+        "secureAddress",
+        "connectedAppsOn",
+        "connectionWorks"
+      ]
+    },
+    {
+      "from": "modules/platform/worker-pool.ts",
+      "to": "modules/platform/worker-pool-state.ts",
+      "names": [
+        "renewWorkers"
+      ]
+    },
+    {
+      "from": "modules/platform/storage.ts",
+      "to": "modules/platform/storage-state.ts",
+      "names": [
+        "registerStorageKick"
+      ]
+    },
+    {
+      "from": "modules/chat/chat-drafts.ts",
+      "to": "modules/shared/chat-device-texts.ts",
+      "names": [
+        "forgetChatDrafts"
+      ]
+    },
+    {
+      "from": "modules/chat/chat-outbox.ts",
+      "to": "modules/shared/chat-device-texts.ts",
+      "names": [
+        "UNSENT_PREFIX"
+      ]
+    },
+    {
+      "from": "modules/database-model/moving-dates.ts",
+      "to": "modules/shared/moving-date-tokens.ts",
+      "names": [
+        "MOVING_DATES",
+        "MAX_MOVING_DAYS",
+        "movingOffset",
+        "isMovingDate"
+      ]
+    },
+    {
+      "from": "modules/databases/record-values-server.ts",
+      "to": "modules/database-model/record-value.ts",
+      "names": [
+        "RecordValue",
+        "RecordProperty"
+      ]
+    },
+    {
+      "from": "modules/databases/tag-fields.ts",
+      "to": "modules/databases/tag-fields-sync.ts",
+      "names": [
+        "TagChange",
+        "rewriteTagNames"
+      ]
+    },
+    {
+      "from": "modules/databases/type-conversion-server.ts",
+      "to": "modules/database-model/type-names.ts",
+      "names": [
+        "namesFor"
+      ]
+    },
+    {
+      "from": "modules/databases/type-conversion.ts",
+      "to": "modules/database-model/type-changes.ts",
+      "names": [
+        "TypeChange",
+        "typeChanges",
+        "NAMED_TYPES",
+        "becomesNames",
+        "hidesLinks",
+        "namedIds"
+      ]
+    },
+    {
+      "from": "modules/journal/journal-extras.ts",
+      "to": "modules/workspaces/page-locks.ts",
+      "names": [
+        "pageShields"
+      ]
+    },
+    {
+      "from": "modules/notebooks/page-ink-store.ts",
+      "to": "modules/notebooks/notebook-images.ts",
+      "names": [
+        "pagePictureFiles"
+      ]
+    },
+    {
+      "from": "modules/appearance/theme-fonts.ts",
+      "to": "modules/shared/theme-fonts.ts",
+      "names": [
+        "WORKSPACE_FONT"
+      ]
+    },
+    {
+      "from": "modules/document-model/vocabulary.ts",
+      "to": "modules/shared/vocabulary-schema.ts",
+      "names": [
+        "ShownVocabularySettings"
+      ]
+    },
+    {
+      "from": "modules/document-model/link-labels-server.ts",
+      "to": "modules/whiteboards/whiteboard-labels.ts",
+      "names": [
+        "boardLabels",
+        "labelledItems"
+      ]
     }
   ],
   "packages": [

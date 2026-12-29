@@ -58,18 +58,20 @@
 // threads have their own signal to the open editors. In cluster mode
 // each instance publishes what it saw on the bus (modules/platform/cluster/bus.ts) and
 // delivers what the others saw to its own listeners.
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { onBus, publish } from "@/modules/platform/cluster/bus";
 import { hasPeers } from "@/modules/platform/cluster/processes";
-import { all, sql, writeGeneration } from "@/modules/platform/db";
-import { dbContext } from "@/modules/platform/db-driver/context";
+import { all, onTransactionRollback, sql, writeGeneration } from "@/modules/platform/db";
+import { afterTransaction, currentTx, dbContext } from "@/modules/platform/db-driver/context";
 import { orm } from "@/modules/platform/orm";
 import { cacheVersionsTable } from "@/modules/platform/db-schema/cache-versions";
+import { workspaceGuestsTable } from "@/modules/platform/db-schema/workspace-guests";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { withReadMemo } from "@/modules/platform/read-memo";
 import type { Identity, Page } from "@/modules/shared/types";
 
-export type LivePart = "tree" | "notifications" | "profile" | "pages" | "chat" | "maintenance" | "calls";
+export type LivePart = "tree" | "notifications" | "profile" | "pages" | "contents" | "chat" | "maintenance" | "calls";
 export type LiveSignal = { type: "changed"; parts: LivePart[]; pages?: string[]; chats?: string[]; calls?: string[] };
 // A call that rings for someone (#952).
 // quiet: the person does not want to be disturbed now (#951,
@@ -85,8 +87,8 @@ export type Listener = { user: Identity; workspaceId: string; send: (event: stri
 // What changed since the last delivery: workspaces whose tree changed ("*":
 // all), people whose notifications changed, people whose own settings
 // changed, changed pages, the instance's notices.
-type Changes = { trees: Set<string>; people: Set<string>; profiles: Set<string>; pages: Set<string>; chats: Set<string>; notices: boolean; calls: Set<string>; rings: CallRing[]; typing: TypingSignal[] };
-type BusMessage = { trees: string[]; people: string[]; profiles?: string[]; pages: string[]; chats?: string[]; versions?: Record<string, string>; notices?: boolean; calls?: string[]; rings?: CallRing[]; typing?: TypingSignal[] };
+type Changes = { trees: Set<string>; contents: Set<string>; people: Set<string>; profiles: Set<string>; pages: Set<string>; chats: Set<string>; notices: boolean; calls: Set<string>; rings: CallRing[]; typing: TypingSignal[] };
+type BusMessage = { trees: string[]; contents?: string[]; people: string[]; profiles?: string[]; pages: string[]; chats?: string[]; versions?: Record<string, string>; notices?: boolean; calls?: string[]; rings?: CallRing[]; typing?: TypingSignal[] };
 
 const TICK_MS = 250;
 const hub: typeof globalThis & {
@@ -98,6 +100,8 @@ const hub: typeof globalThis & {
     remote: Changes;
     versions: Map<string, string> | null;
     generation: number;
+    // writeGeneration() when the timer started: what the first look is held against.
+    started: number;
     timer: ReturnType<typeof setInterval> | null;
     // The round in progress.
     running: Promise<void> | null;
@@ -108,13 +112,14 @@ const hub: typeof globalThis & {
   flowplanLiveChat?: ChatModules;
   flowplanNotificationHook?: (userId: string) => void;
 } = globalThis;
-const empty = (): Changes => ({ trees: new Set(), people: new Set(), profiles: new Set(), pages: new Set(), chats: new Set(), notices: false, calls: new Set(), rings: [], typing: [] });
+const empty = (): Changes => ({ trees: new Set(), contents: new Set(), people: new Set(), profiles: new Set(), pages: new Set(), chats: new Set(), notices: false, calls: new Set(), rings: [], typing: [] });
 export const state = (hub.flowplanWorkspaceLive ??= {
   listeners: new Set(),
   local: empty(),
   remote: empty(),
   versions: null,
   generation: -1,
+  started: -1,
   timer: null,
   running: null,
   bus: false,
@@ -142,10 +147,14 @@ export function ensureTimer() {
     onBus("workspace", received);
   }
   if (state.timer || !needed()) return;
+  state.started = writeGeneration();
   state.timer = setInterval(() => {
     if (!state.running) tick().catch((error) => console.error("Workspace live tick failed", error));
   }, TICK_MS);
   state.timer.unref?.();
+  // The first look at once, not a tick later: the shorter the gap, the
+  // rarer a write falls into it (versionChanges).
+  if (!state.versions && !state.running) tick().catch((error) => console.error("Workspace live tick failed", error));
 }
 
 // The content of these pages changed (records, comments, its settings).
@@ -182,6 +191,24 @@ export function treeChanged(workspaceId: string) {
   if (!needed()) return;
   state.local.trees.add(workspaceId);
   ensureTimer();
+}
+function onceCommitted(signal: () => void) {
+  let undone = false;
+  if (currentTx())
+    onTransactionRollback(() => {
+      undone = true;
+    });
+  afterTransaction(() => {
+    if (!undone) signal();
+  });
+}
+export const treeChangedOnCommit = (workspaceId: string) => onceCommitted(() => treeChanged(workspaceId));
+export const bootstrapChangedOnCommit = (userIds: string[]) => onceCommitted(() => profileChanged(userIds));
+export async function hasGuests(workspaceId: string) {
+  return (await orm.select({ user_id: workspaceGuestsTable.user_id }).from(workspaceGuestsTable).where(eq(workspaceGuestsTable.workspace_id, workspaceId)).limit(1)).length > 0;
+}
+export async function treeChangedForGuests(workspaceId: string) {
+  if (await hasGuests(workspaceId)) treeChangedOnCommit(workspaceId);
 }
 
 // Calls in these contexts ("page:<id>") started, ended or changed who is in
@@ -262,13 +289,15 @@ hub.flowplanNotificationHook = (userId) => notificationsChanged([userId]);
 const remoteItems = z.array(z.unknown()).default([]).catch([]);
 const remoteIds = z.array(z.string().nullable().catch(null)).default([]).catch([]);
 const remoteChanges = z.object({
-  trees: remoteIds, people: remoteIds, profiles: remoteIds, pages: remoteIds, chats: remoteIds, calls: remoteIds,
+  trees: remoteIds, contents: remoteIds, people: remoteIds, profiles: remoteIds, pages: remoteIds, chats: remoteIds, calls: remoteIds,
   notices: z.boolean().optional().catch(false), rings: remoteItems, typing: remoteItems, versions: z.record(z.string(), z.string()).optional().catch(undefined),
 });
 function received(payload: Parameters<typeof remoteChanges.safeParse>[0]) {
   const message = remoteChanges.safeParse(payload).data;
   if (!message) return;
-  for (const part of ["trees", "people", "profiles", "pages", "chats", "calls"] as const)
+  const contents = new Set(message.contents);
+  for (const id of message.trees) if (id !== null) state.remote[contents.has(id) ? "contents" : "trees"].add(id);
+  for (const part of ["people", "profiles", "pages", "chats", "calls"] as const)
     for (const id of message[part]) if (id !== null) state.remote[part].add(id);
   if (message.notices) state.remote.notices = true;
   for (const item of message.rings) {
@@ -288,21 +317,29 @@ function received(payload: Parameters<typeof remoteChanges.safeParse>[0]) {
 }
 
 // The versions of modules/platform/cache-versions.ts: which of them moved since the last
-// look. The first look only notes them.
+// look. The first look has nothing to compare with: it only notes them, unless
+// something was written since the timer started – that would pass for known
+// and never be told, so every workspace looks again.
 async function versionChanges(changes: Changes): Promise<Record<string, string> | undefined> {
   const rows = await orm.select({ name: cacheVersionsTable.name, version: cacheVersionsTable.version }).from(cacheVersionsTable);
   const now = new Map(rows.map((r) => [r.name, String(r.version)]));
   const before = state.versions;
   state.versions = now;
-  if (!before) return undefined;
+  if (!before) {
+    if (writeGeneration() !== state.started) changes.trees.add("*");
+    return undefined;
+  }
   const moved: Record<string, string> = {};
+  const edited: string[] = [];
   for (const [name, version] of now) {
     if (before.get(name) === version) continue;
     moved[name] = version;
-    if (name.startsWith("pages:")) changes.trees.add(name.slice(6));
+    if (name.startsWith("tree:")) changes.trees.add(name.slice(5));
+    else if (name.startsWith("pages:")) edited.push(name.slice(6));
     // Permissions or people anywhere: every workspace looks again.
     else if (name === "roles" || name === "people") changes.trees.add("*");
   }
+  for (const workspaceId of edited) if (!changes.trees.has(workspaceId)) changes.contents.add(workspaceId);
   return Object.keys(moved).length ? moved : undefined;
 }
 
@@ -337,7 +374,8 @@ async function round() {
     state.remote = empty();
     if (hasPeers() && (local.trees.size || local.people.size || local.profiles.size || local.pages.size || local.chats.size || versions || local.notices || local.calls.size || local.rings.length || local.typing.length))
       publish("workspace", {
-        trees: [...local.trees],
+        trees: [...new Set([...local.trees, ...local.contents])],
+        ...(!!local.contents.size && { contents: [...local.contents] }),
         people: [...local.people],
         ...(!!local.profiles.size && { profiles: [...local.profiles] }),
         pages: [...local.pages],
@@ -350,6 +388,7 @@ async function round() {
       } satisfies BusMessage);
     const merged: Changes = {
       trees: new Set([...local.trees, ...remote.trees]),
+      contents: new Set([...local.contents, ...remote.contents]),
       people: new Set([...local.people, ...remote.people]),
       profiles: new Set([...local.profiles, ...remote.profiles]),
       pages: new Set([...local.pages, ...remote.pages]),
@@ -361,6 +400,7 @@ async function round() {
     };
     if (
       merged.trees.size ||
+      merged.contents.size ||
       merged.people.size ||
       merged.profiles.size ||
       merged.pages.size ||
@@ -423,7 +463,9 @@ async function deliver(changes: Changes) {
     if (changes.profiles.has(listener.user.id)) parts.push("profile");
     const mine = pages.filter((p) => p.workspace_id === listener.workspaceId);
     const readable = mine.length ? await readablePages(listener.user, mine) : [];
-    if (readable.length) parts.push("pages");
+    const edited = changes.contents.has(listener.workspaceId) && !parts.includes("tree");
+    if (readable.length || edited) parts.push("pages");
+    if (edited) parts.push("contents");
     const readableHere = readableChats ? await withReadMemo(async () => await readableChats(listener.user, listener.workspaceId, asked)) : [];
     const chats = readableHere.filter((c) => changes.chats.has(c));
     if (chats.length) parts.push("chat");

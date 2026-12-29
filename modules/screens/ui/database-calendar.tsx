@@ -19,6 +19,7 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   CalendarBlank,
   CaretLeft,
@@ -74,6 +75,7 @@ import { cn } from "@/modules/ui/cn";
 // An entry in its calendar's colour (.calendar-tinted, #1737) keeps it on the
 // month's and all-day row's white cards, whose own background outranks it.
 const TINTED_CARD = "[background:color-mix(in_srgb,var(--swatch)_18%,var(--bg))]";
+const UNDATED_STEP = 100;
 const PX = 1; // One elapsed minute per pixel; DST days have 23/24/25 real hours.
 type Drag = {
   row: Row;
@@ -753,6 +755,16 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     if (date.year >= 1 && date.year <= 9999) go(date.toString());
   }
   const undated = rows.filter((r) => !ranges.get(r.id));
+  const [undatedLimit, setUndatedLimit] = useState(UNDATED_STEP);
+  const undatedLeft = undated.length - undatedLimit;
+  function showMoreUndated() {
+    flushSync(() => setUndatedLimit(undatedLimit + UNDATED_STEP));
+    if (undatedLeft <= UNDATED_STEP)
+      unscheduleZone.current
+        ?.querySelectorAll(".calendar-unscheduled")
+        [undatedLimit]?.querySelector("button")
+        ?.focus();
+  }
   const unscheduleTarget =
     chipDrag ??
     (drag?.operation === "move-time" && (drag.moved || drag.unschedule) && clearable(drag.row) ? { row: drag.row, over: !!drag.unschedule } : null);
@@ -783,12 +795,12 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
           week, day), weekends and the other options sit behind the button,
           so the row never wraps (#346). */}
       <div className="calendar-controls flex items-center m-[theme(--spacing-fixed-12)_0_theme(--spacing-fixed-20)]">
-        <h3 className="calendar-title mr-auto min-w-[0]">
+        <h2 className="calendar-title mr-auto min-w-[0]">
           {Temporal.PlainDate.from(anchor).toLocaleString(LOCALE_TAG, {
             month: "long",
             year: "numeric",
           })}
-        </h3>
+        </h2>
         {!phone && !overview && <CalendarSubscribe pageId={pageId} viewId={view.id} />}
         <div className="calendar-nav flex items-center gap-fixed-4">
           <button
@@ -1102,7 +1114,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                   )}
                 >
                   <div className="calendar-agenda-heading flex items-center justify-between gap-fixed-8">
-                    <h4>{dayLabel(shownDay.date)}</h4>
+                    <h3>{dayLabel(shownDay.date)}</h3>
                     {canEdit && (
                       <button
                         className="button compact"
@@ -1195,7 +1207,8 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                 day.start + i * 3600000,
                               ),
                               label = at.toZonedDateTimeISO(zone),
-                              text = calendarClock(at, zone);
+                              // "8 AM", not "8:00 AM": events start 40px in.
+                              text = calendarClock(at, zone).replace(/:00(?= [AP]M$)/, "");
                             return (
                               <button
                                 key={i}
@@ -1212,9 +1225,8 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                   })
                                 }
                               >
-                                {/* "8 AM", not "8:00 AM": events start 40px in. */}
                                 <span>
-                                  {text.replace(/:00(?= [AP]M$)/, "")}
+                                  {text}
                                   {day.minutes !== 1440 && (
                                     <small>{label.offset}</small>
                                   )}
@@ -1295,7 +1307,6 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                     // A short entry's one line is .calendar-time-event.short's (app/globals.css).
                                     !size && "items-start flex-col p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-24)_theme(--spacing-fixed-6)_theme(--spacing-fixed-5)] gap-fixed-3",
                                   )}
-                                  aria-label={label}
                                   aria-disabled={busy}
                                   title={label}
                                   style={{
@@ -1350,7 +1361,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                       );
                                   }}
                                 >
-                                  <strong>{name}</strong>
+                                  <strong>{name}</strong>{" "}
                                   <span>
                                     {calendarClock(segment.range.start, zone)}
                                     –
@@ -1437,6 +1448,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 </p>
               )}
               {undated
+                .slice(0, undatedLimit)
                 .map((r) => (
                   <div className="calendar-unscheduled flex items-center gap-fixed-12" key={r.id}>
                     <button onClick={() => openRow(r.id)}>{title(r)}</button>
@@ -1452,6 +1464,11 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                     )}
                   </div>
                 ))}
+              {undatedLeft > 0 && (
+                <button type="button" className="text-button more-rows pointer-coarse:min-h-(--control-touch)" onClick={showMoreUndated}>
+                  {t(`Weitere ${Math.min(undatedLeft, UNDATED_STEP)} von ${undatedLeft} anzeigen`, `Show ${Math.min(undatedLeft, UNDATED_STEP)} more of ${undatedLeft}`)}
+                </button>
+              )}
             </div>
           )}
         </>

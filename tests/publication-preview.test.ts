@@ -15,7 +15,8 @@ const { id, run, one } = await import("../modules/platform/db");
 const { command, bootstrap } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { publicPage } = await import("../modules/publishing/publication");
-const { excerpt, publicationMetadata, publicationPreview } = await import("../modules/publishing/publication-meta");
+const { excerpt } = await import("../modules/shared/excerpt");
+const { publicationMetadata, publicationPreview } = await import("../modules/publishing/publication-meta");
 
 async function user(name: string): Promise<Identity> {
   const uid = id();

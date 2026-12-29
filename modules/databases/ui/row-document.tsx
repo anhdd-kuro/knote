@@ -6,11 +6,13 @@ import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useState, useCallback, useEffectEvent, useRef } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { ViewBoundary, loadView } from "@/modules/ui/ui/view-fallback";
+import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
 import { loadHost, type Hosts } from "@/modules/ui/host-slots";
-import { Clock, CloudSlash, Plus, SquaresFour, Trash } from "@phosphor-icons/react";
+import { Clock, Plus, SquaresFour, Trash } from "@phosphor-icons/react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { api, ApiError, Modal } from "@/modules/ui/ui/ui";
 import { VersionChanges } from "@/modules/document-model/ui/version-changes";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { RecordSkeleton } from "@/modules/ui/ui/skeleton";
 import { appCache, recordCachePolicy, rowKey } from "@/modules/shared/swr-cache";
 import type { Field, Page, MemberProfile } from "@/modules/shared/types";
@@ -100,10 +102,15 @@ export default function RowDocument({
     [name, setName] = useState(""),
     // "" saves a new template; an id replaces that template.
     [replaceId, setReplaceId] = useState(""),
-    // Offline and not in the device's copy (#47).
-    [unavailable, setUnavailable] = useState(false),
+    // Why it did not come (offline and not in the device's copy, #47).
+    [failed, setFailed] = useState<unknown>(null),
     // Deleted meanwhile, or no longer shared with this person (404/403).
     [gone, setGone] = useState(false);
+  const loadAgain = useRef<(() => void) | null>(null);
+  const retry = () => {
+    setFailed(null);
+    loadAgain.current?.();
+  };
   // `visit`: the record was just opened – it counts for the person's own
   // quick search (#243); the reloads every few seconds do not.
   const start = useLatestRequest(rowKey(pageId, rowId));
@@ -122,7 +129,13 @@ export default function RowDocument({
         : next,
     );
   }, [pageId, rowId]);
-  const loadFailed = useEffectEvent((cause: unknown) => onError(databaseError(cause)));
+  // With a stored copy of the record that one stays; without one the reason
+  // stands in its place (LoadFailed).
+  const loadFailed = useEffectEvent((cause: unknown) => {
+    setFailed(cause);
+    if (data && navigator.onLine && !(cause instanceof TypeError)) onError(databaseError(cause));
+  });
+  const stored = useEffectEvent(() => !!data);
   useSubscription(() => {
     const check = () => setPending(isPendingRow(pageId, rowId));
     check();
@@ -130,7 +143,7 @@ export default function RowDocument({
     if (creating || gone) return unsubscribe;
     if (pending) {
       setData((previous) => previous ?? offlineDocument(rowId));
-      setUnavailable(false);
+      setFailed(null);
       return unsubscribe;
     }
     let first = true;
@@ -155,12 +168,11 @@ export default function RowDocument({
           await refresh(() => !stopped && current(), first);
           if (stopped || !current()) return;
           first = false;
-          setUnavailable(false);
+          setFailed(null);
         } catch (error) {
           if (stopped || !current() || (error instanceof ApiError && lost(error))) return;
           if (background) return;
-          if (!navigator.onLine || error instanceof TypeError) setUnavailable(true);
-          else loadFailed(error);
+          loadFailed(error);
         }
       };
       await work().finally(() => {
@@ -171,15 +183,18 @@ export default function RowDocument({
     const timer = setInterval(() => {
       if (navigator.onLine && document.visibilityState !== "hidden") load(true).catch(reportBackgroundError);
     }, 8000);
-    // Back online: the record loads by itself.
     const loadForeground = () => { load().catch(reportBackgroundError); };
+    loadAgain.current = loadForeground;
     loadForeground();
-    window.addEventListener("online", loadForeground);
+    // Back online: the record loads by itself (without a copy LoadFailed tries again).
+    const back = () => { if (stored()) loadForeground(); };
+    window.addEventListener("online", back);
     return () => {
+      loadAgain.current = null;
       stopped = true;
       unsubscribe();
       clearInterval(timer);
-      window.removeEventListener("online", loadForeground);
+      window.removeEventListener("online", back);
     };
   }, [refresh, gone, pending, pageId, rowId, creating, start]);
   // The editor of a record made offline: it saves once the record exists.
@@ -230,7 +245,7 @@ export default function RowDocument({
     <section className="row-document" ref={section}>
       <div className="row-document-heading">
         <h3>{t("Inhalt", "Content")}</h3>
-        <span className="muted" role="status">
+        <span className={status === "failed" ? "save-status-alert" : "muted"} role="status">
           {statusLabel(status)}
         </span>
         <button
@@ -278,7 +293,7 @@ export default function RowDocument({
         </p>
       )}
       {gone ? (
-        <div className="empty-state text-center items-center small row-document-offline" role="status">
+        <div className="empty-state text-center items-center small" role="status">
           <Trash size={28} aria-hidden />
           <p>{t("Diesen Eintrag gibt es nicht mehr – er wurde gelöscht, oder du hast keinen Zugriff mehr.", "This record no longer exists – it was deleted, or you no longer have access.")}</p>
         </div>
@@ -305,14 +320,10 @@ export default function RowDocument({
           toolbarInPlace={inline}
         />
         </ViewBoundary>
-      ) : unavailable ? (
-        <div className="empty-state text-center items-center small row-document-offline" role="status">
-          <CloudSlash size={28} aria-hidden />
-          <p>{t("Dieser Eintrag ist offline nicht verfügbar.", "This record is not available offline.")}</p>
-          <p>{t("Er wird geladen, sobald du wieder online bist.", "It loads as soon as you are back online.")}</p>
-        </div>
       ) : (
-        <RecordSkeleton properties={false} />
+        <LoadState size="sm" error={failed} onRetry={retry}>
+          <RecordSkeleton properties={false} />
+        </LoadState>
       )}
       <Modal sheet
         open={history && !gone}

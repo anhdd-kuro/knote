@@ -18,8 +18,8 @@ import { Fragment, Slice, type Node as PMNode, type Schema } from "@tiptap/pm/mo
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { PageEmbed } from "@/modules/document-model/page-embed-node";
 import { findEmbedPage, parseEmbedSyntax, type PageEmbedAttrs } from "@/modules/document-model/page-embed";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { onEditableChange as subscribeEditableChange, useEditorEditable, nodeViewStopsEvent } from "@/modules/editor-kit/ui/editor-editable";
+import { loadView } from "@/modules/ui/ui/load-view";
 
 const PageEmbedView = dynamic(() => loadView(() => import("./page-embed-view")), { ssr: false, loading: () => <div className="page-embed-loading min-h-fixed-56" aria-busy="true" /> });
 // The document the embed is drawn with, loaded with the embed's content.

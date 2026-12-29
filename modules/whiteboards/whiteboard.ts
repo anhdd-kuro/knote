@@ -2,8 +2,8 @@ import { movedBindings } from "@/modules/shared/flowlet-surfaces";
 import * as Y from "yjs";
 import { isCellText } from "@/modules/database-model/empty-value";
 import { z } from "zod";
-import { and, eq, gt, ne, sql } from "drizzle-orm";
-import { id, nowText } from "@/modules/platform/db";
+import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { id, nowText, onTransactionRollback } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { documentsTable } from "@/modules/platform/db-schema/documents";
 import { notificationsTable } from "@/modules/platform/db-schema/notifications";
@@ -23,8 +23,9 @@ import { applyRackLayout } from "./whiteboard-rack";
 import type { Identity, Page } from "@/modules/shared/types";
 // Private mode: private writers' changes stay out of the shared board.
 import { assertNoPrivateGap, withoutPrivateChanges } from "./whiteboard-private-guard";
-import { afterTransaction } from "@/modules/platform/db-driver/context";
+import { afterTransaction, currentTx } from "@/modules/platform/db-driver/context";
 import { signalBoard } from "./whiteboard-presence";
+import { PUSH_LIMIT } from "./whiteboard-push";
 
 // Whiteboards: the board is a Yjs document (see whiteboard-model.ts) that
 // clients exchange like documents. The texts on the board are kept as a
@@ -34,8 +35,11 @@ type Stored = { state: Uint8Array; generation: string };
 // modules/publishing/share-canvas.ts for guests) instead of asking every second. Once the
 // write has committed – asked before, they would read the old state. `from`
 // names the browser that wrote, which needs no signal.
-export function boardChanged(pageId: string, from?: string) {
-  afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }) }));
+export function boardChanged(pageId: string, from?: string, change?: { update: Uint8Array; generation: string }) {
+  const update = change && currentTx()?.depth === 0 ? Buffer.from(change.update).toString("base64") : "";
+  let pushed = change && update && update.length <= PUSH_LIMIT ? { update, generation: change.generation } : undefined;
+  if (pushed) onTransactionRollback(() => (pushed = undefined));
+  afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }) }, undefined, pushed));
 }
 // What a client is missing: with its state vector only the difference
 // (and the delete set), without one – older clients – the whole state.
@@ -143,13 +147,17 @@ async function storedRow(pageId: string, forUpdate = false): Promise<Stored | un
   const [row] = await (forUpdate ? query.for("update") : query);
   return row;
 }
+function emptyBoard() {
+  const doc = new Y.Doc();
+  doc.getMap("items");
+  const state = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return state;
+}
 async function stored(page: Page, forUpdate = false): Promise<Stored> {
   let row = await storedRow(page.id, forUpdate);
   if (!row) {
-    const doc = new Y.Doc();
-    doc.getMap("items");
-    await orm.insert(whiteboardsTable).values({ page_id: page.id, state: Y.encodeStateAsUpdate(doc), generation: id() }).onConflictDoNothing();
-    doc.destroy();
+    await orm.insert(whiteboardsTable).values({ page_id: page.id, state: emptyBoard(), generation: id() }).onConflictDoNothing();
     row = (await storedRow(page.id, forUpdate))!;
   }
   return row;
@@ -160,6 +168,9 @@ export async function whiteboardData(page: Page) {
     state: Buffer.from(s.state).toString("base64"),
     generation: s.generation,
   };
+}
+export async function whiteboardArchive(pageId: string) {
+  return Buffer.from((await storedRow(pageId))?.state ?? emptyBoard()).toString("base64");
 }
 export async function whiteboardSnapshotItems(page: Page) {
   // Only read: a board that was never opened has no row yet and no items
@@ -223,13 +234,13 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
       if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
       const update = await withoutPrivateChanges(page.id, Buffer.from(b.update, "base64"));
       // Yjs reports an update only when something in it is new.
-      let changed = false;
-      const note = () => (changed = true);
+      const changes: Uint8Array[] = [];
+      const note = (change: Uint8Array) => changes.push(change);
       doc.on("update", note);
       Y.applyUpdate(doc, update);
       doc.off("update", note);
       await assertNoPrivateGap(page.id, doc);
-      if (changed) {
+      if (changes.length) {
         onChange?.();
         const items = whiteboardItems(doc);
         if (items.length > 5000)
@@ -242,7 +253,7 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
         if (summary.includes("data-mention=")) await notifyBoardMentions(user, page, previous, summary);
         await orm.update(documentsTable).set({ html: summary, updated_at: nowText() }).where(eq(documentsTable.page_id, page.id));
         await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, page.id));
-        boardChanged(page.id, b.client);
+        boardChanged(page.id, b.client, { update: Y.mergeUpdates(changes), generation: s.generation });
       }
     }
     if (b.cursor !== undefined)
@@ -354,7 +365,26 @@ export async function writeWhiteboard(
     to.destroy();
   }
 }
-export async function restoreWhiteboardSnapshot(page: Page, state: Uint8Array) {
+export async function restoreWhiteboardSnapshot(page: Page, state: Uint8Array, userId: string) {
+  // The current state is kept as a version first, as for documents (#943) –
+  // unless the latest version holds it already. Changes a device could not
+  // send yet were made on it (modules/documents/document-rescue.ts).
+  const current = await storedRow(page.id, true);
+  const [latest] = await orm
+    .select({ state: snapshotsTable.state })
+    .from(snapshotsTable)
+    .where(eq(snapshotsTable.page_id, page.id))
+    .orderBy(desc(snapshotsTable.created_at), desc(snapshotsTable.seq))
+    .limit(1);
+  if (current && !(latest?.state && Buffer.from(latest.state).equals(Buffer.from(current.state))))
+    await orm.insert(snapshotsTable).values({
+      id: id(),
+      page_id: page.id,
+      state: current.state,
+      html: whiteboardSummary(await whiteboardSnapshotItems(page)),
+      title: page.title,
+      created_by: userId,
+    });
   await orm.update(whiteboardsTable).set({ state, generation: id(), updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
   // A new generation: the open boards reload.
   boardChanged(page.id);

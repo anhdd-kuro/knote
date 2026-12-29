@@ -170,7 +170,7 @@ export async function emitWebhook(
   actor?: string | null,
 ) {
   const hooks = await orm
-    .select({ id: w.id, workspace_id: w.workspace_id, events: w.events, page_id: w.page_id, format: w.format, created_by: w.created_by })
+    .select({ id: w.id, workspace_id: w.workspace_id, events: w.events, page_id: w.page_id, format: w.format, config: w.config, created_by: w.created_by })
     .from(w)
     .where(eq(w.workspace_id, workspaceId));
   let queued = 0;
@@ -193,7 +193,8 @@ export async function emitWebhook(
         ...(Array.isArray(data.changed) && { changed: data.changed.filter((key) => !hidden.has(key)) }),
       };
   }
-  // One notice per reader: titles of related records as they may read them.
+  // One notice per reader and language: titles of related records as they may
+  // read them, numbers as the messages' language writes them.
   const notices = new Map<string, Notice>();
   for (const hook of hooks) {
     if (hook.id === runtime.flowplanHookQuiet) continue;
@@ -203,8 +204,9 @@ export async function emitWebhook(
     const reader = await hookReader(hook);
     if (data.pageId && !(await readerMaySee(reader, data.pageId, data.rowId))) continue;
     await queueDelivery(hook, workspaceId, event, data, async () => {
-      const key = reader?.id || "";
-      if (!notices.has(key)) notices.set(key, await buildNotice(event, data, actor, reader));
+      const lang = parseConfig(hook.config).language;
+      const key = `${reader?.id || ""}:${lang}`;
+      if (!notices.has(key)) notices.set(key, await buildNotice(event, data, actor, reader, lang));
       return notices.get(key)!;
     });
     queued++;

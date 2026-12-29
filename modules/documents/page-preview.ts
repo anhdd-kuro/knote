@@ -9,6 +9,8 @@ import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { htmlText } from "@/modules/document-model/html-text";
 import { documentPreview } from "@/modules/document-model/document-preview";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
+import { withRecordValues } from "@/modules/databases/record-values-server";
 
 // Small summary for hover cards; the full page is loaded only on click.
 // With `full` (#549, large page cards on whiteboards): a document's whole
@@ -24,10 +26,11 @@ export async function pagePreview(
   const locked = await journalLocked(user, page);
   const encrypted = options.full && page.kind === "document" ? await isEncryptedPage(page) : false;
   const [space] = await orm.select({ name: spacesTable.name }).from(spacesTable).where(eq(spacesTable.id, page.space_id)).limit(1);
-  const html =
+  const stored =
     page.kind === "document" && !locked && !encrypted
       ? (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, page.id)).limit(1))[0]?.html || ""
       : "";
+  const html = await labelsFor(user, stored);
   // Only the records this person sees count (none behind a journal PIN).
   const rows =
     page.kind === "database" && !locked
@@ -38,7 +41,7 @@ export async function pagePreview(
           ) - (await hiddenRowIds(user, page)).size,
         )
       : 0;
-  const text = htmlText(html);
+  const text = htmlText(await withRecordValues(user, html));
   return {
     id: page.id,
     title: page.title,

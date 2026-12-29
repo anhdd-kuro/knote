@@ -358,7 +358,7 @@ export function createPostgresDb(url: string, options: PostgresOptions = {}): Db
       const scope = currentTx();
       if (scope?.backend === "postgres") return nested(scope, fn, txOptions);
       let connection = await acquire();
-      const begin = () => connection.query(withLimit({ text: "BEGIN" }, null));
+      const begin = () => connection.query(withLimit({ text: txOptions.snapshot ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN" }, null));
       try {
         await begin();
       } catch (error) {
@@ -381,11 +381,12 @@ export function createPostgresDb(url: string, options: PostgresOptions = {}): Db
       try {
         if (txOptions.lock) await onTx(root, { text: "SELECT pg_advisory_xact_lock(hashtextextended($1,0))", values: [txOptions.lock] }, "");
         const result = await dbContext.als.run(root, fn);
-        await dbContext.als.run(root, async () => {
+        if (!txOptions.snapshot) await dbContext.als.run(root, async () => {
           await dbContext.hooks.beforeCommit?.(txOptions.actor);
           await dbContext.hooks.drainActivity?.();
         });
-        await onTx(root, { text: "COMMIT" }, "COMMIT");
+        const ended = await onTx(root, { text: "COMMIT" }, "COMMIT");
+        if (ended.command === "ROLLBACK") throw new Error("PostgreSQL rolled the transaction back at COMMIT: a statement in it had failed");
         committed = true;
         if (root.wrote) noteCommitted();
         return result;
@@ -404,7 +405,7 @@ export function createPostgresDb(url: string, options: PostgresOptions = {}): Db
         );
         noteTransaction(start);
         endScope(root);
-        if (committed) await afterCommit();
+        if (committed && !txOptions.snapshot) await afterCommit();
       }
     },
     inTransaction: () => currentTx()?.backend === "postgres",

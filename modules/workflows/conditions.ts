@@ -1,7 +1,8 @@
 // One condition of Find, If or Switch: how the editor changes it and the
 // filter it stands for (modules/database-model/database-filters.ts). Client-safe.
-import { isZonedDateCondition, multiValueOperators } from "@/modules/database-model/database-filters";
+import { filterOperators, isZonedDateCondition, movedByOperator, multiValueOperators, usesMovingDate } from "@/modules/database-model/database-filters";
 import { isRelativeOperator, relativeCellDay } from "@/modules/database-model/relative-dates";
+import { isOneOf } from "@/modules/shared/is-one-of";
 import { isCellNumber, isCellText } from "@/modules/database-model/empty-value";
 import type { Field, Filter, Row } from "@/modules/shared/types";
 import type { WorkflowCondition, WorkflowConditionGroup } from "./catalog";
@@ -17,21 +18,27 @@ export const conditionCount = (g: WorkflowConditionGroup): number => g.rules.red
 // used to write `value` only: a lone value counts as a list of one.
 export const comparedValues = (c: Comparison): string[] => (c.values?.length ? c.values : c.value?.trim() ? [c.value] : []);
 
+// Whether a condition compares with a moving date such as "@today" (#1863).
+export const comparesMovingDate = (c: Comparison, field?: Pick<Field, "type">) => isOneOf(filterOperators, c.op) && usesMovingDate({ op: c.op, value: c.value, to: c.to }, field);
+
 // Another operator: the value goes along where both have one, as in the
 // filter editor (modules/databases/ui/database-filter-editor.tsx).
 export function withOperator<C extends Comparison>(c: C, op: string): C {
   const relative = isRelativeOperator(c.op);
-  const values = relative ? [] : multiValueOperators.has(c.op) ? comparedValues(c) : c.value?.trim() ? [c.value] : [];
-  const next: C = { ...c, op, value: values[0] || (relative ? "" : c.value || "") };
+  // Periods and moving dates (#1863) turn into each other.
+  const moved = isOneOf(filterOperators, c.op) ? movedByOperator({ op: c.op, value: c.value }, op) : null;
+  const kept = moved?.value ?? c.value ?? "";
+  const values = multiValueOperators.has(c.op) ? comparedValues(c) : kept.trim() ? [kept] : [];
+  const next: C = { ...c, op, value: moved?.value ?? (values[0] || c.value || "") };
   delete next.values;
   delete next.to;
   delete next.days;
   if (multiValueOperators.has(op)) return { ...next, value: "", values };
   if (isRelativeOperator(op)) {
-    const period = { ...next, value: relative ? c.value : "today" };
-    return relative && c.days !== undefined ? { ...period, days: c.days } : period;
+    const days = relative ? c.days : moved?.days;
+    return days !== undefined ? { ...next, days } : next;
   }
-  return op === "between" ? { ...next, to: c.to || "" } : next;
+  return op === "between" ? { ...next, to: moved?.to ?? c.to ?? "" } : next;
 }
 
 const DAY = 86_400_000;

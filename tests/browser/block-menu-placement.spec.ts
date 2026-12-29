@@ -52,7 +52,7 @@ test("the block menu opens right of the handle, its flyouts further right, with 
   await editor.getByText("Alpha", { exact: true }).hover();
   const alpha = handle(page, "Absatz · Alpha");
   await alpha.click();
-  const menu = page.getByRole("menu", { name: "Absatz · Alpha" });
+  const menu = page.getByRole("dialog", { name: "Absatz · Alpha" });
   await expect(menu).toBeVisible();
   const h = (await settled(alpha));
   const m = (await settled(menu));
@@ -60,7 +60,7 @@ test("the block menu opens right of the handle, its flyouts further right, with 
   expect(m.x).toBeGreaterThanOrEqual(h.x + h.width);
   expect(m.x - (h.x + h.width)).toBeLessThan(12);
   expect(m.width).toBeLessThanOrEqual(270);
-  await expect(menu.locator(".block-menu-kind")).toHaveText("Absatz");
+  await expect(page.locator(".block-menu-kind")).toHaveText("Absatz");
   // Desktop dropdowns have a 2rem minimum. A single line plus the
   // block menu's padding stays below a touch target.
   const duplicate = menu.getByRole("menuitem", { name: "Duplizieren" });
@@ -128,10 +128,10 @@ test("the block menu opens right of the handle, its flyouts further right, with 
   expect(f.x, JSON.stringify({ f, m2, h2 })).toBeGreaterThanOrEqual(m2.x + m2.width - 6);
   await flyout.screenshot({ path: `${RESULTS}/block-menu-right.png` });
   // The search hides the heading; the entries still work.
-  const search = menu.getByRole("searchbox", { name: "Aktionen und Blocktypen suchen" });
+  const search = page.getByRole("searchbox", { name: "Aktionen und Blocktypen suchen" });
   await search.fill("dupl");
   await expect(flyout).toHaveCount(0);
-  await expect(menu.locator(".block-menu-kind")).toHaveCount(0);
+  await expect(page.locator(".block-menu-kind")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(editor.getByText("Alpha", { exact: true })).toHaveCount(2);
   // What the main level leaves out is found by the search, too.
@@ -145,7 +145,7 @@ test("the block menu opens right of the handle, its flyouts further right, with 
   // A task: the menu is the task list's kind.
   await editor.getByText("Einkaufen", { exact: true }).hover();
   await handle(page, "Aufgabe · Einkaufen").click();
-  await expect(page.getByRole("menu", { name: "Aufgabe · Einkaufen" }).locator(".block-menu-kind")).toHaveText("Aufgabenliste");
+  await expect(page.getByRole("dialog", { name: "Aufgabe · Einkaufen" }).locator(".block-menu-kind")).toHaveText("Aufgabenliste");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -161,7 +161,7 @@ test("a right-to-left block keeps the menu left of its handle", async ({ page },
   const grip = page.locator(".document-block-handle.rtl");
   const near = (await settled(grip));
   await grip.click();
-  const menu = page.getByRole("menu").first();
+  const menu = page.getByRole("dialog").first();
   await expect(menu).toBeVisible();
   const m = (await settled(menu));
   expect(m.x + m.width).toBeLessThanOrEqual(near.x + 1);

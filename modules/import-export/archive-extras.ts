@@ -21,6 +21,7 @@ import { rowStatusLogTable } from "@/modules/platform/db-schema/row-status-log";
 import { timeEntriesTable } from "@/modules/platform/db-schema/time-entries";
 import { settingsSchema, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
 import { studyFieldIds } from "@/modules/study/study-content";
+import { moveVocabularySpaces } from "@/modules/document-model/vocabulary-spaces";
 import { rowAccessModes } from "@/modules/shared/row-access-modes";
 import { journalOptionsSchema, trackerSchema } from "@/modules/journal/journal-extras";
 import { parseLayout, layoutBytes, MAX_LAYOUT_BYTES } from "@/modules/shared/home-layout-schema";
@@ -77,7 +78,7 @@ export const fileInkSchema = z.object({ data: z.string().max(6_500_000), recogni
 
 // ---- Export ----
 
-export async function exportDatabaseExtras(pageId: string, visibleRows: Set<string>) {
+export async function exportDatabaseExtras(pageId: string, visibleRows: Set<string>, spaces: ReadonlySet<string>) {
   const raw = (await orm.select({ settings: databasesTable.settings }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).limit(1))[0]?.settings;
   let settings: DatabaseSettings | undefined;
   try {
@@ -86,6 +87,8 @@ export async function exportDatabaseExtras(pageId: string, visibleRows: Set<stri
     delete parsed.git;
     parsed.automations = parsed.automations?.map(({ createdBy: _by, since: _since, ...a }) => a);
     if (!parsed.automations?.length) delete parsed.automations;
+    // A vocabulary's spaces (#1879): those in the archive.
+    moveVocabularySpaces(parsed.vocabulary, new Map([...spaces].map((s) => [s, s])));
     settings = Object.keys(parsed).length ? parsed : undefined;
   } catch {}
   const te = timeEntriesTable;
@@ -173,7 +176,7 @@ export function remapBlockAttributes(attrs: Record<string, string>, pages: Map<s
 export async function importDatabaseSettings(
   pageId: string,
   raw: Parameters<typeof settingsSchema.safeParse>[0],
-  ctx: { user: string; fields: Field[]; members: Set<string>; templates: Map<string, string>; person: (value: string) => string; pages?: Map<string, string> },
+  ctx: { user: string; fields: Field[]; members: Set<string>; templates: Map<string, string>; person: (value: string) => string; pages?: Map<string, string>; spaces?: ReadonlyMap<string, string> },
 ) {
   if (raw === undefined) return;
   const parsed = settingsSchema.safeParse(raw);
@@ -194,6 +197,7 @@ export async function importDatabaseSettings(
   if (settings.pointsField && !known.has(settings.pointsField)) delete settings.pointsField;
   if (settings.mentionColor && !known.has(settings.mentionColor)) delete settings.mentionColor;
   if (settings.vocabulary?.colorField && !known.has(settings.vocabulary.colorField)) delete settings.vocabulary.colorField;
+  moveVocabularySpaces(settings.vocabulary, ctx.spaces);
   // Flashcards: a mapping whose properties are missing is no deck.
   if (settings.study && studyFieldIds(settings.study).some((id) => !known.has(id))) delete settings.study;
   settings.automations = settings.automations?.map((a) => ({

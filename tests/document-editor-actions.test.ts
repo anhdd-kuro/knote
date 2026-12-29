@@ -21,7 +21,7 @@ function section(start: string, end: string) {
   assert.ok(from >= 0 && to > from, start);
   return stripTypeScriptTypes(source.slice(from, to));
 }
-const handlers = section("const actionFailed =", "const keyHints =");
+const handlers = section("const failureText =", "const keyHints =");
 const base64 = section("function bytesTo64(", "// Headings and blocks");
 const leave = section("const persistOnLeave =", "useSubscription(");
 const syncCode = section("const applyRemote =", "const lastChecked =");
@@ -38,7 +38,9 @@ function documentSession() {
     Y, doc, commentMoves, TextEncoder, Uint8Array, btoa, atob, takeRide,
     useCallback: <T>(fn: T) => fn, t: (_de: string, en: string) => en,
     errors, warnings, statuses, console: { warn: (...args: string[]) => warnings.push(args) },
-    onError: (message: string) => errors.push(message), onStatus: (label: string) => statuses.push(label),
+    onError: (message: string) => errors.push(message),
+    useImperativeHandle: () => {},
+    useNotSaved: () => ({ clear: () => {}, show: (_what: string, detail: string) => errors.push(detail) }), onStatus: (label: string) => statuses.push(label),
     navigator: { onLine: true }, sessionEnded: () => false, hasPendingUploads: () => false,
     notes, writer: { current: { mark: () => notes.push("mark"), clear: () => notes.push("clear") } }, stored: { current: null }, notKept: { current: false },
     accountHeaders: (id: string) => ({ "X-Flowplan-Account": id }),
@@ -85,6 +87,7 @@ test("leaving starts the full save before cleanup and keeps edits and comment mo
     assert.equal(requests[0].headers["X-Flowplan-Account"], "user");
     const body = JSON.parse(requests[0].body);
     assert.equal(body.action, "row.document.sync");
+    assert.equal("html" in body, false);
     assert.deepEqual(body.movedComments, session.commentMoves.snapshot());
     const copy = new Y.Doc();
     Y.applyUpdate(copy, Buffer.from(body.update, "base64"));
@@ -126,6 +129,7 @@ test("a failed generation check keeps the full update for retry and merges the n
     ...session,
     useRef: <T>(current: T) => ({ current }),
     api: async (_url: string, command: { update: string }) => {
+      assert.equal("html" in command, false);
       sent.push(command.update);
       if (sent.length === 1) throw new ApiError("private conflict", 409);
       return { state: Buffer.from(Y.encodeStateAsUpdate(remote)).toString("base64") };
@@ -149,6 +153,45 @@ test("a failed generation check keeps the full update for retry and merges the n
   assert.equal(session.doc.getText().toString(), "Local");
   assert.equal(session.doc.getText("remote").toString(), "Other");
   assert.deepEqual(origins, ["remote"]);
+});
+
+test("page and record saves send the whole document first, then only the change, never the HTML, and hand the page its current HTML", async () => {
+  for (const rowId of ["row", undefined]) {
+    const session = documentSession();
+    const server = new Y.Doc();
+    const sent: { action: string; update: string }[] = [];
+    let pageHtml = "";
+    const onHtml = (html: string) => { pageHtml = html; };
+    const currentHtml = { current: () => {
+      const html = `<p>${session.doc.getText().toString()}</p>`;
+      onHtml(html);
+      return html;
+    } };
+    const shownAtRequest: string[] = [];
+    const sync: () => Promise<void> = runInNewContext(base64 + handlers + syncCode + "\nsync", {
+      ...session, rowId, currentHtml, announcePageSaved: () => {},
+      useRef: <T>(current: T) => ({ current }),
+      api: async (_url: string, command: typeof sent[number]) => {
+        shownAtRequest.push(pageHtml);
+        sent.push(command);
+        Y.applyUpdate(server, Buffer.from(command.update, "base64"));
+        return { state: Buffer.from(Y.encodeStateAsUpdate(server)).toString("base64") };
+      },
+    });
+    await sync();
+    const before = Y.encodeStateVector(session.doc);
+    session.doc.getText().insert(5, " typed");
+    session.pending.current.push(Y.encodeStateAsUpdate(session.doc, before));
+    session.dirty.current = true;
+    await sync();
+    assert.equal(server.getText().toString(), "Local typed");
+    assert.deepEqual(session.statuses, ["saving", "saved", "saving", "saved"]);
+    assert.deepEqual(shownAtRequest, ["<p>Local</p>", "<p>Local typed</p>"]);
+    assert.deepEqual(sent.map((s) => [s.action, "html" in s]), Array(2).fill([rowId ? "row.document.sync" : "document.sync", false]));
+    const alone = new Y.Doc();
+    Y.applyUpdate(alone, Buffer.from(sent[1].update, "base64"));
+    assert.equal(alone.getText().toString(), "", "the change alone, not the text before it");
+  }
 });
 
 test("the regular poll waits for a pending save and dispatches immediately once the timer clears", async () => {

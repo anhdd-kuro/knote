@@ -4,7 +4,7 @@ export { chartSchema, type ChartConfig } from "@/modules/shared/chart-schema";
 import { isDateFieldType } from "./date-field-types";
 import { cellText } from "@/modules/shared/cell-text";
 import { calculatedNumberText, formatFieldDate } from "./field-format";
-import { cellLabel, type CellLabelContext } from "./cell-label";
+import { cellLabel, numberField, type CellLabelContext } from "./cell-label";
 import { validDateValue } from "@/modules/shared/date-values";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { cleanFlowUnit, flowGraph, type FlowGraph } from "@/modules/document-model/flow-diagram";
@@ -347,7 +347,7 @@ function chartGroups(
             members.find((m) => m.id === value)?.name || t("Unbekannte Person", "Unknown person");
         // Formatted text plain, states and sprints by name, what a rollup lists
         // as its own property shows it.
-        if (!empty && (field?.type === "text" || field?.type === "sla" || field?.type === "sprint" || (field?.type === "rollup" && Array.isArray(raw))))
+        if (!empty && (field?.type === "text" || field?.type === "sla" || field?.type === "sprint" || (field?.type === "formula" && (value === true || value === false)) || (field?.type === "rollup" && Array.isArray(raw))))
           label = cellLabel(field, field.type === "rollup" ? [value] : value, { ...names, related, members, t }) || (field.type === "sprint" ? t("Nicht verfügbar", "Not available") : label);
         if (!empty && field?.type === "checkbox")
           label = value ? t("Abgehakt", "Checked") : t("Nicht abgehakt", "Not checked");
@@ -562,7 +562,7 @@ export function chartFlows(
     const byRow = new Map<string, string[]>();
     const field = fields.find((f) => f.id === fieldId);
     for (const group of chartGroups(rows, field, config, config.includeEmpty, related, members, t, { fields, ...names })) {
-      const label = chartDateLabel(group.key, group.label, field, config.dateBucket, t, tag);
+      const label = chartDateLabel(group.key, group.label, field && numberField(field, { fields, ...names }), config.dateBucket, t, tag);
       for (const row of group.rows) byRow.set(row.id, [...(byRow.get(row.id) || []), label]);
     }
     return byRow;

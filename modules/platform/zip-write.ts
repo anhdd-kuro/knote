@@ -3,6 +3,7 @@
 // and the other lower writers need not import the archive.
 import { ZipFile } from "yazl";
 import { Readable } from "node:stream";
+import { callbackify } from "node:util";
 import { HttpError } from "@/modules/platform/http-error";
 
 export const ARCHIVE_LIMIT = 100 * 1024 * 1024;
@@ -19,15 +20,32 @@ export const MANIFEST_TOO_LARGE = "Inhaltsarchiv zu groß: flowplan.json (Seiten
 // A file inside an archive: in memory, or on disk with its checksum.
 export type Spooled = { path: string; size: number; sha256: string };
 export type ArchiveEntry = Buffer | Spooled;
-export function zipFile(entries: Map<string, ArchiveEntry>) {
+export type StreamedEntry = { size: number; mtime?: Date; open: () => Promise<Readable> };
+export type ZipEntry = ArchiveEntry | StreamedEntry;
+export function zipFile(entries: Map<string, ZipEntry>) {
   const zip = new ZipFile();
+  const { outputStream } = zip;
+  let reading: Readable | undefined;
+  if (outputStream instanceof Readable) {
+    zip.on("error", (error) => outputStream.destroy(error));
+    outputStream.once("close", () => reading?.destroy());
+  }
+  const read = callbackify(async (entry: StreamedEntry) => {
+    const source = await entry.open();
+    source.on("error", (error) => zip.emit("error", error));
+    if (outputStream instanceof Readable && outputStream.destroyed) source.destroy();
+    reading = source;
+    return source;
+  });
   for (const [name, entry] of entries)
     if (Buffer.isBuffer(entry)) zip.addBuffer(entry, name);
+    else if ("open" in entry)
+      zip.addReadStreamLazy(name, { size: entry.size, ...(!!entry.mtime && { mtime: entry.mtime }) }, (done) => read(entry, done));
     else zip.addFile(entry.path, name);
   zip.end();
   return zip;
 }
-export async function writeZip(entries: Map<string, ArchiveEntry>) {
+export async function writeZip(entries: Map<string, ZipEntry>) {
   const zip = zipFile(entries);
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];

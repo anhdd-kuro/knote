@@ -36,10 +36,11 @@ for (const [key, value] of Object.entries(globals)) {
 after(() => win.close());
 
 const { createRoot } = await import("react-dom/client");
+const { chatDraftKey, readChatDraft, writeChatDraft } = await import("../modules/chat/chat-drafts");
 const { ChatComposer } = await import("../modules/chat/ui/chat-composer");
 const { ConversationCallChat } = await import("../modules/chat/ui/call-conversation-chat");
 
-async function mount(t: TestContext, kind: "chat" | "call") {
+async function mount(t: TestContext, kind: "chat" | "call", more: { deviceKey?: string; instant?: boolean } = {}) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   const pending = Promise.withResolvers<boolean>();
@@ -62,6 +63,7 @@ async function mount(t: TestContext, kind: "chat" | "call") {
         people: [{ id: "ada", name: "Ada" }], channelMention: false,
         pages: [{ id: "p", title: "Plan", icon: "", kind: "page" }], onSend: send,
         schedule: (text) => { scheduled.push(text); return pending.promise; },
+        ...more,
       })));
     const field = container.querySelector("textarea");
     assert.ok(field);
@@ -307,4 +309,52 @@ test("an open picker inserts at the adjusted caret after success", async (t) => 
   await enter(field);
   assert.equal(field.value, " @Ada ");
   assert.deepEqual(sent, ["hello"]);
+});
+
+test("the device keeps what is typed, not what is on its way, and has it again when it is refused", async (t) => {
+  const deviceKey = chatDraftKey("me", "refused");
+  writeChatDraft(deviceKey, { text: "from last time", refs: [] });
+  const { field, pending } = await mount(t, "chat", { deviceKey });
+  assert.equal(field.value, "from last time");
+  await edit(field, "!");
+  assert.equal(readChatDraft(deviceKey)?.text, "from last time!");
+  await enter(field);
+  assert.equal(readChatDraft(deviceKey), null);
+  await edit(field, " and more");
+  assert.equal(readChatDraft(deviceKey), null);
+  await act(async () => pending.resolve(false));
+  assert.equal(field.value, "from last time! and more");
+  assert.equal(readChatDraft(deviceKey)?.text, "from last time! and more");
+});
+
+test("after sending the device keeps only what was typed meanwhile", async (t) => {
+  const deviceKey = chatDraftKey("me", "accepted");
+  const { field, pending } = await mount(t, "chat", { deviceKey });
+  await edit(field, "sent");
+  await enter(field);
+  await edit(field, " next");
+  await act(async () => pending.resolve(true));
+  assert.equal(field.value, " next");
+  assert.equal(readChatDraft(deviceKey)?.text, " next");
+});
+
+test("an instant message frees the field for the next one before the answer", async (t) => {
+  const deviceKey = chatDraftKey("me", "instant");
+  const { field, sent } = await mount(t, "chat", { deviceKey, instant: true });
+  await edit(field, "one");
+  await enter(field);
+  assert.equal(field.value, "");
+  assert.equal(readChatDraft(deviceKey), null);
+  await edit(field, "two");
+  await enter(field);
+  assert.deepEqual(sent, ["one", "two"]);
+});
+
+test("a draft sent in another tab leaves the field here", async (t) => {
+  const deviceKey = chatDraftKey("me", "tabs");
+  const { field } = await mount(t, "chat", { deviceKey });
+  await edit(field, "written twice");
+  const oldValue = localStorage.getItem(deviceKey) ?? undefined;
+  await act(async () => { win.dispatchEvent(new win.StorageEvent("storage", { key: deviceKey, oldValue })); });
+  assert.equal(field.value, "");
 });

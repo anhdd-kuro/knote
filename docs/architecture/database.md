@@ -286,7 +286,8 @@ never drops). A test checks that the JSON matches the current migrations.
   `mail_queue`, `webhook_deliveries`, `spaces`, `pages`. SQLite fills it
   with the rowid (existing rows once, new ones by a `<table>_seq` trigger;
   pages in the trigger that already sets `created_at`, so no extra
-  statement); Postgres makes it an identity. Elsewhere a key or another
+  statement; `files` from the counter in `file_numbers`, so that a number is
+  never given to a second file); Postgres makes it an identity. Elsewhere a key or another
   column does: the embedding scan pages by its primary key, notification
   pruning by id, records by `number`, the first owner of a workspace is its
   creator. The unique scope-name indexes of tags and property definitions
@@ -330,6 +331,7 @@ EXISTS` (READ COMMITTED lets two transactions pass the guard).
 | Record numbers (`rows_number_counter`: counter row update, serialises per database) | 1 | PL/pgSQL |
 | Snapshot appearance, page `created_at` (+ `seq` on SQLite), space position, home layouts, document tasks | 6 | PL/pgSQL; `spaces_position_insert` and `pages_created_at` hand-written (no rowid) |
 | Cache versions (`cache_*` → `cache_versions`, schema 109: a new random value per change of what the bootstrap keeps across requests – page roles, page lists, member lists; modules/platform/cache-versions.ts) | 32 | PL/pgSQL (they must catch every writer, also other instances) |
+| Tree versions (`cache_tree_*` → `cache_versions`, fork: `tree:<workspace>` moves with everything about a page but its edited time, and with the spaces; the live signal asks tabs for the bootstrap only then, modules/workspaces/workspace-live.ts) | 7 | PL/pgSQL; the names sort last, so `roles`, `pages:`, `tree:` are always locked in this order; `cache_tree_pages_update` names every column of `pages` but `updated_at` and is made anew when a column is added (`migrateTreeVersions`, the last step of `migrate()`) |
 | Record previews (`row_previews_*` → `row_preview_dirty`, schema 110: records whose text changed; modules/databases/record-previews.ts) | 4 | PL/pgSQL |
 | Contents of files (`file_version_content_delete`, `file_content_delete` → `pending_file_deletions`, schema 219: the bytes of a deleted version or a replaced file go, whatever deletes the row; modules/file-versions/file-versions.ts) | 2 | PL/pgSQL |
 | Object storage queue (`storage_file_*`, only with S3) | 2 | SQLite: calls a JS function; Postgres: a PL/pgSQL trigger fills the queue, the worker polls it every 0.5 s (modules/platform/storage.ts) |
@@ -1326,7 +1328,13 @@ the other instances deliver what they receive to their listeners:
 `modules/document-model/document-live.ts` (Yjs updates, encrypted updates, members' cursors
 with every accepted presence update, presence, "check"),
 `modules/document-model/text-presence.ts` (cursors between members and guests, lease renewals
-included), `modules/whiteboards/whiteboard-presence.ts` (cursors, leaves, board signals),
+included), `modules/whiteboards/whiteboard-presence.ts` (cursors, leaves, board signals;
+a saved change of up to 64 KB travels in the signal to the streams that name
+the account they are signed in with (`?account=`), but not to the tab that made
+it (`?client=`), not to a stream with more than 256 KB waiting unread and not
+while the access check of every 15 s is late; members' boards apply it,
+and a board that missed one asks: at once when a later change builds on it,
+otherwise with its check every 20 s),
 `modules/platform/live-audience.ts` (which ids each instance has in a document's or
 board's room – join, leave and every 20 s, forgotten after a minute; an
 instance answers a newcomer with its own ids at once) and the gathers of

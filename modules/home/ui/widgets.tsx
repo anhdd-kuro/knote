@@ -6,13 +6,14 @@
 // modules/home/ui/home-editor.tsx and load only when needed.
 import { displayDate, displayWeekdayDate } from "@/modules/shared/display-date";
 import { oneDayPerJournal } from "@/modules/shared/journal-nav";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { useDocumentListener, useInterval } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, createContext, createElement, lazy, Suspense, useContext, useEffectEvent, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { isNumber } from "@tiptap/core";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { isCellNumber } from "@/modules/database-model/empty-value";
 import { elementOf } from "@/modules/ui/dom-target";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { widgetTaskFilters } from "@/modules/tasks/home-task-filters";
 import {
   ArrowUpRight,
@@ -38,6 +39,7 @@ import {
   CaretLeft,
   CaretRight,
 } from "@phosphor-icons/react";
+import { counted } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { moduleShownIn, QUICK_ACTION_MODULE } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
@@ -45,6 +47,7 @@ import { settingsHash } from "@/modules/settings-kit/settings-sections";
 import { WidgetSkeleton } from "@/modules/ui/ui/skeleton";
 import { api, PageIcon, type reportError } from "@/modules/ui/ui/ui";
 import type { JsonValue } from "@/modules/shared/json-value";
+import { PageMarks } from "@/modules/ui/ui/page-marks";
 import { Sparkline } from "@/modules/ui/ui/sparkline";
 import { BarChart, ChartTable } from "@/modules/ui/ui/charts";
 import { formatNumber } from "@/modules/database-model/field-format";
@@ -248,6 +251,17 @@ function Heading({ widget, action, children }: { widget: HomeWidget; action?: Re
     </div>
   );
 }
+// A page's title with its marks (lock, key) as in the page tree (#1880),
+// inside the element that holds the title: it shortens itself, they stay.
+function MarkedTitle({ page, children }: { page: Page | undefined; children: ReactNode }) {
+  if (!page?.locked && !page?.protected_at) return children;
+  return (
+    <span className="home-marked">
+      <span>{children}</span>
+      <PageMarks page={page} />
+    </span>
+  );
+}
 function Empty({ children }: { children: ReactNode }) {
   return <p className="home-empty text-muted-foreground [font-size:var(--text-md)] flex items-start gap-fixed-7">{children}</p>;
 }
@@ -399,6 +413,7 @@ function RecentWidget({ widget, config }: Props<"recent">) {
   const t = useT();
   const env = useEnv();
   const viewed = config.mode === "viewed";
+  useEditedTimes(!viewed);
   const list: { page: Page; at: string | number }[] = viewed
     ? (env.boot.recentVisits || []).flatMap((v) => {
         const page = env.pages.find((p) => p.id === v.pageId);
@@ -409,7 +424,7 @@ function RecentWidget({ widget, config }: Props<"recent">) {
   // Cards and the list show 12 at most, a row up to 24 (#1495).
   const shown = list.slice(0, config.style === "row" ? config.max : Math.min(config.max, RECENT_MAX));
   const when = (at: string | number) =>
-    isNumber(at) ? relativeTime(new Date(at).toISOString(), env.clock, env.locale) : relativeTime(at, env.clock, env.locale);
+    isCellNumber(at) ? relativeTime(new Date(at).toISOString(), env.clock, env.locale) : relativeTime(at, env.clock, env.locale);
   return (
     <>
       <Heading widget={widget}>
@@ -418,10 +433,8 @@ function RecentWidget({ widget, config }: Props<"recent">) {
             {(() => {
               // Journal days apart (#49): "120 Seiten · 340 Journaltage".
               const counts = env.boot.pageCounts;
-              if (!counts) return `${env.pages.length} ${t("Seiten in deinem Arbeitsbereich", "pages in your workspace")}`;
-              return counts.days
-                ? t(`${counts.pages} Seiten · ${counts.days} Journaltage in deinem Arbeitsbereich`, `${counts.pages} pages · ${counts.days} journal days in your workspace`)
-                : t(`${counts.pages} Seiten in deinem Arbeitsbereich`, `${counts.pages} pages in your workspace`);
+              const shown = counted(t, "pages", counts ? counts.pages : env.pages.length) + (counts?.days ? ` · ${counted(t, "journalDays", counts.days)}` : "");
+              return t(`${shown} in deinem Arbeitsbereich`, `${shown} in your workspace`);
             })()}
           </span>
         )}
@@ -444,7 +457,9 @@ function RecentWidget({ widget, config }: Props<"recent">) {
           {shown.map(({ page: p, at }) => (
             <button key={p.id} type="button" disabled={env.clock === null} data-prefetch-page={p.id} onClick={() => env.openPage(p.id)}>
               <PageIcon name={shownPageIcon(p.icon, p.kind)} size={16} />
-              <span>{p.title || t("Ohne Titel", "Untitled")}</span>
+              <span>
+                <MarkedTitle page={p}>{p.title || t("Ohne Titel", "Untitled")}</MarkedTitle>
+              </span>
               <small>{when(at)}</small>
             </button>
           ))}
@@ -477,7 +492,9 @@ function RecentCard({ page: p, index, note }: { page: Page; index: number; note:
         )}
       </div>
       <div className="recent-card-title flex items-center min-w-[0]">
-        <strong>{p.title || t("Ohne Titel", "Untitled")}</strong>
+        <strong>
+          <MarkedTitle page={p}>{p.title || t("Ohne Titel", "Untitled")}</MarkedTitle>
+        </strong>
       </div>
       <small>{note}</small>
     </button>
@@ -567,7 +584,9 @@ function QuickWidget({ widget, config }: Props<"quick">) {
 function PagesWidget({ widget, config }: Props<"pages">) {
   const t = useT();
   const env = useEnv();
-  const top = env.pages.filter((p) => !p.parent_id && (!config.spaceId || p.space_id === config.spaceId));
+  // A page shared on its own has no place above it one may see: it is a top one.
+  const seen = new Set(env.pages.map((p) => p.id));
+  const top = env.pages.filter((p) => (!p.parent_id || !seen.has(p.parent_id)) && (!config.spaceId || p.space_id === config.spaceId));
   // A workspace with tens of thousands of top-level pages (a Notion import)
   // rendered every one, on the server too: the first ones, more on request.
   const [shown, setShown] = useState(PAGES_WIDGET_STEP);
@@ -590,7 +609,9 @@ function PagesWidget({ widget, config }: Props<"pages">) {
           <span className="page-row-icon items-center justify-center [background:var(--surface)]">
             <PageIcon name={shownPageIcon(p.icon, p.kind)} size={20} />
           </span>
-          <strong>{p.title || t("Ohne Titel", "Untitled")}</strong>
+          <strong>
+            <MarkedTitle page={p}>{p.title || t("Ohne Titel", "Untitled")}</MarkedTitle>
+          </strong>
           <span>{kindLabel(p.kind, t)}</span>
           <ArrowUpRight size={17} />
         </button>
@@ -620,7 +641,9 @@ function FavoritesWidget({ widget, config }: Props<"favorites">) {
           <li key={p.id}>
             <button type="button" data-prefetch-page={p.id} onClick={() => env.openPage(p.id)}>
               <PageIcon name={shownPageIcon(p.icon, p.kind)} size={16} />
-              <span>{p.title || t("Ohne Titel", "Untitled")}</span>
+              <span>
+                <MarkedTitle page={p}>{p.title || t("Ohne Titel", "Untitled")}</MarkedTitle>
+              </span>
             </button>
           </li>
         ))}
@@ -1127,13 +1150,17 @@ function JournalWidget({ widget, config, data }: DataProps<"journal">) {
         )}
       </>
     );
-  const name = journal.name || env.pages.find((p) => p.id === journal.id)?.title || "";
+  const journalPage = env.pages.find((p) => p.id === journal.id);
+  const name = journal.name || journalPage?.title || "";
+  const named = (
+    <span className="home-count [font-variant-numeric:tabular-nums] overflow-hidden text-ellipsis whitespace-nowrap">
+      <MarkedTitle page={journalPage}>{name}</MarkedTitle>
+    </span>
+  );
   if (journal.locked)
     return (
       <>
-        <Heading widget={widget}>
-          <span className="home-count [font-variant-numeric:tabular-nums] overflow-hidden text-ellipsis whitespace-nowrap">{name}</span>
-        </Heading>
+        <Heading widget={widget}>{named}</Heading>
         <Protected onOpen={() => open(journal.url)} />
       </>
     );
@@ -1149,7 +1176,7 @@ function JournalWidget({ widget, config, data }: DataProps<"journal">) {
   return (
     <>
       <Heading widget={widget} action={<More onClick={() => open(journal.today)}>{journal.written ? t("Öffnen", "Open") : t("Schreiben", "Write")}</More>}>
-        {name && <span className="home-count [font-variant-numeric:tabular-nums] overflow-hidden text-ellipsis whitespace-nowrap">{name}</span>}
+        {name && named}
       </Heading>
       <div className="home-journal-status flex flex-wrap gap-[theme(--spacing-fixed-6)_theme(--spacing-fixed-16)] [font-size:var(--text-md)] text-secondary-text mb-fixed-10">
         <span className={journal.written ? "written" : ""}>
@@ -1465,12 +1492,14 @@ function DatabaseWidget({ widget, config, data }: DataProps<"database">) {
         <Unconfigured>{t("Wähle in den Einstellungen des Widgets eine Datenbank.", "Choose a database in the widget's settings.")}</Unconfigured>
       </>
     );
-  const title = config.title || data.title || env.pages.find((p) => p.id === config.pageId)?.title || widgetName(widget, t);
+  const page = env.pages.find((p) => p.id === config.pageId);
+  const title = config.title || data.title || page?.title || widgetName(widget, t);
   const head = (
     <div className="section-heading flex items-center justify-between home-widget-head">
       <h2 id={`home-widget-${widget.id}`}>
         <Table size={18} aria-hidden />
         {title}
+        <PageMarks page={page} />
       </h2>
       {data.view && <span className="home-count [font-variant-numeric:tabular-nums] overflow-hidden text-ellipsis whitespace-nowrap">{data.view}</span>}
       {data.url && <More onClick={() => open(data.url)}>{t("Öffnen", "Open")}</More>}
@@ -1571,6 +1600,7 @@ function PinnedWidget({ widget, config, data }: DataProps<"pinned">) {
         <h2 id={`home-widget-${widget.id}`}>
           <PageIcon name={icon} size={18} />
           {title}
+          <PageMarks page={page} />
         </h2>
         <More onClick={() => env.openPage(data.id)}>{t("Öffnen", "Open")}</More>
       </div>
@@ -1585,7 +1615,9 @@ function PinnedWidget({ widget, config, data }: DataProps<"pinned">) {
                 <li key={item.id}>
                   <button type="button" onClick={() => open(item.url)}>
                     <PageIcon name={shownPageIcon(item.icon, item.kind)} size={16} />
-                    <span>{item.title}</span>
+                    <span>
+                      <MarkedTitle page={env.pages.find((p) => p.id === item.id)}>{item.title}</MarkedTitle>
+                    </span>
                     {item.values && item.values.filter(Boolean).length > 0 && <small>{item.values.filter(Boolean).join(" · ")}</small>}
                   </button>
                 </li>
@@ -1963,14 +1995,17 @@ function ActivityWidget({ widget, data }: { widget: HomeWidget; data: WidgetData
       <ul className="home-list [list-style:none] m-[0] p-[0] display-grid gap-fixed-1 home-activity">
         {items.map((item, i) => {
           // Titles of encrypted spaces come decrypted from the sidebar.
-          const title = item.type === "page" ? env.pages.find((p) => p.id === item.pageId)?.title || item.title : item.title;
+          const page = item.type === "page" ? env.pages.find((p) => p.id === item.pageId) : undefined;
+          const title = page?.title || item.title;
           const who = item.mine ? t("Du", "You") : item.by || t("Jemand", "Someone");
           return (
             <li key={`${item.pageId}:${item.rowId}:${i}`}>
               <button type="button" onClick={() => env.openPage(item.pageId, { pageId: item.pageId, ...(!!item.rowId && { rowId: item.rowId }) })}>
                 <PageIcon name={item.type === "record" ? "file" : item.icon} size={16} />
                 <span>
-                  <strong>{title}</strong>
+                  <strong>
+                    <MarkedTitle page={page}>{title}</MarkedTitle>
+                  </strong>
                   <small>
                     {item.type === "record" ? t(`${who} · in ${item.page}`, `${who} · in ${item.page}`) : who}
                   </small>
@@ -2041,6 +2076,7 @@ function InstanceWidget({ widget, data }: { widget: HomeWidget; data: WidgetData
 type StudyDeckLine = { pageId: string; title: string; icon: string; new: number; learning: number; review: number };
 function StudyWidget({ widget, data }: { widget: HomeWidget; data: WidgetData["study"] }) {
   const t = useT();
+  const env = useEnv();
   const decks = data.decks || [];
   const due = Number(data.due || 0);
   const streak = Number(data.streak || 0);
@@ -2057,7 +2093,7 @@ function StudyWidget({ widget, data }: { widget: HomeWidget; data: WidgetData["s
     <>
       <Heading widget={widget}>
         {streak > 0 && (
-          <span className="home-count [font-variant-numeric:tabular-nums] overflow-hidden text-ellipsis whitespace-nowrap home-study-streak" title={t(`${streak} Lerntage in Folge`, `${streak} study days in a row`)}>
+          <span className="home-count [font-variant-numeric:tabular-nums] overflow-hidden text-ellipsis whitespace-nowrap home-study-streak" title={streak === 1 ? t("1 Lerntag in Folge", "1 study day in a row") : t(`${streak} Lerntage in Folge`, `${streak} study days in a row`)}>
             {t(`Serie ${streak}`, `Streak ${streak}`)}
           </span>
         )}
@@ -2070,13 +2106,15 @@ function StudyWidget({ widget, data }: { widget: HomeWidget; data: WidgetData["s
           <li key={d.pageId}>
             <a href={`/#page=${d.pageId}`}>
               <PageIcon name={shownPageIcon(d.icon, "database")} size={15} />
-              <span className="home-study-title">{d.title || t("Ohne Titel", "Untitled")}</span>
+              <span className="home-study-title">
+                <MarkedTitle page={env.pages.find((p) => p.id === d.pageId)}>{d.title || t("Ohne Titel", "Untitled")}</MarkedTitle>
+              </span>
               <small>{t(`${d.new} neu · ${d.learning + d.review} fällig`, `${d.new} new · ${d.learning + d.review} due`)}</small>
             </a>
           </li>
         ))}
       </ul>
-      {Number(data.more) > 0 && <p className="muted">{t(`und ${data.more} weitere Stapel`, `and ${data.more} more decks`)}</p>}
+      {Number(data.more) > 0 && <p className="muted">{Number(data.more) === 1 ? t("und 1 weiterer Stapel", "and 1 more deck") : t(`und ${data.more} weitere Stapel`, `and ${data.more} more decks`)}</p>}
       <a className={`button compact home-study-start${due ? " primary" : ""}`} href="/#study">
         {due === 0 ? t("Für heute geschafft", "Done for today") : t("Lernen", "Study")}
       </a>

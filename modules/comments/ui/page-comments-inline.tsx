@@ -115,7 +115,7 @@ export function PageCommentsInline({
   const allLabel = t("Alle Kommentare und Filter", "All comments and filters");
   return (
     <section ref={section} className={`page-comments-inline${expanded ? "" : " collapsed"}`} aria-label={heading}>
-      <h3>
+      <h2>
         <button
           type="button"
           className="related-pages-toggle flex items-center gap-fixed-6 max-w-full -ml-fixed-6 whitespace-nowrap"
@@ -144,7 +144,7 @@ export function PageCommentsInline({
             <SlidersHorizontal size={15} aria-hidden />
           </button>
         )}
-      </h3>
+      </h2>
       <div id={bodyId} className="mt-2.5" hidden={!expanded}>
         {/* Loaded only while open: "all" asks for the text comments. */}
         {expanded && (

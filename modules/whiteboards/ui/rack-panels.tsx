@@ -8,6 +8,7 @@ import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { useId, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode, useMemo } from "react";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { counted } from "@/modules/i18n/counted";
 import { ArrowsDownUp, DownloadSimple, HardDrives, MagnifyingGlass, Plugs, Printer, Trash, UploadSimple, X, Warning, Plus, CloudArrowDown, FloppyDisk } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger, promptText } from "@/modules/ui/ui/confirm-dialog";
@@ -479,7 +480,7 @@ export function RackLibrary({ board, onClose, title }: { board: BoardApi; onClos
         <small className="text-muted-foreground text-xs">
           {device.mount === "left" || device.mount === "right" ? "0U" : `${device.height} U`}
           {device.powerW ? ` · ${formatPower(device.powerW)}` : ""}
-          {device.ports.length ? ` · ${device.ports.length} ${t("Ports", "ports")}` : ""}
+          {device.ports.length ? ` · ${counted(t, "ports", device.ports.length)}` : ""}
         </small>
       </button>
       {extra}
@@ -511,7 +512,7 @@ export function RackLibrary({ board, onClose, title }: { board: BoardApi; onClos
       <div className={libResults(board.dock)}>
         {!query.trim() && (
           <section aria-label="Racks">
-            <h3 className={LIB_HEADING}>Racks</h3>
+            <h2 className={LIB_HEADING}>Racks</h2>
             <div className="display-grid grid-cols-[repeat(3,1fr)] gap-1">
               {rackPresets.map((u) => (
                 <button
@@ -538,13 +539,13 @@ export function RackLibrary({ board, onClose, title }: { board: BoardApi; onClos
         )}
         {groups.map((g) => (
           <section key={g.id} aria-label={t(...g.name)}>
-            <h3 className={LIB_HEADING}>{t(...g.name)}</h3>
+            <h2 className={LIB_HEADING}>{t(...g.name)}</h2>
             <div className="display-grid grid-cols-[1fr_1fr] gap-1">{g.list.map((d) => deviceButton(d.key, t(...d.name), templateDevice(d), undefined))}</div>
           </section>
         ))}
         {!!ownFound.length && (
           <section aria-label={t("Eigene Geräte", "Own devices")}>
-            <h3 className={LIB_HEADING}>{t("Eigene Geräte", "Own devices")}</h3>
+            <h2 className={LIB_HEADING}>{t("Eigene Geräte", "Own devices")}</h2>
             <div className="display-grid grid-cols-[1fr_1fr] gap-1">
               {ownFound.map((o) =>
                 deviceButton(

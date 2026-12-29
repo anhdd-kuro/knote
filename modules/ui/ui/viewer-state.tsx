@@ -4,7 +4,7 @@
 // until their chunk has arrived – or when it cannot (offline, an older
 // build) – the screen shows a frame of the viewer's shape with the file's
 // name and a close button: a spinner while it loads, the "Try again" card
-// (view-fallback.tsx) when it failed. Mounted by the hosts in the root
+// (load-view.tsx) when it failed. Mounted by the hosts in the root
 // layout, so this and its styles are in the shell, not in the viewers.
 // Over the page like the viewers themselves, clear of the safe areas (the
 // app's tokens, zero in the Android app). Tailwind (the fork, unit U1);
@@ -41,7 +41,7 @@ export function ViewerFrame({ title, onClose, children }: { title?: string; onCl
           </button>
         )}
       </header>
-      {/* The "could not load" card (view-fallback.tsx ViewUnavailable) as a card of its own here. */}
+      {/* The "could not load" card (load-view.tsx ViewUnavailable) as a card of its own here. */}
       <div className="flex flex-1 min-h-0 items-center justify-center p-6 overflow-auto [&_.view-unavailable]:py-7 [&_.view-unavailable]:px-6 [&_.view-unavailable]:border [&_.view-unavailable]:border-border [&_.view-unavailable]:rounded-[0.75rem] [&_.view-unavailable]:bg-surface [&_.view-unavailable_svg]:text-secondary-text">
         {children}
       </div>

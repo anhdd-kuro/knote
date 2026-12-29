@@ -133,7 +133,8 @@ export function useRowWindow({
   // Up to date: loaded for this view (and page) since the page's records
   // last changed; another page of the same view stays until it arrives.
   const { sameView, current, usable, fresh } = windowState(info, want, cursor);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const loadAgain = useRef<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
   const onRowsRef = useLiveRef(onRows);
   const loadedRef = useLiveRef(loaded);
@@ -190,12 +191,12 @@ export function useRowWindow({
       .then((update) => {
         if (run !== request.current) return;
         receive.current?.(update);
-        setFailed(false);
+        setFailed(null);
       })
-      .catch(() => {
+      .catch((error) => {
         if (run !== request.current) return;
         run.key = "";
-        setFailed(true);
+        setFailed(error);
       })
       .finally(() => {
         if (run === request.current) setBusy(false);
@@ -203,11 +204,15 @@ export function useRowWindow({
   });
   useSubscription(() => {
     receive.current = (update) => onRowsRef.current?.(update);
+    const load = () => loadWindow(`${cursor}|${want.viewId}|${want.query}|${want.searchIn}|${want.all}|${want.spec}|${want.version}|${want.offset ?? ""}|${want.size ?? ""}`, pageId, role, current);
+    loadAgain.current = load;
     // The view changed: loaded once the server has it (another page of
     // the same view need not wait).
-    if (active && !fresh && !(settling && !sameView))
-      loadWindow(`${cursor}|${want.viewId}|${want.query}|${want.searchIn}|${want.all}|${want.spec}|${want.version}|${want.offset ?? ""}|${want.size ?? ""}`, pageId, role, current);
-    return () => { receive.current = null; };
+    if (active && !fresh && !(settling && !sameView)) load();
+    return () => {
+      receive.current = null;
+      loadAgain.current = null;
+    };
   }, [active, fresh, cursor, pageId, want, current, sameView, settling, role, onRowsRef]);
   // The footer's calculations: after the window, again when the records
   // change (the last ones stay until the new ones are there); never those
@@ -259,8 +264,8 @@ export function useRowWindow({
         // The records drawn (and counted) before the next window.
         await new Promise((done) => setTimeout(done));
       }
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(error);
     }
     more.current = false;
   }, [active, pageId, role, infoRef, loadedRef, onRowsRef, specRef]);
@@ -291,7 +296,13 @@ export function useRowWindow({
     window: active && !all,
     ready: !active || usable,
     busy,
+    // Why the view's records did not come (modules/ui/ui/load-state.tsx).
     failed,
+    retry: () => {
+      if (request.current) request.current.key = "";
+      setFailed(null);
+      loadAgain.current?.();
+    },
     total: active && usable ? info!.total : null,
     summaries: active && usable && !all && footerState?.key === footerKey ? footerState.summaries : undefined,
     loadMore,

@@ -10,24 +10,30 @@ import { useRef, useState } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import { calmOffline } from "@/modules/offline/calm-offline";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
-export function OfflineStatus({ online }: { online: boolean }) {
+// `onBack`: online again after the icon showed (modules/app-shell/back-online.ts).
+export function OfflineStatus({ online, onBack }: { online: boolean; onBack?: () => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(false);
   const calm = useRef<ReturnType<typeof calmOffline> | null>(null);
   const box = useRef<HTMLSpanElement>(null);
+  const back = useLiveRef(onBack);
   // One calm for the component's life (its start counts for the grace);
   // every change of the connection goes to it. Stopping between two changes
   // drops nothing: after a change back online no timer is pending.
   useSubscription(() => {
     const c = (calm.current ??= calmOffline((value) => {
       setShown(value);
-      if (!value) setOpen(false);
+      if (value) return;
+      setOpen(false);
+      back.current?.();
     }));
     c.update(online);
     return () => c.stop();
-  }, [online]);
+  }, [online, back]);
   const explanation = t(
     "Offline – du siehst den zuletzt gespeicherten Stand. Textänderungen werden später abgeglichen.",
     "Offline – you see the last saved state. Text changes are synced later.",
@@ -39,6 +45,7 @@ export function OfflineStatus({ online }: { online: boolean }) {
   useEventListener(target, "keydown", (event) => {
     if (event.key === "Escape") setOpen(false);
   });
+  useBackLayer(open, () => setOpen(false));
   // The live region stays in place (an empty one while online), so the
   // word "Offline" arriving in it is announced once; going back online
   // only empties it, without an announcement.
@@ -48,7 +55,7 @@ export function OfflineStatus({ online }: { online: boolean }) {
         {shown ? t("Offline", "Offline") : ""}
       </span>
       {shown && (
-        <span className="offline-tints above-sheet:relative ml-auto inline-flex flex-none items-center" ref={box}>
+        <span className="offline-tints phone:relative ml-auto inline-flex flex-none items-center" ref={box}>
           <button
             type="button"
             className="icon-button offline-status-button text-offline-icon [background:var(--offline-bg)] hover-any:[background:var(--offline-bg-hover)] aria-expanded:[background:var(--offline-bg-hover)]"
@@ -60,9 +67,11 @@ export function OfflineStatus({ online }: { online: boolean }) {
           >
             <WifiSlash size={18} weight="bold" />
           </button>
+          {/* Phones: the bar's other buttons are right of the icon, so the note
+              takes the bar's width instead of hanging off the screen. */}
           {open && (
             <span
-              className="offline-status-note absolute top-[calc(100%+0.375rem)] right-0 at-sheet:right-3 z-60 w-max max-w-[min(20rem,calc(100vw-1.5rem))] rounded-[0.5rem] border border-offline-border bg-offline-bg px-3 py-2 text-md leading-[1.4] text-offline-text shadow-offline-note"
+              className="offline-status-note absolute top-[calc(100%+0.375rem)] right-0 max-phone:right-3 max-phone:left-3 z-60 w-max max-phone:w-auto max-w-[min(20rem,calc(100vw-1.5rem))] max-phone:max-w-none rounded-[0.5rem] border border-offline-border bg-offline-bg px-3 py-2 text-md leading-[1.4] text-offline-text shadow-offline-note"
               id="offline-status-note"
               role="note"
             >

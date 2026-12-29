@@ -57,6 +57,7 @@ import {
 } from "@/modules/notebooks/ink/audio-sync";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type Info = { recordings: NotebookRecording[]; canEdit: boolean; room: number | null; chunkBytes: number };
 type Live = {
@@ -707,6 +708,7 @@ export function useNotebookAudio({
     event.stopPropagation();
     setMenu(false);
   }, true);
+  useBackLayer(menu, () => setMenu(false));
   const download = async (recording: NotebookRecording) => {
     setMenu(false);
     const fetchBlob = async () => {

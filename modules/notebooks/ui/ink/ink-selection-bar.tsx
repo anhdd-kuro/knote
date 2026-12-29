@@ -12,6 +12,7 @@ import dynamic from "@/modules/ui/ui/lazy-view";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { swatchStyle } from "./panel-parts";
 import { useRef, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import {
   Copy,
   CopySimple,
@@ -42,7 +43,7 @@ import type { InkAiInsert } from "./ai-convert";
 import type { InkEditor } from "./use-ink-editor";
 
 // Loaded when opened.
-const AiConvertDialog = dynamic(() => import("./ai-convert").then((m) => m.AiConvertDialog), { ssr: false });
+const AiConvertDialog = dynamic(() => loadView(() => import("./ai-convert").then((m) => m.AiConvertDialog)), { ssr: false });
 
 export function InkSelectionBar({
   editor,

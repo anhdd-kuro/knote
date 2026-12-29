@@ -5,7 +5,7 @@
 import type { DrawBlockOptions } from "@/modules/notebooks/ui/ink/draw-block-options";
 export type { DrawBlockOptions } from "@/modules/notebooks/ui/ink/draw-block-options";
 import { lazy, Suspense } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { DrawBlock, DRAW_BLOCK_WIDTH, drawBlockHeight } from "@/modules/document-model/draw-block-node";
 import { useT } from "@/modules/i18n/ui/i18n";

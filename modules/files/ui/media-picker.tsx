@@ -160,7 +160,6 @@ export function MediaPickerList({
               className="media-picker-pick flex flex-col gap-fixed-3 w-full min-w-0 p-0 text-left"
               disabled={!!choosing}
               onClick={() => choose(item).catch(console.error)}
-              aria-label={t(`${item.name} einfügen (aus „${item.pageTitle}“)`, `Insert ${item.name} (from “${item.pageTitle}”)`)}
             >
               <span className="media-picker-thumb flex items-center justify-center aspect-4/3 bg-surface text-secondary-text overflow-hidden">
                 {item.kind === "image" ? (
@@ -173,7 +172,7 @@ export function MediaPickerList({
               </span>
               <span className="media-picker-name text-md overflow-hidden text-ellipsis whitespace-nowrap" title={item.name}>
                 {item.name}
-              </span>
+              </span>{" "}
               <small className="muted">
                 {size(item.size)} · {item.pageTitle || t("Ohne Titel", "Untitled")}
               </small>

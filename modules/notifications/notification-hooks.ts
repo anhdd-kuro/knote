@@ -10,7 +10,7 @@
 // On globalThis because bundles may hold this module more than once.
 import type { DatabaseSettings } from "@/modules/shared/database-settings-schema";
 import type { DoneDueSettings } from "@/modules/shared/done-rule";
-import type { Identity, Page, Row } from "@/modules/shared/types";
+import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import type { RelaySender } from "./push-relay";
 import type { WeeklyDigest } from "@/modules/notifications/digest-types";
 import type { Locale } from "@/modules/i18n/i18n";
@@ -78,6 +78,12 @@ export type NotificationHooks = {
   databases: {
     // The stored settings of a database (done and due rules, sprints), {} when unreadable.
     settings(pageId: string): Promise<DoneDueSettings & Pick<DatabaseSettings, "sprints">>;
+    // A record's title as people read it (modules/database-model/record-title.ts).
+    // The language is always named: the registered function may come from
+    // another copy of modules/platform/content-locale.ts.
+    recordTitle(fields: Field[], cells: Row["cells"], locale: Locale): Promise<string>;
+    // A number in its property's format (modules/database-model/cell-label.ts).
+    numberLabel(field: Field, value: Row["cells"][string], locale: Locale): string;
   };
   recordAccess: {
     visibleRows<T extends AccessRow>(user: Identity, page: Page, rows: T[]): Promise<T[]>;

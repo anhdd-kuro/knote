@@ -69,6 +69,15 @@ export async function readClipboard(clipboard: ClipboardReader): Promise<Clipboa
 
 export const emptyContent = (content: ClipboardContent) => !content.html && !content.text && !content.files.length;
 
+// A paste event as from the keys. Firefox gives an event a script makes an
+// empty clipboard instead of `data` (the browser's own paste has everything):
+// it gets `data` by hand. Null stays null for the caller to see.
+export function pasteEvent(data: DataTransfer): ClipboardEvent {
+  const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+  if (event.clipboardData && event.clipboardData !== data) Object.defineProperty(event, "clipboardData", { value: data });
+  return event;
+}
+
 // The parts of the editor's view a paste needs (an EditorView has them).
 export type PasteTarget = Pick<EditorView, "pasteHTML" | "pasteText"> & { dom: Pick<EventTarget, "dispatchEvent"> };
 
@@ -88,7 +97,7 @@ export function pasteContent(view: PasteTarget, content: ClipboardContent): bool
     data = null;
   }
   if (data) {
-    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    const event = pasteEvent(data);
     if (event.clipboardData) {
       view.dom.dispatchEvent(event);
       return true;

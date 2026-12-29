@@ -398,7 +398,7 @@ function Usage({ view, amount, t }: { view: AiRuleView; amount: (n: number) => s
   if (view.scope === "role") return null;
   return (
     <div className="ai-rule-usage p-[theme(--spacing-fixed-8)_0_theme(--spacing-fixed-2)] [border-top:theme(--spacing-fixed-1)_solid_var(--border)]">
-      <p className="ai-rule-usage-head m-[0_0_theme(--spacing-fixed-8)] text-secondary-text [font-size:var(--text-sm-plus)] [font-weight:500]">{view.scope === "group" ? t(`Verbrauch der ${view.members ?? 0} Mitglieder`, `Usage of the ${view.members ?? 0} members`) : t("Verbrauch", "Usage||quota")}</p>
+      <p className="ai-rule-usage-head m-[0_0_theme(--spacing-fixed-8)] text-secondary-text [font-size:var(--text-sm-plus)] [font-weight:500]">{view.scope === "group" ? (view.members === 1 ? t("Verbrauch von 1 Mitglied", "Usage of 1 member") : t(`Verbrauch der ${view.members ?? 0} Mitglieder`, `Usage of the ${view.members ?? 0} members`)) : t("Verbrauch", "Usage||quota")}</p>
       <ul className="ai-quota-bars">
         {view.usage.map((u) => {
           const share = u.limit !== null ? quotaShare({ limit: u.limit, used: u.used }) : 0;

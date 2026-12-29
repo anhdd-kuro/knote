@@ -9,6 +9,7 @@ import { Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { colorLabel } from "@/modules/document-model/ui/color-label";
 import { STATUS_COLORS, statusText } from "@/modules/document-model/page-blocks";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export default function StatusBadgePopover({
   text,
@@ -27,6 +28,7 @@ export default function StatusBadgePopover({
   const [value, setValue] = useState(text);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useBackLayer(true, onClose);
   const done = () => {
     onChange({ text: statusText(value), color });
     onClose();

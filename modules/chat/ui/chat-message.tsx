@@ -21,6 +21,7 @@ import { ChatComposer, type ComposerPage } from "./chat-composer";
 import { toComposer, type ChatMessage, type ComposerRef } from "@/modules/chat/chat-client";
 import { cn } from "@/modules/ui/cn";
 import type { CardColor, WebhookCard } from "@/modules/chat/chat-webhook-format";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export type MessageActions = {
   react: (m: ChatMessage, emoji: string, on: boolean) => void;
@@ -33,6 +34,8 @@ export type MessageActions = {
   pin?: (m: ChatMessage, on: boolean) => void;
   copyLink: (m: ChatMessage) => void;
   retry: (m: ChatMessage) => void;
+  // A message that was not sent, given up.
+  discard: (m: ChatMessage) => void;
   openPage: (pageId: string, rowId: string | null) => void;
 };
 
@@ -71,6 +74,7 @@ export function ChatMessageItem({
   const t = useT();
   const [editing, setEditing] = useState<{ text: string; refs: ComposerRef[] } | null>(null);
   const [reacting, setReacting] = useState(false);
+  useBackLayer(reacting, () => setReacting(false));
   // Imported from Slack by someone without an account here (modules/chat/chat-slack-import.ts),
   // or posted by an incoming webhook (modules/chat/chat-webhooks.ts): never a person.
   const name =
@@ -108,13 +112,13 @@ export function ChatMessageItem({
       <div className="min-w-0 flex-1">
         {!runOn && (
           <header className="flex items-baseline gap-2">
-            <strong>{name}</strong>
+            <strong className="min-w-0 wrap-anywhere">{name}</strong>
             {m.webhook && (
               <span className="no-select self-center rounded-fixed-4 bg-hover px-1.25 text-2xs leading-4 font-semibold tracking-[0.02em] text-secondary-text uppercase" title={t("Von einem eingehenden Webhook gepostet", "Posted by an incoming webhook")}>
                 {t("Webhook", "Webhook")}
               </span>
             )}
-            <time dateTime={when.toISOString()} title={full} className="text-xs text-muted-foreground">
+            <time dateTime={when.toISOString()} title={full} className="flex-none text-xs text-muted-foreground">
               {timeOf(m.createdAt)}
             </time>
             {pinned && (
@@ -217,12 +221,15 @@ export function ChatMessageItem({
             {t("Nicht gesendet.", "Not sent.")}{" "}
             <button type="button" className="link-button underline" onClick={() => actions.retry(m)}>
               {t("Erneut senden", "Send again")}
+            </button>{" "}
+            <button type="button" className="link-button underline" onClick={() => actions.discard(m)}>
+              {t("Verwerfen", "Discard")}
             </button>
           </p>
         )}
       </div>
       {live && !editing && (
-        <div className="absolute -top-3.5 right-4 hidden gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-raised chat-narrow:right-2 hover-hover:message-hover:flex message-focus:flex has-[[data-state=open]]:flex" role="toolbar" aria-label={t("Aktionen der Nachricht", "Message actions")}>
+        <div className="absolute -top-3.5 right-4 hidden gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-raised chat-narrow:right-2 not-any-pointer-coarse:hover-hover:message-hover:flex message-focus:flex has-[[data-state=open]]:flex" role="toolbar" aria-label={t("Aktionen der Nachricht", "Message actions")}>
           {mayPost && (
             <span className="relative">
               <button type="button" className="icon-button" aria-label={t("Reagieren", "React")} title={t("Reagieren", "React")} aria-expanded={reacting} onClick={() => setReacting(!reacting)}>

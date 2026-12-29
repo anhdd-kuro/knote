@@ -5,6 +5,7 @@
 // sign-on, the SSO groups mapped centrally, and the directories (SCIM,
 // LDAP) – each as a card with its state.
 import { useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { MagicWand } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SsoMappings } from "@/modules/auth/ui/sso-mappings";
@@ -16,8 +17,9 @@ import { AdminLoading } from "../shell";
 import { APP_DAY_CHOICES, REMEMBER_DAY_CHOICES, SESSION_HOUR_CHOICES } from "@/modules/auth/session-choices";
 import { AdminStatus, FixLink, InstanceNumber, InstanceSelect, InstanceSwitch, useDocs, type StatusItem } from "./parts";
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { counted } from "@/modules/i18n/counted";
 // The setup wizard loads when it opens (the settings bundle stays small).
-const SsoWizard = dynamic(() => import("../sso-wizard").then((m) => ({ default: m.SsoWizard })), { ssr: false });
+const SsoWizard = dynamic(() => loadView(() => import("../sso-wizard").then((m) => ({ default: m.SsoWizard }))), { ssr: false });
 
 export default function SigninSection() {
   const t = useT();
@@ -309,7 +311,7 @@ export default function SigninSection() {
             )}
             standard={t(`Standard (${sessions.env.rememberDays} Tage)`, `Default (${sessions.env.rememberDays} days)`)}
             parse={Number}
-            options={REMEMBER_DAY_CHOICES.map((d) => ({ value: String(d), label: t(`${d} Tage`, `${d} days`) }))}
+            options={REMEMBER_DAY_CHOICES.map((d) => ({ value: String(d), label: counted(t, "days", d) }))}
           />
           <InstanceSelect
             field="appSessions"
@@ -334,7 +336,7 @@ export default function SigninSection() {
               )}
               standard={t(`Standard (${sessions.env.appDays} Tage)`, `Default (${sessions.env.appDays} days)`)}
               parse={Number}
-              options={APP_DAY_CHOICES.map((d) => ({ value: String(d), label: t(`${d} Tage`, `${d} days`) }))}
+              options={APP_DAY_CHOICES.map((d) => ({ value: String(d), label: counted(t, "days", d) }))}
             />
           )}
         </SettingGroup>

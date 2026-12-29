@@ -3,14 +3,17 @@ import { IN_MEMORY_FILE_MB } from "@/modules/instance/upload-limit";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { id, one, onTransactionRollback, transaction } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { filesTable } from "@/modules/platform/db-schema/files";
+import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireMember, requirePage, spaceRole } from "@/modules/workspaces/permissions";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { enforceUserStorage, maxUploadMbFor } from "@/modules/admin/user-limits";
 import { verifiedMime } from "@/modules/files/upload-safety";
+import { requireRecordParent } from "@/modules/record-access/record-parent";
 import { createPage } from "@/modules/workspaces/seed";
 import { writeWhiteboard } from "./whiteboard";
 import {
@@ -105,7 +108,7 @@ export function boardTitle(name: string) {
 
 const target = z.union([
   z.object({ pageId: z.uuid() }),
-  z.object({ workspaceId: z.uuid(), spaceId: z.uuid(), parentId: z.uuid().optional() }),
+  z.object({ workspaceId: z.uuid(), spaceId: z.uuid(), parentId: z.uuid().optional(), parentRowId: z.uuid().optional() }),
 ]);
 // pageId: items for an existing board, which the board places itself
 // (images already stored). Otherwise a new whiteboard page is created.
@@ -143,10 +146,13 @@ export async function importWhiteboardFile(
     const parent = await requirePage(user, where.parentId, true);
     if (parent.space_id !== space.id)
       throw new HttpError(400, "Übergeordnete Seite liegt in anderem Bereich.");
-  }
+    // Below a record of the parent database (#231).
+    if (where.parentRowId) await requireRecordParent(user, parent, where.parentRowId);
+  } else if (where.parentRowId) throw new HttpError(400, "Die Datenbank des Eintrags fehlt.");
   const board = await readBoard(name, bytes);
   return await transaction(async () => {
     const pageId = await createPage(where.workspaceId, space.id, user.id, boardTitle(name), "whiteboard", where.parentId || null);
+    if (where.parentRowId) await orm.update(pagesTable).set({ parent_row_id: where.parentRowId }).where(eq(pagesTable.id, pageId));
     const urls = await storeBoardImages(user, pageId, where.workspaceId, board);
     await writeWhiteboard(pageId, boardState(board, urls));
     return { pageId, format: board.format, replaced: board.replaced, items: board.items.length };

@@ -74,7 +74,7 @@ test("a dashboard from a description: proposal, follow-up, apply", async ({ page
       return { tiles: [current[0], { ...chart, kind: "donut" }, { type: "chart", title: "Nach Status", source: id, kind: "horizontal", xField: "status" }] };
     };
     await page.goto(`/#page=${dashboard}`);
-    const welcome = page.getByRole("dialog", { name: "Willkommen bei Flowplan" });
+    const welcome = page.getByRole("dialog", { name: "Willkommen bei K-Note" });
     if (await welcome.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Mit KI erstellen" }).click();
     const dialog = page.getByRole("dialog", { name: "Mit KI erstellen" });

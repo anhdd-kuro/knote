@@ -3,7 +3,7 @@
 // openSheet() opens it from anywhere (viewer-host.tsx). An .xls is only
 // downloaded.
 import { lazy } from "react";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { SHEET } from "./viewer-kinds";
 

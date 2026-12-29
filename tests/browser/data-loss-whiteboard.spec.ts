@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as Y from "yjs";
-import { commandSaves, createPage, dataLossTests, goTo, keptOrSaved, type Editor, type Server } from "./data-loss";
+import { commandSaves, createPage, dataLossTests, saves, goTo, keptOrSaved, toldOverwritten, type Editor, type Server } from "./data-loss";
 
 // What waits is sent again after 10 to 30 s, and a test waits for that more than once.
 test.describe.configure({ timeout: 180_000 });
@@ -13,7 +13,7 @@ const note = (page: Page, n = 0) => board(page).locator(".wb-sticky").nth(n);
 async function whiteboard(server: Server): Promise<Editor> {
   const { id } = await createPage(server, "whiteboard", "Verlust Whiteboard");
   const read = async () => {
-    const { whiteboard: stored, snapshots }: { whiteboard: { state: string; generation: string }; snapshots: { id: string }[] } = await (await server.request.get(`/api/pages/${id}`)).json();
+    const { whiteboard: stored, snapshots }: { whiteboard: { state: string; generation: string }; snapshots: { id: string; kind?: string; title: string }[] } = await (await server.request.get(`/api/pages/${id}`)).json();
     const doc = new Y.Doc();
     Y.applyUpdate(doc, Buffer.from(stored.state, "base64"));
     return { doc, generation: stored.generation, snapshots };
@@ -46,7 +46,7 @@ async function whiteboard(server: Server): Promise<Editor> {
       if (typed === "done") await page.keyboard.press("Escape");
     },
     shows: (page, text) => expect(at(page, text)).toHaveCount(1, { timeout: 20_000 }),
-    waiting: (page) => expect(board(page).getByText(/^(Offline|Speichern fehlgeschlagen)$/).first()).toBeAttached({ timeout: 20_000 }),
+    waiting: (page) => expect(board(page).getByText(/^(Offline|Nicht gespeichert|Verbindung unterbrochen – wird wiederholt …)$/).first()).toBeAttached({ timeout: 20_000 }),
     saved: (page) => expect(board(page).getByText("Gespeichert", { exact: true }).first()).toBeAttached({ timeout: 40_000 }),
     arrived: (text, timeout) => expect.poll(async () => (await texts()).join("|").split(text).length - 1, { timeout }).toBe(1),
     unsent: "kept",
@@ -58,25 +58,32 @@ async function whiteboard(server: Server): Promise<Editor> {
       await expect.poll(async () => (await texts()).sort(), { timeout: 30_000 }).toEqual(["Eins links", "Zwei rechts"]);
       await Promise.all([page.keyboard.press("Escape"), other.keyboard.press("Escape")]);
       await expect(note(other, 0)).toContainText("links");
-      // The same note at the same moment – today's behaviour, an open
-      // question: one text stays, the same for everybody, and nobody is
-      // told. The text of an element is one value, not letters.
+      // The same note at the same moment: one text stays, the same for
+      // everybody, and the one whose text went is told. The text of an
+      // element is one value, not letters.
+      // Neither hears of the other before both have written.
+      const lines = await Promise.all([page, other].map((tab) => saves(tab.context(), editor, "lose")));
       await Promise.all([write(page, "Eins", "A"), write(other, "Eins", "B")]);
       await Promise.all([page.keyboard.press("Escape"), other.keyboard.press("Escape")]);
+      await Promise.all(lines.map((line) => line.back()));
       await Promise.all([editor.saved(page), editor.saved(other)]);
       await expect.poll(async () => (await texts()).filter((t) => t.startsWith("Eins links ")).map((t) => t.slice(11)).join("|"), { timeout: 20_000 }).toMatch(/^(A|B)$/);
       const winner = (await texts()).find((t) => t.startsWith("Eins links "))!;
       for (const tab of [page, other]) await expect(at(tab, winner)).toHaveCount(1, { timeout: 20_000 });
+      await toldOverwritten(winner, [[page, "Eins links A"], [other, "Eins links B"]]);
     },
     replaced: async (page, text, back) => {
       await server.command({ action: "snapshot.restore", pageId: id, snapshotId: (await read()).snapshots.at(-1)!.id });
       await back();
-      // Kept on this device, and the top bar says so and why.
-      const waiting = page.locator(".topbar .unsent-note-button");
-      await expect(waiting).toBeVisible({ timeout: 60_000 });
-      await waiting.click();
-      await expect(page.getByRole("dialog", { name: "Nicht gesendet" })).toContainText("durch eine andere Version ersetzt", { timeout: 60_000 });
+      // Kept as a version, and told; the board stays as it was restored.
+      await expect(page.getByText("Nicht gesendete Änderungen als Version gesichert")).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator(".topbar .unsent-note-button")).toHaveCount(0, { timeout: 20_000 });
       expect((await texts()).join()).not.toContain(text);
+      const kept = (await read()).snapshots.find((s) => s.kind === "unsent")!;
+      expect(kept.title).toContain("Nicht gesendete Änderungen von");
+      // Restored, it is back.
+      await server.command({ action: "snapshot.restore", pageId: id, snapshotId: kept.id });
+      await editor.arrived(text, 20_000);
     },
   };
   return editor;

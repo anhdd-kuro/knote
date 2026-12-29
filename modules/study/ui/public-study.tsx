@@ -9,6 +9,7 @@
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { useState, useSyncExternalStore } from "react";
 import { useHydrated } from "@tanstack/react-router";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { ArrowsClockwise, Cards, GraduationCap } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Side } from "./card-parts";
@@ -25,7 +26,7 @@ const CONTEXT = "study-context text-center text-secondary-text text-lg";
 const EXTRA = "study-extra mt-3.5 text-secondary-text";
 const TURN = "text-button public-flashcard-turn self-end items-center gap-1 mt-auto text-[0.85rem]";
 
-const PublicPractice = dynamic(() => import("./public-practice"), { ssr: false });
+const PublicPractice = dynamic(() => loadView(() => import("./public-practice")), { ssr: false });
 
 // Until the script runs (or without JavaScript), a card turns with
 // <details>: the back opens below the front, in the server's HTML (#340).

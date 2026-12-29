@@ -22,6 +22,7 @@ import { MarketplaceLink, PublishButton } from "@/modules/editor-kit/ui/marketpl
 import type { MarketplaceClientConfig } from "@/modules/shared/marketplace-client-config";
 import type { FlowletOrigin } from "@/modules/flowlets/flowlet-signature";
 import type { ConsentState } from "@/modules/flowlets/flowlets";
+import { counted } from "@/modules/i18n/counted";
 
 type Flowlet = {
   id: string;
@@ -289,7 +290,7 @@ export function FlowletSettings({ workspaceId, owner, marketplace, onError }: { 
                           day(v.createdAt),
                           v.author,
                           v.marketplace ? t(`Marketplace, von ${v.marketplace.publisher}`, `Marketplace, by ${v.marketplace.publisher}`) : v.source === "ai" && t("mit KI", "with AI"),
-                          t(`${v.files} Dateien`, `${v.files} files`),
+                          counted(t, "files", v.files),
                           size(v.size),
                           v.hash.slice(0, 12),
                         ]

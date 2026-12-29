@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { templateFilesTable } from "@/modules/platform/db-schema/template-files";
 import { templatesTable } from "@/modules/platform/db-schema/templates";
+import { withoutRecordValueRefs } from "@/modules/document-model/record-value-node";
 import { withoutFlowletData } from "@/modules/document-model/flowlet-copy";
 import { HttpError } from "@/modules/platform/http-error";
 import { cleanHtml } from "@/modules/document-model/document-server";
@@ -60,7 +61,7 @@ export async function publicTemplate(id: string) {
   return {
     ...template,
     categoryLabel: categoryLabels[template.category] || "",
-    html: html.success ? await withoutFlowletData(cleanHtml(html.data)) : "",
+    html: html.success ? withoutRecordValueRefs(await withoutFlowletData(cleanHtml(html.data))) : "",
     fields: payload.database?.fields || [],
     rows: (payload.rows || []).slice(0, 100),
   };

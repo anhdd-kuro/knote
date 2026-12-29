@@ -16,7 +16,7 @@ import { pageInkDocs, writeSurface, inkBlockIds } from "@/modules/notebooks/page
 import { emptyInk, hasInk, parseInk, serializeInk } from "@/modules/shared/ink/model";
 import { aliasList, pageAliases, storedAliases } from "@/modules/shared/aliases";
 import { MAX_TILES, parseTiles } from "@/modules/document-model/dashboard-schema";
-import { whiteboardData, writeWhiteboard } from "@/modules/whiteboards/whiteboard";
+import { whiteboardArchive, writeWhiteboard } from "@/modules/whiteboards/whiteboard";
 import { parseRecordLayout, recordLayoutSchema } from "@/modules/database-model/record-layout";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
 import { visibleFields } from "@/modules/database-model/visible-fields";
@@ -46,6 +46,7 @@ import { remapViewReferences } from "@/modules/database-model/view-references";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
 import { readablePickerFilters } from "@/modules/database-model/relation-default-filter-server";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
+import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import {
   savedRowTemplateSchema,
   savedDatabaseTemplateSchema,
@@ -79,6 +80,7 @@ import { zipEntryName } from "@/modules/platform/zip-names";
 import { archiveFileLimit, isZipStart, MAX_RATIO, readZip } from "@/modules/instance/read-zip";
 export { readZip, type ZipOptions } from "@/modules/instance/read-zip";
 import { Readable } from "node:stream";
+import { open, readFile, stat } from "node:fs/promises";
 import { lazyZipEntry, readZipEntrySync, type ZipData, type ZipEntryRef } from "./zip-file";
 import { zipEntryMethod, zipEntryMismatch, zipError } from "./zip-errors";
 import { createHash } from "node:crypto";
@@ -100,7 +102,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { MAX_TEMPLATE_PAYLOAD } from "@/modules/shared/template-rules";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
-import { all, one, run, id, nowText, transaction, audit, sql } from "@/modules/platform/db";
+import { all, one, run, id, inTransaction, nowText, transaction, audit, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { commentsTable } from "@/modules/platform/db-schema/comments";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
@@ -123,20 +125,24 @@ import { todayFavoritesTable } from "@/modules/platform/db-schema/today-favorite
 import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { SPACE_ORDER } from "@/modules/workspaces/space-order";
 import { requireMember, pageRole, spaceRole, isGuest } from "@/modules/workspaces/permissions";
+import { canSeeScopedTemplate } from "@/modules/documents/meta-scope-server";
 import { applyPortableMeta, canManageTaxonomy, importTaxonomy, portableMeta, portableMetaSchema, workspaceProperties, workspaceTags } from "@/modules/documents/page-properties-server";
 import { PAGE_PROPERTY_TYPES } from "@/modules/document-model/page-properties";
 import { HttpError } from "@/modules/platform/http-error";
-import { ARCHIVE_LIMIT, EXPANDED_LIMIT, MANIFEST_LIMIT, MANIFEST_TOO_LARGE, writeZip, zipFile, type ArchiveEntry, type Spooled } from "@/modules/platform/zip-write";
+import { ARCHIVE_LIMIT, EXPANDED_LIMIT, MANIFEST_LIMIT, MANIFEST_TOO_LARGE, writeZip, zipFile, type ArchiveEntry, type Spooled, type ZipEntry } from "@/modules/platform/zip-write";
 export { ARCHIVE_LIMIT, writeZip, type ArchiveEntry, type Spooled };
 import { field, view } from "@/modules/databases/database-schema";
 import { cleanHtml, htmlState, storedDocument } from "@/modules/document-model/document-server";
 import { packVersion, versionHtml } from "@/modules/document-model/version-payload";
 import type { Identity, Page, Field, Space } from "@/modules/shared/types";
 import { MAX_ARCHIVE_ROWS } from "./archive-limits";
-import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
-import { publishUpload, uploadSource } from "@/modules/platform/storage";
+import { filterAsync, flatMapAsync, forEachLimited, mapAsync } from "@/modules/shared/each-async";
+import { contentSource, publishUpload, uploadPath } from "@/modules/platform/storage";
+import { ABORTED_MESSAGE, offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
+import { sha256File } from "@/modules/files/file-hashes";
 import { withOptionColors } from "@/modules/database-model/option-colors";
 import { FORMER_NAMES_MAX, formerNames } from "@/modules/files/file-live-names";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // Workspace archives stream files from and to disk, so they may be large.
 export const LARGE_ARCHIVE_LIMIT = 2 * 1024 * 1024 * 1024;
@@ -149,18 +155,6 @@ const MAX_ARCHIVE_FILES = 20000;
 export { MAX_ARCHIVE_ROWS };
 const MAX_ARCHIVE_PAGES = 50_000;
 const entrySize = (e: ArchiveEntry) => (Buffer.isBuffer(e) ? e.length : e.size);
-function fileDigest(path: string) {
-  const hash = createHash("sha256"),
-    fd = openSync(path, "r"),
-    chunk = Buffer.alloc(1024 * 1024);
-  try {
-    for (let n; (n = readSync(fd, chunk, 0, chunk.length, null)) > 0;)
-      hash.update(chunk.subarray(0, n));
-  } finally {
-    closeSync(fd);
-  }
-  return hash.digest("hex");
-}
 const entryHash = (e: ArchiveEntry) =>
   Buffer.isBuffer(e) ? createHash("sha256").update(e).digest("hex") : e.sha256;
 const entryBytes = (e: ArchiveEntry) =>
@@ -394,6 +388,8 @@ export const archiveSchema = z.object({
         meta: portableMetaSchema,
         locked: z.number().int().min(0).max(1),
         full_width: z.number().int().min(0).max(1),
+        // Folders: also for the folders below (#1899); left out when off.
+        full_width_below: z.number().int().min(0).max(1).optional(),
         // Numbered captions (#84); left out when off.
         caption_numbers: z.number().int().min(0).max(1).optional(),
         font: z.enum(["sans", "serif", "mono"]),
@@ -535,7 +531,16 @@ const updatePage = (pageId: string, values: Partial<typeof pagesTable.$inferInse
 function digest(bytes: Buffer) {
   return createHash("sha256").update(bytes).digest("hex");
 }
-async function snapshotFor(user: Identity, wid: string) {
+const NO_HASH = "0".repeat(64);
+type StoredFile = { id: string; name: string | null; seq: number | null; content_key: string | null };
+type ArchiveSnapshot = {
+  manifest: Uint8Array;
+  binaries: [string, Buffer][];
+  chatFiles: StoredFile[];
+  files: { stored: StoredFile; json: string }[];
+  bytes: number;
+};
+async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot> {
   await requireMember(user, wid);
   // Readable pages; journals behind a PIN stay out until unlocked.
   const locked = await lockedPageIds(user, wid);
@@ -550,10 +555,26 @@ async function snapshotFor(user: Identity, wid: string) {
   const shown = (pageId: string, rowId: string | null | undefined) => !rowId || !hiddenRows.get(pageId)?.has(rowId);
   const pageIds = new Set(pages.map((p) => p.id));
   const spaceIds = new Set(pages.map((p) => p.space_id));
-  const binaries = new Map<string, ArchiveEntry>();
+  // Raw: whole rows as Spaces for spaceRole(), in SPACE_ORDER (a raw fragment).
+  const shownSpaces = await filterAsync(await all<Space & { position: number | null }>(`SELECT * FROM spaces WHERE workspace_id=? ORDER BY ${SPACE_ORDER}`, wid), async (s) => await spaceRole(user, s) || spaceIds.has(s.id));
+  const f = filesTable;
+  const storedFiles = (await flatMapAsync(pages, async (p) => (await orm
+    .select({ id: f.id, page_id: f.page_id, name: f.name, mime: f.mime, seq: f.seq, content_key: f.content_key, former_names: f.former_names, in_folder: f.in_folder, created_at: f.created_at })
+    .from(f)
+    .where(eq(f.page_id, p.id))).map((file) => ({ ...file, page: p })))).filter((file) => !hiddenFiles.has(file.id));
+  if (storedFiles.length > MAX_ARCHIVE_FILES)
+    throw new HttpError(413, "Höchstens 20.000 Dateien pro Inhaltsarchiv.");
+  const binaries = new Map<string, Buffer>();
+  const chatFiles = new Map<string, StoredFile>();
   let bytes = 0;
-  // Space-scoped tags, definitions and templates (#136) only of spaces the
-  // person may open – as in the tag picker and the template gallery.
+  let written = 0;
+  const count = (json: string) => {
+    written += Buffer.byteLength(json);
+    if (written > MANIFEST_LIMIT) throw new HttpError(413, MANIFEST_TOO_LARGE);
+  };
+  // Space-scoped tags and definitions (#136) only of spaces the person may
+  // open – as in the tag picker; templates as in the gallery
+  // (canSeeScopedTemplate()).
   const owner = await canManageTaxonomy(user, wid);
   const spaceVisible = new Map<string, boolean>();
   const canOpenSpace = async (spaceId: string | null | undefined) => {
@@ -650,16 +671,9 @@ async function snapshotFor(user: Identity, wid: string) {
       for (const channel of chat.channels)
         for (const message of channel.messages)
           for (const f of message.files ?? []) {
-            const path = await uploadSource(f.id);
-            let size: number;
-            try {
-              size = statSync(path).size;
-            } catch {
-              throw new HttpError(409, `Datei „${f.name}“ fehlt auf dem Server. Sicherung abgebrochen.`);
-            }
-            bytes += size;
-            if (bytes > EXPANDED_LIMIT) throw new HttpError(413, "Dateien überschreiten 4 GB pro Inhaltsarchiv.");
-            binaries.set(`chat-files/${f.id}`, { path, size, sha256: fileDigest(path) } satisfies Spooled);
+            const file = await one<StoredFile>("SELECT id,name,seq,content_key FROM files WHERE id=?", f.id);
+            if (!file) throw new HttpError(409, fileMissing(f));
+            chatFiles.set(f.id, file);
           }
       return { chat };
     })()),
@@ -675,7 +689,7 @@ async function snapshotFor(user: Identity, wid: string) {
     )
       .filter((f) => pageIds.has(f.page_id))
       .map((f) => f.page_id),
-    templates: await mapAsync(await filterAsync(await archivedTemplates(wid, user.id, await isGuest(user, wid)), async (t) => t.created_by === user.id || await canOpenSpace(t.space_id)), async ({ space_id: _space, created_by: _by, ...t }) => ({
+    templates: await mapAsync(await filterAsync(await archivedTemplates(wid, user.id, await isGuest(user, wid)), async (t) => t.created_by === user.id || await canSeeScopedTemplate(user, { workspace_id: wid, space_id: t.space_id })), async ({ space_id: _space, created_by: _by, ...t }) => ({
       ...t,
       // The columns the archive takes (the row is not copied whole).
       files: (
@@ -710,10 +724,8 @@ async function snapshotFor(user: Identity, wid: string) {
     })),
     // In the workspace's order; `position` keeps it on import.
     spaces: await (async () => {
-      // Raw: whole rows as Spaces for spaceRole(), in SPACE_ORDER (a raw fragment).
-      const shown = await filterAsync(await all<Space & { position: number | null }>(`SELECT * FROM spaces WHERE workspace_id=? ORDER BY ${SPACE_ORDER}`, wid), async (s) => await spaceRole(user, s) || spaceIds.has(s.id));
-      const kept = new Set(shown.map((s) => s.id));
-      return shown.map((s, i) => ({
+      const kept = new Set(shownSpaces.map((s) => s.id));
+      return shownSpaces.map((s, i) => ({
         id: s.id,
         name: s.name,
         icon: s.icon,
@@ -761,6 +773,7 @@ async function snapshotFor(user: Identity, wid: string) {
         ...(!!(await portableMeta(p.id)) && { meta: await portableMeta(p.id) }),
         locked: p.locked,
         full_width: p.full_width,
+        ...(!!p.full_width_below && { full_width_below: 1 }),
         ...(!!p.caption_numbers && { caption_numbers: 1 }),
         font: p.font,
         form: await (async () => {
@@ -809,16 +822,16 @@ async function snapshotFor(user: Identity, wid: string) {
                     created_by: _by,
                     role: _role,
                     ...r
-                  }) => ({
-                    ...r,
-                    cells: JSON.parse(r.cells),
-                    snapshots: await orm
+                  }) => {
+                    const cells = JSON.parse(r.cells);
+                    const snapshots = await orm
                       .select({ html: rowSnapshotsTable.html, created_at: rowSnapshotsTable.created_at })
                       .from(rowSnapshotsTable)
                       .where(eq(rowSnapshotsTable.row_id, r.id))
-                      .orderBy(asc(rowSnapshotsTable.created_at), asc(rowSnapshotsTable.seq)),
-                    ...(await recordInkArchive(p.id, r.id)),
-                  }),
+                      .orderBy(asc(rowSnapshotsTable.created_at), asc(rowSnapshotsTable.seq));
+                    count(JSON.stringify({ id: r.id, cells, content: r.content, position: r.position, created_at: r.created_at, updated_at: r.updated_at, snapshots }));
+                    return { ...r, cells, snapshots, ...(await recordInkArchive(p.id, r.id)) };
+                  },
                 ),
                 templates: await mapAsync(await orm
                   .select({ id: rowTemplatesTable.id, name: rowTemplatesTable.name, cells: rowTemplatesTable.cells, html: rowTemplatesTable.html, is_default: rowTemplatesTable.is_default })
@@ -840,14 +853,17 @@ async function snapshotFor(user: Identity, wid: string) {
                       )
                     ).map((r) => r.id),
                   ),
+                  new Set(shownSpaces.map((s) => s.id)),
                 )),
               },
             }
           : {
-              html:
-                (await documentHtml(p.id))?.html ||
-                "",
-              ...(p.kind === "whiteboard" && { whiteboard: (await whiteboardData(p)).state }),
+              html: await (async () => {
+                const html = await labelsFor(user, (await documentHtml(p.id))?.html || "");
+                count(JSON.stringify(html));
+                return html;
+              })(),
+              ...(p.kind === "whiteboard" && { whiteboard: await whiteboardArchive(p.id) }),
               ...(p.kind === "dashboard" && { dashboard: (await shownTiles(user, await dashboardTiles(p.id))).tiles }),
               ...(p.kind === "notebook" && { notebook: await notebookArchive(p.id) }),
               ...(p.kind === "workflow" && { workflow: await workflowArchive(p.id) }),
@@ -877,49 +893,141 @@ async function snapshotFor(user: Identity, wid: string) {
           .map(({ rich_body, ...c }) => (rich_body ? { ...c, content: richCommentSchema.parse(JSON.parse(rich_body)) } : c)),
       };
     }),
-    files: await flatMapAsync(pages, async (p) =>
-      await mapAsync((await orm
-        .select({ id: filesTable.id, page_id: filesTable.page_id, name: filesTable.name, mime: filesTable.mime, size: filesTable.size, former_names: filesTable.former_names, in_folder: filesTable.in_folder, created_at: filesTable.created_at })
-        .from(filesTable)
-        .where(eq(filesTable.page_id, p.id))).filter((f) => !hiddenFiles.has(f.id)), async (f) => {
-        const path = (await uploadSource(f.id));
-        let size: number;
-        try {
-          size = statSync(path).size;
-        } catch {
-          throw new HttpError(
-            409,
-            `Datei „${f.name}“ fehlt auf dem Server. Sicherung abgebrochen.`,
-          );
-        }
-        bytes += size;
-        if (bytes > EXPANDED_LIMIT)
-          throw new HttpError(
-            413,
-            "Dateien überschreiten 4 GB pro Inhaltsarchiv.",
-          );
-        // Files are streamed into the ZIP; only their checksum is computed here.
-        const data: Spooled = { path, size, sha256: fileDigest(path) };
-        binaries.set(`files/${f.id}`, data);
-        const { former_names, in_folder, created_at, ...file } = f;
-        const former = formerNames(former_names);
-        // Only for those who see it in the folder too.
-        const sender = await one<{ visit: string; name: string; email: string; file: string; at: number }>("SELECT v.id visit,v.name,v.email,c.name file,c.at FROM collect_files c JOIN collect_visits v ON v.id=c.visit_id WHERE c.file_id=?", f.id);
-        const collected = sender && ["editor", "owner"].includes((await pageRole(user, p)) ?? "") ? sender : null;
-        return { ...file, size: data.size, sha256: data.sha256, ...(!!in_folder && { in_folder: 1 as const, ...(!!created_at && { created_at: created_at.slice(0, 19) }) }), ...(former.length > 0 && { former_names: former }), ...(!!collected && { collected: { ...collected, at: Number(collected.at) } }), ...(await exportFileInk(f.id)) };
-      }),
-    ),
+    files: await mapAsync(storedFiles, async ({ former_names, in_folder, created_at, seq: _seq, content_key: _key, page, ...file }) => {
+      const former = formerNames(former_names);
+      // Only for those who see it in the folder too.
+      const sender = await one<{ visit: string; name: string; email: string; file: string; at: number }>("SELECT v.id visit,v.name,v.email,c.name file,c.at FROM collect_files c JOIN collect_visits v ON v.id=c.visit_id WHERE c.file_id=?", file.id);
+      const collected = sender && ["editor", "owner"].includes((await pageRole(user, page)) ?? "") ? sender : null;
+      return { ...file, size: 0, sha256: NO_HASH, ...(!!in_folder && { in_folder: 1 as const, ...(!!created_at && { created_at: created_at.slice(0, 19) }) }), ...(former.length > 0 && { former_names: former }), ...(!!collected && { collected: { ...collected, at: Number(collected.at) } }), ...(await exportFileInk(file.id)) };
+    }),
   };
-  if (binaries.size > MAX_ARCHIVE_FILES)
+  if (binaries.size + chatFiles.size + storedFiles.length > MAX_ARCHIVE_FILES)
     throw new HttpError(413, "Höchstens 20.000 Dateien pro Inhaltsarchiv.");
   await addDatabaseVersions(user, manifest, databaseVersions);
-  const validated = archiveSchema.parse(manifest);
-  const encoded = Buffer.from(JSON.stringify(validated));
-  if (encoded.length > MANIFEST_LIMIT) throw new HttpError(413, MANIFEST_TOO_LARGE);
-  if (encoded.length + bytes > EXPANDED_LIMIT)
-    throw new HttpError(413, "Inhaltsarchiv zu groß.");
-  binaries.set("flowplan.json", encoded);
-  return binaries;
+  const { files, ...rest } = archiveSchema.parse(manifest);
+  const encoded = Buffer.from(JSON.stringify(rest).slice(0, -1));
+  const described = files.map(({ size: _size, sha256: _hash, ...file }, i) => ({
+    stored: storedState(storedFiles[i]),
+    json: JSON.stringify(file).slice(0, -1),
+  }));
+  if (described.reduce((total, file) => total + Buffer.byteLength(file.json), encoded.length) > MANIFEST_LIMIT)
+    throw new HttpError(413, MANIFEST_TOO_LARGE);
+  return { manifest: encoded, binaries: [...binaries], chatFiles: [...chatFiles.values()], files: described, bytes };
+}
+export async function archiveSnapshot(user: Identity, wid: string, job: PoolJobOptions = {}): Promise<ArchiveSnapshot> {
+  const outermost = !inTransaction();
+  const read = () =>
+    transaction(async () => {
+      if (outermost && sql.name === "postgres") await run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      return await snapshotFor(user, wid);
+    });
+  return (await smallWorkspace(wid)) ? await read() : await offThread("export.archive", [user, wid], read, job);
+}
+const SMALL_ITEMS = 500;
+const SMALL_BYTES = 1024 * 1024;
+async function smallWorkspace(wid: string) {
+  const parts = await one<{ items: number; bytes: number }>(
+    `WITH own AS (SELECT id FROM pages WHERE workspace_id=?)
+      SELECT COUNT(*) items,COALESCE(SUM(size),0) bytes FROM (
+        SELECT COALESCE(octet_length(d.html),0)+COALESCE(octet_length(w.state),0) size FROM own LEFT JOIN documents d ON d.page_id=own.id LEFT JOIN whiteboards w ON w.page_id=own.id
+        UNION ALL SELECT octet_length(COALESCE(r.cells,''))+octet_length(COALESCE(r.content,'')) FROM rows r JOIN own ON own.id=r.page_id
+        UNION ALL SELECT COALESCE(s.html_bytes,octet_length(s.html),0) FROM snapshots s JOIN own ON own.id=s.page_id
+        UNION ALL SELECT 0 FROM files f JOIN own ON own.id=f.page_id
+        UNION ALL SELECT octet_length(COALESCE(m.text,'')) FROM chat_messages m JOIN chat_channels c ON c.id=m.channel_id WHERE c.workspace_id=?
+        LIMIT ${SMALL_ITEMS + 1}) parts`,
+    wid,
+    wid,
+  );
+  return Number(parts?.items) <= SMALL_ITEMS && Number(parts?.bytes) <= SMALL_BYTES;
+}
+const FILES_AT_ONCE = 4;
+const ROWS_AT_ONCE = 200;
+const FILES_TOO_LARGE = "Dateien überschreiten 4 GB pro Inhaltsarchiv.";
+const fileMissing = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ fehlt auf dem Server. Sicherung abgebrochen.`;
+const fileChanged = (file: Pick<StoredFile, "name">) => `Datei „${file.name ?? ""}“ wurde während der Sicherung geändert oder gelöscht. Bitte starte sie noch einmal.`;
+const storedState = ({ id, name, seq, content_key }: StoredFile): StoredFile => ({ id, name, seq, content_key });
+const contentKeyOf = (file: StoredFile) => file.content_key ?? file.id;
+class ContentChanged extends HttpError {}
+async function requireSameContent(files: StoredFile[]) {
+  const slots = files.map(() => "?").join(",");
+  const contents = await all<{ id: string; seq: number; content_key: string }>(
+    `SELECT id,seq,COALESCE(content_key,id) content_key FROM files WHERE id IN (${slots})
+      UNION ALL SELECT f.id,f.seq,v.content_key FROM file_versions v JOIN files f ON f.id=v.file_id WHERE v.content_key IN (${slots})`,
+    ...files.map((file) => file.id),
+    ...files.map(contentKeyOf),
+  );
+  const present = new Set(contents.map((content) => `${content.id} ${content.seq} ${content.content_key}`));
+  const changed = files.find((file) => !present.has(`${file.id} ${file.seq} ${contentKeyOf(file)}`));
+  if (changed) throw new ContentChanged(409, fileChanged(changed));
+}
+async function openContent(file: StoredFile, size: number) {
+  const path = await contentSource(file);
+  if (size <= CHUNK) {
+    const [read] = await Promise.allSettled([readFile(path)]);
+    await requireSameContent([file]);
+    if (read.status === "rejected") throw new HttpError(409, fileMissing(file));
+    return Readable.from([read.value]);
+  }
+  const [opened] = await Promise.allSettled([open(path)]);
+  try {
+    await requireSameContent([file]);
+  } catch (error) {
+    if (opened.status === "fulfilled") await opened.value.close();
+    throw error;
+  }
+  if (opened.status === "rejected") throw new HttpError(409, fileMissing(file));
+  return opened.value.createReadStream();
+}
+const CHUNK = 256 * 1024;
+function* chunks(bytes: Buffer) {
+  for (let at = 0; at < bytes.length; at += CHUNK) yield bytes.subarray(at, at + CHUNK);
+}
+export async function archiveEntries(snapshot: ArchiveSnapshot, signal?: AbortSignal) {
+  const { files, chatFiles } = snapshot;
+  const entries = new Map<string, ZipEntry>(snapshot.binaries);
+  let bytes = snapshot.bytes;
+  const proceed = () => {
+    if (signal?.aborted) throw new HttpError(499, ABORTED_MESSAGE);
+  };
+  proceed();
+  const stored = [...chatFiles.map((file) => ({ stored: file, json: "" })), ...files].map(({ stored: file, json }, i) => ({ file, json, hashed: i >= chatFiles.length, size: 0, mtime: new Date(0), sha256: "" }));
+  const count = (content: (typeof stored)[number], size: number) => {
+    bytes += size - content.size;
+    content.size = size;
+    if (bytes > EXPANDED_LIMIT) throw new HttpError(413, FILES_TOO_LARGE);
+  };
+  await forEachLimited(stored, FILES_AT_ONCE, async (content) => {
+    proceed();
+    const [found] = await Promise.allSettled([stat(uploadPath(contentKeyOf(content.file)))]);
+    if (found.status === "fulfilled") count(content, found.value.size);
+  });
+  for (let from = 0; from < stored.length; from += ROWS_AT_ONCE) {
+    const part = stored.slice(from, from + ROWS_AT_ONCE);
+    const missing: StoredFile[] = [];
+    await forEachLimited(part, FILES_AT_ONCE, async (content) => {
+      proceed();
+      const path = await contentSource(content.file);
+      const [found] = await Promise.allSettled([stat(path)]);
+      if (found.status === "rejected") return missing.push(content.file);
+      count(content, found.value.size);
+      content.mtime = found.value.mtime;
+      if (!content.hashed) return;
+      const [hashed] = await Promise.allSettled([sha256File(path)]);
+      if (hashed.status === "rejected") missing.push(content.file);
+      else content.sha256 = hashed.value;
+    });
+    await requireSameContent(part.map(({ file }) => file));
+    if (missing.length) throw new HttpError(409, fileMissing(missing[0]));
+  }
+  for (const { file, hashed, size, mtime } of stored)
+    entries.set(`${hashed ? "files" : "chat-files"}/${file.id}`, { size, mtime, open: async () => await openContent(file, size) });
+  const listed = stored.slice(chatFiles.length).map(({ json, size, sha256 }) => `${json},"size":${archiveSchema.shape.files.element.shape.size.parse(size)},"sha256":"${sha256}"}`);
+  proceed();
+  const manifest = Buffer.concat([snapshot.manifest, Buffer.from(`,"files":[${listed.join(",")}]}`)]);
+  if (manifest.length > MANIFEST_LIMIT) throw new HttpError(413, MANIFEST_TOO_LARGE);
+  if (manifest.length + bytes > EXPANDED_LIMIT) throw new HttpError(413, "Inhaltsarchiv zu groß.");
+  entries.set("flowplan.json", { size: manifest.length, open: async () => Readable.from(chunks(manifest)) });
+  return entries;
 }
 // The workspace part of the JSON export (GET /api/export, "flowplan-1"):
 // name, icon, look (#196; uploaded faces only in the ZIP archive) and link
@@ -934,17 +1042,27 @@ export async function jsonExportWorkspace(wid: string) {
     ...(await exportNavigation(wid)),
   };
 }
+async function* zipChunks(entries: Map<string, ZipEntry>) {
+  yield* zipFile(entries).outputStream;
+}
+async function exportEntries(user: Identity, wid: string, job: PoolJobOptions = {}) {
+  const read = async () => await archiveEntries(await archiveSnapshot(user, wid, job), job.signal);
+  const entries = await read().catch(async (error) => {
+    if (!(error instanceof ContentChanged) || job.signal?.aborted) throw error;
+    return await read();
+  });
+  await requireMember(user, wid);
+  if (!(await one("SELECT 1 FROM users WHERE id=? AND disabled=0", user.id))) throw new HttpError(403, "Dieses Konto ist deaktiviert.");
+  return entries;
+}
 // Streams a workspace archive without holding its files in memory.
-export async function exportArchiveStream(user: Identity, wid: string) {
-  const entries = await transaction(async () => await snapshotFor(user, wid));
+export async function exportArchiveStream(user: Identity, wid: string, job: PoolJobOptions = {}) {
+  const entries = await exportEntries(user, wid, job);
   await audit(user.id, "workspace.archive.export", wid);
-  const { outputStream } = zipFile(entries);
-  if (!(outputStream instanceof Readable)) throw new TypeError("Expected a readable ZIP stream");
-  return outputStream;
+  return Readable.from(zipChunks(entries), { objectMode: false });
 }
 export async function exportArchive(user: Identity, wid: string) {
-  const entries = await transaction(async () => await snapshotFor(user, wid));
-  const bytes = await writeZip(entries);
+  const bytes = await writeZip(await exportEntries(user, wid));
   await audit(user.id, "workspace.archive.export", wid);
   return bytes;
 }
@@ -1434,6 +1552,7 @@ async function importEntries(
           for (const key of ["href", "src", "data-pdf", "data-model"])
             if (attrs[key]) attrs[key] = rewriteUrl(attrs[key]);
           remapBlockAttributes(attrs, pageMap);
+          remapRecordValue(attrs, pageMap, rowMap);
           if (attrs["data-mention"] && !members.has(attrs["data-mention"]))
             delete attrs["data-mention"];
           else if (attrs["data-mention"]) attrs["data-mention"] = person(attrs["data-mention"]);
@@ -1531,7 +1650,10 @@ async function importEntries(
           font: p.font,
           journal_date: p.journal_date ?? null,
         });
-      for (const p of data.pages) if (p.caption_numbers) await updatePage(pageMap.get(p.id)!, { caption_numbers: 1 });
+      for (const p of data.pages) {
+        if (p.caption_numbers) await updatePage(pageMap.get(p.id)!, { caption_numbers: 1 });
+        if (p.full_width_below) await updatePage(pageMap.get(p.id)!, { full_width_below: 1 });
+      }
       // Tags and property definitions (#70): definitions only by workspace
       // owners, tags by members who may create them.
       const manageTaxonomy = await canManageTaxonomy(user, wid);
@@ -1624,7 +1746,7 @@ async function importEntries(
               created_by: user.id,
             });
           }
-          await importDatabaseSettings(pid, d.settings, { user: user.id, fields: d.fields, members, templates: templateIds, person, pages: pageMap });
+          await importDatabaseSettings(pid, d.settings, { user: user.id, fields: d.fields, members, templates: templateIds, person, pages: pageMap, spaces: spaceMap });
           await importDatabaseHistory(pid, d, { user: user.id, rows: rowMap, fields: d.fields });
           // Tag-backed properties use this workspace's tags (#79).
           await reconcileTagFields(user, pid);

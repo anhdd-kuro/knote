@@ -22,6 +22,7 @@ import { Modal } from "@/modules/ui/ui/ui";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useEscapeLayer } from "@/modules/ui/ui/escape-layers";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 
 export type SidebarTool = {
@@ -53,6 +54,7 @@ export function SidebarToolsPopover(props: ToolProps) {
     setOpen(false);
     trigger.current?.focus();
   });
+  useBackLayer(open, () => setOpen(false));
   return (
     <Popover.Root
       open={open}

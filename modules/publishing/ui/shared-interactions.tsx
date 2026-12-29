@@ -2,16 +2,18 @@
 import { useHydrated } from "@tanstack/react-router";
 import { isFormattedText } from "@/modules/shared/inline-markdown";
 import { checkShareResponse, publishingError, usePublishingAction } from "./publishing-action";
+import { titleInField } from "@/modules/shared/untitled";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { z } from "zod";
 import { useCallback, useRef, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useSharedLive } from "./shared-live";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { CellInput, FieldLabel, type CellFile } from "@/modules/databases/ui/cell-input";
 import type { SharedComment } from "@/modules/publishing/shared-content";
 import type { Field, Row } from "@/modules/shared/types";
 import { compressImage } from "@/modules/files/image-compress";
-const SharedEditor = dynamic(() => import("./shared-editor"), { ssr: false });
+const SharedEditor = dynamic(() => loadView(() => import("./shared-editor")), { ssr: false });
 type Content = {
   pageId: string;
   rowId?: string;
@@ -95,7 +97,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
   const [data, setData] = useState(initial),
     [clientId, setClientId] = useState<string>(),
     [editing, setEditing] = useState(false),
-    [title, setTitle] = useState(initial.title),
+    [title, setTitle] = useState(titleInField(initial.title)),
     [html, setHtml] = useState(initial.html),
     [cells, setCells] = useState(initial.cells),
     [name, setName, nameRef, nameInput] = useGuestField(),
@@ -240,7 +242,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
         setData(result);
         setClientId(crypto.randomUUID());
         setUploaded([]);
-        setTitle(result.title);
+        setTitle(titleInField(result.title));
         setHtml(result.html);
         setCells(result.cells);
         setEditing(result.role === "editor" && !result.locked);
@@ -279,6 +281,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
                 aria-label={t("Seitentitel", "Page title")}
                 maxLength={500}
                 disabled={busy}
+                placeholder={t("Ohne Titel", "Untitled")}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
@@ -338,7 +341,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
           <div className="shared-actions flex flex-wrap gap-fixed-8 m-[theme(--spacing-fixed-12)_0]">
             <button
               className="button primary"
-              disabled={busy || live.resetRequired || !title.trim()}
+              disabled={busy || live.resetRequired}
               onClick={async () => {
                 if (data.canEditContent) {
                   const signal = begin();
@@ -359,16 +362,18 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
                     )
                     .map((f) => [f.id, cells[f.id]]),
                 );
+                // Emptied: a page without a name (modules/shared/untitled.ts).
+                const newName = title.trim() ? title : titleInField(data.title) ? t("Ohne Titel", "Untitled") : data.title;
                 // The content was saved live; only title and properties remain.
                 const result =
                   data.canEditContent &&
-                  title === data.title &&
+                  newName === data.title &&
                   !Object.keys(changedCells).length
                     ? data
                     : await send({
                         action: "save",
                         version: versionRef.current,
-                        title,
+                        title: newName,
                         ...(!data.canEditContent && { html }),
                         cells: changedCells,
                       });

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { useRef, useState } from "react";
 import { Books, BookOpen } from "@phosphor-icons/react";
 import { actionMessage, importMessage, importResponse } from "./action-error";
+import { counted } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { requireConnection } from "@/modules/ui/ui/ui";
 import { warningText, type ImportOutcome } from "./import-client";
@@ -284,16 +285,16 @@ export function ImportBookStack<Result extends BookStackJob>({
         <div className="import-sources-preview mt-fixed-12 p-[theme(--spacing-fixed-12)_theme(--spacing-fixed-14)] [background:var(--surface)]" role="region" aria-label={t("Vorschau des Imports", "Preview of the import")}>
           <strong>{t("Vorschau · BookStack", "Preview · BookStack")}</strong>
           <ul>
-            <li>{t(`${preview.shelves} Regale`, `${preview.shelves} shelves`)}</li>
-            <li>{t(`${preview.books} Bücher`, `${preview.books} books`)}</li>
-            <li>{t(`${preview.chapters} Kapitel`, `${preview.chapters} chapters`)}</li>
-            <li>{t(`${preview.pages} Seiten`, `${preview.pages} pages`)}</li>
-            <li>{t(`${preview.images} Bilder`, `${preview.images} images`)}</li>
+            <li>{counted(t, "shelves", preview.shelves ?? 0)}</li>
+            <li>{counted(t, "books", preview.books ?? 0)}</li>
+            <li>{counted(t, "chapters", preview.chapters ?? 0)}</li>
+            <li>{counted(t, "pages", preview.pages ?? 0)}</li>
+            <li>{counted(t, "images", preview.images ?? 0)}</li>
             <li>
-              {t(`${preview.attachments} Anhänge`, `${preview.attachments} attachments`)}
-              {(preview.links ?? 0) > 0 && t(` und ${preview.links} Links`, ` and ${preview.links} links`)}
+              {counted(t, "attachments", preview.attachments ?? 0)}
+              {(preview.links ?? 0) > 0 && (preview.links === 1 ? t(" und 1 Link", " and 1 link") : t(` und ${preview.links} Links`, ` and ${preview.links} links`))}
             </li>
-            {(preview.tags ?? 0) > 0 && <li>{t(`${preview.tags} Tags`, `${preview.tags} tags`)}</li>}
+            {(preview.tags ?? 0) > 0 && <li>{counted(t, "tags", preview.tags ?? 0)}</li>}
           </ul>
           {preview.warnings.length > 0 && (
             <ul className="import-sources-warnings text-muted-foreground [font-size:var(--text-md)]">

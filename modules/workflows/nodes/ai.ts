@@ -45,6 +45,7 @@ import { cleanDefault } from "@/modules/database-model/field-defaults";
 import { guessLanguage, languageName, WRITE_LANGUAGES } from "@/modules/ai/prompts";
 import { parseTitles, TITLE_LIMITS } from "@/modules/shared/title-shared";
 import type { Field, Page } from "@/modules/shared/types";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 const MAX_INPUT = 100_000;
 // AI requests per workflow and hour (its own rate key, §8.8).
@@ -518,7 +519,7 @@ async function titleSource(ctx: NodeRun, c: TitleConfig, target: TitleTarget) {
       return errorFor(error);
     }
   const stored = c.source === "properties" ? undefined : (await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, target.rowId)).limit(1))[0];
-  const document = stored ? (await contentAi()).htmlText(stored.html) : "";
+  const document = stored ? (await contentAi()).htmlText(await labelsFor(ctx.runner!, stored.html)) : "";
   const { hasText } = await titleAi();
   let properties = "";
   if (c.source !== "document" || !hasText(document)) {

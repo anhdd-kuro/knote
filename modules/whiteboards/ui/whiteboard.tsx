@@ -29,7 +29,7 @@ import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { createPortal, flushSync } from "react-dom";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { requestOpen } from "@/modules/settings-kit/open-place";
 import { subPageCreator } from "@/modules/ui/ui/sub-page-create";
 import { newPageCard, wheelScrollsCard, type CardView } from "@/modules/whiteboards/whiteboard-page-cards";
@@ -102,7 +102,8 @@ import {
   Moon,
   Graph,
 } from "@phosphor-icons/react";
-import { Modal, PageIcon, api, reportError, requireConnection, sessionEnded } from "@/modules/ui/ui/ui";
+import { Modal, PageIcon, api, reportError, requireConnection, sessionEnded, isTransient } from "@/modules/ui/ui/ui";
+import { useNotSaved } from "@/modules/ui/ui/not-saved";
 import { boardRecordHits, boardRecordSearchUrl, type BoardRecordHit, type RecordSearchHit } from "@/modules/whiteboards/board-record-search";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { isPendingPage } from "@/modules/ui/offline-pending";
@@ -224,6 +225,7 @@ import { idempotencyHeaders } from "@/modules/platform/idempotency-key";
 import { primePlaceholder, type PlaceholderInfo } from "@/modules/files/ui/image-placeholder";
 // Diagrams: shape library, Mermaid/PlantUML import, prototypes, timelines.
 import { setActiveFlowlet } from "./flowlet-item";
+import { VocabularyPage } from "@/modules/vocabulary/ui/vocabulary-store";
 import { BoardContext, type BoardApi, type DiagramPanel } from "./board-context";
 import { DIAGRAM_FILE, DiagramPanels, DiagramStyleControls, copyMermaid, dropDiagramFile, pasteDiagram } from "./diagram-panels";
 import { LIBRARY_DRAG_TYPE, dropLibraryShape, insertLibraryShape } from "./shape-library";
@@ -238,7 +240,10 @@ import { presentationSlides } from "@/modules/whiteboards/whiteboard-frames";
 // Workshop facilitation: private mode, planning poker, timer music, gathering.
 import { boardSignal, useFacilitation, type FacilitationOptions, type ToolPanel } from "./facilitation";
 import { useBreakoutFollow } from "./breakout-follow";
+import { watchTexts } from "@/modules/whiteboards/whiteboard-lost-text";
+import { tellOverwritten } from "@/modules/databases/ui/replaced-draft";
 import { sharedUpdate } from "@/modules/whiteboards/whiteboard-private-mode";
+import { applyPushedChange } from "@/modules/whiteboards/whiteboard-push";
 // Rack planning: racks, devices, ports and cables (#90).
 import { applyRackLayout, cableTypeFor, deviceOf, isCable, portAt, rackOf, remapRack, snapDevice, RACK_HEADER, RACK_U, RACK_FOOTER, RACK_MAX_U } from "@/modules/whiteboards/whiteboard-rack";
 import { DeviceCard, useDeviceCard } from "./rack-card";
@@ -268,6 +273,8 @@ import { textMeasure } from "./text-fit-measure";
 import { boardFontClass, textArea } from "@/modules/whiteboards/whiteboard-text-style";
 import { isUndoSink } from "@/modules/ui/system-undo";
 import { useSystemUndo } from "./system-undo";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { keepLinkTexts } from "@/modules/editor-kit/ui/page-link-icons-store";
 
 const EmojiPicker = dynamic(() => loadView(() => import("@/modules/ui/ui/emoji-picker")), {
   ssr: false,
@@ -502,10 +509,12 @@ function runThenCleanup<T>(run: () => T, cleanup: () => void): T {
 export default function Whiteboard({
   pageId,
   state,
+  html,
   generation,
   editable,
   pages,
   onReload,
+  onSaveFailed,
   onError,
   onOpenPage,
   userId = "",
@@ -516,6 +525,9 @@ export default function Whiteboard({
   workspaceId,
   PageCardDocument,
 }: {
+  // The board's texts as the server lets this person read them: which
+  // mentions keep their wording (modules/document-model/link-labels.ts).
+  html?: string;
   // For "@" in texts (#567, board-mention.tsx): the workspace's people and
   // the workspace (records, journal days).
   members?: { id: string; name: string }[];
@@ -538,12 +550,15 @@ export default function Whiteboard({
   editable: boolean;
   pages: PageRef[];
   onReload: () => void;
+  // The board's changes could not be saved (true), or can be again.
+  onSaveFailed?: (failed: boolean) => void;
   onError: (message: string) => void;
   onOpenPage: (pageId: string) => void;
 }) {
   const t = useT();
   const keyHints = useKeyboardHints();
   const statusLabel = useStatusLabel();
+  const [openedBy] = useState(userId);
   const docKey = `${pageId}:${generation}`;
   const [kept, setKept] = useState(() => ({ key: docKey, doc: remoteDoc(state) }));
   let doc = kept.doc;
@@ -563,6 +578,13 @@ export default function Whiteboard({
       persistence?.destroy().catch(() => console.warn("Whiteboard offline storage cleanup failed"));
     };
   }, [localBoard, userId, pageId, doc]);
+  // Before the texts are drawn: which mentions keep their wording.
+  const linkHtml = html || "";
+  const [keptHtml, setKeptHtml] = useState<string | null>(null);
+  if (keptHtml !== linkHtml) {
+    keepLinkTexts(linkHtml);
+    setKeptHtml(linkHtml);
+  }
   const itemNow = (id: string) => {
     const map = itemsMap.get(id);
     return map == null ? undefined : storedItem(map, id);
@@ -788,9 +810,6 @@ export default function Whiteboard({
     travelling = useRef(false),
     // Up to which own change the page's leaving sent them already.
     leftWith = useRef(-1),
-    // The board's live channel (the cursors' event stream) is open: changes
-    // of the others arrive as a "changed" signal, the board asks the server
-    // only then (and after own changes), not every second.
     boardLive = useRef(false),
     signaled = useRef(false),
     lastExchange = useRef(0),
@@ -929,11 +948,16 @@ export default function Whiteboard({
     keptUpTo.current = written.current;
     parts.current?.keep({ update: sharedUpdate(doc, lastVector.current) }).catch(() => console.warn("Whiteboard changes could not be kept on this device"));
   }, [doc, pageId]);
+  // Whose text went when two write in one element (modules/whiteboards/whiteboard-lost-text.ts).
+  const texts = useRef<ReturnType<typeof watchTexts> | null>(null);
   // Kept by an earlier window and not sent yet: shown here, sent by the sender.
   const showKept = useEffectEvent((board: Y.Doc, name: string, writer: PartWriter<BoardPart> | null) => {
     waitingParts<BoardPart>(name, writer?.key).then((waiting) => {
       if (parts.current !== writer) return;
-      for (const part of waiting) Y.applyUpdate(board, part.content.update, "remote");
+      for (const part of waiting) {
+        Y.applyUpdate(board, part.content.update, "remote");
+        texts.current?.kept(part.content.update);
+      }
     }).catch(() => console.warn("Kept whiteboard changes could not be opened"));
   });
   useSubscription(() => {
@@ -947,6 +971,23 @@ export default function Whiteboard({
     // still keeps its changes.
     return () => writer?.close();
   }, [doc, editable, generation, guest, localBoard, pageId]);
+  // Somebody else changed a text: an open field shows it, so that what is
+  // typed next goes on from there; one's own text that went is told.
+  const showReplaced = useEffectEvent((element: string, text: string) => {
+    const field = editing === element ? container.current?.querySelector<HTMLTextAreaElement>("textarea.wb-editor") : null;
+    if (!field || field.value === text) return;
+    const at = Math.min(field.selectionStart, text.length);
+    field.value = text;
+    field.setSelectionRange(at, at);
+  });
+  useSubscription(() => {
+    const watch = watchTexts(itemsMap, { lost: tellOverwritten, replaced: (element, text) => showReplaced(element, text) });
+    texts.current = watch;
+    return () => {
+      watch.stop();
+      texts.current = null;
+    };
+  }, [itemsMap]);
   // Start with the whole board in view (or the last view on this device).
   const restoreView = useEffectEvent(() => {
     try {
@@ -998,6 +1039,17 @@ export default function Whiteboard({
     return () => clearTimeout(timer);
   }, [view, pageId]);
   // Exchange with the server like documents do; cursors travel along.
+  const notSaved = useNotSaved();
+  // What "Save again" on that message does.
+  const syncAgain = useRef<(() => void) | null>(null);
+  // The page's top bar says it too: on a phone the board's own state is in a menu.
+  const refusedSave = status === "failed";
+  const tellSaveFailed = useEffectEvent((failed: boolean) => onSaveFailed?.(failed));
+  useSubscription(() => {
+    if (!refusedSave) return () => {};
+    tellSaveFailed(true);
+    return () => tellSaveFailed(false);
+  }, [refusedSave]);
   const sync = useCallback(async () => {
     // Signed out: the board's changes wait here until the next sign-in.
     // Made offline and not created yet: nothing to exchange.
@@ -1042,6 +1094,7 @@ export default function Whiteboard({
         keptUpTo.current = written.current;
         parts.current?.drop().catch(() => console.warn("Kept whiteboard changes could not be cleared"));
       }
+      if (send) notSaved.clear();
       setStatus(dirty.current ? "Änderungen …" : "Gespeichert");
     } catch (e) {
       if (send) {
@@ -1053,20 +1106,27 @@ export default function Whiteboard({
       // The server's message, in the language it is shown in.
       if (message === serverMessage(NEW_GENERATION)) onReload();
       else {
-        setStatus(navigator.onLine ? "Speichern fehlgeschlagen" : "Offline");
-        if (navigator.onLine && send) onError(message);
+        // The server is briefly away, or only the check for others' changes
+        // failed: the next tick asks again. Signed out, the banner says so.
+        const refused = navigator.onLine && send && !isTransient(e) && !sessionEnded();
+        setStatus(!navigator.onLine ? "offline" : refused ? "failed" : sessionEnded() ? "unsaved" : "retrying");
+        if (refused) notSaved.show("drawing", message, () => syncAgain.current?.());
       }
     }
     inflight.current = false;
     if (send) travelling.current = false;
-  }, [doc, editable, generation, onError, onReload, pageId, guest, userId, keep]);
+  }, [doc, editable, generation, onReload, pageId, guest, userId, keep, notSaved]);
   // Own changes go out within the tick, others' after their signal; without
   // the live channel every tick asks, with it a full check every 20 s.
   const syncNow = useEffectEvent(() => {
     if (inflight.current) signaled.current = true;
     else sync().catch(reportError);
   });
+  const takeChange = useEffectEvent((signal: { update?: unknown; generation?: unknown }) => {
+    if (!applyPushedChange(doc, generation, signal) || dirty.current) syncNow();
+  });
   useSubscription(() => {
+    syncAgain.current = () => syncNow();
     const timer = setInterval(() => {
       if (dirty.current || signaled.current || !boardLive.current || Date.now() - lastExchange.current > 20_000) sync().catch(reportError);
     }, 900);
@@ -1082,6 +1142,7 @@ export default function Whiteboard({
         update: to64(
           sharedUpdate(doc, lastVector.current),
         ),
+        client: syncClient.current || undefined,
         cursor: null,
       });
       // Kept first: the request may never get through.
@@ -1223,7 +1284,8 @@ export default function Whiteboard({
     if (globalThis.EventSource === undefined) {
       if (!guest) startPolling();
     } else {
-      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors`);
+      syncClient.current = syncClient.current || crypto.randomUUID();
+      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}&client=${syncClient.current}`);
       source.onopen = () => {
         // Anything missed while the channel was down: one exchange now.
         boardLive.current = true;
@@ -1234,7 +1296,7 @@ export default function Whiteboard({
         boardLive.current = true;
         const data = JSON.parse(event.data);
         if (data.type === "changed") {
-          if (data.from !== syncClient.current) syncNow();
+          if (data.from !== syncClient.current) takeChange(data);
           return;
         }
         if (data.type === "audience") {
@@ -1287,7 +1349,7 @@ export default function Whiteboard({
         keepalive: true,
       }).catch(() => console.warn("Whiteboard cursor cleanup failed"));
     };
-  }, [pageId, guest, queueCursor, addTrail]);
+  }, [pageId, guest, openedBy, queueCursor, addTrail]);
 
   // ---- coordinates ----
   const toWorld = useCallback((clientX: number, clientY: number): Point => {
@@ -1566,6 +1628,17 @@ export default function Whiteboard({
       target?.removeEventListener("keydown", key, true);
     };
   }, [moreOpen, actionsOpen, plusOpen, moderationOpen]);
+  useBackLayer(moreOpen || actionsOpen || plusOpen || moderationOpen, () => {
+    setMoreOpen(false);
+    setActionsOpen(false);
+    setPlusOpen(false);
+    setModerationOpen(false);
+  });
+  // (Private mode and estimating too, modules/whiteboards/ui/facilitation.tsx.)
+  useBackLayer(!!toolPanel, () => setToolPanel(null));
+  // The options of the chosen tool (a sticky note's colours, the pens, the
+  // stamps); the shapes' menu registers itself (useMenuKeys above).
+  useBackLayer(menuFor === tool && TOOL_MENUS.has(tool) && !figureMenuOpen, () => setMenuFor(null));
   // A tool's setup panel stays open while people work on the board (votes
   // are cast with it open); Escape in it closes it, back to "Moderation".
   // Bubbling, so an open choice list (modules/ui/ui/select.tsx) closes first.
@@ -3040,9 +3113,10 @@ export default function Whiteboard({
         (s) => new Set([...(g.add ? s : []), ...extras.expand(inside.map((i) => i.id))]),
       );
     } else if (g.kind === "create") {
-      // A quick tap lifts before the board has re-rendered (once per frame):
-      // the new item is in the shared map, not yet in `byId`.
-      const item = byId.get(g.id) || itemNow(g.id);
+      // Lifted before the board has re-rendered (once per frame): `byId`
+      // lacks the new item after a quick tap and has it without the size
+      // of a quick drag. The shared map knows both.
+      const item = itemNow(g.id);
       // A click without dragging gives a default size.
       if (item && item.w < 12 && item.h < 12)
         change(() =>
@@ -3056,7 +3130,7 @@ export default function Whiteboard({
       setTool("select");
       setSelection(new Set([g.id]));
     } else if (g.kind === "connector") {
-      const item = byId.get(g.id) || itemNow(g.id);
+      const item = itemNow(g.id);
       if (
         item &&
         item.from &&
@@ -4694,7 +4768,7 @@ export default function Whiteboard({
         <Minus size={16} />
       </button>
       <button
-        aria-label={t("Zoom zurücksetzen", "Reset zoom")}
+        aria-label={`${Math.round(view.zoom * 100)} %, ${t("Zoom zurücksetzen", "Reset zoom")}`}
         className={ZOOM_RESET}
           onClick={resetZoom}
       >
@@ -4770,14 +4844,14 @@ export default function Whiteboard({
       </div>
       {panelShown.map((s) => (
         <section key={s.key} aria-label={s.title}>
-          <h3>{s.title}</h3>
+          <h2>{s.title}</h2>
           <div className={tiles ? "wb-sheet-grid" : "wb-plus-grid"}>
             {s.items.map((a) => (
               <button
                 key={a.key}
                 className={a.active ? "active" : undefined}
                 aria-pressed={a.pressed}
-                aria-label={a.label}
+                aria-label={tiles ? a.label : undefined}
                 title={a.title}
                 onClick={() => pickPanelItem(a)}
               >
@@ -4887,6 +4961,7 @@ export default function Whiteboard({
     .slice(0, 60);
   const board = (
     <BoardContext.Provider value={boardApi}>
+    <VocabularyPage.Provider value={pageId}>
     <BoardColors value={colors}>
     <div
       ref={bindBoard}
@@ -5839,8 +5914,9 @@ export default function Whiteboard({
         >
           {layout.dock && (
             <div className="wb-actions-zoom">
-              <span className="wb-status" aria-live="polite">
-                {statusLabel(status)}
+              <span className={`wb-status${refusedSave ? " wb-status-failed" : ""}`} aria-live="polite">
+                {/* Nothing to save for whoever may only look ("Nur lesen" in the top bar). */}
+                {editable && statusLabel(status)}
               </span>
               {zoomButtons}
             </div>
@@ -6022,8 +6098,8 @@ export default function Whiteboard({
           )}
           <span className={ZOOM_SEPARATOR} />
           {actionsToggle}
-          <span className={ZOOM_STATUS} aria-live="polite">
-            {statusLabel(status)}
+          <span className={`${ZOOM_STATUS}${refusedSave ? " wb-status-failed" : ""}`} aria-live="polite">
+            {editable && statusLabel(status)}
           </span>
         </div>
       )}
@@ -6295,6 +6371,7 @@ export default function Whiteboard({
       {deviceCardView()}
     </div>
     </BoardColors>
+    </VocabularyPage.Provider>
     </BoardContext.Provider>
   );
   // In full screen the board is rendered into the page body, so no parent

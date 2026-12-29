@@ -1380,9 +1380,14 @@ const notificationChannels = async (page, ctx) => {
   await page.getByRole("button", { name: ja("Send test notification") }).click();
   await visible(page.locator(".push-test-results > li").nth(3));
 };
+const openTemplates = async (page) => {
+  await page.locator(".sidebar-tools-toggle").click();
+  await page.locator('[data-sidebar-tool="templates"]').click();
+};
 const pageReminder = async (page, ctx) => {
   await openDocument(page, ctx);
   await page.getByRole("button", { name: ja("Page actions") }).first().click();
+  await page.getByRole("menuitem", { name: ja("More") }).click();
   await page.getByRole("menuitem", { name: ja("Remind me …") }).click();
   const dialog = page.getByRole("dialog", { name: ja("Remind me …") });
   await visible(dialog.getByRole("heading", { name: ja("Your reminders here") }));
@@ -1518,6 +1523,11 @@ const audioState = (page, state) =>
   }, state);
 // Revealing private mode from the banner: the notice counts the one note of one's own.
 const moderationReveal = async (page, ctx) => {
+  const noticeTime = 12_000;
+  await page.addInitScript((held) => {
+    const start = window.setTimeout;
+    window.setTimeout = (run, delay, ...rest) => (delay === held ? 0 : start(run, delay, ...rest));
+  }, noticeTime);
   await moderationBoard(page, ctx, false);
   await page.locator(".wb-private-banner button").click();
   await visible(page.locator(".wb-fac-notice").filter({ hasText: translateCatalog("ja", "Revealed: {0} contributions").replace("{0}", "1") }));
@@ -3286,6 +3296,8 @@ const mathEditor = async (page, ctx, formula = ".math-inline") => {
 const mathPopover = async (page, ctx, formula) => {
   const editor = await mathEditor(page, ctx, formula);
   await visible(page.locator(".math-popover[data-side]"));
+  await page.mouse.move(2, 2);
+  await settle(page);
   return editor;
 };
 const mathType = async (page, editor, latex) => {
@@ -3318,7 +3330,7 @@ const savedTemplates = async (page, ctx) => {
     await page.locator(".mobile-tab-bar").getByRole("button", { name: ja("Open navigation"), exact: true }).click();
     await page.locator("aside.sidebar .sidebar-more").click();
     await page.locator(".sidebar-more-sheet").getByRole("button", { name: ja("Templates") }).click();
-  } else await page.locator(".sidebar-tools").getByRole("button", { name: ja("Templates") }).click();
+  } else await openTemplates(page);
   const dialog = page.getByRole("dialog", { name: ja("Templates") });
   await dialog.getByRole("button", { name: ja("My templates"), exact: true }).click();
   await visible(dialog.locator(".saved-template-row"));
@@ -4141,6 +4153,7 @@ const myTaskRepeatDialog = async (page, ctx) => {
 const tasksToDatabase = async (page, ctx) => {
   await openDocument(page, ctx, MY_TASKS.pages[0]);
   await page.getByRole("button", { name: ja("Page actions") }).first().click();
+  await page.getByRole("menuitem", { name: ja("More") }).click();
   await page.getByRole("menuitem", { name: ja("Move tasks to a database …") }).click();
   const dialog = page.locator(".tasks-to-database");
   await visible(dialog);
@@ -4345,7 +4358,7 @@ const callPage = async (command, ids, name) => {
 const callsSwitch = (command, ids, on) => command({ action: "workspace.modules", workspaceId: ids.workspaceId, [on ? "turnOn" : "turnOff"]: ["calls"] });
 // The device check before joining (`join: false`), or the call joined right away (muted, camera off).
 async function startCall(page, ctx, name, { join = true } = {}) {
-  await page.context().grantPermissions(["microphone", "camera"], { origin: ctx.origin });
+  if (page.context().browser().browserType().name() === "chromium") await page.context().grantPermissions(["microphone", "camera"], { origin: ctx.origin });
   await openDocument(page, ctx, CALL_PAGES.get(name));
   const start = page.locator(".call-start");
   await start.waitFor({ state: "attached", timeout: 30_000 });
@@ -5159,7 +5172,15 @@ export const STATES = [
   // usage tile with its bars and a tile above the person's level; a
   // section's page dark on a phone, and the users' section (its own grid,
   // app/admin-users.css) with the refresh button, on a phone too.
-  { name: "settings-search-dark", dark: true, open: (p, c) => settingsSearch(p, c, "API") },
+  {
+    name: "settings-search-dark",
+    dark: true,
+    open: async (p, c) => {
+      await go(p, c, "#settings");
+      await p.getByRole("searchbox", { name: ja("Search settings") }).first().fill("API");
+      await visible(p.getByRole("link", { name: /API/ }));
+    },
+  },
   { name: "phone-settings-search", phone: true, open: (p, c) => settingsSearch(p, c, "API") },
   { name: "phone-settings-search-dark", phone: true, dark: true, open: (p, c) => settingsSearch(p, c, "API") },
   {
@@ -5235,7 +5256,13 @@ export const STATES = [
     name: "slash-menu",
     open: async (p, c) => {
       await openDocument(p, c);
-      await p.getByRole("button", { name: ja("Add block"), exact: true }).first().click();
+      await docText(p).locator("p").first().click();
+      await p.waitForTimeout(800);
+      await p.keyboard.press("End");
+      await p.waitForTimeout(300);
+      await p.keyboard.press("Enter");
+      await p.waitForTimeout(300);
+      await p.keyboard.type("/");
       await visible(p.locator(".slash-menu"));
       // The new block is saved: the cloud's arrow (saving) became the quiet check.
       await p.waitForFunction(() => !document.querySelector(".topbar .save-status:not(.save-status-quiet)"), null, { timeout: 30_000 });
@@ -5253,7 +5280,7 @@ export const STATES = [
     name: "templates-dialog",
     open: async (p, c) => {
       await go(p, c, "#home");
-      await p.locator(".sidebar-tools").getByRole("button", { name: ja("Templates") }).click();
+      await openTemplates(p);
       await visible(p.getByRole("dialog", { name: ja("Templates") }));
     },
   },
@@ -5324,7 +5351,7 @@ export const STATES = [
     name: "record-side-panel",
     open: async (p, c) => {
       await go(p, c, `#page=${c.ids.side.databaseId}&row=${c.ids.side.rowId}`);
-      await visible(p.locator(".modal.modal-side"));
+      await visible(p.getByText("Notiz zum Eintrag"));
     },
   },
   {
@@ -5332,7 +5359,7 @@ export const STATES = [
     open: async (p, c) => {
       await openDocument(p, c);
       await p.getByRole("button", { name: ja("Share") }).first().click();
-      await visible(p.getByRole("dialog").filter({ has: p.locator(".modal-heading") }));
+      await visible(p.getByText("mara@example.test"));
     },
   },
   {
@@ -5960,7 +5987,7 @@ export const STATES = [
     name: "record-comments",
     open: async (p, c) => {
       await go(p, c, `#page=${c.ids.side.databaseId}&row=${c.ids.side.rowId}`);
-      await visible(p.locator(".modal.modal-side .settings-section textarea"));
+      await visible(p.getByText("Notiz zum Eintrag"));
       await settle(p);
     },
   },
@@ -7449,8 +7476,10 @@ export const STATES = [
     name: "chat-settings-page-search",
     open: async (p, c) => {
       const dialog = await chatSettings(p, c);
+      const saved = dialog.locator(".save-state.saved");
       await dialog.getByRole("button", { name: ja("Remove link") }).click();
-      await visible(dialog.getByRole("combobox"));
+      await visible(saved);
+      await saved.waitFor({ state: "detached" });
       await dialog.getByRole("combobox").fill("e");
       await settle(p);
     },
@@ -7511,7 +7540,7 @@ export const STATES = [
     name: "my-tasks-menu-reminder",
     open: async (p, c) => {
       await myTaskMenu(p, c);
-      await p.locator(".my-task-menu .page-menu-sub-trigger").filter({ hasText: ja("Reminder") }).click();
+      await p.locator(".my-task-menu .page-menu-sub-trigger").filter({ hasText: ja("Reminder") }).press("Enter");
       await visible(p.locator(".my-task-menu-sub"));
       await settle(p);
     },

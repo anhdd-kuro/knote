@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pageErrors } from "./engines";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -58,8 +59,7 @@ async function rightUntouched(page: Page) {
 test("split view: a selection in one frame stays out of the other (#988)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The split view needs a wide window.");
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = pageErrors(page);
   const { left, right } = await setup(page);
 
   // Two documents side by side (?split=<id>: the right frame's page in the
@@ -116,8 +116,7 @@ test("split view: a selection in one frame stays out of the other (#988)", async
 test("split view: dragging on a whiteboard chooses nothing in the document beside it (#988)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The split view needs a wide window.");
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  const errors = pageErrors(page);
   const { right, board } = await setup(page);
   // The board on the left, the document on the right: the board's selection
   // rectangle, dragged towards the document, chooses nothing there.

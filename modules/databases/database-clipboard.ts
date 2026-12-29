@@ -88,7 +88,7 @@ export function clipboardCell(field: Field, value: Row["cells"][string], ctx: Cl
       return cellLabel(field, value, ctx);
     case "formula":
       // A date result in the chosen date format (#1385).
-      return formulaNumberText(field, value) ?? formulaDateText(field, value, ctx.zone) ?? cellText(value);
+      return value === true || value === false ? (value ? ctx.yes : ctx.no) : (formulaNumberText(field, value) ?? formulaDateText(field, value, ctx.zone) ?? cellText(value));
     case "checklist":
       return list(value)
         .filter((item): item is { done?: unknown; text?: unknown } => z.util.isObject(item) || Array.isArray(item))

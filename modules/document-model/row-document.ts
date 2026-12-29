@@ -11,6 +11,7 @@ import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireRow } from "@/modules/record-access/require-row";
 import { applyDocumentUpdate, cleanHtml, escaped, stateHtml, storedCleanDocument } from "./document-server";
+import { labelsFor } from "./link-labels-server";
 import type { Identity, Row } from "@/modules/shared/types";
 import { documentChanged } from "./document-live";
 import { recordDocumentAuthors } from "@/modules/document-model/document-authors";
@@ -65,7 +66,7 @@ export async function rowDocumentData(user: Identity, pageId: string, rowId: str
   if (await upgradePageChips(pageId, rowId, d.html)) d = await ensureRowDocument(row);
   return {
     state: Buffer.from(d.state).toString("base64"),
-    html: d.html,
+    html: await labelsFor(user, d.html),
     generation: d.generation,
     snapshots: await orm
       .select({ id: rowSnapshotsTable.id, created_at: rowSnapshotsTable.created_at, kind: rowSnapshotsTable.kind })

@@ -30,10 +30,15 @@
 @custom-variant office-narrow (@media (width <= 56.25rem));
 /* Forms (unit U4): a survey's matrix becomes a list at 640px and below, the
  * survey builder stacks its panes at 820px and below (max-width of the old
- * CSS, inclusive); hover-none: a screen without hover (touch); above-sheet below. */
+ * CSS, inclusive); hover-none: a screen without hover, or one a finger can tap
+ * (an iPad with a trackpad reports a hover); above-sheet below. */
 @custom-variant survey-narrow (@media (width <= 40rem));
 @custom-variant builder-narrow (@media (width <= 51.25rem));
-@custom-variant hover-none (@media (hover: none));
+@custom-variant hover-none {
+  @media (hover: none), (any-pointer: coarse) {
+    @slot;
+  }
+}
 /* Wider than the bottom sheet of app/mobile-ux.css (600px and below), which
  * then takes a dialog's width and max-width. */
 @custom-variant above-sheet (@media (width > 37.5rem));
@@ -1706,15 +1711,15 @@
  * 600px and below. capture-narrow keeps that inclusive pixel cutoff at any
  * root font size, as @media (max-width: 600px) of app/inbox-sort.css and
  * app/globals.css wrote it. p-start-capture: the start screen's padding,
- * env() safe areas with the 0px fallback as app/start-capture.css wrote it
- * (not --safe-*, which the Android app zeroes) plus the spacing gutters. */
+ * the safe areas as --safe-* (0 in the Android app, which keeps the page
+ * clear of the system bars itself) plus the spacing gutters. */
 @custom-variant capture-narrow (@media (width <= 600px));
 @utility p-start-capture {
   padding:
-    calc(env(safe-area-inset-top, 0px) + 1.25rem)
-    calc(env(safe-area-inset-right, 0px) + 1rem)
-    calc(env(safe-area-inset-bottom, 0px) + 1.25rem)
-    calc(env(safe-area-inset-left, 0px) + 1rem);
+    calc(var(--safe-top, 0px) + 1.25rem)
+    calc(var(--safe-right, 0px) + 1rem)
+    calc(var(--safe-bottom, 0px) + 1.25rem)
+    calc(var(--safe-left, 0px) + 1rem);
 }
 
 /* The code converted to Tailwind (units U1 and U2: the viewers' frame
@@ -1756,6 +1761,7 @@
 /* Administration (unit U4+). */
 @source "../../admin/ui";
 @source "../../auth/ui/plain-http-note.tsx";
+@source "../../auth/ui/connect-app.tsx";
 @source "../../auth/ui/setup-restore.tsx";
 @source "../../auth/ui/restore-parts.ts";
 /* Formulas (unit U4+). */
@@ -1928,6 +1934,8 @@
 @source "../../files/ui/office-edit-link.tsx";
 @source "../../settings/ui/admin/office-server.tsx";
 @source "../../settings/ui/user/drive.tsx";
+/* Merging and deleting several tags at once. */
+@source "../../settings/ui/user/tag-bulk.tsx";
 /* What a relation's picker offers, a new database in a page. */
 @source "../../databases/ui/relation-filter-bar.tsx";
 @source "../../databases/ui/relation-default-filter.tsx";
@@ -1976,6 +1984,9 @@
 @source "../../files/ui/image-crop.tsx";
 @source "../../files/ui/media-picker.tsx";
 @source "../../files/ui/media-duplicates.tsx";
+/* Single utilities in files that keep the old CSS otherwise: the palette's AI
+ * entry before the rest, the busy "create" of a relation, a display's code. */
+@source inline("-order-1 aria-busy:cursor-progress aria-busy:text-secondary-text tracking-[0.12em]");
 
 /* Fixed dimensions used where the original UI does not follow root text size. */
 @theme inline reference {
@@ -2260,11 +2271,12 @@
 @source inline("[touch-action:pan-x] [touch-action:pan-x_pan-y] [touch-action:pan-y] [touch-action:pan-y_pinch-zoom]");
 @source inline("[transform-origin:50%_50%] [transform-origin:center_center] [user-select:all] [user-select:none]");
 @source inline("[user-select:text] [writing-mode:vertical-rl] accent-(--blue) align-[calc(-1*theme(--spacing-fixed-1))]");
-@source inline("align-bottom aspect-3/1 aspect-595/842 aspect-[1] bottom-[0] bottom-[calc(100%+theme(--spacing-fixed-8))]");
+@source inline("aspect-3/1 aspect-595/842 aspect-[1] bottom-[0] bottom-[calc(100%+theme(--spacing-fixed-8))]");
 @source inline("bottom-[calc(max(var(--tab-bar-space,_theme(--spacing-fixed-0)),_var(--safe-bottom,_theme(--spacing-fixed-0)))_+_theme(--spacing-fixed-8))]");
 @source inline("bottom-[max(theme(--spacing-fixed-16),_var(--safe-bottom,_theme(--spacing-fixed-0)))]");
 @source inline("bottom-[var(--frame-bottom,_0)] bottom-fixed-16 bottom-fixed-6 bottom-fixed-8 break-inside-avoid");
-@source inline("content-center content-end cursor-col-resize fill-background fill-hover fill-laser-dot fill-laser-glow");
+@source inline("content-center content-end cursor-col-resize data-chosen:bg-blue-light data-chosen:sticky");
+@source inline("data-chosen:top-0 data-chosen:z-4 fill-background fill-hover fill-laser-dot fill-laser-glow");
 @source inline("fill-muted-foreground fill-secondary-text first:mt-fixed-2 flex-[0_0_38%]");
 @source inline("flex-[0_0_theme(--spacing-fixed-168)] flex-[0_0_theme(--spacing-fixed-8)]");
 @source inline("flex-[0_1_theme(--spacing-fixed-48)] flex-[1_1_auto] flex-[1_1_theme(--spacing-fixed-160)]");
@@ -2346,8 +2358,8 @@
 @source inline("m-[0_calc(-1*theme(--spacing-fixed-12))] m-[0_calc(-1*theme(--spacing-fixed-6))]");
 @source inline("m-[0_theme(--spacing-fixed-10)]");
 @source inline("m-[0_theme(--spacing-fixed-10)_theme(--spacing-fixed-6)_theme(--spacing-fixed-7)]");
-@source inline("m-[0_theme(--spacing-fixed-2)] m-[0_theme(--spacing-fixed-2)_0_0] m-[0_theme(--spacing-fixed-3)]");
-@source inline("m-[0_theme(--spacing-fixed-4)] m-[0_theme(--spacing-fixed-4)_0_0] m-[10vh_auto_0]");
+@source inline("m-[0_theme(--spacing-fixed-2)] m-[0_theme(--spacing-fixed-3)] m-[0_theme(--spacing-fixed-4)]");
+@source inline("m-[0_theme(--spacing-fixed-4)_0_0] m-[0_theme(--spacing-fixed-5)] m-[10vh_auto_0]");
 @source inline("m-[calc(-1*theme(--spacing-fixed-10))_0_0]");
 @source inline("m-[calc(-1*theme(--spacing-fixed-11))_0_0_calc(-1*theme(--spacing-fixed-11))]");
 @source inline("m-[calc(-1*theme(--spacing-fixed-12))_0_0]");
@@ -2405,8 +2417,9 @@
 @source inline("max-h-[min(46vh,theme(--spacing-fixed-420))] max-h-[min(50vh,theme(--spacing-fixed-420))]");
 @source inline("max-h-[min(theme(--spacing-fixed-360),60vh)] max-h-[min(theme(--spacing-fixed-420),70dvh)]");
 @source inline("max-h-fixed-168 max-h-fixed-180 max-h-fixed-190 max-h-fixed-200 max-h-fixed-220 max-h-fixed-232");
-@source inline("max-h-fixed-240 max-h-fixed-260 max-h-fixed-320 max-h-fixed-360 max-h-fixed-78 max-phone:gap-x-fixed-4");
-@source inline("max-w-[44ch] max-w-[45%] max-w-[62ch] max-w-[calc(100%-theme(--spacing-fixed-16))]");
+@source inline("max-h-fixed-240 max-h-fixed-260 max-h-fixed-320 max-h-fixed-360 max-h-fixed-78");
+@source inline("max-phone:data-chosen:top-[53px] max-phone:flex-[1_1_40%] max-phone:gap-x-fixed-4 max-w-[44ch]");
+@source inline("max-w-[45%] max-w-[62ch] max-w-[calc(100%-theme(--spacing-fixed-16))]");
 @source inline("max-w-[calc(100vw-theme(--spacing-fixed-16))] max-w-[min(40ch,100%)]");
 @source inline("max-w-[min(theme(--spacing-fixed-360),100%)] max-w-fixed-120 max-w-fixed-180 max-w-fixed-220");
 @source inline("max-w-fixed-240 max-w-fixed-320 max-w-fixed-420 max-w-fixed-440 max-w-fixed-46 max-w-fixed-480");
@@ -2421,7 +2434,7 @@
 @source inline("min-w-fixed-46 min-w-fixed-52 min-w-fixed-520 min-w-fixed-54 min-w-fixed-56 min-w-fixed-64");
 @source inline("min-w-fixed-640 mix-blend-multiply ml-fixed-10 ml-fixed-2 ml-fixed-4 mr-fixed-6 mr-fixed-8 mt-fixed-1");
 @source inline("mt-fixed-10 mt-fixed-15 mt-fixed-16 mt-fixed-18 mt-fixed-20 mt-fixed-22 mt-fixed-23 mt-fixed-25");
-@source inline("mt-fixed-26 mt-fixed-3 mt-fixed-5 mt-fixed-6 mt-fixed-8 mx-(--sidebar-list-inset) mx-fixed-10 mx-fixed-4");
+@source inline("mt-fixed-26 mt-fixed-5 mt-fixed-6 mt-fixed-8 mx-(--sidebar-list-inset) mx-fixed-10 mx-fixed-22 mx-fixed-4");
 @source inline("opacity-[0.28] opacity-[0.75] opacity-[0.7] opacity-[0.8] opacity-[0] origin-[bottom_left]");
 @source inline("p-[0_0_theme(--spacing-fixed-14)] p-[0_theme(--spacing-fixed-10)]");
 @source inline("p-[0_theme(--spacing-fixed-10)_theme(--spacing-fixed-10)] p-[0_theme(--spacing-fixed-12)]");

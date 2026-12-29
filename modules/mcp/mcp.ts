@@ -65,6 +65,7 @@ import { englishMessage } from "@/modules/i18n/i18n-errors";
 import { buildInfo } from "@/modules/platform/build-info";
 import { backendDiagnostics } from "@/modules/admin/diagnostics";
 import type { Field, Identity, Page, Row, Space, View } from "@/modules/shared/types";
+import type { JsonValue } from "@/modules/shared/json-value";
 import { filterAsync, flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { workflowTools } from "@/modules/workflows/mcp-tools";
 import { featureTools } from "@/modules/feature-modules/feature-assistant/mcp-tools";
@@ -94,6 +95,8 @@ import {
 } from "./mcp-properties";
 // Tags and properties of pages (#1749): modules/mcp/mcp-page-properties.ts.
 import { applyFrontmatter, frontmatterPlan, pagePropertiesInput, setPageProperties } from "./mcp-page-properties";
+// The workspace's tags (#1874): modules/mcp/mcp-tags.ts.
+import { tagTools } from "./mcp-tags";
 // Views (#921) and spaces (#922): modules/mcp/mcp-structure.ts.
 import { changeablePage, changeableDatabase } from "./mcp-page-access";
 import { structureTools, viewInfo } from "./mcp-structure";
@@ -106,6 +109,7 @@ import {
   statelessVersion,
   unsupportedHeader,
 } from "./mcp-protocol";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 
 // Protocol revisions (#1230): modules/mcp/mcp-protocol.ts.
 export const MCP_PROTOCOL_VERSIONS = MCP_INITIALIZE_VERSIONS;
@@ -251,7 +255,7 @@ async function readable(user: Identity, pageId: string) {
 // Code blocks highlight every language Shiki bundles (modules/document-model/code-languages.ts).
 // Flowplan's own blocks (#920, modules/import-export/markdown-directives.ts).
 const BLOCK_DIRECTIVES =
-  "K-Note blocks as directives (read_page writes them the same way; keep them unchanged to keep the blocks): :mention[Name]{user=<person id>}, :mention[Title]{page=<page id>}, :mention[2026-12-05]{date=2026-12-05} (journal day), :date[2026-12-05] or :date[2026-12-05T14:00+01:00]{zone=Europe/Berlin} (a date), :badge[Done]{color=green}, :spoiler[text]; a task given to people ends with 👤 and their mentions (\"- [ ] Report 👤 :mention[Ana]{user=<id>} 📅 2026-12-09\"); on a line of their own ::linkcard[Title]{url=\"https://…\"}, ::embed[Page]{page=<id> heading=\"Section\"} or ![[Page#Section]], ::toc{depth=3}, ::subpages{depth=1 sort=tree}, ::recent{limit=10}; columns as ::::columns, then 2–3 blocks :::column{width=40} … ::: and a closing ::::. Synced blocks: ::synced{id=<synced block id>} shows an existing one you may read; a new one is :::synced, its content as Markdown, then ::: (its content is a page of its own: change it later with update_page on that id). Query blocks: ::query[Title]{mode=items query=\"type:record #offer\" display=table columns=\"updated,prop:Status\" sort=updated dir=desc group=tag limit=25} (or collection=<id> instead of query; display list|table|cards, limit 10|25|50) or ::query[Title]{mode=tasks status=open due=week assignee=me scope=space space=<id> group=page} (status open|done|all, due any|overdue|today|week|dated|undated|range with from=/to=, scope workspace|this|space|page, priority, sources all|documents|databases); invalid values are refused with what is allowed. Linked databases: ::database{source=<database id> view=<view id>} embeds a view of a database you may read (view optional: the first); read_page writes them as ::database[Title]{id=<block id> source=<id>} (compact=true, width=full optional) – keep the id to keep the block. Older ::synced/::query/::database{keep=…} placeholders still keep their block. Text colour and highlight as spans: [text]{.color-red}, [text]{.highlight-gray} (palette gray, brown, orange, yellow, green, blue, purple, pink, red), any other colour [text]{color=#rrggbb} or [text]{highlight=#rrggbb}, both in one span ({.color-red .highlight-gray}); other values are dropped (the text stays). <mark>text</mark> is the default (yellow) highlight; <u>, <sup>, <sub> underline, raise and lower text. Other raw HTML stays text.";
+  "K-Note blocks as directives (read_page writes them the same way; keep them unchanged to keep the blocks): :mention[Name]{user=<person id>}, :mention[Title]{page=<page id>}, :mention[2026-12-05]{date=2026-12-05} (journal day), :date[2026-12-05] or :date[2026-12-05T14:00+01:00]{zone=Europe/Berlin} (a date), :badge[Done]{color=green}, :spoiler[text], :value[Open]{database=<database id> record=<record id> property=<property id>} (a record's property shown live: the label is its current value for you and is not stored); a task given to people ends with 👤 and their mentions (\"- [ ] Report 👤 :mention[Ana]{user=<id>} 📅 2026-12-09\"); on a line of their own ::linkcard[Title]{url=\"https://…\"}, ::embed[Page]{page=<id> heading=\"Section\"} or ![[Page#Section]], ::toc{depth=3}, ::subpages{depth=1 sort=tree}, ::recent{limit=10}; columns as ::::columns, then 2–3 blocks :::column{width=40} … ::: and a closing ::::. Synced blocks: ::synced{id=<synced block id>} shows an existing one you may read; a new one is :::synced, its content as Markdown, then ::: (its content is a page of its own: change it later with update_page on that id). Query blocks: ::query[Title]{mode=items query=\"type:record #offer\" display=table columns=\"updated,prop:Status\" sort=updated dir=desc group=tag limit=25} (or collection=<id> instead of query; display list|table|cards, limit 10|25|50) or ::query[Title]{mode=tasks status=open due=week assignee=me scope=space space=<id> group=page} (status open|done|all, due any|overdue|today|week|dated|undated|range with from=/to=, scope workspace|this|space|page, priority, sources all|documents|databases); invalid values are refused with what is allowed. Linked databases: ::database{source=<database id> view=<view id>} embeds a view of a database you may read (view optional: the first); read_page writes them as ::database[Title]{id=<block id> source=<id>} (compact=true, width=full optional) – keep the id to keep the block. Older ::synced/::query/::database{keep=…} placeholders still keep their block. Text colour and highlight as spans: [text]{.color-red}, [text]{.highlight-gray} (palette gray, brown, orange, yellow, green, blue, purple, pink, red), any other colour [text]{color=#rrggbb} or [text]{highlight=#rrggbb}, both in one span ({.color-red .highlight-gray}); other values are dropped (the text stays). <mark>text</mark> is the default (yellow) highlight; <u>, <sup>, <sub> underline, raise and lower text. Other raw HTML stays text.";
 const CODE_FENCES =
   "Code blocks: fenced with a language id as in VS Code/Shiki (```python, ```typescript, ```terraform, ```svelte …; aliases such as js, ts, py, sh, yml are understood). After the language: {3-5} highlights lines, showLineNumbers and startLine=10 number them, view=preview|split shows the rendering of html, svg, markdown, mermaid, latex and typst blocks (```mermaid shows its diagram by default), collapsed folds a long block.";
 
@@ -374,9 +378,12 @@ async function readPage(user: Identity, args: { pageId: string; offset?: number;
   if (page.kind === "folder") notes.push("This is a folder: list_folder returns its files with IDs, sizes and dates.");
   if (notes.length) markdown += `\n\n[${notes.join(" ")}]`;
   if (page.kind === "document") {
-    const stored = await storedDocument(page.id);
+    const found = await storedDocument(page.id);
+    // From the HTML where links name pages this person may not open.
+    const html = await labelsFor(user, found.html);
+    const stored = html === found.html ? found : { state: null, html };
     Object.assign(facts, {
-      revision: revisionOf(page, stored),
+      revision: revisionOf(page, found),
       headings: sectionHeadings(documentNode(stored)).map((h) => ({ level: h.level, text: h.text })),
       tasks: await documentTasks(stored, page.workspace_id),
     });
@@ -519,9 +526,10 @@ async function getRecord(user: Identity, args: { databaseId: string; recordId: s
     .from(rowDocumentsTable)
     .where(eq(rowDocumentsTable.row_id, row.id))
     .limit(1);
-  const html = stored?.html || row.content || "";
+  const html = await labelsFor(user, stored?.html || row.content || "");
   const people = new Map((await members(page.workspace_id)).map((m) => [m.id, m.name]));
-  const source = { state: stored?.html ? stored.state : null, html };
+  // The state only where it says the same: it holds every link's stored title.
+  const source = { state: stored?.html && html === stored.html ? stored.state : null, html };
   return {
     id: row.id,
     databaseId: page.id,
@@ -1499,6 +1507,8 @@ const tools: Tool[] = [
     destructive: true,
     run: setPageProperties,
   },
+  // list_tags, manage_tags (#1874).
+  ...tagTools,
   {
     name: "move_page",
     title: "Move a page",
@@ -1745,7 +1755,8 @@ const envelope = z.custom<Message>((input) => z.util.isObject(input));
 const isParams = (value: Message["params"]): value is Params => z.util.isObject(value) || Array.isArray(value);
 type WorkspaceArgs = { workspaceId?: unknown; pageId?: unknown; databaseId?: unknown; parentId?: unknown };
 const isWorkspaceArgs = (value: Params["arguments"]): value is WorkspaceArgs => z.util.isObject(value) || Array.isArray(value);
-const may = (user: Identity, tool: Tool) => (!tool.write || user.apiScope === "write") && (!tool.ai || (!!user.apiAi && user.apiScope !== "clipper"));
+const mayWrite = (user: Identity, tool: Tool) => !tool.write || user.apiScope === "write";
+const may = (user: Identity, tool: Tool) => mayWrite(user, tool) && (!tool.ai || (!!user.apiAi && user.apiScope !== "clipper"));
 // Always English, like the tools' names, descriptions and own refusals: a
 // client's calls say nothing about the person's language, and half of the
 // messages would come in the one, half in the other (#1597).
@@ -1792,7 +1803,9 @@ async function callTool(user: Identity, name: Params["name"], args: Params["argu
           type: "text",
           text:
             tool.ai && !user.apiAi
-              ? "This token has no permission for AI and transcription. Create a token with “AI and transcription” in K-Note."
+              ? user.connectedApp
+                ? "AI and transcription are not available to connected apps. They need a personal API token with “AI and transcription”."
+                : "This token has no permission for AI and transcription. Create a token with “AI and transcription” in K-Note."
               : "This token may only read. Create a write token in K-Note to change content.",
         },
       ],
@@ -2003,9 +2016,16 @@ export async function handleMcpMessage(user: Identity, input: Parameters<typeof 
 export const mcpToolNames = (user: Identity) => tools.filter((t) => may(user, t)).map((t) => t.name);
 // Whether a message calls a tool that changes content (refused while the
 // instance moves, modules/instance/instance-read-only.ts).
-export function mcpChanges(input: Parameters<typeof envelope.safeParse>[0]) {
+export const mcpChanges = (input: JsonValue) => !!calledTool(input)?.write;
+// Whether it calls one that this token may not, because it may only read: a
+// connected app then hears which access to ask for (app/api/mcp/handler.ts).
+export function mcpLacksWrite(user: Identity, input: JsonValue) {
+  const tool = calledTool(input);
+  return !!tool && !mayWrite(user, tool);
+}
+function calledTool(input: Parameters<typeof envelope.safeParse>[0]) {
   const msg = envelope.safeParse(input).data ?? {};
-  if (msg.method !== "tools/call") return false;
+  if (msg.method !== "tools/call") return undefined;
   const name = isParams(msg.params) ? msg.params.name : undefined;
-  return !!tools.find((t) => t.name === name)?.write;
+  return tools.find((t) => t.name === name);
 }

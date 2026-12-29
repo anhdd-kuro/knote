@@ -66,6 +66,7 @@ import {
   type LdapFilter,
 } from "@/modules/auth/ldap";
 import { CONTACT_FIELDS, type ContactKey } from "@/modules/database-model/database-setup";
+import { recordNamesChanged } from "@/modules/databases/row-live";
 import { contactFields, ensureOptions, missingTags, requireContactsDatabase, syncBirthdaySeries } from "./contacts";
 import { photoFileId, photoMime, storeContactPhoto } from "./contact-photo";
 import {
@@ -541,6 +542,7 @@ export async function syncContactsSource(
       const actor = options.actor ?? source.created_by;
       const author = actor && (await orm.select({ one: dsql`1` }).from(usersTable).where(eq(usersTable.id, actor)).limit(1)).length ? actor : null;
       const tags = fields.find((f) => f.id === CONTACT_FIELDS.tags && f.type === "multiselect");
+      const newPhotos: string[] = [];
       const missing = missingTags();
       // The pair also in missingTags() (modules/contacts/contacts.ts): change both.
       const missingTag = tags?.options?.find((o) => missing.includes(o)) || ct("Nicht mehr im Verzeichnis", "No longer in directory");
@@ -577,6 +579,7 @@ export async function syncContactsSource(
           result.updated++;
         } else next = cells;
         const photoHash = await storePhoto(page, link.row_id, match.entry, link.photo_hash, row.icon, author);
+        if (photoHash !== link.photo_hash) newPhotos.push(link.row_id);
         await orm
           .update(contactLdapLinksTable)
           .set({ dn: match.entry.dn, uuid: uuidOf(match.entry), ou: match.ou, hash, photo_hash: photoHash, missing_at: null, synced_at: now })
@@ -609,6 +612,7 @@ export async function syncContactsSource(
         await syncBirthdaySeries(rid);
         result.created++;
       }
+      await recordNamesChanged(newPhotos);
       if (result.created || result.updated || result.missing) await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, pageId));
     });
   } catch (e) {

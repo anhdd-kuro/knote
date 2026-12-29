@@ -51,7 +51,7 @@ async function openMeeting(page: Page, options: Options = {}) {
     })
   ).json();
   await page.goto(`/#page=${id}`);
-  const welcome = page.getByRole("dialog", { name: "Willkommen bei Flowplan" });
+  const welcome = page.getByRole("dialog", { name: "Willkommen bei K-Note" });
   if (await welcome.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press("Escape");
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
   await editor.click();
@@ -111,8 +111,9 @@ test("the settings menu opens anchored below the gear and closes with Escape, no
   await expect(menu.getByRole("menuitem", { name: /^Sprache/ })).toContainText("Automatisch");
   // A second level, then back with Escape, then closed.
   await menu.getByRole("menuitem", { name: /^Anweisungen/ }).click();
-  await expect(menu.getByRole("menuitemradio", { name: "Automatisch" })).toHaveAttribute("aria-checked", "true");
-  await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+  await expect(page.getByRole("menuitemradio", { name: "Automatisch" })).toHaveAttribute("aria-checked", "true");
+  // (The level's list has the level's name.)
+  await expect(page.getByRole("menuitemradio").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu.getByRole("menuitem", { name: /^Anweisungen/ })).toBeVisible();
   await expect(items.first()).toBeFocused();

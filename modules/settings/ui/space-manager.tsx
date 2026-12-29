@@ -5,6 +5,7 @@ import { Select } from "@/modules/ui/ui/select";
 import { SpaceAppearance } from "@/modules/workspaces/ui/space-appearance";
 import { SpaceGitExport } from "@/modules/import-export/ui/space-git-export";
 import { useId, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { BookOpen, GearSix, PaintBrush, Trash, UsersThree } from "@phosphor-icons/react";
 import { ChoiceCards, SettingsBlock, SettingsDialog, SettingsFooter, SettingsGroup, SettingsRow, SettingsSection, SettingsToggle, type SettingsSectionItem } from "@/modules/settings-kit/ui/settings-dialog";
 import dynamic from "@/modules/ui/ui/lazy-view";
@@ -13,11 +14,12 @@ import type { Space } from "@/modules/shared/types";
 import { errorMessage } from "@/modules/platform/error-message";
 import { spacePageModeOf, spacePageModeSchema, type SpacePageMode } from "@/modules/shared/page-mode";
 import { ownLibrary } from "@/modules/workspaces/workspace-navigation";
+import { counted } from "@/modules/i18n/counted";
 import { api } from "@/modules/ui/ui/ui";
 // "Wer hat Zugriff" (#816), for workspace owners: loaded with the dialog.
-const SpaceAccess = dynamic(() => import("@/modules/workspaces/ui/space-access"), { ssr: false });
+const SpaceAccess = dynamic(() => loadView(() => import("@/modules/workspaces/ui/space-access")), { ssr: false });
 // The protection password of protected pages (#950): loaded with the dialog.
-const SpaceProtection = dynamic(() => import("@/modules/documents/ui/space-protection"), { ssr: false });
+const SpaceProtection = dynamic(() => loadView(() => import("@/modules/documents/ui/space-protection")), { ssr: false });
 type ManageSection = "general" | "access" | "appearance" | "reading";
 export function SpaceManager({
   space,
@@ -152,11 +154,7 @@ export function SpaceManager({
     { id: "reading", label: sub ? t("Lesen", "Reading") : t("Lesen und Bibliothek", "Reading and library"), icon: BookOpen },
   ];
   const countText = counts
-    ? counts.days
-      ? t(`${counts.pages} Seiten · ${counts.days} Journaltage`, `${counts.pages} pages · ${counts.days} journal days`)
-      : counts.pages === 1
-        ? t("1 Seite", "1 page")
-        : t(`${counts.pages} Seiten`, `${counts.pages} pages`)
+    ? [counted(t, "pages", counts.pages), ...(counts.days ? [counted(t, "journalDays", counts.days)] : [])].join(" · ")
     : undefined;
   const nameField = <input id={`${formId}-name`} autoFocus required maxLength={500} value={name} onChange={(event) => setName(event.target.value)} disabled={busy} />;
   const footer = (

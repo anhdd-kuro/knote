@@ -72,7 +72,7 @@ export const IO_PRE = cn("m-0 max-h-65 overflow-auto rounded-[0.375rem] bg-surfa
 // A database rule (database-automations.tsx and its action fields): a row
 // of controls sharing the width; a word between them and the buttons keep
 // their size (automation-word marks the word).
-export const RULE_ROW = cn("flex flex-wrap items-center gap-1.5 *:min-w-0 *:flex-[1_1_8.75rem] [&>.automation-word]:flex-none [&>.icon-button]:flex-none");
+export const RULE_ROW = cn("flex flex-wrap items-center gap-1.5 *:min-w-0 *:flex-[1_1_8.75rem] [&>.moving-date]:flex-[1_1_16.875rem] [&>.automation-word]:flex-none [&>.icon-button]:flex-none");
 // "Create a record" and "Create a task": label and field on one line, the
 // labels in a column of one width, the hint below the field (one column on
 // a phone).

@@ -12,10 +12,12 @@ import { useEffectEvent, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePanelKey, usePanelQuery } from "@/modules/ui/ui/query-boundary";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { BellRinging, Cards, ChartBar, DownloadSimple, Fire, Play } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { PageIcon, api } from "@/modules/ui/ui/ui";
+import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
+import { PageIcon, api, reportError } from "@/modules/ui/ui/ui";
 import { Switch } from "@/modules/ui/ui/form-primitives";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { StudyFocus } from "./focus";
@@ -27,7 +29,7 @@ import type { Space } from "@/modules/shared/types";
 import { localZone } from "@/modules/ui/ui/format";
 import type { DueDeck } from "@/modules/study/study-stats";
 
-const StudyAnkiImport = dynamic(() => import("./anki-import"), { ssr: false });
+const StudyAnkiImport = dynamic(() => loadView(() => import("./anki-import")), { ssr: false });
 
 type Due = { day: string; zone: string; decks: DueDeck[]; streak: number; reminder?: string | null };
 const left = (d: DueDeck) => d.new + d.learning + d.review;
@@ -143,6 +145,13 @@ export function StudyScreen({ workspaceId, userId, spaces = [], onOpenPage }: { 
     setVersion((v) => v + 1);
     return refetch();
   };
+  // Anew also while a request hangs: a refetch would only wait for it.
+  const retry = () => {
+    client
+      .cancelQueries({ queryKey })
+      .then(() => refetch())
+      .catch(reportError);
+  };
   const pending = useStudyPending(userId);
   const decks = due?.decks || [];
   const open = decks.filter((d) => left(d) > 0);
@@ -162,22 +171,22 @@ export function StudyScreen({ workspaceId, userId, spaces = [], onOpenPage }: { 
           </button>
         )}
         {due && due.streak > 0 && (
-          <span className="inline-flex items-center gap-1.25 font-semibold py-0.75 px-2.5 rounded-control border border-border [&_svg]:text-study-learning" title={t(`${due.streak} Lerntage in Folge`, `${due.streak} study days in a row`)}>
+          <span className="inline-flex items-center gap-1.25 font-semibold py-0.75 px-2.5 rounded-control border border-border [&_svg]:text-study-learning" title={due.streak === 1 ? t("1 Lerntag in Folge", "1 study day in a row") : t(`${due.streak} Lerntage in Folge`, `${due.streak} study days in a row`)}>
             <Fire aria-hidden weight="fill" /> {due.streak === 1 ? t("Serie: 1 Tag", "Streak: 1 day") : t(`Serie: ${due.streak} Tage`, `Streak: ${due.streak} days`)}
           </span>
         )}
       </header>
-      {error && (
-        <p className="study-error" role="alert">
-          {error.message}
-        </p>
-      )}
       <StudyPendingNote count={pending} />
-      {!due && !error && <p className="muted">{t("Stapel werden geladen …", "Loading decks …")}</p>}
+      {due && error !== null && <LoadFailed size="sm" error={error} onRetry={retry} />}
+      {!due && (
+        <LoadState error={error} onRetry={retry}>
+          <p className="muted">{t("Stapel werden geladen …", "Loading decks …")}</p>
+        </LoadState>
+      )}
       {due && !decks.length && (
         <div className="items-center text-center mx-auto mt-10 mb-0 max-w-130 text-muted-foreground">
           <Cards size={32} aria-hidden />
-          <h3 className="text-foreground m-0">{t("Noch keine Lernkarten", "No flashcards yet")}</h3>
+          <h2 className="text-foreground m-0 text-base">{t("Noch keine Lernkarten", "No flashcards yet")}</h2>
           <p className="muted">
             {t(
               "Erstelle eine neue Datenbank der Art „Lernkarten“ oder füge einer Datenbank die Ansicht „Lernen“ hinzu – jeder Eintrag wird zur Karte.",
@@ -192,13 +201,13 @@ export function StudyScreen({ workspaceId, userId, spaces = [], onOpenPage }: { 
               cards in the learning phase and due reviews. "Fällig" is only
               the reviews, the same word as in each deck's counts below. */}
           <div className="mx-0 mt-0 mb-3 flex flex-wrap items-baseline gap-x-3.5 gap-y-1 text-lg" aria-live="polite">
-            <h3 id="study-screen-today" className="m-0 text-[1.125rem] font-semibold">
+            <h2 id="study-screen-today" className="m-0 text-[1.125rem] font-semibold">
               {total === 0
                 ? t("Für heute ist alles gelernt.", "Everything is studied for today.")
                 : total === 1
                   ? t("Heute dran: 1 Karte", "Today: 1 card")
                   : t(`Heute dran: ${total} Karten`, `Today: ${total} cards`)}
-            </h3>
+            </h2>
             {total > 0 && <StudyCounts counts={sum} className="text-md" />}
           </div>
           <div className="study-actions flex flex-wrap gap-2.25">

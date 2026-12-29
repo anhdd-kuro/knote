@@ -21,7 +21,7 @@ import { AppUnlocksRow } from "@/modules/auth/ui/app-unlocks";
 import { WatchDevicesRow } from "@/modules/mobile/ui/watch-devices";
 import { signOutHere } from "@/modules/auth/ui/sign-out";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { SignInMethods } from "@/modules/auth/ui/sign-in-methods";
 import { settingsError, useUserSettings } from "../user-context";
 import { UsageMovedNote } from "./usage";

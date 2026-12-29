@@ -42,6 +42,7 @@ import { userExternalLinkIcon } from "@/modules/document-model/user-external-lin
 import { DEFAULT_PUBLIC_APPEARANCE, publicAppearanceJson, type PublicAppearance, type PublicAppearanceChange } from "./public-appearance";
 import { storedPublicAppearance, userPublicAppearance } from "./user-public-appearance";
 import { withLiveFileNames } from "@/modules/document-model/file-live-names-server";
+import { publicLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
 
 // The start page of a published space is changed in the space's menu.
 export const SPACE_START_PAGE = "Diese Seite ist die Startseite des veröffentlichten Bereichs. Ändere die Veröffentlichung im Menü des Bereichs.";
@@ -372,7 +373,11 @@ async function joinedSubPages(root: Page, publishedBy: string | null, descendant
 export async function publicTree(token: string) {
   return await resolveTree(token, true);
 }
-// protect=false only for the owner's count in the share dialog.
+// The pages a link or publication serves, whoever asks (modules/document-model/link-labels-server.ts).
+export async function servedPageIds(token: string): Promise<ReadonlySet<string>> {
+  return new Set(await resolveTree(token, false).then((tree) => tree.pages.map((p) => p.id), () => []));
+}
+// protect=false: only the owner's count in the share dialog and servedPageIds().
 async function resolveTree(token: string, protect: boolean): Promise<PublicTree> {
   const [link] = await orm
     .select({
@@ -723,6 +728,8 @@ export async function publishedHtml(
   // (#1143, modules/document-model/file-live-names-server.ts).
   html = await withLiveFileNames(html, { readable: served });
   const pageIds = new Set(pages.map((p) => p.id));
+  // Links to pages outside the share do not name them.
+  html = await withLinkLabels(html, publicLabels(pageIds));
   const hide = (attrs: Record<string, string>, attr: string) => {
     if (hidden) {
       const placeholder = hiddenPlaceholder(token, attrs[attr]);
@@ -744,6 +751,15 @@ export async function publishedHtml(
     // it too; otherwise neither the page nor its section is named.
     if ("data-page-embed" in attrs && !pageIds.has(embedPageId(attrs["data-page-embed"])))
       for (const attr of ["data-page-embed", "data-embed-block", "data-embed-heading"]) if (attrs[attr]) hide(attrs, attr);
+    // A record's property (#1885): neither the record nor the property is
+    // named, and nobody but a member sees its value.
+    if ("data-record-value" in attrs) {
+      if (hidden && attrs["data-record-value"]) for (const attr of ["data-record-value", "data-record-field"]) hide(attrs, attr);
+      else {
+        attrs["data-record-value"] = "";
+        delete attrs["data-record-field"];
+      }
+    }
     for (const attr of ["src", "href", "data-pdf", "data-model"]) {
       const file = /^\/api\/files\/([\w-]+)$/.exec(attrs[attr] || "");
       if (file) {

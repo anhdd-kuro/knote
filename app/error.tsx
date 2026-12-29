@@ -37,30 +37,32 @@ export default function AppError({ error, retry, reset }: { error: unknown; retr
     };
   }, [retry]);
   return (
-    <main className="empty-state text-center items-center app-error" role="alert">
-      {offline ? <CloudSlash size={32} aria-hidden /> : <WarningCircle size={32} aria-hidden />}
-      <h3>
-        {offline
-          ? t("Nicht offline verfügbar – versuche es wieder, wenn du online bist.", "Not available offline – try again when you're online.")
-          : t("Etwas ist schiefgelaufen.", "Something went wrong.")}
-      </h3>
-      <div className="app-error-actions flex flex-wrap justify-center gap-fixed-8">
-        <button type="button" className="button primary" onClick={() => (navigator.onLine ? retry() : reset())}>
-          {t("Erneut versuchen", "Try again")}
-        </button>
-        {/* The way out when the same place fails again (#950): the start page,
-            without the kept tabs that would reopen it. */}
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            forgetTabLayouts();
-            location.hash = "home";
-            location.reload();
-          }}
-        >
-          {t("Zur Startseite", "Go to the start page")}
-        </button>
+    <main>
+      <div className="empty-state text-center items-center app-error" role="alert">
+        {offline ? <CloudSlash size={32} aria-hidden /> : <WarningCircle size={32} aria-hidden />}
+        <h1>
+          {offline
+            ? t("Nicht offline verfügbar – versuche es wieder, wenn du online bist.", "Not available offline – try again when you're online.")
+            : t("Etwas ist schiefgelaufen.", "Something went wrong.")}
+        </h1>
+        <div className="app-error-actions flex flex-wrap justify-center gap-fixed-8">
+          <button type="button" className="button primary" onClick={() => (navigator.onLine ? retry() : reset())}>
+            {t("Erneut versuchen", "Try again")}
+          </button>
+          {/* The way out when the same place fails again (#950): the start page,
+              without the kept tabs that would reopen it. */}
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              forgetTabLayouts();
+              location.hash = "home";
+              location.reload();
+            }}
+          >
+            {t("Zur Startseite", "Go to the start page")}
+          </button>
+        </div>
       </div>
     </main>
   );

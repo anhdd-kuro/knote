@@ -9,6 +9,8 @@
 // or not (the sound for new ones, modules/notifications/ui/use-notification-sound-alerts.ts).
 import { useSubscription } from "./effects";
 import { useEffectEvent, useState, type RefObject } from "react";
+import { CONTENT_CHANGED_EVENT } from "./content-changes";
+import { editedTimesShown, onEditedTimes } from "./edited-times";
 import { FLOWLET_LIVE_EVENT } from "./flowlet-live-event";
 import { followWorkspace, type LiveEvent } from "./workspace-live";
 
@@ -28,20 +30,24 @@ export const CHAT_CHANGED_EVENT = "flowplan:chat-changed";
 // Someone writes in a conversation (#951): detail is the live event
 // (modules/ui/ui/workspace-live.ts LiveTyping).
 export const CHAT_TYPING_EVENT = "flowplan:chat-typing";
+export const MY_TASKS_CHANGED_EVENT = "flowplan:my-tasks-changed";
+export const myTasksChanged = () => {
+  window.dispatchEvent(new Event(MY_TASKS_CHANGED_EVENT));
+};
 // What a message asks this tab to fetch (null: nothing). Exported for tests.
-export function wantedFor(event: LiveEvent, openPageId: string | null): Wanted | null {
+export function wantedFor(event: LiveEvent, openPageId: string | null, timesShown = false): Wanted | null {
   if (event.type === "ready") return { boot: true, page: true };
   if (event.type === "ring" || event.type === "ring-stop" || event.type === "typing" || event.type === "flowlet") return null;
   // "profile" (#945): the person's own settings changed in another tab or
   // app – the bootstrap carries them.
-  const boot = event.parts.includes("tree") || event.parts.includes("notifications") || event.parts.includes("profile");
+  const boot = event.parts.includes("tree") || event.parts.includes("notifications") || event.parts.includes("profile") || (timesShown && event.parts.includes("contents"));
   const page = !!openPageId && event.parts.includes("pages") && !!event.pages?.includes(openPageId);
   return boot || page ? { boot, page } : null;
 }
 // Many tabs get the same signal at once: the sidebar is fetched after a
 // short random wait, so they do not all ask in the same instant; a change
 // of the open page comes quicker.
-const spread = (wanted: Wanted) => Math.random() * (wanted.boot ? 1000 : 250);
+export const spread = (wanted: Wanted) => Math.random() * (wanted.boot ? 1000 : 250);
 // While a workspace is busy (records edited every second), signals come
 // all the time: the bootstrap is fetched at most every BOOT_GAP_MS – never
 // more often than the timed refresh did before – and the open page at most
@@ -49,6 +55,10 @@ const spread = (wanted: Wanted) => Math.random() * (wanted.boot ? 1000 : 250);
 // built anew for every viewer). The first change after a quiet time comes
 // at once.
 export const BOOT_GAP_MS = 10_000;
+// A refresh dropped because another page was just being opened is asked for
+// again after this long, until it goes through: lost, the page list stayed
+// old until the timed refresh.
+export const DROPPED_RETRY_MS = 400;
 export const PAGE_GAP_MS = 5_000;
 // When the first part of `wanted` may be fetched, given when each part was
 // fetched last.
@@ -60,7 +70,8 @@ export function useWorkspaceSignals(
   userId: string,
   workspaceId: string,
   openPage: RefObject<string | null>,
-  refresh: (only: { boot?: boolean; page?: boolean }) => Promise<void>,
+  // Answers `false` when the bootstrap was dropped for an opening page.
+  refresh: (only: { boot?: boolean; page?: boolean }) => Promise<false | void>,
   notified?: RefObject<() => void>,
   // false while the tab is signed out (the banner): no stream then.
   enabled = true,
@@ -72,7 +83,9 @@ export function useWorkspaceSignals(
     // What waits: for the timer below, or for the tab to be shown.
     let pending: Wanted | null = null,
       timer: number | null = null,
-      running = false;
+      running = false,
+      stopped = false,
+      timesOld = false;
     const last = { boot: -Infinity, page: -Infinity };
     const schedule = (delay: number) => {
       if (timer === null) timer = window.setTimeout(run, Math.max(0, delay));
@@ -89,11 +102,25 @@ export function useWorkspaceSignals(
       const wanted = { boot, page };
       pending = pending.boot && !boot ? { boot: true, page: false } : pending.page && !page ? { boot: false, page: true } : null;
       running = true;
-      if (boot) last.boot = now;
+      const before = last.boot;
+      if (boot) {
+        last.boot = now;
+        timesOld = false;
+      }
       if (page) last.page = now;
       if (pending) schedule(nextAllowed(pending, last) - now);
-      const finish = () => { running = false; };
-      refreshWanted(wanted).then(finish, finish);
+      refreshWanted(wanted).then(
+        (done) => {
+          running = false;
+          if (done !== false || !boot || stopped) return;
+          last.boot = before;
+          pending = { boot: true, page: pending?.page ?? false };
+          schedule(DROPPED_RETRY_MS);
+        },
+        () => {
+          running = false;
+        },
+      );
     };
     const want = (wanted: Wanted) => {
       pending = pending ? { boot: pending.boot || wanted.boot, page: pending.page || wanted.page } : wanted;
@@ -104,7 +131,11 @@ export function useWorkspaceSignals(
       if (document.visibilityState !== "hidden" && pending && timer === null) run();
     };
     document.addEventListener("visibilitychange", shown);
+    const stopTimes = onEditedTimes(() => {
+      if (timesOld) want({ boot: true, page: false });
+    });
     let first = true;
+    let isLive = false;
     const stop = followWorkspace(userId, workspaceId, {
       message: (event) => {
         // The first "ready" is the start: the tab has just loaded everything.
@@ -141,17 +172,28 @@ export function useWorkspaceSignals(
         // updated" blocks, #807, modules/documents/ui/page-blocks-view.tsx).
         if (event.type === "ready" || event.parts.includes("tree") || event.parts.includes("pages"))
           window.dispatchEvent(new CustomEvent("flowplan:workspace-changed", { detail: event.type === "changed" ? (event.pages ?? []) : [] }));
+        if (event.type === "changed" && event.parts.includes("profile")) myTasksChanged();
         // The chat (#951, modules/chat/ui/): the conversations named, or
         // all of them after (re)connecting.
         if (event.type === "ready" || event.parts.includes("chat"))
           window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: event.type === "changed" ? (event.chats ?? []) : null }));
-        const wanted = wantedFor(event, openPage.current);
+        const wanted = wantedFor(event, openPage.current, editedTimesShown());
+        if (event.type === "changed" && event.parts.includes("contents") && !wanted?.boot) {
+          timesOld = true;
+          window.dispatchEvent(new Event(CONTENT_CHANGED_EVENT));
+        }
         if (wanted) want(wanted);
       },
-      state: setLive,
+      state: (value) => {
+        setLive(value);
+        if (value && !isLive) myTasksChanged();
+        isLive = value;
+      },
     });
     return () => {
+      stopped = true;
       stop();
+      stopTimes();
       document.removeEventListener("visibilitychange", shown);
       if (timer !== null) window.clearTimeout(timer);
       setLive(false);

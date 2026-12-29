@@ -27,7 +27,7 @@
 // The imports are the existing endpoints and limits (modules/import-export/import-wizard.ts
 // lists them); Anki packages and Slack exports keep their own dialogs (note
 // type mapping, people and channels) and are handed over. Tokens stay in
-// this component's state until the import has started and are never shown
+// this component's state until the import is done and are never shown
 // again or logged. A failure says what was done and what not. No inline
 // styles (strict CSP): app/import-wizard.css.
 import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -75,6 +75,7 @@ import {
   matchSources,
   pageFormat,
   pageTitle,
+  parentPages,
   readZipEntries,
   sheetInBatches,
   shownOptions,
@@ -88,6 +89,7 @@ import {
   type ZipSummary,
 } from "@/modules/import-export/import-wizard";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { counted, importedLine } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ImportBusy, ImportCancelled, importLimitLine, importTooLargeText, importZipFile, sendImport, waitForJob, warningText, type ImportLimit, type JobStep, type RunningJob } from "./import-client";
 import { ImportRunning, ProgressLine, type Progress } from "./import-running";
@@ -99,7 +101,7 @@ import { queueDatabaseImport } from "./pending-database-import";
 
 type T = (de: string, en: string) => string;
 type SpaceInfo = { id: string; name: string };
-type PageInfo = { id: string; title: string; space_id: string; parent_id: string | null; kind?: string };
+type PageInfo = { id: string; title: string; space_id: string; parent_id: string | null; kind?: string; deleted_at?: string | null; template_draft?: unknown };
 
 // What the source import's preview counts (modules/import-export/importers/types.ts ImportPreview).
 type Preview = {
@@ -245,7 +247,7 @@ export function ImportWizard<Result, Refresh>({
   const [checking, setChecking] = useState<Progress | null>(null);
   const [csv, setCsv] = useState<CsvLook | null>(null);
   const [tracker, setTracker] = useState<TrackerSummary>(null);
-  // Notion and BookStack: the token stays here until the import started.
+  // Notion and BookStack: the token stays here until the import is done.
   const [token, setToken] = useState("");
   const [items, setItems] = useState<NotionItem[] | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -378,7 +380,7 @@ export function ImportWizard<Result, Refresh>({
     const kind = importSource(id).route;
     if (kind === "source") return check(list, id, defaultImportOptions());
     if (kind === "zip") {
-      if (id === "whiteboard") setZip({ pages: 0, databases: 0, whiteboards: list.length, files: 0, folders: 0, bytes: list.reduce((n, f) => n + f.size, 0), notion: false });
+      if (id === "whiteboard") setZip({ pages: 0, databases: 0, whiteboards: list.length, files: 0, bytes: list.reduce((n, f) => n + f.size, 0), notion: false });
       else {
         const summary = zipSummary(entries ?? (await readZipEntries(list[0])) ?? []);
         if (mine === selection.current) setZip(summary);
@@ -549,16 +551,8 @@ export function ImportWizard<Result, Refresh>({
   /* ---------- The import ---------- */
 
   const finishJob = (result: JobResult, kind: string): Outcome => {
-    const extra = (result.whiteboards || 0) + (result.databases || 0) + (result.notebooks || 0) + (result.wrapper ? 1 : 0);
-    const lines =
-      options.mode === "database" && kind === "source"
-        ? [t(`${result.rows || 0} Einträge und ${result.files || 0} Dateien importiert.`, `${result.rows || 0} records and ${result.files || 0} files imported.`)]
-        : [
-            t(
-              `${(result.pages || 0) + (result.folders || 0) + extra} Seiten, ${result.rows || 0} Datenbankeinträge und ${result.files || 0} Dateien importiert.`,
-              `${(result.pages || 0) + (result.folders || 0) + extra} pages, ${result.rows || 0} database records and ${result.files || 0} files imported.`,
-            ),
-          ];
+    // The same kinds as the preview counted (SourcePreview), each on its own.
+    const lines = [importedLine(t, options.mode === "database" && kind === "source" ? { rows: result.rows, files: result.files } : result)];
     return { lines, warnings: result.warnings || [], open: result.rootIds?.[0], report: result.report };
   };
   const jobProgress = (share: number | null, jobStep?: JobStep) => setProgress({ phase: "work", share, step: jobStep });
@@ -587,7 +581,7 @@ export function ImportWizard<Result, Refresh>({
         const file = id === "whiteboard" ? await bundle(files, id) : files[0];
         const result = await importZipFile({ workspaceId: workspace.id, spaceId: space, file }, setProgress).catch(importClientFailure);
         return {
-          lines: [t(`${result.pages} Seiten, ${result.rows} Einträge und ${result.files} Dateien importiert.`, `${result.pages} pages, ${result.rows} records and ${result.files} files imported.`)],
+          lines: [importedLine(t, result)],
           warnings: [],
           open: result.rootIds[0],
           report: result.report,
@@ -660,7 +654,7 @@ export function ImportWizard<Result, Refresh>({
           return null;
         }
         return {
-          lines: [t(`Neue Datenbank mit ${count(answer.rows || 0)} Einträgen und ${answer.fields || 0} Eigenschaften.`, `New database with ${count(answer.rows || 0)} records and ${answer.fields || 0} properties.`)],
+          lines: [t(`Neue Datenbank: ${counted(t, "records", answer.rows || 0)}, ${counted(t, "properties", answer.fields || 0)}.`, `New database: ${counted(t, "records", answer.rows || 0)}, ${counted(t, "properties", answer.fields || 0)}.`)],
           warnings: answer.truncated ? [t("Übernommen wurden höchstens die ersten 5.000 Zeilen und 200 Spalten des Blatts.", "At most the first 5,000 rows and 200 columns of the sheet were taken over.")] : [],
           open: answer.id,
         };
@@ -679,15 +673,18 @@ export function ImportWizard<Result, Refresh>({
         setProgress({ phase: "work", share: null });
         const picked = (items || []).filter((i) => chosen.has(i.id)).map(({ id: itemId, kind }) => ({ id: itemId, kind }));
         const { job } = await post("notion", { action: "import", items: picked });
-        // The server has the token for the job; the assistant forgets it.
+        // Forgotten once it is done; until then "Importieren" can go on
+        // after an interruption (#1819).
+        const result = await waitForJob(job!, jobProgress).catch(importClientFailure);
         setToken("");
-        return finishJob(await waitForJob(job!, jobProgress).catch(importClientFailure), "notion");
+        return finishJob(result, "notion");
       }
       case "bookstack": {
         setProgress({ phase: "work", share: null });
         const { job } = await post("bookstack", { action: "import", shelves: [...shelves], books: [...books] });
+        const result = await waitForJob(job!, jobProgress).catch(importClientFailure);
         setBookstack((b) => ({ ...b, tokenId: "", tokenSecret: "" }));
-        return finishJob(await waitForJob(job!, jobProgress).catch(importClientFailure), "bookstack");
+        return finishJob(result, "bookstack");
       }
     }
     return null;
@@ -716,7 +713,14 @@ export function ImportWizard<Result, Refresh>({
       setFailure({
         text: failureText(error),
         partial:
-          !(error instanceof ImportCancelled) && (route === "source" || route === "zip" || route === "notion" || route === "bookstack" || route === "sheet")
+          error instanceof ImportCancelled
+            ? t("Es wurde nichts importiert.", "Nothing was imported.")
+            : route === "notion"
+            ? t(
+                "Was K-Note aus Notion schon gelesen hat, bleibt 24 Stunden auf dem Server. Klicke noch einmal auf „Importieren“, dann geht es dort weiter.",
+                "What K-Note has already read from Notion stays on the server for 24 hours. Click “Import” again and it continues from there.",
+              )
+            : route === "source" || route === "zip" || route === "bookstack" || route === "sheet"
             ? t(
                 `Was bis zum Fehler erstellt wurde, bleibt im Bereich „${spaceName}“; der Rest wurde nicht importiert. Schau dort nach, bevor du es noch einmal versuchst.`,
                 `What was created before the error stays in the space “${spaceName}”; the rest was not imported. Have a look there before you try again.`,
@@ -858,7 +862,7 @@ export function ImportWizard<Result, Refresh>({
               setSpace(id);
               setParent("");
             }}
-            pages={route === "sheet" ? pages.filter((p) => p.space_id === space && p.kind !== "database") : null}
+            pages={route === "sheet" ? parentPages(pages, space) : null}
             parent={parent}
             onParent={setParent}
           />
@@ -925,7 +929,7 @@ export function ImportWizard<Result, Refresh>({
       submitDisabled={!ready}
       busy={!!progress}
       busyLabel={t("Import läuft …", "Importing …")}
-      dirty={filesDirty && !outcome}
+      dirty={filesDirty && !outcome && !(isApi && progress)}
       discardText={t("Den Import abbrechen? Die gewählte Datei und die Verbindung werden vergessen.", "Cancel the import? The chosen file and the connection are forgotten.")}
       discardLabel={t("Import abbrechen", "Cancel import")}
       keepLabel={t("Weiter importieren", "Keep importing")}
@@ -1267,7 +1271,7 @@ function ConnectStep({
           {connected !== null && (
             <span className="import-wizard-ok inline-flex items-center gap-fixed-6 m-[0] text-ok [font-size:var(--text-sm-plus)] [font-weight:550]" role="status">
               <CheckCircle size={16} weight="fill" aria-hidden />
-              {source === "notion" ? t(`Verbunden: ${connected} Seiten und Datenbanken`, `Connected: ${connected} pages and databases`) : t(`Verbunden: ${connected} Regale und Bücher`, `Connected: ${connected} shelves and books`)}
+              {source === "notion" ? (connected === 1 ? t("Verbunden: 1 Seite oder Datenbank", "Connected: 1 page or database") : t(`Verbunden: ${connected} Seiten und Datenbanken`, `Connected: ${connected} pages and databases`)) : (connected === 1 ? t("Verbunden: 1 Regal oder Buch", "Connected: 1 shelf or book") : t(`Verbunden: ${connected} Regale und Bücher`, `Connected: ${connected} shelves and books`))}
             </span>
           )}
         </div>
@@ -1330,19 +1334,19 @@ function SourcePreview({ preview, mode, options, name }: { preview: Preview; mod
       </strong>
       <ul className="import-wizard-counts">
         {mode === "pages" && preview.wrapper && <li>{t(`Alles unter einer Seite „${preview.wrapper}“`, `Everything below a page “${preview.wrapper}”`)}</li>}
-        {!(preview.notebooks && !preview.pages) && <li>{mode === "database" ? shownPages === 1 ? t("1 Eintrag", "1 record") : t(`${shownPages} Einträge`, `${shownPages} records`) : t(`${shownPages} Seiten`, `${shownPages} pages`)}</li>}
-        {(preview.folders ?? 0) > 0 && mode === "pages" && <li>{t(`${preview.folders} Ordner als Seiten`, `${preview.folders} folders as pages`)}</li>}
-        <li>{t(`${preview.files} Dateien (${mb(Number(preview.bytes))} MB)`, `${preview.files} files (${mb(Number(preview.bytes))} MB)`)}</li>
-        {(preview.tags ?? 0) > 0 && <li>{t(`${preview.tags} Tags`, `${preview.tags} tags`)}</li>}
-        {mode === "pages" && !!preview.whiteboards && <li>{t(`${preview.whiteboards} Whiteboards`, `${preview.whiteboards} whiteboards`)}</li>}
-        {mode === "pages" && !!preview.databases && <li>{t(`${preview.databases} Datenbanken`, `${preview.databases} databases`)}</li>}
-        {!!preview.notebooks && <li>{t(`${preview.notebooks} Notizbücher mit ${preview.sheets || 0} Blättern`, `${preview.notebooks} notebooks with ${preview.sheets || 0} sheets`)}</li>}
-        {!!preview.collections && <li>{t(`${preview.collections} Sammlungen als Seiten`, `${preview.collections} collections as pages`)}</li>}
-        {!!preview.journalDays && !dailyOff && <li>{t(`${preview.journalDays} Tage ins Journal`, `${preview.journalDays} days into the journal`)}</li>}
-        {mode === "pages" && !!preview.properties && <li>{t(`${preview.properties} Eigenschaften`, `${preview.properties} properties`)}</li>}
-        {mode === "pages" && !!preview.icons && <li>{t(`${preview.icons} Seitensymbole`, `${preview.icons} page icons`)}</li>}
-        {mode === "pages" && !!preview.rowDocuments && <li>{t(`${preview.rowDocuments} Dokumente als Inhalt von Datenbankeinträgen`, `${preview.rowDocuments} documents as content of database records`)}</li>}
-        {!!shownTemplates && <li>{t(`${shownTemplates} Vorlagen`, `${shownTemplates} templates`)}</li>}
+        {!(preview.notebooks && !preview.pages) && <li>{mode === "database" ? shownPages === 1 ? t("1 Eintrag", "1 record") : t(`${shownPages} Einträge`, `${shownPages} records`) : counted(t, "pages", shownPages)}</li>}
+        {!!preview.folders && mode === "pages" && <li>{counted(t, "folders", preview.folders)}</li>}
+        <li>{counted(t, "files", preview.files ?? 0)} ({mb(Number(preview.bytes))} MB)</li>
+        {!!preview.tags && <li>{counted(t, "tags", preview.tags)}</li>}
+        {mode === "pages" && !!preview.whiteboards && <li>{counted(t, "whiteboards", preview.whiteboards)}</li>}
+        {mode === "pages" && !!preview.databases && <li>{counted(t, "databases", preview.databases)}</li>}
+        {!!preview.notebooks && <li>{counted(t, "notebooks", preview.notebooks)}{!!preview.sheets && ` · ${counted(t, "sheets", preview.sheets)}`}</li>}
+        {!!preview.collections && <li>{counted(t, "collections", preview.collections)}</li>}
+        {!!preview.journalDays && !dailyOff && <li>{preview.journalDays === 1 ? t("1 Tag ins Journal", "1 day into the journal") : t(`${preview.journalDays} Tage ins Journal`, `${preview.journalDays} days into the journal`)}</li>}
+        {mode === "pages" && !!preview.properties && <li>{counted(t, "properties", preview.properties)}</li>}
+        {mode === "pages" && !!preview.icons && <li>{counted(t, "icons", preview.icons)}</li>}
+        {mode === "pages" && !!preview.rowDocuments && <li>{preview.rowDocuments === 1 ? t("1 Dokument als Inhalt eines Datenbankeintrags", "1 document as content of a database record") : t(`${preview.rowDocuments} Dokumente als Inhalt von Datenbankeinträgen`, `${preview.rowDocuments} documents as content of database records`)}</li>}
+        {!!shownTemplates && <li>{counted(t, "templates", shownTemplates)}</li>}
       </ul>
       <Warnings list={preview.warnings} />
       {preview.tooMany && (
@@ -1358,7 +1362,7 @@ function Warnings({ list }: { list: string[] }) {
   return (
     <div className="import-wizard-warnings display-grid gap-fixed-4 p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)] [background:color-mix(in_srgb,_var(--warn)_10%,_var(--bg))] [font-size:var(--text-sm)]">
       <strong>
-        <WarningCircle size={15} aria-hidden /> {t(`${list.length} Hinweise`, `${list.length} notes||hints`)}
+        <WarningCircle size={15} aria-hidden /> {list.length === 1 ? t("1 Hinweis", "1 note||hint") : t(`${list.length} Hinweise`, `${list.length} notes||hints`)}
       </strong>
       <ul>
         {list.map((w) => (
@@ -1375,12 +1379,11 @@ function ZipPreview({ summary, files }: { summary: ZipSummary; files: File[] }) 
     <>
       <strong className="ws-break wrap-anywhere">{files.map((f) => f.name).join(", ")}</strong>
       <ul className="import-wizard-counts">
-        {summary.pages > 0 && <li>{t(`${summary.pages} Seiten`, `${summary.pages} pages`)}</li>}
-        {summary.folders > 0 && <li>{t(`${summary.folders} Ordner als Seiten`, `${summary.folders} folders as pages`)}</li>}
-        {summary.databases > 0 && <li>{t(`${summary.databases} Datenbanken`, `${summary.databases} databases`)}</li>}
+        {summary.pages > 0 && <li>{counted(t, "pages", summary.pages)}</li>}
+        {summary.databases > 0 && <li>{counted(t, "databases", summary.databases)}</li>}
         {!!summary.records && <li>{summary.records === 1 ? t("1 Eintrag", "1 record") : t(`${summary.records} Einträge`, `${summary.records} records`)}</li>}
-        {summary.whiteboards > 0 && <li>{t(`${summary.whiteboards} Whiteboards`, `${summary.whiteboards} whiteboards`)}</li>}
-        <li>{t(`${summary.files} Dateien (${mb(summary.bytes)} MB)`, `${summary.files} files (${mb(summary.bytes)} MB)`)}</li>
+        {summary.whiteboards > 0 && <li>{counted(t, "whiteboards", summary.whiteboards)}</li>}
+        <li>{counted(t, "files", summary.files)} ({mb(summary.bytes)} MB)</li>
       </ul>
       {summary.notion && <p className="wizard-hint text-secondary-text [font-size:var(--text-sm-plus)] [line-height:1.45]">{t("Ein Export aus Notion: Datensatzseiten werden den Einträgen ihrer Datenbank zugeordnet.", "An export from Notion: record pages are matched to the records of their database.")}</p>}
       {!summary.pages && !summary.databases && !summary.whiteboards && (
@@ -1427,7 +1430,7 @@ function SheetPreview({ file, csv }: { file?: File; csv: CsvLook | null }) {
   return (
     <>
       <strong className="ws-break wrap-anywhere">
-        {file.name}: {t(`${count(csv.rows)} Einträge, ${csv.columns.length} Spalten`, `${count(csv.rows)} records, ${csv.columns.length} columns`)}
+        {file.name}: {`${counted(t, "records", csv.rows)}, ${counted(t, "columns", csv.columns.length)}`}
       </strong>
       <div className="import-wizard-table overflow-x-auto [background:var(--bg)]">
         <table>
@@ -1466,8 +1469,8 @@ function TrackerPreview({ summary }: { summary: TrackerSummary }) {
       </strong>
       <ul className="import-wizard-counts">
         <li>{summary.records === 1 ? t("1 Eintrag", "1 record") : t(`${count(summary.records)} Einträge`, `${count(summary.records)} records`)}</li>
-        {summary.lists !== undefined && <li>{t(`${summary.lists} Listen als Status`, `${summary.lists} lists as status`)}</li>}
-        <li>{t(`${count(summary.comments)} Kommentare`, `${count(summary.comments)} comments`)}</li>
+        {summary.lists !== undefined && <li>{summary.lists === 1 ? t("1 Liste als Status", "1 list as status") : t(`${summary.lists} Listen als Status`, `${summary.lists} lists as status`)}</li>}
+        <li>{counted(t, "comments", summary.comments)}</li>
       </ul>
     </>
   );
@@ -1599,16 +1602,16 @@ function BookStackChoice({
       {preview ? (
         <>
           <ul className="import-wizard-counts">
-            <li>{t(`${preview.shelves} Regale`, `${preview.shelves} shelves`)}</li>
-            <li>{t(`${preview.books} Bücher`, `${preview.books} books`)}</li>
-            <li>{t(`${preview.chapters} Kapitel`, `${preview.chapters} chapters`)}</li>
-            <li>{t(`${preview.pages} Seiten`, `${preview.pages} pages`)}</li>
-            <li>{t(`${preview.images} Bilder`, `${preview.images} images`)}</li>
+            <li>{counted(t, "shelves", preview.shelves ?? 0)}</li>
+            <li>{counted(t, "books", preview.books ?? 0)}</li>
+            <li>{counted(t, "chapters", preview.chapters ?? 0)}</li>
+            <li>{counted(t, "pages", preview.pages ?? 0)}</li>
+            <li>{counted(t, "images", preview.images ?? 0)}</li>
             <li>
-              {t(`${preview.attachments} Anhänge`, `${preview.attachments} attachments`)}
-              {(preview.links ?? 0) > 0 && t(` und ${preview.links} Links`, ` and ${preview.links} links`)}
+              {counted(t, "attachments", preview.attachments ?? 0)}
+              {(preview.links ?? 0) > 0 && (preview.links === 1 ? t(" und 1 Link", " and 1 link") : t(` und ${preview.links} Links`, ` and ${preview.links} links`))}
             </li>
-            {(preview.tags ?? 0) > 0 && <li>{t(`${preview.tags} Tags`, `${preview.tags} tags`)}</li>}
+            {(preview.tags ?? 0) > 0 && <li>{counted(t, "tags", preview.tags ?? 0)}</li>}
           </ul>
           <Warnings list={preview.warnings} />
         </>
@@ -1746,14 +1749,14 @@ function OptionsStep({ source, preview, options, setOptions, csvInBatches }: { s
           title={t("Dokumente mit genau einem Verweis darunter einordnen", "Place documents with a single backlink below the linking document")}
           text={
             options.nestLinked
-              ? t(
+              ? (preview!.linkedBelow === 1 ? t("1 Dokument, auf das genau ein anderes Dokument verweist, kommt unter dieses Dokument statt auf die oberste Ebene.", "1 document that exactly one other document links to goes below that document instead of the top level.") : t(
                   `${preview!.linkedBelow} Dokumente, auf die genau ein anderes Dokument verweist, kommen unter dieses Dokument statt auf die oberste Ebene.`,
                   `${preview!.linkedBelow} documents that exactly one other document links to go below that document instead of the top level.`,
-                )
-              : t(
+                ))
+              : (preview!.linkedBelow === 1 ? t("1 Dokument, auf das genau ein anderes Dokument verweist, bleibt auf der obersten Ebene.", "1 document that exactly one other document links to stays at the top level.") : t(
                   `${preview!.linkedBelow} Dokumente, auf die genau ein anderes Dokument verweist, bleiben auf der obersten Ebene.`,
                   `${preview!.linkedBelow} documents that exactly one other document links to stay at the top level.`,
-                )
+                ))
           }
           checked={options.nestLinked}
           onChange={(nestLinked) => set({ nestLinked })}
@@ -1764,8 +1767,8 @@ function OptionsStep({ source, preview, options, setOptions, csvInBatches }: { s
           title={t("Daily Notes ins Journal", "Daily notes into the journal")}
           text={
             options.dailyNotes
-              ? t(`${preview!.dailyNotes} Daily Notes kommen als Tage ins Journal.`, `${preview!.dailyNotes} daily notes go into the journal as days.`)
-              : t(`${preview!.dailyNotes} Daily Notes werden normale Seiten.`, `${preview!.dailyNotes} daily notes become regular pages.`)
+              ? (preview!.dailyNotes === 1 ? t("1 Daily Note kommt als Tag ins Journal.", "1 daily note goes into the journal as a day.") : t(`${preview!.dailyNotes} Daily Notes kommen als Tage ins Journal.`, `${preview!.dailyNotes} daily notes go into the journal as days.`))
+              : (preview!.dailyNotes === 1 ? t("1 Daily Note wird eine normale Seite.", "1 daily note becomes a regular page.") : t(`${preview!.dailyNotes} Daily Notes werden normale Seiten.`, `${preview!.dailyNotes} daily notes become regular pages.`))
           }
           checked={options.dailyNotes}
           onChange={(dailyNotes) => set({ dailyNotes })}
@@ -1776,11 +1779,11 @@ function OptionsStep({ source, preview, options, setOptions, csvInBatches }: { s
           title={t("Vorlagen-Ordner als Vorlagen", "Templates folder as templates")}
           text={
             options.templates
-              ? t(
+              ? (preview!.templateNotes === 1 ? t("1 Notiz aus dem Vorlagen-Ordner wird eine gespeicherte Vorlage; {{title}}, {{date}} und {{time}} werden zu {{Title}}, {{Today}} und {{Now}}.", "1 note of the templates folder becomes a saved template; {{title}}, {{date}} and {{time}} become {{Title}}, {{Today}} and {{Now}}.") : t(
                   `${preview!.templateNotes} Notizen aus dem Vorlagen-Ordner werden gespeicherte Vorlagen; {{title}}, {{date}} und {{time}} werden zu {{Title}}, {{Today}} und {{Now}}.`,
                   `${preview!.templateNotes} notes of the templates folder become saved templates; {{title}}, {{date}} and {{time}} become {{Title}}, {{Today}} and {{Now}}.`,
-                )
-              : t(`${preview!.templateNotes} Notizen aus dem Vorlagen-Ordner werden normale Seiten.`, `${preview!.templateNotes} notes of the templates folder become regular pages.`)
+                ))
+              : (preview!.templateNotes === 1 ? t("1 Notiz aus dem Vorlagen-Ordner wird eine normale Seite.", "1 note of the templates folder becomes a regular page.") : t(`${preview!.templateNotes} Notizen aus dem Vorlagen-Ordner werden normale Seiten.`, `${preview!.templateNotes} notes of the templates folder become regular pages.`))
           }
           checked={options.templates}
           onChange={(templates) => set({ templates })}
@@ -1789,7 +1792,7 @@ function OptionsStep({ source, preview, options, setOptions, csvInBatches }: { s
       {keys.includes("embeds") && (
         <OptionRow
           title={t("Eingebettete Blöcke als Inhalt einfügen", "Insert embedded blocks as content")}
-          text={`${t(
+          text={`${preview!.noteEmbeds === 1 ? t("1 eingebettete Notiz (![[…]]): Notizen und Abschnitte auf einer eigenen Zeile werden Live-Einbettungen, die immer den aktuellen Inhalt zeigen.", "1 embedded note (![[…]]): notes and sections on a line of their own become live embeds that always show the current content.") : t(
             `${preview!.noteEmbeds} eingebettete Notizen (![[…]]): Notizen und Abschnitte auf einer eigenen Zeile werden Live-Einbettungen, die immer den aktuellen Inhalt zeigen.`,
             `${preview!.noteEmbeds} embedded notes (![[…]]): notes and sections on a line of their own become live embeds that always show the current content.`,
           )} ${
@@ -1825,8 +1828,8 @@ function summaryLines(
 ) {
   const lines: [string, string][] = [[t("Quelle", "Source"), input.texts[input.source].label]];
   if (input.files.length) lines.push([t("Datei", "File"), input.files.length === 1 ? input.files[0].name : t(`${input.files.length} Dateien`, `${input.files.length} files`)]);
-  if (input.route === "notion") lines.push([t("Auswahl", "Selection"), t(`${input.items} Seiten und Datenbanken`, `${input.items} pages and databases`)]);
-  if (input.route === "bookstack") lines.push([t("Auswahl", "Selection"), t(`${input.books} Bücher`, `${input.books} books`)]);
+  if (input.route === "notion") lines.push([t("Auswahl", "Selection"), input.items === 1 ? t("1 Seite oder Datenbank", "1 page or database") : t(`${input.items} Seiten und Datenbanken`, `${input.items} pages and databases`)]);
+  if (input.route === "bookstack") lines.push([t("Auswahl", "Selection"), counted(t, "books", input.books)]);
   lines.push([t("Zielbereich", "Target space"), input.parent ? `${input.space} › ${input.parent}` : input.space]);
   if (input.route === "source" && !input.preview?.pdfAs && input.source !== "goodnotes")
     lines.push([t("Importieren als", "Import as"), input.options.mode === "database" ? t("Neue Datenbank", "New database") : t("Seiten", "Pages")]);
@@ -1941,13 +1944,13 @@ function Done({ outcome, onOpen, onAgain, onClose }: { outcome: Outcome; onOpen:
       {outcome.report && (
         <p>
           <a href={`#page=${outcome.report.pageId}`} onClick={onClose}>
-            {t(`${outcome.report.total} Hinweise im Importbericht`, `${outcome.report.total} notes in the import report`)}
+            {counted(t, "reportNotes", outcome.report.total)}
           </a>
         </p>
       )}
       {outcome.report?.counts?.skipped ? (
         <p className="wizard-hint text-secondary-text [font-size:var(--text-sm-plus)] [line-height:1.45]">
-          {t(
+          {outcome.report.counts.skipped === 1 ? t("1 Inhalt hat Notion auch nach mehreren Versuchen nicht geliefert; er wurde übersprungen und steht mit dem Grund im Importbericht. Prüfe, ob er mit der Integration geteilt ist („…“ → Verbindungen), und importiere ihn noch einmal – oder nimm den Export von Notion als ZIP.", "Notion did not deliver 1 item even after several attempts; it was skipped and is listed with the reason in the import report. Check that it is shared with the integration (“…” → Connections) and import it again – or use Notion's export as a ZIP.") : t(
             `${outcome.report.counts.skipped} Inhalte hat Notion auch nach mehreren Versuchen nicht geliefert; sie wurden übersprungen und stehen mit dem Grund im Importbericht. Prüfe, ob sie mit der Integration geteilt sind („…“ → Verbindungen), und importiere sie noch einmal – oder nimm den Export von Notion als ZIP.`,
             `Notion did not deliver ${outcome.report.counts.skipped} items even after several attempts; they were skipped and are listed with the reason in the import report. Check that they are shared with the integration (“…” → Connections) and import them again – or use Notion's export as a ZIP.`,
           )}

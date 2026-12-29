@@ -121,10 +121,10 @@
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
-.option-input-trigger > .tag {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.tag.option-input-chip {
+  display: inline-flex;
+  overflow: visible;
+  align-items: center;
 }
 /* A person in the picker (#535): the avatar and the name on a neutral chip. */
 .tag.person-chip {
@@ -148,7 +148,6 @@
   align-items: stretch;
   gap: 4px;
   min-width: min(200px, 100%);
-  max-width: 100%;
 }
 /* The chosen values above the search (#426). */
 .option-picker-chosen {
@@ -252,7 +251,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
+  width: 24px;
   height: 24px;
   border: 0;
   padding: 0;

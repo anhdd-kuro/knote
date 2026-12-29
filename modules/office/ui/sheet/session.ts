@@ -9,9 +9,10 @@ import { Book, Broken, isLate, type BookInfo, type Engine, type Undo } from "./b
 import type { ChartOp, Op } from "./op";
 import { spareList } from "./own";
 import { cross, spare, touched } from "./ops";
-import { movedArea, movedSpan, structural, type Area, type Structural } from "./refs";
+import { isShift, movedArea, movedSpan, structural, type Area, type Structural } from "./refs";
 
-type Message = { v: 1; w: string; b: number; o: Op[] };
+// `e`: what the author knew when they began to type it, if that was less.
+type Message = { v: 1; w: string; b: number; e?: number; o: Op[] };
 type Past = { q: number; w: string; ops: Structural[] };
 // What a joining person needs besides the workbook itself: rows and columns
 // that moved, for as long as the room lasts (a change made long ago would else
@@ -25,7 +26,7 @@ const SETTLE = 300;
 
 type Pending = { o: Op[] };
 type Step = Undo & { after: ({ ops: Structural[] } | { area: { s: string; a: Area; sorted?: boolean } } | { rule: { s: string; id: string } } | { list: { s: string; a: Area } } | { chart: { s: string; id: string; at: boolean; spec: boolean } })[]; moves: Structural[]; at: { s: string; a: Area } | null };
-const envelope = z.object({ v: z.literal(1), w: z.string(), b: z.number(), o: z.array(z.object({ k: z.string(), s: z.string() })) });
+const envelope = z.object({ v: z.literal(1), w: z.string(), b: z.number(), e: z.number().optional(), o: z.array(z.object({ k: z.string(), s: z.string() })) });
 const sent = z.custom<Message>((value) => envelope.safeParse(value).success);
 const encode = (value: Message) => new TextEncoder().encode(JSON.stringify(value));
 export const decodeMessage = (data: Uint8Array) => sent.parse(JSON.parse(new TextDecoder().decode(data)));
@@ -40,6 +41,9 @@ export class Session {
   private undos: Step[] = [];
   private redos: Step[] = [];
   private steps = 0;
+  // What this person typed into cells, where it is now, and its place in the
+  // order: to notice when somebody who had not seen it wrote over it.
+  private typed: { q: number; s: string; r: number; c: number; t: string }[] = [];
 
   constructor(
     private engine: Engine,
@@ -59,14 +63,15 @@ export class Session {
 
   // ---- Own changes ----
 
-  // Together one step to undo.
-  change(ops: Op[]) {
-    const undo = this.make(ops);
+  // Together one step to undo. `began`: up to where the workbook was when
+  // the person began to type it.
+  change(ops: Op[], began?: number) {
+    const undo = this.make(ops, began);
     if (undo) this.undos.push(undo);
     if (this.undos.length > 100) this.undos.shift();
     this.redos = [];
   }
-  private make(ops: Op[]): Step | null {
+  private make(ops: Op[], began = this.seq): Step | null {
     if (!ops.length) return null;
     let undo: Undo | null;
     try {
@@ -78,7 +83,9 @@ export class Session {
     }
     this.steps++;
     this.pending.push({ o: ops });
-    this.send(encode({ v: 1, w: this.me, b: this.seq, o: ops }));
+    const message: Message = { v: 1, w: this.me, b: this.seq, o: ops };
+    if (began < this.seq) message.e = began;
+    this.send(encode(message));
     return undo && { ...undo, after: [], moves: undo.parts.flatMap((part) => (isLate(part) ? [] : part.filter(structural))), at: ops.map(touched).find(Boolean) ?? null };
   }
   get canUndo() {
@@ -151,6 +158,7 @@ export class Session {
     const message = decodeMessage(data);
     const ops = this.place(seq, message);
     this.seq = seq;
+    const lost = this.overwritten(ops, mine ? seq : null, message.e ?? message.b);
     this.base.since.push({ ops });
     const own = mine ? this.pending.shift() : undefined;
     let again = false;
@@ -178,7 +186,31 @@ export class Session {
     }
     if (again) this.rebuild(own ? [] : ops);
     else if (!this.pending.length && this.base.since.length > SETTLE) this.settle();
-    return { ops, author: message.w };
+    return { ops, author: message.w, lost };
+  }
+  // The typed texts these changes took the place of, by somebody who did not
+  // have them (they knew the order up to `known`). `own`: this person's.
+  private overwritten(ops: Op[], own: number | null, known: number): string[] {
+    const lost: string[] = [];
+    for (const op of ops) {
+      if (isShift(op)) {
+        this.typed = this.typed.flatMap((cell) => {
+          const at = cell.s === op.s ? movedArea([cell.r, cell.c, cell.r, cell.c], op) : [cell.r, cell.c];
+          return at ? [{ ...cell, r: at[0], c: at[1] }] : [];
+        });
+        continue;
+      }
+      if (!writes(op)) continue;
+      const { s, a } = touched(op)!;
+      this.typed = this.typed.filter((cell) => {
+        if (cell.s !== s || cell.r < a[0] || cell.c < a[1] || cell.r > a[2] || cell.c > a[3]) return true;
+        if (op.k === "cells" && op.t[cell.r - a[0]][cell.c - a[1]] === null) return true;
+        if (own === null && known < cell.q && !(op.k === "in" && op.t === cell.t)) lost.push(cell.t);
+        return false;
+      });
+      if (own !== null && op.k === "in" && op.t) this.typed = [...this.typed.slice(-199), { q: own, s, r: op.r, c: op.c, t: op.t }];
+    }
+    return lost;
   }
   private name = (s: string) => (this.sure ?? this.live).name(s);
   private into(book: Book, ops: Op[]): boolean {
@@ -290,6 +322,9 @@ export class Session {
     if (this.sure) safely(() => this.sure!.free(), undefined);
   }
 }
+
+// Changes of what is in the cells, not of how they look.
+const writes = (op: Op) => ["in", "array", "cells", "paste", "fill"].includes(op.k) || (op.k === "clear" && op.what !== "formatting");
 
 // Of a chart only what nobody else has changed since goes back.
 function spareChart(op: ChartOp, later: { at: boolean; spec: boolean }): ChartOp[] {

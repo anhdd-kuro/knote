@@ -21,7 +21,7 @@ import type { Field } from "@/modules/shared/types";
 import { vocabularySchema, type VocabularySettings } from "@/modules/shared/vocabulary-schema";
 
 export * from "@/modules/shared/vocabulary-mark";
-export { vocabularySchema, type VocabularySettings } from "@/modules/shared/vocabulary-schema";
+export { vocabularySchema, type ShownVocabularySettings, type VocabularySettings } from "@/modules/shared/vocabulary-schema";
 
 // The property terms are coloured by, or undefined: none chosen, or the
 // chosen one is gone or no longer a select.
@@ -30,11 +30,12 @@ export const vocabularyColorField = (fields: readonly Field[], settings: Pick<Vo
 export const vocabularyColorOf = mentionColorOf;
 
 // The settings a template brings, for the properties it is applied to:
-// undefined when they are none, without a colour property that is gone.
+// undefined when they are none, without a colour property that is gone. A
+// template names no spaces: its vocabulary applies in the whole workspace.
 export function fittingVocabulary(raw: Parameters<typeof vocabularySchema.safeParse>[0], fields: readonly Field[]): VocabularySettings | undefined {
   const parsed = vocabularySchema.safeParse(raw);
   if (raw === undefined || !parsed.success) return undefined;
-  const { colorField, ...rest } = parsed.data;
+  const { colorField, spaces: _spaces, ...rest } = parsed.data;
   return colorField && vocabularyColorField(fields, parsed.data) ? { ...rest, colorField } : rest;
 }
 

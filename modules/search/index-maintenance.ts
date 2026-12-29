@@ -37,6 +37,8 @@ import { inArea, shiftArea } from "@/modules/platform/server-metrics";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
 import { searchReadable, withLiveFileNames } from "@/modules/document-model/file-live-names-server";
 import { keepCellSearch } from "@/modules/databases/cell-search";
+import { commonLabels, withLinkLabels } from "@/modules/document-model/link-labels-server";
+import { commentIndexText } from "@/modules/document-model/comment-extras";
 
 // Entries per transaction. The background drain yields to the event loop
 // between batches, so a large backlog (an import of thousands of records)
@@ -94,6 +96,9 @@ async function spaceOf(pageId: string) {
   return page?.space_id == null ? undefined : { space_id: page.space_id };
 }
 
+// One index serves everyone: titles of linked pages stay out where not every
+// reader of the text may open them.
+const indexedHtml = (source: { pageId: string; rowId?: string }, html: string) => withLinkLabels(html, commonLabels(source, { quick: true }), "");
 async function indexPage(pageId: string) {
   await removeEntry(pageId, "");
   const p = pagesTable;
@@ -116,7 +121,7 @@ async function indexPage(pageId: string) {
     // Tags and property values (#70) as words of the page.
     // Blocks that name a renamed file: its current name where nobody could
     // be kept from it (#1143, searchReadable).
-    [documentText(await withLiveFileNames(page.html || "", { workspaceId: page.workspace_id ?? undefined, readable: searchReadable(pageId) })), await pageInkSearchText(pageId, page.kind ?? "", page.html || ""), await pageMetaSearchText(pageId)].filter(Boolean).join("\n").slice(0, 400000),
+    [documentText(await withLiveFileNames(await indexedHtml({ pageId }, page.html || ""), { workspaceId: page.workspace_id ?? undefined, readable: searchReadable(pageId) })), await pageInkSearchText(pageId, page.kind ?? "", page.html || ""), await pageMetaSearchText(pageId)].filter(Boolean).join("\n").slice(0, 400000),
   );
 }
 
@@ -147,7 +152,7 @@ async function indexRow(pageId: string, rowId: string, fields: Field[]) {
     .filter(Boolean);
   const stored = row.html ?? row.content ?? "";
   // Blocks that name a renamed file: its current name (#1143).
-  const content = stored.startsWith("<") ? await withLiveFileNames(stored, { workspaceId: row.workspace_id ?? undefined, readable: searchReadable(pageId) }) : stored;
+  const content = stored.startsWith("<") ? await withLiveFileNames(await indexedHtml({ pageId, rowId }, stored), { workspaceId: row.workspace_id ?? undefined, readable: searchReadable(pageId) }) : stored;
   // The record's handwriting (#812): typed and recognised text.
   const ink = content.includes("data-ink-block") ? await pageInkSearchText(pageId, "database", content, rowId) : "";
   await addEntry(
@@ -160,18 +165,21 @@ async function indexRow(pageId: string, rowId: string, fields: Field[]) {
   );
 }
 
-// A comment's text (page mentions as the titles when written) and the
+// A comment's text (without the titles of pages it mentions: not every
+// reader of the comment may open them) and the
 // names of its attachments (#450).
 function withAttachmentNames(entry: { title: string; body: string; rich_body: string | null } | undefined | null) {
   if (!entry) return entry;
-  let names: string[] = [];
+  let names: string[] = [],
+    text = entry.body;
   try {
     if (entry.rich_body) {
       const rich: { attrs?: { attachments?: { name?: z.JSONType }[] } } = JSON.parse(entry.rich_body);
+      if (entry.rich_body.includes('"pageMention"')) text = commentIndexText(JSON.parse(entry.rich_body));
       names = (rich.attrs?.attachments || []).map((a) => String(a.name || ""));
     }
   } catch {}
-  return { title: entry.title, body: [entry.body, ...names].filter(Boolean).join(" · ") };
+  return { title: entry.title, body: [text, ...names].filter(Boolean).join(" · ") };
 }
 
 // Comments, text comment messages and attachments are indexed under

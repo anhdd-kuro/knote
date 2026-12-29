@@ -66,7 +66,7 @@ test("copy and cut from the block menu, pasted as blocks into another page (#263
   await page.keyboard.press("Shift+ArrowDown");
   await expect(page.locator(".document-block-marked")).toHaveCount(3);
   await page.keyboard.press("/");
-  const menu = page.getByRole("menu", { name: "3 Blöcke" });
+  const menu = page.getByRole("dialog", { name: "3 Blöcke" });
   await expect(menu).toBeVisible();
   await expect(menu.locator(":focus")).toHaveCount(1);
   // Found by the search, in German and English.
@@ -80,6 +80,23 @@ test("copy and cut from the block menu, pasted as blocks into another page (#263
   expect(data.text.trim().split(/\s+/)).toEqual(["Titel", "Alpha", "Eins", "Zwei"]);
   // The choice stays (as after ⌘C).
   await expect(page.locator(".document-block-marked")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+
+  // ⌘A twice chooses all blocks while the caret stays in one: the plain
+  // text is that of the chosen blocks too.
+  await editor.getByText("Bravo").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.locator(".document-block-marked")).toHaveCount(5);
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect.poll(async () => (await clipboard(page)).text.split(/\n+/).filter(Boolean)).toEqual(["Titel", "Alpha", "Eins", "Zwei", "Bravo", "Ende"]);
+  // The rest pastes the three from before.
+  await editor.getByText("Titel").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect.poll(async () => (await clipboard(page)).text).not.toContain("Bravo");
   await page.keyboard.press("Escape");
 
   // Pasted into another page: the same blocks, a heading and a list.

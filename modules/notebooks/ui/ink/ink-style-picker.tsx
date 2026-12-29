@@ -10,6 +10,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import type { InkEditor } from "./use-ink-editor";
 import { useMenuPlacement } from "./menu-placement";
 import { ColorPicker } from "./color-picker";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // A button with a menu under it; closes on a tap elsewhere and on Escape.
 export function InkPopover({
@@ -40,6 +41,7 @@ export function InkPopover({
     setOpen(false);
     trigger.current?.focus();
   }, true);
+  useBackLayer(open, () => setOpen(false));
   return (
     <div className="ink-menu-anchor relative" ref={anchor}>
       <button

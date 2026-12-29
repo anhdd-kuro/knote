@@ -27,7 +27,7 @@ import type { ShellModel } from "../shell-model";
 export function PageDialogs({ shell }: { shell: ShellModel }) {
   "use no memo";
   const { atRender, addPageFlow, addressNav, core, dialogs, env, frames, journalOpeners, navigation, newPageDraft, newPageFlow, pageOpening, pageSelection, pageView, paletteHandle, paneChrome, places, prefs, selection, sidebarModel, sidebarTabState, spaceTree, treeBranchState, treeUi, view } = shell;
-  const { addPage, currentSpaceId, downloadFolder, filePages, filePagesCreated, fileUploadDialog, folderDrop, folderTrees, liveSpaces, newPageFromNavigation, pickFilePages, setFileUploadDialog, setFolderDrop, setSheetDatabases, sheetDatabases } = addPageFlow;
+  const { addPage, downloadFolder, filePages, filePagesCreated, fileUploadDialog, folderDrop, folderTrees, liveSpaces, newPageFromNavigation, newPlaceId, pickFilePages, setFileUploadDialog, setFolderDrop, setSheetDatabases, sheetDatabases } = addPageFlow;
   const { leaveDeleted, switchWorkspace } = addressNav;
   const { act, boot, data, html, mutate, notify, notifyError, offlineQueue, online, pageId, refresh, refreshInBackground, screen } = core;
   const { ankiImport, coverPicker, e2eeDialog, encryptTitles, encryptedSpace, focusMode, history, iconPicker, importWizard, inboxSort, move, newSpace, newWorkspace, pageExport, pageQr, privateSpace, reminderFor, setAnkiImport, setCoverPicker, setE2eeDialog, setEncryptTitles, setEncryptedSpace, setEpoch, setHistory, setIconPicker, setImportWizard, setInboxSort, setMove, setNewSpace, setNewWorkspace, setPageExport, setPageQr, setPrivateSpace, setReminderFor, setShare, setSpaceColor, setSpaceIcon, setSpaceKeys, setSpaceManager, setSpaceName, setComments, setTemplateName, setTemplateTitle, setVersionChanges, share, shareMounted, spaceColor, spaceIcon, spaceKeys, spaceName, templateName, templateTitle, versionChanges } = dialogs;
@@ -53,7 +53,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
   const { hasSubPages, setTreeBranch } = treeBranchState;
   const { branchId } = atRender;
   const { pageMenu, setPageMenu, subspaceMenu } = treeUi;
-  const { activePages, canCreate, e2eeState, editable, shareSpace, titledPages } = view;
+  const { activePages, canCreate, e2eeState, editable, shareSpace, showsWide, titledPages, wideFromAbove, writesIn } = view;
   return (
     <>
       <OfflineConflicts
@@ -171,10 +171,10 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
       {importWizard && (
         <ImportWizard
           workspace={{ id: boot.workspace.id, name: boot.workspace.name }}
-          spaces={liveSpaces.filter((sp) => !sp.encrypted && !sp.encrypt_titles)}
-          pages={boot.pages}
-          spaceId={currentSpaceId}
-          canWrite={boot.workspace.role !== "viewer"}
+          spaces={liveSpaces.filter((sp) => writesIn(sp.id) && !sp.encrypted && !sp.encrypt_titles)}
+          pages={activePages}
+          spaceId={newPlaceId}
+          canWrite={canCreate}
           importLimit={importLimitOf(boot.myLimits)}
           slack={boot.workspace.role === "owner" && chatShown}
           mutate={(b) => mutate(b)}
@@ -246,7 +246,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
         setGalleryCategory={setGalleryCategory}
         online={online}
         newPageFromTemplate={newPageFromTemplate}
-        currentSpaceId={currentSpaceId}
+        newPlaceId={newPlaceId}
         boot={boot}
         canCreate={canCreate}
         notifyError={notifyError}
@@ -320,6 +320,9 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
         setComments={setComments}
         setCoverPicker={setCoverPicker}
         allPagesWide={allPagesWide}
+        showsWide={showsWide}
+        wideFromAbove={wideFromAbove}
+        writesIn={writesIn}
       />
       {metaMove && (
         <MetaResolveDialog
@@ -387,8 +390,8 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
           onClose={() => setPageExport(false)}
           legacy={async () => {
             if (data.page.kind === "document") {
-              const { exportDocumentHtml } = await import("@/modules/documents/document-html");
-              const body = exportDocumentHtml(html.current, { captionNumbers: !!data.page.caption_numbers });
+              const [{ exportDocumentHtml }, { withShownRecordValues }] = await Promise.all([import("@/modules/documents/document-html"), import("@/modules/document-model/record-value-node")]);
+              const body = exportDocumentHtml(withShownRecordValues(html.current), { captionNumbers: !!data.page.caption_numbers });
               return {
                 name: `${data.page.title}.html`,
                 text: `<!doctype html><html lang="de"><meta charset="utf-8"><title>${data.page.title.replace(/[<>&]/g, "")}</title><body>${body}</body></html>`,
@@ -456,7 +459,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
         onClose={() => setFileUploadDialog(false)}
         spaces={liveSpaces.filter((sp) => !sp.encrypted && !sp.encrypt_titles)}
         pages={activePages}
-        spaceId={currentSpaceId}
+        spaceId={newPlaceId}
         onPick={(sid, parentId) => {
           setFileUploadDialog(false);
           pickFilePages(sid, parentId);

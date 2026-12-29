@@ -4,6 +4,7 @@
 // waiting for a background import (#163). The work itself is the server's
 // (modules/import-export/importers, modules/import-export/zip-import.ts).
 import { z } from "zod";
+import type { ImportedCounts } from "@/modules/i18n/counted";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { importRefusal } from "@/modules/files/import-limit";
 import { deviceOffline, OfflineNotice } from "@/modules/ui/ui/ui";
@@ -12,7 +13,7 @@ import { needsParts } from "@/modules/ui/upload-progress";
 import { explainFailure } from "@/modules/ui/unreadable-file";
 
 export { importErrorText, importLimitLine, importLimitOf, importTooLargeText, ImportRefused, type ImportLimit } from "@/modules/files/import-limit";
-type SourceResult = Partial<ImportOutcome> & { folders?: number; whiteboards?: number; databases?: number; notebooks?: number; wrapper?: string };
+type SourceResult = Partial<ImportOutcome> & { folders?: number; whiteboards?: number; databases?: number; notebooks?: number };
 type SourceReply = SourceResult & { job?: string; ok?: boolean; upload?: string };
 type JobReply = { error?: string } & JobState & (
   | { status: "running"; progress?: number | null; step?: JobStep }
@@ -160,7 +161,7 @@ export async function cancelImport(job: string) {
 
 export type ImportProgress = { phase: "upload" | "work"; share: number | null };
 // `report`: the import report's page (modules/import-export/importers/report.ts).
-export type ImportOutcome = { rootIds: string[]; pages: number; rows: number; files: number; report?: { pageId: string; total: number } };
+export type ImportOutcome = ImportedCounts & { rootIds: string[]; pages: number; rows: number; files: number; report?: { pageId: string; total: number } };
 
 // The import of a file from another tool (modules/import-export/importers) as a background
 // job: upload, then the server's work.
@@ -173,8 +174,8 @@ export async function importSourceFile(
   const { job } = await sendImport(query, input.file, (share) => onProgress(share >= 1 ? { phase: "work", share: null } : { phase: "upload", share }));
   onProgress({ phase: "work", share: null });
   const result = await waitForJob(String(job), (share) => onProgress({ phase: "work", share }));
-  const extra = (result.whiteboards || 0) + (result.databases || 0) + (result.notebooks || 0) + (result.wrapper ? 1 : 0);
-  return { rootIds: result.rootIds || [], pages: (result.pages || 0) + (result.folders || 0) + extra, rows: result.rows || 0, files: result.files || 0 };
+  const { folders, whiteboards, databases, notebooks } = result;
+  return { rootIds: result.rootIds || [], pages: result.pages || 0, folders, whiteboards, databases, notebooks, rows: result.rows || 0, files: result.files || 0 };
 }
 
 // A Markdown, CSV or Notion export as a ZIP (POST /api/import/zip): the
@@ -204,7 +205,8 @@ export async function importZipFile(input: { workspaceId: string; spaceId: strin
     request.onload = () => {
       const data: (Partial<ImportOutcome> & { error?: string }) | null = request.response;
       if (request.status >= 200 && request.status < 300)
-        resolve({ rootIds: data?.rootIds || [], pages: data?.pages || 0, rows: data?.rows || 0, files: data?.files || 0, ...(!!data?.report && { report: data.report }) });
+        // The server's "pages" are all that were made; told apart here.
+        resolve({ rootIds: data?.rootIds || [], pages: (data?.pages || 0) - (data?.folders || 0) - (data?.databases || 0) - (data?.whiteboards || 0), folders: data?.folders, databases: data?.databases, whiteboards: data?.whiteboards, rows: data?.rows || 0, files: data?.files || 0, ...(!!data?.report && { report: data.report }) });
       else reject(refusal(request.status, data));
     };
     request.onerror = () => reject(new Error("network"));

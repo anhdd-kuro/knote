@@ -231,7 +231,7 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
   return (
     <div className="settings-empty flex items-center gap-fixed-12 text-secondary-text">
       {icon && <span className="settings-empty-icon display-grid place-items-center shrink-0 w-fixed-36 h-fixed-36 rounded-[theme(--spacing-fixed-10)] [background:var(--surface)]" aria-hidden>{icon}</span>}
-      <div>
+      <div className="settings-empty-text">
         <strong>{title}</strong>
         {children && <p>{children}</p>}
       </div>
@@ -244,6 +244,7 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 // is the card's title, the others follow with their header as label.
 export type Column<T> = { key: string; header: string; render: (row: T) => ReactNode; align?: "end"; primary?: boolean; hideOnPhone?: boolean };
 export function ResponsiveTable<T>({ label, columns, rows, rowKey, empty }: { label: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; empty?: ReactNode }) {
+  const t = useT();
   if (!rows.length && empty) return <>{empty}</>;
   return (
     <table className="responsive-table" aria-label={label}>
@@ -251,7 +252,7 @@ export function ResponsiveTable<T>({ label, columns, rows, rowKey, empty }: { la
         <tr>
           {columns.map((c) => (
             <th key={c.key} scope="col" className={c.align === "end" ? "end" : undefined}>
-              {c.header}
+              {c.header || <span className="sr-only">{t("Aktionen", "Actions")}</span>}
             </th>
           ))}
         </tr>

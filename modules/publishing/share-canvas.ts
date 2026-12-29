@@ -55,6 +55,8 @@ import { pageInkDocs, pageInkState, writePageInk } from "@/modules/notebooks/pag
 import { emptyInk, inkFiles } from "@/modules/shared/ink/model";
 import { createNotebook, notebookCommand, notebookOutline, notebookPaper, notebookSheets, type NotebookSheet } from "@/modules/notebooks/notebook";
 import type { Identity, Page } from "@/modules/shared/types";
+import { publicLabels } from "@/modules/document-model/link-labels-server";
+import { boardLabels } from "@/modules/whiteboards/whiteboard-labels";
 
 type Kind = "whiteboard" | "notebook";
 
@@ -135,6 +137,8 @@ type BoardContext = {
   shared: Set<string>;
   // Files the board shows (src/url) and whether the link may serve them.
   files: Map<string, boolean>;
+  // Texts without titles of pages outside the link (modules/document-model/link-labels-server.ts).
+  text?: (value: string) => string;
 };
 async function boardContext(token: string, page: Page, shared: Set<string>, items: Map<string, Props>): Promise<BoardContext> {
   const files = new Map<string, boolean>();
@@ -150,7 +154,8 @@ async function boardContext(token: string, page: Page, shared: Set<string>, item
     // of other pages only if the link publishes them there.
     files.set(fid, file.page_id === page.id || (await publicFile(token, fid).then(() => true, () => false)));
   }
-  return { token, page, shared, files };
+  const text = await boardLabels([...items.values()].map((raw) => raw.text), publicLabels(shared));
+  return { token, page, shared, files, text };
 }
 // A link on an element: web, mail, this board's elements, or elements of
 // boards of the link.
@@ -226,7 +231,8 @@ export function projectItem(raw: Props, ctx: BoardContext) {
         }));
     } else if (key === "stamps" && isCanvasObject(value)) {
       out.stamps = Object.fromEntries(Object.entries(value).map(([who, stamp]) => [who.startsWith("guest:") ? who : pseudonym(ctx.token, who), stamp]));
-    } else out[key] = value;
+    } else if (key === "text" && isText(value)) out.text = ctx.text ? ctx.text(value) : value;
+    else out[key] = value;
   }
   return out;
 }

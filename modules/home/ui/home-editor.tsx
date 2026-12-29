@@ -6,10 +6,10 @@
 // default for all of them. Owners can make the layout the workspace's
 // default for members who have not set up their own.
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import {

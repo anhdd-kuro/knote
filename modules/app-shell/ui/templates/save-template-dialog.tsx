@@ -7,6 +7,8 @@ import type { PageData } from "../page-data";
 import type { useTemplateFlows } from "./use-template-flows";
 import type { Bootstrap } from "@/modules/shared/types";
 import { Modal } from "@/modules/ui/ui/ui";
+import { useOnce } from "@/modules/ui/ui/use-once";
+import { runWorkspaceAction } from "../background-tasks";
 import { isSpaceRefsRefusal } from "@/modules/shared/template-rules";
 import { ScopeChoice } from "@/modules/documents/ui/meta-scope";
 export function SaveTemplateDialog({
@@ -46,6 +48,7 @@ export function SaveTemplateDialog({
   boot: Bootstrap;
   setTemplateScope: ReturnType<typeof useTemplateFlows>["setTemplateScope"];
 }) {
+  const savingTemplate = useOnce();
   return (
     <>
     <Modal sheet
@@ -54,33 +57,35 @@ export function SaveTemplateDialog({
       title={t("Vorlage speichern", "Save template")}
     >
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          const body = {
-            action: "template.save",
-            pageId,
-            name: templateTitle || data?.page.title,
-            private: privateTemplate,
-            ...(templateScope === "workspace" && { spaceId: null, ...(!!templateSpaceRefs && { spaceMeta: "remove" }) }),
-          };
-          let saved = false;
-          try {
-            saved = !!(await mutate(body));
-          } catch (error) {
-            // A workspace template with tags of this space: say which, and
-            // offer to save it without them.
-            const message = (errorMessage(error) ?? "");
-            if (templateScope === "workspace" && !templateSpaceRefs && isSpaceRefsRefusal(error)) {
-              setTemplateSpaceRefs(message);
-              return;
+          runWorkspaceAction(savingTemplate.run(async () => {
+            const body = {
+              action: "template.save",
+              pageId,
+              name: templateTitle || data?.page.title,
+              private: privateTemplate,
+              ...(templateScope === "workspace" && { spaceId: null, ...(!!templateSpaceRefs && { spaceMeta: "remove" }) }),
+            };
+            let saved = false;
+            try {
+              saved = !!(await mutate(body));
+            } catch (error) {
+              // A workspace template with tags of this space: say which, and
+              // offer to save it without them.
+              const message = (errorMessage(error) ?? "");
+              if (templateScope === "workspace" && !templateSpaceRefs && isSpaceRefsRefusal(error)) {
+                setTemplateSpaceRefs(message);
+                return;
+              }
+              notifyError(error);
             }
-            notifyError(error);
-          }
-          if (saved) {
-            setTemplateName(false);
-            setTemplateSpaceRefs("");
-            notify(t("Vorlage gespeichert", "Template saved"));
-          }
+            if (saved) {
+              setTemplateName(false);
+              setTemplateSpaceRefs("");
+              notify(t("Vorlage gespeichert", "Template saved"));
+            }
+          }));
         }}
       >
         <label>
@@ -122,7 +127,7 @@ export function SaveTemplateDialog({
           <button type="button" className="button" onClick={() => setTemplateName(false)}>
             {t("Abbrechen", "Cancel")}
           </button>
-          <button className="button primary">{t("Speichern", "Save")}</button>
+          <button className="button primary" disabled={savingTemplate.busy}>{t("Speichern", "Save")}</button>
         </div>
       </form>
     </Modal>

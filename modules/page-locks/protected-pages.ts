@@ -43,7 +43,7 @@ import { PROTECTED_LOCKED, PROTECTED_TOKEN, spaceUnlocked, unlockedUntil } from 
 import { PROTECTABLE_KINDS } from "./protected-kinds";
 import { appUnlockInfo, dropAppUnlockTarget } from "@/modules/auth/app-unlock";
 import { closeUnlockedStreams } from "@/modules/workspaces/unlock-streams";
-import { pagesChanged } from "@/modules/workspaces/workspace-live";
+import { bootstrapChangedOnCommit, pagesChanged, treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 
 // Whether a protected space is unlocked in this session (and the wording
 // for a page still closed) lives in modules/page-locks/page-lock-check.ts,
@@ -127,6 +127,7 @@ async function unlockFor(user: Identity, spaceId: string, now = Date.now()) {
       target: [spaceUnlocksTable.session_key, spaceUnlocksTable.space_id],
       set: { until: sql`excluded.until`, user_id: sql`excluded.user_id` },
     });
+  bootstrapChangedOnCommit([user.id]);
   return now + PROTECT_UNLOCK_MS;
 }
 // Opening a protected page keeps the space unlocked: the 15 minutes count
@@ -261,6 +262,7 @@ export async function lockSpaceNow(user: Identity, spaceId: string | null) {
   else await orm.delete(spaceUnlocksTable).where(eq(spaceUnlocksTable.session_key, user.unlockKey));
   // Its live streams of the space's pages close at once (modules/page-locks/unlock-streams.ts).
   closeUnlockedStreams(user.unlockKey, spaceId);
+  bootstrapChangedOnCommit([user.id]);
   await signalLocked(spaces);
 }
 // Pages without a live stream of their own – a database, a record's page
@@ -348,6 +350,7 @@ export async function setSpaceProtection(user: Identity, spaceId: string, next: 
   // close); this one is open.
   await orm.delete(spaceUnlocksTable).where(eq(spaceUnlocksTable.space_id, space.id));
   closeUnlockedStreams(null, space.id);
+  treeChangedOnCommit(space.workspace_id);
   if (user.unlockKey) await unlockFor(user, space.id);
   await signalLocked([space.id]);
   return { set: true, unprotected: 0 };

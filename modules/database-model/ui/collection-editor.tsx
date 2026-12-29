@@ -18,6 +18,7 @@ import { isCellText } from "@/modules/database-model/empty-value";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { useId, useRef, useState } from "react";
+import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { Funnel, Plus, Smiley, Trash, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -55,8 +56,9 @@ export type FilterBoot = {
   taxonomy?: { tags: PageTag[]; properties: PagePropertyDef[] };
 };
 import { typeName } from "./collection-type-name";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
-const EmojiPicker = dynamic(() => import("@/modules/ui/ui/emoji-picker"), { ssr: false });
+const EmojiPicker = dynamic(() => loadView(() => import("@/modules/ui/ui/emoji-picker")), { ssr: false });
 
 export type CollectionDraft = { id?: string; name: string; icon: string; query: string; shared: boolean; mine?: boolean };
 type Act = (command: { name: string; icon: string; query: string; shared?: boolean } & (
@@ -507,6 +509,7 @@ function QuickPicker({ id, kind, boot, t, onPick, onClose }: { id: string; kind:
     box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, [kind]);
+  useBackLayer(true, onClose);
   const empty =
     kind === "tag"
       ? t("Noch keine Tags im Arbeitsbereich.", "No tags in the workspace yet.")

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes } from "node:crypto";
+import { z } from "zod";
 import type { Identity } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-oidc-linking-"));
 process.env.APP_URL = "https://flowplan.example.test";
@@ -431,6 +432,53 @@ test("merge: preview (dry run), then everything moves and the source is gone", a
   assert.ok(await one("SELECT 1 FROM audit WHERE action='admin.mergeUsers' AND resource_id=?", target));
   await tick();
   assert.ok((await events("admin.merge")).some((e) => e.actor_id === boss.id));
+});
+
+test("merge: the source's SCIM id still finds the merged account, for reading only", async () => {
+  const { handleScim, createScimToken } = await import("../modules/auth/scim");
+  const boss = await localAccount("scimboss");
+  const me = await admin(boss.id);
+  const { token } = await createScimToken(boss.id, "Test");
+  const scim = async (method: string, path: string, body?: z.JSONType) =>
+    await handleScim({ method, path: path.split("/").filter(Boolean), query: new URLSearchParams(), authorization: `Bearer ${token}`, body: body === undefined ? "" : JSON.stringify(body) });
+  const provisioned = async (name: string) => {
+    const account = await localAccount(name);
+    const scimId = id();
+    await run("INSERT INTO scim_users(id,user_id,user_name,created_at,updated_at) VALUES(?,?,?,?,?)", scimId, account.id, `${name}@example.test`, Date.now(), Date.now());
+    return { id: account.id, scimId };
+  };
+  const [a, b, c] = [await provisioned("scim-a"), await provisioned("scim-b"), await provisioned("scim-c")];
+  const plain = await localAccount("scim-plain");
+  // The target has no SCIM id: the source's moves, no alias is needed.
+  await command(me, { action: "admin.mergeUsers", sourceId: a.id, targetId: plain.id });
+  assert.equal(z.object({ id: z.string() }).parse((await scim("GET", `/Users/${a.scimId}`)).body).id, a.scimId);
+  assert.equal(await one("SELECT 1 FROM scim_user_aliases"), undefined);
+  // Both have one: the target keeps its own, the source's becomes an alias – over two merges.
+  await command(me, { action: "admin.mergeUsers", sourceId: plain.id, targetId: b.id });
+  await command(me, { action: "admin.mergeUsers", sourceId: b.id, targetId: c.id });
+  for (const old of [a.scimId, b.scimId]) {
+    const found = await scim("GET", `/Users/${old}`);
+    assert.equal(found.status, 200);
+    const user = z.object({ id: z.string(), active: z.boolean(), meta: z.object({ location: z.string() }) }).parse(found.body);
+    assert.deepEqual([user.id, user.active], [c.scimId, true]);
+    assert.ok(user.meta.location.endsWith(c.scimId));
+    // Nothing else knows the old id.
+    const put = { schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"], userName: "scim-c@example.test", active: false };
+    const patch = { schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], Operations: [{ op: "replace", path: "active", value: false }] };
+    assert.equal((await scim("PUT", `/Users/${old}`, put)).status, 404);
+    assert.equal((await scim("PATCH", `/Users/${old}`, patch)).status, 404);
+    assert.equal((await scim("DELETE", `/Users/${old}`)).status, 404);
+    const group = z.object({ members: z.array(z.json()) }).parse((await scim("POST", "/Groups", { displayName: `Old ${old}`, members: [{ value: old }] })).body);
+    assert.deepEqual(group.members, []);
+  }
+  const listed = z.object({ Resources: z.array(z.object({ id: z.string() })) }).parse((await scim("GET", "/Users")).body).Resources.map((u) => u.id);
+  assert.ok(listed.includes(c.scimId) && !listed.includes(a.scimId) && !listed.includes(b.scimId));
+  assert.equal((await one<{ disabled: number }>("SELECT disabled FROM users WHERE id=?", c.id))?.disabled, 0);
+  // Unlinked by the directory, the old id leads nowhere; with the account the alias goes.
+  await scim("DELETE", `/Users/${c.scimId}`);
+  assert.equal((await scim("GET", `/Users/${a.scimId}`)).status, 404);
+  await run("DELETE FROM users WHERE id=?", c.id);
+  assert.equal(await one("SELECT 1 FROM scim_user_aliases"), undefined);
 });
 
 test("merge: the authenticator app moves re-sealed when the target has none", async () => {

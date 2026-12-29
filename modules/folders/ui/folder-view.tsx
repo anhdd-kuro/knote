@@ -38,14 +38,15 @@ import {
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { elementOf, nodeOf } from "@/modules/ui/dom-target";
 import { slot } from "@/modules/ui/host-slots";
-import { errorMessage } from "@/modules/platform/error-message";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
@@ -64,6 +65,7 @@ import { useItemMenu } from "@/modules/ui/ui/item-menu";
 import type { MediaTargetProps } from "@/modules/files/ui/media-library";
 import { openPdfPanel } from "@/modules/ui/ui/pdf-loader";
 import { Select } from "@/modules/ui/ui/select";
+import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { showToast, showUndo } from "@/modules/ui/ui/toast";
 import { FILES_BULK_MAX } from "@/modules/shared/bulk-limits";
@@ -91,7 +93,6 @@ import { newOfficeFile, openOfficePage, useOfficeOffer } from "@/modules/files/o
 import { useOfficeStarts } from "@/modules/office/ui/starts";
 import { newOfficeExtension, newOfficeKinds, officeModeFor, type OfficeKind, type OfficeStart } from "@/modules/files/office-edit";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
-import { serverMessage } from "@/modules/i18n/server-message";
 import { cn } from "@/modules/ui/cn";
 import { sizeText } from "@/modules/shared/size-text";
 import type { MediaKind } from "@/modules/files/media-library";
@@ -170,7 +171,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
     [query, setQuery] = useState(""),
     [listing, setListing] = useState<FolderListing | null>(null),
     [loading, setLoading] = useState(true),
-    [error, setError] = useState(""),
+    [error, setError] = useState<unknown>(null),
     [reload, setReload] = useState(0),
     [selected, setSelected] = useState<ReadonlySet<string>>(new Set()),
     [renaming, setRenaming] = useState<string | null>(null),
@@ -200,11 +201,9 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
       const mine = ++request.current;
       setLoading(true);
       try {
-        const answer = await fetch(`/api/pages/${folderId}/folder?${new URLSearchParams({ sort, dir, kind, person, q: query, offset: String(offset), limit: String(limit) })}`, { signal, cache: "no-store" });
-        const data: FolderListing & { error?: string } = await answer.json();
-        if (!answer.ok) throw new Error(serverMessage(data.error));
+        const data = await api<FolderListing>(`/api/pages/${folderId}/folder?${new URLSearchParams({ sort, dir, kind, person, q: query, offset: String(offset), limit: String(limit) })}`, undefined, {}, signal);
         if (mine !== request.current) return;
-        setError("");
+        setError(null);
         // A new version made elsewhere (#1659): its picture is loaded again.
         for (const file of data.files) {
           const known = times.current.get(file.id);
@@ -215,12 +214,12 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
         setListing((before) => (offset && before ? { ...data, pages: before.pages, files: [...before.files, ...data.files.filter((f) => !before.files.some((b) => b.id === f.id))] } : data));
       } catch (e) {
         if ((e instanceof Error && e.name === "AbortError") || mine !== request.current) return;
-        setError(e instanceof TypeError ? t("Der Ordner lässt sich gerade nicht laden. Prüfe deine Verbindung.", "The folder can't be loaded right now. Check your connection.") : (errorMessage(e) ?? ""));
+        setError(e);
       } finally {
         if (mine === request.current) setLoading(false);
       }
     },
-    [folderId, sort, dir, kind, person, query, t],
+    [folderId, sort, dir, kind, person, query],
   );
   // Another order or filter: from the start, the selection goes.
   const filter = `${folderId}/${sort}/${dir}/${kind}/${person}/${query}`;
@@ -231,6 +230,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
   }
   // The pages below, as the tree knows them: a new subfolder shows at once.
   const below = useMemo(() => pages.filter((p) => p.parent_id === folderId).map((p) => `${p.id}:${p.updated_at}:${p.title}:${p.icon}`).join(), [pages, folderId]);
+  useEditedTimes(!!below);
   const typed = useRef(query);
   // Typing waits a moment; everything else loads at once. What was loaded
   // further down stays loaded after a change.
@@ -343,12 +343,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
     link.remove();
   }
   const copyLink = async (file: FolderFile) => {
-    try {
-      await navigator.clipboard.writeText(`${location.origin}${file.url}`);
-      showToast({ text: t("Link kopiert", "Link copied"), tone: "info" });
-    } catch (e) {
-      reportError(e);
-    }
+    if (await copyOrShow(`${location.origin}${file.url}`)) showToast({ text: t("Link kopiert", "Link copied"), tone: "info" });
   };
   function menuItems(file: FolderFile, element: HTMLElement): ContextMenuItem[] {
     // On one of several selected files: for all of them.
@@ -746,15 +741,12 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
           <IconButton size="sm" icon={<X aria-hidden />} label={t("Auswahl aufheben", "Clear selection")} onClick={() => setSelected(new Set())} />
         </div>
       )}
-      {error && (
-        <p role="alert" className="field-error">
-          {error}{" "}
-          <Button size="sm" onClick={() => setReload((n) => n + 1)}>
-            {t("Erneut versuchen", "Retry")}
-          </Button>
-        </p>
+      {error !== null && listing && <LoadFailed size="sm" error={error} onRetry={() => setReload((n) => n + 1)} />}
+      {!listing && (
+        <LoadState error={error} onRetry={() => { setError(null); setReload((n) => n + 1); }}>
+          <ListSkeleton rows={6} />
+        </LoadState>
       )}
-      {!listing && !error && <ListSkeleton rows={6} />}
       {listing && !empty && (
         <ul ref={list} className={cn(folderList(view), view === "tiles" && "as-tiles")} aria-label={t("Unterordner, Seiten und Dateien", "Subfolders, pages and files")} aria-busy={loading || undefined} {...{ [FILE_IMAGES_ATTRIBUTE]: images }} onKeyDown={keys}>
           {listing.pages.map(pageEntry)}
@@ -762,7 +754,7 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
         </ul>
       )}
       {empty &&
-        !error &&
+        error === null &&
         (filtered ? (
           <EmptyState
             icon={<FolderSimple />}

@@ -11,6 +11,7 @@
 // escaped – a value never becomes markup. Pure and client-safe; the server
 // side (values of a record, applying a template) is in
 // modules/databases/record-template-apply.ts.
+import { cellLabel } from "./cell-label";
 import { isCellNumber, isCellText } from "./empty-value";
 import { z } from "zod";
 import { APPLY_MODES } from "@/modules/shared/apply-modes";
@@ -263,6 +264,7 @@ export function placeholderValue(field: Field, value: Row["cells"][string], fmt:
       break;
     case "formula":
       if (isFormulaDate(field)) return placeholderDate(value, fmt);
+      if (value === true || value === false) return cellLabel(field, value, { t: translate(pickLocale(null, fmt.tag)) });
       break;
     default:
       break;

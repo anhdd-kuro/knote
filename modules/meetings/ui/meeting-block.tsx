@@ -1067,7 +1067,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
         )}
         {tab === "summary" && resultsOn && !summaryEmpty && !busy && (!!status?.pendingAssignees?.length || !!status?.resultsReady) && (
           <div className="meeting-notice m-0 rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground meeting-assignees flex flex-wrap items-center gap-x-2.5 gap-y-1.5" role="status">
-            <span className="min-w-0 flex-[1_1_16.25rem]">
+            <span className="min-w-0 flex-[1_1_13.75rem]">
               {status?.pendingAssignees?.length
                 ? t(
                     `Die KI-Zusammenfassung hat Aufgaben an ${names(status.pendingAssignees)} vergeben. Prüfe die Ergebnisse – benachrichtigt wird erst, wenn du sie annimmst.`,
@@ -1089,7 +1089,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
         )}
         {tab === "summary" && canEdit && !resultsOn && !summaryEmpty && !busy && !!status?.pendingAssignees?.length && (
           <div className="meeting-notice m-0 rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground meeting-assignees flex flex-wrap items-center gap-x-2.5 gap-y-1.5" role="status">
-            <span className="min-w-0 flex-[1_1_16.25rem]">
+            <span className="min-w-0 flex-[1_1_13.75rem]">
               {t(
                 `Die KI-Zusammenfassung hat Aufgaben an ${names(status.pendingAssignees)} vergeben. Benachrichtigt wird erst, wenn du es bestätigst.`,
                 `The AI summary gave tasks to ${names(status.pendingAssignees)}. Nobody is notified until you confirm.`,

@@ -7,7 +7,7 @@
 // (app/presenter) kept in step over a BroadcastChannel. The slides print as
 // one landscape page each through the usual print path.
 import { elementOf } from "@/modules/ui/dom-target";
-import { enterFullscreen, leaveFullscreen } from "@/modules/shared/fullscreen";
+import { enterFullscreen, leaveFullscreen, watchFullscreen } from "@/modules/shared/fullscreen";
 import { prefersReducedMotion } from "@/modules/ui/motion";
 import { useEffectEvent, useRef, useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
@@ -112,16 +112,13 @@ export function Presentation({ html, title, onClose, onShow }: { html: string; t
   // Full screen while the browser allows it; leaving it ends the presentation.
   useSubscription(() => {
     const el = root.current;
-    let entered = false;
-    const change = () => {
-      if (document.fullscreenElement) entered = true;
-      else if (entered) closePresentation();
-    };
-    document.addEventListener("fullscreenchange", change);
+    const unwatch = watchFullscreen((full) => {
+      if (!full) closePresentation();
+    });
     enterFullscreen(el);
     el?.focus();
     return () => {
-      document.removeEventListener("fullscreenchange", change);
+      unwatch();
       leaveFullscreen(document);
       applyTheme();
     };

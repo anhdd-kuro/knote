@@ -27,6 +27,8 @@ import { Modal } from "@/modules/ui/ui/ui";
 import { safeInsets } from "@/modules/ui/ui/safe-area";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { usePhone } from "@/modules/ui/ui/use-phone";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { onWindowResize } from "@/modules/ui/ui/window-resize";
 import { followScroll, scrollSnapshot, stopFollowing, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
 
 // Where the menu and its flyouts are: written by script as --float-x and
@@ -144,6 +146,7 @@ export function BlockMenu({
     const el = menu.current;
     if (!phone && el) return () => stopFollowing(el);
   }, [phone]);
+  const positionAgain = useRef(() => {});
   useLayoutSync(() => {
     if (phone) return;
     const from = owner?.isConnected ? owner : root.current;
@@ -179,6 +182,7 @@ export function BlockMenu({
       setPlace((last) => (last && last.view === view && last.left === at.left && last.top === at.top && last.leftward === at.leftward ? last : { view, ...at }));
     };
     position();
+    positionAgain.current = position;
     // Below a button it changes sides as the page scrolls.
     if (placement !== "below") return;
     window.addEventListener("scroll", position, true);
@@ -201,14 +205,17 @@ export function BlockMenu({
     if (phone) return () => {};
     const away = (e: Event) =>
       !root.current?.contains(nodeOf(e.target)) && !owner?.contains(nodeOf(e.target)) && closeFromListener("away");
-    const resize = () => closeFromListener("away");
     document.addEventListener("pointerdown", away, true);
-    window.addEventListener("resize", resize);
+    // The keyboard of its own search field changes only the height.
+    const unwatch = onWindowResize({ close: () => closeFromListener("away"), place: () => positionAgain.current() });
     return () => {
       document.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("resize", resize);
+      unwatch();
     };
   }, [phone, owner]);
+
+  // (On phones a sheet of its own, which back finds.)
+  useBackLayer(!phone, () => onClose("escape"));
 
   // The search: every entry that does something, on every level, with
   // the level's title as its context ("Umwandeln in … › Toggle").
@@ -394,8 +401,13 @@ export function BlockMenu({
       />
     </div>
   ) : null;
+  // A menu holds only its entries. With the search field, "back" or a form
+  // above or below them the surface is a dialog and the menu lies in it; the
+  // phone's sheet is one anyway.
+  const inDialog = phone || searchable || !!back || !!current.content;
+  const menuRole = inDialog ? { role: "menu", "aria-label": (!back && label) || current.title } : {};
   const results = (
-    <div className="block-menu-items display-grid" onKeyDown={(e) => keys(e, 0, null)}>
+    <div className="block-menu-items display-grid" {...(found.length ? menuRole : {})} onKeyDown={(e) => keys(e, 0, null)}>
       {found.length ? (
         found.map(({ item, context }, index) => row(item, `found-${index}`, 0, context))
       ) : (
@@ -408,7 +420,7 @@ export function BlockMenu({
   const list = searching ? (
     results
   ) : (
-    <div className="block-menu-items display-grid" onKeyDown={(e) => keys(e, 0, back)}>
+    <div className="block-menu-items display-grid" {...(current.items.length ? menuRole : {})} onKeyDown={(e) => keys(e, 0, back)}>
       {items(current.items, view, 0)}
       {current.note && <p className="block-menu-note m-[theme(--spacing-fixed-6)_theme(--spacing-fixed-10)_theme(--spacing-fixed-4)] [font-size:var(--text-fixed-xs)] text-muted-foreground">{current.note}</p>}
     </div>
@@ -474,7 +486,7 @@ export function BlockMenu({
         data-layer=""
         data-flyout-level="0"
         className={`dropdown record-menu block-menu ${className}`}
-        role="menu"
+        role={inDialog ? "dialog" : "menu"}
         aria-label={label || current.title}
         tabIndex={-1}
         // Placed by script (--float-x, --float-y, above); it moves with the

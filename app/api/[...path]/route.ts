@@ -32,6 +32,7 @@ import * as chatWebhooksToken from "../chat/webhooks/[token]/handler";
 import * as clipperAction from "../clipper/[action]/handler";
 import * as clipsPath from "../clips/[...path]/handler";
 import * as mcpUploadToken from "../mcp/upload/[token]/handler";
+import * as oauthAction from "../oauth/[action]/handler";
 import * as officeAction from "../office/[action]/handler";
 import * as officeFilesIdAction from "../office/files/[id]/[action]/handler";
 import * as webdavPath from "../webdav/[[...path]]/handler";
@@ -213,6 +214,7 @@ const routes = apiRoutes([
   ["me/[action]", meAction],
   ["book/[...path]", bookPath],
   ["collect/[token]/[[...path]]", collectTokenPath],
+  ["oauth/[action]", oauthAction],
   ["office/[action]", officeAction],
   ["office/files/[id]/[action]", officeFilesIdAction],
   ["webdav/[[...path]]", webdavPath],

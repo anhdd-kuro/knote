@@ -5,12 +5,13 @@
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { documentFailed, useDocumentScope } from "./document-action";
-import { useCallback, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffectEvent, useState } from "react";
 import { ArrowCounterClockwise, Blueprint, Cube, File as FileIcon, FileAudio, FileImage, FilePdf, FileVideo, Trash } from "@phosphor-icons/react";
 import type { Bootstrap, Page, Space } from "@/modules/shared/types";
 import type { Locale } from "@/modules/i18n/i18n";
 import { useE2ee } from "@/modules/auth/ui/e2ee-store";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed } from "@/modules/ui/ui/load-state";
 import { api, Modal, PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { SpaceIcon } from "@/modules/workspaces/ui/space-appearance";
@@ -236,7 +237,7 @@ function WorkspaceTrash({
             </button>
             <button
               className="button danger compact"
-              aria-label={t(`„${p.title}“ endgültig löschen`, `Delete “${p.title}” permanently`)}
+              aria-label={t(`„${p.title}“ endgültig löschen`, `Delete permanently: “${p.title}”`)}
               onClick={() => setPurging(p)}
             >
               {t("Endgültig löschen", "Delete permanently")}
@@ -333,25 +334,22 @@ function RowTrash({
   onOpen: (pageId: string, rowId: string) => void;
 }) {
   const t = useT();
-  const [entries, setEntries] = useState<RowEntry[] | null>(null);
-  const loaded = useRef(false);
+  const [entries, setEntries] = useState<RowEntry[] | null>(null),
+    [failed, setFailed] = useState<unknown>(null);
   const [own, setOwn] = useState(0);
   const reload = () => setOwn((v) => v + 1);
   const load = useCallback((signal: AbortSignal) => api<RowEntry[]>(`/api/trash/rows?workspace=${workspaceId}`, undefined, {}, signal), [workspaceId]);
   useAbortableTask(load, {
     reload: live + own,
     onSuccess(result) {
-      loaded.current = true;
       setEntries(result);
+      setFailed(null);
       onCount(result.length);
     },
-    onError() {
-      // What was listed stays when a later read fails.
-      if (loaded.current) return;
-      setEntries([]);
-      onCount(0);
-    },
+    // What was listed stays when a later read fails.
+    onError: setFailed,
   });
+  if (!entries && failed !== null) return <LoadFailed size="sm" name={t("Gelöschte Einträge", "Deleted records")} error={failed} onRetry={reload} />;
   if (!entries?.length) return null;
   return (
     <section className="row-trash" aria-label={t("Gelöschte Einträge", "Deleted records")}>
@@ -429,9 +427,9 @@ function FileTrash({
   const t = useT();
   const { unlocked } = useE2ee();
   const [entries, setEntries] = useState<FileEntry[] | null>(null),
+    [failed, setFailed] = useState<unknown>(null),
     [purging, setPurging] = useState<FileEntry | null>(null),
     [busy, setBusy] = useState(false);
-  const loaded = useRef(false);
   const [own, setOwn] = useState(0);
   const reload = () => setOwn((v) => v + 1);
   const encrypted = t("Verschlüsselte Datei", "Encrypted file");
@@ -454,16 +452,12 @@ function FileTrash({
   useAbortableTask(load, {
     reload: live + own,
     onSuccess(result) {
-      loaded.current = true;
       setEntries(result);
+      setFailed(null);
       onCount(result.length);
     },
-    onError() {
-      // What was listed stays when a later read fails.
-      if (loaded.current) return;
-      setEntries([]);
-      onCount(0);
-    },
+    // What was listed stays when a later read fails.
+    onError: setFailed,
   });
   async function confirmPurge() {
     if (!purging) return;
@@ -478,6 +472,7 @@ function FileTrash({
       setBusy(false);
     });
   }
+  if (!entries && failed !== null) return <LoadFailed size="sm" name={t("Gelöschte Dateien", "Deleted files")} error={failed} onRetry={reload} />;
   if (!entries?.length) return null;
   return (
     <section className="row-trash file-trash" aria-label={t("Gelöschte Dateien", "Deleted files")}>
@@ -508,7 +503,7 @@ function FileTrash({
               </button>
               <button
                 className="button danger compact"
-                aria-label={t(`„${e.name}“ endgültig löschen`, `Delete “${e.name}” permanently`)}
+                aria-label={t(`„${e.name}“ endgültig löschen`, `Delete permanently: “${e.name}”`)}
                 onClick={() => setPurging(e)}
               >
                 {t("Endgültig löschen", "Delete permanently")}

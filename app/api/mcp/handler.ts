@@ -1,7 +1,9 @@
 // MCP endpoint (Streamable HTTP, JSON answers, no sessions; protocol
-// revisions 2024-11-05 to 2026-07-28, modules/mcp/mcp-protocol.ts). Only personal
-// API tokens sign in here, never the browser session: a site the person
-// visits cannot use it, and every call carries the token's own rights.
+// revisions 2024-11-05 to 2026-07-28, modules/mcp/mcp-protocol.ts). Personal API
+// tokens and the access of connected apps (#1862, modules/auth/oauth.ts) sign in here,
+// never the browser session: a site the person visits cannot use it, and
+// every call carries the token's own rights.
+import { z } from "zod";
 import type { JsonValue } from "@/modules/shared/json-value";
 import { after } from "@/modules/platform/http-context";
 import { currentRequestId, serverError } from "@/modules/platform/request-context";
@@ -13,7 +15,8 @@ import { recordOpsEvent } from "@/modules/platform/ops-events";
 import { withRequestLocale } from "@/modules/platform/content-locale";
 import { englishMessage } from "@/modules/i18n/i18n-errors";
 import { dispatchPush } from "@/modules/notifications/push";
-import { mcpChanges, mcpExchange } from "@/modules/mcp/mcp";
+import { mcpChanges, mcpExchange, mcpLacksWrite } from "@/modules/mcp/mcp";
+import { appIdentity, challenge } from "@/modules/auth/oauth";
 import { MCP_MAX_BODY } from "@/modules/mcp/mcp-files";
 import { blockedRequest } from "@/modules/auth/security-events";
 
@@ -44,6 +47,13 @@ const reply = (status: number, body?: JsonValue, headers: Record<string, string>
 const rpcError = (status: number, code: number, message: string, headers?: Record<string, string>) =>
   reply(status, { jsonrpc: "2.0", id: null, error: { code, message } }, headers);
 
+// The call's id, so an answer made before the protocol layer still names it.
+const callId = z.object({ id: z.union([z.string(), z.number()]) });
+function requestId(input: JsonValue) {
+  const read = callId.safeParse(input);
+  return read.success ? read.data.id : null;
+}
+
 async function readBody(req: Request) {
   if (Number(req.headers.get("content-length") || 0) > MAX_BODY) throw new HttpError(413, "Request too large.");
   const reader = req.body?.getReader();
@@ -70,16 +80,18 @@ async function handlePOST(req: Request) {
   if (origin && origin !== new URL(appUrl()).origin) return rpcError(403, -32000, "Origin not allowed.");
   // Blocked addresses (Administration → Sicherheit) count as signed out, as
   // on every other route.
-  const user = (await blockedRequest(req.headers)) ? null : await identityFromApiToken(req.headers.get("authorization"));
+  const authorization = req.headers.get("authorization");
+  const user = (await blockedRequest(req.headers)) ? null : ((await identityFromApiToken(authorization)) ?? (await appIdentity(authorization)));
+  // An app that can sign people in finds out where from the header.
   if (!user || user.demo)
-    return rpcError(401, -32001, "A personal K-Note API token is required (Authorization: Bearer fp_…).", {
-      "WWW-Authenticate": 'Bearer realm="flowplan"',
+    return rpcError(401, -32001, "Sign in to K-Note, or send a personal K-Note API token (Authorization: Bearer fp_…).", {
+      "WWW-Authenticate": await challenge(authorization ? "invalid_token" : undefined),
     });
   if (limited(user.id)) {
     recordOpsEvent("rate_limited");
     return rpcError(429, -32000, "Too many requests. Please wait a minute.", { "Retry-After": "60" });
   }
-  let input: unknown;
+  let input: JsonValue;
   try {
     input = JSON.parse(await readBody(req));
   } catch (e) {
@@ -88,6 +100,13 @@ async function handlePOST(req: Request) {
   }
   // Batches were removed from the protocol (2025-06-18).
   if (Array.isArray(input)) return rpcError(400, -32600, "Batch requests are not supported.");
+  // "Nur lesen" was chosen: the app may ask the person again (RFC 6750 §3.1).
+  if (user.connectedApp && mcpLacksWrite(user, input))
+    return reply(
+      403,
+      { jsonrpc: "2.0", id: requestId(input), error: { code: -32001, message: "This connection may only read. Connect K-Note again and choose “Read and write” to change content." } },
+      { "WWW-Authenticate": await challenge("insufficient_scope") },
+    );
   try {
     // Write tools not while the instance moves (423, like /api/command).
     if (mcpChanges(input)) await refuseWhileReadOnly(req);

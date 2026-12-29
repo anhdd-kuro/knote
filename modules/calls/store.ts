@@ -84,6 +84,7 @@ import { endRings, noteRings, ringsOpen } from "./ring-end";
 import { revokeCallTokens } from "./app-token-revoke";
 import { mediaSchema, STALE_MS } from "./media-schema";
 import { contextOf } from "./row-context";
+import { sharePeopleChanged } from "./page-share-state";
 import { callRow, coModeratorsOf, participantIds } from "./call-row";
 import { ringHooks, rung } from "./ring-hooks";
 export { mediaSchema, STALE_MS } from "./media-schema";
@@ -353,21 +354,24 @@ async function sweep(row: CallRow, now = Date.now()) {
   const [staleDevice] = await orm.select({ x: sql`1` }).from(callDevicesTable).where(staleDevices).limit(1);
   const goneDevices = staleDevice ? await changes(orm.delete(callDevicesTable).where(staleDevices)) : 0;
   const promoted: Promotion[] = [];
-  let gone = 0;
+  const left: string[] = [];
   for (const m of stale) {
     const p = await promote(row.id, m.user_id, m.client_id);
     if (p) {
       promoted.push(p);
       // The vanished device's call token ends with it (#955) – only that one.
       await revokeCallTokens(row.id, m.user_id, m.client_id);
-    } else gone += await changes(orm.delete(callMembersTable).where(and(memberOf(row.id, m.user_id), eq(callMembersTable.client_id, m.client_id), lt(callMembersTable.seen_at, now - STALE_MS))));
+    } else if (await changes(orm.delete(callMembersTable).where(and(memberOf(row.id, m.user_id), eq(callMembersTable.client_id, m.client_id), lt(callMembersTable.seen_at, now - STALE_MS))))) {
+      left.push(m.user_id);
+    }
   }
-  const [left] = await orm.select({ n: sql<number>`count(*)` }).from(callMembersTable).where(eq(callMembersTable.call_id, row.id));
-  if (!Number(left?.n)) {
+  await sharePeopleChanged(row.id, left);
+  const [remaining] = await orm.select({ n: sql<number>`count(*)` }).from(callMembersTable).where(eq(callMembersTable.call_id, row.id));
+  if (!Number(remaining?.n)) {
     await orm.delete(callsTable).where(eq(callsTable.id, row.id));
     return { changed: true, ended: true, promoted: [] };
   }
-  return { changed: gone > 0 || goneDevices > 0 || promoted.length > 0, ended: false, promoted };
+  return { changed: left.length > 0 || goneDevices > 0 || promoted.length > 0, ended: false, promoted };
 }
 
 // Tells everyone in the call (and the readers of its context) what changed.
@@ -632,6 +636,7 @@ export async function joinCall(user: Identity, context: CallContext, clientId: s
   if (result.replaced) deliver({ callId: result.row.id, to: user.id, client: result.replaced, payload: { type: "replaced", transferred: true } });
   // Answered on one device: the ring stops on the others.
   if (result.fresh) ringStopped(user.id, result.row.id);
+  if (result.fresh) await sharePeopleChanged(result.row.id, [user.id]);
   // Answered (here, on another device, in a browser): the relay's
   // "ring ended" push stops the person's phones too (#955) – all but the
   // installation that answered.
@@ -749,6 +754,7 @@ export async function leaveCall(user: Identity, callId: string, clientId: string
   await revokeCallTokens(callId, user.id, clientId);
   if (promoted) await announcePromotions(callId, [promoted]);
   else if (!gone && !(await changes(orm.delete(callDevicesTable).where(and(eq(callDevicesTable.call_id, callId), eq(callDevicesTable.user_id, user.id), eq(callDevicesTable.client_id, clientId)))))) return { ok: true };
+  if (gone) await sharePeopleChanged(callId, [user.id]);
   // Hung up on the last device: the people this person rang stop ringing (#955).
   if (gone) await endRings({ id: row.id, context: contextKey(contextOf(row)) }, { by: user.id }, "cancelled");
   const swept = await sweep(row);
@@ -786,6 +792,7 @@ export async function keepalive(user: Identity, callId: string, clientId: string
       // Out on every device.
       const identities = await personIdentities(callId, user.id);
       await orm.delete(callMembersTable).where(memberOf(callId, user.id));
+      await sharePeopleChanged(callId, [user.id]);
       await revokeCallTokens(callId, user.id);
       deliver({ callId, to: user.id, payload: { type: "revoked" } });
       for (const identity of identities) await bestEffort("remove", (api) => api.remove(roomName(callId, Number(member.room) || 0), identity));

@@ -67,10 +67,10 @@ export function JournalCompleted({ pageId, journalId }: { pageId: string; journa
       {/* The filter sits beside the heading, not in it: the heading's name
           stays the title and the count (#743). */}
       <div className="journal-completed-head flex items-center gap-fixed-6 m-[0_0_theme(--spacing-fixed-8)]">
-        <h3>
+        <h2>
           <CheckCircle size={15} weight="fill" aria-hidden="true" /> {t("An diesem Tag erledigt", "Completed this day")}
           <span className="journal-completed-count [font-variant-numeric:tabular-nums] [font-weight:500]">{list && list.items.length + list.more}</span>
-        </h3>
+        </h2>
         <span className="segmented journal-completed-filter" role="radiogroup" aria-label={t("Erledigtes", "Completed items")}>
           <label data-active={!mine}>
             <input type="radio" name={name} checked={!mine} onChange={() => choose(false)} />

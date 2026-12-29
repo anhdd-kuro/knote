@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { adminRequestError } from "../admin-directory";
 import dynamic from "@/modules/ui/ui/lazy-view";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { useRef, useState } from "react";
 import { hiddenModulesOf, type FeatureModule } from "@/modules/instance/feature-modules";
 import { resolveLevels } from "@/modules/feature-modules/feature-levels";
@@ -28,7 +29,7 @@ import { FeatureCards, blockLabel, useFeatureCounts } from "@/modules/feature-mo
 import { useAdminAction, useAdminSave, useInstanceSettings } from "./parts";
 
 // The feature assistant (#838) loads when it is opened.
-const FeatureAssistantDialog = dynamic(() => import("@/modules/feature-modules/ui/feature-assistant").then((m) => m.FeatureAssistantDialog), { ssr: false });
+const FeatureAssistantDialog = dynamic(() => loadView(() => import("@/modules/feature-modules/ui/feature-assistant").then((m) => m.FeatureAssistantDialog)), { ssr: false });
 
 // A list of features as an instance setting: saved one after the other, a
 // failed save goes back; `after` once saved.
@@ -168,7 +169,7 @@ function ChatDefault() {
       </SettingRow>
       <SettingRow
         label={t("Chat überall einschalten", "Switch chat on everywhere")}
-        description={done === null ? t("In allen bestehenden Arbeitsbereichen.", "In all existing workspaces.") : t(`Eingeschaltet in ${done} Arbeitsbereichen.`, `Switched on in ${done} workspaces.`)}
+        description={done === null ? t("In allen bestehenden Arbeitsbereichen.", "In all existing workspaces.") : done === 1 ? t("Eingeschaltet in 1 Arbeitsbereich.", "Switched on in 1 workspace.") : t(`Eingeschaltet in ${done} Arbeitsbereichen.`, `Switched on in ${done} workspaces.`)}
       >
         <button type="button" className="button compact" disabled={busy} onClick={allOn}>
           {t("Jetzt einschalten", "Switch on now")}
@@ -221,7 +222,7 @@ export function InstanceModules() {
         description={
           applied === null
             ? t("Setzt alle Konten auf diesen Standard zurück, auch spätere Änderungen gelten dann für sie.", "Puts every account on this default; later changes then apply to them as well.")
-            : t(`Zugewiesen – ${applied} Konten hatten eine eigene Auswahl.`, `Applied – ${applied} accounts had a choice of their own.`)
+            : applied === 1 ? t("Zugewiesen – 1 Konto hatte eine eigene Auswahl.", "Applied – 1 account had a choice of its own.") : t(`Zugewiesen – ${applied} Konten hatten eine eigene Auswahl.`, `Applied – ${applied} accounts had a choice of their own.`)
         }
       >
         <SaveState status={status} />

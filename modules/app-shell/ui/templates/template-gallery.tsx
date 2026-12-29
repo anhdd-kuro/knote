@@ -24,7 +24,7 @@ export function TemplateGallery({
   setGalleryCategory,
   online,
   newPageFromTemplate,
-  currentSpaceId,
+  newPlaceId,
   boot,
   canCreate,
   notifyError,
@@ -44,7 +44,8 @@ export function TemplateGallery({
   setGalleryCategory: ReturnType<typeof useTemplateFlows>["setGalleryCategory"];
   online: boolean;
   newPageFromTemplate: (template: { starter: string; name: string; kind: string } | { saved: string; name: string; kind: string; meta?: MetaPlan }, sid: string, parentId: string | null, typed: boolean) => void;
-  currentSpaceId: string;
+  // Where a new page goes when nothing names a space (new-page/use-add-page.ts).
+  newPlaceId: string;
   boot: Bootstrap;
   canCreate: boolean;
   notifyError: (cause: unknown, retry?: () => void) => void;
@@ -101,7 +102,7 @@ export function TemplateGallery({
                   setTemplates(false);
                   // From the "New page" dialog the page keeps its place
                   // and the name typed there (#213).
-                  newPageFromTemplate({ starter: templateKey, name: template.name, kind: template.kind }, templatesFor?.spaceId ?? currentSpaceId, templatesFor?.parent ?? null, !!templatesFor);
+                  newPageFromTemplate({ starter: templateKey, name: template.name, kind: template.kind }, templatesFor?.spaceId ?? newPlaceId, templatesFor?.parent ?? null, !!templatesFor);
                   setTemplatesFor(null);
                 }}
               >
@@ -137,7 +138,7 @@ export function TemplateGallery({
         // The space a new page goes to – the "New page" dialog's, else the
         // current one (#317): its templates and the workspace's first;
         // others bring their space's tags along (#136).
-        spaceId={templatesFor?.spaceId ?? (currentSpaceId || undefined)}
+        spaceId={templatesFor?.spaceId ?? (newPlaceId || undefined)}
         spaces={liveSpaces}
         manageWorkspace={!!boot.taxonomy?.manage}
         marketplace={boot.workspace.guest ? null : boot.instance?.marketplace}
@@ -145,7 +146,7 @@ export function TemplateGallery({
         // (#213), then the page.
         onUse={async (t, meta) => {
           setTemplates(false);
-          newPageFromTemplate({ saved: t.id, name: t.name, kind: t.kind, meta }, templatesFor?.spaceId ?? currentSpaceId, templatesFor?.parent ?? null, !!templatesFor);
+          newPageFromTemplate({ saved: t.id, name: t.name, kind: t.kind, meta }, templatesFor?.spaceId ?? newPlaceId, templatesFor?.parent ?? null, !!templatesFor);
           setTemplatesFor(null);
         }}
         // "Inhalt bearbeiten" (#461): the template's draft opens as a page.

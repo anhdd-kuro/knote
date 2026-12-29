@@ -7,6 +7,7 @@
 // sections link here with "View all" (modules/app-shell/ui/sidebar/sidebar-section-preview.tsx).
 // The library (#library, modules/documents/ui/library-view.tsx) is another screen.
 import { useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Books } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
@@ -14,7 +15,9 @@ import { isOneOf } from "@/modules/shared/is-one-of";
 import { BROWSE_TABS, browseHash, parseBrowseHash, type BrowsePlace, type BrowseTab } from "@/modules/ui/browse-location";
 import type { MemberProfile, Space } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
-import { isStaleCursor, loadMore, useNavigationSection, type NavigationSort } from "../shell-data/use-navigation";
+import { useContentChanges } from "@/modules/ui/ui/content-changes";
+import { reportError } from "@/modules/ui/ui/ui";
+import { followNavigation, isStaleCursor, loadMore, useNavigationSection, type NavigationSort } from "../shell-data/use-navigation";
 import { BrowseTreeProvider, CREATOR_CELL, ItemRow, LoadMoreRow, NAME_CELL, SpaceRow, UPDATED_CELL, type BrowseTree } from "./browse-tree";
 
 const SORTS = ["tree", "title", "updated"] as const;
@@ -55,6 +58,10 @@ type Props = {
 export default function BrowseScreen({ workspaceId, spaces, members, clock }: Props) {
   const t = useT();
   const locale = useLocale();
+  const queryClient = useQueryClient();
+  useContentChanges(() => {
+    followNavigation(queryClient).catch((error) => reportError(error, { background: true }));
+  });
   const place = useBrowsePlace();
   const [sort, setSort] = useState<NavigationSort>("tree");
   const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(new Map());

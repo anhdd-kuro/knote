@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { stopStorage } from "./storage-state";
+import { registerStorageKick, stopStorage } from "./storage-state";
+import { renewWorkers } from "./worker-pool-state";
 import { DatabaseSync, type SQLOutputValue, type StatementSync } from "node:sqlite";
 import type { Row } from "./db-driver/types";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -18,7 +19,7 @@ import { noteStatement, runtimeMetricsOn } from "./runtime-metrics";
 import { currentTx, dbContext, postgresUrl, readerThread } from "./db-driver/context";
 import { closeDatabase, getDatabase } from "./db-driver/connection";
 import { createSqliteDb } from "./db-driver/sqlite";
-import { DATA_STEPS_NOT_REGISTERED, registeredDataSteps } from "./data-steps-provider";
+import { DATA_STEPS_NOT_REGISTERED, isDataStepsNotRegistered, registeredDataSteps } from "./data-steps-provider";
 import { READ_ONLY, noteNotificationInsert, noteWrite, readTracker } from "./db-write-notes";
 // SQL that differs between SQLite and PostgreSQL (modules/platform/db-driver/dialect.ts):
 // `sql` is the dialect of this process, `nowText()` the CURRENT_TIMESTAMP text.
@@ -36,6 +37,7 @@ export function database() {
 const globalDb: typeof globalThis & {
   flowplanDb?: DatabaseSync;
   flowplanSchema?: number;
+  flowplanFinished?: DatabaseSync;
   flowplanStatements?: WeakMap<DatabaseSync, Map<string, Cached>>;
   flowplanRollback?: (() => void)[];
 } = globalThis;
@@ -55,7 +57,7 @@ function outsideAsyncTransaction(write: boolean) {
 // PRAGMA user_version: a restore refuses a backup from a newer version
 // (modules/admin/setup-restore.ts); older ones are brought up to date by migrate().
 // Raise it together with the "Schema NN" step at the end of migrate().
-export const SCHEMA_VERSION = 225;
+export const SCHEMA_VERSION = 226;
 // Tables with an explicit insertion order (schema 94): `ORDER BY …,seq`
 // (pages have one as well, filled by the trigger pages_created_at).
 // Schema 97 (workflows): tables created with their seq column (and its
@@ -385,6 +387,9 @@ function migrate(d: DatabaseSync) {
   d.exec(`CREATE TABLE IF NOT EXISTS record_views(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,name TEXT NOT NULL,config TEXT NOT NULL,created_at INTEGER NOT NULL);`);
   // Where a person captures into per workspace (share, web clipper, quick capture).
   d.exec(`CREATE TABLE IF NOT EXISTS capture_targets(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,PRIMARY KEY(user_id,workspace_id));`);
+  // The space new pages start in, per person and workspace (#1889,
+  // modules/workspaces/default-space.ts). An older version ignores the table.
+  d.exec("CREATE TABLE IF NOT EXISTS default_spaces(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,PRIMARY KEY(user_id,workspace_id))");
   // Git connection: commits and pull requests linked to records.
   d.exec(`CREATE TABLE IF NOT EXISTS git_links(id TEXT PRIMARY KEY,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,row_id TEXT NOT NULL,kind TEXT NOT NULL,ref TEXT NOT NULL,title TEXT NOT NULL,url TEXT NOT NULL,author TEXT NOT NULL DEFAULT '',state TEXT NOT NULL DEFAULT '',at INTEGER NOT NULL,UNIQUE(row_id,url));`);
   // Optional database settings: done rule, workflow, automations, sprints,
@@ -1243,6 +1248,7 @@ function migrate(d: DatabaseSync) {
       d.exec(`ALTER TABLE ${table} ADD COLUMN seq INTEGER; UPDATE ${table} SET seq=rowid;`);
   for (const table of SEQ_TABLES)
     d.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_seq AFTER INSERT ON ${table} WHEN NEW.seq IS NULL BEGIN UPDATE ${table} SET seq=NEW.rowid WHERE rowid=NEW.rowid; END;`);
+  migrateFileNumbers(d);
   // Pages too, in the update that already gives a new page its created_at
   // (one statement per insert, as before).
   if (!pragmaColumnNames(d, "PRAGMA table_info(pages)").includes("seq"))
@@ -1646,8 +1652,6 @@ function migrate(d: DatabaseSync) {
   migrateNotebookAttachments(d);
   // Schema 117 – the AI model per person, group and role (modules/ai/model-policy.ts).
   migrateAiModelRules(d);
-  // Schema 118 – a change of a space (order, name, icon) moves its
-  // workspace's "pages:" version: the live signal tells the other tabs.
   migrateSpaceVersions(d);
   // Schema 119 – a pending change of the e-mail address (#405,
   // modules/auth/email-change.ts): the new address on its links in auth_tokens.
@@ -2253,6 +2257,20 @@ function migrate(d: DatabaseSync) {
   // office_updates, there only while somebody edits a file. An older version
   // ignores them, so no new number.
   migrateOfficeLive(d);
+  // Full width for a folder's subfolders as well (#1899,
+  // modules/shared/folder-width.ts): pages.full_width_below. An older version ignores
+  // the column and shows the subfolders at their own width, so the number stays.
+  if (!d.prepare("PRAGMA table_info(pages)").all().some((c) => c.name === "full_width_below"))
+    d.exec("ALTER TABLE pages ADD COLUMN full_width_below INTEGER NOT NULL DEFAULT 0");
+  // Schema 226 – apps that connect to /api/mcp by signing in (#1862,
+  // modules/auth/oauth.ts). A connection has its row in api_tokens; an older version
+  // would show it as a personal token without its app, hence the number.
+  migrateConnectedApps(d);
+  // Earlier SCIM ids of merged accounts (modules/auth/scim.ts, modules/auth/account-merge.ts):
+  // scim_user_aliases. An older version ignores the table and answers such
+  // an id with 404, as before; the rows go with the account. No new number.
+  migrateScimAliases(d);
+  migrateTreeVersions(d);
   // A database from a newer version keeps its number.
   if (Number(d.prepare("PRAGMA user_version").get()!.user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
@@ -3747,13 +3765,6 @@ function migrateEmailChange(d: DatabaseSync) {
   if (!pragmaColumnNames(d, "PRAGMA table_info(auth_tokens)").includes("email"))
     d.exec("ALTER TABLE auth_tokens ADD COLUMN email TEXT");
 }
-// Schema 118 – what the sidebar shows of a space (its place in the order,
-// name, icon, colour, …) moves "pages:<workspace>" (modules/platform/cache-versions.ts)
-// like a page does: the workspace's live signal (modules/workspaces/workspace-live.ts) then
-// tells the other members' tabs to fetch the sidebar again. Before, a space
-// moved or renamed by someone else showed up only with the minute's safety
-// refresh. An older version does not move the version (the others then wait
-// for that refresh), hence the number.
 function migrateSpaceVersions(d: DatabaseSync) {
   const pages = (workspace: string) =>
     `INSERT INTO cache_versions(name,version) SELECT 'pages:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='pages:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='pages:'||COALESCE(${workspace},'');`;
@@ -3900,6 +3911,22 @@ function migrateCacheVersions(d: DatabaseSync) {
     CREATE TRIGGER IF NOT EXISTS cache_users_update AFTER UPDATE OF name,email,avatar,disabled ON users
       WHEN NEW.name IS NOT OLD.name OR NEW.email IS NOT OLD.email OR NEW.avatar IS NOT OLD.avatar OR NEW.disabled IS NOT OLD.disabled BEGIN ${bump("'people'")} END;
     CREATE TRIGGER IF NOT EXISTS cache_users_delete AFTER DELETE ON users BEGIN ${bump("'people'")} END;`);
+}
+function migrateTreeVersions(d: DatabaseSync) {
+  const tree = (workspace: string) =>
+    `INSERT INTO cache_versions(name,version) SELECT 'tree:'||COALESCE(${workspace},''),0 WHERE NOT EXISTS(SELECT 1 FROM cache_versions WHERE name='tree:'||COALESCE(${workspace},'')); UPDATE cache_versions SET version=(random() % 9007199254740991) WHERE name='tree:'||COALESCE(${workspace},'');`;
+  d.exec(`CREATE INDEX IF NOT EXISTS row_favorites_row ON row_favorites(row_id);
+    CREATE INDEX IF NOT EXISTS capture_targets_page ON capture_targets(page_id);`);
+  d.exec(`CREATE TRIGGER IF NOT EXISTS cache_tree_pages_insert AFTER INSERT ON pages BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_pages_delete AFTER DELETE ON pages BEGIN ${tree("OLD.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_pages_moved AFTER UPDATE OF workspace_id ON pages WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN ${tree("OLD.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_insert AFTER INSERT ON spaces BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_update AFTER UPDATE ON spaces BEGIN ${tree("NEW.workspace_id")} END;
+    CREATE TRIGGER IF NOT EXISTS cache_tree_spaces_delete AFTER DELETE ON spaces BEGIN ${tree("OLD.workspace_id")} END;`);
+  const columns = pragmaColumnNames(d, "PRAGMA table_info(pages)").filter((c) => c !== "updated_at").sort();
+  const update = `CREATE TRIGGER cache_tree_pages_update AFTER UPDATE OF ${columns.join(",")} ON pages WHEN ${columns.map((c) => `NEW.${c} IS NOT OLD.${c}`).join(" OR ")} BEGIN ${tree("NEW.workspace_id")} END`;
+  if (d.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='cache_tree_pages_update'").get()?.sql !== update)
+    d.exec(`DROP TRIGGER IF EXISTS cache_tree_pages_update; ${update};`);
 }
 // Schema 110 – row_previews: a record's preview (modules/document-model/document-preview.ts)
 // as JSON, with the format it was made in; row_preview_dirty the records
@@ -4514,6 +4541,24 @@ export function migrateFolders(d: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS files_folder_size ON files(page_id,size,id) WHERE in_folder=1 AND deleted_at IS NULL;
     CREATE INDEX IF NOT EXISTS files_folder_kind ON files(page_id,mime,lower(name),id) WHERE in_folder=1 AND deleted_at IS NULL;`);
 }
+function migrateFileNumbers(d: DatabaseSync) {
+  const nested = d.isTransaction;
+  d.exec(nested ? "SAVEPOINT file_numbers" : "BEGIN IMMEDIATE");
+  try {
+    d.exec(`CREATE TABLE IF NOT EXISTS file_numbers(one INTEGER PRIMARY KEY CHECK(one=1),last INTEGER NOT NULL);
+      INSERT INTO file_numbers(one,last) SELECT 1,COALESCE(MAX(seq),0) FROM files WHERE true ON CONFLICT(one) DO UPDATE SET last=MAX(last,excluded.last);`);
+    if (!/file_numbers/.test(String(d.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_seq'").get()?.sql || "")))
+      d.exec(`DROP TRIGGER IF EXISTS files_seq;
+        CREATE TRIGGER files_seq AFTER INSERT ON files WHEN NEW.seq IS NULL BEGIN
+          UPDATE file_numbers SET last=last+1;
+          UPDATE files SET seq=(SELECT last FROM file_numbers) WHERE rowid=NEW.rowid;
+        END;`);
+    d.exec(nested ? "RELEASE file_numbers" : "COMMIT");
+  } catch (error) {
+    if (d.isTransaction) d.exec(nested ? "ROLLBACK TO file_numbers; RELEASE file_numbers" : "ROLLBACK");
+    throw error;
+  }
+}
 // Schema 219 – versions of a file (#1659, modules/file-versions/file-versions.ts).
 // files.content_key: the name of the current content in the uploads folder
 // and the bucket; NULL – every file never replaced – is the file's own id.
@@ -4575,6 +4620,12 @@ export function migrateCollectLinks(d: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS collect_visits_last ON collect_visits(last_at);
     CREATE TABLE IF NOT EXISTS collect_files(id TEXT PRIMARY KEY,visit_id TEXT NOT NULL REFERENCES collect_visits(id) ON DELETE CASCADE,file_id TEXT UNIQUE REFERENCES files(id) ON DELETE CASCADE,upload_id TEXT,name TEXT NOT NULL,size INTEGER NOT NULL,at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS collect_files_visit ON collect_files(visit_id);`);
+}
+// scim_user_aliases: the SCIM id of an account that was merged into another
+// one with a SCIM id of its own. Only GET /Users/{id} follows it.
+export function migrateScimAliases(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS scim_user_aliases(scim_id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS scim_user_aliases_user ON scim_user_aliases(user_id);`);
 }
 // Flowplan's own office editors (modules/office/office-live.ts).
 // office_rooms: one editing session of a file. last_seq, saved_seq, state_seq:
@@ -4661,6 +4712,27 @@ export function migrateMcpUploadLinks(d: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS mcp_upload_links_user ON mcp_upload_links(user_id);
     CREATE INDEX IF NOT EXISTS mcp_upload_links_page ON mcp_upload_links(page_id);
     CREATE INDEX IF NOT EXISTS mcp_upload_links_expires ON mcp_upload_links(expires_at);`);
+}
+// Schema 226 – connected apps (#1862, modules/auth/oauth.ts, modules/auth/oauth-clients.ts).
+// Secrets are stored as SHA-256 hashes only.
+// oauth_connections: what a row of api_tokens is when an app made it (its
+//   token_hash is then "app:<id>", which no token has): the app, the host it
+//   sends people to, the address its tokens are for, and the generation of
+//   its current refresh token with when it last changed.
+// oauth_tokens: the connection's access and refresh tokens.
+// oauth_codes: the answer to a consent, once and for two minutes; kept a day
+//   longer, so that a second use is recognised.
+// oauth_clients: apps that registered themselves (RFC 7591). Apps that name
+//   themselves by a metadata document are not stored.
+export function migrateConnectedApps(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY,name TEXT NOT NULL,redirect_uris TEXT NOT NULL,created_at INTEGER NOT NULL,last_used_at INTEGER);
+    CREATE TABLE IF NOT EXISTS oauth_connections(token_id TEXT PRIMARY KEY REFERENCES api_tokens(id) ON DELETE CASCADE,client_id TEXT NOT NULL,host TEXT NOT NULL,resource TEXT NOT NULL,generation INTEGER NOT NULL DEFAULT 1,rotated_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS oauth_connections_client ON oauth_connections(client_id);
+    CREATE TABLE IF NOT EXISTS oauth_tokens(token_hash TEXT PRIMARY KEY,connection_id TEXT NOT NULL REFERENCES oauth_connections(token_id) ON DELETE CASCADE,kind TEXT NOT NULL CHECK(kind IN ('access','refresh')),generation INTEGER NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS oauth_tokens_connection ON oauth_tokens(connection_id);
+    CREATE TABLE IF NOT EXISTS oauth_codes(code_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,name TEXT NOT NULL,redirect_uri TEXT NOT NULL,challenge TEXT NOT NULL,scope TEXT NOT NULL CHECK(scope IN ('read','write')),resource TEXT NOT NULL,expires_at INTEGER NOT NULL,used INTEGER NOT NULL DEFAULT 0,connection_id TEXT);
+    CREATE INDEX IF NOT EXISTS oauth_codes_user ON oauth_codes(user_id);
+    CREATE INDEX IF NOT EXISTS oauth_codes_expires ON oauth_codes(expires_at);`);
 }
 export function migrateFilesPageIndex(d: DatabaseSync) {
   d.exec("CREATE INDEX IF NOT EXISTS files_page ON files(page_id)");
@@ -5162,7 +5234,10 @@ export async function refreshPlannerStatistics() {
 
 export function db() {
   if (globalDb.flowplanDb) {
-    if (!readerThread()) migrate(globalDb.flowplanDb);
+    if (!readerThread()) {
+      migrate(globalDb.flowplanDb);
+      finishOpening(globalDb.flowplanDb);
+    }
     return globalDb.flowplanDb;
   }
   if (readerThread()) return (globalDb.flowplanDb = readerConnection());
@@ -5176,8 +5251,9 @@ export function db() {
   if (restored)
     console.log(`Instanz wiederhergestellt; vorheriger Stand in ${restored}`);
   const d = new DatabaseSync(resolve(dir, "flowplan.sqlite"));
+  registerStorageKick(d);
   d.exec(
-    "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
+    `PRAGMA busy_timeout=${OPENING_TIMEOUT}; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`,
   );
   d.exec(SQLITE_TUNING);
   d.exec(`
@@ -5210,21 +5286,56 @@ export function db() {
  CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id);
  `);
   globalDb.flowplanDb = d;
-  migrate(d);
+  try {
+    migrate(d);
+  } finally {
+    d.exec("PRAGMA busy_timeout=5000");
+  }
+  finishOpening(d);
+  return d;
+}
+// Several processes and Litestream start at the same time and all write: the
+// migrations of a start wait longer for the write lock than a request does.
+const OPENING_TIMEOUT = 30_000;
+// What follows the migrations, once per connection. When the migrations
+// failed on a lock, the next use of the database runs them again and then
+// this: the storage queue must not stay off until a restart.
+function finishOpening(d: DatabaseSync) {
+  if (globalDb.flowplanFinished === d) return;
+  globalDb.flowplanFinished = d;
   // Statistics for the query planner (#383): the tables whose numbers are
   // missing or outdated, with a bounded analysis, then every few hours.
-  d.exec("PRAGMA optimize=0x10002");
-  // The table is missing until something was analysed.
-  if (d.prepare("SELECT 1 FROM sqlite_master WHERE name='sqlite_stat1'").get()) d.exec(FTS_STATISTICS);
+  try {
+    d.exec("PRAGMA optimize=0x10002");
+    // The table is missing until something was analysed.
+    if (d.prepare("SELECT 1 FROM sqlite_master WHERE name='sqlite_stat1'").get()) d.exec(FTS_STATISTICS);
+  } catch (error) {
+    console.error("PRAGMA optimize failed", error);
+  }
   scheduleOptimize();
   // After the open, through the asynchronous helpers (also on PostgreSQL,
   // dbContext.hooks.openPostgres below): uploads whose deletion was queued,
   // the object storage queue.
-  (async () => {
-    await cleanDeletedFiles();
+  startStorage(d).catch(storageFailed);
+}
+// Another process may hold the write lock for longer than the busy timeout
+// (Litestream, a second server process): each step on its own, and the setup
+// again until it worked, or nothing would reach the bucket until a restart.
+const STORAGE_RETRY = 5_000;
+const storageFailed = (cause: unknown) => console.error("Dateispeicher: Einrichtung fehlgeschlagen", cause);
+async function startStorage(d: DatabaseSync, clean = true) {
+  if (clean) await cleanDeletedFiles().catch((error) => console.error("Upload cleanup failed", error));
+  if (globalDb.flowplanDb !== d) return;
+  try {
     await registeredDataSteps().setupStorage(d);
-  })().catch((error) => console.error("Dateispeicher: Einrichtung fehlgeschlagen", error));
-  return d;
+  } catch (error) {
+    // An entry point without the data steps: a retry changes nothing.
+    if (isDataStepsNotRegistered(error)) return console.error("Dateispeicher: Einrichtung fehlgeschlagen", error);
+    console.error("Dateispeicher: Einrichtung fehlgeschlagen, neuer Versuch folgt", error);
+    setTimeout(() => {
+      if (globalDb.flowplanDb === d) startStorage(d, false).catch(storageFailed);
+    }, STORAGE_RETRY).unref();
+  }
 }
 // A worker thread's connection (modules/platform/worker-pool.ts, #383): the file the
 // main thread opened and migrated, read-only – a WAL reader with snapshots
@@ -5269,7 +5380,10 @@ export async function reopenDatabase() {
   globalDb.flowplanDb = undefined;
   globalDb.flowplanSchema = undefined;
   noteWrite();
-  return db();
+  const reopened = db();
+  // The worker threads still read the file that was there before.
+  await renewWorkers();
+  return reopened;
 }
 // Prepared statements of the SQLite helpers, per connection, least recently
 // used first. Preparing is a good part of a short query's cost; the SQL texts

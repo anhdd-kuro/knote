@@ -84,7 +84,7 @@ export function TaskPropertyChips({
                 }}
               >
                 {x.icon && <PageIcon name={x.icon} size={13} className="relation-icon" />}
-                {x.title || untitled}
+                <span className="min-w-0">{x.title || untitled}</span>
               </a>
             ))}
           </span>
@@ -95,7 +95,7 @@ export function TaskPropertyChips({
             {v.values.slice(0, 3).map((p) => (
               <span key={p.id} className="person-cell">
                 <Avatar name={p.name} userId={p.id} small />
-                {p.name}
+                <span className="min-w-0">{p.name}</span>
               </span>
             ))}
           </span>

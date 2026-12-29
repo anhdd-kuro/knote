@@ -43,6 +43,7 @@ import type { Identity, Page } from "@/modules/shared/types";
 import { richCommentSchema } from "@/modules/document-model/comment-content";
 import { commentPresenter } from "@/modules/document-model/comment-extras";
 import { listDateReminders } from "@/modules/databases/date-reminders";
+import { labelsFor } from "@/modules/document-model/link-labels-server";
 import { pageMetaFor } from "@/modules/documents/page-properties-server";
 import { dashboardData } from "@/modules/home/dashboard";
 import { notebookData } from "@/modules/notebooks/notebook";
@@ -324,9 +325,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
       backlinks,
       whiteboard: await whiteboardData(p),
       // Texts on the board, for search and previews.
-      html: String(
-        (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, pid)).limit(1))[0]?.html || "",
-      ),
+      html: await labelsFor(user, (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, pid)).limit(1))[0]?.html || ""),
     };
   const storedDoc = async () =>
     (await orm.select({ state: documentsTable.state, html: documentsTable.html, generation: documentsTable.generation }).from(documentsTable).where(eq(documentsTable.page_id, pid)).limit(1))[0];
@@ -352,7 +351,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
     ...(p.kind === "journal" &&
         {
           journal: {
-            days: await journalDayDetails(p.id),
+            days: await journalDayDetails(user, p.id),
             settings: (({ icsUrl, ...rest }) =>
               role === "viewer" ? rest : { ...rest, icsUrl })(
               await journalSettings(p.id),
@@ -371,7 +370,9 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
           },
         }),
     state: doc?.state ? Buffer.from(doc.state).toString("base64") : null,
-    html: doc?.html || "",
+    // With the link titles this person may read; the editor takes from here
+    // which ones it may show (modules/editor-kit/ui/page-link-icons-store.tsx).
+    html: await labelsFor(user, doc?.html || ""),
     generation: doc?.generation || "1",
   };
 }

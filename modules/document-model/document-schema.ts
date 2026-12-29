@@ -6,14 +6,16 @@ import { DrawBlock } from "@/modules/document-model/draw-block-node";
 import { Suggestion } from "./suggestions";
 import { BlockReactionAttribute } from "./block-reactions";
 import { BlockIdAttribute } from "./block-ids";
-import { focusToggleTitle, titleAbove, toggleBlocksPlugin, toggleNodeView, toggleOpen, togglesAround } from "./toggle-view";
+import { SafeCommands } from "./safe-commands";
+import { focusToggleTitle, titleAbove, toggleBlocksPlugin, toggleEdgeKeys, toggleNodeView, toggleOpen, togglesAround } from "./toggle-view";
 import { nestSelection } from "./toggle-nesting";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
 import { Extension, Mark, Node, mergeAttributes, getSchema, getMarkRange, getAttributesFromExtensions, getRenderedAttributes } from "@tiptap/core";
-import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { PAGE_CHIP, chipDisplay, chipFromElement, chipTitle, isPageChipHref } from "./page-chip";
 import { fileBlockDisplay } from "@/modules/files/file-blocks";
 import { TagMention } from "./tag-mention";
+import { RecordValue } from "./record-value-node";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { AddMarkStep } from "@tiptap/pm/transform";
 import type { DOMOutputSpec, Node as PMNode } from "@tiptap/pm/model";
@@ -77,6 +79,7 @@ import { blockFigcaption, captionAttribute, captionText } from "./block-captions
 import { Tab, Tabs } from "./tabs-block";
 import { Column, Columns } from "./columns-block";
 import { DateChip } from "./date-chip-node";
+import { shownChipText } from "./shown-text";
 import { PLAIN_VIEW, cropAttribute, parseCrop, parseFlip, parseRotation, viewAttrs } from "@/modules/shared/image-view";
 export const IMAGE_ALIGNS = ["center", "right"] as const;
 const alignment = z.transform((value) => IMAGE_ALIGNS.find((entry) => entry === value) ?? null);
@@ -318,6 +321,7 @@ export const Toggle = Node.create<{ storageKey: string | null }>({
       },
       ArrowUp: toTitle,
       ArrowLeft: toTitle,
+      ...toggleEdgeKeys(() => this.editor.view),
     };
   },
 });
@@ -486,7 +490,7 @@ export const SyncedBlock = Node.create({
 // an Obsidian `symbol`, shown as data-status / data-symbol on the item.
 type FlowTaskItemOptions = TaskItemOptions & {
   // Right click or long press on the box: the menu of the five states.
-  onStatusMenu: ((pos: number, anchor: DOMRect) => void) | null;
+  onStatusMenu: ((pos: number, anchor: DOMRect, state: EditorState) => void) | null;
   // The interface language for the box's accessible name.
   translate: (de: string, en: string) => string;
   // Why the box cannot be ticked while the text is not editable (#278:
@@ -604,7 +608,7 @@ export const FlowTaskItem = TaskItem.extend<FlowTaskItemOptions>({
         const open = () => {
           const pos = position();
           if (pos === undefined || !options.onStatusMenu || !props.editor.isEditable) return false;
-          options.onStatusMenu(pos, box.getBoundingClientRect());
+          options.onStatusMenu(pos, box.getBoundingClientRect(), props.editor.state);
           return true;
         };
         // A right click leaves the selection alone (no toolbar over the menu).
@@ -1046,6 +1050,7 @@ export const documentExtensions = [
       HTMLAttributes: { rel: "noopener noreferrer" },
     },
   }),
+  SafeCommands,
   FlowCode,
   FlowCodeBlock,
   MermaidBlock,
@@ -1157,9 +1162,11 @@ export const PageLink = Node.create({
     },
     chipTitle(String(node.attrs.title || "")) || "\u200b",
   ],
-  renderText: ({ node }) => String(node.attrs.title || ""),
-  // Its text in textContent and textBetween, as when it was text.
-  extendNodeSchema: (extension) => (extension.name === PAGE_CHIP ? { leafText: (node: PMNode) => String(node.attrs.title || "") } : {}),
+  renderText: ({ node }) => shownChipText(node),
+  // Its text in textContent and textBetween, as when it was text – what this
+  // reader sees of it (modules/document-model/shown-text.ts): turned into plain text (a toggle's
+  // title, code, a new page's name) a hidden title would be there for all.
+  extendNodeSchema: (extension) => (extension.name === PAGE_CHIP ? { leafText: shownChipText } : {}),
   addKeyboardShortcuts() {
     // One press passes the chip (no stop on it as a selected node);
     // Backspace and Delete take it whole.
@@ -1627,3 +1634,5 @@ export const MailCard = Node.create({
 documentExtensions.push(Mention, PageLink, TagMention, Columns, Column, Tabs, Tab, Media, LinkCard, MailCard, Citation, Bibliography, ...meetingExtensions);
 // A date in the text (#983, modules/document-model/date-chip-node.ts).
 documentExtensions.push(DateChip);
+// A record's property in the text (#1885, modules/document-model/record-value-node.ts).
+documentExtensions.push(RecordValue);

@@ -72,7 +72,9 @@ export type Op =
   | { o: "slide="; id: string; set: SlideFields }
   | { o: "el+"; on: string; el: El }
   | { o: "el-"; on: string; id: string }
-  | { o: "el="; on: string; id: string; set: ElFields };
+  // `b`: the last update its author had when they began it. `w`: a text was
+  // written, "" for the element's own, "row,column" for a table's cell.
+  | { o: "el="; on: string; id: string; set: ElFields; b?: number; w?: string };
 
 export const same = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 // Something with the fields of a change.
@@ -139,7 +141,7 @@ function step(deck: Deck, op: Op): Step {
     return { op, back: slide ? { ...op, set: asNow(slide, op.set) } : null };
   }
   const el = find(op.on)?.els.find((e) => e.id === op.id);
-  return { op, back: el ? { ...op, set: asNow(el, op.set) } : null };
+  return { op, back: el ? { o: "el=", on: op.on, id: op.id, set: asNow(el, op.set) } : null };
 }
 // The fields that still have the value the change gave them: what somebody
 // else has written since stays.
@@ -248,6 +250,34 @@ export class DeckStore {
     }
     return undefined;
   }
+}
+
+// This person's texts as everybody has them, to notice when somebody who had
+// not seen one wrote over it: the last one to write a text wins.
+export class OwnTexts {
+  private own = new Map<string, { q: number; on: string; id: string; cell: string; text: string }>();
+  // An update in the server's order; returns the own texts that went.
+  receive(ops: Op[], mine: boolean, seq: number): string[] {
+    const lost: string[] = [];
+    for (const op of ops) {
+      if (op.o !== "el=") continue;
+      for (const [key, was] of this.own) {
+        const now = was.on === op.on && was.id === op.id ? textAt(op.set, was.cell) : undefined;
+        if (now === undefined || now === was.text) continue;
+        this.own.delete(key);
+        if (!mine && op.b !== undefined && op.b < was.q) lost.push(was.text);
+      }
+      const cell = mine ? op.w : undefined;
+      const text = cell !== undefined && textAt(op.set, cell);
+      if (cell !== undefined && text) this.own.set(`${op.on}:${op.id}:${cell}`, { q: seq, on: op.on, id: op.id, cell, text });
+    }
+    return lost;
+  }
+}
+function textAt(set: ElFields, cell: string): string | undefined {
+  if (!cell) return "paras" in set ? textIn(set.paras ?? undefined) : undefined;
+  const [r, c] = cell.split(",").map(Number);
+  return "rows" in set ? textIn(set.rows?.[r]?.cells[c]?.paras) : undefined;
 }
 
 export const newId = () => crypto.randomUUID?.().slice(0, 13) ?? Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");

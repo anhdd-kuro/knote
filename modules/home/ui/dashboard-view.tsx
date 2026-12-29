@@ -8,8 +8,9 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useRef, useState } from "react";
 import { isNumber } from "@tiptap/core";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { ViewBoundary, loadView } from "@/modules/ui/ui/view-fallback";
+import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
 import { loadHost } from "@/modules/ui/host-slots";
+import { loadView } from "@/modules/ui/ui/load-view";
 import {
   ArrowDown,
   ArrowUp,
@@ -25,6 +26,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { LoadState } from "@/modules/ui/ui/load-state";
 import { useMasonry } from "./use-masonry";
 import { ApiError, Modal, PageIcon, api, friendlyError, reportError } from "@/modules/ui/ui/ui";
 import { useWorkspaceChanges } from "@/modules/ui/ui/use-workspace-changes";
@@ -56,7 +58,7 @@ const DatabaseView = dynamic(() => loadView(() => loadHost("databaseView")), { s
 const FlowletHost = dynamic(() => loadView(() => import("@/modules/flowlets/ui/flowlet-host").then((m) => ({ default: m.FlowletHost }))), { ssr: false });
 const DatabaseChart = dynamic(() => loadView(() => import("@/modules/databases/ui/database-chart")), { ssr: false });
 // "Mit KI erstellen" (#1277): loaded when opened.
-const DashboardAiDialog = dynamic(() => import("./dashboard-ai").then((m) => m.DashboardAiDialog), { ssr: false });
+const DashboardAiDialog = dynamic(() => loadView(() => import("./dashboard-ai").then((m) => m.DashboardAiDialog)), { ssr: false });
 
 export type DashboardPayload = {
   tiles: Tile[];
@@ -553,7 +555,7 @@ function TileBody({
           <a className="dashboard-inbox inline-flex items-center gap-fixed-6 mb-fixed-8 [text-decoration:none]" href="/#inbox">
             <Bell size={16} aria-hidden="true" />
             {data.unread
-              ? t(`${data.unread} ungelesene Benachrichtigungen`, `${data.unread} unread notifications`)
+              ? data.unread === 1 ? t("1 ungelesene Benachrichtigung", "1 unread notification") : t(`${data.unread} ungelesene Benachrichtigungen`, `${data.unread} unread notifications`)
               : t("Posteingang gelesen", "Inbox read")}
           </a>
           <ul className="dashboard-list [list-style:none] m-[0] p-[0] flex flex-col gap-fixed-6">
@@ -629,29 +631,41 @@ function ViewTile({
 }) {
   const t = useT();
   const [source, setSource] = useState<(DatabaseData & { page: Page; role: Role }) | null>(null),
-    [failed, setFailed] = useState(false);
+    [failed, setFailed] = useState<unknown>(null);
   const active = useRef<AbortSignal | null>(null);
   const load = useCallback(async (signal: AbortSignal) => {
     active.current = signal;
     const next = await api<DatabaseData & { page: Page; role: Role }>(`/api/pages/${tile.source}`, undefined, {}, signal);
     if (!signal.aborted) setSource(next);
   }, [tile.source]);
-  useAbortableTask(load, { onError: () => setFailed(true) });
+  useAbortableTask(load, { onError: setFailed });
   async function refresh() {
     const signal = active.current;
     if (!signal || signal.aborted) return;
     try {
       await load(signal);
-      if (!signal.aborted) setFailed(false);
+      if (!signal.aborted) setFailed(null);
     } catch (error) {
       // Offline or the server restarting: what is shown stays.
-      if (!signal.aborted && (!source || (error instanceof ApiError && [403, 404, 423].includes(error.status)))) setFailed(true);
+      if (!signal.aborted && (!source || (error instanceof ApiError && [403, 404, 423].includes(error.status)))) setFailed(error);
     }
   }
   // Records, properties and views changed elsewhere.
   useWorkspaceChanges(() => { refresh().catch(reportError); }, [tile.source]);
-  if (failed || !data.available) return <Unavailable />;
-  if (!source || !source.database) return <p className="dashboard-muted">{t("Ansicht wird geöffnet …", "Opening view …")}</p>;
+  if (!data.available || (failed instanceof ApiError && [403, 404, 423].includes(failed.status))) return <Unavailable />;
+  if (failed !== null || !source || !source.database)
+    return (
+      <LoadState
+        size="sm"
+        error={failed}
+        onRetry={() => {
+          setFailed(null);
+          refresh().catch(reportError);
+        }}
+      >
+        <p className="dashboard-muted">{t("Ansicht wird geöffnet …", "Opening view …")}</p>
+      </LoadState>
+    );
   const chosen = source.database.views.filter((v) => v.id === (data.view || tile.view) && v.type !== "form");
   const views = chosen.length ? chosen : source.database.views.filter((v) => v.type !== "form").slice(0, 1);
   return (

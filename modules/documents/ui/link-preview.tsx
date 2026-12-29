@@ -10,7 +10,7 @@ import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { linkTargetInfo } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { parsePageLocation, pageLocationHash, inAppPageHash } from "@/modules/ui/page-location";
-import { openModeOf, requestOpen, type OpenMode } from "@/modules/settings-kit/open-place";
+import { openFromCard, openModeOf, requestOpen, type OpenMode } from "@/modules/settings-kit/open-place";
 import type { ContactCardData } from "@/modules/database-model/database-data";
 import { ContactAvatar } from "@/modules/ui/ui/contact-avatar";
 import type { IssuePreviewResult } from "@/modules/shared/issue-types";
@@ -185,6 +185,8 @@ export function LinkPreview({
     // Page links, mentions, links to issues (#654) and pins on whiteboards (#1071).
     const previewTarget = (element: Element | null) => {
       const target = element?.closest?.('a[href*="#page="], span[data-mention], a[href^="https://"], [data-page-preview^="#page="]') ?? null;
+      // The open page's own name in the path: its card would only cover the page.
+      if (target?.matches('a[aria-current="page"]')) return null;
       if (target?.matches('a[href^="https://"]') && !target.matches('a[href*="#page="]') && !isIssueLink(target)) return null;
       return target;
     };
@@ -301,6 +303,12 @@ export function LinkPreview({
       current.current = null;
       setCard(null);
     };
+    // In the frame its link stands in, like the link itself.
+    const open = (event: React.MouseEvent) => {
+      if (event.button > 1 || !openFromCard(event, pageLocationHash({ pageId: c.pageId, rowId: c.rowId }), current.current)) return;
+      event.preventDefault();
+      close();
+    };
     return (
       <div className="link-preview contact-preview" role="dialog" aria-label={c.name} style={{ top, left }} onMouseLeave={close}>
         <div className="contact-preview-head flex items-center gap-fixed-10">
@@ -316,11 +324,8 @@ export function LinkPreview({
         <a
           className="contact-preview-open mt-fixed-2 [font-weight:600]"
           href={`/${pageLocationHash({ pageId: c.pageId, rowId: c.rowId })}`}
-          onClick={(event) => {
-            event.preventDefault();
-            close();
-            location.hash = pageLocationHash({ pageId: c.pageId, rowId: c.rowId });
-          }}
+          onClick={open}
+          onAuxClick={open}
         >
           {t("Profil öffnen", "Open profile")} →
         </a>

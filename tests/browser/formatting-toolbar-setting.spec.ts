@@ -70,7 +70,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
     const menu = page.locator(".text-menu.selection");
     await expect(menu).toBeVisible();
     const format = menu;
-    await expect(format.getByRole("button", { name: "Umwandeln in: Text" })).toBeVisible();
+    await expect(format.getByRole("menuitem", { name: "Umwandeln in: Text" })).toBeVisible();
     for (const name of ["Fett", "Kursiv", "Unterstrichen", "Durchgestrichen", "Code", "Text- und Hintergrundfarbe", "Link", "Inline-Formel", "Formatierung entfernen", "Weitere Formatierungen"])
       await expect(format.getByLabel(name, { exact: true }), name).toHaveCount(1);
     // Comment, the reaction and suggesting form the last row; footnote, copy and highlight sit in "Weitere Formatierungen".
@@ -103,7 +103,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
     // "Turn into": the second paragraph becomes a heading.
     await selectWord(page, second, "Umwandeln");
     await expect(menu).toBeVisible();
-    await menu.getByRole("button", { name: "Umwandeln in: Text" }).click();
+    await menu.getByRole("menuitem", { name: "Umwandeln in: Text" }).click();
     await page.getByRole("menuitemradio", { name: "Überschrift 2", exact: true }).click();
     await expect(editor.locator("h2")).toHaveText("Zweiter Absatz zum Umwandeln.");
 
@@ -113,7 +113,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
     await page.keyboard.press("Shift+ArrowLeft");
     await page.keyboard.press("Shift+ArrowLeft");
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole("button", { name: "Umwandeln in: Überschrift 2" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Umwandeln in: Überschrift 2" })).toBeVisible();
 
     // Shown again: the toolbar is back; what only the menu had is in it.
     await command({ action: "profile.formattingToolbar", formattingToolbar: "show" });

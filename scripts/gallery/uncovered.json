@@ -56,7 +56,6 @@
     "modules/tasks/ui/my-task-move-dialog.tsx",
     "modules/tasks/ui/tasks-to-database.tsx",
     "modules/templates/ui/saved-templates.tsx",
-    "modules/ui/ui/confirm-dialog.tsx",
     "modules/ui/ui/link-question.tsx",
     "modules/ui/ui/meeting-popover.tsx",
     "modules/ui/ui/viewer-parts.tsx",

@@ -3,7 +3,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import type { Field } from "@/modules/shared/types";
 import { cellLabel, isRollupError, ROLLUP_ERROR_TEXT, type CellLabelContext } from "@/modules/database-model/cell-label";
 import { percentAggregate } from "@/modules/database-model/rollups";
-import { formatFieldNumber, ratingMax, rollupValueText } from "@/modules/database-model/field-format";
+import { formatFieldNumber, ratingMax } from "@/modules/database-model/field-format";
 export function RollupValue({
   field,
   value,
@@ -28,7 +28,7 @@ export function RollupValue({
   if (!isCellNumber(value)) return <span>{cellLabel(field, value, { ...names, t }) || "—"}</span>;
   // Number properties use the same bar/ring display with their own format.
   const percent = field.type === "rollup" && percentAggregate(field.aggregate);
-  const label = field.type === "number" ? formatFieldNumber(value, field) : rollupValueText(field, value);
+  const label = field.type === "number" ? formatFieldNumber(value, field) : cellLabel(field, value, { ...names, t });
   if (!field.rollupDisplay || field.rollupDisplay === "number")
     return <span>{label}</span>;
   if (field.rollupDisplay === "rating") {
@@ -58,7 +58,7 @@ export function RollupValue({
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={Math.max(0, Math.min(max, value))}
-        aria-valuetext={label ?? undefined}
+        aria-valuetext={label}
       >
         {field.rollupDisplay === "ring" ? (
           <svg viewBox="0 0 36 36" aria-hidden="true">

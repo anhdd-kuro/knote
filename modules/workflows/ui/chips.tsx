@@ -14,6 +14,7 @@ import { useLocale } from "@/modules/i18n/ui/i18n";
 import { displayContext, showText, useStableT, type T, type WorkflowLabels } from "./model";
 import type { PickerContext } from "@/modules/workflows/ui/picker-context";
 import { INLINE } from "./styles";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type FilterArgument = [kind: "text" | "number", de: string, en: string];
 // i18n-table: 2 – [kind, German, English]
@@ -124,6 +125,7 @@ function focusFilter(box: HTMLDivElement | null) {
 function FilterPopover({ placeholder, title, picker, onChange, onRemove, onClose, t }: { placeholder: Placeholder; title: string; picker: PickerContext; onChange: (p: Placeholder) => void; onRemove: () => void; onClose: () => void; t: T }) {
   const locale = useLocale();
   const id = useId();
+  useBackLayer(true, onClose);
   const set = (filters: Placeholder["filters"]) => onChange({ ...placeholder, filters });
   // The result with the values of the last test run, where there are some.
   const preview = (() => {

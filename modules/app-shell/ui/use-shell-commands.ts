@@ -40,7 +40,7 @@ export function useShellCommands({ addPageFlow, core, dialogs, docListPlace, env
   const { printOpenPage, setShortcuts } = shortcutState;
   const { openAsk, showCommentsPanel } = sidePanels;
   const { chatShown, mailShown, meetingsShown } = sidebarTabState;
-  const { hasLibrary, todayJournal } = view;
+  const { canCreate, hasLibrary, todayJournal } = view;
   // Commands for the quick search ("> …" or matching words): built only
   // while the palette is open and asks for them, not on every render of
   // the workspace (modules/app-shell/ui/command-palette.tsx, #610).
@@ -67,6 +67,7 @@ export function useShellCommands({ addPageFlow, core, dialogs, docListPlace, env
     data,
     t,
     addPage,
+    canCreate,
     newCollection,
     setCapture,
     journalsByUse,

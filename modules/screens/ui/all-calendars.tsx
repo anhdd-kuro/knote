@@ -11,6 +11,7 @@
 // shown are loaded; loaded with the screen only (dynamic import).
 import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
+import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
 import { api } from "@/modules/ui/ui/ui";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useMedia } from "@/modules/ui/ui/use-media";
@@ -102,9 +103,10 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, navi
     to = days[days.length - 1].date;
   const [data, setData] = useState<AllCalendars | null>(null);
   const [planned, setPlanned] = useState<MeetingListItem[]>([]);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
   const [listOpen, setListOpen] = useState<boolean | null>(null);
   const [reload, setReload] = useState(0);
+  const loadAgain = () => setReload((n) => n + 1);
   const hiddenPages = prefs.hidden.filter((id) => id !== MEETINGS_CALENDAR).join(",");
   // A later range or choice drops the answer still on its way.
   const load = useCallback(
@@ -124,9 +126,9 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, navi
     onSuccess: ([found, list]) => {
       if (found.status === "fulfilled") setData(found.value);
       if (list.status === "fulfilled") setPlanned(list.value.meetings);
-      setFailed(found.status === "rejected" || list.status === "rejected");
+      setFailed(found.status === "rejected" ? found.reason : list.status === "rejected" ? list.reason : null);
     },
-    onError: () => setFailed(true),
+    onError: (error) => setFailed(error),
   });
 
   const calendars = useMemo(
@@ -166,20 +168,14 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, navi
       <header className="utility-title mb-5">
         <h1 className="m-0 text-[1.75rem] leading-[1.2] phone-sheet:text-[1.5rem]">{t("Alle Kalender", "All calendars")}</h1>
       </header>
-      {failed && (
-        <p className={NOTE} role="alert">
-          {t("Der Kalender konnte nicht geladen werden.", "The calendar could not be loaded.")}{" "}
-          <button type="button" className="text-button" onClick={() => setReload((n) => n + 1)}>
-            {t("Erneut versuchen", "Try again")}
-          </button>
-        </p>
-      )}
+      {failed !== null && <LoadFailed size="sm" error={failed} onRetry={loadAgain} />}
+      {!data && failed === null && <SlowLoad onRetry={loadAgain} />}
       {data?.capped && (
         <p className={NOTE} role="status">
           {t("Es gibt mehr Termine, als hier Platz haben. Blende Kalender aus oder wechsle zur Woche, um alle zu sehen.", "There are more events than fit here. Hide calendars or switch to the week to see them all.")}
         </p>
       )}
-      <div className={BODY} aria-busy={!data && !failed}>
+      <div className={BODY} aria-busy={!data && failed === null}>
         {calendars.length > 0 && (
           <details className={LIST} open={listOpen ?? !phone} onToggle={(e) => setListOpen(e.currentTarget.open)}>
             <summary className="cursor-pointer py-1 text-md font-semibold">

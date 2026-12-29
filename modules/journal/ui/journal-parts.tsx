@@ -8,6 +8,7 @@ import { Select } from "@/modules/ui/ui/select";
 import { LOCALE_TAG, PAGE_LOCALE, tr } from "@/modules/i18n/locale-tag";
 import { useCallback, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { loadView } from "@/modules/ui/ui/load-view";
 import {
   CalendarBlank,
   CaretLeft,
@@ -34,7 +35,7 @@ import { moodFaces } from "../journal-trackers";
 import dynamic from "@/modules/ui/ui/lazy-view";
 
 // The AI summary of a review (Markdown rendering): loaded when asked for.
-const JournalAiSummary = dynamic(() => import("./journal-ai-summary").then((m) => m.JournalAiSummary), { ssr: false });
+const JournalAiSummary = dynamic(() => loadView(() => import("./journal-ai-summary").then((m) => m.JournalAiSummary), { quiet: true }), { ssr: false });
 
 export type { Tracker, EntryData as DayEntry } from "../journal-extras";
 // The lock screen lives in modules/page-locks/ui/journal-lock-screen.tsx (the databases module shows it).
@@ -1261,7 +1262,7 @@ export function JournalReview({
                   </button>
                 )
               ))}
-            <CopyButton className="button" icon={<Copy size={16} />} value={() => reviewText(review, label)} onRefused={onError}>
+            <CopyButton className="button" icon={<Copy size={16} />} value={() => reviewText(review, label)}>
               {t("Als Markdown kopieren", "Copy as Markdown")}
             </CopyButton>
           </div>

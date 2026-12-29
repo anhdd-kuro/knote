@@ -69,7 +69,7 @@ export function OfflineOfferPanel({
     try {
       const result = await enableOffline(userId, workspaceId, (n, total) => setProgress([n, total]));
       const pages = (await offlineMarker())?.pages ?? result.fetched;
-      setMessage(refreshProblem(t, result.status, true) ?? t(`${pages} Seiten auf diesem Gerät offline verfügbar.`, `${pages} pages available offline on this device.`));
+      setMessage(refreshProblem(t, result.status, true) ?? (pages === 1 ? t("1 Seite auf diesem Gerät offline verfügbar.", "1 page available offline on this device.") : t(`${pages} Seiten auf diesem Gerät offline verfügbar.`, `${pages} pages available offline on this device.`)));
       setDone(true);
       answer("enabled");
     } catch (error) {
@@ -167,7 +167,7 @@ export default function OfflineOfferPrompt({
   if (!show || !ready || closed) return null;
   return (
     <section
-      className="position-fixed right-[max(1rem,var(--safe-right,0rem))] bottom-[max(1rem,var(--safe-bottom,0rem))] z-60 max-h-[calc(100vh-2rem)] w-[min(26.25rem,calc(100vw-2rem))] overflow-auto rounded-[0.75rem] border border-border bg-background px-4 py-3.5 text-md-plus shadow-raised [&>:last-child>p:first-child]:mt-2"
+      className="position-fixed right-[max(1rem,var(--safe-right,0rem))] bottom-[max(1rem,var(--safe-bottom,0rem))] z-60 max-h-[calc(100dvh-2rem)] w-[min(26.25rem,calc(100vw-2rem))] overflow-auto rounded-[0.75rem] border border-border bg-background px-4 py-3.5 text-md-plus shadow-raised [&>:last-child>p:first-child]:mt-2"
       aria-labelledby="offline-offer-title"
     >
       <div className="flex items-center gap-2">

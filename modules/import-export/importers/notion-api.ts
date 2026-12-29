@@ -38,6 +38,7 @@ import { colored, notionColorName, notionOptionColor } from "./notion-html";
 import { notionFormula, ROLLUP_FUNCTIONS } from "./notion-props";
 import { importReport, MAX_IMPORT_ROWS, maxImportPages, type ImportFile, type ImportPage, type ImportReport, type ImportTree, type ReportKind } from "./types";
 import type { Field } from "@/modules/shared/types";
+import type { NotionItem, NotionKept } from "./notion-kept";
 
 export const NOTION_API = "https://api.notion.com/v1";
 export const NOTION_VERSION = "2022-06-28";
@@ -71,11 +72,11 @@ export function checkNotionToken(input: Parameters<typeof notionToken.safeParse>
 
 // Test hooks only: the mock server's address, no waiting. Not reachable
 // through any request or setting.
-export type NotionClientOptions = { base?: string; minIntervalMs?: number; sleep?: (ms: number) => Promise<void> };
+// `kept`: what an earlier import that did not finish read (notion-kept.ts).
+export type NotionClientOptions = { base?: string; minIntervalMs?: number; sleep?: (ms: number) => Promise<void>; kept?: NotionKept };
 
 type Value = z.JSONType | undefined;
 type Fields = Record<string, z.JSONType>;
-type NotionItem = Fields & { created_time?: string; last_edited_time?: string };
 const isText = (value: Value): value is string => z.util.getParsedType(value) === "string";
 const isNumber = (value: Value): value is number => z.util.getParsedType(value) === "number";
 const fields = (value: Value): Fields => z.util.isObject(value) ? value : {};
@@ -140,6 +141,11 @@ export function notionClient(token: string, options: NotionClientOptions = {}) {
   async function call<Body, Smaller>(method: "GET" | "POST" | "PATCH", path: string, initial?: Body, callOptions: CallOptions<Smaller> = {}) {
     let body: Body | Smaller | undefined = initial;
     let waited = 0;
+    const kept = options.kept?.answer(method, path, body);
+    if (kept) {
+      await jobStopPoint();
+      return kept;
+    }
     for (let attempt = 0; ; attempt++) {
       await jobStopPoint();
       const wait = last + interval - Date.now();
@@ -181,6 +187,7 @@ export function notionClient(token: string, options: NotionClientOptions = {}) {
       } catch {}
       if (status >= 200 && status < 300) {
         outage = 0;
+        options.kept?.keepAnswer(method, path, body, data);
         return data;
       }
       const code = notionCode(data);
@@ -243,12 +250,18 @@ export function notionClient(token: string, options: NotionClientOptions = {}) {
     const own = testing && parsed.origin === new URL(base).origin;
     await jobStopPoint();
     if (!own && (parsed.protocol !== "https:" || !NOTION_FILE_HOSTS.test(parsed.hostname))) return { error: "host" as const };
+    const kept = options.kept?.file(url);
+    if (kept && kept.size <= maxBytes) return { kept, mime: kept.mime };
     // Two more attempts on 5xx, timeouts and network errors.
     for (let attempt = 0; ; attempt++) {
       let status = 0;
       try {
         const file = await safeFetch(url, { maxBytes, timeout: 60_000, accept: "*/*", allowPrivate: own });
-        if (file.status >= 200 && file.status < 300) return { data: file.data, mime: file.type.split(";")[0].trim().toLowerCase() };
+        if (file.status >= 200 && file.status < 300) {
+          const mime = file.type.split(";")[0].trim().toLowerCase();
+          const saved = options.kept?.keepFile(url, file.data, mime);
+          return saved ? { kept: saved, mime } : { data: file.data, mime };
+        }
         status = file.status;
       } catch (error) {
         if (z.util.isObject(error) && /zu groß/.test(String(error.message))) return { error: "size" as const };
@@ -392,10 +405,15 @@ async function fileFor(ctx: Context, page: string, source: Value, fallbackName: 
     return null;
   }
   const key = `notion-file-${ctx.files.size + 1}`;
-  const path = resolve(ctx.tmp, key);
-  mkdirSync(ctx.tmp, { recursive: true, mode: 0o700 });
-  writeFileSync(path, got.data, { mode: 0o600 });
-  ctx.files.set(key, { key, name: name.slice(0, 200), mime: got.mime || "application/octet-stream", size: got.data.length, read: () => readFileSync(path) });
+  let path: string, size: number;
+  if ("kept" in got) ({ path, size } = got.kept!);
+  else {
+    path = resolve(ctx.tmp, key);
+    size = got.data.length;
+    mkdirSync(ctx.tmp, { recursive: true, mode: 0o700 });
+    writeFileSync(path, got.data, { mode: 0o600 });
+  }
+  ctx.files.set(key, { key, name: name.slice(0, 200), mime: got.mime || "application/octet-stream", size, read: () => readFileSync(path) });
   return { key, name };
 }
 

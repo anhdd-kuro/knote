@@ -18,6 +18,7 @@ import { StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { FreshSecret } from "@/modules/settings-kit/ui/fresh-secret";
 import { bytes } from "@/modules/admin/ui/admin-storage";
 import { useDocs } from "./parts";
+import { counted } from "@/modules/i18n/counted";
 
 type SourceStatus = {
   token: { id: string; createdAt: number; expiresAt: number; lastUsedAt: number | null; usedAt: number | null; revokedAt: number | null; active: boolean } | null;
@@ -358,10 +359,7 @@ function TargetSide({ status, act, load, onChange, onError }: { status: Status; 
             <label className="move-confirm">
               <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.currentTarget.checked)} />
               <span>
-                {t(
-                  `Diese Instanz ist nicht leer (${target.content.users} Konten, ${target.content.workspaces} Arbeitsbereiche, ${target.content.pages} Seiten, ${target.content.files} Dateien). Ich verstehe, dass alles ersetzt wird.`,
-                  `This instance is not empty (${target.content.users} accounts, ${target.content.workspaces} workspaces, ${target.content.pages} pages, ${target.content.files} files). I understand that everything is replaced.`,
-                )}
+                {t(`Diese Instanz ist nicht leer (${counted(t, "accounts", target.content.users)}, ${counted(t, "workspaces", target.content.workspaces)}, ${counted(t, "pages", target.content.pages)}, ${counted(t, "files", target.content.files)}). Ich verstehe, dass alles ersetzt wird.`, `This instance is not empty (${counted(t, "accounts", target.content.users)}, ${counted(t, "workspaces", target.content.workspaces)}, ${counted(t, "pages", target.content.pages)}, ${counted(t, "files", target.content.files)}). I understand that everything is replaced.`)}
               </span>
             </label>
           )}
@@ -605,9 +603,9 @@ function PreflightList({ items }: { items: PreflightItem[] }) {
     <div className="setting-row wide">
       <p className="move-summary m-[0_0_theme(--spacing-fixed-8)] [font-size:var(--text-md)] [font-weight:600]" role="status">
         {counts.error
-          ? t(`${counts.error} Fehler – vor dem Umschalten beheben.`, `${counts.error} errors – fix them before switching.`)
+          ? (counts.error === 1 ? t("1 Fehler – vor dem Umschalten beheben.", "1 error – fix it before switching.") : t(`${counts.error} Fehler – vor dem Umschalten beheben.`, `${counts.error} errors – fix them before switching.`))
           : counts.warn
-            ? t(`Keine Fehler, ${counts.warn} Warnungen.`, `No errors, ${counts.warn} warnings.`)
+            ? (counts.warn === 1 ? t("Keine Fehler, 1 Warnung.", "No errors, 1 warning.") : t(`Keine Fehler, ${counts.warn} Warnungen.`, `No errors, ${counts.warn} warnings.`))
             : t("Alles in Ordnung.", "Everything is fine.")}
       </p>
       <ul className="move-checks display-grid gap-fixed-6 m-[0] p-[0] [list-style:none]">

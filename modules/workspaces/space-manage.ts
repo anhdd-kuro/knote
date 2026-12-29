@@ -5,7 +5,7 @@
 // purge machinery; workspace-lifecycle.ts re-exports canManageSpace for
 // its other callers, subspaces.ts the space ancestors it needs.
 import { one } from "@/modules/platform/db";
-import { memberRole } from "./permissions";
+import { isGuest, memberRole } from "./permissions";
 import { SUBSPACE_DEPTH } from "./subspace-tree";
 import type { Identity, Space } from "@/modules/shared/types";
 
@@ -24,11 +24,12 @@ export async function storedAncestors(space: Pick<Space, "id" | "parent_id">): P
 }
 
 // Workspace owners, and editors who own the space – or, for a sub-space
-// (#818), a space it sits in.
+// (#818), a space it sits in. Guests manage none, their own private ones
+// included: they read and write there, but share nothing with the team.
 export async function canManageSpace(user: Pick<Identity, "id">, space: Space) {
   const role = await memberRole(user, space.workspace_id);
   if (role === "owner") return true;
-  if (role !== "editor") return false;
+  if (role !== "editor" || (await isGuest(user, space.workspace_id))) return false;
   if (space.owner_id === user.id) return true;
   return space.parent_id ? (await storedAncestors(space)).some((s) => s.owner_id === user.id) : false;
 }

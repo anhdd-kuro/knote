@@ -398,7 +398,14 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
     const stop = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
       stopResize.current = null;
+    };
+    // The system took the finger: the height from before.
+    const cancel = () => {
+      stop();
+      setResizing(false);
+      setHeight(startHeight);
     };
     const up = (e: PointerEvent) => {
       stop();
@@ -408,6 +415,7 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
     stopResize.current = stop;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
   const resizeKey = (event: React.KeyboardEvent) => {
     if (!writable || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;

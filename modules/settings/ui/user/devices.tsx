@@ -11,8 +11,8 @@ import { desktopOnMac, openMobileSettings, useMobileSettings } from "@/modules/u
 import { OfflineSettings } from "@/modules/offline/ui/offline-settings";
 import { SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { loadView } from "@/modules/ui/ui/view-fallback";
 import { settingsError, useUserSettings } from "../user-context";
+import { loadView } from "@/modules/ui/ui/load-view";
 
 const OwnDisplays = dynamic(() => loadView(() => import("./displays")), { ssr: false });
 

@@ -144,7 +144,7 @@ export function SettingsNav({
   return (
     <nav
       className={cn(
-        "sv-side flex max-h-[calc(100vh-5.625rem)] flex-col overflow-hidden rounded-md bg-sidebar position-sticky top-3 [grid-area:side]",
+        "sv-side flex max-h-[calc(100dvh-5.625rem)] flex-col overflow-hidden rounded-md bg-sidebar position-sticky top-3 [grid-area:side]",
         "main-narrow:order-2 main-narrow:max-h-none main-narrow:scroll-mt-3 main-narrow:overflow-visible main-narrow:[background:none] main-narrow:static main-narrow:[border:0]",
         list ? "main-narrow:block" : "main-narrow:hidden",
       )}
