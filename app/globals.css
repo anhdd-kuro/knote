@@ -11498,12 +11498,13 @@ tr.order-drop-after > td {
 }
 .advanced-filter-condition:has(.moving-date) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr) 30px;
+  align-items: start;
 }
 .advanced-filter-condition > label:nth-child(4) {
   grid-column: 3;
 }
-.advanced-filter-condition:has(.moving-date) > label {
-  align-self: start;
+.advanced-filter-condition:has(.moving-date) > :is(.icon-button, .relative-filter-options) {
+  align-self: end;
 }
 .advanced-filter-condition label {
   margin: 0;
@@ -12438,7 +12439,7 @@ tr.order-drop-after > td {
   color: var(--muted);
 }
 /* The search above a list to choose from is as wide as the list. */
-:has(> .linked-source-list, > .transfer-targets) > input {
+:has(> .linked-source-list, > .transfer-targets) > input[placeholder] {
   width: 100%;
 }
 .linked-source-list > button {
