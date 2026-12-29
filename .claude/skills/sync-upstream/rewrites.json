@@ -43856,7 +43856,7 @@
       "to": [
         "tests/browser/markdown-export.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77 follow-up: phones open the sheet's Mehr level (menuLevel) before the export entry."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77 follow-up: phones open the sheet's Mehr level (menuLevel) before the export entry. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
     },
     {
       "from": "tests/browser/marketplace-import-workspaces.spec.ts",
@@ -74998,7 +74998,7 @@
       "to": [
         "modules/screens/ui/editor.tsx"
       ],
-      "note": "The editor hook types remote hits with the block search API response. Name the uploaded file type and check the toolbar button tables with satisfies. (anti-slop/no-known-value-widening) Test the mailto: prefix of a link with startsWith (unicorn/prefer-string-starts-ends-with)."
+      "note": "The editor hook types remote hits with the block search API response. Name the uploaded file type and check the toolbar button tables with satisfies. (anti-slop/no-known-value-widening) Test the mailto: prefix of a link with startsWith (unicorn/prefer-string-starts-ends-with). A save (document.sync, row.document.sync) sends no HTML: the server renders its own; it still refreshes the page's HTML before the request (currentHtml), which copy, export and presentation read."
     },
     {
       "from": "modules/app-shell/ui/workspace-app.tsx",
@@ -78973,7 +78973,7 @@
       "to": [
         "tests/browser/space-copy.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Await pending route handlers during teardown and settle route removal separately so cleanup preserves the scenario outcome. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Await pending route handlers during teardown and settle route removal separately so cleanup preserves the scenario outcome. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
     },
     {
       "from": "tests/browser/sprints.spec.ts",
@@ -88247,7 +88247,7 @@
       "to": [
         "tests/browser/workspace-lifecycle.spec.ts"
       ],
-      "note": "The fork updates workspace-lifecycle.spec to validate values before consuming them. Close desktop Settings before going to Trash and check the confirmation backdrop inside its own portal when dialogs are nested."
+      "note": "The fork updates workspace-lifecycle.spec to validate values before consuming them. Close desktop Settings before going to Trash and check the confirmation backdrop inside its own portal when dialogs are nested. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
     },
     {
       "from": "tests/browser/workspace.spec.ts",

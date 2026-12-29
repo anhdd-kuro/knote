@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test"
+import { autosaveWrites } from "./document-saves"
 import { searchPageMenu } from "./page-top-bar"
 
 test("moving a page waits for the last edit and keeps the source when saving fails", async ({ page }, info) => {
@@ -31,10 +32,10 @@ test("moving a page waits for the last edit and keeps the source when saving fai
     const data = route.request().postDataJSON()
     if (data.pageId === source.id && data.action === "document.sync") {
       // Keep the ordinary autosave in flight. The explicit flush sends the entire document.
-      if (data.html?.includes("Schritt eins.")) {
+      if (autosaveWrites(data, ".")) {
         pending.resolve()
         await gate.promise
-      } else if (!data.html && failNextSave) {
+      } else if (!data.client && failNextSave) {
         failNextSave = false
         return route.abort("failed")
       }
