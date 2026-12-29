@@ -22,7 +22,6 @@ export class HttpError extends Error {
   // Set when a third-party service failed, not Flowplan (#514): the
   // monitoring counts such an answer apart from the server errors.
   upstream?: UpstreamMark;
-  changedWhileWaiting?: boolean;
   constructor(
     public status: number,
     message: string,

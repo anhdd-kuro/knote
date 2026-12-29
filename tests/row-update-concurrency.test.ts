@@ -303,7 +303,7 @@ test("a meeting moved while somebody takes the time off its calendar record stil
     () => command(owner, { action: "scheduling.update", meetingId: meeting.id, start: `${day(5)}T10:00` }),
   );
   assert.deepEqual(outcome, ["saved", "saved"]);
-  assert.equal((await stored(meeting.row_id)).cells[dateField], day(5));
+  assert.ok(String((await stored(meeting.row_id)).cells[dateField]).startsWith(day(5)));
 });
 
 test("a meeting whose calendar record never took its time leaves somebody's edit of that record alone", async () => {

@@ -4147,29 +4147,29 @@ async function runCommand(
         if (!row) throw new HttpError(404, "Datensatz fehlt.");
         if (row.access !== seen.access) await assertRowAccess(user, p, row, true);
         const before = JSON.parse(row.cells);
-        const base = b.version === seen.version ? patchBase(JSON.parse(seen.cells), given) : b.base;
+        const current = b.version === seen.version;
+        const overwrite = b.overwrite === true && current;
+        const base = current ? patchBase(JSON.parse(seen.cells), given) : b.base;
         // An older version still applies when the properties it changes
         // are as the person saw them (`base`, modules/databases/row-patch.ts): the newer
         // version only changed others – e.g. their own save of the title
         // a moment ago (#104).
         if (
           b.version !== row.version &&
+          !overwrite &&
           !patchStillApplies(before, base, given)
-        ) {
-          const conflict = new HttpError(
+        )
+          throw new HttpError(
             409,
             "Datensatz wurde geändert. Bitte neu laden.",
           );
-          conflict.changedWhileWaiting = b.version === seen.version;
-          throw conflict;
-        }
         if (b.content !== undefined)
           throw new HttpError(
             400,
             "Dokumentinhalt über den Dokumenteditor bearbeiten.",
           );
         const fieldsNow = (await database(pid())).fields;
-        const patch = await validateCellPatch(user, p, fieldsNow, b.cells || {}, before);
+        const patch = await validateCellPatch(user, p, fieldsNow, b.cells || {}, overwrite ? JSON.parse(seen.cells) : before);
         const cells = await contactCellsFor(pid(), fieldsNow, before, { ...before, ...patch }, Object.keys(patch));
         if (JSON.stringify(cells).length > 200000)
           throw new HttpError(413, "Datensatz zu groß.");
