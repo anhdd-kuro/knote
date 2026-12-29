@@ -3,6 +3,7 @@
 // in its line (how tasks were given before), a due date can be set on it. They are collected per document on
 // every save, so "Meine Aufgaben" lists them across the workspace; ticking
 // one off there changes the document itself (live for open editors).
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { JsonNode as TaskNode } from "./tasks-to-database-schema";
 import { TASK_TEXT_MAX } from "./task-text-max";
 import * as Y from "yjs";
@@ -33,6 +34,9 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { journalLocked } from "@/modules/page-locks/page-locks";
 import { notificationOn } from "@/modules/platform/notification-kinds";
 import { rememberTaskTarget, taskKey } from "@/modules/notifications/notification-targets";
+import { pageRemindersTable } from "@/modules/notifications/db-schema/page-reminders";
+import { asNote, shiftTaskReminders } from "@/modules/notifications/page-reminder-shift";
+import { isEncryptedPage } from "@/modules/workspaces/encrypted-space";
 import { asRecipient, mayHear } from "@/modules/document-model/comment-recipients";
 import type { JsonValue } from "@/modules/shared/json-value";
 import type { Identity, Page, Row } from "@/modules/shared/types";
@@ -158,12 +162,14 @@ export async function syncDocTasks(
   return syncTasksForActor(user, page, rowId, ydoc, notify);
 }
 
+const doneLog = new AsyncLocalStorage<string[]>();
+
 async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page, rowId: string | null, ydoc: Y.Doc, notify: boolean) {
   const tasks = extractTasks(taskDocumentJson(ydoc));
   const t = docTasksTable;
   const ofDocument = and(eq(t.page_id, page.id), eq(t.row_id, rowId || ""));
   const previous = await orm
-    .select({ idx: t.idx, text: t.text, assignee: t.assignee, checked: t.checked, status: t.status, assigned_at: t.assigned_at, block_id: t.block_id })
+    .select({ idx: t.idx, text: t.text, assignee: t.assignee, checked: t.checked, status: t.status, assigned_at: t.assigned_at, block_id: t.block_id, repeat: t.repeat })
     .from(t)
     .where(ofDocument);
   // When each task was given to its person (kept while it stays, #208).
@@ -173,7 +179,7 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
   const wasDone = new Set(previous.filter((t) => Number(t.checked) && !t.status).map((t) => t.text));
   const previousOf = taskBefore(previous, tasks);
   await followDoneLog(page, rowId, previousOf, tasks, wasDone);
-  if (notify) await moveRecurringReminders(page.id, rowId, previous, tasks);
+  const repeated = notify ? await moveRecurringReminders(page.id, rowId, previous, tasks) : null;
   await orm.delete(t).where(ofDocument);
   const notified = new Set<string>();
   const logged = new Set<string>();
@@ -189,9 +195,11 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
     // whose last letters came with the tick in one save (#249).
     const before = previousOf(task);
     const wasOpenTask = wasOpen.has(text) || (!!before && !(Number(before.checked) && !before.status));
-    if (notify && task.status === "done" && text && wasOpenTask && !wasDone.has(text) && !logged.has(text)) {
+    if (notify && task.status === "done" && text && wasOpenTask && (!wasDone.has(text) || repeated?.has(text)) && !logged.has(text)) {
       logged.add(text);
-      await orm.insert(taskDoneLogTable).values({ id: id(), page_id: page.id, row_id: rowId || "", text, user_id: user.id, workspace_id: page.workspace_id, at: now });
+      const entry = id();
+      await orm.insert(taskDoneLogTable).values({ id: entry, page_id: page.id, row_id: rowId || "", text, user_id: user.id, workspace_id: page.workspace_id, at: now });
+      doneLog.getStore()?.push(entry);
     }
     for (const assignee of people) {
       const key = `${assignee}\u0000${task.text}`;
@@ -253,7 +261,8 @@ async function syncTasksForActor(user: Pick<Identity, "id" | "name">, page: Page
 // that text as their note (modules/notifications/page-reminder-shift.ts) move on by as many days
 // as the due date did, so the next one reminds as the ticked one would
 // have – the ticked one is done and would not remind any more.
-async function moveRecurringReminders(pageId: string, rowId: string | null, previous: { idx: number; text: string; checked: number }[], tasks: DocTask[]) {
+async function moveRecurringReminders(pageId: string, rowId: string | null, previous: { idx: number; text: string; checked: number; repeat: string | null }[], tasks: DocTask[]) {
+  const repeated = new Set<string>();
   type Count = { open: number; closed: number };
   const counts = (list: { text: string; closed: boolean }[]) => {
     const map = new Map<string, Count>();
@@ -273,11 +282,14 @@ async function moveRecurringReminders(pageId: string, rowId: string | null, prev
   for (const [text, now] of after) {
     const was = before.get(text) || { open: 0, closed: 0 };
     if (!text || now.closed !== was.closed + 1 || now.open !== was.open || !now.open) continue;
+    if (previous.some((t) => t.text === text && !Number(t.checked) && t.repeat && tasks[t.idx]?.status === "done" && tasks[t.idx].text === text)
+      && current.some((t) => t.text === text && !t.closed && t.repeat)) repeated.add(text);
     const next = current.filter((t) => t.text === text && !t.closed && t.repeat && t.due).sort((a, b) => b.due!.localeCompare(a.due!))[0];
     const ticked = next && current.filter((t) => t.text === text && t.closed && t.due && t.due < next.due!).sort((a, b) => b.due!.localeCompare(a.due!))[0];
     if (!next || !ticked) continue;
-    await (await import("@/modules/notifications/page-reminder-shift")).shiftTaskReminders(pageId, rowId, text, day(next.due!) - day(ticked.due!));
+    await shiftTaskReminders(pageId, rowId, text, day(next.due!) - day(ticked.due!));
   }
+  return repeated;
 }
 
 type StoredTask = { idx: number; text: string; checked: number; status: string | null; block_id: string | null };
@@ -584,6 +596,7 @@ type DocNote = {
   after: StateAttrs;
   subtasks: { at: number; key: string; before: StateAttrs; after: StateAttrs }[];
   next?: { mark: string; repeat: unknown; reminders: MovedReminder[] };
+  logged?: string[];
 };
 const docKey = (pageId: string, rowId: string | null, index: number, text: string) => `task:${pageId}:${rowId || ""}:${index}:${taskKey(text)}`;
 // The attributes a state consists of (modules/shared/task-status.ts taskStatusAttrs).
@@ -608,7 +621,9 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
   const key = docKey(page.id, rowId, input.index, input.text);
   const note = await readNote<DocNote>(key);
   if (!note) return null;
+  const reopened = new Set<string>();
   const result = await rewriteDocument(page.id, rowId, user.id, (doc) => {
+    reopened.clear();
     const path = taskItemPath(doc, input.index);
     const item = path && nodeAtPath(doc, path);
     if (!item || !sameTask(lineText(item), { text: input.text }) || !sameState(item.attrs, note.after)) return null;
@@ -628,10 +643,15 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
       if (node.isText || node.isLeaf) return node;
       let attrs = node.attrs;
       if (node.type.name === "taskItem" && ++index >= input.index && index <= last) {
-        if (index === input.index) attrs = { ...attrs, ...note.before, ...(!!note.next && { repeat: note.next.repeat }) };
-        else {
+        if (index === input.index) {
+          attrs = { ...attrs, ...note.before, ...(!!note.next && { repeat: note.next.repeat }) };
+          reopened.add(taskKey(lineText(node)));
+        } else {
           const closed = note.subtasks.find((s) => s.at === index - input.index);
-          if (closed && sameState(attrs, closed.after) && taskKey(lineText(node)) === closed.key) attrs = { ...attrs, ...closed.before };
+          if (closed && sameState(attrs, closed.after) && taskKey(lineText(node)) === closed.key) {
+            attrs = { ...attrs, ...closed.before };
+            reopened.add(closed.key);
+          }
         }
       }
       const children: PMNode[] = [];
@@ -643,6 +663,13 @@ export async function undoDocTaskCompletion(user: Identity, input: { pageId: str
   if (!result) return null;
   await syncDocTasks(user, page, rowId, result.ydoc);
   if (note.next) await returnReminders(note.next.reminders);
+  if (note.logged?.length) {
+    const l = taskDoneLogTable;
+    const entries = await orm.select({ id: l.id, text: l.text }).from(l).where(inArray(l.id, note.logged));
+    const done = new Set(extractTasks(taskDocumentJson(result.ydoc)).filter((task) => task.status === "done").map((task) => taskKey(task.text)));
+    const taken = entries.filter((entry) => reopened.has(taskKey(entry.text)) || !done.has(taskKey(entry.text))).map((entry) => entry.id);
+    if (taken.length) await orm.delete(l).where(inArray(l.id, taken));
+  }
   await dropNote(key);
   return result.publish;
 }
@@ -774,8 +801,18 @@ export async function changeDocTask(user: Identity, input: Parameters<typeof tas
     return next;
   }))!;
   const reminders = following ? await remindersOf(page.id, rowId) : [];
-  await syncDocTasks(user, page, rowId, result.ydoc);
-  if (turned) await noteDocCompletion(docKey(page.id, rowId, change.index, targetLine), turned, subtasks, async (): Promise<DocNote["next"]> => {
+  const logged: string[] = [];
+  await doneLog.run(logged, () => syncDocTasks(user, page, rowId, result.ydoc));
+  if (change.newText && targetLine && change.newText !== targetLine && !(await isEncryptedPage(page))) {
+    const tasks = extractTasks(taskDocumentJson(result.ydoc));
+    const from = asNote(targetLine);
+    const note = asNote(tasks[change.index]?.text ?? "");
+    if (note && note !== from && !tasks.some((t) => t.index !== change.index && [from, note].includes(asNote(t.text)))) {
+      const r = pageRemindersTable;
+      await orm.update(r).set({ note }).where(and(eq(r.user_id, user.id), eq(r.page_id, page.id), rowId ? eq(r.row_id, rowId) : isNull(r.row_id), eq(r.note, from)));
+    }
+  }
+  if (turned) await noteDocCompletion(docKey(page.id, rowId, change.index, targetLine), turned, subtasks, logged, async (): Promise<DocNote["next"]> => {
     const next = following && afterTask(PMNode.fromJSON(rewriteSchema(), yDocToProsemirrorJSON(result.ydoc, "default")), change.index);
     return next ? { mark: taskMark(next), repeat: next.attrs.repeat, reminders: movedReminders(reminders, await remindersOf(page.id, rowId)) } : undefined;
   });
@@ -783,10 +820,10 @@ export async function changeDocTask(user: Identity, input: Parameters<typeof tas
 }
 // Only a completion that did more than set the task's own state is noted;
 // any other change of its state ends an earlier note.
-async function noteDocCompletion(key: string, turned: Pick<DocNote, "before" | "after">, subtasks: DocNote["subtasks"], nextOf: () => Promise<DocNote["next"]>) {
+async function noteDocCompletion(key: string, turned: Pick<DocNote, "before" | "after">, subtasks: DocNote["subtasks"], logged: string[], nextOf: () => Promise<DocNote["next"]>) {
   const next = turned.after.checked ? await nextOf() : undefined;
-  if (!turned.after.checked || (!subtasks.length && !next)) return await dropNote(key);
-  await writeNote(key, { ...turned, subtasks, ...(!!next && { next }) } satisfies DocNote);
+  if (!turned.after.checked || (!subtasks.length && !logged.length && !next)) return await dropNote(key);
+  await writeNote(key, { ...turned, subtasks, logged, ...(!!next && { next }) } satisfies DocNote);
 }
 
 // The people a task is given to from My tasks (#1089, `assignees`): each a

@@ -993,7 +993,10 @@ function GroupEditor({ group: g, depth, path, fields, ctx, onChange, onRemove, t
         ) : (
           <div key={i} className={cn(BOX, "flex-wrap items-start [&>.wf-template]:flex-[1_1_100%]")}>
             {fields ? (
-              <FieldSelect fields={fields} value={text(r.left)} disabled={ctx.disabled} onChange={(left) => set(i, { ...r, left })} t={t} />
+              <FieldSelect fields={fields} value={text(r.left)} disabled={ctx.disabled} onChange={(left) => {
+                const ops = operatorsFor(fields.find((f) => f.id === left));
+                set(i, ops.some((op) => op === r.op) ? { ...r, left } : { kind: "condition", left, op: ops[0], value: "" });
+              }} t={t} />
             ) : (
               <TemplateInput label={t(`Bedingung ${name(i)}: Wert`, `Condition ${name(i)}: value`)} value={text(r.left)} picker={ctx.picker} disabled={ctx.disabled} onChange={(left) => set(i, { ...r, left })} />
             )}

@@ -13,13 +13,13 @@ import { onPostgres } from "./helpers/backend";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-pg-failover-"));
 const { createPostgresDb, isConnectionError, isReadOnlyError, postgresConnectionOptions, retrySafe } = await import("../modules/platform/db-driver/postgres");
-const { dbContext, postgresSchema } = await import("../modules/platform/db-driver/context");
+const { currentTx, dbContext, postgresSchema } = await import("../modules/platform/db-driver/context");
 // The app's hook before each commit (two-way relations, modules/platform/db.ts) would
 // run its own statements on the stand-in.
 dbContext.hooks.beforeCommit = undefined;
 
 type Sent = { client: number; text: string; query_timeout?: number };
-type Answer = (text: string, client: FakeClient) => Pick<pg.QueryResult, "rows" | "rowCount"> | Error | undefined;
+type Answer = (text: string, client: FakeClient) => (Pick<pg.QueryResult, "rows" | "rowCount"> & Partial<Pick<pg.QueryResult, "command">>) | Error | undefined;
 const failure = (code: string, message = code) => Object.assign(new Error(message), { code });
 
 class FakeClient extends pg.Client implements pg.PoolClient {
@@ -210,6 +210,29 @@ test("a transaction whose BEGIN meets a dead connection starts on a fresh one", 
     pool.sent.slice(1).map((s) => `${s.client}:${s.text}`),
     ["1:BEGIN", "2:BEGIN", "2:SELECT 1 AS ok", "2:COMMIT"],
   );
+});
+
+test("a COMMIT that PostgreSQL answers with ROLLBACK is a failed transaction; an answer without a command tag is not", async () => {
+  const { db, pool } = fakeDb();
+  let rolledBack = 0;
+  const save = async () =>
+    await db.tx(async () => {
+      const scope = currentTx();
+      assert.ok(scope);
+      (scope.root.rollback ??= []).push(() => rolledBack++);
+      return "saved";
+    });
+  pool.answer = (text) => (text === "COMMIT" ? { command: "ROLLBACK", rows: [], rowCount: null } : undefined);
+  await assert.rejects(save(), /rolled the transaction back/);
+  assert.equal(rolledBack, 1);
+  assert.deepEqual(
+    pool.sent.map((s) => s.text),
+    ["BEGIN", "COMMIT", "ROLLBACK"],
+  );
+  assert.deepEqual(pool.dropped, []);
+  pool.answer = (text) => (text === "COMMIT" ? { command: undefined, rows: [], rowCount: null } : undefined);
+  assert.equal(await save(), "saved");
+  assert.equal(rolledBack, 1);
 });
 
 test("after a failover (25006 on the old primary) every older connection is dropped at its next use", async (t) => {

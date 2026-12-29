@@ -106,7 +106,13 @@ const { registerDataSteps } = await import("./modules/platform/data-steps-regist
 registerDataSteps({ runDataSteps: async () => {}, failedDataSteps: () => new Map() });
 const { dbContext } = await import("./modules/platform/db-driver/context.ts");
 let calls = 0;
-dbContext.hooks.open = async () => { calls++; if (calls === 1) throw new Error("the database system is starting up"); };
+dbContext.hooks.open = async () => {
+  calls++;
+  if (calls > 1) return;
+  const stopped = Date.now();
+  Date.now = () => stopped;
+  throw new Error("the database system is starting up");
+};
 console.error = () => {};
 const first = await one("SELECT 1 AS x");
 // No query until the retry is due: the timer runs it.
