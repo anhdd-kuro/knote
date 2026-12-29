@@ -224,9 +224,14 @@ test("long page titles wrap on phones instead of being cut off", async ({ page }
   await title.selectText();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.type(" Notizen");
-  await page.keyboard.press("Enter");
+  // (Enter waits in the title while the text is still loading.)
+  const text = page.locator(".tiptap").first();
+  await expect(async () => {
+    await title.press("Enter");
+    await expect(text).toBeFocused({ timeout: 500 });
+  }).toPass();
   await page.keyboard.type("mehr");
-  await expect(page.locator(".tiptap").first()).toContainText("mehr");
+  await expect(text).toContainText("mehr");
   await expect(title).toHaveValue(`${name} Notizen`);
   await expect.poll(async () => (await read(pageId)).page.title).toBe(`${name} Notizen`);
 });

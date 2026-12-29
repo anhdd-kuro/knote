@@ -205,7 +205,7 @@ test("a notification's ⋯ menu works with the keyboard and lies above the rows"
   // The shared dropdown, above every row (not under the next one).
   // On a phone the menu lies in the sheet, which is that dropdown.
   const surface = page.locator(".dropdown").filter({ has: items.first() });
-  await menu.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  await surface.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
   const top = await surface.evaluate((el) => {
     const box = el.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + box.width / 2, box.bottom - 6);
@@ -223,8 +223,10 @@ test("a notification's ⋯ menu works with the keyboard and lies above the rows"
   await page.keyboard.press("Tab");
   await expect(menu).toHaveCount(0);
   await expect(trigger).toBeFocused();
-  // Enter on an item runs it.
+  // Enter on an item runs it. (An arrow key pressed before the menu has the
+  // focus still goes to ⋯ and lands on the first item.)
   await page.keyboard.press("Enter");
+  await expect(items.first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(items.nth(1)).toBeFocused();
   await page.keyboard.press("Enter");

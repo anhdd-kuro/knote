@@ -161,6 +161,8 @@ test("table rows: the closed hand and a lifted copy for the whole drag, Escape c
   await page.keyboard.press("Space");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => order(page, rows)).toEqual([db.rows[2], db.rows[3], db.rows[0], db.rows[1]]);
+  // The handle is disabled until the new place is saved.
+  await expect(handle("Delta")).toBeEnabled();
   await expect(handle("Delta")).toBeFocused();
   // Escape puts a lifted record back.
   await page.keyboard.press("Space");

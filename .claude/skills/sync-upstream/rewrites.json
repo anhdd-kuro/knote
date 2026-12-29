@@ -79244,7 +79244,7 @@
       "to": [
         "tests/browser/chat.spec.ts"
       ],
-      "note": "Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]."
+      "note": "Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]. Sync 669adfa8: the message is sent only once the upload line is gone."
     },
     {
       "from": "tests/browser/notes-databases.spec.ts",
@@ -87166,7 +87166,7 @@
       "to": [
         "tests/browser/inbox.spec.ts"
       ],
-      "note": "The fork updates inbox.spec to validate values before consuming them. The inbox is a panel beside the sidebar: its filter (Status menu) and bulk actions (the ⋯ menu) replace the radio group and the button, its unread count is the bell's badge, and a row has a settings tool beside mark and remove. The fork's inbox is a button of the sidebar's top row whose badge stops at 99+; its accessible name carries the whole count. Under \"Ungelesen\" the menu's \"Gelesene entfernen\" is disabled (nothing read is shown). Wide screens keep no inbox address (a panel): a fresh load opens it again; the switch-off link stands in the action row, the three tools on one line at the top. The ⋯ menu is a sheet on phones that slides in (sheet-in); the check waits for its animations before testing what lies on top."
+      "note": "The fork updates inbox.spec to validate values before consuming them. The inbox is a panel beside the sidebar: its filter (Status menu) and bulk actions (the ⋯ menu) replace the radio group and the button, its unread count is the bell's badge, and a row has a settings tool beside mark and remove. The fork's inbox is a button of the sidebar's top row whose badge stops at 99+; its accessible name carries the whole count. Under \"Ungelesen\" the menu's \"Gelesene entfernen\" is disabled (nothing read is shown). Wide screens keep no inbox address (a panel): a fresh load opens it again; the switch-off link stands in the action row, the three tools on one line at the top. The ⋯ menu is a sheet on phones that slides in (sheet-in); the check waits for its animations before testing what lies on top. Sync 669adfa8: that wait is on the sheet, which is what slides; after Enter reopens the menu, the arrow key waits until the first item has the focus."
     },
     {
       "from": "tests/browser/inline-comments.spec.ts",
@@ -87230,7 +87230,7 @@
       "to": [
         "tests/browser/journal-days.spec.ts"
       ],
-      "note": "Append to the full wrapped title consistently on macOS and other platforms. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The graph label for today includes the year, as the app's long day title does (anti-slop/no-month-day-format). Fork quick search (Notion-style): \"Ohne Journaltage\" is switched on under the sliders icon at the bottom right (on a phone in \"Filter hinzufügen\") and shows as a chip while on. Sync f8bbb720: On phones \"Ohne Journaltage\" is in \"Filter hinzufügen\", not behind \"Suchoptionen\"."
+      "note": "Append to the full wrapped title consistently on macOS and other platforms. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The graph label for today includes the year, as the app's long day title does (anti-slop/no-month-day-format). Fork quick search (Notion-style): \"Ohne Journaltage\" is switched on under the sliders icon at the bottom right (on a phone in \"Filter hinzufügen\") and shows as a chip while on. Sync f8bbb720: On phones \"Ohne Journaltage\" is in \"Filter hinzufügen\", not behind \"Suchoptionen\". Sync 669adfa8: Enter in the title is pressed until the text has the focus."
     },
     {
       "from": "tests/browser/journal-nav.spec.ts",
@@ -87734,7 +87734,7 @@
       "to": [
         "tests/browser/pointer-drag.spec.ts"
       ],
-      "note": "The fork updates pointer-drag.spec to narrow DOM elements and event targets and validate values before consuming them."
+      "note": "The fork updates pointer-drag.spec to narrow DOM elements and event targets and validate values before consuming them. Sync 669adfa8: the second drag by keyboard waits until the handle is enabled again after the save."
     },
     {
       "from": "tests/browser/postpone-options.spec.ts",
@@ -115633,7 +115633,7 @@
       "to": [
         "tests/browser/record-input-keeps-typing.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. The two reloads that overtake each other are held with a promise and counted when answered, instead of waits of 900, 1500 and 2500 ms.",
+      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. The two reloads that overtake each other are held with a promise and counted when answered, instead of waits of 900, 1500 and 2500 ms. Sync 669adfa8: K-Note's record news does not reload the page list, so the second reload comes from a page.update with a new title and the pages route is not held.",
       "replace": true
     },
     {

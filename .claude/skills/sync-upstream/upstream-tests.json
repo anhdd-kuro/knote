@@ -3335,7 +3335,7 @@
     },
     "tests/browser/chat.spec.ts": {
       "upstream": "fc33ef549be95897b20313504a11f185a6d33061",
-      "fork": "9f798945f79bc854215b082e3a35fc1122074984"
+      "fork": "34d84ab698485e3db77b42fe1cdba93d804d2e71"
     },
     "tests/browser/checkbox-alignment.spec.ts": {
       "upstream": "cb09a6ca324afad4ad7fbbc38832c9e84679d9b7",
@@ -4155,7 +4155,7 @@
     },
     "tests/browser/inbox.spec.ts": {
       "upstream": "c6f14c7a0f26b77a62ab5e90d022c30dff309d00",
-      "fork": "54b55dd6d3f1f960e26d552e90c3db77de31b322"
+      "fork": "40b134d64d6d77436b58c56ec6b5ee4da517a6d6"
     },
     "tests/browser/indent.spec.ts": {
       "upstream": "c1c2e4e577ad74f02db7ef19c6bbc6cd4cd4e49e",
@@ -4219,7 +4219,7 @@
     },
     "tests/browser/journal-days.spec.ts": {
       "upstream": "691196f31a0cb57d8281c34a27afc0359fd245ae",
-      "fork": "aa28b529af222d315f2fd24ab5ea138d3a292f84"
+      "fork": "c6e19c895320ee9019c3b9fd8e4be447a729d8de"
     },
     "tests/browser/journal-extras.spec.ts": {
       "upstream": "dfdba01d03a3be33f94126b5f7731f48660fcb39",
@@ -5003,7 +5003,7 @@
     },
     "tests/browser/pointer-drag.spec.ts": {
       "upstream": "a1fdd966fb8fe04241395fdc95512a67abe17439",
-      "fork": "b1151e14aa3568fdbaf935c434f7a6d205eb6421"
+      "fork": "725e4c21982d5108b51e54b2f70e6d288c31c361"
     },
     "tests/browser/postpone-options.spec.ts": {
       "upstream": "8e87be90a7ae53583e8b3dd97142674c7286c7c1",
@@ -5183,7 +5183,7 @@
     },
     "tests/browser/record-input-keeps-typing.spec.ts": {
       "upstream": "18cc38ee3a8df6a13274a60966b904ec86ef01e6",
-      "fork": "c3425b6d4a0c406005b3ca04b501f3214bc80f35"
+      "fork": "784222dd4bed6565312bc430d1fe3b749b32a406"
     },
     "tests/browser/record-linked-views.spec.ts": {
       "upstream": "acc353456e1627a4a8d726f01e2acefe77c0cb09",

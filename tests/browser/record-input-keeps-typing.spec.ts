@@ -90,7 +90,7 @@ test("Escape on a record's title keeps what was typed", async ({ page }, info) =
 // reload overtook the first, the new record was gone until its answer came,
 // and its dialog closed under the hands.
 test("a new record stays open while two reloads overtake each other", async ({ page }, info) => {
-  const { db, rows } = await setup(page, `Überholt ${info.project.name}`);
+  const { db, command, rows } = await setup(page, `Überholt ${info.project.name}`);
   await page.goto(`/#page=${db.id}`);
   await expect(page.locator(".database")).toBeVisible();
   let boots = 0;
@@ -107,7 +107,8 @@ test("a new record stays open while two reloads overtake each other", async ({ p
   await page.route((url) => url.pathname === `/api/pages/${db.id}`, async (route) => {
     const response = await route.fetch();
     pages++;
-    await overtaken.promise;
+    // (Not held: the news of the record fetches the page alone, and the next
+    // news waits for that answer.)
     await route.fulfill({ response });
     answered++;
   });
@@ -116,6 +117,9 @@ test("a new record stays open while two reloads overtake each other", async ({ p
   const title = entry.getByRole("textbox", { name: "Titel des Eintrags" });
   await expect(title).toBeFocused({ timeout: 15000 });
   await title.evaluate((el) => el.setAttribute("data-same", ""));
+  // In K-Note the news of a record does not reload the page list, that of a
+  // page's new name does.
+  await command({ action: "page.update", pageId: db.id, patch: { title: `Umbenannt ${info.project.name}` } });
   // Both reloads have come and gone: still the same field, with the focus.
   await expect.poll(() => boots, { timeout: 15000 }).toBeGreaterThan(1);
   await expect.poll(() => pages > 0 && answered === pages, { timeout: 15000 }).toBe(true);
