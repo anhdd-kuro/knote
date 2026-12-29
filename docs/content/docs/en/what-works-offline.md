@@ -49,7 +49,6 @@ Some things need the server. Offline Flowplan then says **Needs a connection –
 - {since=0.11.0} new journals, dashboards and workflows, pages in encrypted spaces, new spaces and collections
 - saved templates and duplicating a page
 - {since=0.11.0} uploading files over 25 MB, covers and page icons, pictures on whiteboards and in notebooks, PDFs into notebooks
-- {since=0.17.1} a photo of a document that you only saw as a small picture in Media: the device stores it once you open the photo or the document, or when the page is [kept offline](#keep-offline) or **Also store record contents and files** is on
 - imports (export ZIP, Notion, BookStack, Jira, Trello and others)
 - answers through a database's form
 - changes to a database's schema (properties and views)

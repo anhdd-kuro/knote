@@ -18,7 +18,10 @@ const SMALL_PICTURE = /^\?(?:(?:v=[^&]*&)?w=640|w=640&v=[^&]*)$/;
 export const asksForSmall = (search: string) => SMALL_PICTURE.test(search);
 export function originalOfSmall(key: string) {
   const [path] = key.split("?", 1);
-  return FILE_EXACT.test(path) && asksForSmall(key.slice(path.length)) ? path : null;
+  const search = key.slice(path.length);
+  if (!FILE_EXACT.test(path) || !asksForSmall(search)) return null;
+  const rest = search.slice(1).split("&").filter((part) => part !== "w=640");
+  return rest.length ? `${path}?${rest[0]}` : path;
 }
 // Every file a stored answer refers to (images, file cells, covers).
 export const FILE_REF = new RegExp(`/api/files/(${UUID})`, "gi");

@@ -112431,26 +112431,13 @@
     {
       "from": "public/sw.js",
       "names": [
-        "networkFirst",
-        "fileKey",
-        "offlinePlan"
+        "fileKey"
       ],
       "to": [
         "public/sw.js",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "A small picture (?w=640) is never kept and never counts as the original. Offline its plain address answers. For a file whose original is kept or still loading (originalsLoading), the tile asks for the original (askedRequest, dataAnswer), so everything about a kept file goes the way of networkFirst. Mirrors originalOfSmall and planFiles. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
-    },
-    {
-      "from": "modules/offline/offline-plan.ts",
-      "names": [
-        "planFiles"
-      ],
-      "to": [
-        "modules/offline/offline-plan.ts",
-        "modules/shared/offline-keys.ts"
-      ],
-      "note": "A small picture is dropped and never counts as stored (originalOfSmall); cachedFileIds lists the originals a copy holds. public/sw.js mirrors it."
+      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. The message flowplan-small-pictures is answered for modules/files/ui/small-picture.tsx."
     },
     {
       "from": "modules/offline/offline-app.ts",
@@ -112461,18 +112448,7 @@
         "modules/offline/offline-app.ts",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "A small picture is never kept; offline the kept original answers for it (originalOfSmall). A file whose original is kept is asked for by its original address, as in public/sw.js."
-    },
-    {
-      "from": "modules/offline/ui/offline-rescue.ts",
-      "names": [
-        "exportOfflineCopy"
-      ],
-      "to": [
-        "modules/offline/ui/offline-rescue.ts",
-        "modules/offline/offline-plan.ts"
-      ],
-      "note": "The stored files are the originals only (cachedFileIds)."
+      "note": "A small picture that failed is looked up under the address without w=640 (originalOfSmall)."
     }
   ]
 }
