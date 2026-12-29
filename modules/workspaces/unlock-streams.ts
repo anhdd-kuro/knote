@@ -117,5 +117,6 @@ export function guardUnlockedStream(options: {
     pending = [chunk];
     recheck();
   };
-  return { send, forget };
+  const open = () => !done && !pending && Date.now() < until;
+  return { send, forget, open };
 }
