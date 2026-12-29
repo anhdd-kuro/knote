@@ -97,7 +97,8 @@ test("a page link still opens when its response arrives after sidebar hydration"
       await expect(search).not.toBeFocused();
     });
     await expect.poll(() => responseHeld).toBe(true);
-    await expect(sidebar).toHaveJSProperty("inert", false);
+    // On a phone the closed drawer stays inert, the top bar says it is hydrated.
+    await expect(isMobile ? page.locator("header.topbar").first() : sidebar).toHaveJSProperty("inert", false);
     await expect(page.locator(".ProseMirror")).toHaveCount(0);
   } finally {
     release.resolve();
