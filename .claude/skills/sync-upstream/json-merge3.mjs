@@ -1,22 +1,17 @@
-// Three-way merge of a conflicted JSON file (rewrites.json, modules.json,
-// redirects.json, upstream-tests.json) from the index stages :1: :2: :3:.
-// Objects merge key by key, arrays entry by entry (an entry removed on one
-// side goes, an entry added on either side stays). A value both sides changed
-// keeps ours and is listed: resolve those by hand.
+// Three-way merge of a conflicted JSON file (translations, rewrites.json,
+// modules.json, redirects.json, upstream-tests.json) from the index stages
+// :1: :2: :3:. Objects merge key by key, arrays entry by entry (an entry
+// removed on one side goes, an entry added on either side stays). A value
+// both sides changed, or one changed and the other removed, is listed:
+// resolve those by hand. conflict-merge.mjs uses the same merge.
 //
 //   node .claude/skills/sync-upstream/json-merge3.mjs <file>
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
-const file = process.argv[2];
-if (!file) {
-  console.error("usage: node .claude/skills/sync-upstream/json-merge3.mjs <conflicted json file>");
-  process.exit(2);
-}
-const stage = (n) => JSON.parse(execFileSync("git", ["show", `:${n}:${file}`], { maxBuffer: 1 << 30, encoding: "utf8" }));
-const [base, ours, theirs] = [1, 2, 3].map(stage);
 const key = (value) => JSON.stringify(value);
-const bothChanged = [];
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function counts(list) {
   const result = new Map();
@@ -56,25 +51,49 @@ function mergeLists(baseList, ourList, theirList) {
   return merged;
 }
 
-function merge(baseValue, ourValue, theirValue, path) {
-  if (key(ourValue) === key(theirValue)) return ourValue;
-  if (key(baseValue) === key(ourValue)) return theirValue;
-  if (key(baseValue) === key(theirValue)) return ourValue;
-  if (Array.isArray(ourValue) && Array.isArray(theirValue)) return mergeLists(Array.isArray(baseValue) ? baseValue : [], ourValue, theirValue);
-  if (ourValue && theirValue && typeof ourValue === "object" && typeof theirValue === "object") {
-    const result = {};
-    for (const k of new Set([...Object.keys(ourValue), ...Object.keys(theirValue)])) {
-      const value = merge(baseValue?.[k], ourValue[k], theirValue[k], `${path}.${k}`);
-      if (value !== undefined) result[k] = value;
+// { value, bothChanged, removed }: bothChanged names each value the two sides
+// changed differently (`value` has ours), removed each that one side changed
+// and the other removed (`value` keeps it).
+export function mergeJson(base, ours, theirs) {
+  const bothChanged = [];
+  const removed = [];
+  const own = (value, k) => (isObject(value) && Object.hasOwn(value, k) ? value[k] : undefined);
+  const merge = (baseValue, ourValue, theirValue, path) => {
+    if (key(ourValue) === key(theirValue)) return ourValue;
+    if (key(baseValue) === key(ourValue)) return theirValue;
+    if (key(baseValue) === key(theirValue)) return ourValue;
+    if (Array.isArray(ourValue) && Array.isArray(theirValue)) return mergeLists(Array.isArray(baseValue) ? baseValue : [], ourValue, theirValue);
+    if (isObject(ourValue) && isObject(theirValue)) {
+      const entries = [];
+      for (const k of new Set([...Object.keys(ourValue), ...Object.keys(theirValue)])) {
+        const value = merge(own(baseValue, k), own(ourValue, k), own(theirValue, k), `${path}.${k}`);
+        if (value !== undefined) entries.push([k, value]);
+      }
+      return Object.fromEntries(entries);
     }
-    return result;
-  }
-  if (ourValue === undefined) return key(theirValue) === key(baseValue) ? undefined : theirValue;
-  if (theirValue === undefined) return key(ourValue) === key(baseValue) ? undefined : ourValue;
-  bothChanged.push(path);
-  return ourValue;
+    if (ourValue === undefined) removed.push(`${path} (removed here, changed there)`);
+    else if (theirValue === undefined) removed.push(`${path} (changed here, removed there)`);
+    else bothChanged.push(path);
+    return ourValue === undefined ? theirValue : ourValue;
+  };
+  return { value: merge(base, ours, theirs, ""), bothChanged, removed };
 }
 
-writeFileSync(file, `${JSON.stringify(merge(base, ours, theirs, ""), null, 2)}\n`);
-console.log(`${file}: ${bothChanged.length} value(s) changed on both sides, ours kept`);
-for (const path of bothChanged) console.log(`  ${path}`);
+// The text of `value` indented as `like` is, with its final newline or none.
+export function jsonText(value, like) {
+  const indent = like.match(/^[[{]\r?\n([ \t]+)/)?.[1] ?? (/^[[{]\r?\n/.test(like) ? 2 : 0);
+  return JSON.stringify(value, null, indent) + (like.endsWith("\n") ? "\n" : "");
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  const file = process.argv[2];
+  if (!file) {
+    console.error("usage: node .claude/skills/sync-upstream/json-merge3.mjs <conflicted json file>");
+    process.exit(2);
+  }
+  const [base, ours, theirs] = [1, 2, 3].map((n) => execFileSync("git", ["show", `:${n}:${file}`], { maxBuffer: 1 << 30, encoding: "utf8" }));
+  const { value, bothChanged, removed } = mergeJson(JSON.parse(base), JSON.parse(ours), JSON.parse(theirs));
+  writeFileSync(file, jsonText(value, ours));
+  console.log(`${file}: ${bothChanged.length} value(s) changed on both sides, ours kept; ${removed.length} changed on one side and removed on the other, kept`);
+  for (const path of [...bothChanged, ...removed]) console.log(`  ${path}`);
+}
