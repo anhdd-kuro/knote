@@ -1442,6 +1442,75 @@ test("Tab goes on from the last match after the find bar is closed and the page 
   expect(app.errors).toEqual([]);
 });
 
+test("the find bar steps to the next match at once after it is opened again or its text is typed again", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+  const app = await start(page);
+  await open(page, await app.database("Noch einmal", { type: "checklist" }), CHECK);
+  const bar = page.locator(".find-bar");
+  const count = page.locator(".find-count");
+  await openFind(page);
+  await bar.getByRole("searchbox").fill("Zeile 099");
+  await expect(count).toHaveText("1/10");
+  await expect(row(page, CHECK, 990)).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await scrollPane(page, "start");
+  await idle(page);
+  await page.evaluate(() => {
+    const wait = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, ms?: number) => wait(run, ms === 120 ? 600_000 : ms)) as typeof window.setTimeout;
+  });
+  await openFind(page);
+  await page.keyboard.press("Enter");
+  await expect(count).toHaveText("2/10");
+  await expect(row(page, CHECK, 991)).toBeInViewport();
+  await idle(page);
+  await scrollPane(page, "start");
+  await expect(row(page, CHECK, 1)).toBeInViewport();
+  await bar.getByRole("searchbox").evaluate(async (el: HTMLInputElement) => {
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    const settled = () => new Promise((r) => queueMicrotask(() => queueMicrotask(() => r(null))));
+    for (const text of ["", "Zeile 099"]) {
+      value.set!.call(el, text);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      await settled();
+    }
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  await expect(count).toHaveText("3/10");
+  await expect(row(page, CHECK, 992)).toBeInViewport();
+  expect(await page.evaluate(() => [...(CSS.highlights.get("find-current") ?? [])].map(String))).toEqual(["Zeile 099"]);
+  expect(app.errors).toEqual([]);
+});
+
+test("Tab goes on from a press that the page cancels, also after the focused record was filtered out", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Abgebrochen", { type: "checklist" });
+  await open(page, id, CHECK);
+  await page.evaluate(() => {
+    addEventListener("mousedown", (event) => event.preventDefault(), { capture: true });
+    addEventListener("click", (event) => event.stopPropagation(), { capture: true });
+  });
+  for (const [key, control] of [["Tab", "0900 BUTTON"], ["Shift+Tab", "0900 tick"]] as const) {
+    await scrollToRow(page, CHECK, 600);
+    await row(page, CHECK, 600).getByRole("checkbox").focus();
+    await change(app, id, only(["Nord", "West"]));
+    await expect(row(page, CHECK, 600)).toHaveCount(0, { timeout: 20_000 });
+    await scrollToRow(page, CHECK, 900);
+    await row(page, CHECK, 900).locator(".checklist-title").click();
+    expect(await focused(page)).toBe("- BODY");
+    await idle(page);
+    await scrollPane(page, "start");
+    await idle(page);
+    await page.keyboard.press(key);
+    expect(await focused(page), key).toBe(control);
+    await change(app, id, { filters: [] });
+    await expect(page.getByText(openAll)).toBeAttached({ timeout: 20_000 });
+  }
+  expect(app.errors).toEqual([]);
+});
+
 test("Tab after a tick goes on to the next record, also when somebody else moved one above it before", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);

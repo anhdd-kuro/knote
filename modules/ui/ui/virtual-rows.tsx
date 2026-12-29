@@ -223,14 +223,6 @@ export type RowMemory = ReturnType<typeof rowMemory>;
 const precedes = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 type Start = { range: Range; list?: Instance; at: End };
 let start: Start | null = null;
-let press: { event: Event; before: Start | null } | null = null;
-function tabStart() {
-  if (press && !press.event.eventPhase) {
-    if (press.event.defaultPrevented) start = press.before;
-    press = null;
-  }
-  return start;
-}
 const contentsOf = (node: Node) => {
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -243,7 +235,6 @@ function startAt(target: EventTarget | null) {
   return start;
 }
 function onFocus(event: Event) {
-  press = null;
   const { list, at } = startAt(event.target);
   if (!list || !at) return;
   if (at.key) list.focused(at.key);
@@ -252,19 +243,17 @@ function onFocus(event: Event) {
 export function bringIntoView(el: Element | null | undefined, options: ScrollIntoViewOptions) {
   if (!el) return;
   el.scrollIntoView(options);
-  press = null;
   const { list, at } = startAt(el);
   if (at) list?.now();
 }
 function onPress(event: Event) {
-  press = { event, before: tabStart() };
   const { list, at } = startAt(event.target);
   if (at) list?.now();
 }
 let beside: { focus: Element | null; from: Start | null; before?: Element; after?: Element } | null = null;
 function listsBesideFocus() {
   const focus = document.activeElement;
-  const from = tabStart();
+  const from = start;
   if (beside?.focus === focus && beside.from === from) return beside;
   if (!beside) requestAnimationFrame(() => (beside = null));
   beside = { focus, from };
@@ -328,7 +317,7 @@ function onKey(event: KeyboardEvent) {
   if (event.key === "Tab") {
     beside = null;
     flushSync(() => instances.forEach((i) => i.now()));
-    const from = tabStart();
+    const from = start;
     if (from?.at?.after && document.activeElement === document.body) {
       from.list?.resume(from.at.key);
       start = from;
@@ -479,7 +468,7 @@ export function VirtualRows({
     return box && box.clientWidth ? JSON.stringify([list, box.clientWidth, getComputedStyle(box).fontSize]) : sizes.look;
   };
   const startHere = () => {
-    const from = as === "li" ? tabStart() : null;
+    const from = as === "li" ? start : null;
     return from && from.list?.anchor() === top.current ? from : null;
   };
   const endsNow = () => {
@@ -730,6 +719,7 @@ export function VirtualRows({
       window.removeEventListener("resize", resized);
       width?.disconnect();
       instances.delete(instance);
+      if (start?.list === instance) start.list = undefined;
       beside = null;
       if (instances.size) return;
       extending = false;
