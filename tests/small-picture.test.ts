@@ -3,19 +3,22 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { z } from "zod";
 import type { SmallPicture as Picture } from "../modules/files/ui/small-picture";
+import { installWorker } from "./helpers/offline-worker";
 
+type Worker = { postMessage: (data: { type: string }, ports: MessagePort[]) => void };
 const win = new Window({ url: "https://flowplan.test/", settings: { enableImageFileLoading: false } });
-const read = { count: 0, marker: async (): Promise<Response | undefined> => undefined };
+const serviceWorker = Object.assign(new EventTarget(), { controller: null as Worker | null });
+const noMarker = async (): Promise<Response | undefined> => undefined;
+const read = { marker: noMarker };
 const caches = {
   open: async (name: string) => ({
     match: (key: string) => {
       assert.deepEqual([name, key], ["flowplan-settings", "/__flowplan-offline"]);
-      read.count++;
       return read.marker();
     },
   }),
 };
-for (const [name, value] of Object.entries({ window: win, document: win.document, navigator: { userAgent: "test" }, caches, IS_REACT_ACT_ENVIRONMENT: true })) {
+for (const [name, value] of Object.entries({ window: win, document: win.document, navigator: { userAgent: "test", serviceWorker }, caches, IS_REACT_ACT_ENVIRONMENT: true })) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, name);
   Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
   after(() => {
@@ -30,9 +33,19 @@ const { createRoot } = await import("react-dom/client");
 const pageModule = z.object({ SmallPicture: z.custom<typeof Picture>((value) => value instanceof Function) });
 
 const [own, next, shared] = ["/api/files/a", "/api/files/b", "/api/share/t/files/a"];
+const small = (url: string) => `${url}?w=640`;
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+const older: Worker = { postMessage: (_, ports) => ports.forEach((port) => port.close()) };
+function current(): Worker {
+  const worker = installWorker(async () => new Response());
+  return { postMessage: (data, ports) => worker.message({ data, ports }) };
+}
 let pages = 0;
-async function openPage() {
-  read.count = 0;
+async function openPage(controller: Worker | null, marker = noMarker) {
+  serviceWorker.controller = controller;
+  read.marker = marker;
   const { SmallPicture } = pageModule.parse(await import(`../modules/files/ui/small-picture.tsx?page=${++pages}`));
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -41,58 +54,109 @@ async function openPage() {
     html: (...urls: string[]) => renderToString(tiles(urls)),
     show: (...urls: string[]) => act(async () => {
       root.render(tiles(urls));
-      await new Promise((resolve) => setImmediate(resolve));
+      await settle();
     }),
     shown: () => [...host.querySelectorAll("img")].map((image) => image.getAttribute("src")),
+    takeover: (worker: Worker) => act(async () => {
+      serviceWorker.controller = worker;
+      serviceWorker.dispatchEvent(new Event("controllerchange"));
+      await settle();
+    }),
     close: () => act(async () => root.unmount()),
   };
 }
 
-test("without offline use the tiles ask for small pictures, and the marker is read once per page", async () => {
-  read.marker = async () => undefined;
-  const page = await openPage();
+test("without offline use the tiles ask for small pictures, also after the current worker took over", async () => {
+  const page = await openPage(null);
   assert.doesNotMatch(page.html(own), /src=/);
   assert.match(page.html(shared), /src="\/api\/share\/t\/files\/a\?w=640"/);
   await page.show(own, shared);
-  assert.deepEqual(page.shown(), [`${own}?w=640`, `${shared}?w=640`]);
-  read.marker = async () => new Response("{}");
+  assert.deepEqual(page.shown(), [small(own), small(shared)]);
+  await page.takeover(current());
   await page.show(own, next, shared);
-  assert.deepEqual(page.shown(), [`${own}?w=640`, `${next}?w=640`, `${shared}?w=640`]);
-  assert.equal(read.count, 1);
+  assert.deepEqual(page.shown(), [small(own), small(next), small(shared)]);
   await page.close();
 });
 
-test("with offline use on the tiles ask for the original, whichever service worker answers", async () => {
-  read.marker = async () => new Response("{}");
-  const page = await openPage();
-  await page.show(own, shared);
-  assert.deepEqual(page.shown(), [own, `${shared}?w=640`]);
+test("a page that a current worker controls asks for small pictures", async () => {
+  const page = await openPage(current());
+  await page.show(own);
+  assert.deepEqual(page.shown(), [small(own)]);
   await page.close();
+});
+
+test("with offline use on the tiles ask for the original, whichever worker answers", async () => {
+  for (const worker of [null, older, current()]) {
+    const page = await openPage(worker, async () => new Response("{}"));
+    await page.show(own, shared);
+    assert.deepEqual(page.shown(), [own, small(shared)]);
+    await page.close();
+  }
 });
 
 test("a marker that cannot be read counts as offline use", async () => {
-  read.marker = async () => {
+  const page = await openPage(null, async () => {
     throw new Error("Storage is broken");
-  };
-  const page = await openPage();
+  });
   await page.show(own);
   assert.deepEqual(page.shown(), [own]);
   await page.close();
 });
 
-test("a storage that does not answer holds the tiles up for half a second, and its late answer changes nothing", async (t) => {
+for (const [name, worker, marker] of [
+  ["a worker that does not know small pictures", older, noMarker],
+  ["a storage that does not answer", null, () => new Promise<undefined>(() => {})],
+] as const)
+  test(`${name}: the tiles wait half a second and then ask for the original for good`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const ticks = (count: number) => act(async () => {
+      for (let i = 0; i < count; i++) {
+        t.mock.timers.tick(50);
+        await settle();
+      }
+    });
+    const page = await openPage(worker, marker);
+    await page.show(own, shared);
+    await ticks(9);
+    assert.deepEqual(page.shown(), [null, small(shared)]);
+    await ticks(1);
+    assert.deepEqual(page.shown(), [own, small(shared)]);
+    read.marker = noMarker;
+    await page.takeover(current());
+    await page.show(own, next);
+    assert.deepEqual(page.shown(), [own, next]);
+    await page.close();
+  });
+
+test("a current worker that takes over while an older one is asked decides", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const late = Promise.withResolvers<Response | undefined>();
-  read.marker = () => late.promise;
-  const page = await openPage();
-  await page.show(own, shared);
-  assert.deepEqual(page.shown(), [null, `${shared}?w=640`]);
-  await act(async () => t.mock.timers.tick(499));
-  assert.deepEqual(page.shown(), [null, `${shared}?w=640`]);
-  await act(async () => t.mock.timers.tick(1));
-  assert.deepEqual(page.shown(), [own, `${shared}?w=640`]);
-  late.resolve(undefined);
-  await page.show(own, next);
-  assert.deepEqual(page.shown(), [own, next]);
+  const page = await openPage(older);
+  await page.show(own);
+  assert.deepEqual(page.shown(), [null]);
+  await page.takeover(current());
+  assert.deepEqual(page.shown(), [small(own)]);
+  await act(async () => {
+    for (let i = 0; i < 20; i++) {
+      t.mock.timers.tick(50);
+      await settle();
+    }
+  });
+  assert.deepEqual(page.shown(), [small(own)]);
+  await page.close();
+});
+
+test("an older worker that takes over brings the originals back, and a busy page does not count as no answer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = await openPage(null);
+  await page.show(own);
+  await page.takeover(older);
+  const tick = (ms: number) => act(async () => {
+    t.mock.timers.tick(ms);
+    await settle();
+  });
+  await tick(10_000);
+  assert.deepEqual(page.shown(), [small(own)]);
+  for (let i = 0; i < 99; i++) await tick(50);
+  assert.deepEqual(page.shown(), [own]);
   await page.close();
 });

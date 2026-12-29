@@ -51068,16 +51068,6 @@
     {
       "from": "modules/offline/ui/offline.ts",
       "names": [
-        "enableOffline"
-      ],
-      "to": [
-        "modules/offline/ui/offline.ts"
-      ],
-      "note": "Report failed registration, previous refresh and cache cleanup while retaining existing fallbacks."
-    },
-    {
-      "from": "modules/offline/ui/offline.ts",
-      "names": [
         "refreshOffline"
       ],
       "to": [
@@ -51254,7 +51244,7 @@
         "public/sw.js",
         "modules/shared/offline-keys.ts"
       ],
-      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. Keep that line: a page opened before offline use was switched on goes on asking for w=640 (modules/files/ui/small-picture.tsx reads the marker once per page load)."
+      "note": "With offline use on, the fetch listener asks for the address without w=640 (originalOfSmall, as in modules/shared/offline-keys.ts); from there on it is upstream's code. Keep that line and the answer to flowplan-small-pictures: modules/files/ui/small-picture.tsx asks for w=640 only under a worker that answers, and goes on doing so when offline use is switched on later."
     },
     {
       "from": "modules/offline/ui/offline.ts",

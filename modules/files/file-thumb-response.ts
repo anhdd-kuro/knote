@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
+import { HttpError } from "@/modules/platform/http-error";
 import { sharpModule } from "@/modules/platform/sharp-module";
 import { contentKey, contentSource, type StoredContent } from "@/modules/platform/storage";
 import { FILE_CACHE_CONTROL, fileResponse, tagNamed } from "./file-response";
@@ -83,12 +84,16 @@ async function smallPicture(sharp: NonNullable<Awaited<ReturnType<typeof sharpMo
 }
 
 async function drawableSource(key: string, file: StoredPicture) {
+  let path: string;
+  let size: number;
   try {
-    const path = await contentSource(file);
-    const { size } = await stat(path);
-    if (size >= MIN_SOURCE_BYTES && size <= MAX_SOURCE_BYTES) return path;
-    rememberUndrawable(key);
-  } catch {}
+    path = await contentSource(file);
+    ({ size } = await stat(path));
+  } catch {
+    throw new HttpError(404, "Datei fehlt.");
+  }
+  if (size >= MIN_SOURCE_BYTES && size <= MAX_SOURCE_BYTES) return path;
+  rememberUndrawable(key);
   return null;
 }
 

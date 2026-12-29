@@ -53,7 +53,9 @@ test("a small picture of a file that is only in the bucket", async () => {
 
   const ask = () => shownFileResponse(new Request(`https://app.example.org/api/files/${file.id}?w=640`), { id: file.id, name: file.name, mime: file.mime, content_key: null });
   s3.down.value = true;
+  const before = s3.requests.length;
   await assert.rejects(ask(), (cause) => rejectionStatus(cause) === 404);
+  assert.deepEqual(s3.requests.slice(before), [`GET /bucket/flowplan/uploads/${file.id}`]);
   s3.down.value = false;
   const answer = await ask();
   assert.equal(answer.status, 200);

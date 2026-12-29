@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import type { Row } from "../../modules/shared/types";
 
 type FetchEvent = { request: Request; respondWith: (answer: Promise<Response>) => void };
-type WorkerMessage = { data: { type: string } };
+type WorkerMessage = { data: { type: string }; ports?: readonly { postMessage: (message: boolean) => void }[] };
 type SyncEvent = { tag: string; waitUntil: (work: Promise<void>) => void };
 type WorkerEvent = FetchEvent | WorkerMessage | SyncEvent;
 const SETTINGS = "flowplan-settings";
@@ -50,6 +50,7 @@ export function installWorker(network: (request: Request) => Promise<Response>) 
   return {
     caches,
     use,
+    message: (event: WorkerMessage) => listeners.get("message")?.(event),
     refresh: async () => {
       const work: Promise<void>[] = [];
       listeners.get("periodicsync")?.({ tag: "flowplan-offline", waitUntil: (done) => work.push(done) });

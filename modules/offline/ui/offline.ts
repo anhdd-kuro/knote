@@ -148,16 +148,6 @@ export async function registerServiceWorker() {
   await navigator.serviceWorker.register("/sw.js", { scope: "/" });
   return navigator.serviceWorker.ready;
 }
-async function currentServiceWorker() {
-  const registration = await registerServiceWorker();
-  if (!registration) return;
-  await registration.update();
-  for (;;) {
-    const worker = [registration.installing, registration.waiting, registration.active].find((one) => one && one.state !== "redundant");
-    if (!worker || worker.state === "activated") return;
-    await new Promise((resolve) => worker.addEventListener("statechange", resolve, { once: true }));
-  }
-}
 async function writeMarker(marker: OfflineMarker) {
   await (await store().open(SETTINGS_CACHE)).put(
     OFFLINE_MARKER,
@@ -186,7 +176,7 @@ export async function enableOffline(
   onProgress: (done: number, total: number) => void,
   includeRecords = false,
 ) {
-  await currentServiceWorker();
+  await registerServiceWorker();
   const previous = await offlineMarker();
   await writeMarker({
     user: userId,
