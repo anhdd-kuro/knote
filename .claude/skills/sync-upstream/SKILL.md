@@ -236,10 +236,14 @@ pnpm run build && NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de pnpm run build:e2e
 # 2
 TZ=UTC pnpm test --test-reporter=tap > "$TMPDIR/suite.log"
 pnpm run check:standalone; pnpm test:contracts
-# 3: every spec file the merge touched and those of the changed screens
+# 3: every spec file the merge touched and those of the changed screens, plus the fork's own specs, which no merge touches:
+#    git diff --name-only --diff-filter=A upstream-moved main -- 'tests/browser/*.spec.ts'
 TEST_SERVERS=4 TEST_BASE_URL=http://127.0.0.1:4710 FLOWPLAN_DATA_DIR=/tmp/flowplan-inline-e2e.sync NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de \
   pnpm exec playwright test --reporter=line --output="$TMPDIR/pw" tests/browser/<name>.spec.ts …
 pnpm run test:browser --build tests/browser/e2ee.spec.ts       # starts its own server
+# 4: JavaScript budgets, and the database tests on PostgreSQL 16 (a container of its own; image: ci.yml, postgres-tests)
+NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de pnpm run build && NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de pnpm run quality
+node scripts/db-tests.mjs | DATABASE_URL=postgres://… TZ=UTC xargs node --import tsx --import ./tests/helpers/cleanup.mjs --test
 ```
 
 **Done when** every command passes apart from the known failures below, every failed spec has passed in a re-run, and every sheet has been looked at.

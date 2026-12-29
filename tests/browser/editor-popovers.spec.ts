@@ -56,7 +56,7 @@ test("link popover sits under the selection and links a URL", async ({ page }, t
   await page.keyboard.down("Shift");
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.up("Shift");
-  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link", exact: true }).click();
   const field = page.getByRole("combobox", { name: "Link einfügen oder Seiten suchen" });
   await expect(field).toBeFocused();
   const popover = page.getByRole("dialog", { name: "Link einfügen" });
@@ -81,7 +81,7 @@ test("link popover sits under the selection and links a URL", async ({ page }, t
   await page.keyboard.down("Shift");
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.up("Shift");
-  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Link bearbeiten" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Link bearbeiten" })).toBeHidden();
@@ -169,7 +169,7 @@ test("Enter that ends an IME composition stays in the link fields", async ({ pag
   await page.keyboard.down("Shift");
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.up("Shift");
-  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link", exact: true }).click();
   const popover = page.getByRole("dialog", { name: "Link einfügen" });
   const field = popover.getByRole("combobox", { name: "Link einfügen oder Seiten suchen" });
   await field.fill("https://example.org/ime");
@@ -217,10 +217,11 @@ test("in a short window the link popover and the @ picker keep their last rows o
   await page.keyboard.down("Shift");
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.up("Shift");
-  await page.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Link", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Link einfügen" }).getByRole("option")).not.toHaveCount(0);
   await inWindow("Link einfügen");
   await page.keyboard.press("Escape");
+  await expect(editor).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.type(" @");
   await expect(page.getByPlaceholder("Seite, Person oder Datum …")).toBeFocused();

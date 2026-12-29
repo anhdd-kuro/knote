@@ -147,7 +147,8 @@ export async function validateCellPatch(
         const fid = fileIdOf(url);
         if (
           fid &&
-          !(await one("SELECT id FROM files WHERE id=? AND page_id=?", fid, page.id))
+          !(await one("SELECT id FROM files WHERE id=? AND page_id=?", fid, page.id)) &&
+          !(await one("SELECT 1 FROM file_links WHERE file_id=? AND page_id=?", fid, page.id))
         )
           throw new HttpError(400, "Datei gehört nicht zu dieser Datenbank.");
       }

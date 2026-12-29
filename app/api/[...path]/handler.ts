@@ -1775,7 +1775,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
           // loses access stops receiving changes at once.
           const look = async () => {
             try {
-              if (!(await allowed())) {
+              if (!(await withOwnReadMemo(allowed, false))) {
                 send(`data: ${JSON.stringify({ type: "revoked" })}\n\n`);
                 return stop();
               }

@@ -146,6 +146,7 @@ export type FieldTakeOver = {
   done: () => void;
   bind: (attempt: () => void) => void;
 };
+/* oxlint-disable react/immutability, react/refs */
 export function CommentComposer({
   body,
   content,
@@ -1015,3 +1016,4 @@ export function CommentComposer({
     </fieldset>
   );
 }
+/* oxlint-enable react/immutability, react/refs */

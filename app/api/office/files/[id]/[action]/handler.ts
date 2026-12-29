@@ -22,6 +22,7 @@ import { readBodyLimited, readJsonLimited } from "@/modules/platform/request-bod
 import { serverError } from "@/modules/platform/request-context";
 import { uploadsDir } from "@/modules/platform/storage";
 import type { Identity } from "@/modules/shared/types";
+import { withOwnReadMemo } from "@/modules/platform/read-memo";
 import { watchChanges } from "@/modules/workspaces/workspace-live";
 
 export const runtime = "nodejs";
@@ -90,7 +91,7 @@ async function live(req: Request, user: Identity, id: string, query: URLSearchPa
       };
       const check = async () => {
         try {
-          tell(await look());
+          tell(await withOwnReadMemo(look, false));
         } catch (error) {
           // A database that is busy takes nobody's rights away.
           if (!(error instanceof HttpError) || error.status >= 500) return false;
