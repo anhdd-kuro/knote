@@ -41,6 +41,7 @@ async function removedElsewhere(t: TestContext, pageId: string, open: (request: 
     assert.equal(response.status, 200);
     const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     await tick();
+    await run("UPDATE pages SET title=title WHERE id=?", pageId);
     await requirePage(member, pageId);
     const database = await one<{ file: string }>("SELECT file FROM pragma_database_list WHERE name='main'");
     const other = new DatabaseSync(String(database?.file));
