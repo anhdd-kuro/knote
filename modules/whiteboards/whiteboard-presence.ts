@@ -25,7 +25,7 @@ export type BoardCursor = {
   // The presenter's fading marker (drawn like the laser, as a highlighter).
   mark?: boolean;
 };
-type Listener = { userId: string; send: (event: string) => void };
+type Listener = { userId: string; send: (event: string) => void; content: (from: z.JSONType | undefined) => boolean };
 type Board = { cursors: Map<string, BoardCursor>; listeners: Set<Listener> };
 
 const STALE_MS = 15_000;
@@ -42,12 +42,16 @@ function board(pageId: string) {
 }
 type BoardSignal = { type: string; [key: string]: z.JSONType | undefined };
 type BoardEvent = BoardSignal | { type: "leave"; userId: string } | ({ type: "cursor" } & BoardCursor);
-function broadcast(b: Board, payload: BoardEvent, except?: string) {
+export type BoardChange = { update: string; generation: string };
+function broadcast(b: Board, payload: BoardEvent, except?: string, change?: BoardChange) {
   const event = `data: ${JSON.stringify(payload)}\n\n`;
+  let full = "";
+  const from = "from" in payload ? payload.from : undefined;
   for (const listener of b.listeners)
     if (listener.userId !== except)
       try {
-        listener.send(event);
+        if (change && listener.content(from)) listener.send((full ||= `data: ${JSON.stringify({ ...payload, ...change })}\n\n`));
+        else listener.send(event);
       } catch {
         b.listeners.delete(listener);
       }
@@ -65,7 +69,7 @@ function sweep(pageId: string, b: Board) {
 type Point = { x: number; y: number; laser?: boolean; view?: BoardView; sheet?: string; present?: number; mark?: boolean };
 type BoardMessage =
   | { k: "move"; pageId: string; user: { id: string; name: string }; point: Point | null }
-  | { k: "signal"; pageId: string; payload: BoardSignal; except?: string };
+  | { k: "signal"; pageId: string; payload: BoardSignal; except?: string; change?: BoardChange };
 const boardMessage = z.custom<BoardMessage>((value) => z.util.isObject(value) && (value.k === "move" || value.k === "signal"));
 if (!hub.flowplanBoardBus) {
   hub.flowplanBoardBus = true;
@@ -73,7 +77,7 @@ if (!hub.flowplanBoardBus) {
     const { data: message } = boardMessage.safeParse(payload);
     if (!message) return;
     if (message.k === "move") moveHere(message.pageId, message.user, message.point);
-    else if (message.k === "signal") signalHere(message.pageId, message.payload, message.except);
+    else if (message.k === "signal") signalHere(message.pageId, message.payload, message.except, message.change);
   });
 }
 
@@ -125,9 +129,10 @@ export function watchBoard(
   pageId: string,
   userId: string,
   send: (event: string) => void,
+  content: Listener["content"] = () => false,
 ) {
   const b = board(pageId);
-  const listener = { userId, send };
+  const listener = { userId, send, content };
   b.listeners.add(listener);
   send(`data: ${JSON.stringify({ type: "snapshot", cursors: boardCursors(pageId, userId) })}\n\n`);
   // Whether anyone else has the board open (modules/platform/live-audience.ts): alone,
@@ -151,11 +156,11 @@ export function watchBoard(
 // Workshop facilitation (modules/whiteboards/whiteboard-facilitation.ts): a short signal to
 // everyone on the board (or everyone but one person). It never carries
 // private content: who reads the new state asks for their own view of it.
-export function signalBoard(pageId: string, payload: BoardSignal, except?: string) {
-  signalHere(pageId, payload, except);
-  publish("board", { k: "signal", pageId, payload, except });
+export function signalBoard(pageId: string, payload: BoardSignal, except?: string, change?: BoardChange) {
+  signalHere(pageId, payload, except, change);
+  publish("board", { k: "signal", pageId, payload, except, change });
 }
-function signalHere(pageId: string, payload: BoardSignal, except?: string) {
+function signalHere(pageId: string, payload: BoardSignal, except?: string, change?: BoardChange) {
   const b = boards.get(pageId);
-  if (b) broadcast(b, payload, except);
+  if (b) broadcast(b, payload, except, change);
 }

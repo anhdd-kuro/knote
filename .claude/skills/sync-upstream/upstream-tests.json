@@ -4151,7 +4151,7 @@
     },
     "tests/browser/layers-labels.spec.ts": {
       "upstream": "4cfca18b8cb625216269bbd11abf149368c49e03",
-      "fork": "ffcaba15e746a777a5e794fb70e78239d7b0d7c6"
+      "fork": "5116bc1c19b5f427da6c2f33027e57a015a6cf1c"
     },
     "tests/browser/layout-first-paint.spec.ts": {
       "upstream": "40b8d2fa2f80c555fd5d6ddeb1d5d32f1d6df1c9",
@@ -4999,7 +4999,7 @@
     },
     "tests/browser/record-floating-menus.spec.ts": {
       "upstream": "e1131ad245503b6ce914a92a28b7404ec05cae7d",
-      "fork": "cc9bba871e427e113ce5d04274335358660cd903"
+      "fork": "3eae116f060f62771a1502fbb5f8e2d0867729cc"
     },
     "tests/browser/record-full-page.spec.ts": {
       "upstream": "2da2570fb2a31a71b980f6f5e384187a953972eb",
@@ -8899,7 +8899,7 @@
     },
     "tests/pg-failover.test.ts": {
       "upstream": "2839a5f001d922f88a51e58354a3c8d62bb4ca5b",
-      "fork": "06372be77964292dd92f651c9655eeccc892fbc6"
+      "fork": "076d454b39789a2002f240e687a5c149ed24d086"
     },
     "tests/pg-schema-file.test.ts": {
       "upstream": "c85caced622c685be9bdb1c66eba4293eb4e90c5",
@@ -9367,7 +9367,7 @@
     },
     "tests/rights-values.test.ts": {
       "upstream": "680969ed1dd8cf28ac4ea2046fc09cc21311b059",
-      "fork": "6dd34d4227482b2d111b224145658dc5dd2d0a4e"
+      "fork": "727f429cbde7943a6dc93e6b398f8dec88789455"
     },
     "tests/rights/access-admin.ts": {
       "upstream": "da9dfbb9b4f21ed05eb109ef807d925a73cf0c78",
@@ -9968,6 +9968,10 @@
     "tests/study.test.ts": {
       "upstream": "fd94265398c71aa2aa4ec859b70eb01ccbaf2d37",
       "fork": "aa97ff54937374fd546d2c7e6f0352d4eb14d2e1"
+    },
+    "tests/stylesheet.test.ts": {
+      "upstream": "d4bef7a7e981ba6e7896eb7d781bbf2a4ef9e2a9",
+      "fork": "f0df73bd133a1d55d5df934859042664a9db3757"
     },
     "tests/stylus.test.ts": {
       "upstream": "876d210306f427790afaea69f7470245b0d61cae",

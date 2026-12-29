@@ -518,17 +518,41 @@ const pageLinks = async (workspace: string) =>
   );
 export async function workspaceRoles(user: Identity, workspace: string): Promise<WorkspaceRoles> {
   return await memoized(rolesKey(workspace, user.id), async () => {
-    if (inTransaction()) return await computeWorkspaceRoles(user, workspace, await pageLinks(workspace));
+    if (inTransaction()) return (await computeWorkspaceRoles(user, workspace, await pageLinks(workspace))).answer;
     const version = await cacheVersion("roles");
     const key = `${workspace}:${user.id}`;
     const kept = keptAcross.get(key, version);
     if (kept) return kept;
     let links = keptLinks.get(workspace, version);
     if (!links) keptLinks.set(workspace, version, (links = await pageLinks(workspace)));
-    const roles = await computeWorkspaceRoles(user, workspace, links);
-    keptAcross.set(key, version, roles);
-    return roles;
+    const computed = await computeWorkspaceRoles(user, workspace, links);
+    if (await confirmedAfresh(user, workspace, computed)) keptAcross.set(key, version, computed.answer);
+    return computed.answer;
   });
+}
+type ComputedRoles = { answer: WorkspaceRoles; membership: Role | null; guest: boolean; open: readonly PageLink[] };
+async function confirmedAfresh(user: Identity, workspace: string, { answer, membership, guest, open }: ComputedRoles): Promise<boolean> {
+  if (!inReadMemo()) return true;
+  try {
+    return await withOwnReadMemo(async () => {
+      if ((await memberRole(user, workspace)) !== membership) return false;
+      if (membership && (await isGuest(user, workspace)) !== guest) return false;
+      for (const page of open) if ((await storedPageRole(user, page)) !== answer.roles.get(page.id)) return false;
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
+export function keptRolesConfirm(user: Identity, workspace: string, version: string, pages: readonly Page[], readable: ReadonlySet<string>): boolean {
+  const known = keptAcross.get(`${workspace}:${user.id}`, version);
+  return (
+    !!known &&
+    pages.every((page) => {
+      const role = knownRole(user, page, known);
+      return role !== undefined && !!role === readable.has(page.id);
+    })
+  );
 }
 // Runs fn – reads that check rights and show what they allow, e.g. the
 // bootstrap – so that nothing read in it is shown under rights that ended
@@ -579,13 +603,13 @@ async function keptRoles(user: Identity, workspace: string): Promise<WorkspaceRo
 }
 
 // `links`: every page of the workspace with its place (pageLinks()).
-async function computeWorkspaceRoles(user: Identity, workspace: string, links: ReadonlyMap<string, PageLink>): Promise<WorkspaceRoles> {
+async function computeWorkspaceRoles(user: Identity, workspace: string, links: ReadonlyMap<string, PageLink>): Promise<ComputedRoles> {
   const pages = [...links.values()];
   const out = new Map<string, Role | null>();
   const membership = await memberRole(user, workspace);
   if (!membership) {
     for (const p of pages) out.set(p.id, null);
-    return { roles: out, links };
+    return { answer: { roles: out, links }, membership, guest: false, open: [] };
   }
   const guest = await isGuest(user, workspace);
   const spaces = new Map((await all<Space>("SELECT * FROM spaces WHERE workspace_id=?", workspace)).map((s) => [s.id, s]));
@@ -679,9 +703,11 @@ async function computeWorkspaceRoles(user: Identity, workspace: string, links: R
     }
     return ofSpace(space);
   }
+  const open: PageLink[] = [];
   for (const p of pages) {
     const role = roleOf(p);
+    if (role === undefined) open.push(p);
     out.set(p.id, role === undefined ? await storedPageRole(user, p) : role);
   }
-  return { roles: out, links };
+  return { answer: { roles: out, links }, membership, guest, open };
 }

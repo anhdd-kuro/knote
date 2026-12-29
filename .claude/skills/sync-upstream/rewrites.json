@@ -1075,7 +1075,7 @@
       "to": [
         "tests/browser/layers-labels.spec.ts"
       ],
-      "note": "Japanese default (627db4d93): the languages checked are the offered ja and en instead of pl, pt, ru and zh. Use the white and graphite canvas colours of the default theme. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the Filter dialog rendered by ChipPopover as an HTML element for its offset width. Infer the expected labels from their literal. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). The filter panel test checks the filter chip row and one chip's panel, as the toolbar's Filter icon no longer opens a 640 px panel. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout). Settings pills (theme, animations, text size) are dropdowns now: select the option on the combobox instead of clicking a radio. Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones."
+      "note": "Japanese default (627db4d93): the languages checked are the offered ja and en instead of pl, pt, ru and zh. Use the white and graphite canvas colours of the default theme. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the Filter dialog rendered by ChipPopover as an HTML element for its offset width. Infer the expected labels from their literal. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). The filter panel test checks the filter chip row and one chip's panel, as the toolbar's Filter icon no longer opens a 640 px panel. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout). Settings pills (theme, animations, text size) are dropdowns now: select the option on the combobox instead of clicking a radio. Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. The labels drawn by the style sheets are polled: the editor replaces its blocks right after they first show, and an element read in between is out of the page."
     },
     {
       "from": "tests/browser/subspaces.spec.ts",
@@ -20568,7 +20568,7 @@
       "to": [
         "modules/workspaces/unlock-streams.ts"
       ],
-      "note": "Cut verbatim into modules/workspaces/unlock-streams.ts (the lock checks that notifications ask load it); modules/page-locks/unlock-streams.ts re-exports it because upstream tests import that path. The module scope registers the cross-process lock listener (the top-level `if (!hub.flowplanUnlockBus) { onBus(...) }`): an upstream edit of that block is ported into this file, not the re-export. Parse bus targets independently and snapshot watchers before revocation. Observe asynchronous checks and retain queue order, cleanup and cancellation on lock."
+      "note": "Cut verbatim into modules/workspaces/unlock-streams.ts (the lock checks that notifications ask load it); modules/page-locks/unlock-streams.ts re-exports it because upstream tests import that path. The module scope registers the cross-process lock listener (the top-level `if (!hub.flowplanUnlockBus) { onBus(...) }`): an upstream edit of that block is ported into this file, not the re-export. Parse bus targets independently and snapshot watchers before revocation. Observe asynchronous checks and retain queue order, cleanup and cancellation on lock. guardUnlockedStream also returns open(): whether a chunk would go out at once, so a whiteboard sends content only then."
     },
     {
       "from": "tests/journal-pin-shares.test.ts",
@@ -46736,7 +46736,7 @@
       "to": [
         "tests/pg-failover.test.ts"
       ],
-      "note": "Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type the existing pool response rows, query timeout and rejection metadata. Keep all retry, rollback, connection and real backend checks. Use unconnected pg.Client and pg.Pool subclasses with typed in-memory query results, tracked releases and overridden acquisition and shutdown so failover tests exercise a compatible pool without opening a connection. Let console.warn print instead of silencing it, and observe the failover warning with a node:test spy (no-test-doubles). no-fixed-sleep: Holds the three transactions open with a barrier instead of 5 ms sleeps. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
+      "note": "Run push in block callbacks and return undefined explicitly to preserve the inferred return type. Type the existing pool response rows, query timeout and rejection metadata. Keep all retry, rollback, connection and real backend checks. Use unconnected pg.Client and pg.Pool subclasses with typed in-memory query results, tracked releases and overridden acquisition and shutdown so failover tests exercise a compatible pool without opening a connection. Let console.warn print instead of silencing it, and observe the failover warning with a node:test spy (no-test-doubles). no-fixed-sleep: Holds the three transactions open with a barrier instead of 5 ms sleeps. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Let an answer name its command tag and check that a COMMIT answered with ROLLBACK fails and runs the rollback callbacks."
     },
     {
       "from": "tests/server-restart.test.ts",
@@ -65477,6 +65477,17 @@
       "note": "Use the shared global holder and discriminate move and signal messages in the board bus subscription."
     },
     {
+      "from": "modules/whiteboards/whiteboard-presence.ts",
+      "names": [
+        "Listener",
+        "watchBoard"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-presence.ts"
+      ],
+      "note": "A listener also gets the board's change signal, so the open stream sends the new content itself instead of making every client ask for it."
+    },
+    {
       "from": "modules/whiteboards/whiteboard-private-mode.ts",
       "names": [
         "Routing",
@@ -65659,6 +65670,16 @@
         "modules/whiteboards/whiteboard.ts"
       ],
       "note": "Type stored map projections and sync inputs, use the shared text guard for mentions and ID mapping, and rewrite strings recursively in nested preview and comment data."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard.ts",
+      "names": [
+        "boardChanged"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard.ts"
+      ],
+      "note": "Signals the board's open streams with the change, which then send the content that the client does not have."
     },
     {
       "from": "modules/auth/account-deletion.ts",
@@ -84619,6 +84640,28 @@
       "note": "The fork updates permissions to check declared types at their source."
     },
     {
+      "from": "modules/workspaces/permissions.ts",
+      "names": [
+        "workspaceRoles",
+        "computeWorkspaceRoles"
+      ],
+      "to": [
+        "modules/workspaces/permissions.ts"
+      ],
+      "note": "A request answers with the rights it remembers, as upstream. The roles are kept for later requests only when a read in a memo of its own (confirmedAfresh) finds the same membership, guest flag and roles of the pages looked up on their own; computeWorkspaceRoles returns these beside the answer. Tests: tests/workspace-roles-kept.test.ts."
+    },
+    {
+      "from": "modules/workspaces/bootstrap-pages.ts",
+      "names": [
+        "fromBits",
+        "sidebarPages"
+      ],
+      "to": [
+        "modules/workspaces/bootstrap-pages.ts"
+      ],
+      "note": "The version \"roles\" is read before the version of the pages. The bits, the list, the page index and the tag are kept only when the kept roles of that version (keptRolesConfirm) have every stored page in the same place with the same readability; otherwise the list answers this request with the tag null. Bits whose index lacks a page are built again instead of asking about that page. Tests: tests/workspace-roles-kept.test.ts."
+    },
+    {
       "from": "modules/workspaces/space-manage.ts",
       "names": [
         "canManageSpace"
@@ -91449,7 +91492,7 @@
       "to": [
         "tests/browser/record-floating-menus.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require the dialog editor for content insertion and the containing editor before placing the caret. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require the dialog editor for content insertion and the containing editor before placing the caret. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Parameters take their real types (or `cause` for a caught error) instead of unknown (anti-slop no-unknown-parameters). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Waits for the end of the \"/\" menu's opening animation before measuring its place: with the cheaper style sheets it is measured sooner, while it still grows."
     },
     {
       "from": "tests/browser/formatted-text.spec.ts",
@@ -105917,6 +105960,115 @@
       "note": "Drizzle: the updates of call_recordings use the query builder; error texts through errorMessage."
     },
     {
+      "from": "app/globals.css",
+      "names": [
+        ".row-property:has(> * > .date-input) > span:first-child",
+        ".journal-memory:not(:has(img)) span",
+        ".document-editor li:has(> div > .task-meta) > div > :first-child",
+        ".document-editor li:has(> div > .task-meta > .task-people) > div > :first-child",
+        ".document-editor li:has(> div > .task-meta > .task-people:not([data-count=\"1\"])) > div > :first-child",
+        ".document-editor li:has(> div > .task-meta > .task-people):not(:has(> div > .task-meta > .task-due)) > div > :first-child",
+        "@media (min-width: 768px) › html.keyboard-docked .app-shell.keyboard-open .main > :has(~ .split-row), html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)",
+        ".setting-text:has(> .level-dot) > :not(.level-dot)",
+        ".settings-detail-head > div:has(> h1 + .level-dot) > p",
+        ".checkbox-label:has(> span > small) > input",
+        ".document-outline li:has(> .document-outline-link) > button:first-child",
+        "@media (max-width: 700px) › .settings-empty:has(> :last-child:not(div, span)) > div",
+        "@container main (max-width: 700px) › .settings-empty:has(> :last-child:not(div, span)) > div",
+        ".modal-heading:has(.modal-heading-actions) > .icon-button",
+        "@media (max-width: 600px) › .modal-heading:has(.modal-heading-actions) > .icon-button",
+        ".pdf-block:not(:has(canvas, .pdf-card)) > a",
+        ".model-card, .model-block:not(:has(.model-card)) > a",
+        ".model-block:not(:has(.model-card)) > a::before",
+        ".model-block:is([data-title$=\".dxf\" i], [data-title$=\".dwg\" i]):not(:has(.model-card)) > a::before",
+        ".model-card:hover, .model-block:not(:has(.model-card)) > a:hover",
+        ".html-block:not(:has(.model-card)) > a",
+        ".html-block:not(:has(.model-card)) > a::before",
+        ".html-block:not(:has(.model-card)) > a:hover",
+        ".sheet-block:not(:has(.model-card)) > a",
+        ".sheet-block:not(:has(.model-card)) > a::before",
+        ".sheet-block[data-title$=\".csv\" i]:not(:has(.model-card)) > a::before",
+        ".sheet-block:not(:has(.model-card)) > a:hover",
+        ".office-block:not(:has(.model-card)) > a",
+        ".office-block:not(:has(.model-card)) > a::before",
+        ".office-block:is([data-title$=\".pptx\" i], [data-title$=\".odp\" i], [data-title$=\".ppt\" i]):not(:has(.model-card)) > a::before",
+        ".office-block:not(:has(.model-card)) > a:hover",
+        ".board-column:has(.wip-count.over) > header",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > legend",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:checked)",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:disabled)",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label > input",
+        ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:focus-visible)",
+        ".meeting-languages label:has(.meeting-languages-code) input[type=\"checkbox\"]",
+        ".record-card-wrap.has-row-timer .card-bottom, .record-card:has(> .row-timer-copy) .card-bottom"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules. The other subjects are turned round the same way: the neighbour that shows the state is asked with :has(+ …) (outline link, checkbox with an explanation, notebook radios, the meeting languages' code, a heading's close button, a dragged card's .card-bottom), a file block's or PDF's fallback link is a:not(.model-card) or a link not after .pdf-thumb, the over-limit board column asks its header, a sidebar row without sub-pages has span.tree-toggle, an empty state's text has the class .settings-empty-text (modules/ui/ui/form-primitives.tsx). body and html body in front of the notebook rules keep their old specificity. No tag and no type attribute as the only name of a subject: Chromium then restyles every such element."
+    },
+    {
+      "from": "app/block-display.css",
+      "names": [
+        ":is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"] .model-card, :is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"]:not(:has(.model-card)) > a",
+        ".pdf-block[data-display=\"full\"]:has(.pdf-inline) > a"
+      ],
+      "to": [
+        "app/block-display.css"
+      ],
+      "note": "Performance: as in app/globals.css, no subject without a class behind :has(). The link in a static file block is a:not(.model-card); the link of a PDF at full width follows the filled .pdf-inline-host (modules/pdf/ui/pdf-viewer.tsx)."
+    },
+    {
+      "from": "app/database-phone.css",
+      "names": [
+        ".modal.modal-sheet:is(.phone-action-sheet, .phone-quick-add, .phone-tool-sheet, .phone-quick-field-sheet, .meeting-popover-sheet:has(.phone-date)) .modal-heading h2"
+      ],
+      "to": [
+        "app/database-phone.css"
+      ],
+      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). The title rule names .modal-sheet.meeting-popover-sheet without :has(.phone-date), at the old specificity: its titles have this size anyway (modules/ui/ui/facade.css)."
+    },
+    {
+      "from": "tests/stylesheet.test.ts",
+      "names": [],
+      "to": [
+        "tests/stylesheet.test.ts"
+      ],
+      "note": "Two tests of the fork at the end: no :has() rule restyles more than it names (allow-list tests/fixtures/has-selectors-allowlist.json, empty), and the check itself. Upstream's brace and merge marker tests are unchanged."
+    },
+    {
+      "from": "modules/documents/ui/document-block-controls.tsx",
+      "names": [
+        "blockKeys",
+        "DocumentBlockControls"
+      ],
+      "to": [
+        "modules/documents/ui/document-block-controls.tsx"
+      ],
+      "note": "While typing, the typed block's new node takes over the handle key of the old one, so its handle is not mounted again on each key; positions and keys follow a key only when they belong to the document it changes (`placed`), else the handles are measured in the next frame."
+    },
+    {
+      "from": "modules/ui/ui/date-input.tsx",
+      "names": [
+        "DateInput"
+      ],
+      "to": [
+        "modules/ui/ui/date-input.tsx"
+      ],
+      "note": "data-timed on .date-input while a time shows, for the rule that puts everything but the date and time in a row of its own (app/globals.css)."
+    },
+    {
+      "from": "modules/editor-kit/task-due-plugin.ts",
+      "names": [
+        "TaskDue"
+      ],
+      "to": [
+        "modules/editor-kit/task-due-plugin.ts"
+      ],
+      "note": "The box with people and date is drawn ahead of the carets of others (side -101), right after the task's line, which asks its next sibling for it (app/globals.css)."
+    },
+    {
       "names": [],
       "to": [
         "tests/whiteboard-display-colors.test.ts"
@@ -111389,7 +111541,7 @@
       "to": [
         "tests/rights-values.test.ts"
       ],
-      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests."
+      "note": "Strict lint: typed values and parsed answers instead of casts. The search for hidden story points leaves ids and times out, whose digits can match by chance. Same tests."
     },
     {
       "from": "tests/rights/access-admin.ts",

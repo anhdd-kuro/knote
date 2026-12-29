@@ -46,6 +46,7 @@ import { requireBodySize } from "@/modules/files/upload-safety";
 import { uploadsDir } from "@/modules/platform/storage";
 import { readMultipartStream, sweepIncoming } from "@/modules/files/multipart-stream";
 import { boardCursors, moveCursor, watchBoard } from "@/modules/whiteboards/whiteboard-presence";
+import { ACCESS_CHECK_MS, PUSH_BACKLOG, RECHECK_MS } from "@/modules/whiteboards/whiteboard-push";
 import { notebookPeers, sheetTrash } from "@/modules/notebooks/notebook-organize";
 import { storageOverview } from "@/modules/admin/storage-overview";
 import { backendDiagnostics, installMethod } from "@/modules/admin/diagnostics";
@@ -238,7 +239,7 @@ import { filterAsync, mapAsync } from "@/modules/shared/each-async";
 import { onShutdown } from "@/modules/platform/cluster/runtime";
 import { workflowGet } from "@/modules/workflows/commands";
 import { workflowPost } from "@/modules/workflows/rest";
-import { withReadMemo } from "@/modules/platform/read-memo";
+import { withOwnReadMemo, withReadMemo } from "@/modules/platform/read-memo";
 import { managedNames, ownerRenameRefusals } from "@/modules/auth/member-name";
 import { inviteLinksEnabled, inviteLinksForcedOff, listInviteLinks } from "@/modules/workspaces/invite-links";
 import { inviteGroupNames, workspaceGroupMap } from "@/modules/workspaces/invite-groups";
@@ -1813,6 +1814,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       });
     }
     if (path.length === 3 && path[0] === "whiteboards" && path[2] === "cursors") {
+      let checked = 0;
       const page = await requirePage(user, z.uuid().parse(path[1]));
       // Notebooks share the channel: presenting and following (modules/notebooks/ui).
       if (page.kind !== "whiteboard" && page.kind !== "notebook") throw new HttpError(400, "Kein Whiteboard.");
@@ -1830,24 +1832,58 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       const shield = await streamProtection(user, page.id);
       const encoder = new TextEncoder();
       let stop = () => {};
+      const tab = url.searchParams.get("client");
+      const named = !user.apiScope && url.searchParams.get("account") === user.id;
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           const raw = (chunk: string) => controller.enqueue(encoder.encode(chunk));
           const guard = shield && guardUnlockedStream({ ...shield, send: raw, revoke: () => stop() });
           const send = guard ? guard.send : raw;
-          const unwatch = watchBoard(page.id, user.id, send);
+          const unwatch = watchBoard(
+            page.id,
+            user.id,
+            send,
+            (from) => named && (!tab || from !== tab) && (!guard || guard.open()) && Date.now() - checked < ACCESS_CHECK_MS && (controller.desiredSize ?? 0) > 0,
+          );
           // The instance stops: the browser reconnects to another one.
           const forget = onShutdown(() => stop());
-          const ping = setInterval(async () => {
+          let changes = 0,
+            over = false;
+          const look = async () => {
+            const asked = Date.now();
+            const seen = changes;
             try {
-              if (!(await boardAllowed())) return stop();
+              const allowed = await withOwnReadMemo(boardAllowed, false);
+              if (over) return;
+              if (!allowed) return stop();
+              if (seen === changes) checked = asked;
               send(": ping\n\n");
             } catch {
               stop();
             }
-          }, 15_000);
+          };
+          const ping = setInterval(look, ACCESS_CHECK_MS);
+          let recheck: ReturnType<typeof setTimeout> | undefined;
+          const lookSoon = () => {
+            recheck ??= setTimeout(async () => {
+              const seen = changes;
+              await look();
+              recheck = undefined;
+              if (!over && seen !== changes) lookSoon();
+            }, RECHECK_MS * (1 + Math.random()));
+          };
+          const unfollow = watchChanges(({ trees }) => {
+            if (!trees.has("*")) return;
+            changes++;
+            checked = 0;
+            lookSoon();
+          });
           stop = () => {
+            if (over) return;
+            over = true;
             clearInterval(ping);
+            clearTimeout(recheck);
+            unfollow();
             guard?.forget();
             unwatch();
             forget();
@@ -1856,11 +1892,12 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
             } catch {}
           };
           req.signal.addEventListener("abort", () => stop());
+          if (named) look().catch(() => stop());
         },
         cancel() {
           stop();
         },
-      });
+      }, new ByteLengthQueuingStrategy({ highWaterMark: PUSH_BACKLOG }));
       return new Response(stream, {
         headers: {
           "Content-Type": "text/event-stream; charset=utf-8",
