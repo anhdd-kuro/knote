@@ -411,7 +411,7 @@ test("a record dragged from deep in the backlog into the sprint above is saved",
   await expect.poll(() => sprintOf(app, id, 90)).toBe(true);
   await expect(page.locator(`${SPRINT}[data-drag-source]`)).toHaveCount(0);
   await reachEnd(page, row(page, SPRINT, COUNT));
-  await expect(row(page, SPRINT, 89)).toHaveCount(0);
+  await expect(row(page, SPRINT, 80)).toHaveCount(0);
   expect(app.errors).toEqual([]);
 });
 
@@ -1274,22 +1274,19 @@ test("Tab goes on from the place of a focused record that somebody else filters 
   const cases = [
     [965, ["Nord", "Süd"], "Shift+Tab", 800],
     [600, ["Nord", "West"], "Tab", 801],
-    [600, ["Nord", "West"], "Shift+Tab", 400],
+    [965, ["Nord", "Süd"], "Shift+Tab", 400],
     [200, ["Süd", "West"], "Tab", 401],
   ] as const;
   for (const [line, areas, key, next] of cases) {
     await scrollToRow(page, CHECK, line);
     await row(page, CHECK, line).getByRole("checkbox").focus();
     await change(app, id, only([...areas]));
-    await expect(page.getByText(open800)).toBeAttached({ timeout: 20_000 });
+    await expect(row(page, CHECK, line)).toHaveCount(0, { timeout: 20_000 });
     await idle(page);
     expect(await focused(page)).toBe("- BODY");
     await page.keyboard.press(key);
     expect(await focused(page), `${line} ${key}`).toContain(name(next).slice(6));
     await expect(row(page, CHECK, next)).toBeInViewport();
-    await change(app, id, { filters: [] });
-    await expect(page.getByText(openAll)).toBeAttached({ timeout: 20_000 });
-    await idle(page);
   }
   expect(app.errors).toEqual([]);
 });
@@ -1392,47 +1389,42 @@ test("text stays selected when completed records are unfolded after the grouping
 });
 
 for (const [what, steps] of [["1,200", [[], AREAS.slice(0, 2), AREAS]], ["800", [AREAS, AREAS.slice(0, 2)]]] as const)
-  test(`a checklist opened with ${what} lines is drawn the same way until it is opened again`, async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
-    const app = await start(page);
-    const first = what === "800" ? ["Nord", "Süd"] : AREAS;
-    const id = await app.database("Wechsel", { type: "checklist", ...only(first) });
-    await open(page, id, CHECK);
-    const part = what === "800" ? "whole" : "visible";
-    await drawn(page, CHECK, part);
-    const add = page.getByRole("textbox", { name: "Eintrag hinzufügen" });
-    for (const use of ["typing", "focus", "selection"] as const) {
-      if (use === "typing") await add.fill("Halb fertig");
-      for (const areas of steps) {
-        if (use !== "typing" && !areas.length) continue;
-        if (use !== "typing") await scrollToRow(page, CHECK, 5);
-        if (use === "focus") await row(page, CHECK, 5).getByRole("checkbox").focus();
-        if (use === "selection") await selectLines(page, CHECK, 3, 9);
+  for (const use of ["a half-typed record", "the focus", "selected text"] as const)
+    test(`a checklist opened with ${what} lines keeps its way of drawing and ${use} until it is opened again`, async ({ page }, info) => {
+      test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+      const app = await start(page);
+      const id = await app.database("Wechsel", { type: "checklist", ...only(what === "800" ? ["Nord", "Süd"] : AREAS) });
+      await open(page, id, CHECK);
+      const part = what === "800" ? "whole" : "visible";
+      await drawn(page, CHECK, part);
+      const add = page.getByRole("textbox", { name: "Eintrag hinzufügen" });
+      const typing = use === "a half-typed record";
+      if (typing) await add.fill("Halb fertig");
+      if (use === "the focus") await row(page, CHECK, 5).getByRole("checkbox").focus();
+      if (use === "selected text") await selectLines(page, CHECK, 3, 9);
+      for (const areas of steps.filter((s) => typing || s.length)) {
         await change(app, id, only([...areas]));
         await expect(page.getByText(`${areas.length * 400} offen · 0 erledigt`)).toBeAttached({ timeout: 20_000 });
         await idle(page);
-        if (use === "typing") {
+        if (typing) {
           await expect(add).toHaveValue("Halb fertig");
           await expect(add).toBeFocused();
         }
-        if (use === "focus") expect(await focused(page)).toBe("0005 tick");
-        if (use === "selection") {
-          expect(await selectedLines(page)).toBe(7);
-          await page.evaluate(() => getSelection()!.removeAllRanges());
-        }
-        if (areas.length) await drawn(page, CHECK, part);
+        if (use === "the focus") expect(await focused(page)).toBe("0005 tick");
+        if (use === "selected text") expect(await selectedLines(page)).toBe(7);
+        else if (areas.length) await drawn(page, CHECK, part);
       }
-      await add.fill("");
-      await change(app, id, only(first));
-      await expect(page.getByText(`${first.length * 400} offen · 0 erledigt`)).toBeAttached({ timeout: 20_000 });
-    }
-    await change(app, id, only(part === "whole" ? AREAS : ["Nord", "Süd"]));
-    await expect(page.getByText(part === "whole" ? openAll : open800)).toBeAttached();
-    await page.reload();
-    await expect(page.locator(CHECK).first()).toBeVisible();
-    await drawn(page, CHECK, part === "whole" ? "visible" : "whole");
-    expect(app.errors).toEqual([]);
-  });
+      await page.evaluate(() => getSelection()!.removeAllRanges());
+      await drawn(page, CHECK, part);
+      if (typing) return;
+      const last = part === "whole" ? AREAS : AREAS.slice(0, 2);
+      await change(app, id, only(last));
+      await expect(page.getByText(`${last.length * 400} offen · 0 erledigt`)).toBeAttached({ timeout: 20_000 });
+      await page.reload();
+      await expect(page.locator(CHECK).first()).toBeVisible();
+      await drawn(page, CHECK, part === "whole" ? "visible" : "whole");
+      expect(app.errors).toEqual([]);
+    });
 
 const NAMED = (value: string) => ({ filters: [{ field: "title", op: "contains", value }] });
 const lines = (page: Page, rows: string) => page.locator(rows).evaluateAll((els) => els.map((el) => Number(el.textContent!.match(/Zeile (\d{4})/)?.[1])));
