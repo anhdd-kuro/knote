@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { visiblePoll } from "@/modules/app-shell/visible-poll";
-import { LIVE_REFRESH_MS, POLL_REFRESH_MS, PRESENCE_REFRESH_MS, useWorkspaceSignals } from "@/modules/ui/ui/use-workspace-signals";
+import { LIVE_REFRESH_MS, myTasksChanged, POLL_REFRESH_MS, PRESENCE_REFRESH_MS, useWorkspaceSignals } from "@/modules/ui/ui/use-workspace-signals";
 import { useNotificationSoundAlerts } from "@/modules/notifications/ui/use-notification-sound-alerts";
 import { refreshFailed } from "../background-tasks";
 import type { PageDataState } from "./use-page-data";
@@ -32,6 +32,10 @@ export function useLiveSignals({ core, taskDay }: { core: PageDataState; taskDay
         .catch(refreshFailed);
     }, live ? LIVE_REFRESH_MS : POLL_REFRESH_MS);
   }, [refresh, live, backgroundRefresh]);
+  useSubscription(() => {
+    if (live || signedOut) return () => {};
+    return visiblePoll(myTasksChanged, LIVE_REFRESH_MS);
+  }, [live, signedOut]);
   // With the signal, the open page in between: the person stays present on it.
   useSubscription(() => {
     if (!live) return () => {};

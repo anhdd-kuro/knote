@@ -3645,6 +3645,17 @@ const pages: Scene[] = [
     },
   },
   { id: "tasks", group: "Pages", title: "My tasks", path: "#tasks", covers: ["modules/tasks/ui/my-records.tsx", "modules/tasks/ui/my-tasks-add.tsx", "modules/tasks/ui/my-tasks-data.ts", "modules/tasks/ui/my-tasks-row.tsx", "modules/tasks/ui/task-classes.ts", "modules/editor-kit/ui/task-status-menu.tsx"] },
+  {
+    id: "tasks-unavailable",
+    group: "Pages",
+    title: "My tasks – could not load",
+    covers: ["modules/tasks/ui/my-tasks.tsx", "modules/tasks/ui/my-tasks-data.ts"],
+    steps: async (page, ctx) => {
+      await page.route("**/api/tasks?**", (route) => route.abort());
+      await ctx.open("#tasks");
+      await page.locator(".my-tasks").getByRole("button", { name: "Try again" }).waitFor();
+    },
+  },
   // "Filters" (#612): a panel below the chip on larger screens, the bottom
   // sheet on phones – the same choices.
   {
@@ -3653,6 +3664,7 @@ const pages: Scene[] = [
     title: "My tasks – filters",
     covers: [
       "modules/tasks/ui/my-tasks.tsx",
+      "modules/tasks/ui/my-tasks-actions.ts",
       "modules/tasks/ui/my-tasks-filters.tsx",
       "modules/tasks/ui/my-tasks-search.tsx",
       "modules/ui/ui/chip-popover.tsx",
