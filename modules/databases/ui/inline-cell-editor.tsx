@@ -88,12 +88,14 @@ export function InlineCellEditor({
         clearTimeout(timer.current);
         // After a moment: the focus may come back (a tap on the editor's
         // own list), and the editor saves on its blur first.
-        timer.current = setTimeout(() => {
+        const leave = (waited: boolean) => {
           const active = document.activeElement;
           if (!box.current || box.current.contains(active)) return;
-          if (active && active !== document.body && !outside(active)) return;
-          latestCloseRef.current?.();
-        }, 120);
+          const inLayer = !!active && active !== document.body && !outside(active);
+          if (box.current.querySelector("[data-saving]") || (waited && inLayer)) timer.current = setTimeout(leave, 120, true);
+          else if (!inLayer) latestCloseRef.current?.();
+        };
+        timer.current = setTimeout(leave, 120, false);
       }}
     >
       <InlineCell.Provider value={true}>{children}</InlineCell.Provider>

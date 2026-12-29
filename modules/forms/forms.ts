@@ -8,12 +8,13 @@ import { requireModule } from "@/modules/feature-modules/instance-modules";
 import { z } from "zod";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
 import { HIDDEN_FIELD_MESSAGE, fieldWriteMessage, publicWritable } from "@/modules/record-access/field-access";
-import { and, asc, eq, getTableColumns, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { one, id, nowText } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { filesTable } from "@/modules/platform/db-schema/files";
+import { fileLinksTable } from "@/modules/files/db-schema/file-links";
 import { formDraftsTable } from "@/modules/platform/db-schema/form-drafts";
 import { formsTable } from "@/modules/platform/db-schema/forms";
 import { membersTable } from "@/modules/platform/db-schema/members";
@@ -121,6 +122,14 @@ export async function getForm(token: string, user: Identity | null) {
 async function exists(table: PgTable, where: SQL | undefined) {
   return (await orm.select({ one: sql`1` }).from(table).where(where).limit(1)).length > 0;
 }
+const fileOfDatabase = (fileId: string, pageId: string, linked: boolean) =>
+  and(
+    eq(filesTable.id, fileId),
+    or(
+      eq(filesTable.page_id, pageId),
+      linked ? inArray(filesTable.id, orm.select({ id: fileLinksTable.file_id }).from(fileLinksTable).where(eq(fileLinksTable.page_id, pageId))) : undefined,
+    ),
+  );
 // The properties of a page's database, or undefined without a database.
 export async function databaseFields(pageId: string): Promise<Field[] | undefined> {
   const [db] = await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).limit(1);
@@ -233,14 +242,14 @@ export async function saveFormSubmission(
     if (f.type === "files" && Array.isArray(value))
       for (const url of value)
         if (
-          !(await exists(filesTable, and(eq(filesTable.id, String(url).split("/").pop() || ""), eq(filesTable.page_id, pageId))))
+          !(await exists(filesTable, fileOfDatabase(String(url).split("/").pop() || "", pageId, memberSubmission)))
         )
           throw new HttpError(400, `${f.name}: Datei nicht gefunden.`);
   }
   const rid = id();
   // Formatted answers (#1269, modules/database-model/form-rich-text.ts), cleaned once more:
   // pictures only as files of this database.
-  const rich = await richAnswers(pageId, fields, config, result.cells);
+  const rich = await richAnswers(pageId, fields, config, result.cells, memberSubmission);
   // A required answer that only held what cleaning removed is no answer.
   for (const { field, value } of rich.values())
     if (asked.requiredFields.includes(field.id) && richAnswerEmpty(value)) throw new HttpError(400, `${field.name}: Bitte ausfüllen.`);
@@ -327,7 +336,7 @@ type RichAnswer = { field: Field; target: "document" | "property"; value: string
 // safe links, pictures only as files of this database that exist (the
 // form route put in only this request's uploads; a member's in-app form
 // uploaded them before).
-async function richAnswers(pageId: string, fields: Field[], config: FormConfig, cells: Row["cells"]) {
+async function richAnswers(pageId: string, fields: Field[], config: FormConfig, cells: Row["cells"], memberSubmission: boolean) {
   const out = new Map<string, RichAnswer>();
   for (const field of fields) {
     const target = richTarget(field, config);
@@ -336,7 +345,7 @@ async function richAnswers(pageId: string, fields: Field[], config: FormConfig, 
     const known = new Set<string>();
     for (const ref of richAnswerImages(value)) {
       const fid = FILE_REF.exec(ref)?.[1];
-      if (fid && (await exists(filesTable, and(eq(filesTable.id, fid), eq(filesTable.page_id, pageId), isNull(filesTable.deleted_at))))) known.add(ref);
+      if (fid && (await exists(filesTable, and(fileOfDatabase(fid, pageId, memberSubmission), isNull(filesTable.deleted_at))))) known.add(ref);
     }
     out.set(field.id, { field, target, value: cleanRichAnswer(value, (ref) => (known.has(ref) ? ref : null)) });
   }
