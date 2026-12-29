@@ -51652,6 +51652,26 @@
       "note": "The schema 93 test drops the fork's trigger cache_tree_pages_update before it drops pages.seq, which the trigger names; the migration makes it anew."
     },
     {
+      "from": "modules/document-model/journal-options.ts",
+      "names": [
+        "setJournalOptions"
+      ],
+      "to": [
+        "modules/document-model/journal-options.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
+    },
+    {
+      "from": "modules/admin/instance-settings-events.ts",
+      "names": [
+        "instanceSettingsChanged"
+      ],
+      "to": [
+        "modules/admin/instance-settings-events.ts"
+      ],
+      "note": "Fork: calls treeChangedOnCommit() for all workspaces when trashDays changes, for admin.settings and the import of the settings file alike."
+    },
+    {
       "from": "tests/number-unit.test.ts",
       "names": [],
       "to": [
@@ -113007,26 +113027,6 @@
         "app/new-page-dialog.css"
       ],
       "note": "Notion style: the start tiles are 64 px high instead of square, so the Office row is in view."
-    },
-    {
-      "from": "modules/document-model/journal-options.ts",
-      "names": [
-        "setJournalOptions"
-      ],
-      "to": [
-        "modules/document-model/journal-options.ts"
-      ],
-      "note": "Fork: calls treeChangedOnCommit() (modules/workspaces/workspace-live.ts), so every tab of the workspace loads the bootstrap; tests/bootstrap-signals.test.ts names the field."
-    },
-    {
-      "from": "modules/admin/instance-settings-events.ts",
-      "names": [
-        "instanceSettingsChanged"
-      ],
-      "to": [
-        "modules/admin/instance-settings-events.ts"
-      ],
-      "note": "Fork: calls treeChangedOnCommit() for all workspaces when trashDays changes, for admin.settings and the import of the settings file alike."
     }
   ]
 }
