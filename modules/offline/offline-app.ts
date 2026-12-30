@@ -21,6 +21,7 @@ import {
   type AppOfflineBridge,
   type OfflineStore,
 } from "@/modules/ui/offline-store";
+import { originalOfSmall } from "@/modules/shared/offline-keys";
 
 export type AppOfflineFetch = {
   fetch: typeof fetch;
@@ -98,7 +99,8 @@ export function appOfflineFetch(
     if (!kind || !(await on())) return false;
     tried.add(img);
     const url = new URL(src, origin);
-    const stored = await lookup(kind, url.pathname + url.search).catch(() => false as const);
+    const key = url.pathname + url.search;
+    const stored = await lookup(kind, originalOfSmall(key) ?? key).catch(() => false as const);
     if (!stored || !stored.ok) return false;
     img.removeAttribute("srcset");
     img.src = createUrl(await stored.blob());

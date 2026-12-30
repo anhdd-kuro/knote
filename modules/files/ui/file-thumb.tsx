@@ -10,6 +10,7 @@ import { isSheetName, sheetKindOf } from "@/modules/files/sheet-files";
 import { isOfficeName, isPresentationKind, officeKindOf } from "@/modules/files/office-files";
 import type { MediaItem } from "@/modules/files/media-library";
 import { PdfThumbnail } from "@/modules/ui/ui/pdf-loader";
+import { SmallPicture } from "./small-picture";
 
 export type ThumbFile = Pick<MediaItem, "name" | "url" | "kind">;
 
@@ -19,7 +20,7 @@ export { fileViewerProps } from "@/modules/files/file-viewer-props";
 export function FileThumb({ file, size = 36, compact = false }: { file: ThumbFile; size?: number; compact?: boolean }) {
   const weight: IconWeight = "duotone";
   if (file.kind === "image")
-    return <img src={file.url} alt="" loading="lazy" decoding="async" />;
+    return <SmallPicture url={file.url} decoding="async" />;
   if (file.kind === "video") return <FileVideo size={size} aria-hidden />;
   if (file.kind === "audio") return <FileAudio size={size} aria-hidden />;
   if (file.kind === "pdf") return compact ? <FilePdf size={size} weight={weight} aria-hidden /> : <PdfThumbnail src={file.url} width={180} />;

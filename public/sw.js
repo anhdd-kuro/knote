@@ -82,6 +82,7 @@ self.addEventListener("message", (event) => {
     offlineEnabled = undefined;
     staticCache = undefined;
   }
+  if (event.data?.type === "flowplan-small-pictures") event.ports?.[0]?.postMessage(true);
 });
 // A second tab may still lazy-load code from its original build.
 async function retireBuilds(build, sourceId) {
@@ -275,6 +276,13 @@ function fileKey(url) {
   const search = url.search.slice(1).split("&").filter((part) => !part.startsWith("v=")).join("&");
   return url.pathname + (search ? `?${search}` : "");
 }
+function originalOfSmall(key) {
+  const [path] = key.split("?", 1);
+  const search = key.slice(path.length);
+  if (!FILE_EXACT.test(path) || !SMALL_PICTURE.test(search)) return null;
+  const rest = search.slice(1).split("&").filter((part) => part !== "w=640");
+  return rest.length ? `${path}?${rest[0]}` : path;
+}
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   const kind = offlineKind(event.request, url);
@@ -283,6 +291,8 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       if (!(await offlineReady())) return fetch(event.request);
       if (kind === "drawio") return drawioFile(event.request, url);
+      const original = originalOfSmall(url.pathname + url.search);
+      if (original) return networkFirst(new Request(original, event.request), DATA_CACHE, fileKey(new URL(original, url)));
       return networkFirst(
         event.request,
         kind === "static" ? await currentStaticCache() : DATA_CACHE,
@@ -333,6 +343,8 @@ const PAGE_EXACT = new RegExp(`^/api/pages/(${UUID})$`, "i");
 const ROW_KEY = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})(?:[/?]|$)`, "i");
 const ROW_EXACT = new RegExp(`^/api/pages/(${UUID})/rows/(${UUID})$`, "i");
 const FILE_KEY = new RegExp(`^/api/files/(${UUID})(?:[/?]|$)`, "i");
+const FILE_EXACT = new RegExp(`^/api/files/${UUID}$`, "i");
+const SMALL_PICTURE = /^\?(?:(?:v=[^&]*&)?w=640|w=640&v=[^&]*)$/;
 const FILE_REF = new RegExp(`/api/files/(${UUID})`, "gi");
 // Flashcard decks studied in the last 14 days, whole (lib/offline-plan.ts planStudy).
 const STUDY_KEY = new RegExp(`^/api/pages/(${UUID})/study\\?offline=1$`, "i");

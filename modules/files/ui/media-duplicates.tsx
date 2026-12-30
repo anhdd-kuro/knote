@@ -18,6 +18,7 @@ import { Modal } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { SmallPicture } from "./small-picture";
 import type { MediaItem, MediaKind } from "@/modules/files/media-library";
 import type { DuplicateGroup, MergeBlocker } from "@/modules/files/duplicate-types";
 
@@ -263,7 +264,7 @@ function Group({
           <li key={file.id} className="media-duplicate-file display-grid gap-fixed-3 min-w-0">
             <a className="media-thumb" href={file.url} target="_blank" rel="noopener noreferrer" aria-label={t(`${file.name} öffnen`, `Open ${file.name}`)}>
               {file.kind === "image" ? (
-                <img src={file.url} alt="" loading="lazy" />
+                <SmallPicture url={file.url} />
               ) : file.kind === "pdf" ? (
                 <FilePdf size={32} />
               ) : (

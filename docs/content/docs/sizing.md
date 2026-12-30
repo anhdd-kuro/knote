@@ -86,6 +86,7 @@ Ein Prozess nutzt für Anfragen im Wesentlichen einen Kern. Mit `FLOWPLAN_PROCES
 
 - **Wann:** ein Server mit freien Kernen und mehr als etwa 100 Personen, die gleichzeitig arbeiten. Darunter bleibt es beim Standard `1`.
 - **Arbeitsspeicher:** etwa 300–450 MB mehr je Prozess.
+- **Kleine Bilder** von Fotos in Ordnern und unter Medien belegen davon bis zu 64 MB je Prozess. Nach einem Neustart werden sie neu gezeichnet. {since=0.17.1}
 - **SQLite und Litestream** bleiben sicher: Die Prozesse teilen sich die Datenbankdatei, Sicherungen laufen wie bisher.
 - **Im Cluster** zählt jeder Prozess als eigene Instanz, mit eigenem PostgreSQL-Pool und eigener Redis-Verbindung.
 - **Instanz umziehen** auf einen anderen Server: dafür auf einen Prozess zurückstellen.

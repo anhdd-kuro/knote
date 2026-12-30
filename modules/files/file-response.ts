@@ -17,7 +17,7 @@ export function fileTag(file: { id: string; name: string; mime: string; content_
   const digest = createHash("sha256").update([file.content_key || file.id, file.name, file.mime, stored.size, Math.floor(stored.mtimeMs), view].join("\n")).digest("base64url").slice(0, 27);
   return `"f-${digest}"`;
 }
-function tagNamed(header: string | null, tag: string) {
+export function tagNamed(header: string | null, tag: string) {
   if (!header) return false;
   return header.split(",").some((t) => {
     const v = t.trim();

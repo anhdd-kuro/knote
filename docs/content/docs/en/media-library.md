@@ -13,6 +13,8 @@ keywords: media library, media, reuse, existing image, existing file, duplicate,
 - **With @**: the [mention dialog](/links-and-mentions) also finds files by name and inserts a link to the file.
 - **From Media**: every file's menu (right-click, long-press on touch screens) has **As a record in a database …** – a new record named after the file, with the file in a Files property, as when you [drop files onto a database](/databases#drop-files-onto-a-database) – and **Insert into page …**, which adds the file's block at the end of a page.
 
+Media, its duplicates and the dialogs that pick a file from it show photos as [small pictures](/folders#find-and-view-files); documents, covers and downloads use the original. {since=0.17.1}
+
 For files from a [folder](/folders), Media names the folder and opens it with a click. Their menu has **Move …**, and every file's menu has **Copy to folder …**. {since=0.17.0}
 
 Reusing doesn't copy the file: it stays a file of its page, takes up storage once and keeps its address. Whoever can read the page you inserted it into sees it there – as long as that page shows it, also through a share link or a publication of that page. Nobody else gets access this way: a file of a private page stays hidden from people who can read neither that page nor one that shows it. In [encrypted spaces](/encrypted-spaces) files can't be reused. A file moved to the trash is missing everywhere it is shown.

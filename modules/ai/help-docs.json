@@ -8386,6 +8386,7 @@
    "anchor": "dateien-finden-und-ansehen",
    "paragraphs": [
     "– Liste oder Kacheln: Der Umschalter rechts oben wechselt die Darstellung. Das Gerät merkt sie sich, ebenso die Sortierung nach Name, Datum, Größe, Art oder Person.",
+    "– Vorschaubilder: Fotos (JPEG, PNG und WebP) kommen in der Liste und in den Kacheln als kleine Bilder an, damit ein Ordner mit vielen Fotos schnell aufgeht. Vorschau und Download nehmen immer das Original. Dateien unter 100 KB, Dateien über 32 MB, Bilder über 40 Megapixel (WebP und progressive Bilder über 20), sehr lange oder hohe Bilder, die auch klein noch über 1 MB groß wären, und animierte Bilder zeigen auch hier das Original. Ist auf dem Gerät die Offline-Nutzung eingeschaltet (Browser und Desktop-App), laden Liste und Kacheln immer die Originale, damit die gespeicherten Fotos vollständig und aktuell bleiben. {since=0.17.1}",
     "– Filtern: nach einem Teil des Namens, nach der Art und – wenn mehrere Leute hochgeladen haben – nach der Person.",
     "– Öffnen: Ein Klick zeigt Bilder, PDFs, Tabellen, Office-Dateien und 3D-Modelle in der gewohnten Vorschau.",
     "– Bearbeiten: Office-Dateien bearbeitest du direkt hier und legst neue an.",
@@ -12586,6 +12587,7 @@
     "– Als Cover: In Cover ändern listet der Reiter Mediathek die Bilder des Arbeitsbereichs.",
     "– Mit @: Der Erwähnen-Dialog findet auch Dateien nach ihrem Namen und fügt einen Link auf die Datei ein.",
     "– Aus Medien: Das Menü jeder Datei (Rechtsklick, auf Touchscreens lange drücken) hat Als Eintrag in Datenbank … – ein neuer Eintrag mit dem Namen der Datei, die Datei in einer Dateien-Eigenschaft, wie wenn du Dateien auf eine Datenbank ziehst – und In Seite einfügen …, das den Block der Datei ans Ende einer Seite setzt.",
+    "Medien, seine Duplikate und die Dialoge, die daraus eine Datei auswählen, zeigen Fotos als kleine Bilder; Dokumente, Cover und Downloads nehmen das Original. {since=0.17.1}",
     "Bei Dateien aus einem Ordner nennt Medien den Ordner und öffnet ihn mit einem Klick. Ihr Menü hat Verschieben …, das Menü jeder Datei In Ordner kopieren …. {since=0.17.0}",
     "Beim Wiederverwenden wird die Datei nicht kopiert: Sie bleibt eine Datei ihrer Seite, belegt den Speicher einmal und behält ihre Adresse. Wer die Seite lesen kann, in die du sie eingefügt hast, sieht sie dort – solange die Seite sie zeigt, auch über einen Freigabelink oder eine Veröffentlichung dieser Seite. Sonst bekommt niemand so Zugriff: Eine Datei einer privaten Seite bleibt allen verborgen, die weder diese Seite noch eine Seite lesen können, die sie zeigt. In verschlüsselten Bereichen lassen sich Dateien nicht wiederverwenden. Eine Datei im Papierkorb fehlt überall, wo sie gezeigt wird."
    ]
@@ -19335,6 +19337,7 @@
     "Ein Prozess nutzt für Anfragen im Wesentlichen einen Kern. Mit FLOWPLAN_PROCESSES=auto (oder einer Zahl) laufen im Container mehrere Prozesse hinter demselben Port; die Hintergrundaufgaben laufen einmal, in Prozess 1. Gemessen auf 4 vCPU mit 200 dauerhaft aktiven Testnutzern sanken die langsamsten 5 % der Lesezugriffe von 1,6 s auf 0,5 s, der Durchsatz stieg von 174 auf 245 Anfragen pro Sekunde; bis etwa 100 Nutzer ist ein Prozess genauso schnell.",
     "– Wann: ein Server mit freien Kernen und mehr als etwa 100 Personen, die gleichzeitig arbeiten. Darunter bleibt es beim Standard 1.",
     "– Arbeitsspeicher: etwa 300–450 MB mehr je Prozess.",
+    "– Kleine Bilder von Fotos in Ordnern und unter Medien belegen davon bis zu 64 MB je Prozess. Nach einem Neustart werden sie neu gezeichnet. {since=0.17.1}",
     "– SQLite und Litestream bleiben sicher: Die Prozesse teilen sich die Datenbankdatei, Sicherungen laufen wie bisher.",
     "– Im Cluster zählt jeder Prozess als eigene Instanz, mit eigenem PostgreSQL-Pool und eigener Redis-Verbindung.",
     "– Instanz umziehen auf einen anderen Server: dafür auf einen Prozess zurückstellen.",
@@ -31230,6 +31233,7 @@
    "anchor": "find-and-view-files",
    "paragraphs": [
     "– List or tiles: the switch at the top right changes the layout. Your device remembers it, as well as the order by name, date, size, kind or person.",
+    "– Previews: photos (JPEG, PNG and WebP) arrive in the list and the tiles as small pictures, so a folder with many photos opens quickly. The preview and the download always use the original. Small files under 100 KB, files over 32 MB, pictures over 40 megapixels (WebP and progressive pictures over 20), very long or tall pictures that would still be over 1 MB when small, and animated pictures show the original here too. When offline use is switched on for the device (browser and desktop app), the list and the tiles always load the originals, so the stored photos stay complete and up to date. {since=0.17.1}",
     "– Filter: by part of the name, by kind and – if several people uploaded files – by person.",
     "– Open: a click shows images, PDFs, spreadsheets, Office files and 3D models in the usual preview.",
     "– Edit: you edit office files right here and create new ones.",
@@ -35427,6 +35431,7 @@
     "– As a cover: in Change cover, the Media library tab lists the images of the workspace.",
     "– With @: the mention dialog also finds files by name and inserts a link to the file.",
     "– From Media: every file's menu (right-click, long-press on touch screens) has As a record in a database … – a new record named after the file, with the file in a Files property, as when you drop files onto a database – and Insert into page …, which adds the file's block at the end of a page.",
+    "Media, its duplicates and the dialogs that pick a file from it show photos as small pictures; documents, covers and downloads use the original. {since=0.17.1}",
     "For files from a folder, Media names the folder and opens it with a click. Their menu has Move …, and every file's menu has Copy to folder …. {since=0.17.0}",
     "Reusing doesn't copy the file: it stays a file of its page, takes up storage once and keeps its address. Whoever can read the page you inserted it into sees it there – as long as that page shows it, also through a share link or a publication of that page. Nobody else gets access this way: a file of a private page stays hidden from people who can read neither that page nor one that shows it. In encrypted spaces files can't be reused. A file moved to the trash is missing everywhere it is shown."
    ]
@@ -42176,6 +42181,7 @@
     "One process uses essentially one core for requests. With FLOWPLAN_PROCESSES=auto (or a number), the container runs several processes behind the same port; the background jobs run once, in process 1. Measured on 4 vCPU with 200 busy load-test users, the slowest 5 % of reads went from 1.6 s to 0.5 s and throughput from 174 to 245 requests per second; with up to about 100 users, one process is just as fast.",
     "– When: a host with spare cores and more than about 100 people working at the same moment. Below that, keep the default 1.",
     "– Memory: about 300–450 MB more per process.",
+    "– Small pictures of photos in folders and in Media take up to 64 MB of it in each process. They are drawn again after a restart. {since=0.17.1}",
     "– SQLite and Litestream stay safe: the processes share the database file; backups work as before.",
     "– In a cluster, each process counts as an instance of its own, with its own PostgreSQL pool and Redis connection.",
     "– Moving an instance to another server: switch back to one process for it.",

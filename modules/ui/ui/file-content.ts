@@ -28,13 +28,13 @@ const SELECTOR = 'img[src*="/api/files/"],video[src*="/api/files/"],video[poster
 
 // The address with the file's mark; unchanged for files that did not
 // change while this page was open, and for earlier versions.
-function markedAddress(address: string): string {
+export function markedAddress(address: string): string {
   const id = idIn(address);
   const mark = id && marks.get(id);
   if (!mark || address.includes("fileVersion=")) return address;
   const [rest, hash] = address.split("#");
   const [path, query = ""] = rest.split("?");
-  const kept = query.split("&").filter((part) => part && !part.startsWith("v="));
+  const kept = query.split("&").filter((part) => part && part !== "w=640" && !part.startsWith("v="));
   return `${path}?${[...kept, `v=${mark}`].join("&")}${hash ? `#${hash}` : ""}`;
 }
 
