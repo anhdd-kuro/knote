@@ -221,19 +221,28 @@ test("library rename keeps the draft after refusal and ignores IME Enter", async
 test("a refused cross-space check stops the move and permits a retry", async (t) => {
   const { render, props, closed } = mount(t);
   const moved: string[] = [];
-  replies.push(refused, async () => win.Response.json({ foreign: [] }));
+  replies.push(
+    async () => win.Response.json({ spaces: [space.id, "second"], refused: [] }),
+    refused,
+    async () => win.Response.json({ foreign: [] }),
+  );
   await render(h(MovePageDialog, {
     ...props, page, currentWorkspace: "work", workspaces: [],
     current: { pages: [page], spaces: [space, { ...space, id: "second", name: "Destination" }] },
     onMove: async ({ spaceId }) => { moved.push(spaceId); return true; },
   }));
+  assert.deepEqual(JSON.parse(calls[0].body), { action: "page.movePlaces", pageId: page.id, toWorkspaceId: space.workspace_id });
   const target = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent.includes("Destination"));
   assert.ok(target);
   await act(async () => target.click());
+  const check = { action: "page.moveCheck", workspaceId: space.workspace_id, pageId: page.id, spaceId: "second" };
   await click("Move");
+  assert.deepEqual(JSON.parse(calls[1].body), check);
   assert.equal(moved.length, 0);
+  assert.equal(closed.length, 0);
   assert.equal(button("Move").disabled, false);
   await click("Move");
+  assert.deepEqual(JSON.parse(calls[2].body), check);
   assert.deepEqual(moved, ["second"]);
   assert.equal(closed.length, 1);
 });
