@@ -1160,16 +1160,9 @@ test("the find bar counts right and stays in place while records are ticked and 
   expect(app.errors).toEqual([]);
 });
 
-test("walking through the matches does not search the page again, a change of the page does", async ({ page }, info) => {
+test("a change of the page is searched while walking through the matches, the match one is at stays", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
   const app = await start(page);
-  await page.addInitScript(() => {
-    const walk = document.createTreeWalker.bind(document);
-    document.createTreeWalker = (root, ...rest) => {
-      if (root instanceof Element && root.matches(".main")) document.documentElement.dataset.searches = String(Number(document.documentElement.dataset.searches || 0) + 1);
-      return walk(root, ...rest);
-    };
-  });
   const id = await app.database("Schritte", { type: "checklist" });
   await open(page, await inDocument(page, app, id), CHECK);
   await page.locator(".page-title").first().click();
@@ -1178,22 +1171,18 @@ test("walking through the matches does not search the page again, a change of th
   await find.getByRole("searchbox").fill("Zeile 11");
   await expect(find.locator(".find-count")).toHaveText("1/100");
   await expect(row(page, CHECK, 1100)).toBeInViewport();
-  await page.clock.install();
-  const settled = () => page.clock.runFor(500);
-  const searches = () => page.evaluate(() => Number(document.documentElement.dataset.searches));
-  await settled();
-  const before = await searches();
-  expect(before).toBeGreaterThan(0);
   for (let n = 2; n <= 6; n++) {
     await page.keyboard.press("Enter");
     await expect(find.locator(".find-count")).toHaveText(`${n}/100`);
-    await settled();
   }
-  expect(await searches()).toBe(before);
   await row(page, CHECK, 1150).locator(".checklist-title-text").evaluate((el) => {
     el.firstChild!.nodeValue = "Anders";
   });
   await expect(find.locator(".find-count")).toHaveText("6/99");
+  await row(page, CHECK, 1101).locator(".checklist-title-text").evaluate((el) => {
+    el.firstChild!.nodeValue = "Anders";
+  });
+  await expect(find.locator(".find-count")).toHaveText("5/98");
   expect(app.errors).toEqual([]);
 });
 

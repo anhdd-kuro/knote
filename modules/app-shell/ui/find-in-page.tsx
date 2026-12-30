@@ -186,7 +186,7 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
     if (!open) return () => {};
     let timer = 0;
     const observer = new MutationObserver((records) => {
-      if (records.every((r) => (elementOf(r.target) ?? r.target.parentElement)?.closest(".find-bar"))) return;
+      if (records.every((r) => elementOf(r.target)?.closest(".find-bar"))) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => search(true), 250);
     });

@@ -95900,7 +95900,7 @@
       "to": [
         "tests/browser/table-virtual-rows.spec.ts"
       ],
-      "note": "Strict lint (sync 0b56ce93): answers and rows are read with zod, values are typed, no assertions, voids or fixed sleeps; what it asserts is upstream's. Split in two tests (no test.setTimeout). Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones."
+      "note": "Strict lint (sync 0b56ce93): answers and rows are read with zod, values are typed, no assertions, voids or fixed sleeps; what it asserts is upstream's. Split in two tests (no test.setTimeout). Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. The find bar test in a document also runs on a slowed processor."
     },
     {
       "from": "tests/browser/whiteboard-ios-undo.spec.ts",
