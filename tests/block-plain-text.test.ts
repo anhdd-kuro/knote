@@ -8,7 +8,7 @@ import { blockRange, documentBlocks } from "../modules/document-model/document-b
 
 after(closeWindow);
 
-function textOf(html: string, pick: (type: string, level: number) => boolean = (_type, level) => level === 0) {
+function textOf(html: string, pick: (type: string, level: number) => boolean = (_type, level) => level === 0, source: "shortcut" | "menu" = "shortcut") {
   const { editor } = editorOf(html);
   const { doc } = editor.state;
   const positions = documentBlocks(doc)
@@ -16,7 +16,7 @@ function textOf(html: string, pick: (type: string, level: number) => boolean = (
     .map((b) => b.pos);
   const range = blockRange(doc, positions);
   const $at = doc.resolve(range.from);
-  const text = chosenBlocksText(range.blocks.map((b) => b.node), $at.parent, $at.index());
+  const text = chosenBlocksText(range.blocks.map((b) => b.node), $at.parent, $at.index(), source);
   editor.destroy();
   return text;
 }
@@ -30,6 +30,13 @@ test("lists: one line per item with its marker, sub-items indented", () => {
     textOf(html),
     "Titel\n\n- Eins\n  - Tief\n    1. Ganz tief\n- Zwei\n\n9. Neun\n10. Zehn\n    - Darunter\n\n[ ] Offen\n[x] Fertig\n  [ ] Teil\n\nEnde",
   );
+});
+
+test("menu copy and cut omit generated bullets, preserving typed hyphens, nested lists and numbers", () => {
+  const html = "<p>- Literal</p><ul><li><p>Alpha</p><ul><li><p>Beta</p></li></ul></li></ul><ol><li><p>Gamma</p></li></ol>";
+  assert.equal(textOf(html, undefined, "menu"), "- Literal\n\nAlpha\n  Beta\n\n1. Gamma");
+  assert.equal(textOf(html), "- Literal\n\n- Alpha\n  - Beta\n\n1. Gamma");
+  assert.equal(textOf("<ul><li><p>- Literal</p></li></ul>", (type) => type === "listItem", "menu"), "- Literal");
 });
 
 test("single items keep their markers and numbers", () => {

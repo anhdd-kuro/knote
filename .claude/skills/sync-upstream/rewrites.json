@@ -116931,6 +116931,38 @@
         "File"
       ],
       "note": "Use the file type inferred from readableFile and pick output metadata from StoredFile."
+    },
+    {
+      "from": "modules/documents/block-plain-text.ts",
+      "names": [
+        "itemText",
+        "rowText",
+        "blockText",
+        "blocksText",
+        "chosenBlocksText"
+      ],
+      "to": [
+        "modules/documents/block-plain-text.ts"
+      ],
+      "note": "Only keyboard shortcuts add generated bullet markers in plain text. Preserve authored hyphens, ordered and task markers, and indentation."
+    },
+    {
+      "from": "modules/documents/ui/document-block-controls.tsx",
+      "names": [
+        "DocumentBlockControls"
+      ],
+      "to": [
+        "modules/documents/ui/document-block-controls.tsx"
+      ],
+      "note": "Distinguish menu and selection bar clipboard actions from shortcuts without changing the formatted slice."
+    },
+    {
+      "from": "tests/block-plain-text.test.ts",
+      "names": [],
+      "to": [
+        "tests/block-plain-text.test.ts"
+      ],
+      "note": "Check the menu and shortcut versions of the same list, including literal hyphens and nested items."
     }
   ]
 }

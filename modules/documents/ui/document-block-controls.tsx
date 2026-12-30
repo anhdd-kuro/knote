@@ -1593,7 +1593,7 @@ export function DocumentBlockControls({
   // The chosen blocks as the clipboard holds them: HTML that the editor
   // reads back as the same blocks (also in another page), and plain text
   // for other apps.
-  function clipboardData() {
+  function clipboardData(source: "shortcut" | "menu") {
     const slice = chosenSlice();
     if (!editor || !slice) return null;
     const { dom } = editor.view.serializeForClipboard(slice);
@@ -1601,14 +1601,14 @@ export function DocumentBlockControls({
     const { doc } = editor.state;
     const range = blockRange(doc, selected.current);
     const $at = doc.resolve(range.from);
-    const text = chosenBlocksText(range.blocks.map((block) => block.node), $at.parent, $at.index());
+    const text = chosenBlocksText(range.blocks.map((block) => block.node), $at.parent, $at.index(), source);
     return { html: dom.innerHTML, text };
   }
   // "Kopieren" and "Ausschneiden" in the block menu and the bar of the
-  // selection mode (#263): what ⌘C and ⌘X do with chosen blocks.
+  // selection mode (#263) omit bullet markers from the plain text.
   function toClipboard(cut: boolean) {
     if (!editor) return;
-    const data = clipboardData();
+    const data = clipboardData("menu");
     if (!data) return;
     if (cut && !editor.isEditable) return;
     const before = editor.state.doc;
@@ -1808,7 +1808,7 @@ export function DocumentBlockControls({
       if (menu || !selectingRef.current || !event.clipboardData) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest("input, textarea, [contenteditable='true']")) return;
-      const data = readClipboard();
+      const data = readClipboard("shortcut");
       if (!data) return;
       event.preventDefault();
       event.clipboardData.clearData();
