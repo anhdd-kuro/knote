@@ -26,10 +26,7 @@ fixedToolbarTest("workspace, documents, databases and mobile navigation", async 
     .getByRole("button", { name: "Lokalen Arbeitsbereich öffnen" })
     .click();
   await expect(page.getByRole("heading", { name: /Alex/ })).toBeVisible();
-  await page.screenshot({
-    path: `test-results/${testInfo.project.name}-home.png`,
-    fullPage: true,
-  });
+  await page.locator(".quick-section").screenshot({ path: `test-results/${testInfo.project.name}-home.png` });
   // The idea opens as a new untitled page at once.
   await page.getByRole("button", { name: /Eine Idee festhalten/ }).click();
   await expect(page.locator(".tiptap")).toBeVisible();
@@ -51,16 +48,14 @@ fixedToolbarTest("workspace, documents, databases and mobile navigation", async 
   await expect(page.locator(".tiptap")).toBeFocused();
   await page.keyboard.type("Erste Aufgabe");
   await expect(page.locator(".tiptap")).toContainText("Erste Aufgabe");
-  await page.screenshot({
-    path: `test-results/${testInfo.project.name}-editor.png`,
-    fullPage: true,
-  });
+  await page.locator(".tiptap").screenshot({ path: `test-results/${testInfo.project.name}-editor.png` });
   if (testInfo.project.name === "mobile")
     await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
   await page
     .getByRole("button", { name: "Produkt-Roadmap", exact: true })
     .first()
     .click();
+  await openView(page, "Alle Aufgaben");
   await expect(page.locator(".data-table")).toBeVisible();
   await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(page.locator(".board")).toBeVisible();
@@ -73,10 +68,7 @@ fixedToolbarTest("workspace, documents, databases and mobile navigation", async 
   await page.getByRole("button", { name: "Schließen", exact: true }).click();
   await page.getByRole("button", { name: "Kalender", exact: true }).click();
   await expect(page.locator(".calendar-grid")).toBeVisible();
-  await page.screenshot({
-    path: `test-results/${testInfo.project.name}-calendar.png`,
-    fullPage: true,
-  });
+  await page.locator(".calendar-grid").screenshot({ path: `test-results/${testInfo.project.name}-calendar.png` });
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
@@ -1602,7 +1594,7 @@ test("bidirectional relations create an inverse property and synchronize both ed
     .toEqual([]);
   await page.keyboard.press("Escape");
   await record.getByRole("button", { name: "Schließen", exact: true }).click();
-  await page.getByRole("button", { name: "Projekte", exact: true }).click();
+  await page.getByRole("grid").getByRole("button", { name: "Projekte", exact: true }).click();
   await page.getByRole("menuitem", { name: "Eigenschaft bearbeiten", exact: true }).click();
   const edit = page.getByRole("dialog", {
     name: "Eigenschaft bearbeiten",

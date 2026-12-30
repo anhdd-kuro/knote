@@ -6343,7 +6343,7 @@
     },
     "tests/browser/workspace.spec.ts": {
       "upstream": "1738463ce96aa822b577ac93a394d0ded3398fd4",
-      "fork": "69225f25d7a581cb40d07d8d7c48848cb0bf5172"
+      "fork": "6b1380a2100652e347e4cc01ec2e7573e3c0080e"
     },
     "tests/browser/writing-first-steps.spec.ts": {
       "upstream": "732d010a2ee67df32a5078e0f29be52fd2151048",
