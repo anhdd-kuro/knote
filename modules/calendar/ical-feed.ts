@@ -238,7 +238,9 @@ export function keepFeed(a: FeedAddress, body: string) {
 export const forgetFeeds = () => feeds.clear();
 // Wait for the cached feeds refreshing in the background at this instant.
 export async function settleFeeds() {
-  await Promise.all([...feeds.values()].map((feed) => feed.loading));
+  const pending: Promise<void>[] = [];
+  for (const feed of feeds.values()) if (feed.loading) pending.push(feed.loading);
+  await Promise.all(pending);
 }
 // For tests: the links read before are `ms` older.
 export function ageFeeds(ms: number) {
