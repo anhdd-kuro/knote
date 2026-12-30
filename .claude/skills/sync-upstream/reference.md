@@ -55,51 +55,46 @@ With today's `redirects.json` the same range reports both names as `moved` (`nod
 
 ## Hand merge
 
-When `sync-upstream.mjs` reports conflicts it changes nothing and prints the shas of the moved base and moved tip; if `git cat-file -e <sha>` still finds them, set `MB`/`MT` to them and skip the rebuild. Otherwise rebuild them the way its `moved()` function does, then let `git merge-recursive` write the three-way merge with the moved base into the checkout. Run from the repository root on a clean tree:
+`sync-upstream.mjs --start` and `--finish` ([hand-merge.mjs](hand-merge.mjs)); the steps are in SKILL.md step 4. What to know when something goes wrong:
 
-```bash
-REPO=$(git rev-parse --show-toplevel)
-TIP=$(git rev-parse upstream/main)            # or the --ref you synced
-BASE=$(git merge-base HEAD "$TIP")
-SCRATCH=$(mktemp -d)
-moved() { # <rev> <name> → sha of <rev> after move.mjs and redirect-imports.mjs
-  dir="$SCRATCH/$2"
-  git worktree add -q --detach "$dir" "$1"
-  git ls-tree -r --name-only "$1" > "$dir.files"
-  # modules.json and renames.json filtered to files this revision has (move.mjs refuses entries for missing files)
-  node -e 'const fs=require("fs");const [m,r,f,o,ro]=process.argv.slice(1);const t=new Set(fs.readFileSync(f,"utf8").split("\n"));const a=JSON.parse(fs.readFileSync(m,"utf8"));fs.writeFileSync(o,JSON.stringify(Object.fromEntries(Object.entries(a).filter(([k])=>t.has(k)))));fs.writeFileSync(ro,JSON.stringify({renames:JSON.parse(fs.readFileSync(r,"utf8")).renames.filter((x)=>t.has(x.from))}))' \
-    "$REPO/.claude/skills/sync-upstream/modules.json" "$REPO/.claude/skills/sync-upstream/renames.json" "$dir.files" "$dir.map.json" "$dir.renames.json"
-  (cd "$dir" && node "$REPO/.claude/skills/sync-upstream/move.mjs" --repo . --map "$dir.map.json" --renames "$dir.renames.json" --all >/dev/null \
-    && node "$REPO/.claude/skills/sync-upstream/redirect-imports.mjs" --repo . --map "$REPO/.claude/skills/sync-upstream/redirects.json" >&2 \
-    && git add -A && git -c user.name=sync -c user.email=sync@invalid commit -q --no-verify -m "moved $1" \
-    && git rev-parse HEAD)
-}
-MB=$(moved "$BASE" base); MT=$(moved "$TIP" tip)
-git worktree remove --force "$SCRATCH/base"; git worktree remove --force "$SCRATCH/tip"
-echo "BASE=$BASE TIP=$TIP MOVED_BASE=$MB MOVED_TIP=$MT"   # keep these four
+- `--start` keeps its state in `$(git rev-parse --git-path sync-upstream.json)` and names the commits `worktree/sync/fork`, `worktree/sync/moved-base` and `worktree/sync/moved-tip`. They belong to the worktree and work in every git command there: upstream's final file is `git show worktree/sync/moved-tip:<file>`, the fork's before the merge `git show worktree/sync/fork:<file>`.
+- To start over: `git reset --hard` (drops every resolution made so far), then remove that state file and the `--out` folder. The moved trees are made anew, so a changed `modules.json` or `redirects.json` has to be committed first.
+- One file back to its conflict: `git checkout --conflict=diff3 -- <file>`.
+- The second parent of the merge is the real upstream tip, never the moved one: the next sync's merge base depends on it.
 
-git merge-recursive "$MB" -- HEAD "$MT"       # exit 1 with CONFLICT lines; everything else is staged
-git diff --name-only --diff-filter=U          # the files to resolve
+### Brief for a packet
+
+Fill in `<…>`; the agent gets it with its packets.
+
 ```
+Port upstream changes into a fork during a merge that is in progress in <worktree>. The fork's files moved from lib/ and
+components/ to modules/<m>/. Your packets: <out>/packets/<a>.md, <b>.md. You own the files of these modules; the owners of
+the others: <list>. A change needed in a file that is not yours goes into your report, not into the file.
 
-Check the `CONFLICT` lines match what `sync-upstream.mjs` printed. Resolve (next section), stage each resolved path, then:
+- Open files have diff3 markers (fork, base, upstream). Keep the fork's version of the code and port upstream's BEHAVIOUR
+  into it; never paste upstream's version over a re-implementation (Drizzle queries, zod schemas, split files, Tailwind
+  utilities). Where a split went: rewrites.json and redirects.json in .claude/skills/sync-upstream/, or git grep.
+- Every item of the port list in your packets ends up in the fork, also where the file has no conflict.
+- Upstream's change to a file: git diff worktree/sync/moved-base worktree/sync/moved-tip -- <file>. Why: git log --oneline
+  <base>..<tip> -- <upstream's path>.
+- K-Note owns the interface: keep its layout, menus and controls, take over behaviour, keyboard, touch, accessibility and
+  performance. Leave out a layout that only replaces one the fork redesigned, and say so.
+- A converted class or a CSS rule of your packet: change the utility in the JSX, or the rule where the fork still has it.
+  No new style sheet, no @apply; cn() from "@/modules/ui/cn"; scale tokens. Texts say "K-Note".
+- Read your files' hunks in <out>/resolved.md: a name used but not defined, half of an edit.
+- No any, as T or lint-disable comment. Edit files only: no git add, commit, stash, checkout, restore; no build, server or
+  install; kill no process. Never edit .claude/**, tailwind.css, .oxlintrc.json, host-registration.ts, AGENTS.md, scripts/**,
+  docs/**, locales/**, package.json.
+- Check: the typecheck without errors in your files, the unit tests that name them, no conflict marker left in them.
 
-```bash
-TREE=$(git write-tree)                         # refuses while a path is unmerged
-git grep -nE '^(<<<<<<<|>>>>>>>)' "$TREE"      # must print nothing
-COMMIT=$(git commit-tree "$TREE" -p HEAD -p "$TIP" -F "$SCRATCH/msg")   # message: SKILL.md step 4
-git merge --ff-only "$COMMIT"
-git log -1 --format='%h %p'                    # two parents: old HEAD and $TIP
-# mirror branch, as the script does it
-PREV=$(git rev-parse --verify -q refs/heads/upstream-moved || git commit-tree "$MB^{tree}" -m "moved $BASE")
-git update-ref refs/heads/upstream-moved "$(git commit-tree "$MT^{tree}" -p "$PREV" -m "moved $TIP")"
+Report, under 400 words: what was left out and why; declarations that now differ from upstream or live elsewhere (fork path,
+name, one-line note); changes needed in files of others; tests run and their result; what you could not verify; questions
+about permissions, saved data or a lost action.
 ```
-
-The second parent is the real upstream tip, never `$MT`: the next sync's merge base depends on it.
 
 ## Conflict recipes
 
-The kinds seen so far (`bb114088`; the JSON and catalogue rows: the syncs of 2026-12-16/17):
+The kinds seen so far. `--start` does the JSON, catalogue and lockfile rows by itself; they are here for a merge without it, such as `main` into the sync branch.
 
 | Conflict | Cause | Resolution |
 |---|---|---|
@@ -109,8 +104,27 @@ The kinds seen so far (`bb114088`; the JSON and catalogue rows: the syncs of 202
 | `package.json` conflicts on a `@radix-ui/*` line | Upstream bumped or added a Radix package; the fork dropped Radix for Base UI (`tests/no-radix.test.ts`). | Keep the fork's side (no Radix). A new Radix package upstream uses: map it like the dropdown menu (`packages` in `redirects.json`) or ask the owner. What the dropdown menu facade leaves out: [below](#radix-dropdown-menu-what-the-facade-leaves-out). |
 | Conflict in a JSON record (`rewrites.json`, `modules.json`, `redirects.json`, `upstream-tests.json`), mostly when the sync branch is merged into a `main` that moved meanwhile | Both sides added or edited entries. | `node .claude/skills/sync-upstream/json-merge3.mjs <file>`: keys merge one by one, list entries added on either side stay, entries removed on one side go. It lists the values both sides changed (ours kept): resolve those by hand. An entry both sides edited ends up twice: keep one with both notes. Then `node -e 'JSON.parse(require("fs").readFileSync("<file>"))'` and `git add <file>`. |
 | `modules/i18n/catalog-parts.json` or `locales/*.json` | Both sides added texts. `pnpm run i18n` (`scripts/i18n.mjs`) writes `catalog-parts.json`, `locales/en.json` and `locales/reference/de.json` from the code; every other `locales/<code>.json` holds translations it only keeps in step (new keys as `""`). | Generated file: take either side (`git checkout --theirs <file>`), run `pnpm run i18n`, `git add` what it wrote. A translation catalogue: keep both sides' entries (`json-merge3.mjs` above), then `pnpm run i18n`. |
+| `CONFLICT (modify/delete)` on a style sheet | The fork's rules of it are Tailwind utilities. | Port upstream's edit into the utilities of the files its `rewrites.json` entry names, then `git rm` the sheet. |
+| `CONFLICT (modify/delete)` on `app/layout.tsx`, `app/page.tsx`, another `app/**/page.tsx`, or `next.config.ts`; a new page or `route.ts` | The fork runs on TanStack Start, without Next.js. | Port the edit by the table [below](#next-routes-on-tanstack-start), then `git rm` the file. |
 
 Any other conflict: take upstream's change and keep the fork's change. If both cannot hold at once, stop and ask the owner with both sides quoted. `rewritten` declarations always keep the fork's code; the upstream change is ported into it.
+
+### Next routes on TanStack Start
+
+`rewrites.json` names the destinations of every page the fork has (`to` of the port list's item). In general:
+
+| Upstream | Fork |
+|---|---|
+| `app/<path>/page.tsx` | `src/routes/<path with dots>.tsx` (`app/share/[token]/page.tsx` → `share.$token.index.tsx`); what it reads on the server goes to a file in `src/server/`; `metadata` → the route's `head` |
+| `app/page.tsx` | `src/routes/index.tsx`, `src/server/workspace.ts` |
+| `app/layout.tsx`: a style sheet import | `src/routes/__root.tsx`, at the same place in the order (the cascade depends on it) |
+| `app/layout.tsx`: scripts, catalogue, `<html>` attributes | `src/routes/__root.tsx`, `modules/i18n/catalog-parts-server.ts` |
+| `app/api/<path>/route.ts` | `handler.ts` in the same folder, its pattern in `app/api/[...path]/route.ts` |
+| another `route.ts`, icons, `robots`, `sitemap`, `manifest` | `src/server/resources.ts` |
+| `next.config.ts`: headers, redirects | `app/http-entry.ts` (a new page nobody may frame: the `X-Frame-Options` line there) |
+| `next.config.ts`: bundling, packages, env | `vite.config.ts`, `scripts/package-start.mjs` |
+
+After a new route file: `pnpm run build` writes `src/routeTree.gen.ts`; `pnpm test:contracts` checks the packaged routes. A new page is recorded in `rewrites.json`.
 
 ### Radix dropdown menu: what the facade leaves out
 
@@ -170,8 +184,21 @@ A new upstream spec (`tests/browser`) or gallery scene (`scripts/gallery/scenes.
 | "Property" → menu → "New property …" | the dialog "New property" opens at once while the page has none |
 | settings search, region "Search results" | desktop: links in the dialog's side list; phone: the region |
 | a menu's `menuitemcheckbox` | `menuitem` in the Base UI dropdown |
+| `[data-radix-menu-content]` | `[role="menu"]`; phone: `[role="dialog"]` |
+| text menu: `button` "Link", "More formatting" | `menuitem` with the same name |
+| image toolbar: button "Replace image" | "More image actions" → `menuitem` "Replace image" |
+| the menu of selected blocks, `menu` "3 blocks" | `dialog` with the same name |
+| the dialog of a record, exactly "Record" | its name goes on with the title: `/^Eintrag „/` |
+| "New page" (desktop) opens the window | a click makes an untitled page at once; `click({ modifiers: ["Shift"] })` on `.sidebar-new-page` opens the window |
+| record or page menu, "Appearance" | "Appearance & layout" |
+| filter button in a database (desktop) | the chips in the group "Active filters" |
+| a file card, button "Open preview of “x.csv”" | one button for the card: `/^x\.csv .*Open preview$/` |
+| "Flowplan" in a dialog's or page's name | "K-Note" (`docs/` keeps Flowplan) |
+| upstream's class of a converted element (`.chat-message.pending`, `.people-picker-chip`, `.record-toolbar`, `.office-page-bar`) | the role and name of the control, or the text it shows |
+| a date `28.03.2026` | `2026-03-28` |
 | a scene patches `"onboarding":false` in the page's HTML | the server writes JavaScript, not JSON: `onboarding:!1` |
 
+- A spec that acts before the page is ready passes alone and fails under load. Wait for the event: `html[data-flowplan-ready="1"]` after a load, the editor's focus before typing, an enabled control after a save (`toBeEnabled`), the first focused item of a menu before an arrow key.
 - A route with its own HTTP methods or headers is tested behind `createStartServer` (`scripts/start-server.mjs`), not a plain `node:http` server: the production adapter builds requests from `rawHeaders`, and WebDAV passed its tests while production answered 405 (`4bdacf79c`).
 - Upstream's American English comes from `en-US`, whose catalogue holds only the spellings that differ; a page that hydrates with other texts misses a head part (`modules/i18n/catalog-parts-server.ts`).
 

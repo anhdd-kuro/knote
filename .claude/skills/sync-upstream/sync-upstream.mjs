@@ -3,6 +3,8 @@
 // into this tree, where they live in modules/.
 //
 //   node .claude/skills/sync-upstream/sync-upstream.mjs [--ref upstream/main] [--dry-run]
+//   node .claude/skills/sync-upstream/sync-upstream.mjs --start [--ref upstream/main] [--out <folder>]
+//   node .claude/skills/sync-upstream/sync-upstream.mjs --finish --notes <file>
 //
 // A plain `git merge` conflicts on every changed import line and on every
 // new upstream file. Instead the same deterministic move (move.mjs with
@@ -25,34 +27,52 @@
 // anti-slop/test-file-names rejects by name (tests/x-mock.ts) to
 // renames.json – the script lists the missing ones and stops.
 // Result: one merge commit with parents HEAD and the upstream ref,
-// fast-forwarded onto the current branch. With conflicts nothing is changed;
-// the conflicted paths are printed.
+// fast-forwarded onto the current branch. With conflicts nothing is changed
+// and the conflicted paths are printed; --start writes that merge into the
+// checkout instead, resolves what needs no decision and writes one packet per
+// module for the rest; --finish commits it with the notes on the conflicts
+// (hand-merge.mjs).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { forkPathOf, portList, render, upstreamCss } from "./port-list.mjs";
 import { compareWarnings, renameProblems, renamesOf } from "./move.mjs";
+import { finish, mergeMessage, moveMirror, start } from "./hand-merge.mjs";
 import { closeScratch, movedCommit, openScratch, upstreamSources as sources } from "./moved-tree.mjs";
 
 const argv = process.argv.slice(2);
-let dry = false;
-let ref;
+const usage = () => {
+  console.error("usage: sync-upstream.mjs [--ref <revision>] [--dry-run | --start [--out <folder>]]\n       sync-upstream.mjs --finish --notes <file>");
+  process.exit(2);
+};
+const flags = new Set();
+const values = {};
 for (let i = 0; i < argv.length; i++) {
-  if (argv[i] === "--dry-run") dry = true;
-  else if (argv[i] === "--ref" && !ref && argv[i + 1] && !argv[i + 1].startsWith("-")) ref = argv[++i];
-  else {
-    console.error("usage: sync-upstream.mjs [--ref <revision>] [--dry-run]");
-    process.exit(2);
-  }
+  const name = argv[i].replace(/^--/, "");
+  if (["--dry-run", "--start", "--finish"].includes(argv[i])) flags.add(name);
+  else if (["--ref", "--out", "--notes"].includes(argv[i]) && !values[name] && argv[i + 1] && !argv[i + 1].startsWith("-")) values[name] = argv[++i];
+  else usage();
 }
-ref ??= "upstream/main";
+if (flags.size > 1 || (values.out && !flags.has("start")) || !!values.notes !== flags.has("finish") || (values.ref && flags.has("finish"))) usage();
+const dry = flags.has("dry-run");
+const ref = values.ref ?? "upstream/main";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const git = (args, opts = {}) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, ...opts }).trim();
 const die = (msg) => {
   console.error(`sync-upstream: ${msg}`);
   process.exit(1);
 };
+
+if (flags.has("finish")) {
+  try {
+    const { commit, tip } = finish({ cwd: git(["rev-parse", "--show-toplevel"]), notes: readFileSync(values.notes, "utf8") });
+    console.log(`sync-upstream: ${commit.slice(0, 8)} merges ${tip.slice(0, 8)}; upstream-moved → moved ${tip.slice(0, 8)}`);
+  } catch (e) {
+    die(e.message);
+  }
+  process.exit(0);
+}
 
 if (git(["status", "--porcelain", "--untracked-files=no"])) die("the working tree has uncommitted changes");
 const head = git(["rev-parse", "HEAD"]);
@@ -87,7 +107,7 @@ for (const item of report.items) {
   if (item.category === "unmapped" && !missing.has(item.file)) missing.set(item.file, item.note);
 }
 if (missing.size) die(`map these upstream paths in modules.json, move.mjs or renames.json first:\n  ${[...missing].map(([file, why]) => `${file}: ${why}`).join("\n  ")}`);
-console.log(render(report, { skipAuto: true }));
+if (!flags.has("start")) console.log(render(report, { skipAuto: true })); // --start writes it to its folder
 
 const scratch = openScratch();
 const moverOut = {}; // name → stdout of move.mjs (its warnings)
@@ -112,9 +132,16 @@ try {
     out = git(["merge-tree", "--write-tree", "--name-only", `--merge-base=${movedBase}`, head, movedTip]);
   } catch (e) {
     if (e.status !== 1 || !e.stdout) throw e;
-    console.error(`sync-upstream: conflicts – nothing was changed.\n${e.stdout}`);
-    console.error(`Resolve them by hand in a worktree (the commits stay in the object store until gc):\n  git merge-tree --write-tree --merge-base=${movedBase} HEAD ${movedTip}\n  moved base ${movedBase}\n  moved tip  ${movedTip}`);
-    code = 1;
+    if (flags.has("start")) {
+      const { out: folder, settled, rows } = start({ cwd: git(["rev-parse", "--show-toplevel"]), ref, base, tip, movedBase, movedTip, report, out: values.out });
+      const open = settled.filter((x) => x.open).length;
+      console.log(`sync-upstream: merge started: ${settled.length} conflicted files, ${settled.length - open} resolved and staged, ${open} open in ${rows.filter((r) => r.files).length} areas`);
+      console.log(`sync-upstream: read ${folder}/README.md; when every file is staged: --finish --notes <file>`);
+    } else {
+      console.error(`sync-upstream: conflicts – nothing was changed.\n${e.stdout}`);
+      console.error(`Run again with --start: it writes the merge into this checkout, resolves what needs no decision and lists the rest per module.\n  moved base ${movedBase}\n  moved tip  ${movedTip}`);
+      code = 1;
+    }
     out = null;
   }
   if (out) {
@@ -125,18 +152,11 @@ try {
       if (git(["rev-parse", "HEAD"]) !== head || git(["rev-parse", "--abbrev-ref", "HEAD"]) !== branch || git(["status", "--porcelain", "--untracked-files=no"])) {
         throw new Error("checkout changed while preparing the merge; run sync again");
       }
-      const message = `Merge ${ref} (${tip.slice(0, 8)}) into the modules layout\n\n${count} upstream commits, moved with .claude/skills/sync-upstream/move.mjs\nbefore the three-way merge (.claude/skills/sync-upstream/sync-upstream.mjs).\n\nUpstream-Reviewed: ${tip}\n\nCo-Authored-By: anhdd-kuro <13819766+anhdd-kuro@users.noreply.github.com>\nCo-Authored-By: Claude <noreply@anthropic.com>`;
+      const message = mergeMessage({ ref, tip, count });
       const commit = git(["commit-tree", tree, "-p", head, "-p", tip, "-m", message]);
       git(["merge", "--ff-only", commit]);
       console.log(`sync-upstream: ${commit.slice(0, 8)} – run pnpm install and the checks now`);
-      // Mirror branch: one commit per sync with the moved upstream tip as its tree (the moved base first, on the first sync),
-      // so `git diff upstream-moved~1 upstream-moved -- modules/<m>` shows upstream's change in fork paths.
-      const mirror = (rev, tree, parent) => git(["commit-tree", `${tree}^{tree}`, ...(parent ? ["-p", parent] : []), "-m", `moved ${rev}`]);
-      let previous = "";
-      try {
-        previous = git(["rev-parse", "--verify", "-q", "refs/heads/upstream-moved"]);
-      } catch {} // first sync
-      git(["update-ref", "refs/heads/upstream-moved", mirror(tip, movedTip, previous || mirror(base, movedBase, ""))]);
+      moveMirror({ cwd: git(["rev-parse", "--show-toplevel"]), base, tip, movedBase, movedTip });
       console.log(`sync-upstream: upstream-moved → moved ${tip.slice(0, 8)}`);
     }
   }

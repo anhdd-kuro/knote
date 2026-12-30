@@ -7,7 +7,7 @@ description: Bring new upstream commits (yannicschuller/flowplan) into this fork
 
 Upstream keeps its sources in `lib/` and `components/`; the fork moved them to `modules/<m>/` and has since cut some files apart. A plain `git merge` conflicts everywhere. [sync-upstream.mjs](sync-upstream.mjs) moves the merge base and the upstream tip the same way first, so only real content conflicts remain, and [port-list.mjs](port-list.mjs) says, per upstream declaration, where its change has to land in the fork.
 
-This folder holds the tools (`move.mjs`, `redirect-imports.mjs`, `sync-upstream.mjs`, `port-list.mjs`, `upstream-tests.mjs`, `unrecorded.mjs` (what the sync left different from upstream without a record), `gallery-sheets.mjs` (contact sheets of gallery pictures), `moved-tree.mjs` (an upstream revision moved into the fork's layout, for `sync-upstream.mjs` and `upstream-tests.mjs`), `ts-parse.mjs`, the TypeScript parser the first two share, and `json-merge3.mjs`, the three-way merge of a conflicted JSON record: [reference.md § Conflict recipes](reference.md#conflict-recipes)), the mapping they read (`modules.json`, `renames.json`, `redirects.json`, `rewrites.json`), `test-file-names.mjs` (the names the lint rule `anti-slop/test-file-names` rejects, for the port list) and `upstream-tests.json` (upstream's test files at the last sync). Commands below run from the repository root.
+This folder holds the tools (`move.mjs`, `redirect-imports.mjs`, `sync-upstream.mjs`, `hand-merge.mjs` (the merge with conflicts: `--start` and `--finish` of `sync-upstream.mjs`), `conflict-merge.mjs` (the conflict hunks that need no decision), `port-list.mjs`, `upstream-tests.mjs`, `unrecorded.mjs` (what the sync left different from upstream without a record), `gallery-sheets.mjs` (contact sheets of gallery pictures), `moved-tree.mjs` (an upstream revision moved into the fork's layout, for `sync-upstream.mjs` and `upstream-tests.mjs`), `ts-parse.mjs`, the TypeScript parser the first two share, and `json-merge3.mjs`, the three-way merge of a conflicted JSON record: [reference.md § Conflict recipes](reference.md#conflict-recipes)), the mapping they read (`modules.json`, `renames.json`, `redirects.json`, `rewrites.json`), `test-file-names.mjs` (the names the lint rule `anti-slop/test-file-names` rejects, for the port list) and `upstream-tests.json` (upstream's test files at the last sync). Commands below run from the repository root.
 
 The owner's rule (2026-12-07): refactors may cause conflicts; what must hold is that **every upstream change points at the exact place in the fork that needs it**. Your job is that every upstream change ends up in the right fork file, and every one that the tools could not place is named in your report.
 
@@ -19,8 +19,8 @@ Vocabulary: `GLOSSARY.md`. Background: `docs/architecture/modules.md` §6, `docs
 
 **Agents.** Hand out what is independent, several agents in one message, and do the rest yourself:
 
-- step 4: hand items of the port list, grouped by fork module; step 4a: one new screen or area each; step 6: failing specs grouped by surface.
-- Each brief names the files the agent owns (no file has two owners), the port list items or spec names, the upstream diff to read (`git diff upstream-moved~1 upstream-moved -- <file>`, or the moved shas before the merge), and the checks to run. Agents edit files only: no `git add`, commit, stash, checkout or build. Shared files stay with you: the JSON records, `tailwind.css`, `.oxlintrc.json`, `app/globals.css`, `host-registration.ts`, `AGENTS.md`.
+- step 4: the packets `--start` writes, several small modules to one agent, with the brief in [reference.md § Brief for a packet](reference.md#brief-for-a-packet); step 4a: one new screen or area each; step 6: failing specs grouped by surface.
+- Each brief names the files the agent owns (no file has two owners), the port list items or spec names, the upstream diff to read (`git diff upstream-moved~1 upstream-moved -- <file>`; before the merge is committed `git diff worktree/sync/moved-base worktree/sync/moved-tip -- <file>`), and the checks to run. Agents edit files only: no `git add`, commit, stash, checkout or build. Shared files stay with you: the JSON records, `tailwind.css`, `.oxlintrc.json`, `app/globals.css`, `host-registration.ts`, `AGENTS.md`.
 - A report is a claim: read the diff of each agent before you commit it.
 
 ## When to stop and ask the owner
@@ -74,7 +74,7 @@ node .claude/skills/sync-upstream/sync-upstream.mjs --dry-run       # needs the 
 
 **Done when** `unmapped` is 0 and every new area has a module or a reason why it joins an existing one.
 
-The dry run changes nothing. It must get past "add these upstream files"; its `CONFLICT` lines are the files step 4 will make you resolve.
+The dry run changes nothing. It must get past "map these upstream paths"; its `CONFLICT` lines are the files step 4 starts with.
 
 ## 3. Read the port list
 
@@ -107,34 +107,31 @@ node .claude/skills/sync-upstream/sync-upstream.mjs     # --ref <ref> for anythi
 
 - **Warnings** (also with `--dry-run`): each `warning (tip only): …` line is a path or glob this sync brings that `move.mjs` left as is; fix it by hand where it says (for a glob over a whole root: the fork's own line in that file). Warnings on both the base and the tip are only counted.
 - **No conflicts**: the script commits the merge (parents HEAD and the upstream tip, `Upstream-Reviewed:` trailer, both co-author trailers), fast-forwards the branch and updates `upstream-moved`. Port the items from your list in follow-up commits (`fix: port upstream <name> into <file>`).
-- **Conflicts**: it prints `CONFLICT …` lines, `conflicts – nothing was changed` and the shas of the moved base and moved tip (their scratch worktrees are removed, the commits stay in the object store until gc). Merge by hand with those shas, or rebuild them if they are gone: [reference.md § Hand merge](reference.md#hand-merge). That recipe ends with the same merge commit the script would make.
+- **Conflicts**: it changes nothing and prints them. Run it again with `--start`:
+
+```bash
+node .claude/skills/sync-upstream/sync-upstream.mjs --start --out "$TMPDIR/sync"     # about a minute
+```
+
+`--start` writes the merge into the checkout and resolves and stages what needs no decision: import lines, two changes of different words in the same lines, JSON key by key, generated files. On the 74 commits after `669adfa8` that was 79 of 147 files. In `$TMPDIR/sync`:
+
+- `README.md`: the modules with their open files, the largest first. `packets/<module>.md`: the open files of a module and its items of the port list with their diffs. Hand the packets out.
+- `resolved.md`: every hunk it resolved. Read the `[words]` ones: a merge can be right as text and wrong as code. The typecheck finds most of the rest.
+
+A file that needs a look stays unmerged in the index, with its markers if it has any; `git add` or `git rm` it once it is right.
 
 While resolving:
 
 1. Resolve each conflicted file by its recipe in [reference.md § Conflict recipes](reference.md#conflict-recipes); port the `moved`/`rewritten` items from your list into their fork files in the same merge.
 2. A name you ported into another file goes into [redirects.json](redirects.json) (that split's `names`; for a facade-preserving cut, also the fork path of a new upstream caller you re-point by hand in that entry's `importers`); a re-implemented one into [rewrites.json](rewrites.json). Fix the import lines of new upstream callers of that name by hand (this merge's trees were built without the entry).
-3. Stage exactly the paths you resolved (`git add <path>`, `git rm package-lock.json`), never `git add -A`.
-4. Grep the tree you are about to commit. Last sync, a merge was committed with markers because the resolved files were never staged:
+3. Stage exactly the paths you resolved (`git add <path>`, `git rm <path>`), never `git add -A`.
+4. Write the conflicts into a file, one line per path or per group with the same cause (`- <fork path>: <cause>; <what you did>.`), and commit:
 
    ```bash
-   git grep -nE '^(<<<<<<<|>>>>>>>)' $(git write-tree)    # must print nothing
+   node .claude/skills/sync-upstream/sync-upstream.mjs --finish --notes "$TMPDIR/notes.md"
    ```
 
-Merge commit message (what the script writes, plus your conflicts):
-
-```
-Merge upstream/main (<tip 8>) into the modules layout
-
-<n> upstream commits, moved with .claude/skills/sync-upstream/move.mjs
-before the three-way merge (.claude/skills/sync-upstream/sync-upstream.mjs).
-
-<k> conflicts, resolved by hand:
-- <fork path>: <cause>; <what you did>.
-
-Upstream-Reviewed: <full 40-char tip sha>
-
-<the two Co-Authored-By trailers from CLAUDE.md>
-```
+   `--finish` refuses while a file is unmerged, not staged, untracked or has conflict markers. It writes the merge commit (parents: the fork and the real upstream tip; your notes; the `Upstream-Reviewed` and co-author trailers) and moves `upstream-moved` on.
 
 `Upstream-Reviewed` is how `port-list.mjs` finds the next range: full sha, its own paragraph.
 
@@ -230,8 +227,10 @@ Reading a failure of a touched upstream test: the test file is upstream's (or di
 Then the whole suite, after the last edit of step 7 too. Within a group everything runs at the same time; a group starts when the one before has exited (specs started while `dist-e2e` is still being written fail without a cause):
 
 ```bash
+# 0: everything a script writes, the README's translation table too (CI's "Generated files" checks it on main); commit what changed
+pnpm run regen --all && git status --short
 # 1
-pnpm run typecheck; pnpm lint; pnpm run check:fast; pnpm run i18n && git status --short locales   # locales: must print nothing
+pnpm run typecheck; pnpm lint; pnpm run check:fast
 pnpm run build && NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de pnpm run build:e2e
 # 2
 TZ=UTC pnpm test --test-reporter=tap > "$TMPDIR/suite.log"
@@ -293,7 +292,8 @@ Read upstream's change per module in fork paths: `git diff upstream-moved~1 upst
 1. Commit in parts: `refactor`, one `fix` per bug, `test(browser)`, `chore(sync)` for the records; both trailers of `CLAUDE.md`.
 2. In the main checkout: `git merge --ff-only kuro/sync-<tip8>`, then `pnpm install --frozen-lockfile`. If `main` moved meanwhile, merge it into the sync branch first and run step 6 again.
 3. Copy `tmp/untangle-<name>/` to the main checkout. Then remove what this sync made: the worktree (check that it holds nothing uncommitted), its branch, tags, `/tmp/flowplan-inline-e2e.sync*`.
-4. Push only when the owner asks. "Visual regression" on GitHub then fails for every screen the sync changed on purpose. Say so, and offer new baselines: run the workflow with `update` (on `main` they arrive on the branch `visual-baselines`), look at the differences, then merge.
+4. Push only when the owner asks. Then follow the workflows of that commit on GitHub to their end: CI, Browser specs, Visual regression, and Generated files (on `main` it runs every 30 minutes; start it by hand with `gh workflow run regen.yml`). `main` counts as synced when all four are green.
+5. "Visual regression" compares only the screens with a baseline. It stayed green for `669adfa8` (294 commits) without a new one. When it fails, look at its pictures: a mistake is fixed; for an intended change offer new baselines (run the workflow with `update`; on `main` they arrive on the branch `visual-baselines`, look at the differences, then merge).
 
 ## 10. Report
 
