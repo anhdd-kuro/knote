@@ -206,17 +206,14 @@ test("an older service worker without small pictures: new tiles use the original
   }
 });
 
-test("an older service worker takes over a page with small pictures: a tile that loads at that moment leaves no outdated photo", async ({ page, context }, info) => {
+test("an older service worker takes over a page with small pictures: a tile that loads at that moment leaves no outdated photo", async ({ page }, info) => {
   const { state, server, url } = await throughProxy();
   try {
     const { command, upload, spaceId, folder, first, last } = await setup(page, `${info.project.name}${Date.now()}`);
     await page.goto(`${url}/#page=${folder}`);
     await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
     await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe("activated");
-    const other = await context.newPage();
-    await other.goto(`${url}/#settings/devices`);
-    await useOffline(other);
-    await page.bringToFront();
+    await useOffline(page);
     await page.evaluate(async (path) => (await fetch(path)).blob(), `/api/files/${last}`);
     await expect.poll(() => kept(page)).toContain(`/api/files/${last}`);
     expect(await width(page, last)).toBe(0);
@@ -232,7 +229,8 @@ test("an older service worker takes over a page with small pictures: a tile that
     state.build++;
     state.cut = `/api/files/${last}`;
     await tile(page, last).evaluate(async (image) => {
-      caches.open = () => new Promise(() => {});
+      const open = caches.open.bind(caches);
+      caches.open = (name) => (name === "flowplan-settings" ? new Promise(() => {}) : open(name));
       const taken = new Promise<void>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => {
         image.scrollIntoView();
         resolve();
@@ -242,7 +240,7 @@ test("an older service worker takes over a page with small pictures: a tile that
     });
     await expect.poll(() => state.down, { timeout: 20_000 }).toBe(true);
     await page.waitForTimeout(1500);
-    expect((await kept(other)).filter((key) => key.includes(last))).toEqual([]);
+    expect((await kept(page)).filter((key) => key.includes(last))).toEqual([]);
     expect(await width(page, last)).not.toBe(1600);
   } finally {
     server.closeAllConnections();
