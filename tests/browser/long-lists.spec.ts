@@ -1558,6 +1558,32 @@ test("Tab after a tick goes on to the next record, also when somebody else moved
   expect(app.errors).toEqual([]);
 });
 
+test("an open record that changes its group gets the focus back when it closes", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
+  const app = await start(page);
+  const id = await app.database("Gruppe", { type: "checklist", groupBy: "area" });
+  await open(page, id, CHECK);
+  for (const [line, area, counts] of [[200, "Süd", ["399", "401", "400"]], [1000, "Nord", ["400", "401", "399"]]] as const) {
+    await scrollToRow(page, CHECK, line);
+    await row(page, CHECK, line).locator(".checklist-title").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const { id: rowId, version } = (await app.read(id)).rows.find((r) => r.cells.title.startsWith(name(line)))!;
+    await app.command({ action: "rows.bulk", pageId: id, operation: "update", rows: [{ id: rowId, version }], cells: { area } });
+    await expect(page.locator(".checklist-group-count")).toHaveText([...counts], { timeout: 20_000 });
+    await idle(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await idle(page);
+    expect(await focused(page)).toBe(`${name(line).slice(6)} title`);
+    await expect(row(page, CHECK, line)).toBeInViewport();
+    await page.keyboard.press("Tab");
+    expect(await focused(page)).toBe(`${name(line).slice(6)} BUTTON`);
+  }
+  expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  expect(app.errors).toEqual([]);
+});
+
 test("a record of a long checklist opened by key after scrolling away gets the focus back when it closes", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);

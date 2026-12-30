@@ -11305,6 +11305,7 @@ function DatabaseViewBody({
         }}
         // Back to the record's row or card, so the keyboard stays in the view.
         onCloseAutoFocus={(event) => {
+          if (view.type === "checklist" && lastOpened.current) revealRow(boardRef.current, lastOpened.current);
           const row = lastOpened.current && boardRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(lastOpened.current)}"]`);
           const opener = row && (row.querySelector<HTMLElement>(".row-title-link, .row-open") || row.querySelector("button"));
           if (!opener) return;
