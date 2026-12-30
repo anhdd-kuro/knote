@@ -1,23 +1,4 @@
 "use client";
-// The screen #calendars, "Alle Kalender" (#1738), opened from the sidebar's
-// Calendar tab: every calendar of the workspace in one month, week or week
-// overview – the
-// sources of the tab's agenda (modules/home/all-calendars.ts) and the scheduled
-// meetings. The month and the week are the database calendar's
-// (modules/screens/ui/database-calendar.tsx); its entries are read-only here: a
-// click opens the record or the meeting. Who may plans a meeting from a day
-// or, by double-click, from a time (#1901, the steps of
-// modules/scheduling/ui/meeting-wizard.tsx). Entries have their calendar's colour: a device
-// calendar's own (#1737), meetings theirs, the others one of the chart
-// colours by their name, as in the agenda. Which calendars are hidden and
-// the layout and the week numbers (#1904) are remembered per account on
-// this device. Only the days
-// shown are loaded; loaded with the screen only (dynamic import).
-//
-// Calendars by iCal link are among them (#1924): their events open in a small
-// read-only view. So is "Meine Aufgaben": the person's dated tasks from
-// documents, ticked off right here (modules/tasks/ui/calendar-tick.tsx); a click
-// opens the task's page.
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Warning } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
@@ -117,11 +98,10 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, canP
   // The chosen day, today until one is picked, and the days its month or week shows.
   const [picked, setPicked] = useState(lastDay);
   const day = picked ?? dateInZone(zone);
-  const calendar: CalendarConfig = useMemo(() => {
-    const base: CalendarConfig = { mode: "month", timeZone: zone };
-    if (prefs.weekNumbers) base.weekNumbers = true;
-    return withLayout(base, prefs.mode);
-  }, [prefs.mode, prefs.weekNumbers, zone]);
+  const calendar = withLayout<CalendarConfig>(
+    { mode: "month", timeZone: zone, ...(prefs.weekNumbers && { weekNumbers: true }) },
+    prefs.mode,
+  );
   const weekStart = calendarWeekStart(calendar, locale);
   // The week overview: on a phone with the next week's first day as well.
   const days = prefs.mode === "overview" ? overviewDays(day, zone, weekStart, { weekends: true, next: phone }) : calendarDays(day, prefs.mode, zone, weekStart);
@@ -188,7 +168,6 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, canP
   );
   const hidden = useMemo(() => new Set(prefs.hidden), [prefs.hidden]);
   const swatches = useMemo(() => new Map(calendars.map((c) => [c.id, c.swatch])), [calendars]);
-  // The entries of the calendars shown, by id: what each one is and opens.
   const entries = useMemo(() => {
     const found = new Map<string, Entry>();
     const add = (id: string, entry: Entry) => {
@@ -228,7 +207,6 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, canP
     [calendar],
   );
   const show = (id: string, on: boolean) => change({ ...prefs, hidden: on ? prefs.hidden.filter((h) => h !== id) : [...prefs.hidden, id] });
-  // Planned here one stays here: the calendar shows the new meeting.
   const plan = (day: string, start?: number) =>
     planMeeting({
       start: start ?? zonedMs(`${day}T09:00`, zone),

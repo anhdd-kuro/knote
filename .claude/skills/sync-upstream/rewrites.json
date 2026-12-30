@@ -117070,6 +117070,16 @@
         "tests/read-only-page.test.ts"
       ],
       "note": "Use a typed command helper and parse creation and bulk archive counts."
+    },
+    {
+      "from": "modules/calendar/ui/external-event-open.tsx",
+      "names": [
+        "useExternalEvent"
+      ],
+      "to": [
+        "modules/calendar/ui/external-event-open.tsx"
+      ],
+      "note": "React Compiler caches the event opener. Keep the dialog mounted after its first use."
     }
   ]
 }

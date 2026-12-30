@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { expect, test } from "@playwright/test";
 
-// Holding a page in the phone's tree opens its menu as a sheet under the
-// finger. Lifting it chooses nothing – also while the sheet's parts that load
-// on demand (menu-sheet-chrome) are missing, as offline.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("lifting the finger of a long press chooses nothing in the menu, even without the sheet's own code", async ({ page }, info) => {
@@ -25,7 +22,6 @@ test("lifting the finger of a long press chooses nothing in the menu, even witho
 
   const title = page.locator(`aside.sidebar [role="treeitem"][data-page-id="${id}"] .page-nav-title`);
   await title.evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }));
-  // The drawer slides in.
   let box = await title.boundingBox();
   await expect
     .poll(async () => {
@@ -47,7 +43,6 @@ test("lifting the finger of a long press chooses nothing in the menu, even witho
   await page.waitForTimeout(500);
   await expect(menu).toBeVisible();
 
-  // A new tap works.
   const saved = page.waitForRequest((request) => request.url().endsWith("/api/command") && (request.postData() ?? "").includes('"favorite"'));
   await menu.getByRole("menuitem", { name: "Zu Favoriten", exact: true }).tap();
   expect((await saved).postDataJSON()).toMatchObject({ pageId: id, value: true });

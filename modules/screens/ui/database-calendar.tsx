@@ -1622,16 +1622,11 @@ function useCalendarEntries({ anchor, layout, zone, firstDay, weekends, phone, b
   fields: Field[];
   view: View;
 }) {
-  const days = useMemo(
-      () =>
-        layout === "overview"
-          ? overviewDays(anchor, zone, firstDay, { weekends, next: phone })
-          : calendarDays(anchor, layout, zone, firstDay).filter(
-              (day) => weekends || layout === "day" || !isWeekend(day.date),
-            ),
-      [anchor, layout, zone, firstDay, weekends, phone],
-    );
-  // Repeating entries appear as read-only occurrences within the shown days.
+  const days = layout === "overview"
+    ? overviewDays(anchor, zone, firstDay, { weekends, next: phone })
+    : calendarDays(anchor, layout, zone, firstDay).filter(
+        (day) => weekends || layout === "day" || !isWeekend(day.date),
+      );
   const rows = useMemo(() => {
     if (!start || !days.length) return baseRows;
     const from = days[0].date,
@@ -1672,12 +1667,6 @@ function useCalendarEntries({ anchor, layout, zone, firstDay, weekends, phone, b
       ];
     });
   }, [baseRows, start, end, days, zone]);
-  const ranges = useMemo(
-    () =>
-      new Map(
-        rows.map((row) => [row.id, calendarRange(row, fields, view, zone)]),
-      ),
-    [rows, fields, view, zone],
-  );
+  const ranges = new Map(rows.map((row) => [row.id, calendarRange(row, fields, view, zone)]));
   return { days, rows, ranges };
 }
