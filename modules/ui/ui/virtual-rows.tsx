@@ -467,7 +467,7 @@ export function VirtualRows({
   const holdHeight = () => {
     const box = as === "li" && !letGo.current ? top.current?.parentElement : null;
     if (!box) return;
-    box.style.minHeight = getComputedStyle(box).height;
+    box.style.minHeight = `${box.getBoundingClientRect().height}px`;
     letGo.current = () => {
       box.style.minHeight = "";
       letGo.current = null;
@@ -492,8 +492,8 @@ export function VirtualRows({
     const from = scrollTop();
     const end = pane().scrollHeight - pane().clientHeight;
     const band = visibleBand(clip.current);
+    const missing = cutAtEnd(from, end, was.scroll + correctedIn(pane()) - was.corrected);
     if (was.row === undefined) {
-      const missing = cutAtEnd(from, end, was.scroll + correctedIn(pane()) - was.corrected);
       const list = edges();
       const grown = list.end - list.top - was.height;
       if (Math.abs(grown) < 1 || list.top + was.height - missing > band.top + 1) return;
@@ -501,7 +501,7 @@ export function VirtualRows({
       scrollBy(grown + missing);
       return;
     }
-    if (from < was.scroll && from >= end - 1) corrections.set(pane(), was.corrected + from - was.scroll);
+    corrections.set(pane(), correctedIn(pane()) - missing);
     const byOthers = correctedIn(pane()) - was.corrected;
     const expected = was.top - (from - was.scroll - byOthers);
     const by = was.row.getBoundingClientRect().top - expected;

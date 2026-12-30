@@ -1171,6 +1171,38 @@ for (const away of [0, 1000])
     expect(app.errors).toEqual([]);
   });
 
+for (const away of [0, 300])
+  test(`find on the page keeps the line being read when the group above grows and its own group shrinks, ${away} px before the end`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+    const app = await start(page);
+    const id = await app.database("Gegenläufig", { type: "checklist", groupBy: "area" }, { areas: ["Nord", "Süd"], long: (n) => (n > 100 && n <= 950) || n > 1198 });
+    await open(page, await inDocument(page, app, id), CHECK);
+    await drawn(page, CHECK, "visible");
+    await page.locator(".page-title").first().click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(page.locator(".find-bar").getByRole("searchbox")).toBeFocused();
+    await reachEnd(page, row(page, CHECK, COUNT));
+    await page.locator(".main-scroll").evaluate((el, by) => {
+      el.scrollTop -= by;
+    }, away);
+    await frames(page);
+    await frames(page);
+    const before = await firstSeen(page);
+    const heights = () => page.locator(".checklist-items").evaluateAll((lists) => lists.map((el) => el.getBoundingClientRect().height));
+    const [above, own] = await heights();
+    await page.locator(".find-bar").getByRole("searchbox").fill("gibt es nicht");
+    await expect(page.locator(CHECK)).toHaveCount(COUNT);
+    await frames(page);
+    await frames(page);
+    const [aboveNow, ownNow] = await heights();
+    expect(aboveNow - above).toBeGreaterThan(1000);
+    expect(ownNow - own).toBeLessThan(-1000);
+    const now = await firstSeen(page);
+    expect(now.n).toBe(before.n);
+    expect(Math.abs(now.top - before.top)).toBeLessThan(3);
+    expect(app.errors).toEqual([]);
+  });
+
 test("another width leaves the line being read in place with several groups", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Window of the desktop.");
   await page.setViewportSize({ width: 790, height: 800 });
