@@ -12,6 +12,7 @@ import { CaretDown, CaretUp, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { isFolded, unfoldElement } from "@/modules/ui/heading-folds";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { bringIntoView, drawForFind } from "@/modules/ui/ui/virtual-rows";
 
 const MAX = 2000;
 const SKIP = "script, style, noscript, textarea, input, select, .find-bar, [aria-hidden='true'], [hidden]";
@@ -125,7 +126,7 @@ function scrollTo(range: Range | undefined) {
   const box = range!.getBoundingClientRect();
   // Only when it is not already comfortably in view.
   if (box.top < 80 || box.bottom > window.innerHeight - 80 || box.height === 0)
-    element.scrollIntoView({ block: "center", behavior: "instant" });
+    bringIntoView(element, { block: "center", behavior: "instant" });
 }
 
 export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose: () => void; focusKey: number }) {
@@ -160,6 +161,17 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
     return () => cancelAnimationFrame(frame);
   }, [open, focusKey]);
 
+  const searching = open && !!query.trim();
+  useSubscription(() => {
+    if (!searching) return () => {};
+    return () => ranges.forEach((range) => range.setEnd(document, 0));
+  }, [searching, ranges]);
+  useSubscription(() => {
+    if (!searching) return () => {};
+    drawForFind(true);
+    return () => drawForFind(false);
+  }, [searching]);
+
   // A new query searches afresh (briefly debounced while typing).
   useSubscription(() => {
     if (!open) return () => {};
@@ -193,7 +205,8 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
 
   if (!open) return null;
   const step = (by: number) => {
-    if (!ranges.length) return;
+    const released = ranges[0]?.startContainer === document;
+    if (!ranges.length || released) return;
     const next = (current + by + ranges.length) % ranges.length;
     setCurrent(next);
     scrollTo(ranges[next]);

@@ -5867,6 +5867,7 @@ const databaseScenes: Scene[] = [
       id: `database-${id}`,
       group: "Databases",
       title: `View: ${name}`,
+      ...(id === "checklist" && { covers: ["modules/screens/ui/database-checklist.tsx"] }),
       // What cards and list lines show (#1823, #1825).
       ...((id === "list" || id === "gallery") && { covers: ["modules/database-model/card-fields.ts"] }),
       path: dbPath,

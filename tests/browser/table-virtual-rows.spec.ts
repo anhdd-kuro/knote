@@ -347,51 +347,54 @@ async function tableInDocument(page: Page, app: App) {
   return host;
 }
 
-test("a long view inside a document: bounded, found by the find bar", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
-  const app = await start(page);
-  await open(page, await tableInDocument(page, app));
-  expect(await rows(page).count()).toBeLessThan(BOUND);
-  await scrollToRow(page, 450);
-  expect(await rows(page).count()).toBeLessThan(BOUND);
-  // Something above the table goes away without a scroll: no empty stretch.
-  await page.evaluate(() => {
-    const spacer = Object.assign(document.createElement("div"), { id: "test-block" });
-    spacer.style.height = "6000px";
-    document.querySelector(".main-scroll")!.prepend(spacer);
-  });
-  await page.locator(".main-scroll").evaluate((el) => (el.scrollTop = 0));
-  await frames(page);
-  await page.evaluate(() => document.getElementById("test-block")!.remove());
-  await expect(row(page, 1)).toBeInViewport();
+for (const [slowFrom, to] of [[Infinity, 99], [41, 60], [61, 80]])
+  test(`a long view inside a document: bounded, found by the find bar${slowFrom < to ? ` on a computer that is slow from match ${slowFrom} to ${to}` : ""}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+    const app = await start(page);
+    await open(page, await tableInDocument(page, app));
+    expect(await rows(page).count()).toBeLessThan(BOUND);
+    await scrollToRow(page, 450);
+    expect(await rows(page).count()).toBeLessThan(BOUND);
+    // Something above the table goes away without a scroll: no empty stretch.
+    await page.evaluate(() => {
+      const spacer = Object.assign(document.createElement("div"), { id: "test-block" });
+      spacer.style.height = "6000px";
+      document.querySelector(".main-scroll")!.prepend(spacer);
+    });
+    await page.locator(".main-scroll").evaluate((el) => (el.scrollTop = 0));
+    await frames(page);
+    await page.evaluate(() => document.getElementById("test-block")!.remove());
+    await expect(row(page, 1)).toBeInViewport();
 
-  // Found from match to match, through rows not drawn at first.
-  await page.locator(".page-title").first().click();
-  await page.keyboard.press("ControlOrMeta+f");
-  const find = page.locator(".find-bar");
-  await find.getByRole("searchbox").fill("Zeile 00");
-  const current = () =>
-    page.evaluate(() => {
-      const [range] = CSS.highlights.get("find-current") ?? [];
-      return range?.startContainer.textContent ?? "";
-    });
-  // A change of the page, and the find bar's new search after it (250 ms later).
-  const searchedAgain = () =>
-    page.evaluate(async () => {
-      const before = CSS.highlights.get("find-current");
-      document.body.appendChild(document.createElement("i")).remove();
-      while (CSS.highlights.get("find-current") === before) await new Promise((done) => requestAnimationFrame(done));
-    });
-  await expect.poll(current).toBe(name(1));
-  for (let n = 2; n <= 99; n++) {
-    await page.keyboard.press("Enter");
-    if (n % 10 === 0) await searchedAgain();
-    expect(await current()).toBe(name(n));
-  }
-  await page.keyboard.press("Escape");
-  await expect(find).toHaveCount(0);
-  expect(app.errors).toEqual([]);
-});
+    // Found from match to match, through rows not drawn at first.
+    const cdp = await page.context().newCDPSession(page);
+    await page.locator(".page-title").first().click();
+    await page.keyboard.press("ControlOrMeta+f");
+    const find = page.locator(".find-bar");
+    await find.getByRole("searchbox").fill("Zeile 00");
+    const current = () =>
+      page.evaluate(() => {
+        const [range] = CSS.highlights.get("find-current") ?? [];
+        return range?.startContainer.textContent ?? "";
+      });
+    // A change of the page, and the find bar's new search after it (250 ms later).
+    const searchedAgain = () =>
+      page.evaluate(async () => {
+        const before = CSS.highlights.get("find-current");
+        document.body.appendChild(document.createElement("i")).remove();
+        while (CSS.highlights.get("find-current") === before) await new Promise((done) => requestAnimationFrame(done));
+      });
+    await expect.poll(current).toBe(name(1));
+    for (let n = 2; n <= to; n++) {
+      if (n === slowFrom) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+      await page.keyboard.press("Enter");
+      if (n % 10 === 0) await searchedAgain();
+      expect(await current()).toBe(name(n));
+    }
+    await page.keyboard.press("Escape");
+    await expect(find).toHaveCount(0);
+    expect(app.errors).toEqual([]);
+  });
 
 test("a long view inside a document is printed with its first 1,000 rows", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Print menu of the desktop.");

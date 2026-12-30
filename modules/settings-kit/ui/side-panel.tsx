@@ -14,6 +14,7 @@ import { CaretDoubleRight, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SidebarResize } from "@/modules/ui/ui/sidebar-resize";
 import { useSheetDrag } from "@/modules/ui/ui/sheet-drag";
+import { keepRowOf } from "@/modules/ui/ui/virtual-rows";
 import { SHEET_HANDLE } from "@/modules/ui/ui/sheet-drag-shared";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { addBackCloser } from "../app-back";
@@ -128,7 +129,9 @@ export function SidePanel({
   useLayoutSync(() => {
     const active = (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (active && active !== document.body) returnTo.current = active;
+    const letRowGo = returnTo.current && keepRowOf(returnTo.current);
     return () => {
+      letRowGo?.();
       const now = document.activeElement;
       const back = returnTo.current;
       if (now && now !== document.body && now.isConnected && !currentPanel()?.contains(now)) return;

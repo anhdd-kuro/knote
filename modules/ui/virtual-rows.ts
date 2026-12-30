@@ -11,7 +11,7 @@ export function rowOffsets(count: number, heightAt: (index: number) => number) {
 }
 
 /** The last row starting at or above `y` (0 above the list). */
-function rowAt(offsets: Float64Array, y: number) {
+export function rowAt(offsets: Float64Array, y: number) {
   let low = 0,
     high = offsets.length - 1;
   while (low < high) {
@@ -39,6 +39,16 @@ export function rowRange(offsets: Float64Array, from: number, to: number) {
   return { start, end: Math.max(start, end) };
 }
 
+export function nextWindow(offsets: Float64Array, now: { start: number; end: number }, from: number, to: number, margin: number) {
+  const around = (space: number) => rowRange(offsets, from - space, to + space);
+  const near = around(margin / 2);
+  const wanted = around(margin);
+  const far = around(margin * 1.5);
+  const covered = near.start === near.end || (now.start <= near.start && now.end >= near.end);
+  const stays = covered && now.start >= far.start && now.end <= far.end;
+  return { next: stays ? { start: now.start, end: now.end } : wanted, end: wanted.end };
+}
+
 /**
  * The runs of rows to draw: the window [start, end) and the kept rows,
  * sorted and merged, each as [from, to). Each run is of whole pairs, so a
@@ -62,3 +72,19 @@ export function rowRuns(start: number, end: number, kept: number[], count: numbe
   }
   return merged;
 }
+
+export function rowInPlace(before: string[], after: string[], key: string | null) {
+  const was = new Map(before.map((k, i) => [k, i]));
+  const stays = new Set<string>();
+  let last = -1;
+  for (const k of after) {
+    const i = was.get(k) ?? -1;
+    if (i <= last) continue;
+    stays.add(k);
+    last = i;
+  }
+  for (let i = key === null ? -1 : (was.get(key) ?? -1); i >= 0; i--) if (stays.has(before[i])) return before[i];
+  return null;
+}
+
+export const cutAtEnd = (now: number, end: number, meant: number) => (now >= end - 1 ? Math.max(0, meant - now) : 0);

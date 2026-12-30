@@ -95900,7 +95900,7 @@
       "to": [
         "tests/browser/table-virtual-rows.spec.ts"
       ],
-      "note": "Strict lint (sync 0b56ce93): answers and rows are read with zod, values are typed, no assertions, voids or fixed sleeps; what it asserts is upstream's. Split in two tests (no test.setTimeout). Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones."
+      "note": "Strict lint (sync 0b56ce93): answers and rows are read with zod, values are typed, no assertions, voids or fixed sleeps; what it asserts is upstream's. Split in two tests (no test.setTimeout). Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. The find bar test in a document also runs on a slowed processor."
     },
     {
       "from": "tests/browser/whiteboard-ios-undo.spec.ts",
@@ -96092,6 +96092,40 @@
         "modules/ui/ui/virtual-rows.tsx"
       ],
       "note": "Review of sync 0b56ce93: onNeed is called after the commit: useLiveRef is empty while layout effects run."
+    },
+    {
+      "from": "modules/ui/ui/virtual-rows.tsx",
+      "names": [
+        "Instance",
+        "holdRow",
+        "revealRow",
+        "virtualKeys",
+        "rowBeside"
+      ],
+      "to": [
+        "modules/ui/ui/virtual-rows.tsx"
+      ],
+      "note": "Long lists: checklists and sprint views draw only the visible records too. Rows of several lists of one page, kept rows, the place of a list on return, and Tab from row to row."
+    },
+    {
+      "from": "modules/ui/virtual-rows.ts",
+      "names": [
+        "rowAt"
+      ],
+      "to": [
+        "modules/ui/virtual-rows.ts"
+      ],
+      "note": "Long lists: the row at a height also with a gap between rows."
+    },
+    {
+      "from": "modules/app-shell/ui/find-in-page.tsx",
+      "names": [
+        "scrollTo"
+      ],
+      "to": [
+        "modules/app-shell/ui/find-in-page.tsx"
+      ],
+      "note": "Long lists: scrolling to a match goes through bringIntoView (modules/ui/ui/virtual-rows.tsx), so Tab goes on from the match also when its record is far away."
     },
     {
       "from": "tests/browser/home-flowlet.spec.ts",

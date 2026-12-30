@@ -5823,7 +5823,7 @@
     },
     "tests/browser/table-virtual-rows.spec.ts": {
       "upstream": "79f662369a7a6077b2dfe0be66d22ad33e232f69",
-      "fork": "56e484d730bf16574bb9de2b4ae4665e0121f8ac"
+      "fork": "8523e06cfd375536eeedac289ef25ff0c4225398"
     },
     "tests/browser/table-wrap-cells.spec.ts": {
       "upstream": "61c350e468b4e465c2711f26e778b301470d8aeb",
