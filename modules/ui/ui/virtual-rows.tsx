@@ -24,7 +24,7 @@ import { memo, useEffectEvent, useMemo, useRef, useState, type ReactNode, type R
 import { flushSync } from "react-dom";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { nextWindow, rowAt, rowInPlace, rowOffsets, rowRuns } from "@/modules/ui/virtual-rows";
+import { cutAtEnd, nextWindow, rowAt, rowInPlace, rowOffsets, rowRuns } from "@/modules/ui/virtual-rows";
 
 // Tables with at least this many records draw only the visible ones; all
 // others keep drawing their rows in steps (MoreRows, modules/screens/ui/database-view.tsx).
@@ -190,12 +190,10 @@ const corrections = new WeakMap<HTMLElement, number>();
 const correctedIn = (el: HTMLElement) => corrections.get(el) ?? 0;
 
 // The browser's own scroll anchoring rests for this frame (note()).
-const resting = new Map<HTMLElement, CSSNumberish | null>();
-const thisFrame = () => document.timeline.currentTime;
-const wasAnchored = (el: HTMLElement) => CSS.supports("overflow-anchor", "auto") && (!resting.has(el) || resting.get(el) === thisFrame());
+const resting = new Set<HTMLElement>();
 function restAnchoring(el: HTMLElement) {
   if (resting.has(el)) return;
-  resting.set(el, thisFrame());
+  resting.add(el);
   const was = el.style.getPropertyValue("overflow-anchor");
   el.style.setProperty("overflow-anchor", "none");
   // The frame after the one that shows the change.
@@ -207,6 +205,13 @@ function restAnchoring(el: HTMLElement) {
     }),
   );
 }
+const restedIn = new WeakMap<HTMLElement, CSSNumberish | null>();
+const thisFrame = () => document.timeline.currentTime;
+function restNow(el: HTMLElement) {
+  if (!resting.has(el)) restedIn.set(el, thisFrame());
+  restAnchoring(el);
+}
+const wasAnchored = (el: HTMLElement) => CSS.supports("overflow-anchor", "auto") && (!resting.has(el) || restedIn.get(el) === thisFrame());
 
 // `held`: the keys drawn beside the window (the focused row, a held one).
 type Window = { start: number; end: number; held: string };
@@ -354,11 +359,11 @@ function Spacer({ height, colSpan, ref, loading = false, item }: { height: numbe
         ref={ref}
         className={className}
         aria-hidden="true"
-        style={{ height, padding: 0, border: 0, background: "none", userSelect: "none", [item.side === "top" ? "marginBottom" : "marginTop"]: -item.gap }}
+        style={{ height, padding: 0, border: 0, background: "none", userSelect: "none", overflowAnchor: "none", [item.side === "top" ? "marginBottom" : "marginTop"]: -item.gap }}
       />
     );
   return (
-    <tr ref={ref} className={className} aria-hidden="true">
+    <tr ref={ref} className={className} aria-hidden="true" style={{ overflowAnchor: "none" }}>
       <td colSpan={colSpan} style={{ height, padding: 0, border: 0 }} />
     </tr>
   );
@@ -426,6 +431,7 @@ export function VirtualRows({
   const asked = useRef("");
   const spacers = useRef<IntersectionObserver | null>(null);
   const rounds = useRef(0);
+  const letGo = useRef<(() => void) | null>(null);
   const seen = useRef({ top: 0, end: 0, scroll: 0, corrected: 0 });
 
   const ends = useRef<End[]>([]);
@@ -455,10 +461,20 @@ export function VirtualRows({
   const shown = () => !!bottom.current?.getClientRects().length;
   const edges = () => {
     const from = top.current?.getBoundingClientRect().top ?? 0;
-    return { top: from, end: (shown() && bottom.current?.getBoundingClientRect().bottom) || from };
+    return { top: from, end: (shown() ? bottom.current?.getBoundingClientRect().bottom : undefined) ?? from };
   };
-  const heightAbove = (view: number, { top: from, end } = edges()) => (end > from && end <= view ? edges().end - edges().top : undefined);
+  const heightAbove = (view: number, { top: from, end } = edges()) => (as === "li" && end > from && end <= view ? end - from : undefined);
+  const holdHeight = () => {
+    const box = as === "li" && !letGo.current ? top.current?.parentElement : null;
+    if (!box) return;
+    box.style.minHeight = getComputedStyle(box).height;
+    letGo.current = () => {
+      box.style.minHeight = "";
+      letGo.current = null;
+    };
+  };
   const note = () => {
+    holdHeight();
     if (!clip.current) return;
     const band = visibleBand(clip.current);
     const row = drawnRows().find((el) => el.getBoundingClientRect().bottom > band.top);
@@ -467,29 +483,29 @@ export function VirtualRows({
     pin.current = null;
     if (row && at !== undefined && at < band.bottom) pin.current = { row, top: at, ...place() };
     else if (height !== undefined) pin.current = { height, ...place() };
-    if (pin.current) restAnchoring(pane());
+    if (pin.current) restNow(pane());
   };
   const settle = () => {
     const was = pin.current;
     pin.current = null;
     if (!was || !clip.current || !(was.row ? was.row.isConnected : shown())) return;
     const from = scrollTop();
-    const cut = from < was.scroll && from >= pane().scrollHeight - pane().clientHeight - 1;
-    if (cut) corrections.set(pane(), was.corrected + from - was.scroll);
-    const byOthers = correctedIn(pane()) - was.corrected;
+    const end = pane().scrollHeight - pane().clientHeight;
     const band = visibleBand(clip.current);
-    let by = 0;
-    if (was.row) {
-      const expected = was.top - (from - was.scroll - byOthers);
-      if (expected > band.bottom) return;
-      by = was.row.getBoundingClientRect().top - expected;
-    } else {
-      const clamped = cut ? from - was.scroll : 0;
-      const { top: listTop, end } = edges();
-      if (listTop + was.height + clamped > band.top + 1) return;
-      by = end - listTop - was.height - clamped;
+    if (was.row === undefined) {
+      const missing = cutAtEnd(from, end, was.scroll + correctedIn(pane()) - was.corrected);
+      const list = edges();
+      const grown = list.end - list.top - was.height;
+      if (Math.abs(grown) < 1 || list.top + was.height - missing > band.top + 1) return;
+      corrections.set(pane(), correctedIn(pane()) + grown);
+      scrollBy(grown + missing);
+      return;
     }
-    if (Math.abs(by) < 1) return;
+    if (from < was.scroll && from >= end - 1) corrections.set(pane(), was.corrected + from - was.scroll);
+    const byOthers = correctedIn(pane()) - was.corrected;
+    const expected = was.top - (from - was.scroll - byOthers);
+    const by = was.row.getBoundingClientRect().top - expected;
+    if (Math.abs(by) < 1 || expected > band.bottom) return;
     scrollBy(by);
     corrections.set(pane(), correctedIn(pane()) + scrollTop() - from);
   };
@@ -614,6 +630,7 @@ export function VirtualRows({
   };
   // Measured after every drawing: the rows' heights, then the window.
   const drew = useEffectEvent((_drawing: Drawing) => {
+    letGo.current?.();
     settle();
     followEnds();
     if (all) return;
@@ -643,7 +660,8 @@ export function VirtualRows({
     if (scrolled && !rows.length) return false;
     const from = visibleBand(clip.current).top;
     const read = rowAt(offsets, from - seen.current.top);
-    const height = heightAbove(from, seen.current);
+    const passed = heightAbove(from, seen.current);
+    const height = passed !== undefined && wasAnchored(pane()) ? edges().end - edges().top : passed;
     const row = height === undefined && from > seen.current.top ? rows.find((el) => keyOf(el, attribute) === keys[read]) : undefined;
     const kept = seen.current.top + offsets[read];
     const waiting = pin.current?.relaid ? pin.current : null;
@@ -767,6 +785,7 @@ export function VirtualRows({
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", redraw);
       gaps?.disconnect();
+      letGo.current?.();
       spacers.current = null;
       window.removeEventListener("resize", resized);
       width?.disconnect();

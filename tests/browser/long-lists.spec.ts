@@ -238,6 +238,43 @@ test("a jump to the top while a long list is drawing stays at the top", async ({
   expect(app.errors).toEqual([]);
 });
 
+test("a jump in a long list lands where it aims when the browser lays the page out between two lines being exchanged", async ({ page }) => {
+  await page.addInitScript(() => {
+    const remove = Node.prototype.removeChild;
+    Node.prototype.removeChild = function <T extends Node>(child: T): T {
+      const gone = remove.call(this, child) as T;
+      if (this instanceof HTMLElement && this.matches(".checklist-items")) document.querySelector(".main-scroll")?.getBoundingClientRect();
+      return gone;
+    };
+  });
+  const app = await start(page);
+  const id = await app.database("Sprung", { type: "checklist" }, { long: (n) => n % 3 === 0 });
+  await open(page, id, CHECK);
+  await drawn(page, CHECK, "visible");
+  for (let i = 0; i < 4; i++) {
+    await scrollPane(page, "end");
+    await frames(page);
+  }
+  const missed = await page.locator(".main-scroll").evaluate(async (el) => {
+    const max = () => el.scrollHeight - el.clientHeight;
+    const go = async (to: number) => {
+      el.scrollTop = to;
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+      return el.scrollTop;
+    };
+    const missed: string[] = [];
+    for (const beforeEnd of [0, 600, 1500, 3000, 6000, 15000]) {
+      await go(max() - 12000 - beforeEnd);
+      const aim = max() - beforeEnd;
+      const now = await go(aim);
+      if (Math.abs(now - Math.min(aim, max())) > 100) missed.push(`${beforeEnd} before the end: ${Math.round(now - aim)}`);
+    }
+    return missed;
+  });
+  expect(missed).toEqual([]);
+  expect(app.errors).toEqual([]);
+});
+
 test("the bulk action of a long checklist covers the lines that are not drawn", async ({ page }) => {
   const app = await start(page);
   const id = await app.database("Fertig", { type: "checklist", checklist: { completed: "end" } }, { done: (n) => n > 100 });
@@ -446,13 +483,13 @@ for (const [what, rows] of [["checklist", CHECK], ["backlog", SPRINT]])
     expect(app.errors).toEqual([]);
   });
 
-async function inDocument(page: Page, app: App, source: string) {
+async function inDocument(page: Page, app: App, source: string, after = "<p>Danach</p>") {
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const { id: host } = created.parse(await app.command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "document", title: `Bericht ${Date.now()}` }));
   const read = async (id: string) => (await page.request.get(`/api/pages/${id}`)).json();
   const { htmlState, escaped } = await import("../../modules/document-model/document-server");
   const views = escaped(JSON.stringify((await read(source)).database.views));
-  const html = `<p>Davor</p><div data-linked-database="${randomUUID()}" data-linked-source="${source}" data-linked-version="1" data-linked-views="${views}">Linked</div><p>Danach</p>`;
+  const html = `<p>Davor</p><div data-linked-database="${randomUUID()}" data-linked-source="${source}" data-linked-version="1" data-linked-views="${views}">Linked</div>${after}`;
   await app.command({ action: "document.sync", pageId: host, generation: (await read(host)).generation, update: Buffer.from(htmlState(html)).toString("base64") });
   return host;
 }
@@ -1094,6 +1131,43 @@ for (const [what, groups] of [["width", false], ["text size", false], ["width", 
         await style.evaluate((el) => el.remove());
         for (let n = 0; n < 4; n++) await frames(page);
       }
+    expect(app.errors).toEqual([]);
+  });
+
+for (const away of [0, 1000])
+  test(`text below groups that get shorter stays where it is, ${away} px before the end of the page`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
+    const app = await start(page);
+    const id = await app.database("Kürzer", { type: "checklist", groupBy: "area" }, { long: (n) => (n - 1) % 400 < 60 });
+    const text = Array.from({ length: 200 }, (_, n) => `<p>Absatz ${n}</p>`).join("");
+    await open(page, await inDocument(page, app, id, text), CHECK);
+    await drawn(page, CHECK, "visible");
+    await page.locator(".page-title").first().click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(page.locator(".find-bar").getByRole("searchbox")).toBeFocused();
+    await scrollPane(page, "end");
+    await frames(page);
+    await page.locator(".main-scroll").evaluate((el, by) => {
+      el.scrollTop -= by;
+    }, away);
+    await frames(page);
+    await frames(page);
+    const seen = () =>
+      page.evaluate(() => {
+        const pane = document.querySelector(".main-scroll")!;
+        const { top } = pane.getBoundingClientRect();
+        const first = [...pane.querySelectorAll("p")].find((el) => el.textContent?.startsWith("Absatz") && el.getBoundingClientRect().top > top + 100);
+        return `${first?.textContent} ${Math.round(first?.getBoundingClientRect().top ?? 0)}`;
+      });
+    const before = await seen();
+    expect(before).toContain("Absatz");
+    const long = await listHeight(page);
+    await page.locator(".find-bar").getByRole("searchbox").fill("gibt es nicht");
+    await expect(page.locator(CHECK)).toHaveCount(COUNT);
+    await frames(page);
+    await frames(page);
+    expect(await listHeight(page)).toBeLessThan(long - 1000);
+    expect(await seen()).toBe(before);
     expect(app.errors).toEqual([]);
   });
 

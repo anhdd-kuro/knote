@@ -86,3 +86,5 @@ export function rowInPlace(before: string[], after: string[], key: string | null
   for (let i = key === null ? -1 : (was.get(key) ?? -1); i >= 0; i--) if (stays.has(before[i])) return before[i];
   return null;
 }
+
+export const cutAtEnd = (now: number, end: number, meant: number) => (now >= end - 1 ? Math.max(0, meant - now) : 0);

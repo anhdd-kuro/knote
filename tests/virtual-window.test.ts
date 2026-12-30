@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextWindow, rowInPlace, rowOffsets, rowRange } from "../modules/ui/virtual-rows";
+import { cutAtEnd, nextWindow, rowInPlace, rowOffsets, rowRange } from "../modules/ui/virtual-rows";
 
 const PANE = 800;
 const offsets = rowOffsets(3000, () => 50);
@@ -51,4 +51,27 @@ test("a selection whose row went away or was moved goes after the last row befor
   assert.equal(rowInPlace(before, ["c", "a", "b", "d", "e"], "c"), "c");
   assert.equal(rowInPlace(before, ["a", "e", "b", "c", "d"], "c"), "a");
   assert.equal(rowInPlace(before, ["x", "a", "b"], null), null);
+});
+
+test("lists above the view that change their height together near the end of the page leave the text below in place", () => {
+  const settle = (at: number, toEnd: number, changes: number[]) => {
+    const total = changes.reduce((sum, by) => sum + by, 0);
+    const end = at + toEnd + total;
+    const within = (to: number) => Math.min(end, Math.max(0, to));
+    let now = within(at);
+    let corrected = 0;
+    for (const grown of changes) {
+      const missing = cutAtEnd(now, end, at + corrected);
+      corrected += grown;
+      now = within(now + grown + missing);
+    }
+    return now - within(at + total);
+  };
+  const heights = [-1840, -1000, -300, 0, 300, 1000];
+  for (const toEnd of [0, 100, 1000, 1840, 5000])
+    for (const first of heights)
+      for (const second of heights) {
+        assert.equal(settle(50_000, toEnd, [first, second]), 0, `${toEnd}: ${first}, ${second}`);
+        for (const third of heights) assert.equal(settle(50_000, toEnd, [first, second, third]), 0, `${toEnd}: ${first}, ${second}, ${third}`);
+      }
 });
