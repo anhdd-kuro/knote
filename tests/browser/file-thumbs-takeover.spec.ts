@@ -52,6 +52,21 @@ async function throughProxy() {
   return { state, server, url: `http://127.0.0.1:${port}` };
 }
 
+const waitOnDemand = (page: Page) =>
+  page.addInitScript(() =>
+    window.addEventListener("keep-waiting", () => {
+      const start = window.setTimeout.bind(window);
+      const held: (() => void)[] = [];
+      Object.assign(window, { setTimeout: (run: () => void, ms?: number) => (ms === 50 ? held.push(run) : start(run, ms)) });
+      const open = caches.open.bind(caches);
+      window.addEventListener("answer", () => {
+        caches.open = open;
+        Object.assign(window, { setTimeout: start });
+        for (const run of held.splice(0)) run();
+      });
+      caches.open = () => new Promise(() => {});
+    }),
+  );
 const folders: (() => Promise<void>)[] = [];
 test.afterEach(async () => {
   for (const remove of folders.splice(0)) await remove();
@@ -252,6 +267,7 @@ for (const [when, locked] of [["after", true], ["after", false], ["while the pag
   test(`a loaded tile whose photo is replaced ${when} the takeover by an older service worker leaves no outdated photo, ${locked ? "protected" : "open"} folder`, async ({ page }, info) => {
     const { state, server, url } = await throughProxy();
     try {
+      await waitOnDemand(page);
       const { command, upload, spaceId, folder, first } = await setup(page, `${info.project.name}${Date.now()}`);
       await page.goto(`${url}/#page=${folder}`);
       await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
@@ -262,16 +278,7 @@ for (const [when, locked] of [["after", true], ["after", false], ["while the pag
       state.old = true;
       state.build++;
       await page.evaluate(async (wait) => {
-        if (wait) {
-          const start = window.setTimeout.bind(window);
-          const held: (() => void)[] = [];
-          Object.assign(window, { setTimeout: (run: () => void, ms?: number) => (ms === 50 ? held.push(run) : start(run, ms)) });
-          document.addEventListener("release", () => {
-            Object.assign(window, { setTimeout: start });
-            for (const run of held.splice(0)) run();
-          });
-          caches.open = () => new Promise(() => {});
-        }
+        if (wait) window.dispatchEvent(new Event("keep-waiting"));
         const taken = new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
         await (await navigator.serviceWorker.getRegistration())?.update();
         await taken;
@@ -291,10 +298,50 @@ for (const [when, locked] of [["after", true], ["after", false], ["while the pag
       const size = () => tile(page, first).evaluate((image) => (image instanceof HTMLImageElement ? image.naturalHeight / image.naturalWidth : 0));
       await expect.poll(size, { timeout: 30_000 }).toBeGreaterThan(1);
       state.down = true;
-      await page.evaluate(() => document.dispatchEvent(new Event("release")));
+      await page.evaluate(() => window.dispatchEvent(new Event("answer")));
       await page.waitForTimeout(1500);
       expect(await size()).toBeGreaterThan(1);
       expect(await device()).toBe(locked ? 0 : 1200);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+for (const worker of ["an older", "a newer"] as const)
+  test(`a photo that is replaced before its tile comes into view loads at once while the page waits for ${worker} service worker`, async ({ page }, info) => {
+    const { state, server, url } = await throughProxy();
+    try {
+      await waitOnDemand(page);
+      const { command, upload, spaceId, folder, first, last } = await setup(page, `${info.project.name}${Date.now()}`);
+      await page.goto(`${url}/#page=${folder}`);
+      await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
+      await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe("activated");
+      await useOffline(page);
+      await page.evaluate(async (path) => (await fetch(path)).blob(), `/api/files/${last}`);
+      await expect.poll(() => kept(page)).toContain(`/api/files/${last}`);
+      expect(await width(page, last)).toBe(0);
+      state.old = worker === "an older";
+      state.build++;
+      await page.evaluate(async () => {
+        window.dispatchEvent(new Event("keep-waiting"));
+        const taken = new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+        await (await navigator.serviceWorker.getRegistration())?.update();
+        await taken;
+      });
+      await command({ action: "protection.set", spaceId, password: "geheim-und-lang", current: "geheim-und-lang" });
+      await command({ action: "protection.page", pageId: folder, protected: true });
+      await command({ action: "protection.unlock", spaceId, password: "geheim-und-lang" });
+      await upload({ purpose: "version", fileId: last }, "z-last.jpg", "image/jpeg", await picture(1200, 1600));
+      await expect.poll(() => tile(page, last).getAttribute("src"), { timeout: 20_000 }).toContain("?v=");
+      state.cut = `/api/files/${last}`;
+      await tile(page, last).evaluate((image) => image.scrollIntoView());
+      await expect.poll(() => width(page, last)).toBe(1200);
+      await expect.poll(() => state.down).toBe(true);
+      await page.evaluate(() => window.dispatchEvent(new Event("answer")));
+      await page.waitForTimeout(1500);
+      expect(await width(page, last)).toBe(1200);
+      expect((await kept(page)).filter((key) => key.includes(last))).toEqual([]);
     } finally {
       server.closeAllConnections();
       server.close();

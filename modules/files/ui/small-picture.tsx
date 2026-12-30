@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { fileThumbUrl } from "@/modules/files/file-thumb-url";
 import { OFFLINE_MARKER, SETTINGS_CACHE, offlineStore } from "@/modules/ui/offline-store";
+import { markedAddress, useFileContent } from "@/modules/ui/ui/file-content";
 
 const TICK = 50;
 const TICKS = 10;
@@ -71,6 +72,7 @@ export function SmallPicture({ url, decoding }: { url: string; decoding?: "async
   const [loaded, setLoaded] = useState<string>();
   const small = fileThumbUrl(url);
   const fits = state === "small" || loaded === small || !url.startsWith("/api/files/");
-  const src = fits ? small : state === "original" ? url : undefined;
+  const replaced = useFileContent(url);
+  const src = replaced ? markedAddress(url) : fits ? small : state === "original" ? url : undefined;
   return <img src={src} alt="" loading="lazy" decoding={decoding} onLoad={() => setLoaded(src)} />;
 }

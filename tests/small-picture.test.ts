@@ -185,12 +185,15 @@ test("a replaced photo is loaded as the original, in loaded, new and waiting til
   await page.load(0);
   await page.takeover(older);
   assert.deepEqual(page.shown().slice(0, 2), [marked, null]);
+  await act(async () => fileContentChanged(other.slice("/api/files/".length)));
+  const waited = page.shown()[1];
+  assert.match(waited ?? "", new RegExp(`^${other}\\?v=[^&]+$`), "without waiting for the worker");
   for (let i = 0; i < 10; i++)
     await act(async () => {
       t.mock.timers.tick(50);
       await settle();
     });
-  assert.deepEqual(page.shown(), [marked, other, marked]);
+  assert.deepEqual(page.shown(), [marked, waited, marked]);
   await page.close();
 });
 
