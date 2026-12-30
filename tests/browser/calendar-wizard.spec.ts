@@ -79,7 +79,13 @@ test("the quick path: an iCal link on the first step, refused in words when the 
     await expect(wizard.getByRole("alert")).toContainText("https://");
     // A webcal link of an address the server may not load: the server's reason, nothing saved.
     await wizard.getByLabel("iCal-Link", { exact: true }).fill("webcal://127.0.0.1/kalender.ics");
-    await wizard.getByRole("button", { name: "Verbinden", exact: true }).click();
+    const [rejected] = await Promise.all([
+      page.waitForResponse((response) =>
+        response.url().endsWith("/api/command") && response.request().postData()?.includes('"icalCalendar.add"') === true,
+      ),
+      wizard.getByRole("button", { name: "Verbinden", exact: true }).click(),
+    ]);
+    expect(rejected.ok()).toBe(false);
     await expect(wizard.getByRole("alert")).toContainText(/Interne Adressen|HTTPS|geladen/);
     await expect(wizard).toBeVisible();
     const settings = await (await api.get(`${origin}/api/pages/${journal.id}`)).json();

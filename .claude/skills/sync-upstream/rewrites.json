@@ -79605,7 +79605,7 @@
       "to": [
         "tests/browser/calendar-wizard.spec.ts"
       ],
-      "note": "Use guarded object spreads for the phone viewport and touch settings in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync cbe065cc: the app's openSettings reports through exposeFunction instead of a window member read with a cast. The databases of the bootstrap are parsed with zod."
+      "note": "Use guarded object spreads for the phone viewport and touch settings in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync cbe065cc: the app's openSettings reports through exposeFunction instead of a window member read with a cast. The databases of the bootstrap are parsed with zod. Wait for the personal iCal subscription request to be rejected before checking the alert and the unchanged journal."
     },
     {
       "from": "tests/browser/calendar-caldav.spec.ts",
@@ -116911,6 +116911,26 @@
         "modules/mail/ui/mail.css"
       ],
       "note": "Use a white background for site icons independently of the active theme."
+    },
+    {
+      "from": "modules/files/pdf-pages.ts",
+      "to": [
+        "modules/files/pdf-pages.ts"
+      ],
+      "names": [
+        "Answer"
+      ],
+      "note": "Parse the child process response with the text or picture schema before returning it."
+    },
+    {
+      "from": "modules/mcp/mcp-read-file.ts",
+      "to": [
+        "modules/mcp/mcp-read-file.ts"
+      ],
+      "names": [
+        "File"
+      ],
+      "note": "Use the file type inferred from readableFile and pick output metadata from StoredFile."
     }
   ]
 }

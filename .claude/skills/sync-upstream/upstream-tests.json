@@ -3291,7 +3291,7 @@
     },
     "tests/browser/calendar-wizard.spec.ts": {
       "upstream": "2e7718d290935b044d056cf6c6df6c271616f6c6",
-      "fork": "e09c82da8cbebee11be457f3b0597658e573a2c1"
+      "fork": "e095f8ac802e4ab972f7ca0865a5fd942eb3f1ac"
     },
     "tests/browser/callouts.spec.ts": {
       "upstream": "f6ce870fadbb62ab8b96855e4bf11b54cc21b8b1",
