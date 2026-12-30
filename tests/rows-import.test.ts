@@ -1,3 +1,4 @@
+import type { JsonMembers } from "../modules/shared/json-value";
 import { z } from "zod";
 // rows.import (the CSV import of a database): numbers, checkboxes and dates a
 // property cannot hold are refused with the property's name, as row.update
@@ -109,7 +110,7 @@ test("values missing from select properties become options; too many new ones ar
 });
 
 test("skipUnreadable: imports without the values a property cannot hold, and names them", async () => {
-  const pageId = ((await command(owner, { action: "page.create", workspaceId: wid, spaceId: space, title: "Ausgaben", kind: "database" })) as { id: string }).id;
+  const pageId = createdResult(await command(owner, { action: "page.create", workspaceId: wid, spaceId: space, title: "Ausgaben", kind: "database" })).id;
   const d = await database(pageId);
   await command(owner, {
     action: "database.update",
@@ -124,8 +125,17 @@ test("skipUnreadable: imports without the values a property cannot hold, and nam
       { id: "c", name: "Ok", type: "checkbox" },
     ],
   });
-  type Answer = { imported: number; updated?: number; skipped?: { noKey: number }; unreadable?: { count: number; values: { index: number; field: string; name: string; value: string }[] } };
-  const importing = async (rowsGiven: Record<string, unknown>[], more: Record<string, unknown> = {}) => (await command(owner, { action: "rows.import", pageId, rows: rowsGiven, ...more })) as Answer;
+  const outcome = z.object({
+    imported: z.number(),
+    updated: z.number().optional(),
+    skipped: z.object({ noKey: z.number() }).optional(),
+    unreadable: z.looseObject({
+      count: z.number(),
+      values: z.array(z.looseObject({ index: z.number(), field: z.string(), name: z.string(), value: z.string() })),
+    }).optional(),
+  });
+  const importing = async (rowsGiven: JsonMembers[], more: JsonMembers = {}) =>
+    outcome.parse(await command(owner, { action: "rows.import", pageId, rows: rowsGiven, ...more }));
   const cells = async () => new Map((await rows(pageId)).map((r) => [r.cells.title, r.cells]));
   const file = () => [
     { title: "Miete", nr: 1, n: 950, d: "2026-11-02", c: true },
@@ -173,13 +183,13 @@ test("skipUnreadable: imports without the values a property cannot hold, and nam
 test("the app's question names what the server would refuse", async () => {
   const { csvImporter } = await import("../modules/databases/database-csv");
   const { unreadValues } = await import("../modules/databases/import-unread");
-  const fields = [
+  const fields: Parameters<typeof csvImporter>[0] = [
     { id: "title", name: "Name", type: "text" },
     { id: "n", name: "Betrag", type: "number" },
     { id: "stars", name: "Note", type: "number", rollupDisplay: "rating" },
     { id: "d", name: "Datum", type: "date" },
     { id: "c", name: "Ok", type: "checkbox" },
-  ] as Parameters<typeof csvImporter>[0];
+  ];
   const file = [
     { Name: "A", Betrag: "1.234,56", Note: "3", Datum: "2026-11-02", Ok: "ja" },
     { Name: "B", Betrag: "", Note: "", Datum: "", Ok: "" },

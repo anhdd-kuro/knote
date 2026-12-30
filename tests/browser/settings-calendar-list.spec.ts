@@ -73,9 +73,10 @@ test("settings: the connected calendars as one list, the iPhone picker folded wi
     });
     // A calendar by iCal link (#1924): renamed and removed here.
     let ical: string | null = "Proton";
-    const changed: Record<string, unknown>[] = [];
+    const calendarCommand = z.looseObject({ action: z.string(), name: z.string().optional() });
+    const changed: z.output<typeof calendarCommand>[] = [];
     await page.route("**/api/command", (route) => {
-      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const body = calendarCommand.parse(route.request().postDataJSON());
       if (!String(body.action).startsWith("icalCalendar.")) return route.continue();
       changed.push(body);
       ical = body.action === "icalCalendar.remove" ? null : String(body.name ?? ical);

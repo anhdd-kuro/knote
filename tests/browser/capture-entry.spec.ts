@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
+import type { JsonMembers } from "../../modules/shared/json-value";
 
 // Quick capture into an existing record (#1930): found by its title, the
 // task joins the record's text instead of becoming a record of its own.
@@ -6,14 +8,14 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("quick capture: a task into an existing record", async ({ page }) => {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async (data: JsonMembers) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const name = `Projekt ${Date.now()}`;
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Projekte", kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Projekte", kind: "database" })).id;
   const { rowId } = await command({ action: "capture.record", pageId: db, title: name, text: "Notizen" });
   await page.goto("/#capture");
   const sheet = page.getByRole("dialog", { name: "Erfassen" });

@@ -11,7 +11,8 @@
 // word is complete by then, so nothing is lost.
 export function stopComposingEnter(event: Pick<KeyboardEvent, "key" | "isComposing" | "target" | "stopImmediatePropagation">) {
   if (event.key !== "Enter" || !event.isComposing) return;
-  if ((event.target as Element | null)?.matches?.("input, textarea")) event.stopImmediatePropagation();
+  const Element = globalThis.window?.Element;
+  if (Element && event.target instanceof Element && event.target.matches("input, textarea")) event.stopImmediatePropagation();
 }
 
 export function installComposingEnter(target: Window = window): () => void {

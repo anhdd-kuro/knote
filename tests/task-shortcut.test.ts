@@ -1,5 +1,6 @@
 // "- [ ] " typed as in Markdown (modules/document-model/task-shortcut.ts): "- " makes a bullet,
 // "[ ] " turns it into a task; undo and Backspace bring the typed text back.
+import type { JSONContent } from "@tiptap/core";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { caretIn, closeWindow, editorOf, positionOf, press, typeText, type TestEditor } from "./helpers/document-editor";
@@ -7,9 +8,8 @@ import { caretIn, closeWindow, editorOf, positionOf, press, typeText, type TestE
 after(closeWindow);
 
 // The lists and lines of the document, short: "ul(li Eins)", "todo(x Zwei)".
-type Json = { type?: string; text?: string; attrs?: Record<string, unknown>; content?: Json[] };
-const inside = (node: Json, mark: string): string => (node.content || []).map(outline).filter(Boolean).join(mark);
-function outline(node: Json): string {
+const inside = (node: JSONContent, mark: string): string => (node.content || []).map(outline).filter(Boolean).join(mark);
+function outline(node: JSONContent): string {
   if (node.type === "text") return node.text!;
   if (node.type === "bulletList") return `ul(${inside(node, ", ")})`;
   if (node.type === "taskList") return `todo(${inside(node, ", ")})`;
@@ -18,7 +18,7 @@ function outline(node: Json): string {
   if (node.type === "listItem") return `li ${inside(node, " ")}`.trimEnd();
   return inside(node, node.type === "doc" ? " | " : "");
 }
-const outlineOf = (editor: TestEditor) => outline(editor.getJSON() as Json);
+const outlineOf = (editor: TestEditor) => outline(editor.getJSON());
 
 test("“- [ ] ” and “- [x] ” at the start of a line make a task", () => {
   for (const [typed, result] of [

@@ -56,6 +56,7 @@ import {
   daySegments,
   calendarClock,
   type CalendarConfig,
+  type CalendarLayout,
   type CalendarChange,
   type CalendarDay,
   type CalendarSegment,
@@ -219,15 +220,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     compact = phone && config.mode === "month",
     foreignZone = zone !== browserZone(),
     firstDay = calendarWeekStart(config, locale),
-    days = useMemo(
-      () =>
-        layout === "overview"
-          ? overviewDays(anchor, zone, firstDay, { weekends, next: phone })
-          : calendarDays(anchor, layout, zone, firstDay).filter(
-              (day) => weekends || layout === "day" || !isWeekend(day.date),
-            ),
-      [anchor, layout, zone, firstDay, weekends, phone],
-    ),
+    { days, rows, ranges } = useCalendarEntries({ anchor, layout, zone, firstDay, weekends, phone, baseRows, start, end, fields, view }),
     // Calendar weeks (#1904), where the view switched them on.
     weeks = !!config.weekNumbers && layout !== "day",
     weekOf = (day: string) => weekNumber(day, firstDay).week,
@@ -236,47 +229,6 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   // further back than the server takes it.
   const plan = overview?.onPlan,
     planOn = (day: string) => !!plan && day >= addDays(today, -1);
-  // Repeating entries appear as read-only occurrences within the shown days.
-  const rows = useMemo(() => {
-    if (!start || !days.length) return baseRows;
-    const from = days[0].date,
-      to = days[days.length - 1].date;
-    return baseRows.flatMap((row) => {
-      const rule = parseRecurrence(row.recurrence);
-      const first = row.cells[start.id];
-      if (!rule || !isCellText(first) || !first) return [row];
-      const last = end ? row.cells[end.id] : undefined;
-      // Occurrences are local days in the calendar's zone and keep their
-      // local time across a clock change.
-      const span =
-        isCellText(last) && last
-          ? Temporal.PlainDate.from(localDay(first, zone)).until(
-              Temporal.PlainDate.from(localDay(last, zone)),
-            ).days
-          : 0;
-      return [
-        row,
-        ...occurrenceDates(
-          first,
-          rule,
-          Temporal.PlainDate.from(from).subtract({ days: span }).toString(),
-          to,
-          400,
-          zone,
-        ).map((date) => ({
-          ...row,
-          id: `${row.id}${OCCURRENCE_SEPARATOR}${date}`,
-          cells: {
-            ...row.cells,
-            [start.id]: occurrenceValue(first, first, date, zone),
-            ...(!!end && isCellText(last) && !!last && {
-              [end.id]: occurrenceValue(last, first, date, zone),
-            }),
-          },
-        })),
-      ];
-    });
-  }, [baseRows, start, end, days, zone]);
   const occurrence = (id: string) => id.includes(OCCURRENCE_SEPARATOR);
   // A dated record loses its date (#970) – dragged into the list of records
   // without a date, or "Termin entfernen" – with the rights a change of
@@ -298,13 +250,6 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     const [rowId, date] = id.split(OCCURRENCE_SEPARATOR);
     onOpen(rowId, date, zone);
   };
-  const ranges = useMemo(
-    () =>
-      new Map(
-        rows.map((row) => [row.id, calendarRange(row, fields, view, zone)]),
-      ),
-    [rows, fields, view, zone],
-  );
   // Whole-day entries are dragged with pointer events (modules/ui/ui/
   // pointer-drag.ts, #100): with the mouse by the entry, on touch devices by
   // its handle. The day under the pointer is the target (month cells and
@@ -1662,4 +1607,77 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
       </Modal>
     </section>
   );
+}
+
+function useCalendarEntries({ anchor, layout, zone, firstDay, weekends, phone, baseRows, start, end, fields, view }: {
+  anchor: string;
+  layout: CalendarLayout;
+  zone: string;
+  firstDay: CalendarConfig["weekStart"];
+  weekends: boolean;
+  phone: boolean;
+  baseRows: Row[];
+  start?: Field;
+  end?: Field;
+  fields: Field[];
+  view: View;
+}) {
+  const days = useMemo(
+      () =>
+        layout === "overview"
+          ? overviewDays(anchor, zone, firstDay, { weekends, next: phone })
+          : calendarDays(anchor, layout, zone, firstDay).filter(
+              (day) => weekends || layout === "day" || !isWeekend(day.date),
+            ),
+      [anchor, layout, zone, firstDay, weekends, phone],
+    );
+  // Repeating entries appear as read-only occurrences within the shown days.
+  const rows = useMemo(() => {
+    if (!start || !days.length) return baseRows;
+    const from = days[0].date,
+      to = days[days.length - 1].date;
+    return baseRows.flatMap((row) => {
+      const rule = parseRecurrence(row.recurrence);
+      const first = row.cells[start.id];
+      if (!rule || !isCellText(first) || !first) return [row];
+      const last = end ? row.cells[end.id] : undefined;
+      // Occurrences are local days in the calendar's zone and keep their
+      // local time across a clock change.
+      const span =
+        isCellText(last) && last
+          ? Temporal.PlainDate.from(localDay(first, zone)).until(
+              Temporal.PlainDate.from(localDay(last, zone)),
+            ).days
+          : 0;
+      return [
+        row,
+        ...occurrenceDates(
+          first,
+          rule,
+          Temporal.PlainDate.from(from).subtract({ days: span }).toString(),
+          to,
+          400,
+          zone,
+        ).map((date) => ({
+          ...row,
+          id: `${row.id}${OCCURRENCE_SEPARATOR}${date}`,
+          cells: {
+            ...row.cells,
+            [start.id]: occurrenceValue(first, first, date, zone),
+            ...(!!end && isCellText(last) && !!last && {
+              [end.id]: occurrenceValue(last, first, date, zone),
+            }),
+          },
+        })),
+      ];
+    });
+  }, [baseRows, start, end, days, zone]);
+  const ranges = useMemo(
+    () =>
+      new Map(
+        rows.map((row) => [row.id, calendarRange(row, fields, view, zone)]),
+      ),
+    [rows, fields, view, zone],
+  );
+  return { days, rows, ranges };
 }

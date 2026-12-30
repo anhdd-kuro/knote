@@ -2,6 +2,9 @@
 // pictures without their metadata, PDFs as text by page or as pictures of
 // their pages, Office and plain text as text in parts; only for people who
 // may open the file, and never from encrypted spaces.
+import { tokenResult } from "./helpers/token-result";
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import { z } from "zod";
 import assert from "node:assert/strict";
@@ -33,7 +36,7 @@ async function person(name: string) {
   return (await identityFromToken(token))!;
 }
 async function tokenFor(user: Identity) {
-  const { token } = (await command(user, { action: "token.create", name: "MCP", scope: "read" })) as { token: string };
+  const { token } = tokenResult(await command(user, { action: "token.create", name: "MCP", scope: "read" }));
   return (await identityFromApiToken(`Bearer ${token}`))!;
 }
 const contentBlock = z.discriminatedUnion("type", [
@@ -41,18 +44,18 @@ const contentBlock = z.discriminatedUnion("type", [
   z.object({ type: z.literal("image"), data: z.string(), mimeType: z.string() }),
 ]);
 const response = z.object({ result: z.object({ content: z.array(contentBlock), isError: z.boolean().optional() }) });
-async function read(user: Identity, args: Record<string, unknown>) {
+async function read(user: Identity, args: JsonMembers) {
   const answer = response.parse(await handleMcpMessage(user, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_file", arguments: args } }));
   const content = answer.result.content;
   const texts = content.filter((c) => c.type === "text").map((c) => c.text);
-  return { error: !!answer.result.isError, text: texts[0], facts: () => JSON.parse(texts[texts.length - 1]) as Record<string, unknown>, pictures: content.filter((c) => c.type === "image").map((c) => ({ mime: c.mimeType, bytes: Buffer.from(c.data, "base64") })) };
+  return { error: !!answer.result.isError, text: texts[0], facts: () => z.record(z.string(), z.json()).parse(JSON.parse(texts[texts.length - 1])), pictures: content.filter((c) => c.type === "image").map((c) => ({ mime: c.mimeType, bytes: Buffer.from(c.data, "base64") })) };
 }
 const ana = await person("Ana"),
   ben = await person("Ben");
 const wid = await createWorkspace(ana.id, "Team");
 await run("INSERT INTO members VALUES(?,?,?)", wid, ben.id, "viewer");
 const team = (await bootstrap(ana, wid)).spaces[0].id;
-const act = async (input: Record<string, unknown>) => (await command(ana, input)) as { id: string };
+const act = async (input: JsonMembers) => createdResult(await command(ana, input));
 const doc = (await act({ action: "page.create", workspaceId: wid, spaceId: team, title: "Workshop", kind: "document" })).id;
 const secretSpace = (await act({ action: "space.create", workspaceId: wid, name: "Leitung", private: true })).id;
 const secret = (await act({ action: "page.create", workspaceId: wid, spaceId: secretSpace, title: "Gehälter", kind: "document" })).id;
@@ -60,7 +63,7 @@ const anaMcp = await tokenFor(ana),
   benMcp = await tokenFor(ben);
 async function file(name: string, mime: string, bytes: Buffer | Uint8Array | string, pageId = doc) {
   const fid = id();
-  const data = Buffer.from(bytes as Uint8Array);
+  const data = bytes instanceof Uint8Array ? Buffer.from(bytes) : Buffer.from(bytes, "utf8");
   mkdirSync(dirname(uploadPath(fid)), { recursive: true });
   writeFileSync(uploadPath(fid), data);
   await run("INSERT INTO files(id,page_id,name,mime,size,created_by) VALUES(?,?,?,?,?,?)", fid, pageId, name, mime, data.length, ana.id);

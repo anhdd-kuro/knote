@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { JsonMembers } from "../../modules/shared/json-value";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -13,7 +14,7 @@ keepInstanceAi();
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 const OPENAI = "openai";
 
-async function command(page: Page, data: Record<string, unknown>) {
+async function command(page: Page, data: JsonMembers) {
   const r = await page.request.post("/api/command", { headers: { origin }, data });
   expect(r.ok(), await r.text()).toBe(true);
 }

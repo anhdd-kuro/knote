@@ -69,7 +69,7 @@ export type CaptureCommand = {
   title: string;
   text: string;
   // #1936: properties set with "+ Eigenschaft" (a date with a time in `timeZone`).
-  fields?: Record<string, unknown>;
+  fields?: ReturnType<typeof capturePropertyFields>;
   timeZone?: string;
   // #1937: a record template; null: none, missing: the default.
   templateId?: string | null;

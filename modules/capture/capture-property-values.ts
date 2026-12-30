@@ -20,7 +20,7 @@ export type CaptureProperty = { field: CaptureField; value: CapturePropertyValue
 
 // What goes with the save: values by property id, none for a line left empty.
 export function capturePropertyFields(properties: CaptureProperty[]) {
-  const out: Record<string, unknown> = {};
+  const out: Record<string, CapturePropertyValue> = {};
   for (const { field, value } of properties)
     if (value !== "" && !(Array.isArray(value) && !value.length)) out[field.id] = value;
   return out;

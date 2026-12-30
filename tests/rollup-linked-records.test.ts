@@ -2,6 +2,8 @@
 // (#1945): settlement → region → continent. The third database was not read
 // for the view, so the cell held the bare id.
 // And "Duplicate as sub-record" (#1939).
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -24,26 +26,26 @@ async function person(name: string) {
 const ana = await person("ana");
 const wid = await createWorkspace(ana.id, "World");
 const space = (await bootstrap(ana, wid)).spaces[0].id;
-const title = { id: "title", name: "Name", type: "text" } as Field;
+const title = { id: "title", name: "Name", type: "text" } satisfies Field;
 const make = async (name: string, more: Partial<Field>[]) => {
-  const pid = ((await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: name, kind: "database" })) as { id: string }).id;
+  const pid = createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: name, kind: "database" })).id;
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify([title, ...more]), pid);
   await run("DELETE FROM rows WHERE page_id=?", pid);
   return pid;
 };
-const add = async (pageId: string, cells: Record<string, unknown>) => ((await command(ana, { action: "row.create", pageId, cells })) as { id: string }).id;
+const add = async (pageId: string, cells: Row["cells"]) => createdResult(await command(ana, { action: "row.create", pageId, cells })).id;
 const pageOf = async (pid: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
 
 const continents = await make("Continents", [{ id: "note", name: "Note", type: "text" }]);
 const verdania = await add(continents, { title: "Verdania", note: "not needed" });
 const regions = await make("Regions", [{ id: "within", name: "Within", type: "relation", relationPage: continents }]);
 const spokelands = await add(regions, { title: "The Spokelands", within: [verdania] });
-const roll = (aggregate: string, rollupField = "within", relationField = "region") => ({ id: aggregate, name: aggregate, type: "rollup", relationField, rollupField, aggregate }) as Field;
+const roll = (aggregate: NonNullable<Field["aggregate"]>, rollupField = "within", relationField = "region"): Field => ({ id: aggregate, name: aggregate, type: "rollup", relationField, rollupField, aggregate });
 const settlements = await make("Settlements", [{ id: "region", name: "Region", type: "relation", relationPage: regions }, roll("show_unique"), roll("show_original"), roll("count_values")]);
 const crestvale = await add(settlements, { title: "Crestvale", region: [spokelands] });
 
 test("a rollup of a relation names the linked records, in the view and for single records", async () => {
-  const page = await pageOf(settlements), { fields } = await database(settlements), list = (await rows(settlements)) as Row[];
+  const page = await pageOf(settlements), { fields } = await database(settlements), list = await rows(settlements);
   for (const { related, relatedSchemas } of [await relatedForView(ana, page), await relatedForRows(ana, page, fields, list)]) {
     const cells = computedCells(list[0], fields, related, relatedSchemas);
     const ctx = { fields, related, schemas: relatedSchemas };
@@ -69,7 +71,7 @@ test("a calculation over a relation does not read the third database", async () 
 test("a rollup of such a rollup names them too", async () => {
   const people = await make("People", [{ id: "home", name: "Home", type: "relation", relationPage: settlements }, roll("show_original", "show_unique", "home")]);
   await add(people, { title: "Cara", home: [crestvale] });
-  const page = await pageOf(people), { fields } = await database(people), list = (await rows(people)) as Row[];
+  const page = await pageOf(people), { fields } = await database(people), list = await rows(people);
   for (const { related, relatedSchemas } of [await relatedForView(ana, page), await relatedForRows(ana, page, fields, list)]) {
     const cells = computedCells(list[0], fields, related, relatedSchemas);
     const ctx = { fields, related, schemas: relatedSchemas };
@@ -91,8 +93,8 @@ test("duplicating as a sub-record copies properties and text below the original"
   const child = await add(scenes, { title: "Beat", parent: [scene] });
   await run("INSERT INTO row_documents(row_id,state,html,generation) VALUES(?,?,?,?) ON CONFLICT(row_id) DO UPDATE SET html=excluded.html", scene, new Uint8Array(), "<p>Opening</p>", id());
   const version = async (r: string) => (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", r))!.version;
-  const { ids } = (await command(ana, { action: "rows.bulk", pageId: scenes, operation: "duplicate", asSubRecord: true, rows: [{ id: scene, version: await version(scene) }] })) as { ids: string[] };
-  const all = (await rows(scenes)) as Row[];
+  const { ids } = z.object({ ids: z.array(z.string()) }).parse(await command(ana, { action: "rows.bulk", pageId: scenes, operation: "duplicate", asSubRecord: true, rows: [{ id: scene, version: await version(scene) }] }));
+  const all = await rows(scenes);
   const cells = (r: string) => all.find((x) => x.id === r)!.cells;
   assert.deepEqual(cells(ids[0]), { title: "Scene", subject: "Ada", parent: [scene] });
   assert.match(String((await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", ids[0]))!.html), /Opening/);

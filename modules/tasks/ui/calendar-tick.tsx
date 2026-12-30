@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { showUndo } from "@/modules/ui/ui/toast";
-import { api } from "@/modules/ui/ui/ui";
+import { api, friendlyError } from "@/modules/ui/ui/ui";
 import { localDay } from "@/modules/ui/ui/format";
 import { PAGE_REMINDERS_CHANGED } from "@/modules/notifications/ui/page-reminder-open";
 import { taskTicked } from "@/modules/notifications/task-done-sound-client";
@@ -47,7 +47,7 @@ export function useTicks(onError: (message: string) => void) {
       else await row(true);
     } catch (error) {
       mark(key, false);
-      onError((error as Error).message);
+      onError(error instanceof Error ? error.message : friendlyError(error));
       return;
     }
     changed();
@@ -60,7 +60,7 @@ export function useTicks(onError: (message: string) => void) {
         mark(key, false);
         changed();
       } catch (error) {
-        onError((error as Error).message);
+        onError(error instanceof Error ? error.message : friendlyError(error));
       }
     });
   };

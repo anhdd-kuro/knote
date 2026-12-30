@@ -1,6 +1,7 @@
 // Photos and films an import brings in lose the place they were taken at, as
 // an upload does (modules/import-export/zip-file.ts writeImportedFile): a ZIP of pages, another
 // tool's export, records, Flowplan's own archive.
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,7 +23,7 @@ const { stripLocation } = await import("../modules/files/upload-safety");
 
 const uid = id();
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Ana", "ana@example.test");
-const ana = { id: uid, name: "Ana", email: "ana@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+const ana = { id: uid, name: "Ana", email: "ana@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } satisfies Identity;
 const wid = await createWorkspace(uid, "Fotos");
 const space = (await bootstrap(ana, wid)).spaces[0].id;
 
@@ -58,14 +59,14 @@ test("the samples hold a position", () => {
 });
 
 test("a ZIP with Markdown, in memory and from disk", async () => {
-  const zip = await writeZip([["Reise.md", Buffer.from(markdown)], ...files] as never);
+  const zip = await writeZip(new Map<string, Buffer>([["Reise.md", Buffer.from(markdown)], ...files]));
   let before = await known();
-  await importZip(ana, wid, space, zip as never);
+  await importZip(ana, wid, space, zip);
   await stored(before);
   const path = join(data, "reise.zip");
   writeFileSync(path, zip);
   before = await known();
-  await importZip(ana, wid, space, { path } as never);
+  await importZip(ana, wid, space, { path });
   await stored(before);
 });
 
@@ -76,16 +77,16 @@ test("another tool's export (Notion, Obsidian …)", async () => {
     title: "Notion",
     warnings: [],
     files: new Map(files.map(([key, bytes]) => [key, { key, name: key, mime: "", data: bytes }])),
-    pages: [{ key: "a", title: "Reise", html: files.map(([name]) => `<p><a href="fp-import://file/${name}">${name}</a></p>`).join(""), kind: "document" } as ImportTree["pages"][number]],
+    pages: [{ key: "a", parent: null, title: "Reise", html: files.map(([name]) => `<p><a href="fp-import://file/${name}">${name}</a></p>`).join(""), kind: "document" }],
   };
   await writeImport(ana, wid, space, tree);
   await stored(before);
 });
 
 test("records from Markdown files", async () => {
-  const { id: page } = (await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Fotos", kind: "database" })) as { id: string };
+  const { id: page } = createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Fotos", kind: "database" }));
   const before = await known();
-  const zip = await writeZip([["Reise.md", Buffer.from(markdown)], ...files] as never);
+  const zip = await writeZip(new Map<string, Buffer>([["Reise.md", Buffer.from(markdown)], ...files]));
   await importMarkdownRecords(ana, page, await markdownEntries("records.zip", zip));
   await stored(before);
 });
@@ -102,6 +103,6 @@ test("Flowplan's own archive with files of before", async () => {
   const archive = await exportArchive(ana, wid);
   const before = await known();
   const other = await createWorkspace(uid, "Ziel");
-  await importArchive(ana, other, archive as Buffer);
+  await importArchive(ana, other, archive);
   await stored(before);
 });

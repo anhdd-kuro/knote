@@ -89,7 +89,7 @@ test("a space that opens for reading; switching a page keeps the choice", async 
 test("a page opened for reading has the / menu and the block handles once one edits it", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keys and handles under the mouse are for a computer.");
   const { boot, command } = await setup(page);
-  const id = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Lesen ${Date.now()}`, kind: "document" })).id as string;
+  const id = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Lesen ${Date.now()}`, kind: "document" })).id;
   await command({ action: "profile.pageMode", pageMode: "read" });
   await page.goto(`/#page=${id}`);
   await expect(content(page)).toHaveAttribute("contenteditable", "false", { timeout: 60_000 });

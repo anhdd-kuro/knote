@@ -105,9 +105,10 @@ test("an iCal link as one's own calendar: name and colour, and the confirmation 
     const page = await context.newPage();
     // The other server is played here: nothing leaves the machine.
     await page.route("**/api/calendar-sync/ical-test", (route) => route.fulfill({ json: { url: "https://cal.example.org/a.ics", name: "Proton", events: 12 } }));
-    const added: Record<string, unknown>[] = [];
+    const calendarCommand = z.looseObject({ action: z.string(), name: z.string().optional() });
+    const added: z.output<typeof calendarCommand>[] = [];
     await page.route("**/api/command", (route) => {
-      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const body = calendarCommand.parse(route.request().postDataJSON());
       if (body.action !== "icalCalendar.add") return route.continue();
       added.push(body);
       return route.fulfill({ json: { id: randomUUID(), name: body.name, events: 12 } });

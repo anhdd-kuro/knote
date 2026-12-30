@@ -94,7 +94,7 @@ type SyncRequest =
   | { action: "row.create"; pageId: string; rowId?: string; cells: Row["cells"]; templateId: null; createdAt?: number; timeZone?: string; documentGeneration?: string }
   | { action: "row.update"; pageId: string; rowId: string; version: number; cells: Row["cells"] }
   | { action: "row.delete"; pageId: string; rowId: string }
-  | { action: "capture.record"; pageId: string; rowId: string; title: string; text: string; fields?: Record<string, unknown>; timeZone?: string; templateId?: string | null }
+  | { action: "capture.record"; pageId: string; rowId: string; title: string; text: string; fields?: Row["cells"]; timeZone?: string; templateId?: string | null }
   | { action: "page.update"; pageId: string; patch: { title: string } }
   | { base: number; doc: InkDoc; knows: string[] };
 

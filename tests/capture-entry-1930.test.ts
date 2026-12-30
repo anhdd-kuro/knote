@@ -1,5 +1,8 @@
 // #1930: quick capture into an existing record of a database – found by
 // title, written to like a page, with the record's own permissions.
+import type { JsonMembers } from "../modules/shared/json-value";
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -37,9 +40,9 @@ await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
 await run("INSERT INTO members VALUES(?,?,?)", wid, viewer.id, "viewer");
 await createWorkspace(stranger.id, "Elsewhere");
 
-const db = ((await command(O, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "database", title: "Projects" })) as { id: string }).id;
+const db = createdResult(await command(O, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "database", title: "Projects" })).id;
 const record = async (title: string, content?: string) => {
-  const { rowId } = (await command(O, { action: "capture.record", pageId: db, title, text: "" }, true)) as { rowId: string };
+  const { rowId } = z.object({ rowId: z.string() }).parse(await command(O, { action: "capture.record", pageId: db, title, text: "" }, true));
   if (content) {
     await run("DELETE FROM row_documents WHERE row_id=?", rowId);
     await run("UPDATE rows SET content=? WHERE id=?", content, rowId);
@@ -52,7 +55,7 @@ await run("UPDATE rows SET access='private',created_by=? WHERE id=?", O.id, secr
 const html = async (rowId: string) => (await one<{ content: string }>("SELECT content FROM rows WHERE id=?", rowId))!.content;
 const tasks = async (rowId: string) => (await all<{ text: string; due: string | null }>("SELECT text,due FROM doc_tasks WHERE page_id=? AND row_id=? ORDER BY idx", db, rowId)).map((t) => ({ ...t }));
 const names = async (user: Identity, q: string) => (await en(() => captureEntries(user, { q }))).entries.map((e) => e.name).sort();
-const save = (user: Identity, body: Record<string, unknown>) => en(() => D.desktopCaptureSave(user, { targetId: db, today: TODAY, timeZone: "UTC", locale: "en", dueToday: false, task: true, ...body }));
+const save = (user: Identity, body: JsonMembers) => en(() => D.desktopCaptureSave(user, { targetId: db, today: TODAY, timeZone: "UTC", locale: "en", dueToday: false, task: true, ...body }));
 const refused = (status: number) => (e: { status?: number }) => e.status === status;
 
 test("the search: records by title that the person may edit", async () => {
@@ -72,7 +75,7 @@ test("a task joins the record's list, under a heading, shows with the record as 
   const before = await all("SELECT id FROM rows WHERE page_id=?", db);
   const preview = await en(() => D.capturePreview(editor, { targetId: db, rowId: website, text: "Mail Ana tomorrow #next", today: TODAY, task: true, locale: "en" }));
   assert.deepEqual(preview.target, { id: db, kind: "entry", rowId: website });
-  assert.deepEqual((preview as { headings?: string[] }).headings, ["Next", "Notes"]);
+  assert.deepEqual(z.object({ headings: z.array(z.string()) }).parse(preview).headings, ["Next", "Notes"]);
   assert.deepEqual(preview.chips.filter((c) => c.applies).map((c) => c.kind).sort(), ["date", "heading"]);
   const saved = await save(editor, { rowId: website, text: "Mail Ana tomorrow #next" });
   assert.equal(saved.kind, "append");
@@ -100,7 +103,7 @@ test("refused: viewers, strangers, somebody else's private record, a locked data
   await assert.rejects(save(editor, { rowId: secret, text: "x" }), refused(404));
   await assert.rejects(en(() => D.capturePreview(editor, { targetId: db, rowId: secret, text: "x", today: TODAY })), refused(404));
   await assert.rejects(en(() => D.captureUndo(editor, { kind: "append", pageId: db, rowId: secret, blocks: 1, digest: "0".repeat(32) })), refused(404));
-  const other = ((await command(O, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "database", title: "Other" })) as { id: string }).id;
+  const other = createdResult(await command(O, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "database", title: "Other" })).id;
   await assert.rejects(save(O, { targetId: other, rowId: website, text: "x" }), refused(404));
   await run("UPDATE pages SET locked=1 WHERE id=?", db);
   await assert.rejects(save(O, { rowId: website, text: "x" }), refused(409));
@@ -110,7 +113,7 @@ test("refused: viewers, strangers, somebody else's private record, a locked data
 
 test("the phone: task with its text, note, photo; the chips as for a page", async () => {
   const phone = await record("Phone");
-  const act = (body: Record<string, unknown>, file: { name: string; type: string; bytes: Buffer } | null = null) => en(() => widgetAction(O, { targetId: db, rowId: phone, ...body }, file));
+  const act = (body: JsonMembers, file: { name: string; type: string; bytes: Buffer } | null = null) => en(() => widgetAction(O, { targetId: db, rowId: phone, ...body }, file));
   const shorthand = { parse: true, today: TODAY, locale: "en", zone: "UTC" };
   const done = await act({ action: "capture.task", title: "Buy tiles tomorrow", text: "White ones\nfrom the shop", ...shorthand });
   assert.equal(done.rowId, phone);
@@ -131,7 +134,7 @@ test("the phone: task with its text, note, photo; the chips as for a page", asyn
 });
 
 test("the phone: more text of a task into a page is kept as well", async () => {
-  const page = ((await command(O, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "document", title: "List" })) as { id: string }).id;
+  const page = createdResult(await command(O, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "document", title: "List" })).id;
   await en(() => widgetAction(O, { action: "capture.task", targetId: page, title: "Call", text: "Ask for the price", parse: true, today: TODAY, locale: "en" }));
   const stored = (await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", page))!.html;
   assert.match(stored, /Call[\s\S]*Ask for the price/);

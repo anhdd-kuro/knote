@@ -82,6 +82,8 @@ for (const lost of ["the workspace's code", "the page's own scripts"])
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.locator(".topbar")).toBeVisible({ timeout: 30_000 });
     await held.promise;
+    // Vite can preload the workspace while the initial scripts are still in flight.
+    if (onDemand) await page.locator('html[data-flowplan-ready="1"]').waitFor();
     await context.setOffline(true);
     drop.resolve();
     await failed;
@@ -91,9 +93,11 @@ for (const lost of ["the workspace's code", "the page's own scripts"])
     }
     await context.setOffline(false);
     // Its code came, without a tap: the search opens.
+    await page.locator('html[data-flowplan-ready="1"]').waitFor();
     await expect(async () => {
-      await page.keyboard.press("Control+k");
-      await expect(page.getByRole("dialog").first()).toBeVisible({ timeout: 1000 });
+      const search = page.locator(".command-palette");
+      if (!(await search.isVisible())) await page.keyboard.press("ControlOrMeta+k");
+      await expect(search).toBeVisible({ timeout: 1000 });
     }).toPass({ timeout: 30_000 });
     await expect(page.locator(".app-error, #flowplan-stale")).toHaveCount(0);
   });

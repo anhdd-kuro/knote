@@ -1,4 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
+import type { JsonMembers } from "../../modules/shared/json-value";
 
 // A CSV with values a number or date property cannot hold: Flowplan names
 // them (row, property, value) before anything is written, and imports
@@ -8,22 +11,29 @@ async function signIn(page: Page) {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async (data: JsonMembers) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   return { boot, command };
 }
-type Data = { database: { version: number; views: unknown[]; fields: { id: string; name: string; type: string }[] }; rows: { cells: Record<string, unknown> }[] };
-const pageData = async (page: Page, id: string) => (await (await page.request.get(`/api/pages/${id}`)).json()) as Data;
+const importedPage = z.object({
+  database: z.object({
+    version: z.number(),
+    views: z.array(z.json()),
+    fields: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() }).catchall(z.json())),
+  }),
+  rows: z.array(z.object({ cells: z.record(z.string(), z.json()) })),
+});
+const pageData = async (page: Page, id: string) => importedPage.parse(await (await page.request.get(`/api/pages/${id}`)).json());
 
 test("import: unreadable values are named first; cancel writes nothing, the import goes without them", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const { boot, command } = await signIn(page);
   await command({ action: "profile.onboarded" });
-  const id = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Ausgaben ${info.project.name} ${Date.now()}`, kind: "database", databaseKind: "empty" })).id as string;
+  const id = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Ausgaben ${info.project.name} ${Date.now()}`, kind: "database", databaseKind: "empty" })).id;
   const d = (await pageData(page, id)).database;
   const title = d.fields[0].id;
   await command({

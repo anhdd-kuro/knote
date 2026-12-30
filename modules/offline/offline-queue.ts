@@ -54,7 +54,7 @@ export type QueuedChange = { key?: string } & (
       title: string;
       text: string;
       // "+ Eigenschaft" (#1936): checked by the server when sent.
-      fields?: Record<string, unknown>;
+      fields?: Row["cells"];
       timeZone?: string;
       // The record template (#1937); null: none, missing: the default.
       templateId?: string | null;

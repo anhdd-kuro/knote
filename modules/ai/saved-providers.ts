@@ -10,6 +10,7 @@
 // address it does not open, so it can only ever reach the address it was
 // entered for. Views only say whether there is a key.
 import { z } from "zod";
+import { jsonMembers, parsedJson, type JsonMembers } from "@/modules/shared/json-value";
 import { HttpError } from "@/modules/platform/http-error";
 import { all, audit, id as newId, run } from "@/modules/platform/db";
 import { requireAdmin } from "@/modules/workspaces/permissions";
@@ -118,7 +119,11 @@ async function requireEntry(userId: string | null, id: string, rev: string | und
   return { row, provider };
 }
 const auditAction = (userId: string | null) => (userId === null ? "admin.aiProvider" : "ai.provider");
-const log = async (user: Identity, userId: string | null, detail: Record<string, unknown>) => await audit(user.id, auditAction(userId), userId ?? "instance", JSON.stringify(detail));
+type ProviderAudit =
+  | { saved: "added" | "changed"; provider: AiProviderSettings["kind"]; key: "replaced" | "removed" | "kept" }
+  | { saved: "deleted"; provider: AiProviderSettings["kind"] | null }
+  | { active: AiProviderSettings["kind"]; before: AiProviderSettings["kind"] | null };
+const log = async (user: Identity, userId: string | null, detail: ProviderAudit) => await audit(user.id, auditAction(userId), userId ?? "instance", JSON.stringify(detail));
 
 const saveInput = z.object({
   id: z.string().max(100).optional(),
@@ -198,10 +203,12 @@ export async function switchProvider(user: Identity, scope: ProviderScope, raw: 
   const entry = { id: target.id, name: target.name };
   // Only the provider changes: whatever else follows a default or the
   // environment goes on following it.
-  let config: Record<string, unknown> = {};
+  let config: JsonMembers;
   try {
-    config = JSON.parse(active.row?.config || "{}");
-  } catch {}
+    config = jsonMembers(parsedJson.parse(JSON.parse(active.row?.config || "{}")));
+  } catch {
+    config = {};
+  }
   const hint = cipher ? target.key_hint : "";
   if (userId === null) await saveInstanceRow({ ...config, provider }, cipher, hint, entry);
   else await saveUserRow(userId, { ...config, provider, source: "user" }, cipher, hint, entry);

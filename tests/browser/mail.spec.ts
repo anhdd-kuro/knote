@@ -976,7 +976,7 @@ test("mail: website icons – off by default, the initials at once, the icon fro
     // Answered here: the specs' domains have no websites.
     const asked: string[] = [];
     await page.route("**/api/mail/icons", async (route) => {
-      const { domains } = route.request().postDataJSON() as { domains: string[] };
+      const { domains } = z.object({ domains: z.array(z.string()) }).parse(route.request().postDataJSON());
       asked.push(...domains);
       const png = `data:image/png;base64,${diagramPng(64, 64).toString("base64")}`;
       await route.fulfill({ json: { icons: Object.fromEntries(domains.map((d) => [d, d === "partner.test" ? png : null])), pending: [] } });
@@ -1001,7 +1001,7 @@ test("mail: website icons – off by default, the initials at once, the icon fro
     await settings.getByLabel("Website-Symbole neben den Mails zeigen").check();
     release();
     expect((await stored).status()).toBe(200);
-    expect(((await stored).request().postDataJSON() as { icons?: boolean }).icons).toBe(true);
+    expect(z.object({ icons: z.boolean() }).parse((await stored).request().postDataJSON()).icons).toBe(true);
     await expect(settings.getByLabel("Website-Symbole neben den Mails zeigen")).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(settings).toBeHidden();

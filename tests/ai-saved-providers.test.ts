@@ -1,12 +1,14 @@
 // Several saved AI providers (#1912, modules/ai/saved-providers.ts): one active
 // in its old place, the others beside it, and every key bound to the entry
 // and the address it was entered for.
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
+import { tcpAddress } from "./helpers/tcp-address";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -56,7 +58,7 @@ function provider(name: string) {
     });
   });
   return new Promise<{ base: string; seen: string[] }>((done) => {
-    server.listen(0, "127.0.0.1", () => done({ base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, seen }));
+    server.listen(0, "127.0.0.1", () => done({ base: `http://127.0.0.1:${tcpAddress(server.address()).port}/v1`, seen }));
     server.unref();
   });
 }
@@ -65,7 +67,7 @@ const a = await provider("A"),
 const pa = { kind: "openai" as const, baseUrl: a.base, model: "model-a", embeddingModel: "" };
 const pb = { kind: "openai" as const, baseUrl: b.base, model: "model-b", embeddingModel: "" };
 const ADMIN = { save: "admin.aiProvider.save", use: "admin.aiProvider.use", delete: "admin.aiProvider.delete" };
-const act = async (user: Identity, action: string, body: Record<string, unknown> = {}) => (await command(user, { action, ...body })) as { id: string };
+const act = (user: Identity, action: string, body: JsonMembers = {}) => command(user, { action, ...body });
 const other = async (userId: string | null, name: string) => (await savedProvidersView(userId)).others.find((o) => o.name === name || o.provider.model === name)!;
 const resolved = async (user: Identity) => {
   const r = await resolveAi(user, "write", { workspaceId: wid });
@@ -91,7 +93,7 @@ test("an existing installation: its provider is the one entry, stored as before"
 
 test("switching swaps address, model and key; nothing has to be entered again", async () => {
   await reset();
-  const { id: savedId } = await act(admin, ADMIN.save, { name: "Second", provider: pb, apiKey: B_KEY });
+  const { id: savedId } = createdResult(await act(admin, ADMIN.save, { name: "Second", provider: pb, apiKey: B_KEY }));
   assert.equal((await resolved(ben)).config.model, "model-a", "adding one switches nothing");
   await act(admin, ADMIN.use, { id: savedId, rev: (await other(null, "Second")).rev });
   let now = await resolved(ben);
@@ -126,7 +128,7 @@ test("no key in views, bootstrap, audit or the settings file", async () => {
 
 test("a waiting key never goes to another address or entry", async () => {
   await reset();
-  const { id: savedId } = await act(admin, ADMIN.save, { name: "Second", provider: pb, apiKey: B_KEY });
+  const { id: savedId } = createdResult(await act(admin, ADMIN.save, { name: "Second", provider: pb, apiKey: B_KEY }));
   // Another model or name keeps it, another address or kind deletes it.
   await act(admin, ADMIN.save, { id: savedId, name: "Second", provider: { ...pb, model: "model-b2" } });
   assert.equal((await other(null, "Second")).key.stored, true);
@@ -140,7 +142,7 @@ test("a waiting key never goes to another address or entry", async () => {
   assert.equal((await resolved(ben)).config.apiKey, A_KEY);
   // The key of another entry neither.
   await act(admin, ADMIN.save, { id: savedId, name: "Second", provider: pb, apiKey: B_KEY });
-  const { id: third } = await act(admin, ADMIN.save, { name: "Third", provider: pb });
+  const { id: third } = createdResult(await act(admin, ADMIN.save, { name: "Third", provider: pb }));
   await run("UPDATE ai_saved_providers SET key_cipher=(SELECT key_cipher FROM ai_saved_providers WHERE id=?) WHERE id=?", savedId, third);
   assert.equal((await other(null, "Third")).key.unreadable, true);
   // "Fetch models": the entry's key only for the entry's address; a new entry has none.
@@ -159,7 +161,7 @@ test("a waiting key never goes to another address or entry", async () => {
 
 test("a running answer finishes with the provider it started with", async () => {
   await reset();
-  const { id: savedId } = await act(admin, ADMIN.save, { provider: pb, apiKey: B_KEY });
+  const { id: savedId } = createdResult(await act(admin, ADMIN.save, { provider: pb, apiKey: B_KEY }));
   gates.A = () => {};
   const answer = aiStream(ben, "write", { messages: [{ role: "user", content: "?" }] }, { workspaceId: wid });
   const parts = [(await answer.next()).value];
@@ -175,7 +177,7 @@ test("a running answer finishes with the provider it started with", async () => 
 test("two tabs: a stale form is refused instead of overwriting another entry", async () => {
   await reset();
   const stale = await savedProvidersView(null);
-  const { id: savedId } = await act(admin, ADMIN.save, { name: "Second", provider: pb, apiKey: B_KEY });
+  const { id: savedId } = createdResult(await act(admin, ADMIN.save, { name: "Second", provider: pb, apiKey: B_KEY }));
   const staleSecond = (await other(null, "Second")).rev;
   await act(admin, ADMIN.use, { id: savedId });
   // The first tab still shows A in the form of the active one.
@@ -188,14 +190,15 @@ test("two tabs: a stale form is refused instead of overwriting another entry", a
   for (const action of [ADMIN.use, ADMIN.delete]) await assert.rejects(act(admin, action, { id: first.id, rev: first.rev }), /inzwischen/);
   // Both switch or add at once: every entry is still there with its key.
   await act(admin, ADMIN.save, { name: "Third", provider: { ...pb, model: "model-c" }, apiKey: B_KEY });
-  await Promise.all([act(admin, ADMIN.use, { id: first.id }), act(admin, ADMIN.use, { id: (await other(null, "Third")).id }), act(admin, ADMIN.save, { name: "Fourth", provider: pb })]);
+  const third = await other(null, "Third");
+  await Promise.all([act(admin, ADMIN.use, { id: first.id }), act(admin, ADMIN.use, { id: third.id }), act(admin, ADMIN.save, { name: "Fourth", provider: pb })]);
   const view = await savedProvidersView(null);
   assert.deepEqual([view.active.name, ...view.others.map((o) => o.name)].sort(), ["First", "Fourth", "Second", "Third"]);
   for (const o of view.others) assert.equal(o.key.unreadable, false);
   assert.equal(view.others.find((o) => o.name === "First")?.key.hint ?? A_KEY.slice(-4), A_KEY.slice(-4));
   // Saving a person's other settings at the same time as a switch loses nothing.
   await command(ben, { action: "ai.provider", provider: { ...pa, baseUrl: "https://a.example.com/v1" }, apiKey: A_KEY });
-  const mine = await act(ben, "ai.provider.save", { name: "Mine", provider: { ...pb, baseUrl: "https://b.example.com/v1" }, apiKey: B_KEY });
+  const mine = createdResult(await act(ben, "ai.provider.save", { name: "Mine", provider: { ...pb, baseUrl: "https://b.example.com/v1" }, apiKey: B_KEY }));
   await Promise.all([act(ben, "ai.settings", { features: { ask: false } }), act(ben, "ai.provider.use", { id: mine.id }), act(ben, "ai.settings", { scope: "selected" })]);
   const own = await userAiSettings(ben.id);
   assert.deepEqual([own.provider?.model, own.scope, own.features.ask], ["model-b", "selected", false]);
@@ -225,7 +228,7 @@ test("own providers: only one's own, only https, not while they are switched off
   const mine = { ...pb, baseUrl: "https://b.example.com/v1" };
   await assert.rejects(act(ben, "ai.provider.save", { provider: pb }), /https|Interne/);
   await assert.rejects(act(ben, ADMIN.save, { provider: pb }), /Administrator/);
-  const { id: savedId } = await act(ben, "ai.provider.save", { name: "Mine", provider: mine, apiKey: B_KEY });
+  const { id: savedId } = createdResult(await act(ben, "ai.provider.save", { name: "Mine", provider: mine, apiKey: B_KEY }));
   assert.equal((await savedProvidersView(admin.id)).others.length, 0);
   assert.equal((await savedProvidersView(null)).others.length, 0);
   for (const action of ["ai.provider.use", "ai.provider.delete", ADMIN.use, ADMIN.delete]) await assert.rejects(act(admin, action, { id: savedId }), /Nicht gefunden/);
@@ -249,7 +252,7 @@ test("own providers: only one's own, only https, not while they are switched off
 
 test("a provider without its key is not switched to", async () => {
   await reset();
-  const { id: savedId } = await act(admin, ADMIN.save, { provider: { kind: "anthropic", baseUrl: "", model: "m", embeddingModel: "" } });
+  const { id: savedId } = createdResult(await act(admin, ADMIN.save, { provider: { kind: "anthropic", baseUrl: "", model: "m", embeddingModel: "" } }));
   await assert.rejects(act(admin, ADMIN.use, { id: savedId }), /fehlt der API-Schlüssel/);
   assert.equal((await resolved(ben)).config.model, "model-a");
 });
@@ -259,7 +262,7 @@ test("a provider from the environment: waits without its key and gets it back", 
   await run("DELETE FROM ai_instance");
   Object.assign(process.env, { FLOWPLAN_AI: "on", FLOWPLAN_AI_PROVIDER: "openai", FLOWPLAN_AI_BASE_URL: a.base, FLOWPLAN_AI_MODEL: "model-a", FLOWPLAN_AI_API_KEY: A_KEY });
   try {
-    const { id: savedId } = await act(admin, ADMIN.save, { provider: pb, apiKey: B_KEY });
+    const { id: savedId } = createdResult(await act(admin, ADMIN.save, { provider: pb, apiKey: B_KEY }));
     await act(admin, ADMIN.use, { id: savedId });
     assert.equal((await resolved(ben)).config.apiKey, B_KEY);
     const env = await other(null, "model-a");
@@ -294,7 +297,7 @@ test("model rules wait with their kind of provider; usage and prices go by the m
   await command(admin, { action: "admin.ai", settings: { prices: [{ model: "model-a", input: 1, output: 2 }] } });
   await command(admin, { action: "admin.aiRule", scope: "user", target: ben.id, model: "model-ben" });
   assert.equal((await resolved(ben)).config.model, "model-ben");
-  const { id: savedId } = await act(admin, ADMIN.save, { provider: claude, apiKey: B_KEY });
+  const { id: savedId } = createdResult(await act(admin, ADMIN.save, { provider: claude, apiKey: B_KEY }));
   await act(admin, ADMIN.use, { id: savedId });
   assert.equal((await resolved(ben)).config.model, "claude-model", "a rule for another kind does not apply");
   await act(admin, ADMIN.use, { id: (await other(null, "model-a")).id });

@@ -3618,7 +3618,7 @@ const pages: Scene[] = [
     covers: ["modules/calendar/ui/external-event.tsx", "modules/calendar/ui/external-event-open.tsx"],
     steps: async (page, ctx) => {
       await page.route("**/api/home/calendars", (route) => {
-        const asked = route.request().postDataJSON() as { from: string; to: string };
+        const asked = z.object({ from: z.string(), to: z.string() }).parse(route.request().postDataJSON());
         return route.fulfill({ json: { from: asked.from, to: asked.to, calendars: [ICAL_CALENDAR], events: [], external: [icalEntry("piano", "Piano lesson", "2026-10-15T16:00:00Z", "2026-10-15T17:00:00Z")], tasks: [], capped: false } });
       });
       await page.route("**/api/home/calendars/event", (route) =>
@@ -3957,7 +3957,7 @@ const pages: Scene[] = [
     steps: async (page, ctx) => {
       await savedAiProviders(page, "/api/ai/admin");
       await ctx.open("#settings/instance/ai/ai-provider");
-      await page.locator(".ai-providers").scrollIntoViewIfNeeded();
+      await page.getByRole("list", { name: "Saved providers", exact: true }).scrollIntoViewIfNeeded();
     },
   },
   {
@@ -3968,7 +3968,7 @@ const pages: Scene[] = [
     steps: async (page, ctx) => {
       await savedAiProviders(page, "/api/ai/settings");
       await ctx.open("#settings/ai");
-      await page.locator(".ai-providers").scrollIntoViewIfNeeded();
+      await page.getByRole("list", { name: "Saved providers", exact: true }).scrollIntoViewIfNeeded();
       await page.getByRole("button", { name: "Actions for Mistral", exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete …" }).waitFor();
     },
@@ -3981,7 +3981,7 @@ const pages: Scene[] = [
     steps: async (page, ctx) => {
       await savedAiProviders(page, "/api/ai/settings");
       await ctx.open("#settings/ai");
-      await page.locator(".ai-providers").scrollIntoViewIfNeeded();
+      await page.getByRole("list", { name: "Saved providers", exact: true }).scrollIntoViewIfNeeded();
       await page.getByRole("button", { name: "Actions for Mistral", exact: true }).click();
       await page.getByRole("menuitem", { name: "Edit …" }).click();
       await waitDialog(page, "Edit provider");
@@ -9362,9 +9362,10 @@ const dialogScenes: Scene[] = [
     title: "Quick capture: properties of the new record",
     path: "#capture",
     covers: ["modules/capture/ui/capture-properties.tsx"],
-    steps: async (page) => {
+    steps: async (page, ctx) => {
       await waitDialog(page, "Capture");
       const sheet = dialog(page, "Capture");
+      await sheet.getByRole("combobox", { name: "Database", exact: true }).selectOption(ctx.ids.databaseId);
       const add = sheet.getByRole("button", { name: "Property", exact: true });
       for (let i = 0; i < 3; i++) {
         await add.click();
@@ -11921,6 +11922,7 @@ async function crmContact(ctx: SceneContext) {
   return { db, row: row.id };
 }
 
+const vaultWrite = z.object({ baseVersion: z.number().nullable() });
 const mailScenes: Scene[] = [
   {
     // "Letzter Kontakt" and "Nächster Schritt" (#1440) as table columns next
@@ -12113,13 +12115,13 @@ const mailScenes: Scene[] = [
     covers: ["modules/mail/ui/row-avatar.tsx", "modules/mail/ui/mail-settings.tsx", ...MAIL_FILES],
     steps: async (page, ctx) => {
       await page.route("**/api/mail/vault", async (route) => {
-        const body = route.request().method() === "PUT" ? (route.request().postDataJSON() as { baseVersion: number | null }) : null;
+        const body = route.request().method() === "PUT" ? vaultWrite.parse(route.request().postDataJSON()) : null;
         if (body) await route.fulfill({ json: { version: (body.baseVersion ?? 0) + 1, updatedAt: Date.now() } });
         else await route.fallback();
       });
       const icon = `data:image/png;base64,${diagramPng(64, 64).toString("base64")}`;
       await page.route("**/api/mail/icons", async (route) => {
-        const { domains } = route.request().postDataJSON() as { domains: string[] };
+        const { domains } = z.object({ domains: z.array(z.string()) }).parse(route.request().postDataJSON());
         await route.fulfill({ json: { icons: Object.fromEntries(domains.map((d) => [d, d === "partner.test" ? icon : null])), pending: [] } });
       });
       await openGalleryMail(page, ctx);
@@ -12742,7 +12744,7 @@ const mailScenes: Scene[] = [
     covers: ["modules/mail/mail-app/sidebar-folders.ts", ...MAIL_FILES],
     steps: async (page, ctx) => {
       await page.route("**/api/mail/vault", async (route) => {
-        const body = route.request().method() === "PUT" ? (route.request().postDataJSON() as { baseVersion: number | null }) : null;
+        const body = route.request().method() === "PUT" ? vaultWrite.parse(route.request().postDataJSON()) : null;
         // The key pair for shared mailboxes is stored as always.
         if (body && choosing) await route.fulfill({ json: { version: (body.baseVersion ?? 0) + 1, updatedAt: Date.now() } });
         else await route.fallback();
@@ -12751,7 +12753,7 @@ const mailScenes: Scene[] = [
       await routeGallerySharedMailbox(page, ctx);
       await openGalleryMail(page, ctx);
       if (ctx.phone) await openDrawer(page);
-      await page.getByRole("tab", { name: "Mail" }).click();
+      await sidebarTab(page, "Mail");
       await page.getByRole("heading", { name: "Shared mailboxes" }).waitFor({ timeout: 20_000 });
       await page.locator(".mail-sidebar .ui-list-row", { hasText: "Trash" }).nth(1).waitFor({ timeout: 20_000 });
       choosing = true;
@@ -12777,7 +12779,7 @@ const mailScenes: Scene[] = [
     steps: async (page, ctx) => {
       await openGalleryMail(page, ctx);
       if (ctx.phone) await openDrawer(page);
-      await page.getByRole("tab", { name: "Mail" }).click();
+      await sidebarTab(page, "Mail");
       await page.locator(".mail-sidebar .ui-list-row", { hasText: "Trash" }).waitFor({ timeout: 20_000 });
       await page.locator(".mail-sidebar").getByRole("button", { name: /^Actions for / }).click();
       await page.getByRole("menuitem", { name: "Folders when collapsed …" }).click();

@@ -1682,8 +1682,9 @@ function DatabaseViewBody({
   async function duplicateBelow(rowId: string) {
     const row = data.rows.find((r) => r.id === rowId);
     if (!row) return;
-    const result = (await act({ action: "rows.bulk", operation: "duplicate", asSubRecord: true, rows: [{ id: row.id, version: row.version }] })) as { ids?: string[] } | null;
-    if (result?.ids?.[0]) setRowId(result.ids[0]);
+    const result = await act({ action: "rows.bulk", operation: "duplicate", asSubRecord: true, rows: [{ id: row.id, version: row.version }] });
+    const copied = z.object({ ids: z.array(z.string()) }).safeParse(result).data?.ids[0];
+    if (copied) setRowId(copied);
   }
   async function bulkAction(operation: "update" | "duplicate" | "delete") {
     if (tooManyRows) return onError(t(`Höchstens ${ROWS_BULK_MAX} Einträge auf einmal.`, `At most ${ROWS_BULK_MAX} records at a time.`));

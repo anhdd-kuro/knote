@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
+import type { JsonMembers } from "../../modules/shared/json-value";
 
 // "+ Eigenschaft" in quick capture (#1936): the new record gets the values
 // set in the sheet; another database drops them.
@@ -6,15 +9,15 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("quick capture: properties of the new record", async ({ page }) => {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async (data: JsonMembers) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const stamp = Date.now();
-  const make = async (title: string, fields: Record<string, unknown>[]) => {
-    const id = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "database" })).id as string;
+  const make = async (title: string, fields: JsonMembers[]) => {
+    const id = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "database" })).id;
     const { database } = await (await page.request.get(`/api/pages/${id}`)).json();
     await command({ action: "database.update", pageId: id, version: database.version, fields: [{ id: "title", name: "Name", type: "text" }, ...fields], views: database.views });
     return id;
@@ -69,8 +72,9 @@ test("quick capture: properties of the new record", async ({ page }) => {
   await expect
     .poll(async () => {
       const data = await (await page.request.get(`/api/pages/${people}`)).json();
-      const cells = (data.rows as { cells: Record<string, unknown> }[]).map((r) => r.cells).find((c) => c.title === "Mira");
-      return cells && [cells.kind, cells.tags, (cells.home as string[])?.length, cells.age, cells.gold];
+      const rows = z.array(z.object({ cells: z.record(z.string(), z.json()) })).parse(data.rows);
+      const cells = rows.map((r) => r.cells).find((c) => c.title === "Mira");
+      return cells && [cells.kind, cells.tags, z.array(z.string()).nullish().parse(cells.home)?.length, cells.age, cells.gold];
     })
     // "Art" was set over the template's "Held", "Alter" is the template's.
     .toEqual(["NPC", ["Elf"], 1, 7, 1234.5]);

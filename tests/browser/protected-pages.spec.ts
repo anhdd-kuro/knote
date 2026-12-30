@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import type { JsonMembers } from "../../modules/shared/json-value";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { menuLevel, searchPageMenu } from "./page-top-bar";
@@ -229,7 +230,7 @@ test("the message about a missing protection password is readable", async ({ pag
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async (data: JsonMembers) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -240,6 +241,7 @@ test("the message about a missing protection password is readable", async ({ pag
   await page.goto(`/#page=${id}`);
   await dismissWelcome(page);
   await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
+  await searchPageMenu(page, "Mit Passwort schützen");
   await menuLevel(page);
   await page.getByRole("menuitemcheckbox", { name: "Mit Passwort schützen", checked: false }).click();
   const toast = page.locator(".toast").filter({ hasText: "Dieser Bereich hat noch kein Schutzpasswort." });

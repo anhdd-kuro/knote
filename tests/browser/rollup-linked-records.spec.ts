@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
+import type { JsonMembers } from "../../modules/shared/json-value";
 
 // A rollup over a relation lists the linked records by name, each a link to
 // its own record (#1945), and a record can be duplicated as its own
@@ -11,15 +13,15 @@ test("rollups link the records they list, a copy lands below its original", asyn
   if (phone) await page.addInitScript(() => localStorage.removeItem("flowplan-phone-table"));
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async (data: JsonMembers) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
   const tag = `${info.project.name}${Date.now()}`;
-  const db = async (title: string, more: Record<string, unknown>[] = []) => {
-    const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${tag}`, kind: "database" });
+  const db = async (title: string, more: JsonMembers[] = []) => {
+    const { id } = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${tag}`, kind: "database" }));
     const { database } = await (await page.request.get(`/api/pages/${id}`)).json();
     await command({
       action: "database.update",
@@ -28,9 +30,9 @@ test("rollups link the records they list, a copy lands below its original", asyn
       fields: [{ id: "title", name: "Name", type: "text" }, ...more.map((f) => (f.parent ? { ...f, relationPage: id } : f))],
       views: [{ id: "t", name: "Tabelle", type: "table", filters: [], sorts: [] }],
     });
-    return id as string;
+    return id;
   };
-  const row = async (pageId: string, cells: Record<string, unknown>) => (await command({ action: "row.create", pageId, cells })).id as string;
+  const row = async (pageId: string, cells: JsonMembers) => createdResult(await command({ action: "row.create", pageId, cells })).id;
   const continents = await db("Kontinente");
   const verdania = await row(continents, { title: "Verdania" });
   const regions = await db("Regionen", [{ id: "within", name: "Liegt in", type: "relation", relationPage: continents }]);

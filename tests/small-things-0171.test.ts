@@ -2,6 +2,9 @@
 // says it, the view a person had open last, connected apps in the settings
 // at every level, and linked records named in notifications only to those
 // who may read them.
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
+import type { WorkflowNode } from "../modules/workflows/graph";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -42,6 +45,8 @@ async function space(name: string, visibility: string, by: string) {
 const mine = await space("Ben privat", "private", ben.id),
   hers = await space("Olga privat", "private", owner.id);
 
+const destinations = z.looseObject({ spaces: z.array(z.string()), refused: z.array(z.string()) });
+
 test("page.movePlaces offers exactly what page.move takes", async () => {
   const page = await createPage(wid, team, owner.id, "Zieht um", "document");
   const below = await createPage(wid, team, owner.id, "Darunter", "document");
@@ -51,10 +56,10 @@ test("page.movePlaces offers exactly what page.move takes", async () => {
     own = await createPage(wid, mine, ben.id, "In meinem", "document"),
     secret = await createPage(wid, hers, owner.id, "In ihrem", "document");
   await run("UPDATE pages SET locked=1 WHERE id=?", locked);
-  const places = (await command(ben, { action: "page.movePlaces", pageId: page })) as { spaces: string[]; refused: string[] };
+  const places = destinations.parse(await command(ben, { action: "page.movePlaces", pageId: page }));
   assert.ok(!JSON.stringify(places).includes(hers) && !JSON.stringify(places).includes(secret), "nothing about what Ben cannot read");
   assert.ok(places.refused.includes(locked));
-  const takes = async (body: Record<string, unknown>) => {
+  const takes = async (body: { parentId: string | null; spaceId: string }) => {
     const before = (await one<Page>("SELECT * FROM pages WHERE id=?", page))!;
     try {
       await command(ben, { action: "page.move", pageId: page, ...body });
@@ -70,14 +75,14 @@ test("page.movePlaces offers exactly what page.move takes", async () => {
   for (const sid of [team, mine]) assert.equal(await takes({ parentId: null, spaceId: sid }), places.spaces.includes(sid), sid);
 
   const boot = await bootstrap(ben, wid);
-  const options = allowedTargets(moveTargets({ spaces: boot.spaces as never, pages: boot.pages as never, exclude: new Set([page, below]), untitled: "Ohne Titel" }), places);
+  const options = allowedTargets(moveTargets({ spaces: boot.spaces, pages: boot.pages, exclude: new Set([page, below]), untitled: "Ohne Titel" }), places);
   assert.ok(options.some((o) => o.value === `page:${free}`) && !options.some((o) => o.value === `page:${locked}`));
 });
 
 test("a private space of someone else keeps its pages: no place outside is offered", async () => {
   const page = await createPage(wid, hers, owner.id, "Bleibt", "document");
   await run("INSERT INTO grants(resource_id,user_id,group_id,role,resource_kind,workspace_id) VALUES(?,?,'','editor','page',?)", page, ben.id, wid);
-  const places = (await command(ben, { action: "page.movePlaces", pageId: page })) as { spaces: string[]; refused: string[] };
+  const places = destinations.parse(await command(ben, { action: "page.movePlaces", pageId: page }));
   assert.ok(!places.spaces.includes(team));
   await assert.rejects(async () => await command(ben, { action: "page.move", pageId: page, parentId: null, spaceId: team }));
 });
@@ -97,7 +102,10 @@ test("the view open last is kept per person; a deleted one falls back", async ()
   const d = await database(db);
   const views = [d.views[0], { ...d.views[0], id: "board", name: "Board", type: "board" as const }];
   await command(owner, { action: "database.update", pageId: db, version: d.version, fields: d.fields, views });
-  const last = async (who: typeof owner) => ((await pageData(who, db)) as { lastView?: string | null }).lastView ?? null;
+  const last = async (who: typeof owner) => {
+    const data = await pageData(who, db);
+    return "lastView" in data ? data.lastView ?? null : null;
+  };
   assert.equal(await last(ben), null);
   await command(ben, { action: "database.lastView", pageId: db, viewId: "board" });
   assert.equal(await last(ben), "board");
@@ -131,7 +139,7 @@ test("a record named after a linked one: its title only to those who may read it
   const open = await createPage(wid, team, owner.id, "Kunden", "database"),
     closed = await createPage(wid, hers, owner.id, "Geheime Kunden", "database"),
     db = await createPage(wid, team, owner.id, "Aufträge", "database");
-  const add = async (pageId: string, title: string) => ((await command(owner, { action: "row.create", pageId, cells: { title } })) as { id: string }).id;
+  const add = async (pageId: string, title: string) => createdResult(await command(owner, { action: "row.create", pageId, cells: { title } })).id;
   const known = await add(open, "Bäckerei Sommer"),
     secret = await add(closed, "GEHEIM GmbH"),
     unnamed = await add(open, "");
@@ -153,7 +161,7 @@ test("a record named after a linked one: its title only to those who may read it
   // The same record reminds both; only Olga reads the linked database.
   const toClosed = await save(closed);
   assert.equal(await recordTitle(toClosed, { title: [secret] }, "en", { reader: ben }), "Not available");
-  const row = ((await command(owner, { action: "row.create", pageId: db, cells: { title: [secret] } })) as { id: string }).id;
+  const row = createdResult(await command(owner, { action: "row.create", pageId: db, cells: { title: [secret] } })).id;
   for (const who of [ben, owner]) await command(who, { action: "pageReminder.set", pageId: db, rowId: row, at: Date.now() + 60_000 });
   await withContentLocale("de", () => processPageReminders(Date.now() + 200_000));
   const texts = new Map((await all<{ user_id: string; body: string }>("SELECT user_id,body FROM notifications WHERE row_id=?", row)).map((n) => [n.user_id, n.body]));
@@ -171,8 +179,9 @@ test("records moved or copied into a number property keep texts that are no numb
   const source = await make("text"),
     target = await make("number");
   const rowIds: string[] = [];
-  for (const x of ["viel", "12,5", "", " ", "wenig"]) rowIds.push(((await command(owner, { action: "row.create", pageId: source, cells: { title: `„${x}“`, x } })) as { id: string }).id);
-  const send = async (ids: string[]) => (await command(owner, { action: "rows.transfer", pageId: source, rowIds: ids, targetPageId: target, mode: "copy" })) as { ids: string[]; unread: number; kept: number };
+  for (const x of ["viel", "12,5", "", " ", "wenig"]) rowIds.push(createdResult(await command(owner, { action: "row.create", pageId: source, cells: { title: `„${x}“`, x } })).id);
+  const transfer = z.object({ ids: z.array(z.string()), unread: z.number(), kept: z.number() });
+  const send = async (ids: string[]) => transfer.parse(await command(owner, { action: "rows.transfer", pageId: source, rowIds: ids, targetPageId: target, mode: "copy" }));
   const copied = await send(rowIds);
   assert.deepEqual([copied.kept, copied.unread, (await send([rowIds[1]])).kept], [2, 0, 0]);
   const text = async (id: string) => (await one<{ content: string }>("SELECT content FROM rows WHERE id=?", id))!.content;
@@ -196,7 +205,7 @@ test("records moved or copied into a number property keep texts that are no numb
   // Several choices moved into a single one: the others stay readable.
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify([{ id: "title", name: "Name", type: "text" }, { id: "x", name: "Art", type: "multiselect", options: ["a", "b", "<c>"] }]), source);
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify([{ id: "title", name: "Name", type: "text" }, { id: "x", name: "Art", type: "select", options: ["a"] }]), target);
-  const several = ((await command(owner, { action: "row.create", pageId: source, cells: { title: "Mehrere", x: ["a", "b", "<c>"] } })) as { id: string }).id;
+  const several = createdResult(await command(owner, { action: "row.create", pageId: source, cells: { title: "Mehrere", x: ["a", "b", "<c>"] } })).id;
   assert.equal(await text((await send([several])).ids[0]), "<p><strong>Art:</strong> b, &lt;c&gt;</p>");
   const { leftOverMessage } = await import("../modules/databases/transfer-left-over");
   const de = (text: string) => text;
@@ -221,9 +230,9 @@ test("an almost level stroke sticks a strip of tape, a tap does not", async () =
 
 test("the workflow check names missing and wrong settings instead of the schema's English", async () => {
   const { checkGraph, issueMessage, emptyGraph } = await import("../modules/workflows/graph");
-  const said = (type: string, config: Record<string, unknown>, locale: "de" | "en" = "de") => {
+  const said = (type: string, config: WorkflowNode["config"], locale: "de" | "en" = "de") => {
     const graph = { ...emptyGraph(), nodes: [{ id: "n_a", type, typeVersion: 1, label: "A", note: "", position: { x: 0, y: 0 }, disabled: false, config }] };
-    const issue = checkGraph(graph as never).find((i) => i.code === "invalid_config" || i.code === "no_database")!;
+    const issue = checkGraph(graph).find((i) => i.code === "invalid_config" || i.code === "no_database")!;
     return issueMessage(issue, locale);
   };
   const filter = { kind: "group", join: "and", rules: [] };
@@ -244,7 +253,7 @@ test("the workflow check names missing and wrong settings instead of the schema'
 test("what a theme leaves of the workspace's typefaces", async () => {
   const { BUILTIN_THEMES, keptFonts, withWorkspaceFonts } = await import("../modules/appearance/ui-theme");
   const base = BUILTIN_THEMES.find((e) => e.theme)!.theme!;
-  const theme = (fonts?: Record<string, string>) => ({ ...base, tokens: { ...base.tokens, fonts } }) as typeof base;
+  const theme = (fonts?: typeof base.tokens.fonts) => ({ ...base, tokens: { ...base.tokens, fonts } });
   const look = { fonts: { ui: "inter", display: "inter" } };
   assert.equal(keptFonts(withWorkspaceFonts(theme({ ui: "workspace", display: "workspace", mono: "workspace" }), look), look), "all");
   assert.equal(keptFonts(withWorkspaceFonts(theme({ ui: "workspace", display: "system" }), look), look), "some");

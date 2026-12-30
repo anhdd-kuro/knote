@@ -10,7 +10,10 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdtempSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { z } from "zod";
+import { tcpAddress } from "./helpers/tcp-address";
+import { createdResult } from "./helpers/created-result";
+import type { JsonMembers } from "../modules/shared/json-value";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Field, Identity } from "../modules/shared/types";
@@ -28,7 +31,7 @@ const { removeFromWorkspace } = await import("../modules/workspaces/workspace-li
 async function account(name: string) {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } satisfies Identity;
 }
 const anna = await account("anna"),
   ben = await account("ben"),
@@ -38,7 +41,7 @@ const wid = await createWorkspace(anna.id, "Team");
 await run("INSERT INTO members VALUES(?,?,?)", wid, ben.id, "editor");
 await run("INSERT INTO members VALUES(?,?,?)", wid, guest.id, "viewer");
 const sid = (await bootstrap(anna, wid)).spaces[0].id;
-const act = async (who: Identity, body: Record<string, unknown>): Promise<any> => await command(who, body);
+const act = <Input extends { action: string }>(who: Identity, body: Input) => command(who, body);
 
 // ---- A calendar server on this computer ----
 
@@ -70,7 +73,7 @@ after(() => {
   server.closeAllConnections();
   server.close();
 });
-const BASE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+const BASE = `http://127.0.0.1:${tcpAddress(server.address()).port}`;
 
 const MARCH = { workspaceId: wid, from: "2031-02-24", to: "2031-04-06", zone: "Europe/Berlin" };
 const refused = (status: number, text?: RegExp) => (e: { status?: number; message?: string }) => {
@@ -78,7 +81,9 @@ const refused = (status: number, text?: RegExp) => (e: { status?: number; messag
   if (text) assert.match(String(e.message), text);
   return true;
 };
-const add = (who: Identity, path: string, more: Record<string, unknown> = {}) => act(who, { action: "icalCalendar.add", workspaceId: wid, url: `${BASE}${path}`, ...more }) as Promise<{ id: string; name: string; events: number }>;
+const subscription = z.looseObject({ id: z.string(), name: z.string(), events: z.number() });
+const add = async (who: Identity, path: string, more: { color?: string; name?: string } = {}) =>
+  subscription.parse(await act(who, { action: "icalCalendar.add", workspaceId: wid, url: `${BASE}${path}`, ...more }));
 const names = (a: { external: { title: string }[] }) => a.external.map((e) => e.title);
 
 const work = await add(anna, "/work.ics?key=SECRETKEY", { color: "#0CA678" });
@@ -132,11 +137,11 @@ test("personal: other members see nothing of it and cannot change it; the link s
   }
   await assert.rejects(add(stranger, "/work.ics"), (e: { status?: number }) => e.status === 403 || e.status === 404);
   await assert.rejects(act({ ...anna, apiScope: "write" }, { action: "icalCalendar.add", workspaceId: wid, url: `${BASE}/x.ics` }), refused(403));
-  await assert.rejects(act({ ...anna, demo: true } as Identity, { action: "icalCalendar.add", workspaceId: wid, url: `${BASE}/x.ics` }), refused(403));
+  await assert.rejects(act({ ...anna, demo: true }, { action: "icalCalendar.add", workspaceId: wid, url: `${BASE}/x.ics` }), refused(403));
   const list = await icalSubscriptions(anna);
   assert.deepEqual([list.length, list[0].host, list[0].state, list[0].workspace], [1, "127.0.0.1", "ok", "Team"]);
   assert.ok(!JSON.stringify([list, await allCalendars(anna, MARCH), work]).includes("SECRETKEY"));
-  const row = (await one<Record<string, unknown>>("SELECT * FROM ical_subscriptions WHERE id=?", work.id))!;
+  const row = (await one("SELECT * FROM ical_subscriptions WHERE id=?", work.id))!;
   assert.ok(!JSON.stringify(row).includes("SECRETKEY"));
   assert.ok(!JSON.stringify(await all("SELECT * FROM audit")).includes("SECRETKEY"));
 });
@@ -262,7 +267,7 @@ test("at most twenty links per person", async () => {
 test("a journal's link: for its editors, never its readers, not behind its PIN, not encrypted, not when left out, never twice", async () => {
   const url = "https://calendar.example.test/private-SECRETKEY.ics";
   keepFeed({ url, allowPrivate: false }, ics("J", ["UID:a", "SUMMARY:Team lunch", "CLASS:PRIVATE", "LOCATION:Secret place", "DTSTART:20310312T110000Z", "DTEND:20310312T120000Z"]));
-  const journal = (await act(anna, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "journal", title: "Diary" })).id as string;
+  const journal = createdResult(await act(anna, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "journal", title: "Diary" })).id;
   await act(anna, { action: "journal.settings", pageId: journal, icsUrl: url });
   const seen = async (who: Identity) => (await allCalendars(who, MARCH)).calendars.filter((c) => c.kind === "ical" && c.id !== work.id).map((c) => c.name);
   for (const who of [anna, ben]) assert.deepEqual(await seen(who), ["Diary (iCal)"]);
@@ -276,11 +281,11 @@ test("a journal's link: for its editors, never its readers, not behind its PIN, 
   assert.deepEqual([event.title, event.location], ["Team lunch", ""]);
   // The person subscribed to the same link: once, as their own.
   keepFeed({ url, allowPrivate: true }, ics("Own", ["UID:a", "SUMMARY:Team lunch", "DTSTART:20310312T110000Z"]));
-  const own = (await act(ben, { action: "icalCalendar.add", workspaceId: wid, url })) as { id: string };
+  const own = createdResult(await act(ben, { action: "icalCalendar.add", workspaceId: wid, url }));
   assert.deepEqual((await allCalendars(ben, MARCH)).calendars.filter((c) => c.kind === "ical").map((c) => [c.id, c.name]), [[own.id, "Own"]]);
   await act(ben, { action: "icalCalendar.remove", id: own.id });
   // Two journals with one link: once.
-  const other = (await act(anna, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "journal", title: "Other" })).id as string;
+  const other = createdResult(await act(anna, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "journal", title: "Other" })).id;
   await act(anna, { action: "journal.settings", pageId: other, icsUrl: url });
   assert.equal((await seen(ben)).length, 1);
   await act(anna, { action: "journal.settings", pageId: other, icsUrl: "" });
@@ -297,7 +302,7 @@ test("a journal's link: for its editors, never its readers, not behind its PIN, 
   await assert.rejects(icalEvent(ben, { workspaceId: wid, calendar: journal, key: march.external[0].key, day: "2031-03-12", zone: "UTC" }), refused(404));
   await act(anna, { action: "journal.lock", pageId: journal, pin: null, current: "471108" });
   // In a private space, and in an encrypted one.
-  const space = (await act(anna, { action: "space.create", workspaceId: wid, name: "Private", private: true })).id as string;
+  const space = createdResult(await act(anna, { action: "space.create", workspaceId: wid, name: "Private", private: true })).id;
   await run("UPDATE pages SET space_id=? WHERE id=?", space, journal);
   assert.deepEqual([await seen(ben), await seen(anna)], [[], ["Diary (iCal)"]]);
   await run("UPDATE spaces SET encrypted=1 WHERE id=?", space);
@@ -323,13 +328,13 @@ const FIELDS: Field[] = [
 const item = (text: string, due: string, more = "") => `<li data-type="taskItem" data-checked="false" data-due="${due}"${more}><p>${text}</p></li>`;
 const { htmlState } = await import("../modules/document-model/document-server");
 async function notes(who: Identity, title: string, ...tasks: string[]) {
-  const pageId = (await act(who, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "document", title })).id as string;
+  const pageId = createdResult(await act(who, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "document", title })).id;
   const generation = String((await one<{ generation: string }>("SELECT generation FROM documents WHERE page_id=?", pageId))!.generation);
   await act(who, { action: "document.sync", workspaceId: wid, pageId, generation, update: Buffer.from(htmlState(`<ul data-type="taskList">${tasks.join("")}</ul>`)).toString("base64") });
 }
 await notes(anna, "Notes", item("Send the report", "2031-03-12"), item("Water the plants", "2031-03-14", ' data-repeat="weekly/1/d=5"'));
 await notes(ben, "Ben's notes", item("For Ben", "2031-03-15"), item("Given to Anna", "2031-05-15", ` data-assignees='${JSON.stringify([{ id: anna.id, name: "Anna" }])}'`));
-const db = (await act(anna, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "database", title: "Tasks" })).id as string;
+const db = createdResult(await act(anna, { action: "page.create", workspaceId: wid, spaceId: sid, kind: "database", title: "Tasks" })).id;
 await act(anna, { action: "database.update", pageId: db, version: (await database(db)).version, fields: FIELDS, views: [{ id: "cal", name: "Calendar", type: "calendar", filters: [], sorts: [], dateField: "when" }] });
 await act(anna, { action: "row.create", pageId: db, cells: { title: "A record", when: "2031-03-12", who: [anna.id] } });
 
@@ -361,11 +366,21 @@ test("ticking one off with My tasks' command; a repeating one moves on, undo bri
 
 // ---- The start page's agenda and the sidebar's tab ----
 
-type Item = { type: string; title: string; day: string; calendar: string; color?: string; external?: { calendar: string }; tick?: { index: number; canEdit: boolean }; tickRecord?: boolean };
-async function agenda(who: Identity, config: Record<string, unknown>, today = "2031-03-10") {
+const agendaData = z.object({
+  items: z.array(z.object({
+    type: z.string(), title: z.string(), calendar: z.string(), color: z.string().optional(),
+    external: z.object({ calendar: z.string() }).optional(),
+    tick: z.looseObject({ index: z.number(), canEdit: z.boolean() }).optional(),
+    tickRecord: z.boolean().optional(),
+  })),
+  total: z.number(),
+  stale: z.array(z.string()).optional(),
+  counts: z.record(z.string(), z.number()).optional(),
+});
+async function agenda(who: Identity, config: JsonMembers, today = "2031-03-10") {
   const [widget] = (await homeData(who, { workspaceId: wid, today, zone: "Europe/Berlin", widgets: [{ id: "a", kind: "calendar", config }] })).widgets;
   assert.ok(widget.ok, JSON.stringify(widget));
-  return widget.data as { items: Item[]; total: number; calendars: number; stale?: string[]; pending?: boolean; counts?: Record<string, number> };
+  return agendaData.parse(widget.data);
 }
 const WEEK = ["Choir", "A record", "Dentist", "Send the report", "Water the plants"];
 
@@ -391,8 +406,9 @@ test("the agenda: list and month with iCal events and tasks, a choice of calenda
   assert.deepEqual([month.counts!["2031-03-05"], month.counts!["2031-03-11"], month.counts!["2031-03-14"]], [1, 1, 1]);
   assert.ok(month.items.some((i) => i.title === "Trip" && i.external));
   // The settings offer the link by name.
-  const options = (await homeOptions(anna, { workspaceId: wid, kind: "calendar" })) as { calendars: { pageId: string; database: string; kind?: string }[] };
-  assert.deepEqual(options.calendars.filter((c) => c.kind === "ical").map((c) => [c.pageId, c.database]), [[work.id, "Proton, work"]]);
+  const options = await homeOptions(anna, { workspaceId: wid, kind: "calendar" });
+  assert.ok("calendars" in options && options.calendars);
+  assert.deepEqual(options.calendars.filter((c) => "kind" in c && c.kind === "ical").map((c) => [c.pageId, c.database]), [[work.id, "Proton, work"]]);
 });
 
 test("the agenda names a calendar that does not answer", async () => {

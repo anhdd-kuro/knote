@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { z } from "zod";
 import type { JsonMembers, JsonValue } from "../../modules/shared/json-value";
 
 // #1517: the relation picker offers to create the record that is missing –
@@ -234,7 +235,10 @@ test("a table cell's list stays open for several records and closes with a click
   const db = await setup(page, `mehrere${Date.now()}`, customerFields);
   const { command, rows, customers, orders, order } = db;
   await customersFor(db);
-  const linked = async () => ((await rows(orders)).find((r) => r.id === order)?.cells.customer as string[] | undefined)?.length ?? 0;
+  const linked = async () => {
+    const customer = (await rows(orders)).find((r) => r.id === order)?.cells.customer;
+    return z.array(z.string()).nullish().parse(customer)?.length ?? 0;
+  };
   const before = await linked();
   await page.goto(`/#page=${orders}`);
   const skip = page.getByRole("button", { name: "Überspringen" });

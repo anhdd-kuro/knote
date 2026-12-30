@@ -3,6 +3,7 @@
 // a regional variant ("en-US"). The fork offers neither (LOCALES: ja, en,
 // en-US); its catalogue stays, and the browser matching is checked with both
 // switched on for tests (NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES).
+import { z } from "zod";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -69,8 +70,9 @@ test("AI features answer Brazilians in Brazilian Portuguese", () => {
   assert.ok(deviceSpeaks({ available: true, languages: ["pt-BR"] }, "pt-BR"));
 });
 
+const read = (code: string) => z.record(z.string(), z.string()).parse(JSON.parse(readFileSync(new URL(`../locales/${code}.json`, import.meta.url), "utf8")));
+
 test("its own catalogue with the same texts as every other", async () => {
-  const read = (code: string) => JSON.parse(readFileSync(new URL(`../locales/${code}.json`, import.meta.url), "utf8")) as Record<string, string>;
   assert.deepEqual(Object.keys(read("pt-BR")), Object.keys(read("en")));
   const loaded = await ensureCatalog("pt-BR");
   assert.ok(loaded);
@@ -83,7 +85,6 @@ test("its own catalogue with the same texts as every other", async () => {
 });
 
 test("neither version uses the everyday words of the other", () => {
-  const read = (code: string) => JSON.parse(readFileSync(new URL(`../locales/${code}.json`, import.meta.url), "utf8")) as Record<string, string>;
   // Not the search words of settings and commands (all in lower case, both
   // versions help there), nor the example that names a word of each.
   const texts = (code: string) => Object.entries(read(code)).filter(([key]) => key !== key.toLowerCase() && !key.includes("“ficheiro”, not “arquivo”"));

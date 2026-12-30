@@ -195,7 +195,7 @@ export function useSavedProviders({
   return { add, list };
 }
 
-function ProviderDialog({ entry, own, modelsUrl, onClose, onSave }: { entry: Entry | null; own: boolean; modelsUrl: string; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<void> }) {
+function ProviderDialog({ entry, own, modelsUrl, onClose, onSave }: { entry: Entry | null; own: boolean; modelsUrl: string; onClose: () => void; onSave: (body: Pick<Entry, "provider" | "name"> & Partial<Pick<Entry, "id" | "rev">> & KeyChange) => Promise<void> }) {
   const t = useT();
   const [name, setName] = useState(entry?.name ?? ""),
     [provider, setProvider] = useState<Provider>(entry?.provider ?? blankProvider("openai")),

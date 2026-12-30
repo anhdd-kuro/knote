@@ -512,7 +512,7 @@ async function addToPage(user: Identity, input: TaskInput, afterCommit: (() => v
 // My tasks. A database gets a record (capture.record, so the text goes into
 // its document), a document a task at its end; a note into a document stays
 // a sub page without shorthand (the caller's).
-export type ShorthandCapture = { text: string; body?: string; today: string; locale?: "de" | "en" | "fr"; zone?: string; due?: string | null; fields?: Record<string, unknown>; templateId?: string | null };
+export type ShorthandCapture = { text: string; body?: string; today: string; locale?: "de" | "en" | "fr"; zone?: string; due?: string | null; fields?: Row["cells"]; templateId?: string | null };
 
 export async function captureWithShorthand(user: Identity, page: Page, input: ShorthandCapture, afterCommit: (() => void)[], row?: Row) {
   const wanted = quickReminder(input.text, { today: input.today, locale: input.locale, due: input.due, zone: input.zone });
@@ -534,7 +534,7 @@ export async function captureWithShorthand(user: Identity, page: Page, input: Sh
 // record's rule on its due date.
 // `fields`: set with "+ Property" (#1936), on purpose: over the text's,
 // lists together with them, as in modules/capture/desktop-capture.ts.
-async function captureIntoDatabase(user: Identity, db: Page, input: TaskInput, body: string, fields?: Record<string, unknown>, templateId?: string | null) {
+async function captureIntoDatabase(user: Identity, db: Page, input: TaskInput, body: string, fields?: Row["cells"], templateId?: string | null) {
   const command = registeredCommandRunner();
   const { text: written, rule } = repeatInText(input.text);
   const { parsed, properties } = await databaseShorthand(user, db, written, input);

@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { menuLevel, phoneTopBar, searchPageMenu } from "./page-top-bar";
+import type { JsonMembers } from "../../modules/shared/json-value";
 // The menu of a read-only page (#1934): what it keeps from working is
 // disabled and says so, in the page and in the page tree; the switch for it
 // stays, and with it off everything works again.
@@ -6,7 +8,7 @@ test("a read-only page greys out what does not work until it is switched off", a
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async (data: JsonMembers) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return await response.json();
@@ -20,7 +22,6 @@ test("a read-only page greys out what does not work until it is switched off", a
     await page.getByRole("button", { name: "Seitenaktionen", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: /^In den Papierkorb/ })).toBeVisible();
   };
-  const more = page.getByRole("menuitem", { name: "Mehr …", exact: true });
   await open();
   for (const name of [/^Verschieben/, /^Darstellung/, /^In den Papierkorb/]) {
     const entry = page.getByRole("menuitem", { name }).first();
@@ -29,10 +30,16 @@ test("a read-only page greys out what does not work until it is switched off", a
   }
   // The copy is another page: duplicating stays.
   await expect(page.getByRole("menuitem", { name: "Duplizieren", exact: true })).toBeEnabled();
-  if (await more.isVisible()) await more.click();
+  await searchPageMenu(page, "Archivieren");
+  await menuLevel(page);
   await expect(page.getByRole("menuitem", { name: /^Archivieren/ })).toBeDisabled();
+  if (phoneTopBar(page)) await page.getByRole("menuitem", { name: "Zurück", exact: true }).click();
+  else await searchPageMenu(page, "");
   await page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt", checked: true }).click();
   await expect(page.locator(".locked-notice")).toHaveCount(0);
+  await expect(page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt", checked: false })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
   await open();
   await expect(page.getByRole("menuitem", { name: "Verschieben", exact: true })).toBeEnabled();
   await page.getByRole("menuitem", { name: "In den Papierkorb", exact: true }).click();

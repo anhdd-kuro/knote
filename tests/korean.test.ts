@@ -1,6 +1,7 @@
 // Korean (ko) as an interface language (#1919): who gets it, dates and the
 // week, the AI's language, its place in searches and lists, and Enter while
 // Hangul is being composed.
+import { z } from "zod";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -78,7 +79,7 @@ test("AI features answer in Korean; Hangul is recognised, also with some Hanja a
 });
 
 test("its own catalogue with the same texts as every other", async () => {
-  const read = (code: string) => JSON.parse(readFileSync(new URL(`../locales/${code}.json`, import.meta.url), "utf8")) as Record<string, string>;
+  const read = (code: string) => z.record(z.string(), z.string()).parse(JSON.parse(readFileSync(new URL(`../locales/${code}.json`, import.meta.url), "utf8")));
   assert.deepEqual(Object.keys(read("ko")), Object.keys(read("en")));
   const loaded = await ensureCatalog("ko");
   assert.ok(loaded);
@@ -89,12 +90,12 @@ test("its own catalogue with the same texts as every other", async () => {
 });
 
 test("Korean words that mean something to Flowplan", () => {
-  const status = { id: "s", name: "상태", type: "select", options: ["할 일", "진행 중", "완료"] } as Field;
+  const status = { id: "s", name: "상태", type: "select", options: ["할 일", "진행 중", "완료"] } satisfies Field;
   assert.deepEqual(doneRule([status], undefined)?.values, ["완료"]);
-  assert.equal(doneRule([{ id: "c", name: "완료", type: "checkbox" } as Field], undefined)?.field.id, "c");
+  assert.equal(doneRule([{ id: "c", name: "완료", type: "checkbox" } satisfies Field], undefined)?.field.id, "c");
   assert.ok(!isDoneWord("미완료") && isDoneWord("완료됨") && isDoneWord(" 완료 ".normalize("NFD")));
   // "미완료" (not done) is no done checkbox.
-  assert.equal(doneRule([{ id: "c", name: "미완료", type: "checkbox" } as Field], undefined), null);
+  assert.equal(doneRule([{ id: "c", name: "미완료", type: "checkbox" } satisfies Field], undefined), null);
   for (const name of ["마감일", "마감", "기한", "제출 기한", "마감일".normalize("NFD")])
     assert.equal(guessDueField([{ id: "a", name: "시작일", type: "date" }, { id: "b", name, type: "date" }])?.name, name, name);
   assert.equal(guessDueField([{ id: "a", name: "시작일", type: "date" }]), undefined);
@@ -115,7 +116,7 @@ test("names of properties, tags and placeholders are recognised in Korean", () =
     assert.equal(builtinToken(key, [], "ko"), `{{${token.ko}}}`);
   }
   assert.deepEqual(placeholderTarget("오늘", []), { builtin: "today" });
-  const field = { id: "x", name: "제목", type: "text" } as Field;
+  const field = { id: "x", name: "제목", type: "text" } satisfies Field;
   assert.deepEqual(placeholderTarget("제목", [field]), { field });
   assert.deepEqual(journalDayQuery("@오늘", "2026-12-29", "2026-12-28"), { label: "today", date: "2026-12-29" });
   assert.deepEqual(journalDayQuery("어제", "2026-12-29", "2026-12-28"), { label: "yesterday", date: "2026-12-28" });

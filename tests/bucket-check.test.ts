@@ -1,5 +1,6 @@
 // Why the bucket's check failed: against a real local server, and the system's
 // codes that fetch() hides in its cause.
+import { tcpAddress } from "./helpers/tcp-address";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
@@ -12,7 +13,7 @@ test("the bucket's check names HTTP status, S3 code, refusal and silence", async
     response.writeHead(503, { "content-type": "application/xml" }).end("<Error><Code>SlowDown</Code></Error>");
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as { port: number };
+  const { port } = tcpAddress(server.address());
   Object.assign(process.env, { S3_BUCKET: "b", S3_ENDPOINT: `http://127.0.0.1:${port}`, S3_ACCESS_KEY_ID: "k", S3_SECRET_ACCESS_KEY: "s", S3_REGION: "r" });
   t.after(() => server.close());
   const at = Date.now();

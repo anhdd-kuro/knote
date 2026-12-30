@@ -5,6 +5,7 @@
 // keeps it for this tab.
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { api } from "@/modules/ui/ui/ui";
+import type { DatabaseData } from "@/modules/database-model/database-data";
 import { appCache, pageKey } from "@/modules/shared/swr-cache";
 
 // Views opened in this tab, ahead of page data cached from before.
@@ -55,7 +56,7 @@ export function keepView(databaseId: string, viewId: string) {
   if (opened.get(databaseId) === viewId) return;
   opened.set(databaseId, viewId);
   const cache = appCache();
-  const kept = cache.get<Record<string, unknown>>(pageKey(databaseId));
+  const kept = cache.get<DatabaseData>(pageKey(databaseId));
   if (kept) cache.set(pageKey(databaseId), { ...kept.value, lastView: viewId }, { version: kept.version, policy: kept.persist ? "persist" : "memory" });
   pending.set(databaseId, viewId);
   send(databaseId, viewId);

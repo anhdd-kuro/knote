@@ -29,6 +29,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import type { JsonMembers } from "@/modules/shared/json-value";
 import { HttpError } from "@/modules/platform/http-error";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { audit, lockFor } from "@/modules/platform/db";
@@ -134,7 +135,7 @@ export type ActiveEntry = { id: string | null; name: string };
 export const entryOf = (row: AiRow | null | undefined): ActiveEntry => ({ id: row?.provider_id ?? null, name: row?.provider_name ?? "" });
 // What a row stores as its config: settings as parsed, or as saved with only
 // the provider replaced (modules/ai/saved-providers.ts switchProvider).
-export type StoredAiSettings = { provider: AiProviderSettings | null } & Record<string, unknown>;
+export type StoredAiSettings = Pick<AiUserSettings, "provider"> & JsonMembers;
 export async function saveInstanceRow(config: StoredAiSettings, keyCipher: string | null, hint: string, entry: ActiveEntry) {
   await orm
     .insert(ai)

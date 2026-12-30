@@ -3,11 +3,11 @@
 // private address ever is – by name, by redirect, by an icon's address –,
 // that only raster pictures come through, drawn anew, what is kept and for
 // how long, per person, who may ask, and the limits.
+import { tcpAddress } from "./helpers/tcp-address";
 import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import dns, { type LookupAddress, type LookupAllOptions } from "node:dns";
 import type { JsonMembers } from "../modules/shared/json-value";
 import { syncBuiltinESMExports } from "node:module";
@@ -73,7 +73,7 @@ async function website(pages: Record<string, Answer>) {
     res.end(answer.body ?? "");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const port = (server.address() as AddressInfo).port;
+  const port = tcpAddress(server.address()).port;
   after(() => (server.closeAllConnections(), server.close()));
   const origin = `http://127.0.0.1:${port}`;
   return { origin, requests, find: (timeout?: number) => icons.fetchDomainIcon("example.com", { origin, timeout, allowPrivate: (url) => url.port === String(port) }) };
@@ -96,7 +96,7 @@ test("an icon the page names: the best size, drawn anew at 64 px, without cookie
   });
   const found = await site.find();
   assert.equal(found.kind, "icon");
-  const data = (found as { png: Buffer }).png;
+  const data = found.png;
   const meta = await sharp(data).metadata();
   assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ["png", 64, 64, undefined]);
   assert.deepEqual(site.requests.map((r) => r.url), ["/", "/192.png?a=1&b=2"]);

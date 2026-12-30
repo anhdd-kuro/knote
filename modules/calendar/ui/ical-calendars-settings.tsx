@@ -21,7 +21,7 @@ export function IcalCalendarRows({ subscriptions, load, onError }: { subscriptio
   const [busy, setBusy] = useState(false);
   if (!subscriptions.length) return null;
   const several = new Set(subscriptions.map((s) => s.workspaceId)).size > 1;
-  const act = async (body: Record<string, unknown>) => {
+  const act = async (body: { action: "icalCalendar.remove"; id: string } | ({ action: "icalCalendar.update"; id: string } & ({ name: string } | { color: string }))) => {
     setBusy(true);
     try {
       await api("/api/command", body);

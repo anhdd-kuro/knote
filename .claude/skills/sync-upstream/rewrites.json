@@ -22265,7 +22265,7 @@
       "to": [
         "tests/browser/protected-pages.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). \"Schreibgeschützt\" is on the menu's first level; the search narrows to the password entries by their new names."
+      "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). \"Schreibgeschützt\" is on the menu's first level; the search narrows to the password entries by their new names. Use typed browser setup commands and find password protection via the desktop page action search or the phone submenu."
     },
     {
       "from": "tests/tab-title-1083.test.ts",
@@ -22305,7 +22305,7 @@
       "to": [
         "tests/browser/offline-status.spec.ts"
       ],
-      "note": "Wait for home hydration before cutting the network so the app has loaded its network listeners. Sync f33168df: Simulate loss of Vite's initial scripts or the workspace chunk through /assets/ requests and await actual request failure."
+      "note": "Wait for home hydration before cutting the network so the app has loaded its network listeners. Sync f33168df: Simulate loss of Vite's initial scripts or the workspace chunk through /assets/ requests and await actual request failure. Wait for the Start shell to hydrate before interrupting its separate workspace import. Verify the search palette with the platform shortcut after reconnecting."
     },
     {
       "from": "tests/word-import.test.ts",
@@ -41224,7 +41224,7 @@
       "to": [
         "tests/rows-import.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Imported cells are typed Row[\"cells\"], and the import results are parsed with zod instead of casts."
+      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Imported cells are typed Row[\"cells\"], and the import results are parsed with zod instead of casts. Validate the import outcome and unreadable values. Use JSON input and CSV field types for the fixtures."
     },
     {
       "from": "tests/search-383.test.ts",
@@ -54009,12 +54009,13 @@
         "addToDatabase",
         "addToPage",
         "captureWithShorthand",
-        "captureIntoDatabase"
+        "captureIntoDatabase",
+        "ShorthandCapture"
       ],
       "to": [
         "modules/tasks/personal-tasks.ts"
       ],
-      "note": "Validate creation and journal results, select the member creation date for page access checks and type post-commit callbacks. Narrow stored fields, person tokens and capture cells without coercing empty values."
+      "note": "Validate creation and journal results, select the member creation date for page access checks and type post-commit callbacks. Narrow stored fields, person tokens and capture cells without coercing empty values. Use the existing row cell contract for submitted property values, checked at save time."
     },
     {
       "from": "modules/tasks/cross-records.ts",
@@ -67935,7 +67936,7 @@
       "to": [
         "modules/offline/offline-queue.ts"
       ],
-      "note": "Use the row cell contract for edits, snapshots, comparisons, conflicts and merged fields without changing merge or retry behavior. Sync 2778fd2c: Strict lint: snapshot and recreated cells are Row[\"cells\"]; a change queued without a snapshot still falls back to the offline copy, else to its own values."
+      "note": "Use the row cell contract for edits, snapshots, comparisons, conflicts and merged fields without changing merge or retry behavior. Sync 2778fd2c: Strict lint: snapshot and recreated cells are Row[\"cells\"]; a change queued without a snapshot still falls back to the offline copy, else to its own values. Use the existing row cell contract for submitted property values, checked at save time."
     },
     {
       "from": "modules/offline/ui/offline-local-data.ts",
@@ -79605,7 +79606,7 @@
       "to": [
         "tests/browser/calendar-wizard.spec.ts"
       ],
-      "note": "Use guarded object spreads for the phone viewport and touch settings in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync cbe065cc: the app's openSettings reports through exposeFunction instead of a window member read with a cast. The databases of the bootstrap are parsed with zod. Wait for the personal iCal subscription request to be rejected before checking the alert and the unchanged journal."
+      "note": "Use guarded object spreads for the phone viewport and touch settings in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync cbe065cc: the app's openSettings reports through exposeFunction instead of a window member read with a cast. The databases of the bootstrap are parsed with zod. Wait for the personal iCal subscription request to be rejected before checking the alert and the unchanged journal. Validate the iCal request action and name while retaining all submitted fields for assertions."
     },
     {
       "from": "tests/browser/calendar-caldav.spec.ts",
@@ -82026,7 +82027,7 @@
       "to": [
         "modules/api/openapi.ts"
       ],
-      "note": "The fork updates openapi to use inferred types and checked values at the assertion sites. Strict lint: no escaped apostrophes in the device calendar descriptions."
+      "note": "The fork updates openapi to use inferred types and checked values at the assertion sites. Strict lint: no escaped apostrophes in the device calendar descriptions. In mobileCaptureFields, remove redundant escapes in the API template literal without changing output."
     },
     {
       "from": "modules/app-shell/ui/page-tree-row.tsx",
@@ -85796,7 +85797,7 @@
       "to": [
         "tests/capture-fields.test.ts"
       ],
-      "note": "The fork updates capture-fields.test to validate values before consuming them."
+      "note": "The fork updates capture-fields.test to validate values before consuming them. Check the widget and command capture answers against one row schema and validate the merged tags."
     },
     {
       "from": "tests/capture-heading-1122.test.ts",
@@ -91715,7 +91716,7 @@
       "to": [
         "tests/browser/page-mode.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create, row.create, and space.create return a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Reading mode is the \"Lesemodus\" checkbox item of the record's \"Weitere Aktionen\" menu, the header button is gone."
+      "note": "Use createdResult in Playwright setup to check that page.create, row.create, and space.create return a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Reading mode is the \"Lesemodus\" checkbox item of the record's \"Weitere Aktionen\" menu, the header button is gone. Validate newly created IDs with the shared command result helper."
     },
     {
       "from": "tests/browser/block-controls-gutter.spec.ts",
@@ -93629,7 +93630,7 @@
       "to": [
         "tests/browser/settings-calendar-list.spec.ts"
       ],
-      "note": "Context options without conditional spread; no raised timeout. Strict lint: the mapping extras are typed and the sync request body is parsed with zod. Sync cbe065cc: the bodies of the merge and colour requests are parsed with zod."
+      "note": "Context options without conditional spread; no raised timeout. Strict lint: the mapping extras are typed and the sync request body is parsed with zod. Sync cbe065cc: the bodies of the merge and colour requests are parsed with zod. Validate the iCal request action and name while retaining all submitted fields for assertions."
     },
     {
       "from": "tests/browser/sidebar-calendar-agenda.spec.ts",
@@ -93653,7 +93654,7 @@
       "to": [
         "tests/browser/mail.spec.ts"
       ],
-      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout. Sync f33168df: Run the new browser cases with the project's standard timeout."
+      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout. Sync f33168df: Run the new browser cases with the project's standard timeout. Check website icon domains and the vault opt-in flag with Zod."
     },
     {
       "from": "tests/browser/mail-share.spec.ts",
@@ -97740,7 +97741,7 @@
       "to": [
         "tests/browser/relation-create.spec.ts"
       ],
-      "note": "No raised test timeout (no-flake-masking); typed answers. Sync f8bbb720: upstream's tests of the picker's filter are in, with typed rows and fields. A column's head opens K-Note's column menu first; the property dialog is its \"Eigenschaft bearbeiten\". Sync f33168df: Run the new browser cases with the project's standard timeout."
+      "note": "No raised test timeout (no-flake-masking); typed answers. Sync f8bbb720: upstream's tests of the picker's filter are in, with typed rows and fields. A column's head opens K-Note's column menu first; the property dialog is its \"Eigenschaft bearbeiten\". Sync f33168df: Run the new browser cases with the project's standard timeout. Validate the linked customer IDs before counting them."
     },
     {
       "from": "tests/browser/room-calendars.spec.ts",
@@ -100917,7 +100918,7 @@
       "to": [
         "tests/ops-warnings.test.ts"
       ],
-      "note": "Texts are read in German (enterContentLocale); invalid thresholds are typed as unknown."
+      "note": "Texts are read in German (enterContentLocale); invalid thresholds are typed as unknown. Use the TCP address helper and typed warning inputs, and include the required inbox fields when checking the displayed notification."
     },
     {
       "from": "tests/publication-share-image.test.ts",
@@ -105942,7 +105943,7 @@
       "to": [
         "tests/browser/all-calendars.spec.ts"
       ],
-      "note": "Sync cbe065cc: K-Note's tab is called Meetings, dates read YYYY-MM-DD; requests are parsed with zod; no test.setTimeout. Checks the overnight event's end in the phone agenda. Sync f33168df: Run the new browser cases with the project's standard timeout. Use K-Note's ISO day labels and await the calendar refresh response after planning a meeting."
+      "note": "Sync cbe065cc: K-Note's tab is called Meetings, dates read YYYY-MM-DD; requests are parsed with zod; no test.setTimeout. Checks the overnight event's end in the phone agenda. Sync f33168df: Run the new browser cases with the project's standard timeout. Use K-Note's ISO day labels and await the calendar refresh response after planning a meeting. Validate calendar, iCal and task payloads. Observe real meeting creation on the demo server and cancel the meetings in teardown."
     },
     {
       "from": "tests/browser/offline-missed.spec.ts",
@@ -106496,7 +106497,7 @@
       "to": [
         "modules/calendar/ui/calendar-wizard.tsx"
       ],
-      "note": "Sync fd6f308e: ConfirmButton of the address test ported; the test answers whether it worked, layout as utilities."
+      "note": "Sync fd6f308e: ConfirmButton of the address test ported; the test answers whether it worked, layout as utilities. Narrow errors while saving a personal iCal link."
     },
     {
       "from": "modules/scheduling/reminders.ts",
@@ -106707,7 +106708,7 @@
       "to": [
         "modules/screens/ui/database-calendar.tsx"
       ],
-      "note": "Sync fd6f308e: the clock takes no time format in the fork, rows come from rowById/monthLanes; who may move, clear or edit a date follows record-rights as upstream."
+      "note": "Sync fd6f308e: the clock takes no time format in the fork, rows come from rowById/monthLanes; who may move, clear or edit a date follows record-rights as upstream. Isolate memoized day, recurrence and range calculations in useCalendarEntries with their explicit inputs."
     },
     {
       "from": "modules/screens/ui/database-tools.tsx",
@@ -106727,7 +106728,7 @@
       "to": [
         "modules/screens/ui/database-view.tsx"
       ],
-      "note": "Sync fd6f308e: \"Filter\" in a column's menu keeps the fork's filter row (sheet on phones) through addFilter(); the full editor with `start` opens for nested groups and compact views. changeLayout() uses viewTypePatch and is also a row \"Layout\" in the phone's settings dialog. Reading mode hides the trash in the record's More menu (the fork has no footer button). The property dialog's linked database is read with useAbortableTask({ reload: targetChanges }). recordLink() feeds CopyButton and the menu."
+      "note": "Sync fd6f308e: \"Filter\" in a column's menu keeps the fork's filter row (sheet on phones) through addFilter(); the full editor with `start` opens for nested groups and compact views. changeLayout() uses viewTypePatch and is also a row \"Layout\" in the phone's settings dialog. Reading mode hides the trash in the record's More menu (the fork has no footer button). The property dialog's linked database is read with useAbortableTask({ reload: targetChanges }). recordLink() feeds CopyButton and the menu. In duplicateBelow, validate copied IDs before opening a new sub-record."
     },
     {
       "from": "modules/screens/ui/database-view.tsx",
@@ -114494,6 +114495,9 @@
     {
       "from": "scripts/gallery/scenes.ts",
       "names": [
+        "pages",
+        "dialogScenes",
+        "mailScenes",
         "chatChannel",
         "fileVersionScenes",
         "recordValueFixture",
@@ -114504,7 +114508,7 @@
       "to": [
         "scripts/gallery/scenes.ts"
       ],
-      "note": "Answers are read through zod. The covers name the fork's files: the connect screen is src/routes/oauth.authorize.tsx, the tag dialogs have no sheet, the file versions also show the HTML and model viewers. (Sync 669adfa8)"
+      "note": "Calendar and mail requests use Zod. Find the saved AI providers list by accessible name after the CSS conversion. Select the seeded Projects database before adding capture properties. Answers are read through zod. The covers name the fork's files: the connect screen is src/routes/oauth.authorize.tsx, the tag dialogs have no sheet, the file versions also show the HTML and model viewers. (Sync 669adfa8)"
     },
     {
       "from": "scripts/gallery/states/scenes.ts",
@@ -115092,7 +115096,7 @@
       "to": [
         "tests/lost-texts.test.ts"
       ],
-      "note": "Strict lint: a typed itemsOf reads the Y.Map and the title helper takes the id, instead of casts. Assertions kept. Sync f33168df: Use the fork's typed itemsOf for the two concurrent writers. Close the field before settling, and show both client ids in failures."
+      "note": "Strict lint: a typed itemsOf reads the Y.Map and the title helper takes the id, instead of casts. Assertions kept. Sync f33168df: Use the fork's typed itemsOf for the two concurrent writers. Close the field before settling, and show both client ids in failures. Type each writer’s lost-text list at its declaration."
     },
     {
       "from": "tests/moving-dates.test.ts",
@@ -115880,7 +115884,7 @@
       "to": [
         "tests/ai-saved-providers.test.ts"
       ],
-      "note": "Use inferred JSON serialization, typed draft settings and the actual exported settings file for the active-provider round trip."
+      "note": "Use inferred JSON serialization, typed draft settings and the actual exported settings file for the active-provider round trip. Read the test server port via tcpAddress and verify creation ids only for saves. Resolve the third provider before starting concurrent operations."
     },
     {
       "from": "tests/capture-entry-1930.test.ts",
@@ -115888,7 +115892,7 @@
       "to": [
         "tests/capture-entry-1930.test.ts"
       ],
-      "note": "Use checked Identity fixtures and an error matcher exposing only the HTTP status."
+      "note": "Use checked Identity fixtures and an error matcher exposing only the HTTP status. Parse created pages, captured record ids and heading previews. Type the desktop and mobile input as JSON."
     },
     {
       "from": "tests/clock-words.test.ts",
@@ -115904,7 +115908,7 @@
       "to": [
         "tests/ical-calendars.test.ts"
       ],
-      "note": "Await active refreshes through settleFeeds instead of guessing network completion. Return after the mock redirect response."
+      "note": "Await active refreshes through settleFeeds instead of guessing network completion. Return after the mock redirect response. Validate subscription, agenda and creation results. Infer the command and calendar option types and use tcpAddress for the feed server."
     },
     {
       "from": "tests/korean.test.ts",
@@ -115912,7 +115916,7 @@
       "to": [
         "tests/korean.test.ts"
       ],
-      "note": "Keep Korean as a test-only UI locale, verify its Japanese fallback and use the catalogue. Exercise the composition listener with a scoped happy-dom window and verify it is mounted by the TanStack root."
+      "note": "Keep Korean as a test-only UI locale, verify its Japanese fallback and use the catalogue. Exercise the composition listener with a scoped happy-dom window and verify it is mounted by the TanStack root. Validate catalogue values and type the Korean field fixtures directly."
     },
     {
       "from": "tests/mail-app-watch.test.ts",
@@ -115920,7 +115924,7 @@
       "to": [
         "tests/mail-app-watch.test.ts"
       ],
-      "note": "Exercise app watch with a real MailRuntime and typed snapshot and subscription callbacks."
+      "note": "Exercise app watch with a real MailRuntime and typed snapshot and subscription callbacks. Install and restore the test window using its property descriptor."
     },
     {
       "from": "tests/mail-icons.test.ts",
@@ -115928,7 +115932,7 @@
       "to": [
         "tests/mail-icons.test.ts"
       ],
-      "note": "Use the version returned at vault creation for subsequent updates. Mock DNS through the typed lookup hook, send explicit response headers and yield to the event loop when counting parallel work. Sync f33168df: Use the version returned at vault creation for subsequent updates. Mock DNS through the typed lookup hook, send explicit response headers and yield to the event loop when counting parallel work. Keep cache writes and fixture expiry on the same clock so a slow second vault creation cannot expire the first person's entries."
+      "note": "Use the version returned at vault creation for subsequent updates. Mock DNS through the typed lookup hook, send explicit response headers and yield to the event loop when counting parallel work. Sync f33168df: Use the version returned at vault creation for subsequent updates. Mock DNS through the typed lookup hook, send explicit response headers and yield to the event loop when counting parallel work. Keep cache writes and fixture expiry on the same clock so a slow second vault creation cannot expire the first person's entries. Narrow icon results by kind and assert the listening server address."
     },
     {
       "from": "tests/mail-selection.test.ts",
@@ -115952,7 +115956,7 @@
       "to": [
         "tests/mcp-read-file.test.ts"
       ],
-      "note": "Parse text and image content blocks in read_file responses with a discriminated Zod schema."
+      "note": "Parse text and image content blocks in read_file responses with a discriminated Zod schema. Check issued tokens and creation results with the shared helpers. Validate file metadata as JSON and narrow binary input by type."
     },
     {
       "from": "tests/page-code.test.ts",
@@ -115968,7 +115972,7 @@
       "to": [
         "tests/pt-br.test.ts"
       ],
-      "note": "Test Portuguese matching with both catalogues explicitly enabled, verify Japanese fallback in production, and check catalogue ordering separately from the offered languages."
+      "note": "Test Portuguese matching with both catalogues explicitly enabled, verify Japanese fallback in production, and check catalogue ordering separately from the offered languages. Read both Portuguese catalogues through one string dictionary schema."
     },
     {
       "from": "tests/rollup-linked-records.test.ts",
@@ -115976,7 +115980,7 @@
       "to": [
         "tests/rollup-linked-records.test.ts"
       ],
-      "note": "Check the fixture against Identity at creation instead of casting the result."
+      "note": "Check the fixture against Identity at creation instead of casting the result. Type fields and row cells from the record model, infer stored rows and validate created and duplicated ids."
     },
     {
       "from": "tests/task-shortcut.test.ts",
@@ -115984,7 +115988,7 @@
       "to": [
         "tests/task-shortcut.test.ts"
       ],
-      "note": "Use outlineOf to describe the editor document hierarchy."
+      "note": "Use outlineOf to describe the editor document hierarchy. Use Tiptap JSONContent for the editor’s outline traversal."
     },
     {
       "from": "tests/helpers/located-media.ts",
@@ -116000,7 +116004,7 @@
       "to": [
         "tests/browser/ai-saved-providers.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout. Specify the German desktop and mobile contexts explicitly."
+      "note": "Run the new browser cases with the project's standard timeout. Specify the German desktop and mobile contexts explicitly. Use the shared JSON command payload type in browser setup."
     },
     {
       "from": "tests/browser/calendar-overview.spec.ts",
@@ -116008,7 +116012,7 @@
       "to": [
         "tests/browser/calendar-overview.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout. Use the ISO date with weekday for creating a record from the overview."
+      "note": "Run the new browser cases with the project's standard timeout. Use the ISO date with weekday for creating a record from the overview. Use the shared JSON command payload type in browser setup."
     },
     {
       "from": "tests/browser/capture-entry.spec.ts",
@@ -116016,7 +116020,7 @@
       "to": [
         "tests/browser/capture-entry.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout."
+      "note": "Run the new browser cases with the project's standard timeout. Validate newly created IDs with the shared command result helper."
     },
     {
       "from": "tests/browser/capture-properties.spec.ts",
@@ -116024,7 +116028,7 @@
       "to": [
         "tests/browser/capture-properties.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout."
+      "note": "Run the new browser cases with the project's standard timeout. Use typed JSON commands and validate created IDs, captured cells and relation IDs."
     },
     {
       "from": "tests/browser/import-unread-values.spec.ts",
@@ -116032,7 +116036,7 @@
       "to": [
         "tests/browser/import-unread-values.spec.ts"
       ],
-      "note": "Use the standard timeout and finish onboarding through profile.onboarded. Wait for the desktop tools menu or the phone import button and capture only the unreadable values dialog."
+      "note": "Use the standard timeout and finish onboarding through profile.onboarded. Wait for the desktop tools menu or the phone import button and capture only the unreadable values dialog. Validate created IDs and import results, keeping all field options and views for the database update."
     },
     {
       "from": "tests/browser/rollup-linked-records.spec.ts",
@@ -116040,7 +116044,7 @@
       "to": [
         "tests/browser/rollup-linked-records.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout."
+      "note": "Run the new browser cases with the project's standard timeout. Use JSON command, field and row payloads and validate page and row IDs."
     },
     {
       "from": "tests/ocr-korean.test.ts",
@@ -116056,7 +116060,7 @@
       "to": [
         "tests/small-things-0171.test.ts"
       ],
-      "note": "Process the reminders in German for the unavailable linked title assertion. The fork defaults to Japanese."
+      "note": "Process the reminders in German for the unavailable linked title assertion. The fork defaults to Japanese. Use workflow config and theme types, check actual last-view and move targets, and validate transfer counts and creation ids."
     },
     {
       "from": "modules/mobile/capture-entries.ts",
@@ -116151,12 +116155,13 @@
       "names": [
         "saveSavedProvider",
         "switchProvider",
-        "deleteSavedProvider"
+        "deleteSavedProvider",
+        "log"
       ],
       "to": [
         "modules/ai/saved-providers.ts"
       ],
-      "note": "Use the command input schemas and distinguish omitted, removed and supplied keys after parsing."
+      "note": "Use the command input schemas and distinguish omitted, removed and supplied keys after parsing. Constrain audit fields and preserve stored JSON settings without materializing defaults when switching."
     },
     {
       "from": "modules/platform/cluster/health.ts",
@@ -116282,7 +116287,7 @@
       "to": [
         "modules/mail/ui/row-avatar.tsx"
       ],
-      "note": "Request icons when subscribing to their store."
+      "note": "Request icons when subscribing to their store. Keep website icon subscription stable for the resolved domain and icon store in useSiteIcon."
     },
     {
       "from": "modules/ai/settings.ts",
@@ -116421,7 +116426,7 @@
       "to": [
         "modules/ai/ui/ai-saved-providers.tsx"
       ],
-      "note": "Reuse the settings dialog, save state and error handling for provider management."
+      "note": "Reuse the settings dialog, save state and error handling for provider management. Type the saved provider form with its entry and key changes."
     },
     {
       "from": "modules/appearance/ui-theme.ts",
@@ -116493,7 +116498,7 @@
       "to": [
         "modules/calendar/ui/ical-calendars-settings.tsx"
       ],
-      "note": "Reuse calendar list rows, rename and removal dialogs for iCal subscriptions."
+      "note": "Reuse calendar list rows, rename and removal dialogs for iCal subscriptions. Distinguish rename, recolour and remove commands."
     },
     {
       "from": "modules/calls/meetings.ts",
@@ -116826,7 +116831,7 @@
       "to": [
         "modules/tasks/ui/calendar-tick.tsx"
       ],
-      "note": "Use the shared calendar refresh event and fork undo commands for task completion."
+      "note": "Use the shared calendar refresh event and fork undo commands for task completion. Narrow thrown errors for completion and undo, with a readable fallback."
     },
     {
       "from": "modules/ui/ui/composing-enter.tsx",
@@ -116963,6 +116968,108 @@
         "tests/block-plain-text.test.ts"
       ],
       "note": "Check the menu and shortcut versions of the same list, including literal hyphens and nested items."
+    },
+    {
+      "from": "modules/offline/ui/offline-queue.tsx",
+      "names": [
+        "SyncRequest"
+      ],
+      "to": [
+        "modules/offline/ui/offline-queue.tsx"
+      ],
+      "note": "Use the existing row cell contract for submitted property values, checked at save time."
+    },
+    {
+      "from": "modules/capture/capture-property-values.ts",
+      "names": [
+        "capturePropertyFields"
+      ],
+      "to": [
+        "modules/capture/capture-property-values.ts"
+      ],
+      "note": "Keep the value union from the property editor."
+    },
+    {
+      "from": "modules/capture/ui/quick-capture.tsx",
+      "names": [
+        "CaptureCommand"
+      ],
+      "to": [
+        "modules/capture/ui/quick-capture.tsx"
+      ],
+      "note": "Derive submitted property values from capturePropertyFields."
+    },
+    {
+      "from": "modules/ai/settings.ts",
+      "names": [
+        "StoredAiSettings"
+      ],
+      "to": [
+        "modules/ai/settings.ts"
+      ],
+      "note": "Require the existing provider field and support additional saved JSON settings."
+    },
+    {
+      "from": "modules/databases/ui/last-view.ts",
+      "names": [
+        "keepView"
+      ],
+      "to": [
+        "modules/databases/ui/last-view.ts"
+      ],
+      "note": "Use the cached database page type when updating lastView."
+    },
+    {
+      "from": "modules/mcp/mcp-answers.ts",
+      "names": [
+        "ToolPicture"
+      ],
+      "to": [
+        "modules/mcp/mcp-answers.ts"
+      ],
+      "note": "Use serializable JSON metadata for image responses."
+    },
+    {
+      "from": "modules/ui/composing-enter.ts",
+      "names": [
+        "stopComposingEnter"
+      ],
+      "to": [
+        "modules/ui/composing-enter.ts"
+      ],
+      "note": "Narrow keyboard targets to elements in the browser window before matching editable fields."
+    },
+    {
+      "from": "tests/browser/read-only-menu.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/read-only-menu.spec.ts"
+      ],
+      "note": "Use typed setup commands, find Archive through the desktop search or phone submenu, then return to the first-level lock switch and close the menu it keeps open."
+    },
+    {
+      "from": "tests/bucket-check.test.ts",
+      "names": [],
+      "to": [
+        "tests/bucket-check.test.ts"
+      ],
+      "note": "Use the shared TCP address assertion for the bucket test server."
+    },
+    {
+      "from": "tests/import-location.test.ts",
+      "names": [],
+      "to": [
+        "tests/import-location.test.ts"
+      ],
+      "note": "Use a typed Map for ZIP inputs and an explicit top-level import page. Use the actual buffer and file-path inputs and check the created page id."
+    },
+    {
+      "from": "tests/read-only-page.test.ts",
+      "names": [],
+      "to": [
+        "tests/read-only-page.test.ts"
+      ],
+      "note": "Use a typed command helper and parse creation and bulk archive counts."
     }
   ]
 }

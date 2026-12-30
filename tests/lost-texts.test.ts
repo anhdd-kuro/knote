@@ -65,7 +65,8 @@ test("whiteboard: two people writing in one note at once keep their own words, t
       doc.clientID = ids[i];
       Y.applyUpdate(doc, Y.encodeStateAsUpdate(first), "remote");
       const items = itemsOf(doc);
-      const p = { text, doc, items, field: "", open: true, lost: [] as string[], settle: () => {}, stored: () => String(items.get("n")!.get("text")) };
+      const lost: string[] = [];
+      const p = { text, doc, items, field: "", open: true, lost, settle: () => {}, stored: () => String(items.get("n")!.get("text")) };
       p.settle = ((settle) => () => settle("n"))(
         watchTexts(items, { lost: (t) => p.lost.push(t), replaced: (_id, t) => { if (p.open) p.field = t; }, contested: () => p.open }).settle,
       );

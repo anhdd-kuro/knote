@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
 import { z } from "zod";
 import { bootstrapId } from "../helpers/bootstrap-result";
 import { switchOn } from "./workspace-modules";
@@ -18,9 +19,17 @@ const TEAM = "00000000-0000-4000-8000-00000000ca01",
 const askedSchema = z.object({ from: z.string(), to: z.string(), hidden: z.array(z.string()), zone: z.string() });
 type Asked = z.output<typeof askedSchema>;
 let restore: (() => Promise<void>) | null = null;
-test.afterEach(async () => {
-  await restore?.();
-  restore = null;
+const plannedMeetings: string[] = [];
+test.afterEach(async ({ page }) => {
+  try {
+    for (const meetingId of plannedMeetings.splice(0)) {
+      const response = await page.request.post("/api/command", { headers: { origin }, data: { action: "scheduling.cancel", meetingId } });
+      expect(response.ok(), await response.text()).toBe(true);
+    }
+  } finally {
+    await restore?.();
+    restore = null;
+  }
 });
 
 async function start(page: Page, capped = false) {
@@ -139,23 +148,23 @@ test("all calendars on a phone: the month with the chosen day's events, more tha
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-// Planning from the calendar (#1901): the dialog's request is answered here,
-// so nothing is made and the fixed clock does not reach the server.
-async function planned(page: Page) {
-  const bodies: Record<string, unknown>[] = [];
-  await page.route("**/api/command", (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    if (body.action !== "scheduling.create") return route.continue();
-    bodies.push(body);
-    return route.fulfill({ json: { id: "00000000-0000-4000-8000-00000000aa09" } });
-  });
-  return bodies;
+// Planning from the calendar (#1901): the server stores each meeting in
+// the demo workspace. Keep the submitted fields and cancel it after the test.
+const meetingCommand = z.looseObject({ action: z.literal("scheduling.create"), allDay: z.boolean().optional() });
+async function planned(page: Page, submit: Locator) {
+  const response = page.waitForResponse((r) =>
+    r.url().endsWith("/api/command") && r.request().method() === "POST" && meetingCommand.safeParse(r.request().postDataJSON()).success,
+  );
+  await submit.click();
+  const created = await response;
+  expect(created.ok(), await created.text()).toBe(true);
+  plannedMeetings.push(createdResult(await created.json()).id);
+  return meetingCommand.parse(created.request().postDataJSON());
 }
 
 test("planning from all calendars: a double-click on a time, the + of a day", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The phone has its own test below.");
   await start(page);
-  const bodies = await planned(page);
   await page.goto("/#calendars");
   const screen = page.locator(".all-calendars");
   await screen.getByLabel("Kalender: Ansicht", { exact: true }).selectOption("week");
@@ -169,10 +178,10 @@ test("planning from all calendars: a double-click on a time, the + of a day", as
   await expect(dialog).toContainText("09:30");
   await dialog.getByLabel("Titel", { exact: true }).fill("Rückblick");
   const refreshed = page.waitForResponse("**/api/home/calendars");
-  await dialog.getByRole("button", { name: "Planen", exact: true }).click();
+  const body = await planned(page, dialog.getByRole("button", { name: "Planen", exact: true }));
   await expect(dialog).toHaveCount(0);
-  expect(bodies[0]).toMatchObject({ title: "Rückblick", start: "2031-03-13T09:30", duration: 30, timeZone: "Europe/Berlin" });
-  expect(bodies[0].allDay).toBeUndefined();
+  expect(body).toMatchObject({ title: "Rückblick", start: "2031-03-13T09:30", duration: 30, timeZone: "Europe/Berlin" });
+  expect(body.allDay).toBeUndefined();
   // Still in the calendar, which loads again.
   expect(new URL(page.url()).hash).toBe("#calendars");
   await refreshed;
@@ -185,9 +194,9 @@ test("planning from all calendars: a double-click on a time, the + of a day", as
   await expect(dialog.getByRole("checkbox", { name: "Ganztägig" })).toBeChecked();
   await expect(dialog.getByLabel("Datum", { exact: true })).toHaveValue("2031-03-14");
   await expect(dialog.getByLabel("Beginn", { exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Jetzt planen" }).click();
+  const wholeDay = await planned(page, dialog.getByRole("button", { name: "Jetzt planen" }));
   await expect(dialog).toHaveCount(0);
-  expect(bodies[1]).toMatchObject({ title: "Teamtag", start: "2031-03-14T00:00", allDay: true, remindMin: 0 });
+  expect(wholeDay).toMatchObject({ title: "Teamtag", start: "2031-03-14T00:00", allDay: true, remindMin: 0 });
   for (const layout of ["month", "overview"]) {
     await screen.getByLabel("Kalender: Ansicht", { exact: true }).selectOption(layout);
     await screen.locator('[data-day="2031-03-14"]').hover();
@@ -203,7 +212,6 @@ test("planning from all calendars: a double-click on a time, the + of a day", as
 test("planning from all calendars on a phone: the + is there to tap", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "The phone's way.");
   await start(page);
-  const bodies = await planned(page);
   await page.goto("/#calendars");
   const screen = page.locator(".all-calendars");
   await expect(screen.getByRole("button", { name: "Meeting am 2031-03-12 (Mittwoch) planen" })).toBeVisible();
@@ -215,15 +223,15 @@ test("planning from all calendars on a phone: the + is there to tap", async ({ p
   await plus.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Titel", { exact: true }).fill("Teamtag");
-  await dialog.getByRole("button", { name: "Planen", exact: true }).click();
+  const body = await planned(page, dialog.getByRole("button", { name: "Planen", exact: true }));
   await expect(dialog).toHaveCount(0);
-  expect(bodies[0]).toMatchObject({ start: "2031-03-14T00:00", allDay: true });
+  expect(body).toMatchObject({ start: "2031-03-14T00:00", allDay: true });
 });
 
 test("without scheduled meetings there is nothing to plan with", async ({ page }) => {
   await start(page);
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const modules = async (change: Record<string, unknown>) => {
+  const modules = async (change: { turnOn: string[] } | { turnOff: string[] }) => {
     const r = await page.request.post("/api/command", { headers: { origin }, data: { action: "workspace.modules", workspaceId: boot.workspace.id, ...change } });
     expect(r.ok(), await r.text()).toBe(true);
   };
@@ -251,7 +259,7 @@ test("all calendars: an iCal event opens read only, a task is ticked off and bro
   await page.clock.setFixedTime(new Date("2031-03-12T10:00:00+01:00"));
   let done = false;
   await page.route("**/api/home/calendars", (route) => {
-    const body = route.request().postDataJSON() as Asked;
+    const body = askedSchema.parse(route.request().postDataJSON());
     return route.fulfill({
       json: {
         from: body.from,
@@ -267,16 +275,18 @@ test("all calendars: an iCal event opens read only, a task is ticked off and bro
       },
     });
   });
-  const opened: Record<string, unknown>[] = [];
+  const detailsRequest = z.looseObject({ calendar: z.string(), key: z.string(), day: z.string(), zone: z.string() });
+  const opened: z.output<typeof detailsRequest>[] = [];
   await page.route("**/api/home/calendars/event", (route) => {
-    opened.push(route.request().postDataJSON() as Record<string, unknown>);
+    opened.push(detailsRequest.parse(route.request().postDataJSON()));
     return route.fulfill({
       json: { title: "Klavierstunde", start: "2031-03-12T15:00:00Z", end: "2031-03-12T16:00:00Z", timed: true, calendar: "Proton", location: "Musikschule", description: "Noten <b>mitbringen</b><br>https://musik.example.org/absage" },
     });
   });
-  const commands: Record<string, unknown>[] = [];
+  const taskCommand = z.looseObject({ action: z.string() });
+  const commands: z.output<typeof taskCommand>[] = [];
   await page.route("**/api/command", (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const body = taskCommand.parse(route.request().postDataJSON());
     if (body.action !== "task.update" && body.action !== "tasks.batch.undo") return route.continue();
     commands.push(body);
     done = body.action === "task.update";

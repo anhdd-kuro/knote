@@ -332,7 +332,7 @@ export function CalendarWizard({
           </DoneView>,
         );
       } catch (e) {
-        setError(`${(e as Error).message} ${t("Der Link wurde nicht gespeichert.", "The link was not saved.")}`);
+        setError(`${e instanceof Error ? e.message : friendlyError(e)} ${t("Der Link wurde nicht gespeichert.", "The link was not saved.")}`);
       } finally {
         setBusy(false);
       }

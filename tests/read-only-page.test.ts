@@ -1,5 +1,7 @@
 // A read-only page changes in nothing but that switch (#1934): not its
 // title, icon or appearance, and it is neither moved, archived nor deleted.
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -16,8 +18,8 @@ await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, 
 const owner: Identity = { id: uid, name: "owner", email: "owner@example.test", disabled: 0, created_at: "", groups: [], isAdmin: false };
 const wid = await createWorkspace(uid, "Read-only", true);
 const spaceId = (await bootstrap(owner, wid)).spaces[0].id;
-const act = (body: Record<string, unknown>) => command(owner, body);
-const create = async (title: string, parentId?: string) => ((await act({ action: "page.create", workspaceId: wid, spaceId, title, parentId })) as { id: string }).id;
+const act = <Input extends { action: string }>(body: Input) => command(owner, body);
+const create = async (title: string, parentId?: string) => createdResult(await act({ action: "page.create", workspaceId: wid, spaceId, title, parentId })).id;
 const lock = (pageId: string, locked = true) => act({ action: "page.update", pageId, patch: { locked } });
 const row = async (pageId: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pageId))!;
 const refused = { status: 409, message: /schreibgeschützt/ };
@@ -48,7 +50,7 @@ test("a read-only page is neither moved, archived nor deleted, alone or in a sel
     await assert.rejects(() => act({ action: "pages.bulk", workspaceId: wid, operation, pageIds: [other, pageId], spaceId }), { status: 409, message: /Auswahl enthält schreibgeschützte/ });
   assert.equal((await row(other)).deleted_at, null);
   // Archiving a selection leaves it out and counts it.
-  const result = (await act({ action: "pages.bulk", workspaceId: wid, operation: "archive", pageIds: [other, pageId] })) as { count: number; skipped: number };
+  const result = z.object({ count: z.number(), skipped: z.number() }).parse(await act({ action: "pages.bulk", workspaceId: wid, operation: "archive", pageIds: [other, pageId] }));
   assert.deepEqual([result.count, result.skipped], [1, 1]);
   const now = await row(pageId);
   assert.deepEqual([now.archived_at, now.deleted_at, now.parent_id], [null, null, null]);
