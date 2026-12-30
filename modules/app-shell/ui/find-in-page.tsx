@@ -8,7 +8,6 @@
 import { elementOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useEffectEvent, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { CaretDown, CaretUp, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { isFolded, unfoldElement } from "@/modules/ui/heading-folds";
@@ -137,7 +136,7 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
   const [query, setQuery] = useState("");
   const [ranges, setRanges] = useState<Range[]>([]);
   const [current, setCurrent] = useState(0);
-  const find = (keepPosition: boolean, text = query) => {
+  const search = useEffectEvent((keepPosition: boolean, text = query) => {
     const found = findRanges(findRoot(), text.trim());
     // The match one is at stays the current one, also when matches before
     // it came or went (a long table draws other rows as it scrolls, #1417).
@@ -146,8 +145,7 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
     setRanges(found);
     setCurrent((c) => (same >= 0 ? same : keepPosition && c < found.length ? c : 0));
     return found;
-  };
-  const search = useEffectEvent(find);
+  });
   const focusInput = useEffectEvent((request: number) => {
     if (!open || request !== focusKey) return;
     input.current?.focus();
@@ -207,16 +205,11 @@ export function FindInPage({ open, onClose, focusKey }: { open: boolean; onClose
 
   if (!open) return null;
   const step = (by: number) => {
-    if (!searching) return;
-    let matches = ranges;
-    if (matches[0]?.startContainer === document) {
-      flushSync(() => drawForFind(true));
-      matches = find(true);
-    }
-    if (!matches.length) return;
-    const next = (current + by + matches.length) % matches.length;
+    const released = ranges[0]?.startContainer === document;
+    if (!ranges.length || released) return;
+    const next = (current + by + ranges.length) % ranges.length;
     setCurrent(next);
-    scrollTo(matches[next]);
+    scrollTo(ranges[next]);
   };
   const count = !query.trim()
     ? ""

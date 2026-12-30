@@ -1431,44 +1431,102 @@ test("Tab goes on from the last match after the find bar is closed and the page 
   expect(app.errors).toEqual([]);
 });
 
-test("the find bar steps to the next match at once after it is opened again or its text is typed again", async ({ page }, info) => {
+test("a step in the find bar waits for the search after the bar is opened again or its text is typed again", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
   const app = await start(page);
-  await open(page, await app.database("Noch einmal", { type: "checklist" }), CHECK);
-  const bar = page.locator(".find-bar");
-  const count = page.locator(".find-count");
-  await openFind(page);
-  await bar.getByRole("searchbox").fill("Zeile 099");
-  await expect(count).toHaveText("1/10");
-  await expect(row(page, CHECK, 990)).toBeInViewport();
-  await page.keyboard.press("Escape");
-  await expect(bar).toHaveCount(0);
-  await scrollPane(page, "start");
-  await idle(page);
+  const id = await app.database("Noch einmal", { type: "checklist" });
+  await open(page, await inDocument(page, app, id), CHECK);
   await page.evaluate(() => {
     const wait = window.setTimeout.bind(window);
-    window.setTimeout = ((run: () => void, ms?: number) => wait(run, ms === 120 ? 600_000 : ms)) as typeof window.setTimeout;
+    const stop = window.clearTimeout.bind(window);
+    const stopped = new Set<number>();
+    window.setTimeout = ((run: () => void, ms?: number) => {
+      if (ms !== 120 && ms !== 250) return wait(run, ms);
+      const id: number = wait(function search() {
+        if (stopped.has(id)) return;
+        if (document.documentElement.hasAttribute("data-hold")) wait(search, 30);
+        else run();
+      }, ms);
+      return id;
+    }) as typeof window.setTimeout;
+    window.clearTimeout = ((id: number) => {
+      stopped.add(id);
+      stop(id);
+    }) as typeof window.clearTimeout;
   });
-  await openFind(page);
-  await page.keyboard.press("Enter");
-  await expect(count).toHaveText("2/10");
-  await expect(row(page, CHECK, 991)).toBeInViewport();
-  await idle(page);
-  await scrollPane(page, "start");
-  await expect(row(page, CHECK, 1)).toBeInViewport();
-  await bar.getByRole("searchbox").evaluate(async (el: HTMLInputElement) => {
-    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
-    const settled = () => new Promise((r) => queueMicrotask(() => queueMicrotask(() => r(null))));
-    for (const text of ["", "Zeile 099"]) {
-      value.set!.call(el, text);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      await settled();
+  const hold = (on: boolean) => page.evaluate((on) => document.documentElement.toggleAttribute("data-hold", on), on);
+  const bar = page.locator(".find-bar");
+  const box = bar.getByRole("searchbox");
+  const count = bar.locator(".find-count");
+  const openBar = async () => {
+    await page.locator(".page-title").first().click();
+    await expect(async () => {
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(box).toBeFocused({ timeout: 1000 });
+    }).toPass();
+  };
+  const steps = [
+    () => box.press("Enter"),
+    () => box.press("Shift+Enter"),
+    () => bar.getByRole("button", { name: "Nächster Treffer" }).click(),
+    () => bar.getByRole("button", { name: "Vorheriger Treffer" }).click(),
+  ];
+  const found = () => page.evaluate(() => [...(CSS.highlights.get("find-current") ?? [])].map(String).join());
+  const walks = async (of: number) => {
+    await expect.poll(found).toBe("Zeile 099");
+    await expect(count).toHaveText(`1/${of}`);
+    for (const [i, at] of [2, 1, 2, 1].entries()) {
+      await steps[i]();
+      await expect(count).toHaveText(`${at}/${of}`);
     }
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-  });
+  };
+  await openBar();
+  await box.fill("Zeile 099");
+  await walks(10);
+  for (let n = 0; n < 2; n++) await box.press("Enter");
   await expect(count).toHaveText("3/10");
-  await expect(row(page, CHECK, 992)).toBeInViewport();
-  expect(await page.evaluate(() => [...(CSS.highlights.get("find-current") ?? [])].map(String))).toEqual(["Zeile 099"]);
+  await box.press("Escape");
+  await expect(bar).toHaveCount(0);
+  const { id: rowId, version } = (await app.read(id)).rows[990];
+  await app.command({ action: "row.update", pageId: id, rowId, version, cells: { title: "Anders" } });
+  await scrollPane(page, "start");
+  await idle(page);
+
+  await hold(true);
+  await openBar();
+  for (const step of steps) {
+    await step();
+    await frames(page);
+    await expect(count).toHaveText("3/10");
+  }
+  await hold(false);
+  await walks(9);
+
+  await box.press("Escape");
+  await hold(true);
+  await openBar();
+  await box.press("Enter");
+  await box.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await openBar();
+  await box.press("Enter");
+  await hold(false);
+  await walks(9);
+
+  await hold(true);
+  await box.fill("");
+  await box.press("Enter");
+  await expect(count).toHaveText("");
+  await box.fill("gibt es nicht");
+  await box.press("Enter");
+  await hold(false);
+  await expect(count).toHaveText("Keine Treffer");
+  await box.press("Enter");
+  await hold(true);
+  await box.fill("Zeile 099");
+  await box.press("Enter");
+  await hold(false);
+  await walks(9);
   expect(app.errors).toEqual([]);
 });
 
