@@ -489,6 +489,8 @@ export function useFrameTabs({
     const anchor = elementOf(e.target)?.closest<HTMLAnchorElement>("a[href]");
     if (!anchor || (anchor.target === "_blank" && e.button === 0 && !(e.metaKey || e.ctrlKey))) return;
     if (anchor.closest(".link-preview") || (e.button === 0 && anchor.closest('[contenteditable="true"]'))) return;
+    // A list whose rows are chosen this way (mail, #1902) answers itself.
+    if (e.button === 0 && (e.metaKey || e.ctrlKey || e.shiftKey) && anchor.hasAttribute("data-click-chooses")) return;
     const place = linkPlace(anchor);
     if (!place) return;
     const modified = e.button === 1 || e.metaKey || e.ctrlKey;

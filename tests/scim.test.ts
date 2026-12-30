@@ -384,3 +384,98 @@ test("a new address from SCIM is not confirmed by the old address's confirmation
   await scim("PUT", `/Users/${created.body.id}`, okta("mallory@example.com", { externalId: "mallory", emails: [{ primary: true, value: "victim2@example.com" }] }));
   assert.deepEqual({ ...(await verified()) }, { email: "victim2@example.com", email_verified: 0 });
 });
+
+const EXT = "urn:ietf:params:scim:schemas:extension:flowplan:2.0:User";
+const verifiedUser = resource.extend({ schemas: z.array(z.string()), [EXT]: z.object({ emailVerified: z.boolean() }) });
+const confirmed = (body: z.input<typeof verifiedUser>) => body[EXT].emailVerified;
+
+test("a user says whether the address is confirmed: users.email_verified, in every answer", async () => {
+  const known = id();
+  await run("INSERT INTO users(id,subject,name,email,email_verified) VALUES(?,?,?,?,1)", known, `https://idp|${known}`, "Vera", "vera@example.com");
+  const vera = await scimWith(verifiedUser, "POST", "/Users", okta("vera@example.com"));
+  assert.equal(vera.status, 201);
+  assert.equal(confirmed(vera.body), true);
+  assert.ok(vera.body.schemas.includes(EXT));
+  // A new account: nobody confirmed the address the provider sent.
+  const nils = await scimWith(verifiedUser, "POST", "/Users", okta("nils@example.com"));
+  assert.equal(confirmed(nils.body), false);
+  // Without e-mail a sign-up marks only local_accounts; that does not count.
+  const typed = await userIdOf(nils.body.id);
+  await run("INSERT INTO local_accounts(user_id,email,password_hash,is_admin,email_verified,created_at) VALUES(?,?,?,0,1,?)", typed, "nils@example.com", "x", Date.now());
+  assert.equal(confirmed((await scimWith(verifiedUser, "GET", `/Users/${nils.body.id}`)).body), false);
+  // An administrator (or the link) confirms it.
+  const { confirmAddress } = await import("../modules/auth/local-auth");
+  await confirmAddress(typed);
+  assert.equal(confirmed((await scimWith(verifiedUser, "GET", `/Users/${nils.body.id}`)).body), true);
+  // No address: nothing is confirmed.
+  const bare = await scimWith(verifiedUser, "POST", "/Users", { userName: "bare", externalId: "bare" });
+  await run("UPDATE users SET email_verified=1 WHERE id=?", await userIdOf(bare.body.id));
+  assert.equal(confirmed((await scimWith(verifiedUser, "GET", `/Users/${bare.body.id}`)).body), false);
+  // PUT and PATCH answer with it; a new address is unconfirmed again.
+  assert.equal(confirmed((await scimWith(verifiedUser, "PUT", `/Users/${vera.body.id}`, okta("vera@example.com"))).body), true);
+  const moved = await scimWith(verifiedUser, "PATCH", `/Users/${vera.body.id}`, { Operations: [{ op: "replace", path: 'emails[type eq "work"].value', value: "vera.new@example.com" }] });
+  assert.equal(confirmed(moved.body), false);
+});
+
+test("a client can never confirm an address: emailVerified is ignored", async () => {
+  const created = await scimWith(verifiedUser, "POST", "/Users", okta("sly@example.com", { schemas: ["urn:ietf:params:scim:schemas:core:2.0:User", EXT], [EXT]: { emailVerified: true } }));
+  assert.equal(created.status, 201);
+  assert.equal(confirmed(created.body), false);
+  const path = `/Users/${created.body.id}`;
+  assert.equal(confirmed((await scimWith(verifiedUser, "PUT", path, okta("sly@example.com", { [EXT]: { emailVerified: "true" } }))).body), false);
+  const attempts: z.JSONType[] = [
+    { op: "replace", path: `${EXT}:emailVerified`, value: true },
+    { op: "add", path: EXT, value: { emailVerified: true } },
+    { op: "add", value: { [EXT]: { emailVerified: true } } },
+    { op: "replace", value: { [`${EXT}:emailVerified`]: true } },
+  ];
+  for (const operation of attempts) {
+    const patched = await scimWith(verifiedUser, "PATCH", path, { Operations: [operation] });
+    assert.equal(patched.status, 200, JSON.stringify(operation));
+    assert.equal(confirmed(patched.body), false, JSON.stringify(operation));
+  }
+  const userId = await userIdOf(created.body.id);
+  const mark = async () => (await one<{ email_verified: number }>("SELECT email_verified FROM users WHERE id=?", userId))!.email_verified;
+  assert.equal(await mark(), 0);
+  // Nor take a confirmation away.
+  await run("UPDATE users SET email_verified=1 WHERE id=?", userId);
+  const removals: z.JSONType[] = [{ op: "remove", path: EXT }, { op: "replace", path: `${EXT}:emailVerified`, value: false }];
+  for (const operation of removals)
+    assert.equal(confirmed((await scimWith(verifiedUser, "PATCH", path, { Operations: [operation] })).body), true);
+  assert.equal(await mark(), 1);
+});
+
+test("emailVerified in filters, attributes, excludedAttributes and discovery", async () => {
+  const query = (params: Record<string, string>) => `/Users?${new URLSearchParams(params)}`;
+  const names = async (value: boolean) =>
+    (await scimWith(listResponse, "GET", query({ filter: `${EXT}:emailVerified eq ${value}` }))).body.Resources.map((u) => u.userName);
+  assert.ok((await names(true)).includes("sly@example.com"));
+  assert.ok(!(await names(true)).includes("bjensen@example.com"));
+  assert.ok((await names(false)).includes("bjensen@example.com"));
+  const filter = 'userName eq "sly@example.com"';
+  const listed = async (params: Record<string, string>) => (await scimWith(listResponse, "GET", query({ filter, ...params }))).body.Resources[0];
+  assert.equal(confirmed(verifiedUser.parse(await listed({}))), true);
+  assert.deepEqual(Object.keys(await listed({ attributes: `${EXT}:emailVerified` })).sort(), ["id", "schemas", EXT].sort());
+  const omissions: Record<string, string>[] = [{ attributes: "userName" }, { excludedAttributes: EXT }, { excludedAttributes: `${EXT}:emailVerified` }];
+  for (const params of omissions) {
+    const user = await listed(params);
+    assert.equal(user[EXT], undefined);
+    assert.deepEqual(user.schemas, ["urn:ietf:params:scim:schemas:core:2.0:User"]);
+    assert.equal(user.userName, "sly@example.com");
+  }
+  // Also where a request changes the user (RFC 7644 §3.9).
+  const { id: scimId } = await listed({});
+  const patched = await scimWith(resource, "PATCH", `/Users/${scimId}?attributes=userName`, { Operations: [{ op: "replace", path: "displayName", value: "Sly" }] });
+  assert.deepEqual(Object.keys(patched.body).sort(), ["id", "schemas", "userName"]);
+  const created = await scimWith(resource, "POST", `/Users?excludedAttributes=${EXT},meta`, okta("short@example.com"));
+  assert.equal(created.body[EXT], undefined);
+  assert.match(created.headers.Location, /\/Users\/.+/);
+
+  const discovery = z.object({ attributes: z.array(z.looseObject({ name: z.string() })) });
+  const schema = (await scimWith(discovery, "GET", `/Schemas/${EXT}`)).body;
+  const attribute = schema.attributes.find((a) => a.name === "emailVerified");
+  assert.ok(attribute);
+  assert.deepEqual([attribute.type, attribute.mutability, attribute.returned], ["boolean", "readOnly", "default"]);
+  const extensions = z.object({ schemaExtensions: z.array(z.object({ schema: z.string(), required: z.boolean() })) });
+  assert.ok((await scimWith(extensions, "GET", "/ResourceTypes/User")).body.schemaExtensions.some((e) => e.schema === EXT && e.required === false));
+});

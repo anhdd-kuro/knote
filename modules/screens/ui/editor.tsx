@@ -352,7 +352,7 @@ import { imagePlaceholderView } from "@/modules/documents/ui/image-placeholder-v
 import { LAZY_IMAGE, viewedImageNodeView, viewedImageNodeViews } from "@/modules/documents/ui/image-view-node";
 import { boardFileName } from "@/modules/shared/whiteboard-file-name";
 import { Authorship, authorshipKey, type AuthorShares } from "@/modules/documents/authorship-plugin";
-import { authorColor } from "@/modules/document-model/authorship";
+import { authorColor, authorColors } from "@/modules/document-model/authorship";
 import { BibliographyView, CitationView } from "@/modules/documents/ui/citation-views";
 import { Footnote, footnoteText, MAX_FOOTNOTE, type FootnoteEdit } from "@/modules/document-model/footnotes";
 import { heldNode, heldRange, holdNode, holdRange, type HeldNode, type HeldRange } from "@/modules/editor-kit/held-position";
@@ -884,6 +884,7 @@ function TiptapSession({
   // The key of the last keydown: Android's on-screen keyboards report
   // "Unidentified", so "@" and "/" open their menus from the text (#207).
   const lastKey = useRef("");
+  const boardSearchField = useRef<HTMLInputElement>(null);
   const [boardPicker, setBoardPicker] = useState(false),
     [boardSearch, setBoardSearch] = useState("");
   const creatingBoard = useOnce();
@@ -1303,15 +1304,29 @@ function TiptapSession({
         },
         // Images and files from the clipboard or dropped on the page are
         // uploaded and inserted where the caret is.
+        // The handlers below ask the view whether one may write, never the
+        // component: the editor keeps the functions it was made with, and a
+        // page opened for reading or locked is written in later (#1928).
         handlePaste: (_view, event, slice) => {
           const data = event.clipboardData;
           const files = [...(data?.files || [])];
+          // A picture or another block that is still selected stays: what is
+          // pasted goes into a new line below it (as modules/editor-kit/insert-below.ts).
+          const chosen = _view.state.selection;
+          if (_view.editable && !files.length && chosen instanceof NodeSelection && chosen.node.isBlock && chosen.node.isAtom && data?.types.length) {
+            const line = _view.state.schema.nodes.paragraph.create();
+            const parent = chosen.$from.parent;
+            if (parent.canReplaceWith(chosen.$from.index() + 1, chosen.$from.index() + 1, line.type)) {
+              const tr = _view.state.tr.insert(chosen.to, line);
+              _view.dispatch(tr.setSelection(TextSelection.create(tr.doc, chosen.to + 1)));
+            }
+          }
           // Answers copied from ChatGPT & co. as text: formulas, lists and
           // tables formatted (rich HTML from a page goes the usual way).
           const plain = data?.getData("text/plain") || "";
           const rich = data?.getData("text/html") || "";
           // A block link of this Flowplan: a link with "Page › text" (#88).
-          const blockLink = editable && !files.length ? parseBlockLink(plain, location.origin) : null;
+          const blockLink = _view.editable && !files.length ? parseBlockLink(plain, location.origin) : null;
           const input = editorInput.current;
           if (blockLink && input && _view.state.selection.$from.parent.type.name !== "codeBlock") {
             event.preventDefault();
@@ -1320,7 +1335,7 @@ function TiptapSession({
           }
           // A Nextcloud share link (#1274) of a listed server, pasted alone
           // into an empty paragraph: its embed card.
-          const cloudShare = editable && !files.length && /^\S+$/.test(plain.trim()) ? nextcloudShareOf(plain, nextcloudConsentState().servers ?? []) : null;
+          const cloudShare = _view.editable && !files.length && /^\S+$/.test(plain.trim()) ? nextcloudShareOf(plain, nextcloudConsentState().servers ?? []) : null;
           const pasteParent = _view.state.selection.$from.parent;
           if (cloudShare && pasteParent.type.name === "paragraph" && pasteParent.content.size === 0 && _view.state.selection.empty) {
             event.preventDefault();
@@ -1329,7 +1344,7 @@ function TiptapSession({
             return true;
           }
           if (
-            editable &&
+            _view.editable &&
             !files.length &&
             plain &&
             (!/<(p|li|table|h[1-6]|div|br)[\s>]|katex|<math/i.test(rich) || plainLines(rich)) &&
@@ -1342,13 +1357,13 @@ function TiptapSession({
           }
           // Copied or cut blocks: above, in place of or below the text
           // (modules/documents/block-paste.ts).
-          const blocks = editable && !files.length ? blockPaste(_view.state, slice) : null;
+          const blocks = _view.editable && !files.length ? blockPaste(_view.state, slice) : null;
           if (blocks) {
             event.preventDefault();
             _view.dispatch(blocks.setMeta("paste", true).setMeta("uiEvent", "paste"));
             return true;
           }
-          if (!editable || !files.length || !input) return false;
+          if (!_view.editable || !files.length || !input) return false;
           // Copied web content brings text along; then paste it as usual.
           if (data?.getData("text/plain").trim()) return false;
           event.preventDefault();
@@ -1361,7 +1376,7 @@ function TiptapSession({
           if (!input) return false;
           const dropped = takeDropped(event.dataTransfer);
           // A region of a PDF from the side panel (#392, modules/ui/pdf-clip.ts).
-          const clip = editable && !moved ? getClip(event.dataTransfer?.getData(CLIP_TYPE) || "") : null;
+          const clip = view.editable && !moved ? getClip(event.dataTransfer?.getData(CLIP_TYPE) || "") : null;
           if (clip) {
             const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
             if (at) view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(at.pos))));
@@ -1369,7 +1384,7 @@ function TiptapSession({
             runAction(input.insertClip(clip));
             return true;
           }
-          if (!editable || moved || !dropped.length) return false;
+          if (!view.editable || moved || !dropped.length) return false;
           event.preventDefault();
           const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
           if (at)
@@ -1388,7 +1403,7 @@ function TiptapSession({
         // keyboard has put it there) and comes out again once the
         // composition is over, as if the dialog had caught the key.
         handleTextInput: (view, from, to, text) => {
-          const menu = editable ? typedMenu(view.state, from, to, text, lastKey.current) : null;
+          const menu = view.editable ? typedMenu(view.state, from, to, text, lastKey.current) : null;
           lastKey.current = "";
           if (menu === "slash") {
             setSlash({ from, mode: "inline", query: "" });
@@ -1417,7 +1432,7 @@ function TiptapSession({
         // `nodePos`, not the clicked position: they differ when the click
         // lands on the image's far side (seen without the editor's focus).
         handleDoubleClickOn: (_view, _pos, node, nodePos) => {
-          if (!editable || node.type.name !== "image") return false;
+          if (!_view.editable || node.type.name !== "image") return false;
           setAnnotate({ image: holdNode(_view.state, nodePos), src: node.attrs.src, original: node.attrs.original, annotations: node.attrs.annotations });
           return true;
         },
@@ -1444,7 +1459,7 @@ function TiptapSession({
             !event.altKey &&
             !event.shiftKey &&
             shortcutLetter(event) === "j" &&
-            editable &&
+            _view.editable &&
             editorInput.current?.aiVisible
           ) {
             event.preventDefault();
@@ -1476,7 +1491,7 @@ function TiptapSession({
           // "@" opens the mention dialog only where a mention can start
           // (modules/editor-kit/mention-trigger.ts) – inside a word, as in an e-mail
           // address, it is typed.
-          if (event.key === "@" && editable && atOpensMention(_view.state)) {
+          if (event.key === "@" && _view.editable && atOpensMention(_view.state)) {
             referenceByAt.current = true;
             setReferenceTask(!!taskLineAt(_view.state));
             setReferenceAnchor(caretAnchor(_view));
@@ -1514,7 +1529,7 @@ function TiptapSession({
             }
           }
           // The "/" stays in the text; what follows filters the menu.
-          if (event.key === "/" && editable && _view.state.selection.empty) {
+          if (event.key === "/" && _view.editable && _view.state.selection.empty) {
             setSlash({ from: _view.state.selection.from, mode: "inline", query: "" });
             setSlashActive(0);
             setSlashRecents(readSlashRecents());
@@ -1585,7 +1600,7 @@ function TiptapSession({
     setBoardPicker(false);
   }
   // "Umwandeln in → Seite" (#238): the chosen blocks become a sub-page of
-  // this page – a single text block its title, a toggle its title and
+  // this page (of a record: below the record, #231) – a single text block its title, a toggle its title and
   // content, other blocks its content – and a link to the new page takes
   // their place, in one step (undo brings the blocks back; the page stays).
   const convertBlocksToPage = async (positions: number[]) => {
@@ -1603,6 +1618,8 @@ function TiptapSession({
       content = [...first.content.content];
     } else title = first.textContent.replace(/\s+/g, " ").trim();
     title = title.slice(0, 200) || t("Unbenannt", "Untitled");
+    // A record just made has to be on the server before a page goes below it.
+    if (rowId && !(await ensureCreated())) return;
     const created = await api<{ id: string }>("/api/command", {
       action: "page.create",
       workspaceId,
@@ -2544,8 +2561,12 @@ function TiptapSession({
       runAction(sync());
     };
   }, [sync, runAction, persistOnLeave]);
+  // The block handles read the editor's own state: rendered again once it
+  // changed (#1928).
   useLayoutSync(() => {
-    if (editor && !editor.isDestroyed && !detached.current) editor.setEditable(editable);
+    if (!editor || editor.isDestroyed || detached.current) return;
+    editor.setEditable(editable);
+    tickSoon.current();
   }, [editable, editor]);
   // A draft day counts as written only after the person did something:
   // typing, pasting, dropping, ticking a task or a toolbar button.
@@ -3474,7 +3495,7 @@ function TiptapSession({
       id: "meet",
       group: "media",
       name: t("Besprechung", "Meeting"),
-      keywords: ["meet", "besprechung", "meeting", "protokoll", "minutes", "transkript", "transcript", "aufnahme", "notes", "réunion", "会议"],
+      keywords: ["meet", "besprechung", "meeting", "protokoll", "minutes", "transkript", "transcript", "aufnahme", "notes", "réunion", "会议", "회의"],
       description: t("Aufnehmen, transkribieren und automatisch zusammenfassen", "Record, transcribe and summarise automatically"),
       icon: UsersThree,
       run: () =>
@@ -4925,11 +4946,12 @@ function TiptapSession({
               <ul>
                 {(() => {
                   const total = authorShares.reduce((sum, [, n]) => sum + n, 0) || 1;
+                  const colors = authorColors(authorShares.map(([uid]) => uid));
                   return authorShares.map(([uid, chars]) => (
                     <li key={uid ?? "earlier"}>
                       <span
                         className={`author-swatch size-fixed-12 shrink-0${uid ? "" : " earlier"}`}
-                        style={uid ? { background: authorColor(uid, 0.6) } : undefined}
+                        style={uid ? { background: authorColor(colors, uid, 0.6) } : undefined}
                         aria-hidden
                       />
                       <span className="author-name flex-1 min-w-[0] overflow-hidden text-ellipsis whitespace-nowrap">
@@ -5020,7 +5042,7 @@ function TiptapSession({
                   : undefined
               }
               onCopyLink={bindings.copyLink}
-              onTurnIntoPage={editable && canCreatePages && !rowId ? convertBlocksToPage : undefined}
+              onTurnIntoPage={editable && canCreatePages && !(rowId && templateDraft) ? convertBlocksToPage : undefined}
               onTableToDatabase={
                 editable && canCreatePages && !embedded && !draft
                   ? (pos) => {
@@ -5289,14 +5311,18 @@ function TiptapSession({
         open={boardPicker}
         title={t("Whiteboard einbetten", "Embed whiteboard")}
         onClose={() => setBoardPicker(false)}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          boardSearchField.current?.focus();
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           editor?.commands.focus();
         }}
       >
         <input
+          ref={boardSearchField}
           aria-label={t("Whiteboard suchen", "Search whiteboard")}
-          autoFocus
           value={boardSearch}
           onChange={(event) => setBoardSearch(event.target.value)}
           placeholder={t("Whiteboard suchen …", "Search whiteboards …")}

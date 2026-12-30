@@ -55,6 +55,7 @@ export const MEETING_LANGUAGE_NAMES = {
   tr: "Türkçe",
   ja: "日本語",
   hi: "हिन्दी",
+  ko: "한국어",
 } satisfies Record<MeetingLanguage, string>;
 // A passage of the transcript as stored in the document (meetingSegment).
 export type MeetingSegment = {
@@ -327,6 +328,19 @@ export const MEETING_TEXT = {
     owner: "ज़िम्मेदार",
     title: "नई मीटिंग",
   },
+  ko: {
+    actions: "실행 항목",
+    decisions: "결정 사항",
+    questions: "미해결 질문",
+    summary: "요약",
+    open: "남은 사항",
+    others: "다른 참가자",
+    speaker: "화자",
+    tooShort: "요약하려면 1분 이상의 녹음이 필요합니다.",
+    noSpeech: "녹음에서 음성을 인식하지 못했습니다.",
+    owner: "담당자",
+    title: "새 회의",
+  },
 } satisfies Record<MeetingLanguage, MeetingLabels>;
 export const meetingLanguage = (value: string | null | undefined): MeetingLanguage => (isMeetingLanguage(value) ? value : DEFAULT_LOCALE);
 
@@ -367,7 +381,7 @@ const MEETING_LETTERS = {
 // The language of a transcript among `among` (all meeting languages when
 // empty), or null when it is not clear (too short, mixed, or a language
 // that is not among them). Japanese and Chinese by their script (kana
-// only in Japanese), Russian by Cyrillic (not Ukrainian), Hindi by
+// only in Japanese), Korean by Hangul, Russian by Cyrillic (not Ukrainian), Hindi by
 // Devanagari (not Marathi, with its ळ), the others by their frequent words
 // and letters.
 export function detectMeetingLanguage(text: string, among: readonly MeetingLanguage[] = []): MeetingLanguage | null {
@@ -377,6 +391,8 @@ export function detectMeetingLanguage(text: string, among: readonly MeetingLangu
   const kana = (text.match(/[぀-ヿ]/g) || []).length;
   const han = (text.match(/[㐀-鿿]/g) || []).length;
   if (kana >= 5 && (kana + han) / letters > 0.2) return candidates.has("ja") ? "ja" : null;
+  const hangul = (text.match(/[\uac00-\ud7a3]/g) || []).length;
+  if (hangul >= 10 && hangul / letters > 0.5) return candidates.has("ko") ? "ko" : null;
   if (han >= 10 && han / letters > 0.2) return candidates.has("zh") ? "zh" : null;
   const cyrillic = (text.match(/[Ѐ-ӿ]/g) || []).length;
   if (cyrillic >= 10 && cyrillic / letters > 0.5) return candidates.has("ru") && !/[іїєґ]/i.test(text) ? "ru" : null;
@@ -658,6 +674,7 @@ const LANGUAGE_NAMES = {
   tr: "Turkish",
   ja: "Japanese",
   hi: "Hindi",
+  ko: "Korean",
 } satisfies Record<MeetingLanguage, string>;
 export function meetingPrompt(input: {
   segments: MeetingSegment[];

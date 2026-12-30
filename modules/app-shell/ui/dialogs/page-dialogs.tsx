@@ -1,4 +1,5 @@
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
+import { pageProtector } from "../page-lock-actions";
 import { settingsHash } from "@/modules/settings-kit/settings-sections";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { OfflineConflicts } from "@/modules/offline/ui/offline-queue";
@@ -323,6 +324,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
         showsWide={showsWide}
         wideFromAbove={wideFromAbove}
         writesIn={writesIn}
+        protectPage={pageProtector({ boot, mutate, notifyError, openProtection: (space) => setSpaceManager({ space, protection: true }), t })}
       />
       {metaMove && (
         <MetaResolveDialog

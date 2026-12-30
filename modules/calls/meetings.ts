@@ -53,7 +53,7 @@ import { leaveRoom, meetingRoom, meetingRoomName, roomInput, setMeetingRoom } fr
 import type { EventRoom } from "@/modules/rooms/types";
 import { buildIcs, type IcsAttendee } from "./ics";
 import { meetingBookings, type BookingInfo } from "./meeting-bookings";
-import { isOccurrence, localToMs, msToLocal, nextOccurrence, occurrenceStarts, runningAt, seriesEndMs, validLocal, validZone, type MeetingTime } from "@/modules/shared/time";
+import { isOccurrence, localToMs, msToLocal, nextOccurrence, occurrenceStarts, runningAt, seriesEndMs, validLocal, validZone, type MeetingTime, occurrenceEnd } from "@/modules/shared/time";
 import { signToken } from "./tokens";
 import { DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN, meetingHash, type Vote } from "@/modules/shared/meeting-rules";
 import { TEXTS, attendeesOf, fullMember, meetingAccess, meetingRow, requireMeeting, ruleOf, timeOf } from "./meeting-read";
@@ -242,6 +242,8 @@ export const createInput = z.object({
   start: fields.start,
   timeZone: fields.timeZone,
   duration: fields.duration,
+  // The whole day of `start` (#1901); not for a poll.
+  allDay: z.boolean().optional(),
   rule: fields.rule.optional(),
   members: fields.members.optional(),
   emails: fields.emails.optional(),
@@ -261,6 +263,7 @@ export const updateInput = z.object({
   start: fields.start.optional(),
   timeZone: fields.timeZone.optional(),
   duration: fields.duration.optional(),
+  allDay: z.boolean().optional(),
   rule: fields.rule.optional(),
   members: fields.members.optional(),
   emails: fields.emails.optional(),
@@ -312,15 +315,22 @@ async function insertAttendees(meetingId: string, people: { id: string; name: st
       .values({ id: newId(), meeting_id: meetingId, user_id: null, email: e.email, name: (e.name ?? "").slice(0, 120), response: "needs", nonce: nonce(), created_at: now })
       .onConflictDoNothing();
 }
+// A whole day: from 00:00 of the start's day, whatever time came with it.
+const wholeDay = (t: MeetingTime): MeetingTime => (t.all_day ? { ...t, start_local: `${t.start_local.slice(0, 10)}T00:00`, duration_min: MAX_DURATION_MIN, all_day: 1 } : { ...t, all_day: 0 });
 const startsAndEnds = (t: MeetingTime) => ({ starts_at: localToMs(t.start_local, t.time_zone), ends_at: seriesEndMs(t) });
 
 export async function createMeeting(user: Identity, input: Parameters<typeof createInput.parse>[0], now = Date.now(), booking?: BookingMeeting) {
   const b = createInput.parse(input);
   if (user.apiScope === "read") fail(403, "Dieses API-Token darf nur lesen.");
-  if (!(await fullMember(user, b.workspaceId))) fail(403, "Keine Berechtigung für diesen Arbeitsbereich.");
+  const role = await fullMember(user, b.workspaceId);
+  if (!role) fail(403, "Keine Berechtigung für diesen Arbeitsbereich.");
   await requireModuleIn("scheduling", b.workspaceId);
+  // Viewers answer and join, but plan nothing; what a visitor books with
+  // them (modules/appointments/book.ts) is not their planning.
+  if (role === "viewer" && !booking) fail(403, TEXTS.readers);
   const rule = b.poll ? null : (b.rule ?? null);
-  const start = b.poll ? [...b.poll].sort()[0] : b.start;
+  const time = wholeDay({ start_local: b.poll ? [...b.poll].sort()[0] : b.start, time_zone: b.timeZone, duration_min: b.duration, all_day: !b.poll && !!b.allDay, rrule: rule });
+  const start = time.start_local;
   checkTime(start, b.timeZone, rule, now);
   const people = (await checkMembers(b.workspaceId, b.members ?? [])).filter((p) => p.id !== user.id);
   const emails = [...new Map((b.emails ?? []).map((e) => [e.email, e])).values()];
@@ -332,7 +342,6 @@ export async function createMeeting(user: Identity, input: Parameters<typeof cre
     if (role !== "owner" && role !== "editor") fail(403, TEXTS.space);
   }
   const id = newId();
-  const time: MeetingTime = { start_local: start, time_zone: b.timeZone, duration_min: b.duration, rrule: rule };
   const { starts_at, ends_at } = startsAndEnds(time);
   const host = new URL(base()).hostname || "flowplan";
   await orm.insert(schedMeetingsTable).values({
@@ -344,14 +353,15 @@ export async function createMeeting(user: Identity, input: Parameters<typeof cre
     agenda: b.agenda ?? "",
     start_local: start,
     time_zone: b.timeZone,
-    duration_min: b.duration,
+    duration_min: time.duration_min,
+    all_day: time.all_day ? 1 : 0,
     rrule: rule ? JSON.stringify(rule) : null,
     starts_at,
     ends_at,
     uid: `${id}@${host}`,
     sequence: 0,
     status: b.poll ? "poll" : "scheduled",
-    remind_min: b.remindMin ?? DEFAULT_REMIND,
+    remind_min: time.all_day ? 0 : (b.remindMin ?? DEFAULT_REMIND),
     created_at: now,
     updated_at: now,
   });
@@ -369,7 +379,7 @@ export async function createMeeting(user: Identity, input: Parameters<typeof cre
     await booking.attach(m);
     await orm.update(schedAttendeesTable).set({ response: "accepted", responded_at: now }).where(eq(schedAttendeesTable.meeting_id, id));
   }
-  if (booking ? booking.call : b.guestLink || emails.length) {
+  if (booking ? booking.call : !time.all_day && (b.guestLink || emails.length)) {
     const { enableGuestLink } = await import("./guests");
     if (!(await moduleOffIn("guestlinks", b.workspaceId)) && !(await moduleOffIn("calls", b.workspaceId))) await enableGuestLink(user, (await meetingRow(id))!, now);
   }
@@ -380,6 +390,12 @@ export async function createMeeting(user: Identity, input: Parameters<typeof cre
   return await meetingView(user, m, now);
 }
 
+// The record's dates: a whole day is a date without a time and no end.
+function recordDates(m: MeetingRow, start: string, end?: string) {
+  const from = m.all_day ? m.start_local.slice(0, 10) : new Date(m.starts_at).toISOString();
+  if (!end) return { [start]: from };
+  return { [start]: from, [end]: m.all_day ? "" : new Date(m.starts_at + m.duration_min * 60_000).toISOString() };
+}
 // A record in the calendar view the meeting was made from: its title and
 // the meeting's first start and end in the view's date properties.
 async function calendarRecord(user: Identity, m: MeetingRow, calendar: { pageId: string; viewId: string }) {
@@ -398,8 +414,7 @@ async function calendarRecord(user: Identity, m: MeetingRow, calendar: { pageId:
   const { start, end, computed } = scheduleFields(fieldsList, view);
   // A calendar placed by a formula (#1385) takes no records with a date.
   if (!start || computed) return null;
-  const cells = { [fieldsList[0]?.id || "title"]: m.title, [start.id]: new Date(m.starts_at).toISOString() };
-  if (end) cells[end.id] = new Date(m.starts_at + m.duration_min * 60_000).toISOString();
+  const cells = { [fieldsList[0]?.id || "title"]: m.title, ...recordDates(m, start.id, end?.id) };
   const command = registeredCommandRunner();
   const rowId = newId();
   await command(user, { action: "row.create", pageId: calendar.pageId, rowId, cells, timeZone: m.time_zone }, true);
@@ -418,8 +433,7 @@ async function moveCalendarRecord(user: Identity, m: MeetingRow) {
   if (!view) return;
   const { start, end, computed } = scheduleFields(fieldsList, view);
   if (!start || computed) return;
-  const cells = { [fieldsList[0]?.id || "title"]: m.title, [start.id]: new Date(m.starts_at).toISOString() };
-  if (end) cells[end.id] = new Date(m.starts_at + m.duration_min * 60_000).toISOString();
+  const cells = { [fieldsList[0]?.id || "title"]: m.title, ...recordDates(m, start.id, end?.id) };
   const command = registeredCommandRunner();
   try {
     await command(user, { action: "row.update", pageId: m.db_page_id, rowId: m.row_id, version: row.version, overwrite: true, cells }, true);
@@ -431,8 +445,10 @@ export async function updateMeeting(user: Identity, input: Parameters<typeof upd
   const { m } = await requireMeeting(user, b.meetingId, true);
   await requireModuleIn("scheduling", m.workspace_id);
   const rule = b.rule !== undefined ? b.rule : ruleOf(m);
-  const time: MeetingTime = { start_local: b.start ?? m.start_local, time_zone: b.timeZone ?? m.time_zone, duration_min: b.duration ?? m.duration_min, rrule: rule };
-  const timeChanged = time.start_local !== m.start_local || time.time_zone !== m.time_zone || time.duration_min !== m.duration_min || JSON.stringify(rule) !== JSON.stringify(ruleOf(m));
+  // Without `allDay` (an older app) another length gives it a time again.
+  const time = wholeDay({ start_local: b.start ?? m.start_local, time_zone: b.timeZone ?? m.time_zone, duration_min: b.duration ?? m.duration_min, all_day: b.allDay ?? (!!m.all_day && (b.duration ?? MAX_DURATION_MIN) === MAX_DURATION_MIN), rrule: rule });
+  if (time.all_day && (await meetingBookings().of(m.id))) fail(400, TEXTS.allDayBooking);
+  const timeChanged = time.start_local !== m.start_local || time.time_zone !== m.time_zone || time.duration_min !== m.duration_min || time.all_day !== Number(m.all_day) || JSON.stringify(rule) !== JSON.stringify(ruleOf(m));
   if (timeChanged) checkTime(time.start_local, time.time_zone, rule, now);
   let shown = timeChanged || (b.title !== undefined && b.title !== m.title) || (b.agenda !== undefined && b.agenda !== m.agenda);
   // Who goes and who comes.
@@ -462,14 +478,20 @@ export async function updateMeeting(user: Identity, input: Parameters<typeof upd
       start_local: time.start_local,
       time_zone: time.time_zone,
       duration_min: time.duration_min,
+      all_day: time.all_day ? 1 : 0,
       rrule: rule ? JSON.stringify(rule) : null,
       starts_at,
       ends_at,
-      remind_min: b.remindMin ?? m.remind_min,
+      remind_min: time.all_day ? 0 : (b.remindMin ?? m.remind_min),
       sequence: sql`${schedMeetingsTable.sequence} + ${shown || removed.length ? 1 : 0}`,
       updated_at: now,
     })
     .where(eq(schedMeetingsTable.id, m.id));
+  // A whole day has no call: the guest link and who waited behind it go.
+  if (time.all_day && m.guest_nonce) {
+    await orm.update(schedMeetingsTable).set({ guest_nonce: null, guest_share: null }).where(eq(schedMeetingsTable.id, m.id));
+    await (await import("./guests")).dropGuests(m.id);
+  }
   // A new time asks everyone again.
   if (timeChanged) await orm.update(schedAttendeesTable).set({ response: "needs", responded_at: null }).where(eq(schedAttendeesTable.meeting_id, m.id));
   const next = (await meetingRow(m.id))!;
@@ -628,6 +650,8 @@ export type MeetingView = {
   start: string;
   timeZone: string;
   duration: number;
+  // A whole day (#1901): no call, no reminder.
+  allDay: boolean;
   rule: Recurrence | null;
   startsAt: number;
   endsAt: number | null;
@@ -660,7 +684,7 @@ export async function meetingView(user: Identity, m: MeetingRow, now = Date.now(
   const organizer = m.organizer_id ? (await orm.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).where(eq(usersTable.id, m.organizer_id)).limit(1))[0] : null;
   const time = timeOf(m);
   const next = m.status === "scheduled" ? nextOccurrence(time, now) : null;
-  const callsOn = !(await moduleOffIn("calls", m.workspace_id));
+  const callsOn = !m.all_day && !(await moduleOffIn("calls", m.workspace_id));
   const guestLinksOn = callsOn && !(await moduleOffIn("guestlinks", m.workspace_id));
   const { guestUrl, waitingGuests } = await import("./guests");
   let poll: MeetingView["poll"] = null;
@@ -693,6 +717,7 @@ export async function meetingView(user: Identity, m: MeetingRow, now = Date.now(
     start: m.start_local,
     timeZone: m.time_zone,
     duration: m.duration_min,
+    allDay: !!m.all_day,
     rule: ruleOf(m),
     startsAt: Number(m.starts_at),
     endsAt: m.ends_at === null ? null : Number(m.ends_at),
@@ -711,7 +736,7 @@ export async function meetingView(user: Identity, m: MeetingRow, now = Date.now(
     pageId: m.page_id,
     calendar: m.db_page_id && m.row_id ? { pageId: m.db_page_id, rowId: m.row_id } : null,
     next,
-    running: runningAt(time, next, now),
+    running: !m.all_day && runningAt(time, next, now),
     callRunning: callsOn && m.status === "scheduled" && !!(await (await import("./store")).runningCall({ kind: "meeting", id: m.id })),
     remindMin: m.remind_min,
     link: meetingLink(m.id),
@@ -743,6 +768,11 @@ export type MeetingListItem = {
   people: number;
   call: boolean;
   callRunning: boolean;
+  // A whole-day meeting (#1901): the day it is on, the same for everyone.
+  allDay?: true;
+  day?: string;
+  // Its record in a database's calendar: "Alle Kalender" shows it once.
+  calendar?: { pageId: string; rowId: string };
 };
 // The occurrence a running call belongs to (#1126): the one going on now,
 // else the nearest one – one that ended a while ago (the call ran longer)
@@ -790,14 +820,22 @@ export async function listMeetings(user: Identity, input: Parameters<typeof list
       items.push({ id: m.id, title: m.title, start: Number(m.starts_at), end: Number(m.starts_at) + m.duration_min * 60_000, timeZone: m.time_zone, status: "poll", series: false, response, organizer: access.organizer, people, call: false, callRunning: false });
       continue;
     }
-    const call = calls && !!(await runningCall({ kind: "meeting", id: m.id }));
+    const call = calls && !m.all_day && !!(await runningCall({ kind: "meeting", id: m.id }));
     const time = timeOf(m);
     const starts = occurrenceStarts(time, b.from, b.to, 400);
     // The occurrence of the running call, also when it ended before `from`.
     const running = call ? callOccurrence(time, now) : null;
     if (running !== null && running < b.to && !starts.includes(running)) starts.push(running);
-    for (const start of starts)
-      items.push({ id: m.id, title: m.title, start, end: start + m.duration_min * 60_000, timeZone: m.time_zone, status: "scheduled", series: !!m.rrule, response, organizer: access.organizer, people, call, callRunning: start === running });
+    for (const start of starts) {
+      const item: MeetingListItem = { id: m.id, title: m.title, start, end: occurrenceEnd(time, start), timeZone: m.time_zone, status: "scheduled", series: !!m.rrule, response, organizer: access.organizer, people, call, callRunning: start === running };
+      // A whole day (#1901) on its date in the meeting's zone.
+      if (m.all_day) {
+        item.allDay = true;
+        item.day = msToLocal(start, m.time_zone).slice(0, 10);
+      }
+      if (m.db_page_id && m.row_id) item.calendar = { pageId: m.db_page_id, rowId: m.row_id };
+      items.push(item);
+    }
   }
   items.sort((x, y) => x.start - y.start);
   return { meetings: items.slice(0, 2000) };
@@ -811,7 +849,7 @@ export async function listMeetings(user: Identity, input: Parameters<typeof list
 // others. `until`: when the occurrence ends.
 export async function meetingStatusFor(userId: string, now = Date.now()): Promise<{ status: "meeting"; until: number; meetingId: string } | null> {
   const rows = await all<MeetingRow>(
-    `SELECT m.* FROM sched_meetings m WHERE m.status='scheduled' AND m.starts_at<=? AND (m.ends_at IS NULL OR m.ends_at>?)
+    `SELECT m.* FROM sched_meetings m WHERE m.status='scheduled' AND m.all_day=0 AND m.starts_at<=? AND (m.ends_at IS NULL OR m.ends_at>?)
        AND (m.organizer_id=? OR EXISTS(SELECT 1 FROM sched_attendees a WHERE a.meeting_id=m.id AND a.user_id=? AND a.response IN ('accepted','tentative')))
      LIMIT 200`,
     now,

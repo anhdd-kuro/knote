@@ -1509,7 +1509,7 @@
           "error",
           {
             "allow": [
-              "muted", "small", "button", "primary", "compact", "icon-button", "text-button", "no-select", "empty-state", "sr-only", "active",
+              "calendar-tick", "muted", "small", "button", "primary", "compact", "icon-button", "text-button", "no-select", "empty-state", "sr-only", "active",
               "danger", "checked", "segmented", "utility-content", "toolbar-chip", "toolbar-chip-text", "chip", "chip-panel", "chip-options",
               "dropdown", "dropdown-item", "dropdown-hint", "dropdown-separator", "page-menu-sub", "page-menu-sub-trigger", "page-menu-sub-caret",
               "task-status-menu", "task-status-item", "task-status-name", "task-status-check", "task-status-anchor", "task-due", "task-due-icon",
@@ -2430,7 +2430,7 @@
               { "pattern": "^Button$", "allow": ["layout", "mt-*", "w-full"] },
               { "pattern": "^Modal$", "allow": ["layout", "ai-actions", "ai-results"] },
               { "pattern": "^(Content|SubContent)$", "allow": ["layout", "dropdown"] },
-              { "pattern": "^(Item|CheckboxItem|RadioItem|SubTrigger)$", "allow": ["layout", "dropdown-item"] },
+              { "pattern": "^(Item|CheckboxItem|RadioItem|SubTrigger)$", "allow": ["layout", "dropdown-item", "danger"] },
               { "pattern": "^Separator$", "allow": ["dropdown-separator"] }
             ]
           }
@@ -2589,6 +2589,16 @@
       }
     },
     {
+      "files": ["modules/calendar/ui/external-event.tsx", "modules/screens/ui/calendar-overview.tsx"],
+      "rules": {
+        "shadcn/no-unknown-classes": ["error", { "allow": ["calendar-overview", "calendar-overview-day", "calendar-today", "next-week", "touch-target", "calendar-add", "external-event"] }],
+        "shadcn/no-raw-colors": "error",
+        "shadcn/no-arbitrary-values": ["error", { "allow": ["grid-cols-[max-content_minmax(0,1fr)]", "max-h-[45vh]", "[background:var(--swatch)]", "supports-[color:color-mix(*", "[&_.calendar-*"] }],
+        "shadcn/require-static-classes": "error",
+        "shadcn/no-restyle": "error"
+      }
+    },
+    {
       "files": ["modules/calendar/ui/calendar-wizard.tsx"],
       "rules": {
         "shadcn/no-unknown-classes": ["error", { "allow": ["calendar-wizard", "step-dialog-failed", "wizard-hint", "assistant-tiles", "wizard-tiles", "assistant-tile", "wizard-tile", "wizard-tile-text", "assistant-tile-check", "button", "mw-summary", "full", "wizard-preview-caption", "mw-card", "mw-card-title", "mw-note", "wizard-created", "modal-actions", "primary"] }],
@@ -2615,6 +2625,8 @@
           "error",
           {
             "allow": [
+              "dropdown",
+              "dropdown-item",
               "muted",
               "small",
               "checkbox-label",
@@ -2696,7 +2708,16 @@
           }
         ],
         "shadcn/require-static-classes": "error",
-        "shadcn/no-restyle": "error"
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"],
+            "contracts": [
+              { "pattern": "^Content$", "allow": ["layout", "dropdown"] },
+              { "pattern": "^Item$", "allow": ["layout", "dropdown-item"] }
+            ]
+          }
+        ]
       }
     },
     {

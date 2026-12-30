@@ -37,6 +37,7 @@ import {
   SortAscending,
   Table,
   Trash,
+  TreeStructure,
   User,
   X,
 } from "@phosphor-icons/react";
@@ -206,7 +207,8 @@ export function PhoneFieldsSetting({
 
 // ---- Cards ----
 
-export type CardAction = { id: string; label: string; icon: ReactNode; danger?: boolean; run: () => void };
+// `menuOnly`: in the ⋯ menu, not behind the card (three fit there).
+export type CardAction = { id: string; label: string; icon: ReactNode; danger?: boolean; menuOnly?: boolean; run: () => void };
 
 /** How wide one of a card's More actions is behind it. */
 const REVEAL_ACTION_PX = 88;
@@ -227,7 +229,7 @@ export function PhoneCard({
   selecting,
   docked,
   primary,
-  actions,
+  actions: commands,
   onOpen,
   onSelect,
   status,
@@ -245,15 +247,17 @@ export function PhoneCard({
   primary: { label: string; menu?: string; done: boolean; run: () => void } | null;
   // "Status ändern …" in the ⋯ menu: the property's choice in a sheet.
   status?: { label: string; name: string; editor: (done: () => void) => ReactNode } | null;
-  actions: CardAction[];
+  actions: Parameters<typeof cardActions>[1];
   onOpen: () => void;
   onSelect: (selected: boolean) => void;
 }) {
   const t = useT();
+  const actions = cardActions(t, commands);
   const wrap = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null);
   // How far the card slides open: as wide as its actions.
-  const REVEAL_PX = actions.length * REVEAL_ACTION_PX + 12;
+  const behind = actions.filter((a) => !a.menuOnly);
+  const REVEAL_PX = behind.length * REVEAL_ACTION_PX + 12;
   const [revealed, setRevealed] = useState(false);
   const [sliding, setSliding] = useState<"right" | "left" | null>(null);
   // The ⋯ menu opens on a tap (click), not when a finger comes down on it:
@@ -310,9 +314,9 @@ export function PhoneCard({
           <span>{primary.label}</span>
         </div>
       )}
-      {actions.length > 0 && (
+      {behind.length > 0 && (
         <div className="phone-card-under absolute inset-[0] flex items-center rounded-[theme(--spacing-fixed-12)] phone-card-under-left justify-end gap-fixed-4 p-[0_theme(--spacing-fixed-6)] [background:var(--surface)] [box-shadow:inset_0_0_0_theme(--spacing-fixed-1)_color-mix(in_srgb,_var(--border)_70%,_transparent)]">
-          {actions.map((a) => (
+          {behind.map((a) => (
             <button
               key={a.id}
               type="button"
@@ -373,7 +377,7 @@ export function PhoneCard({
           // Only as far as there is something behind the card.
           let x = base + dx;
           if (!primary) x = Math.min(x, 0);
-          if (!actions.length) x = Math.max(x, 0);
+          if (!behind.length) x = Math.max(x, 0);
           x = x > 0 ? Math.min(x, 220) : Math.max(x, -REVEAL_PX - 40);
           g.dx = x;
           setSliding(x > 0 ? "right" : x < 0 ? "left" : null);
@@ -508,11 +512,12 @@ export function PhoneCard({
 /** The usual More actions of a card. */
 export function cardActions(
   t: (de: string, en: string) => string,
-  run: { move?: () => void; duplicate?: () => void; remove?: () => void },
+  run: { move?: () => void; duplicate?: () => void; duplicateBelow?: () => void; remove?: () => void },
 ): CardAction[] {
   const list: CardAction[] = [];
   if (run.move) list.push({ id: "move", label: t("Verschieben", "Move"), icon: <ArrowRight size={16} />, run: run.move });
   if (run.duplicate) list.push({ id: "duplicate", label: t("Duplizieren", "Duplicate"), icon: <Copy size={16} />, run: run.duplicate });
+  if (run.duplicateBelow) list.push({ id: "duplicate-below", label: t("Als Untereintrag duplizieren", "Duplicate as sub-record"), icon: <TreeStructure size={16} />, menuOnly: true, run: run.duplicateBelow });
   const remove = run.remove;
   // Deleting ticks in the hand (modules/ui/haptics.ts), from the swipe's button and
   // the ⋯ menu alike.

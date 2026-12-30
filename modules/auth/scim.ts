@@ -41,6 +41,11 @@
 //   {"linkExisting": true}} never creates an account – without an existing
 //   one with that confirmed address it is answered 404 (for services that
 //   manage what existing accounts get, not who has one).
+// - The same extension says in every user answer whether the account's
+//   address is confirmed (emailVerified): users.email_verified, the mark
+//   linking, invitations and sharing go by, not the one of local_accounts,
+//   which on an instance without e-mail is set for typed-in addresses too.
+//   Read-only: a client that sends it is ignored (userInput never reads it).
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, desc, eq, exists as exists_, isNull, lte, ne, notInArray, notLike, or, sql } from "drizzle-orm";
@@ -61,6 +66,7 @@ import { reapplySsoUser } from "./sso-mappings";
 import { identityOwner } from "./identities";
 import {
   ENTERPRISE_SCHEMA,
+  FLOWPLAN_USER_SCHEMA,
   GROUP_SCHEMA,
   ScimFilterError,
   USER_SCHEMA,
@@ -80,7 +86,6 @@ import { mapAsync } from "@/modules/shared/each-async";
 const ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error";
 const LIST_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
 const PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
-export const FLOWPLAN_USER_SCHEMA = "urn:ietf:params:scim:schemas:extension:flowplan:2.0:User";
 export const SCIM_CONTENT_TYPE = "application/scim+json; charset=utf-8";
 const MAX_COUNT = 200;
 const MAX_TOKENS = 20;
@@ -209,6 +214,7 @@ type UserRow = {
   updated_at: number;
   name: string;
   email: string;
+  email_verified: number;
   disabled: number;
 };
 type GroupRow = { id: string; display_name: string; external_id: string | null; version: number; created_at: number; updated_at: number };
@@ -223,7 +229,7 @@ const meta = (type: "User" | "Group", row: { id: string; version: number; create
 });
 // Raw: whole rows (s.*) of scim_users.
 const USER_SELECT =
-  "SELECT s.*,u.name,u.email,u.disabled FROM scim_users s JOIN users u ON u.id=s.user_id";
+  "SELECT s.*,u.name,u.email,u.email_verified,u.disabled FROM scim_users s JOIN users u ON u.id=s.user_id";
 
 async function renderUser(row: UserRow) {
   const groups = await orm
@@ -234,7 +240,7 @@ async function renderUser(row: UserRow) {
     .orderBy(sql`lower(${sg.display_name})`);
   const formatted = [row.given_name, row.family_name].filter(Boolean).join(" ");
   return {
-    schemas: [USER_SCHEMA],
+    schemas: [USER_SCHEMA, FLOWPLAN_USER_SCHEMA],
     id: row.id,
     ...(!!row.external_id && { externalId: row.external_id }),
     userName: row.user_name,
@@ -247,6 +253,7 @@ async function renderUser(row: UserRow) {
     ...(!!row.email && { emails: [{ value: row.email, type: "work", primary: true }] }),
     active: !row.disabled,
     groups: groups.map((g) => ({ value: g.id, display: g.display_name, $ref: `${scimBase()}/Groups/${g.id}` })),
+    [FLOWPLAN_USER_SCHEMA]: { emailVerified: !!row.email && !!row.email_verified },
     meta: meta("User", row),
   };
 }
@@ -677,7 +684,7 @@ function listParams(query: URLSearchParams) {
   return { start, count, filter };
 }
 // "attributes" and "excludedAttributes" (top-level names); id and schemas
-// always stay.
+// always stay; "schemas" does not name an extension that is left out.
 function project(resource: Json, query: URLSearchParams) {
   const names = (key: string) =>
     (query.get(key) || "")
@@ -696,6 +703,7 @@ function project(resource: Json, query: URLSearchParams) {
     if (!always && exclude.includes(lower)) continue;
     out[k] = v;
   }
+  if (Array.isArray(out.schemas) && !(FLOWPLAN_USER_SCHEMA in out)) out.schemas = out.schemas.filter((s) => s !== FLOWPLAN_USER_SCHEMA);
   return out;
 }
 function attributePathSafe(a: string) {
@@ -806,13 +814,18 @@ const schemas = () => [
   {
     id: FLOWPLAN_USER_SCHEMA,
     name: "FlowplanUser",
-    description: "K-Note's request-only options for creating users",
+    description: "K-Note's additions to a user",
     attributes: [
       attribute("linkExisting", {
         type: "boolean",
         mutability: "writeOnly",
         returned: "never",
         description: "Only link an existing account with this confirmed e-mail address; never create one (404 without).",
+      }),
+      attribute("emailVerified", {
+        type: "boolean",
+        mutability: "readOnly",
+        description: "Whether the account's e-mail address is confirmed in Flowplan. A value sent by a client is ignored.",
       }),
     ],
     meta: { resourceType: "Schema", location: `${scimBase()}/Schemas/${FLOWPLAN_USER_SCHEMA}` },
@@ -881,7 +894,7 @@ async function route(req: ScimRequest): Promise<ScimResult> {
         only("GET", "POST");
         if (method === "POST") {
           const created = await createUser(parseBody(req.body));
-          return { status: 201, body: created, headers: { Location: created.meta.location } };
+          return { status: 201, body: project(created, req.query), headers: { Location: created.meta.location } };
         }
         const users = await mapAsync(await all<UserRow>(`${USER_SELECT} ORDER BY s.created_at,s.seq`), renderUser);
         return { status: 200, body: list(users, req.query) };
@@ -896,9 +909,9 @@ async function route(req: ScimRequest): Promise<ScimResult> {
         return { status: 204 };
       }
       const body = parseBody(req.body);
-      if (method === "PUT") return { status: 200, body: await replaceUser(resourceId, userInput(body)) };
+      if (method === "PUT") return { status: 200, body: project(await replaceUser(resourceId, userInput(body)), req.query) };
       patchSchema(body);
-      return { status: 200, body: await replaceUser(resourceId, userInput(applyPatch(await renderUser(row), body))) };
+      return { status: 200, body: project(await replaceUser(resourceId, userInput(applyPatch(await renderUser(row), body))), req.query) };
     }
     case "Groups": {
       if (!resourceId) {

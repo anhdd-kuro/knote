@@ -56,7 +56,7 @@ import {
   TreeStructure,
   type Icon,
 } from "@phosphor-icons/react";
-import { FEATURE_GROUPS, GROUP_TEXTS, blocksOfGroup, featureBlock, switchBlock, type BlockId, type FeatureBlock } from "@/modules/feature-modules/feature-blocks";
+import { FEATURE_GROUPS, GROUP_TEXTS, blocksOfGroup, featureAnchor, featureBlock, switchBlock, type BlockId, type FeatureBlock } from "@/modules/feature-modules/feature-blocks";
 import { blockLabel, blockText } from "@/modules/feature-modules/feature-block-texts";
 import { cardState, type FeatureLevel, type ResolvedLevels } from "@/modules/feature-modules/feature-levels";
 import { featureMedia, featureStill, featureVideo, mediaLocaleOf } from "@/modules/feature-modules/feature-media";
@@ -380,6 +380,7 @@ function FeatureCard({
   return (
     <li
       className={`feature-card overflow-hidden${on ? "" : " off"}${state.lockedBy ? " locked" : ""}${state.fixed ? " fixed" : ""}${open ? " open" : ""}`}
+      id={level === "person" ? undefined : featureAnchor(block.id)}
       data-block={block.id}
       onPointerEnter={(e) => e.pointerType !== "touch" && setHovered(true)}
       onPointerLeave={(e) => e.pointerType !== "touch" && setHovered(false)}

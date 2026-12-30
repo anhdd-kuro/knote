@@ -7,6 +7,7 @@
 // Loaded with the dialog (modules/settings/ui/space-manager.tsx).
 import { documentError, documentFailed, useDocumentScope } from "./document-action";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { LockKey } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -20,7 +21,7 @@ export default function SpaceProtection(props: Parameters<typeof ProtectionForm>
   return <ProtectionForm key={props.spaceId} {...props} />;
 }
 
-function ProtectionForm({ spaceId, onError }: { spaceId: string; onError: (message: string) => void }) {
+function ProtectionForm({ spaceId, start = false, onError }: { spaceId: string; start?: boolean; onError: (message: string) => void }) {
   const active = useDocumentScope(spaceId);
   const t = useT();
   const [status, setStatus] = useState<Status | null>(null),
@@ -37,6 +38,14 @@ function ProtectionForm({ spaceId, onError }: { spaceId: string; onError: (messa
         .catch((e) => { if (active() && mine === request.current) onError(documentError(e)); });
     }, [spaceId, onError, active]);
   useAbortableTask(load, { onError: documentFailed });
+  // Opened for it: in view, the caret in its first field.
+  const box = useRef<HTMLFieldSetElement>(null);
+  const shown = !!status?.manage;
+  useLayoutSync(() => {
+    if (!start || !shown) return;
+    box.current?.scrollIntoView({ block: "center" });
+    box.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [start, shown]);
   if (!status?.manage) return null;
   const save = async (remove: boolean) => {
     if (!remove && next !== repeat) return onError(t("Die beiden Passwörter sind nicht gleich.", "The two passwords differ."));
@@ -87,7 +96,7 @@ function ProtectionForm({ spaceId, onError }: { spaceId: string; onError: (messa
     if (!busy && next.length >= 8 && next === repeat && (!status.set || current)) save(false).catch(documentFailed);
   };
   return (
-    <fieldset className="space-protection">
+    <fieldset className="space-protection" ref={box}>
       <legend>
         <LockKey size={16} aria-hidden /> {t("Schutzpasswort", "Protection password")}
       </legend>

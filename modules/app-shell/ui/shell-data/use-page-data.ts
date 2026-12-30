@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useOfflineQueue, isQueueable } from "@/modules/offline/ui/offline-queue";
-import { applyQueue } from "@/modules/offline/offline-queue";
+import { applyQueue, onlyTitle, waitingTitle } from "@/modules/offline/offline-queue";
 import { localPageChange, withLocalPages } from "@/modules/offline/offline-create";
 import { needsServer } from "@/modules/offline/offline-actions";
 import { useState, useCallback, useMemo, useRef } from "react";
@@ -103,16 +103,25 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
   const boot = useMemo(() => {
     const b = layers.reduce((b, layer) => (layer.boot ? safeLayer(layer.boot, b) : b), bootState);
     const pages = withLocalPages(b.pages, offlineQueue.queue, offlineQueue.failed, b.workspace.id, b.user.id);
-    return pages === b.pages ? b : { ...b, pages };
+    // A new title that still waits on this device.
+    const named = offlineQueue.queue.some((c) => c.kind === "title")
+      ? pages.map((p) => {
+          const title = waitingTitle(offlineQueue.queue, p.id);
+          return title === undefined || title === p.title ? p : { ...p, title };
+        })
+      : pages;
+    return named === b.pages ? b : { ...b, pages: named };
   }, [bootState, layers, offlineQueue.queue, offlineQueue.failed]);
   // Changes that are only on this device, sent while their page is closed (#1561).
   const pagesNow = boot.pages;
   const titleOf = useCallback((id: string) => pagesNow.find((p) => p.id === id)?.title || undefined, [pagesNow]);
   const unsent = useUnsentSync(boot.user.id, titleOf, online);
-  const data = useMemo(
-    () => (dataState ? layers.reduce((d, layer) => (layer.page ? safeLayer(layer.page, d) : d), dataState) : null),
-    [dataState, layers],
-  );
+  const data = useMemo(() => {
+    if (!dataState) return null;
+    const d = layers.reduce((d, layer) => (layer.page ? safeLayer(layer.page, d) : d), dataState);
+    const title = waitingTitle(offlineQueue.queue, d.page.id);
+    return title === undefined || title === d.page.title ? d : { ...d, page: { ...d.page, title } };
+  }, [dataState, layers, offlineQueue.queue]);
   // The other frames' reloads while they show a page (modules/app-shell/ui/split-pane.tsx), per frame.
   const splitReloads = useRef(new Map<number, { current: (() => Promise<void>) | null }>());
   const currentId = useRef(pageId);
@@ -346,6 +355,14 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
       }
       if (isQueueable(b) && !navigator.onLine)
         return offlineQueue.enqueue(b, rows());
+      // A page's title is kept as well, until the server takes it.
+      const newTitle = onlyTitle(b);
+      const oldTitle = dataRef.current?.page.id === b.pageId ? dataRef.current?.page.title : bootRef.current.pages.find((p) => p.id === b.pageId)?.title;
+      const keepsTitle = newTitle !== null && oldTitle !== undefined;
+      if (keepsTitle && !navigator.onLine) {
+        offlineQueue.keepTitle(b, newTitle, oldTitle);
+        return { ok: true, offline: true };
+      }
       // New pages, spaces, imports … need the server (#333): a calm note.
       if (needsServer(b) && deviceOffline()) throw new OfflineNotice();
       // Taken before the first await: callers may leave the page right after.
@@ -366,8 +383,14 @@ export function usePageData({ env, props }: { env: ShellEnvironment; props: Work
           // A failed request without a response means the network is gone.
           if (isQueueable(b) && isTransient(e))
             return offlineQueue.enqueue(b, rows());
+          if (keepsTitle && (isTransient(e) || (e instanceof ApiError && e.status >= 500))) {
+            offlineQueue.keepTitle(b, newTitle, oldTitle);
+            showToast({ text: tr("Der Titel ist auf diesem Gerät gesichert. K-Note sendet ihn, sobald der Server wieder antwortet.", "The title is kept on this device. K-Note sends it once the server answers again."), tone: "note" });
+            return { ok: true, offline: true };
+          }
           throw e;
         }
+        if (newTitle !== null) offlineQueue.dropTitle(String(b.pageId));
         // modules/app-shell/undo.ts loads with the first change (not with the app).
         const plan = undoing.has(b) || !UNDOABLE.has(String(b.action)) ? null : (await import("@/modules/app-shell/undo")).undoFor(b, before, openBefore, result);
         if (plan) showUndo(plan.message, () => undoRef.current(plan));

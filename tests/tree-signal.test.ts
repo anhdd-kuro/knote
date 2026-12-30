@@ -502,11 +502,11 @@ test("a tab fetches nothing for changed pages without ids", () => {
   assert.equal(wantedFor({ type: "changed", parts: ["pages"] }, doc), null);
   assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"], pages: [doc] }, doc), { boot: false, page: true });
   assert.deepEqual(wantedFor({ type: "changed", parts: ["tree"] }, doc), { boot: true, page: false });
-  assert.deepEqual(wantedFor({ type: "changed", parts: ["contents"] }, doc, true), { boot: true, page: false }, "a list of edited times is shown");
-  assert.deepEqual(wantedFor({ type: "changed", parts: ["pages", "contents"], pages: [doc] }, doc, true), { boot: true, page: true });
-  assert.equal(wantedFor({ type: "changed", parts: ["pages"], pages: [doc] }, null, true), null, "a favourite, a folded property");
+  assert.deepEqual(wantedFor({ type: "changed", parts: ["contents"] }, doc, [], true), { boot: true, page: false }, "a list of edited times is shown");
+  assert.deepEqual(wantedFor({ type: "changed", parts: ["pages", "contents"], pages: [doc] }, doc, [], true), { boot: true, page: true });
+  assert.equal(wantedFor({ type: "changed", parts: ["pages"], pages: [doc] }, null, [], true), null, "a favourite, a folded property");
   assert.equal(wantedFor({ type: "changed", parts: ["contents"] }, doc), null);
-  assert.equal(wantedFor({ type: "changed", parts: ["calls"] }, doc, true), null);
+  assert.equal(wantedFor({ type: "changed", parts: ["calls"] }, doc, [], true), null);
 });
 
 test("renames, edits and new pages at the same time do not deadlock, each moves its versions, and signals go out", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer" }, async () => {

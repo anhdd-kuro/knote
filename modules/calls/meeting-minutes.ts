@@ -12,7 +12,7 @@ import { usersTable } from "@/modules/platform/db-schema/users";
 import { contentLocale } from "@/modules/platform/content-locale";
 import { localeTag, translate, type Locale } from "@/modules/i18n/i18n";
 import type { ClockHours } from "@/modules/shared/clock-pref";
-import { meetingWhen, meetingWhenParams } from "@/modules/shared/when-text";
+import { meetingDay, meetingWhen, meetingWhenParams } from "@/modules/shared/when-text";
 import { treeChanged } from "@/modules/workspaces/workspace-live";
 import type { Identity } from "@/modules/shared/types";
 import { isOccurrence, localToMs, msToLocal } from "@/modules/shared/time";
@@ -22,14 +22,18 @@ import type { MeetingRow } from "./meeting-read";
 
 // `hours`: the reader's clock (#1276, modules/notifications/user-clock.ts
 // userClockHours); the text stays in 24 hours (modules/shared/when-text.ts).
-export function whenText(m: Pick<MeetingRow, "start_local" | "time_zone" | "duration_min">, locale: Locale, start?: number, hours: ClockHours = null) {
+export function whenText(m: Pick<MeetingRow, "start_local" | "time_zone" | "duration_min" | "all_day">, locale: Locale, start?: number, hours: ClockHours = null) {
   const at = start ?? localToMs(m.start_local, m.time_zone);
+  if (m.all_day) {
+    const day = meetingDay(at, m.time_zone, localeTag(locale));
+    return translate(locale)(`${day}, ganztägig`, `${day}, all day`);
+  }
   return meetingWhen(at, m.duration_min, m.time_zone, localeTag(locale), hours);
 }
 // The params of a meeting notification for the inbox to write the time
 // anew (modules/shared/when-text.ts meetingWhenOf).
-export function whenParams(m: Pick<MeetingRow, "start_local" | "time_zone" | "duration_min">, start?: number) {
-  return meetingWhenParams(start ?? localToMs(m.start_local, m.time_zone), m.duration_min, m.time_zone);
+export function whenParams(m: Pick<MeetingRow, "start_local" | "time_zone" | "duration_min" | "all_day">, start?: number) {
+  return meetingWhenParams(start ?? localToMs(m.start_local, m.time_zone), m.duration_min, m.time_zone, !!m.all_day);
 }
 
 export async function organizerName(m: MeetingRow) {

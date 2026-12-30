@@ -15,10 +15,10 @@
 //   inert while presenting or switching workspaces, and the toast stays
 //   readable and clickable above the presentation and the viewers
 //   (--z-toast); into the element shown full screen while there is one.
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ArrowCounterClockwise, Check, Copy, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, Check, Copy, Info, WarningCircle, X } from "@phosphor-icons/react";
 import { CopyByHand } from "./clipboard-fallback";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
@@ -26,7 +26,8 @@ import { eventMatches } from "@/modules/ui/keymap";
 import { tr } from "@/modules/i18n/locale-tag";
 import { isUndoSink } from "@/modules/ui/system-undo";
 
-export type ToastTone = "info" | "error" | "undo";
+// "note": something to know that is no success (no tick).
+export type ToastTone = "info" | "note" | "error" | "undo";
 export type ToastInput = {
   text: string;
   detail?: string;
@@ -100,6 +101,10 @@ function subscribe(listener: () => void) {
 const typingIn = (el: Element | null) =>
   el instanceof HTMLElement && !isUndoSink(el) && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
+// A wide button leaves a longer message a narrow column on phones: the button
+// goes below it there (app/globals.css). "Undo" stays beside its message.
+const stacks = (toast: Shown) => !!toast.action && toast.action.label.length > 12 && toast.text.length > 24;
+
 export function Toaster() {
   const t = useT();
   const keyHints = useKeyboardHints();
@@ -116,6 +121,33 @@ export function Toaster() {
     document.addEventListener("fullscreenchange", place);
     return () => document.removeEventListener("fullscreenchange", place);
   }, []);
+  // Over a chat the toast stands above the message field, not on it: the
+  // field grows with its text and moves with the keyboard.
+  useLayoutSync(() => {
+    const el = ref.current;
+    // Placed anew for each toast and each host (fullscreen or not).
+    if (!el || !toast || !host) return;
+    const place = () => {
+      const docked = document.documentElement.classList.contains("keyboard-docked");
+      const base = docked ? el.offsetTop : el.offsetTop + el.offsetHeight;
+      let lift = 0;
+      for (const field of document.querySelectorAll("[data-toast-above]")) {
+        const box = field.getBoundingClientRect();
+        if (box.height && box.top < base && box.bottom > base - el.offsetHeight) lift = Math.max(lift, base - box.top + 8);
+      }
+      el.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
+    };
+    place();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    document.querySelectorAll("[data-toast-above]").forEach((field) => watch?.observe(field));
+    window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
+    return () => {
+      watch?.disconnect();
+      window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+    };
+  }, [toast, host]);
   // The timer: restarts for each toast, waits while paused.
   useSubscription(() => {
     if (!toast || paused) return () => {};
@@ -148,7 +180,7 @@ export function Toaster() {
     <div
       ref={ref}
       key={toast.id}
-      className={`toast toast-${toast.tone}${toast.tone === "error" ? " toast-error" : ""}`}
+      className={`toast toast-${toast.tone}${toast.tone === "error" ? " toast-error" : ""}${stacks(toast) ? " toast-stacks" : ""}`}
       onPointerEnter={() => setPausedId(toast.id)}
       onPointerLeave={() => setPausedId(null)}
       onFocus={() => setPausedId(toast.id)}
@@ -162,6 +194,8 @@ export function Toaster() {
         <ArrowCounterClockwise size={18} aria-hidden="true" />
       ) : toast.copy !== undefined ? (
         <Copy size={18} aria-hidden="true" />
+      ) : toast.tone === "note" ? (
+        <Info size={18} aria-hidden="true" />
       ) : (
         <Check size={18} aria-hidden="true" />
       )}

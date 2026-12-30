@@ -59,3 +59,41 @@ test("offline is a small icon in the top bar with the explanation on a tap", asy
   await expect(icon).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".toast")).toContainText("Wieder online, alles übertragen.", { timeout: 15_000 });
 });
+
+// The workspace's HTML is there before its code. A connection that dropped
+// right then used to replace everything with a message for good (modules/ui/page-code.ts,
+// modules/platform/stale-copy.ts).
+for (const lost of ["the workspace's code", "the page's own scripts"])
+  test(`a connection that drops while loading ${lost} leaves a working workspace`, async ({ page, context }) => {
+    await page.request.post("/api/auth/demo", { headers: { origin: origin() } });
+    await page.request.post("/api/command", { headers: { origin: origin() }, data: { action: "profile.onboarded" } });
+    // Vite loads the workspace through import(), not a script tag. Hold
+    // that chunk or the initial client entry while the server HTML shows.
+    const onDemand = lost === "the workspace's code";
+    const script = onDemand ? /\/assets\/workspace-app-[\w-]{8}\.js(?:\?|$)/ : /\/assets\/index-[\w-]{8}\.js(?:\?|$)/;
+    const held = Promise.withResolvers<void>();
+    const drop = Promise.withResolvers<void>();
+    const failed = page.waitForEvent("requestfailed", (request) => script.test(request.url()));
+    await context.route(script, async (route) => {
+      held.resolve();
+      await drop.promise;
+      await route.abort("internetdisconnected");
+    }, { times: 1 });
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator(".topbar")).toBeVisible({ timeout: 30_000 });
+    await held.promise;
+    await context.setOffline(true);
+    drop.resolve();
+    await failed;
+    if (onDemand) {
+      await expect(page.locator(".app-error, #flowplan-stale")).toHaveCount(0);
+      await expect(page.locator(".topbar")).toBeVisible();
+    }
+    await context.setOffline(false);
+    // Its code came, without a tap: the search opens.
+    await expect(async () => {
+      await page.keyboard.press("Control+k");
+      await expect(page.getByRole("dialog").first()).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.locator(".app-error, #flowplan-stale")).toHaveCount(0);
+  });

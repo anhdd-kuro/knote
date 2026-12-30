@@ -123,7 +123,7 @@ test("the demo's cost formula names the fields as they are called in every langu
   const { createWorkspace } = await import("../modules/workspaces/seed");
   const { seedDemoShowcase } = await import("../modules/api/demo-content");
   const { ensureCatalog } = await import("../modules/i18n/i18n-catalogs-server");
-  for (const locale of ["de", "en", "es", "fr", "hi", "pl", "pt", "ru", "zh", "zh-Hant"] as const) {
+  for (const locale of ["de", "en", "es", "fr", "hi", "ko", "pl", "pt", "pt-BR", "ru", "zh", "zh-Hant"] as const) {
     await ensureCatalog(locale);
     const uid = await user(`Guest ${locale}`);
     await withContentLocale(locale, async () => {

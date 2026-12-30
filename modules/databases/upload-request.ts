@@ -31,7 +31,7 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { uploadPath } from "@/modules/platform/storage";
 import type { Identity } from "@/modules/shared/types";
 import { sanitizeDriveName } from "@/modules/shared/file-name";
-import { losesLocation, sanitizeFileName, stripLocationFile, uploadMime } from "@/modules/files/upload-safety";
+import { hasLocation, sanitizeFileName, stripLocationFile, uploadMime } from "@/modules/files/upload-safety";
 import { reusableFile, sha256File } from "@/modules/files/file-hashes";
 import { fileAnswer, linkFile } from "@/modules/files/file-links";
 import { enforceUserStorage, maxUploadMbFor } from "@/modules/admin/user-limits";
@@ -110,7 +110,7 @@ async function versionTarget(user: Identity, fields: UploadFields) {
 
 // The hash of a photo as it was sent: it may lose its location, and the same
 // folder uploaded again is recognised by it (#1660, modules/folders/folder-tree.ts).
-const sentHash = async (file: UploadedFile, mime: string) => (losesLocation(mime, file.head) ? await sha256File(file.path) : null);
+const sentHash = async (file: UploadedFile, mime: string) => (hasLocation(file.path, mime) ? await sha256File(file.path) : null);
 
 const COVER_TYPES = "Bitte PNG, JPEG, GIF, WebP oder AVIF verwenden.";
 

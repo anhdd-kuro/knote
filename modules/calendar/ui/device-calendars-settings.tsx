@@ -38,13 +38,13 @@ type Link = {
 const platformName = (platform: string) => (platform === "ios" ? "iPhone / iPad" : platform === "android" ? "Android" : platform === "macos" ? "Mac" : platform);
 
 // Below the list of connected calendars, whose look it continues.
-const LIST = "calendar-list m-0 display-grid min-w-0 list-none p-0 [.calendar-list+&]:border-t [.calendar-list+&]:border-t-border";
-const COLOR = "calendar-list-color h-(--control-sm) w-9 flex-none cursor-pointer rounded-control border border-border bg-background p-0.5 pointer-coarse:size-11";
+export const CALENDAR_LIST = "calendar-list m-0 display-grid min-w-0 list-none p-0 [.calendar-list+&]:border-t [.calendar-list+&]:border-t-border";
+export const CALENDAR_COLOR = "calendar-list-color h-(--control-sm) w-9 flex-none cursor-pointer rounded-control border border-border bg-background p-0.5 pointer-coarse:size-11";
 
 // The colour of a calendar: the picker reports every step of a drag, so the
 // choice is kept once it rests or the field is left, also when the page
 // closes in between.
-function ColorField({ label, value, onChoose }: { label: string; value: string; onChoose: (color: string) => Promise<boolean> }) {
+export function ColorField({ label, value, onChoose }: { label: string; value: string; onChoose: (color: string) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const timer = useRef(0);
   // The colour on its way to the server: the old one picked again meanwhile
@@ -65,7 +65,7 @@ function ColorField({ label, value, onChoose }: { label: string; value: string; 
   return (
     <input
       type="color"
-      className={COLOR}
+      className={CALENDAR_COLOR}
       aria-label={label}
       title={label}
       value={draft ?? value}
@@ -169,7 +169,7 @@ export function DeviceCalendarRows({ devices, onError }: { devices: DeviceCalend
     }
   };
   return (
-    <ul className={LIST} id="device-calendars" aria-label={t("Gerätekalender", "Device calendars")}>
+    <ul className={CALENDAR_LIST} id="device-calendars" aria-label={t("Gerätekalender", "Device calendars")}>
       {links.map((link) => {
         const name = nameOf(link);
         const lead = link.standby ? links.find((other) => !other.standby && other.databaseId === link.databaseId) : undefined;

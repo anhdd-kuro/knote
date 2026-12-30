@@ -1,7 +1,8 @@
 import { currentClockHours } from "./clock";
 import { languageHours, withClock, type ClockHours } from "@/modules/shared/clock-pref";
-import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
-import { meetingWhen } from "@/modules/shared/when-text";
+import { translate } from "@/modules/i18n/i18n";
+import { LOCALE_TAG, PAGE_LOCALE, twelveHours } from "@/modules/i18n/locale-tag";
+import { meetingDay, meetingWhen } from "@/modules/shared/when-text";
 
 // The clock of a date property's times (#327, #1276): "24" or "12" where
 // the property sets its own time format; otherwise ("Automatisch", also
@@ -16,10 +17,10 @@ export function propertyClock(time?: string, hours?: ClockHours): 24 | 12 {
   if (time === "12") return 12;
   return hours ?? currentClockHours() ?? languageHours(LOCALE_TAG) ?? 24;
 }
-// "14:30" or "2:30 PM".
-export function clockText(hour: number, minutes: number | string, clock: 24 | 12) {
+// "14:30" or "2:30 PM", in the words of the language `tag`.
+export function clockText(hour: number, minutes: number | string, clock: 24 | 12, tag: string = LOCALE_TAG) {
   const mm = String(minutes).padStart(2, "0");
-  return clock === 12 ? `${hour % 12 || 12}:${mm} ${hour < 12 ? "AM" : "PM"}` : `${String(hour).padStart(2, "0")}:${mm}`;
+  return clock === 12 ? twelveHours(hour, mm, tag) : `${String(hour).padStart(2, "0")}:${mm}`;
 }
 
 // A date value (a date reminder's, #1157) in the page's language and the
@@ -60,7 +61,11 @@ export function formatDateValueHere(value: string, zone: string, own?: string): 
 // A scheduled meeting's time (#1276, modules/shared/when-text.ts) in the
 // page's language, the person's clock and – in the browser – the time zone
 // the person is in: the inbox's meeting lines.
-export function meetingWhenHere(at: number, minutes: number, zone: string): string {
+export function meetingWhenHere(at: number, minutes: number, zone: string, allDay = false): string {
+  if (allDay) {
+    const day = meetingDay(at, zone, LOCALE_TAG);
+    return translate(PAGE_LOCALE)(`${day}, ganztägig`, `${day}, all day`);
+  }
   return meetingWhen(at, minutes, typeof window === "undefined" ? zone : Intl.DateTimeFormat().resolvedOptions().timeZone || zone, LOCALE_TAG, currentClockHours(LOCALE_TAG) ?? languageHours(LOCALE_TAG));
 }
 

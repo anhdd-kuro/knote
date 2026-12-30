@@ -1,11 +1,13 @@
 "use client";
 // "Kalender verbinden" as steps (on modules/ui/ui/step-dialog.tsx). The quick
-// path: paste an iCal link on the first step and "Verbinden" – it is
-// tested once and shows in the journal's day bar. "Weiter einrichten" goes
+// path: paste an iCal link on the first step and "Verbinden": it is read
+// once and becomes one of the person's own calendars (#1924), or shows in
+// the day bar of the journal this was opened from. "Weiter einrichten" goes
 // through, depending on the kind (modules/calendar/calendar-connect.ts):
 //
 //   iCal link   1 Art · 2 Adresse (with "Verbindung testen") · 3 Synchronisieren
-//               (read only, every 30 minutes) · 4 Wo (which journal) · 5 Übersicht
+//               (read only) · 4 Wo (one's own calendar with name and colour,
+//               or a journal) · 5 Übersicht
 //   CalDAV      1 Art · 2 Zugang (server, username, app password; "Verbinden
 //               und prüfen" connects and checks at once) · 3 Synchronisieren
 //               (which calendar; both ways, every ten minutes) · 4 Wo (which
@@ -40,6 +42,7 @@ import {
 import { deviceCalendarSettings } from "@/modules/ui/native-app";
 import { providerName, type CalendarInfo, datedViews, mappingState, sameCalendar, type CalendarSyncStatus } from "@/modules/calendar/calendar-sync-view";
 import {
+  ICAL_REFRESH_MIN,
   ICS_REFRESH_MIN,
   NEW_DATABASE,
   SYNC_INTERVAL_MIN,
@@ -47,11 +50,14 @@ import {
   calendarProblems,
   calendarSteps,
   emptyCalendarDraft,
-  icsAddress,
+  draftAddress,
+  icalPayload,
   icsPayload,
   kindTiles,
   mappingPayload,
   newDatabaseTitle,
+  nextIcalColor,
+  ownIcal,
   stepProblems,
   type CalendarDraft,
   type CalendarProblem,
@@ -67,10 +73,14 @@ import { Select } from "@/modules/ui/ui/select";
 import { showToast } from "@/modules/ui/ui/toast";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
 import { CALENDAR_CHANGED_EVENT, type ConnectCalendar } from "./calendar-wizard-event";
+import { CALENDAR_COLOR } from "./device-calendars-settings";
 import "@/modules/calendar/ui/scheduling-wizards.css";
 
 type T = (de: string, en: string) => string;
 type Connected = { id: string; account: string; calendars: CalendarInfo[]; created: boolean };
+// `own`: tested as one's own calendar, not as a journal's link.
+type Tested = { url: string; events: number; name?: string; own: boolean };
+const testedNow = (tested: Tested | null, draft: CalendarDraft) => (tested && tested.url === draftAddress(draft).url && tested.own === ownIcal(draft) ? tested : null);
 type Change = (patch: Partial<CalendarDraft>) => void;
 export type CalendarWizardPage = { id: string; title: string };
 export type CalendarWizardSpace = { id: string; name: string };
@@ -88,7 +98,6 @@ function stepLabel(t: T, step: CalendarStep, kind: CalendarDraft["kind"]) {
 function problemText(t: T, p: CalendarProblem) {
   return {
     url: t("Gib einen iCal-Link ein, der mit https:// oder webcal:// beginnt.", "Enter an iCal link starting with https:// or webcal://."),
-    journal: t("Wähle das Journal, in dem die Termine erscheinen.", "Choose the journal the events appear in."),
     server: t("Gib die Adresse des CalDAV-Servers ein.", "Enter the CalDAV server's address."),
     username: t("Gib deinen Benutzernamen ein.", "Enter your username."),
     password: t("Gib das App-Passwort ein.", "Enter the app password."),
@@ -113,6 +122,7 @@ const tileName = (t: T, tile: KindTile) =>
 const tileValue = (tile: KindTile) => (tile.kind === "account" ? `account:${tile.connectionId}` : tile.kind);
 
 export function CalendarWizard({
+  workspaceId,
   journals,
   databases,
   spaces,
@@ -120,6 +130,8 @@ export function CalendarWizard({
   initial = {},
   onClose,
 }: {
+  // Where an iCal calendar of one's own is added.
+  workspaceId: string;
   // Journals the person may change, databases they may edit.
   journals: readonly CalendarWizardPage[];
   databases: readonly CalendarWizardPage[];
@@ -134,7 +146,7 @@ export function CalendarWizard({
   const [loadError, setLoadError] = useState("");
   const [start] = useState(() =>
     emptyCalendarDraft({
-      journalId: initial.journalId ?? journals[0]?.id ?? "",
+      journalId: initial.journalId ?? "",
       // Without a database there is only a new one to choose.
       pageId: initial.pageId ?? (!databases.length && spaces.length ? NEW_DATABASE : ""),
       viewId: initial.viewId ?? "",
@@ -146,7 +158,7 @@ export function CalendarWizard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState<CalendarProblem[]>([]);
-  const [tested, setTested] = useState<{ url: string; events: number } | null>(null);
+  const [tested, setTested] = useState<Tested | null>(null);
   const [connected, setConnected] = useState<Connected | null>(null);
   const [calendars, setCalendars] = useState<CalendarInfo[] | null>(null);
   const [done, setDone] = useState<ReactNode>(null);
@@ -161,9 +173,8 @@ export function CalendarWizard({
     onSuccess: (s) => {
       if (!s) return;
       setStatus(s);
-      // Opened from a database (or without a journal for an iCal link):
-      // an account first, when there is one.
-      if ((initial.pageId || !journals.length) && !touched.current) {
+      // Opened from a database: an account first, when there is one.
+      if (initial.pageId && !touched.current) {
         const first = s.connections.find((c) => c.sync !== false);
         if (first) setDraft((d) => ({ ...d, kind: "account", connectionId: first.id }));
         else if (s.providers.some((p) => p.id === "caldav" && p.configured)) setDraft((d) => ({ ...d, kind: "caldav" }));
@@ -197,7 +208,8 @@ export function CalendarWizard({
   const ids = calendarSteps(draft.kind);
   const deviceSettings = deviceCalendarSettings();
   const current = ids[Math.min(step, ids.length - 1)];
-  const tiles = kindTiles(status, { journals: journals.length, demo, device: !!deviceSettings });
+  const tiles = kindTiles(status, { demo, device: !!deviceSettings });
+  const icalColor = draft.icalColor || nextIcalColor(status?.subscriptions?.length ?? 0);
   const dirty = !!done || JSON.stringify(draft) !== JSON.stringify(start) || !!connected;
 
   const change: Change = (patch) => {
@@ -214,6 +226,8 @@ export function CalendarWizard({
     setDraft((d) => ({
       ...emptyCalendarDraft({ kind: tile.kind, journalId: d.journalId, pageId: d.pageId, viewId: d.viewId, newSpaceId: d.newSpaceId }),
       icsUrl: d.icsUrl,
+      icalName: d.icalName,
+      icalColor: d.icalColor,
       // A CalDAV account connected here stays chosen while CalDAV is.
       ...(tile.kind === "account" ? { connectionId: tile.connectionId! } : tile.kind === "caldav" && connected ? { connectionId: connected.id, calendarId: d.calendarId, calendarName: d.calendarName } : {}),
     }));
@@ -244,15 +258,17 @@ export function CalendarWizard({
   };
 
   const testIcs = async () => {
-    const { url, problem } = icsAddress(draft.icsUrl);
+    const { url, problem } = draftAddress(draft);
     if (problem) return setMissing(["url"]);
+    const own = ownIcal(draft);
     setBusy(true);
     setError("");
     setTested(null);
     const work = async () => {
-      const r = await api<{ url: string; events: number }>("/api/calendar-sync/ics-test", { url });
-      setTested({ url: r.url, events: r.events });
-      return r;
+      const r = await api<{ events: number; name?: string }>(`/api/calendar-sync/${own ? "ical-test" : "ics-test"}`, { url });
+      const now = { url, events: r.events, name: r.name, own };
+      setTested(now);
+      return now;
     };
     return await work().finally(() => {
       setBusy(false);
@@ -300,8 +316,30 @@ export function CalendarWizard({
       return;
     }
     setError("");
+    if (ownIcal(draft)) {
+      setBusy(true);
+      try {
+        // The server reads the link once before it keeps it.
+        const added = await api<{ id: string; name: string; events: number }>("/api/command", icalPayload({ ...draft, icalColor }, workspaceId));
+        finished.current = true;
+        showToast({ text: t("Kalender verbunden.", "Calendar connected.") });
+        setDone(
+          <DoneView onDone={() => close()}>
+            {t(
+              `„${added.name}“ steht jetzt in „Alle Kalender“, in der Agenda der Startseite und im Kalender-Tab der Seitenleiste. Gefundene Termine: ${added.events}. Nur du siehst den Kalender. Umbenennen oder entfernen kannst du ihn in den Einstellungen unter „Verbundene Kalender“.`,
+              `“${added.name}” is now in “All calendars”, in the start page's agenda and in the sidebar's Calendar tab. Events found: ${added.events}. Only you see the calendar. Rename or remove it in the settings under “Connected calendars”.`,
+            )}
+          </DoneView>,
+        );
+      } catch (e) {
+        setError(`${(e as Error).message} ${t("Der Link wurde nicht gespeichert.", "The link was not saved.")}`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (draft.kind === "ics") {
-      const ok = tested && tested.url === icsAddress(draft.icsUrl).url ? tested : await testIcs();
+      const ok = testedNow(tested, draft) ?? (await testIcs());
       if (!ok) return;
       setBusy(true);
       try {
@@ -360,6 +398,7 @@ export function CalendarWizard({
     );
   };
 
+  const calendarName = draft.icalName.trim() || testedNow(tested, draft)?.name || "";
   const canGo = (s: CalendarStep) => stepProblems(draft, s).length === 0;
   const content = {
     kind: <KindStep tiles={tiles} draft={draft} change={change} choose={chooseKind} urlField={urlField} journals={journals} missing={missing} loading={!status && !demo && !loadError} />,
@@ -380,8 +419,8 @@ export function CalendarWizard({
       ),
     signin: <SignInStep kind={draft.kind} />,
     sync: <SyncStep draft={draft} change={change} calendars={draft.kind === "caldav" ? (connected?.calendars ?? null) : calendars} status={status} />,
-    place: <PlaceStep draft={draft} change={change} journals={journals} databases={databases} spaces={spaces} />,
-    summary: <Choices draft={draft} journals={journals} databases={databases} status={status} connected={connected} calendars={draft.kind === "caldav" ? (connected?.calendars ?? null) : calendars} full />,
+    place: <PlaceStep draft={draft} change={change} journals={journals} databases={databases} spaces={spaces} icalColor={icalColor} calendarName={testedNow(tested, draft)?.name ?? ""} />,
+    summary: <Choices calendarName={calendarName} draft={draft} spaces={spaces} journals={journals} databases={databases} status={status} connected={connected} calendars={draft.kind === "caldav" ? (connected?.calendars ?? null) : calendars} full />,
   } satisfies Record<CalendarStep, ReactNode>;
   const steps: StepDialogStep[] = ids.map((id) => ({
     id,
@@ -418,7 +457,7 @@ export function CalendarWizard({
         submit().catch((e) => setError(friendlyError(e instanceof ApiError || e instanceof TypeError ? e : undefined)));
       }}
       onClose={() => close()}
-      aside={current !== "summary" && current !== "kind" ? <Choices draft={draft} journals={journals} databases={databases} status={status} connected={connected} calendars={draft.kind === "caldav" ? (connected?.calendars ?? null) : calendars} /> : undefined}
+      aside={current !== "summary" && current !== "kind" ? <Choices calendarName={calendarName} draft={draft} spaces={spaces} journals={journals} databases={databases} status={status} connected={connected} calendars={draft.kind === "caldav" ? (connected?.calendars ?? null) : calendars} /> : undefined}
       note={
         error || loadError ? (
           <p className="step-dialog-failed m-0 py-fixed-10 px-fixed-12 bg-danger-soft text-danger text-sm-plus" role="alert">
@@ -466,9 +505,7 @@ function KindStep({
   };
   const text = (tile: KindTile) =>
     tile.kind === "ics"
-      ? journals.length
-        ? t("Termine eines Kalenders in der Tagesleiste deines Journals – nur lesen.", "A calendar's events in your journal's day bar – read only.")
-        : t("Dafür braucht es ein Journal, in dem du schreiben darfst.", "This needs a journal you may write in.")
+      ? t("Proton, Google, Feiertage, Müllabfuhr … Nur lesen, in deinen Kalendern oder in einem Journal.", "Proton, Google, public holidays, bin collection … Read only, in your calendars or in a journal.")
       : tile.kind === "device"
         ? t("Nur lesen: Wähle sie in den App-Einstellungen aus.", "Read only: choose them in the app settings.")
         : tile.kind === "account"
@@ -521,10 +558,15 @@ function KindStep({
             />
           </label>
           <p id={hint} className="wizard-hint text-secondary-text text-sm-plus leading-body">
-            {t(
-              `Z. B. die „Geheime Adresse im iCal-Format“ aus Google Kalender. „Verbinden“ prüft den Link und zeigt die Termine im Journal „${journals.find((j) => j.id === draft.journalId)?.title || journals[0]?.title || ""}“ – „Weiter einrichten“ lässt dich das Journal wählen.`,
-              `E.g. the “Secret address in iCal format” from Google Calendar. “Connect” checks the link and shows the events in the journal “${journals.find((j) => j.id === draft.journalId)?.title || journals[0]?.title || ""}” – “Continue setting up” lets you choose the journal.`,
-            )}
+            {draft.journalId
+              ? t(
+                  `Z. B. die „Geheime Adresse im iCal-Format“ aus Google Kalender. „Verbinden“ prüft den Link und zeigt die Termine im Journal „${journals.find((j) => j.id === draft.journalId)?.title || ""}“. Mit „Weiter einrichten“ wählst du ein anderes Ziel.`,
+                  `E.g. the “Secret address in iCal format” from Google Calendar. “Connect” checks the link and shows the events in the journal “${journals.find((j) => j.id === draft.journalId)?.title || ""}”. “Continue setting up” lets you choose another place.`,
+                )
+              : t(
+                  "Z. B. die „Geheime Adresse im iCal-Format“ aus Google Kalender. „Verbinden“ prüft den Link und zeigt die Termine in deinen Kalendern. Mit „Weiter einrichten“ wählst du Name und Farbe oder ein Journal.",
+                  "E.g. the “Secret address in iCal format” from Google Calendar. “Connect” checks the link and shows the events in your calendars. “Continue setting up” lets you choose a name and a colour, or a journal.",
+                )}
           </p>
         </div>
       )}
@@ -532,9 +574,9 @@ function KindStep({
   );
 }
 
-function IcsStep({ draft, change, busy, tested, onTest, missing }: StepProps & { busy: boolean; tested: { url: string; events: number } | null; onTest: () => Promise<boolean>; missing: CalendarProblem[] }) {
+function IcsStep({ draft, change, busy, tested, onTest, missing }: StepProps & { busy: boolean; tested: Tested | null; onTest: () => Promise<boolean>; missing: CalendarProblem[] }) {
   const t = useT();
-  const current = tested && tested.url === icsAddress(draft.icsUrl).url;
+  const current = testedNow(tested, draft);
   return (
     <div className={STEP}>
       <label className={FIELD}>
@@ -558,7 +600,7 @@ function IcsStep({ draft, change, busy, tested, onTest, missing }: StepProps & {
         )}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <ConfirmButton className="button" disabled={busy || !!icsAddress(draft.icsUrl).problem} icon={<CloudArrowDown size={15} aria-hidden />} done={t("Verbunden", "Connected")} onClick={onTest}>
+        <ConfirmButton className="button" disabled={busy || !!draftAddress(draft).problem} icon={<CloudArrowDown size={15} aria-hidden />} done={t("Verbunden", "Connected")} onClick={onTest}>
           {t("Verbindung testen", "Test the connection")}
         </ConfirmButton>
         {current && (
@@ -666,15 +708,23 @@ function SyncStep({ draft, change, calendars, status }: StepProps & { calendars:
         <dl className="m-0 display-grid gap-2.5">
           <div className={FACT_ROW}>
             <dt className="font-medium text-secondary-text">{t("Richtung", "Direction")}</dt>
-            <dd className="m-0">{t("Nur lesen: vom Kalender ins Journal", "Read only: from the calendar into the journal")}</dd>
+            <dd className="m-0">{ownIcal(draft) ? t("Nur lesen: vom Kalender nach K-Note", "Read only: from the calendar into K-Note") : t("Nur lesen: vom Kalender ins Journal", "Read only: from the calendar into the journal")}</dd>
           </div>
           <div className={FACT_ROW}>
             <dt className="font-medium text-secondary-text">{t("Wie oft", "How often")}</dt>
-            <dd className="m-0">{t(`Höchstens alle ${ICS_REFRESH_MIN} Minuten, wenn du das Journal öffnest`, `At most every ${ICS_REFRESH_MIN} minutes, when you open the journal`)}</dd>
+            <dd className="m-0">
+              {ownIcal(draft)
+                ? t(`Höchstens alle ${ICAL_REFRESH_MIN} Minuten, wenn du einen deiner Kalender öffnest`, `At most every ${ICAL_REFRESH_MIN} minutes, when you open one of your calendars`)
+                : t(`Höchstens alle ${ICS_REFRESH_MIN} Minuten, wenn du das Journal öffnest`, `At most every ${ICS_REFRESH_MIN} minutes, when you open the journal`)}
+            </dd>
           </div>
           <div className={FACT_ROW}>
             <dt className="font-medium text-secondary-text">{t("Was", "What")}</dt>
-            <dd className="m-0">{t("Alle Termine des Links, auch Wiederholungen – in der Tagesleiste des jeweiligen Tages", "All events of the link, repeats included – in the day bar of their day")}</dd>
+            <dd className="m-0">
+              {ownIcal(draft)
+                ? t("Alle Termine des Links, auch Wiederholungen", "All events of the link, repeats included")
+                : t("Alle Termine des Links, auch Wiederholungen – in der Tagesleiste des jeweiligen Tages", "All events of the link, repeats included – in the day bar of their day")}
+            </dd>
           </div>
         </dl>
         <p className="wizard-hint text-secondary-text text-sm-plus leading-body">{t("Termine in beide Richtungen synchronisierst du mit einem CalDAV-, Google- oder Microsoft-Konto.", "To sync events both ways, use a CalDAV, Google or Microsoft account.")}</p>
@@ -726,7 +776,7 @@ function SyncStep({ draft, change, calendars, status }: StepProps & { calendars:
   );
 }
 
-function PlaceStep({ draft, change, journals, databases, spaces }: StepProps & { journals: readonly CalendarWizardPage[]; databases: readonly CalendarWizardPage[]; spaces: readonly CalendarWizardSpace[] }) {
+function PlaceStep({ draft, change, journals, databases, spaces, icalColor, calendarName }: StepProps & { icalColor: string; calendarName: string; journals: readonly CalendarWizardPage[]; databases: readonly CalendarWizardPage[]; spaces: readonly CalendarWizardSpace[] }) {
   const t = useT();
   const [views, setViews] = useState<{ fields: Field[]; views: View[] } | null>(null);
   const [error, setError] = useState("");
@@ -754,20 +804,35 @@ function PlaceStep({ draft, change, journals, databases, spaces }: StepProps & {
     return (
       <div className={STEP}>
         <label className={FIELD}>
-          {t("Journal", "Journal")}
-          <Select aria-label={t("Journal", "Journal")} value={draft.journalId} onChange={(e) => change({ journalId: e.target.value })}>
+          {t("Anzeigen in", "Show in")}
+          <Select aria-label={t("Anzeigen in", "Show in")} value={draft.journalId} onChange={(e) => change({ journalId: e.target.value })}>
+            <option value="">{t("Meine Kalender", "My calendars")}</option>
             {journals.map((j) => (
               <option key={j.id} value={j.id}>
-                {j.title || t("Ohne Titel", "Untitled")}
+                {t(`Journal „${j.title || t("Ohne Titel", "Untitled")}“`, `Journal “${j.title || t("Ohne Titel", "Untitled")}”`)}
               </option>
             ))}
           </Select>
         </label>
+        {!draft.journalId && (
+          <div className="flex items-start gap-3">
+            <label className={cn(FIELD, "flex-1")}>
+              {t("Name", "Name")}
+              <input value={draft.icalName} maxLength={80} placeholder={calendarName || t("Name aus dem Kalender", "The calendar's own name")} onChange={(e) => change({ icalName: e.target.value })} />
+            </label>
+            <label className={FIELD}>
+              {t("Farbe", "Colour")}
+              <input type="color" className={CALENDAR_COLOR} value={icalColor} onChange={(e) => change({ icalColor: e.target.value })} />
+            </label>
+          </div>
+        )}
         <p className="wizard-hint text-secondary-text text-sm-plus leading-body">
-          {t(
-            "Die Termine erscheinen in der Tagesleiste jedes Tages, für alle, die das Journal bearbeiten dürfen. Ein Journal hat einen iCal-Link – ein neuer ersetzt den bisherigen.",
-            "The events appear in each day's day bar, for everyone who may edit the journal. A journal has one iCal link – a new one replaces the one before.",
-          )}
+          {draft.journalId
+            ? t(
+                "Die Termine erscheinen in der Tagesleiste jedes Tages und in „Alle Kalender“, für alle, die das Journal bearbeiten dürfen. Ein Journal hat einen iCal-Link – ein neuer ersetzt den bisherigen.",
+                "The events appear in each day's day bar and in “All calendars”, for everyone who may edit the journal. A journal has one iCal link – a new one replaces the one before.",
+              )
+            : t("Die Termine stehen in „Alle Kalender“, in der Agenda der Startseite und im Kalender-Tab der Seitenleiste. Nur du siehst sie.", "The events are in “All calendars”, in the start page's agenda and in the sidebar's Calendar tab. Only you see them.")}
         </p>
       </div>
     );
@@ -835,15 +900,20 @@ function PlaceStep({ draft, change, journals, databases, spaces }: StepProps & {
 
 // The choices so far: beside the steps, and as the last step.
 function Choices({
+  calendarName,
   draft,
   journals,
   databases,
   status,
   connected,
   calendars,
+  spaces,
   full = false,
 }: {
+  // The name of an iCal calendar of one's own, as far as it is known.
+  calendarName: string;
   draft: CalendarDraft;
+  spaces: readonly CalendarWizardSpace[];
   journals: readonly CalendarWizardPage[];
   databases: readonly CalendarWizardPage[];
   status: CalendarSyncStatus | null;
@@ -855,20 +925,25 @@ function Choices({
   const ics = draft.kind === "ics";
   const connection = status?.connections.find((c) => c.id === draft.connectionId);
   const account = ics ? "" : connected && connected.id === draft.connectionId ? `CalDAV · ${connected.account}` : connection ? `${providerName(connection.provider)} · ${connection.account}` : "–";
-  const address = ics ? icsAddress(draft.icsUrl) : null;
+  const address = ics ? draftAddress(draft) : null;
   const host = address && !address.problem ? new URL(address.url).host : "–";
   const calendar = calendars?.find((c) => c.id === draft.calendarId)?.name || draft.calendarName || "–";
   const rows: { key: string; icon: ReactNode; label: string; value: string }[] = ics
     ? [
         { key: "source", icon: <LinkIcon size={15} />, label: t("iCal-Link", "iCal link"), value: host },
         { key: "direction", icon: <ArrowsClockwise size={15} />, label: t("Richtung", "Direction"), value: t("Nur lesen", "Read only") },
-        { key: "place", icon: <Notebook size={15} />, label: t("Journal", "Journal"), value: journals.find((j) => j.id === draft.journalId)?.title || "–" },
+        ...(ownIcal(draft)
+          ? [
+              { key: "calendar", icon: <CalendarBlank size={15} />, label: t("Name", "Name"), value: calendarName || t("Name aus dem Kalender", "The calendar's own name") },
+              { key: "place", icon: <CalendarCheck size={15} />, label: t("Anzeigen in", "Show in"), value: t("Meine Kalender", "My calendars") },
+            ]
+          : [{ key: "place", icon: <Notebook size={15} />, label: t("Journal", "Journal"), value: journals.find((j) => j.id === draft.journalId)?.title || "–" }]),
       ]
     : [
         { key: "account", icon: <Key size={15} />, label: t("Konto", "Account"), value: account },
         { key: "calendar", icon: <CalendarBlank size={15} />, label: t("Kalender", "Calendar"), value: calendar },
         { key: "direction", icon: <ArrowsClockwise size={15} />, label: t("Richtung", "Direction"), value: t(`Beide Richtungen, alle ${SYNC_INTERVAL_MIN} Min.`, `Both ways, every ${SYNC_INTERVAL_MIN} min`) },
-        { key: "place", icon: <DatabaseIcon size={15} />, label: t("Datenbank", "Database"), value: draft.pageId === NEW_DATABASE ? `${newDatabaseTitle(draft) || "–"} (${t("neu", "new")})` : databases.find((d) => d.id === draft.pageId)?.title || "–" },
+        { key: "place", icon: <DatabaseIcon size={15} />, label: t("Datenbank", "Database"), value: draft.pageId === NEW_DATABASE ? [`${newDatabaseTitle(draft) || "–"} (${t("neu", "new")})`, spaces.find((s) => s.id === draft.newSpaceId)?.name].filter(Boolean).join(" · ") : databases.find((d) => d.id === draft.pageId)?.title || "–" },
       ];
   return (
     <aside className={cn("mw-summary display-grid gap-fixed-6 min-w-0", full && "full")} aria-label={full ? undefined : t("Deine Auswahl", "Your choices")}>

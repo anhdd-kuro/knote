@@ -26,6 +26,7 @@ const pageAliasesInput = z.object({ pageId: z.string().uuid(), aliases: z.unknow
 export async function setPageAliases(user: Identity, input: Parameters<typeof pageAliasesInput.parse>[0]) {
   const b = pageAliasesInput.parse(input);
   const page = await requirePage(user, b.pageId, true);
+  if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
   const aliases = parseAliases(b.aliases);
   await orm.update(pagesTable).set({ aliases: storedAliases(aliases) }).where(eq(pagesTable.id, page.id));
   return { ok: true, aliases };

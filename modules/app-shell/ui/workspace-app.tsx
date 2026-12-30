@@ -26,6 +26,7 @@ import { clearAccountData } from "@/modules/auth/ui/sign-out";
 import "@/modules/app-shell/ui/host-registration";
 import { DocumentList } from "./document-list";
 import { FocusBar } from "@/modules/documents/ui/focus-bar";
+import { MayPlanMeetings } from "@/modules/scheduling/ui/schedule-button";
 import { PersonalFontStyle } from "@/modules/appearance/ui/personal-font-style";
 import { TextSizeStyle } from "@/modules/appearance/ui/text-size-style";
 import { WorkspaceThemeStyle } from "@/modules/appearance/ui/workspace-theme-style";
@@ -226,6 +227,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
   const { tabsRef, besideRoom, centerId, setCenterId, centerFocusBack, openPageAs, openAsMenu, setOpenAsMenu, shownLook } = navigation;
   tabsRef.current = tabs;
   const sidebarTabState = useSidebarTabs({ core, env, frames, places, prefs, treeUi });
+  const { mayPlanMeetings } = sidebarTabState;
   const addressNav = useAddressNavigation({ core, dialogs, env, frames, navigation, newPageDraft, newPageFlow, pageOpening, paletteHandle, places, prefs, props, shortcutState, sidebarTabState });
   const { switching } = addressNav;
   const offlineSetup = useOfflineSetup({ core });
@@ -316,6 +318,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
     <TagOptionsContext.Provider value={tagOptions}>
     <DatabaseLabelsContext.Provider value={databaseLabels}>
     <StepDescribeProvider value={describePlace}>
+    <MayPlanMeetings.Provider value={mayPlanMeetings}>
     {identityRail && <DesktopIdentity workspace={boot.workspace} accent={boot.uiTheme?.theme ? boot.uiTheme.theme.tokens.colors.light.accent : shownLook?.theme?.accent} />}
     <div
       ref={e2eBuild ? countWorkspaceRender : shellRef}
@@ -564,6 +567,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
         }}
       />
     )}
+    </MayPlanMeetings.Provider>
     </StepDescribeProvider>
     </DatabaseLabelsContext.Provider>
     </TagOptionsContext.Provider>

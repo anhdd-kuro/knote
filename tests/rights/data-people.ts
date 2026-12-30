@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { Area, Case } from "./matrix";
 import { EDITORS, EVERYONE, MEMBERS, refused } from "./matrix";
-import { as, made, owner, workspace, type Content, type Who } from "./world";
+import { as, made, owner, workspace, type Content, type Who, editor } from "./world";
 import type { Identity } from "../../modules/shared/types";
 import { parsedJson, type JsonMembers, type JsonValue } from "../../modules/shared/json-value";
 const { id, run } = await import("../../modules/platform/db");
@@ -14,6 +14,16 @@ const OWNER: readonly Who[] = ["owner"];
 // The guest is a member, but opens only the one page shared with them.
 const READERS = MEMBERS.filter((w) => w !== "guest");
 const zone = "UTC";
+
+// Own AI providers allowed, and one that waits: of `userId`, null the instance's.
+const aiProvider = { kind: "openai", baseUrl: "https://api.example.com/v1", model: "m", embeddingModel: "" };
+const ownAi: NonNullable<Case["before"]> = async () => await run("INSERT INTO ai_instance(id,config) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config", JSON.stringify({ userProviders: true }));
+const savedAi = async (userId: string | null) =>
+  await run("INSERT INTO ai_saved_providers(id,user_id,name,provider,key_hint,created_at,updated_at) VALUES('rights-ai',?,'',?,'',1,1)", userId, JSON.stringify({ ...aiProvider, kind: "ollama" }));
+const otherAi: NonNullable<Case["before"]> = async (c, me) => {
+  await ownAi(c, me);
+  await savedAi(me.id === owner.id ? editor.id : owner.id);
+};
 
 /* ---------- Studying: whoever reads the deck, for themselves ---------- */
 
@@ -126,7 +136,27 @@ const mapped = (whose?: Identity): Case["before"] => async (c, me) => {
   await run("INSERT INTO calendar_sync_mappings(id,connection_id,user_id,page_id,view_id,calendar_id,calendar_name,created_at) VALUES(?,?,?,?,'days','primary','',1)", mapping, connection, (whose ?? me).id, c.plan);
 };
 const days = (c: Content) => ({ pageId: c.plan, viewId: "days" });
+// Calendars by iCal link (#1924): one's own, whoever is in the workspace.
+const FEED = "https://calendar.example.test/rights.ics";
+const feed: Case["before"] = async () => {
+  (await import("../../modules/calendar/ical-feed")).keepFeed({ url: FEED, allowPrivate: false }, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n");
+};
+let link = "";
+const linked = (whose?: Identity): Case["before"] => async (_c, me) => {
+  link = id();
+  await run("INSERT INTO ical_subscriptions(id,user_id,workspace_id,secret,name,host,created_at) VALUES(?,?,?,'-','Work','calendar.example.test',1)", link, (whose ?? me).id, workspace);
+};
 const calendars: Area = {
+  "icalCalendar.add": { as: MEMBERS, before: feed, body: () => ({ workspaceId: workspace, url: FEED }) },
+  "icalCalendar.update": [
+    { name: "one's own", as: EVERYONE, before: linked(), body: () => ({ id: link, name: "New", color: "#123456" }) },
+    { name: "somebody's", as: OWNER, before: linked(owner), body: () => ({ id: link, name: "New" }) },
+  ],
+  "icalCalendar.remove": [
+    { name: "one's own", as: EVERYONE, before: linked(), body: () => ({ id: link }) },
+    { name: "somebody's", as: OWNER, before: linked(owner), body: () => ({ id: link }) },
+  ],
+
   "calendar.feed": { as: READERS, body: days },
   "calendar.caldav": { as: READERS, body: days },
   // Takes back the person's own address, if there is one – also of a
@@ -208,6 +238,23 @@ const connections: Area = {
   "ai.provider": [
     { as: EVERYONE, body: () => ({ provider: null }) },
     { name: "one of one's own while the administration does not allow it", as: [], body: () => ({ provider: { kind: "openai", baseUrl: "https://ai.example.test/v1", model: "m", embeddingModel: "" }, apiKey: "placeholder" }) },
+  ],
+  // Several of them (#1912): only one's own, and only while they are
+  // allowed – but deleting one always works.
+  "ai.provider.save": [
+    { as: EVERYONE, before: ownAi, body: () => ({ provider: aiProvider }) },
+    { name: "while the administration does not allow it", as: [], body: () => ({ provider: aiProvider }) },
+    { name: "somebody else's", as: [], before: otherAi, body: () => ({ id: "rights-ai", provider: aiProvider }) },
+    { name: "the instance's", as: [], before: async (c, me) => { await ownAi(c, me); await savedAi(null); }, body: () => ({ id: "rights-ai", provider: aiProvider }) },
+  ],
+  "ai.provider.use": [
+    { as: EVERYONE, before: async (c, me) => { await ownAi(c, me); await savedAi(me.id); }, body: () => ({ id: "rights-ai" }) },
+    { name: "while the administration does not allow it", as: [], before: async (_, me) => await savedAi(me.id), body: () => ({ id: "rights-ai" }) },
+    { name: "somebody else's", as: [], before: otherAi, body: () => ({ id: "rights-ai" }) },
+  ],
+  "ai.provider.delete": [
+    { as: EVERYONE, before: async (_, me) => await savedAi(me.id), body: () => ({ id: "rights-ai" }) },
+    { name: "somebody else's", as: [], before: otherAi, body: () => ({ id: "rights-ai" }) },
   ],
   "ai.rule": [
     { name: "a page", as: READERS, body: (c) => ({ targetId: c.doc, mode: "exclude" }) },

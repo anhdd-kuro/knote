@@ -34,7 +34,8 @@ export type MeetingDialogContext = {
   recording?: boolean;
 };
 type T = (de: string, en: string) => string;
-type Time = Pick<MeetingDraft, "start" | "duration" | "zone">;
+// `allDay`: a whole day (#1901) shows the day only.
+type Time = Pick<MeetingDraft, "start" | "duration" | "zone"> & { allDay?: boolean };
 export type Repeat = Pick<MeetingDraft, "freq" | "interval" | "until" | "count">;
 export type Invitees = Pick<MeetingDraft, "members" | "emails">;
 type FreeBusy = Awaited<ReturnType<typeof freeBusy>>;
@@ -88,7 +89,7 @@ export function ZoneSelect({ value, onChange }: { value: string; onChange: (zone
 }
 
 // Day, start – end and zone: the end keeps the length when the start moves;
-// an end before the start is on the next day.
+// an end before the start is on the next day. A whole day has the day only.
 export function TimeFields({ value, onChange, missing = [] }: { value: Time; onChange: (patch: Partial<Time>) => void; missing?: readonly MeetingProblem[] }) {
   const t = useT();
   const day = value.start.slice(0, 10);
@@ -105,7 +106,7 @@ export function TimeFields({ value, onChange, missing = [] }: { value: Time; onC
         aria-invalid={missing.includes("start") || undefined}
         onChange={(e) => e.target.value && onChange({ start: `${e.target.value}T${from}` })}
       />
-      <span className={INLINE_BASE}>
+      {!value.allDay && <span className={INLINE_BASE}>
         <DatePart className={DATE} type="time" value={from} required aria-label={t("Beginn", "Start")} onChange={(e) => e.target.value && onChange({ start: `${day}T${e.target.value}` })} />
         <span className="text-secondary-text" aria-hidden="true">
           –
@@ -120,9 +121,24 @@ export function TimeFields({ value, onChange, missing = [] }: { value: Time; onC
           onChange={(e) => e.target.value && onChange({ duration: durationTo(value.start, e.target.value) })}
         />
         {nextDay && <span className={NOTE}>{t("(+1 Tag)", "(+1 day)")}</span>}
-      </span>
-      <ZoneSelect value={value.zone} onChange={(zone) => onChange({ zone })} />
+      </span>}
+      {!value.allDay && <ZoneSelect value={value.zone} onChange={(zone) => onChange({ zone })} />}
     </div>
+  );
+}
+
+// "Ganztägig" (#1901, fixed meetings only): the time stays for when it is
+// switched off again.
+export function AllDayField({ value, onChange }: { value: boolean; onChange: (allDay: boolean) => void }) {
+  const t = useT();
+  return (
+    <>
+      <label className="m-0 flex min-h-(--control-md) flex-row items-center gap-2.25 self-start text-md font-normal max-phone:min-h-11 [&>input]:size-4 [&>input]:flex-none">
+        <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
+        {t("Ganztägig", "All day")}
+      </label>
+      {value && <p className={NOTE}>{t("Ohne Anruf und Erinnerung; der Tag gilt nicht als belegt.", "Without a call or a reminder; the day does not count as busy.")}</p>}
+    </>
   );
 }
 

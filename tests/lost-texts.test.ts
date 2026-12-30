@@ -54,6 +54,53 @@ test("whiteboard: the text that went is told to its author only, once", () => {
   assert.equal(loser.lost.length, 1);
 });
 
+test("whiteboard: two people writing in one note at once keep their own words, the one whose text went gets all of it", () => {
+  const texts = ["Mara schreibt hier", "Bea textet dort drüben"];
+  // How many letters travel at once, who stops first, and whether the fields close at once.
+  for (const every of [1, 2, 3, 5]) for (const closing of [true, false]) for (const ids of [[1, 2], [2, 1]]) {
+    const first = new Y.Doc();
+    itemsOf(first).set("n", new Y.Map<unknown>(Object.entries({ type: "sticky", text: "Eins" })));
+    const people = texts.map((text, i) => {
+      const doc = new Y.Doc();
+      doc.clientID = ids[i];
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(first), "remote");
+      const items = itemsOf(doc);
+      const p = { text, doc, items, field: "", open: true, lost: [] as string[], settle: () => {}, stored: () => String(items.get("n")!.get("text")) };
+      p.settle = ((settle) => () => settle("n"))(
+        watchTexts(items, { lost: (t) => p.lost.push(t), replaced: (_id, t) => { if (p.open) p.field = t; }, contested: () => p.open }).settle,
+      );
+      return p;
+    });
+    const meet = () => {
+      const updates = people.map((p) => Y.encodeStateAsUpdate(p.doc));
+      for (const p of people) for (const update of updates) Y.applyUpdate(p.doc, update, "remote");
+    };
+    for (let i = 0; i < 25; i++) {
+      for (const p of people) {
+        if (i >= p.text.length) {
+          if (closing && p.open) {
+            p.open = false;
+            p.settle();
+          }
+          continue;
+        }
+        // The first key replaces what was selected.
+        p.field = (i ? p.field : "") + p.text[i];
+        p.doc.transact(() => p.items.get("n")!.set("text", p.field), "local");
+      }
+      if (i % every === 0) meet();
+    }
+    meet();
+    for (const p of people) p.settle();
+    const [a, b] = people;
+    assert.equal(a.stored(), b.stored());
+    const winner = people.find((p) => p.text === a.stored());
+    assert.ok(winner, `a mix: ${a.stored()} (${every}, ${closing}, ${ids.join(",")})`);
+    const loser = winner === a ? b : a;
+    assert.deepEqual([winner.lost, loser.lost], [[], [loser.text]], `${every}, ${closing}, ${ids.join(",")}`);
+  }
+});
+
 test("whiteboard: a change by somebody who had seen the text, of other things or to the same text is no loss", () => {
   const { people, type, meet } = boards();
   const [a, b] = people;

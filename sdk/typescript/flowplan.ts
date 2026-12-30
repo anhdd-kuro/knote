@@ -178,9 +178,12 @@ export type WidgetConfigProgress = {
 export type WidgetActionCaptureNote = {
   action: "capture.note";
   targetId: string;
+  rowId?: string;
   title: string;
   text?: string;
   due?: string;
+  fields?: Record<string, unknown>;
+  templateId?: string | null;
   parse?: boolean;
   today?: string;
   locale?: "de" | "en" | "fr";
@@ -190,9 +193,12 @@ export type WidgetActionCaptureNote = {
 export type WidgetActionCaptureTask = {
   action: "capture.task";
   targetId: string;
+  rowId?: string;
   title: string;
   text?: string;
   due?: string;
+  fields?: Record<string, unknown>;
+  templateId?: string | null;
   parse?: boolean;
   today?: string;
   locale?: "de" | "en" | "fr";
@@ -202,6 +208,7 @@ export type WidgetActionCaptureTask = {
 export type WidgetActionCaptureUpload = {
   action: "capture.upload";
   targetId: string;
+  rowId?: string;
   type: "photo" | "voice";
   title?: string;
   transcribe?: boolean;
@@ -785,6 +792,8 @@ export type View = {
     timeZone: string;
     weekStart?: "monday" | "sunday";
     showWeekends?: boolean;
+    overview?: boolean;
+    weekNumbers?: boolean;
     showIcons?: boolean;
     wrapTitles?: boolean;
   };
@@ -3424,7 +3433,7 @@ export type CommandBlockIdsResult = {
   blockId: string;
 };
 
-/** Change title, icon, cover or settings of a page */
+/** Change title, icon, cover or settings of a page. On a read-only page (`locked`) everything but `locked` itself is refused with 409, unless the same patch sets `locked` to false. */
 export type CommandPageUpdate = {
   action: "page.update";
   pageId: string;
@@ -3894,6 +3903,19 @@ export type CommandPageMoveCheckResult = {
   };
 };
 
+/** Where pages can be moved. For the page `pageId` (or the selection `pageIds`): which destinations of a workspace `page.move` accepts – the workspace of the pages, or another one with `toWorkspaceId`. `spaces` are the spaces whose top level takes them, `refused` the pages you can read that do not (no write access, locked, behind a PIN or password, or in a space the pages may not go to). Changes nothing; page.move checks again. */
+export type CommandPageMovePlaces = {
+  action: "page.movePlaces";
+  pageId?: string;
+  pageIds?: string[];
+  toWorkspaceId?: string;
+};
+
+export type CommandPageMovePlacesResult = {
+  spaces: string[];
+  refused: string[];
+};
+
 /** Copy a saved template into another space or the whole workspace. Needs write access to the target space; for the whole workspace (`spaceId: null`, not private) workspace owners, and only with the workspace's tags and properties (409, or `spaceMeta: "remove"` leaves the space's out). Into another space its space's tags and properties are mapped, copied (created there now) or removed per `meta` (see template.dependencies; default `auto`). template.update takes `spaceId`, `spaceMeta` and `meta` the same way to change a template's own scope. */
 export type CommandTemplateCopy = {
   action: "template.copy";
@@ -4184,7 +4206,7 @@ export type CommandPageMoveResult = {
   ok: true;
 };
 
-/** Move a page and its sub-pages to the trash */
+/** Move a page and its sub-pages to the trash. 409 when the page is read-only (`locked`): switch that off with page.update first. Read-only sub-pages go along. */
 export type CommandPageDelete = {
   action: "page.delete";
   pageId: string;
@@ -4196,7 +4218,7 @@ export type CommandPageDeleteResult = {
   ok: true;
 };
 
-/** Archive a page and its sub-pages. Needs editor rights on the page and every sub-page (as moving or deleting it; a locked page too). Archived pages leave the page tree, the default search (`archived=1` includes them), the quick search, My tasks, the graph, related pages and the AI's context, but stay readable and linkable. Not the trash: nothing is deleted after a while. The pages archived together share `archivedAt`. 409 when it is archived already. */
+/** Archive a page and its sub-pages. Needs editor rights on the page and every sub-page (as moving or deleting it). Archived pages leave the page tree, the default search (`archived=1` includes them), the quick search, My tasks, the graph, related pages and the AI's context, but stay readable and linkable. Not the trash: nothing is deleted after a while. The pages archived together share `archivedAt`. 409 when it is archived already or read-only (`locked`). */
 export type CommandPageArchive = {
   action: "page.archive";
   pageId: string;
@@ -4916,6 +4938,17 @@ export type CommandDatabaseFeedFoldsResult = {
   } | null;
 };
 
+/** Remember which view of a database you had open last – only for you, on all devices. `pageId` is the database, `viewId` one of its views (404 otherwise). Flowplan opens the database there next time; a view that was deleted since falls back to the first one. The page data of the database (GET /api/pages/{id}) carries it as `lastView` (null: none yet). Anyone who may read the database may set it. */
+export type CommandDatabaseLastView = {
+  action: "database.lastView";
+  pageId: string;
+  viewId: string;
+};
+
+export type CommandDatabaseLastViewResult = {
+  viewId: string;
+};
+
 /** Set your own filters on a database view, on top of its saved filters – only for you, on all devices; the view stays as it is. `pageId` is the database, or the document that holds a linked database (with `blockId`, and `rowId` when the document is a record's content); `viewId` the view. `filters`: a group joined with `and` whose rules are conditions or nested groups (as a view's `filterGroup`, at most 20 rules); `null` or no rules removes them. Anyone who may read the view may set them. The page data of the database (GET /api/pages/{id}) and of a linked database carry them as `personalFilters` ({ viewId: group }). */
 export type CommandViewPersonalFilters = {
   action: "view.personalFilters";
@@ -5531,6 +5564,8 @@ export type CommandDatabaseUpdate = {
       timeZone: string;
       weekStart?: "monday" | "sunday";
       showWeekends?: boolean;
+      overview?: boolean;
+      weekNumbers?: boolean;
       showIcons?: boolean;
       wrapTitles?: boolean;
     };
@@ -5925,7 +5960,7 @@ export type CommandPageTasksToDatabaseUndoResult = {
   removed: number;
 };
 
-/** Add several records at once. Needs edit rights on the database. Values are checked like every edit: numbers, checkboxes and dates must fit their property, or the whole call is refused (400); with an API token also unknown and computed properties and people or linked records that do not exist (since 0.16.1). Values of select and multi-select properties that are not options yet become new options (a different letter case takes the existing option's spelling); at most 100 new options per call. `newOptions` lists what was added. More than 5,000 records go in several calls (the app sends a file of up to 100,000 records that way); each call's records come after the database's last record, and new properties (`newFields`) go with the first call only – the later ones fill them by their ids. A date with a time for a date property without time (`noTime: true`) keeps only its day, counted in `timeZone` (IANA, default UTC). `documents` (optional) gives records their document as HTML, by the index of the record (sanitized like every document; `null` for none). `contents` (optional, #1096) gives records their content as text, by the index of the record – a column of a CSV or Excel file: Markdown (headings, lists, quotes, code, tables, bold text, links) is converted, other text becomes a paragraph per line; empty or `null` makes no content, at most 100,000 characters each, and a document of `documents` for the same record wins. `newFields` (optional) adds properties before the records are imported, in the same call – for columns of a file that no property takes: a new UUID as `id`, a `name` no property has (letter case and spaces aside) and the type `text`, `number`, `date`, `checkbox` or `url`; the records then fill them by that id. Adding properties needs the same right as changing them (edit rights on the database) and is refused in an embedded view of a database (400). */
+/** Add several records at once. Needs edit rights on the database. Values are checked like every edit: numbers, checkboxes and dates must fit their property, or the whole call is refused (400) unless `skipUnreadable` is set; with an API token also unknown and computed properties and people or linked records that do not exist (since 0.16.1). Values of select and multi-select properties that are not options yet become new options (a different letter case takes the existing option's spelling); at most 100 new options per call. `newOptions` lists what was added. More than 5,000 records go in several calls (the app sends a file of up to 100,000 records that way); each call's records come after the database's last record, and new properties (`newFields`) go with the first call only – the later ones fill them by their ids. A date with a time for a date property without time (`noTime: true`) keeps only its day, counted in `timeZone` (IANA, default UTC). `documents` (optional) gives records their document as HTML, by the index of the record (sanitized like every document; `null` for none). `contents` (optional, #1096) gives records their content as text, by the index of the record – a column of a CSV or Excel file: Markdown (headings, lists, quotes, code, tables, bold text, links) is converted, other text becomes a paragraph per line; empty or `null` makes no content, at most 100,000 characters each, and a document of `documents` for the same record wins. `newFields` (optional) adds properties before the records are imported, in the same call – for columns of a file that no property takes: a new UUID as `id`, a `name` no property has (letter case and spaces aside) and the type `text`, `number`, `date`, `checkbox` or `url`; the records then fill them by that id. Adding properties needs the same right as changing them (edit rights on the database) and is refused in an embedded view of a database (400). */
 export type CommandRowsImport = {
   action: "rows.import";
   pageId: string;
@@ -5971,6 +6006,8 @@ export type CommandRowsImport = {
   })[] | null)[];
   /** Since 0.16.0 (#1263): answer `results`, what became of each row */
   report?: boolean;
+  /** Since 0.17.1: import without the values a number, checkbox or date property cannot hold, instead of refusing the call. They stay empty in added records; an updated record (`match`) keeps the value it has, and a row whose key cannot be read is skipped (`noKey`). The answer names them in `unreadable`. */
+  skipUnreadable?: boolean;
 };
 
 export type CommandRowsImportResult = {
@@ -5989,6 +6026,16 @@ export type CommandRowsImportResult = {
     missingValues: string[];
     ambiguousValues: string[];
   }>;
+  /** With `skipUnreadable`: how many values were left out, and the first 20 with the row's index, the property and the value (at most 80 characters) */
+  unreadable?: {
+    count: number;
+    values: {
+      index: number;
+      field: string;
+      name: string;
+      value: string;
+    }[];
+  };
   updated?: number;
   unchanged?: number;
   /** With `notes`: all records together */
@@ -6483,6 +6530,46 @@ export type CommandCalendarSyncDisconnectResult = {
   ok: true;
 };
 
+/** Add a calendar by iCal link. Since 0.17.1. Browser sessions only. Shows the calendar of an https or webcal link in “All calendars”, the start page's agenda and the sidebar's Calendar tab of one workspace, for the caller alone and read only. The link is loaded once and refused when it is no calendar; it is stored encrypted and never answered again. At most 20 per person. `name` defaults to the calendar's own. */
+export type CommandIcalCalendarAdd = {
+  action: "icalCalendar.add";
+  workspaceId: string;
+  url: string;
+  name?: string;
+  /** As #rrggbb; without one a colour from the name */
+  color?: string | null;
+};
+
+export type CommandIcalCalendarAddResult = {
+  id: string;
+  name: string;
+  /** Events in the calendar, a series counted once */
+  events: number;
+};
+
+/** Rename or colour a calendar added by iCal link. Since 0.17.1. Browser sessions only; one's own. */
+export type CommandIcalCalendarUpdate = {
+  action: "icalCalendar.update";
+  id: string;
+  name?: string;
+  /** null: a colour from the name */
+  color?: string | null;
+};
+
+export type CommandIcalCalendarUpdateResult = {
+  id: string;
+};
+
+/** Remove a calendar added by iCal link. Since 0.17.1. Browser sessions only; one's own. The calendar itself stays as it is. */
+export type CommandIcalCalendarRemove = {
+  action: "icalCalendar.remove";
+  id: string;
+};
+
+export type CommandIcalCalendarRemoveResult = {
+  ok: true;
+};
+
 /** Create a meeting note for an appointment of a journal day. Needs editor rights on the journal. For a record (`event.pageId` and `event.rowId`) the title, people and attendees come from the record; for a calendar event they come from `event`. Attendees whose e-mail belongs to a member become mentions. Returns the existing note when there already is one for the appointment. */
 export type CommandMeetingNote = {
   action: "meeting.note";
@@ -6633,7 +6720,7 @@ export type CommandHomeSave = {
           pageId: string;
           viewId?: string;
         }[];
-        tasks?: boolean;
+        tasks?: boolean | "documents";
         max?: number;
         after?: number;
         display?: "list" | "month";
@@ -7045,7 +7132,7 @@ export type CommandChatReceiptsResult = {
   receipts: boolean;
 };
 
-/** Plan a meeting. A meeting at `start` (local time `YYYY-MM-DDTHH:MM`) in `timeZone` (IANA) for `duration` minutes, optionally a series (`rule`: `freq` daily/weekly/monthly/yearly, `interval`, `until` or `count`, `exclude`). `members`: user ids of full members of the workspace; `emails`: addresses without an account (needs SMTP, 400 otherwise) – they answer through a signed link in their mail and are kept only while the meeting exists and at most 30 days after its end. Everyone invited gets a notification (kind `meeting`) and an e-mail with an iCalendar file (`METHOD:REQUEST`, the meeting's UID, `SEQUENCE`). `spaceId`: the agenda and minutes page is made there from a template (you need edit rights; a series gets a series page and each occurrence its own page once it starts or is opened). `poll`: 2–20 proposed local times instead of one – the meeting waits for the vote (`scheduling.vote`, `scheduling.decide`). `calendar`: a calendar view the meeting was planned in – a record for it is added there. `guestLink`: create a guest link right away (also done when addresses are invited and guest links are on). `remindMin`: the reminder before each start (default 10, 0: none). `room`: a meeting room for its times (since 0.16.0, `GET /api/rooms`; 409 when it is taken, as `POST /api/rooms/booking`). Returns the meeting as `GET /api/scheduling/meeting` shows it. */
+/** Plan a meeting. A meeting at `start` (local time `YYYY-MM-DDTHH:MM`) in `timeZone` (IANA) for `duration` minutes, optionally a series (`rule`: `freq` daily/weekly/monthly/yearly, `interval`, `until` or `count`, `exclude`). `members`: user ids of full members of the workspace; `emails`: addresses without an account (needs SMTP, 400 otherwise) – they answer through a signed link in their mail and are kept only while the meeting exists and at most 30 days after its end. Everyone invited gets a notification (kind `meeting`) and an e-mail with an iCalendar file (`METHOD:REQUEST`, the meeting's UID, `SEQUENCE`). `spaceId`: the agenda and minutes page is made there from a template (you need edit rights; a series gets a series page and each occurrence its own page once it starts or is opened). `poll`: 2–20 proposed local times instead of one – the meeting waits for the vote (`scheduling.vote`, `scheduling.decide`). `calendar`: a calendar view the meeting was planned in – a record for it is added there. `guestLink`: create a guest link right away (also done when addresses are invited and guest links are on). `remindMin`: the reminder before each start (default 10, 0: none). `allDay` (since 0.17.1): the whole day of `start` in `timeZone` – `duration` is ignored, there is no call, guest link or reminder, it blocks nobody's time, and the calendar file carries dates only; not for a poll. `room`: a meeting room for its times (since 0.16.0, `GET /api/rooms`; 409 when it is taken, as `POST /api/rooms/booking`). Returns the meeting as `GET /api/scheduling/meeting` shows it. */
 export type CommandSchedulingCreate = {
   action: "scheduling.create";
   workspaceId: string;
@@ -7055,6 +7142,7 @@ export type CommandSchedulingCreate = {
   start: string;
   timeZone: string;
   duration: number;
+  allDay?: boolean;
   rule?: {
     freq: "daily" | "weekly" | "monthly" | "yearly";
     interval: number;
@@ -7086,7 +7174,7 @@ export type CommandSchedulingCreateResult = {
   [key: string]: unknown;
 };
 
-/** Change a meeting. Organiser and moderators (who may edit the meeting's space; without a space the workspace's owners and editors). A new time, title or agenda sends everyone an update (`SEQUENCE` + 1, same UID); a new time asks everyone to answer again. `members` and `emails` replace the lists: new people are invited, removed ones get a cancellation (`METHOD:CANCEL`) and removed addresses are deleted – their links stop working. `room` (since 0.16.0): another meeting room, null gives it back; left out, the booking follows a new time – 409 when the room is taken then. */
+/** Change a meeting. Organiser and moderators (who may edit the meeting's space; without a space the workspace's owners and editors). A new time, title or agenda sends everyone an update (`SEQUENCE` + 1, same UID); a new time asks everyone to answer again. `members` and `emails` replace the lists: new people are invited, removed ones get a cancellation (`METHOD:CANCEL`) and removed addresses are deleted – their links stop working. `room` (since 0.16.0): another meeting room, null gives it back; left out, the booking follows a new time – 409 when the room is taken then. `allDay` (since 0.17.1): a whole day, or a time again; a guest link goes with it. */
 export type CommandSchedulingUpdate = {
   action: "scheduling.update";
   meetingId: string;
@@ -7100,6 +7188,7 @@ export type CommandSchedulingUpdate = {
   start?: string;
   timeZone?: string;
   duration?: number;
+  allDay?: boolean;
   rule?: unknown;
   members?: string[];
   emails?: {
@@ -7694,10 +7783,10 @@ export type CommandChatWebhookRevokeResult = {
 };
 
 /** One action of the interface, as sent by POST /api/command. */
-export type Command = CommandInboxApply | CommandInboxRules | CommandStudySettings | CommandStudyQueue | CommandStudyReview | CommandStudyReviews | CommandStudyReminder | CommandStudyUndo | CommandTicketNumbers | CommandTicketNext | CommandTimeUndoStart | CommandStudyPrefs | CommandStudyCards | CommandStudyCustom | CommandStudyOcclusionCreate | CommandStudyCard | CommandStudyCardUndo | CommandStudyInfo | CommandStudyHistory | CommandStudyParams | CommandStudyOptimize | CommandStudyDue | CommandStudyStats | CommandWorkspaceCreate | CommandWorkspaceUpdate | CommandWorkspaceTheme | CommandWorkspaceBranding | CommandWorkspaceBrandingRemove | CommandWorkspaceLinkRules | CommandWorkspacePrintPresets | CommandPdfTemplateList | CommandPdfTemplateGet | CommandPdfTemplateSave | CommandPdfTemplateDelete | CommandProfilePrint | CommandProfilePlainLook | CommandProfilePersonalLook | CommandProfileFont | CommandProfileTextSize | CommandProfileSidebarTools | CommandProfileTextMenu | CommandProfilePageIcon | CommandProfileExternalLinkIcon | CommandProfileVocabularyMarks | CommandProfileDiscoveryPanels | CommandProfileDiscoveryFold | CommandProfileQuoteShortcut | CommandProfileGoogleEmbedsAuto | CommandProfileNextcloudEmbedsAuto | CommandProfileFormattingToolbar | CommandProfileToolbarLayout | CommandProfileToolbarLayoutState | CommandProfileMotion | CommandProfileCorners | CommandProfileInstallHint | CommandProfileFullWidthPages | CommandProfileCommentMargin | CommandProfileSubpageList | CommandProfilePageComments | CommandProfileStrikeDoneTasks | CommandProfileWhiteboardCanvas | CommandProfilePageOpen | CommandProfileSidebarTabs | CommandProfileSidebarTabLayout | CommandProfileSidebarLayout | CommandProfileSidebarLayoutState | CommandProfileWorkspaceOrder | CommandProfilePageMode | CommandProfileNotificationSound | CommandProfileTaskDoneSound | CommandProfileClock | CommandProfilePostponeOptions | CommandProfileStartScreen | CommandProfileDefaultSpace | CommandProfileUpdateNotes | CommandProfileSettingsLevel | CommandProfileModules | CommandFeaturesCounts | CommandWorkspaceModules | CommandWorkspaceDiscoveryPanels | CommandProfileHtmlScripts | CommandProfileHtmlScriptsClear | CommandReleaseNotesList | CommandSpaceCreate | CommandSpaceOverview | CommandSpaceMove | CommandSpaceUpdate | CommandSpaceReorder | CommandSpaceReorderChildren | CommandPageCreate | CommandBlockIds | CommandPageUpdate | CommandE2eeAppend | CommandE2eeFileMeta | CommandE2eeFileMove | CommandPageOwner | CommandPageReview | CommandPageAliases | CommandPageProperties | CommandPagesTag | CommandTagSave | CommandCollectionCreate | CommandCollectionUpdate | CommandPropertySave | CommandTagScope | CommandTagUsage | CommandTagMergeMany | CommandTagDeleteMany | CommandTagScopeMany | CommandPropertyScope | CommandGroupRename | CommandGroupUsage | CommandGroupDelete | CommandSpaceAccess | CommandMetaUsage | CommandPageMoveCheck | CommandTemplateCopy | CommandTemplateDependencies | CommandTemplateProperties | CommandRowRepeat | CommandDatabaseSettings | CommandPageMove | CommandPageDelete | CommandPageArchive | CommandPageUnarchive | CommandPageRestore | CommandPagePurge | CommandFileDelete | CommandFilesDeleteUnused | CommandFileRestore | CommandFilePurge | CommandFileRename | CommandFileMove | CommandFileMoveCheck | CommandFolderSameNames | CommandFolderCheckTree | CommandFolderCreateTree | CommandCollectCreate | CommandCollectUpdate | CommandCollectRenew | CommandCollectDelete | CommandFileCopy | CommandMediaUse | CommandMediaToRecord | CommandMediaToPage | CommandFilesMerge | CommandTemplatePurge | CommandTemplateDraft | CommandTemplateDraftDiscard | CommandTemplateContent | CommandTrashEmpty | CommandPageDuplicate | CommandPageFollow | CommandPageCollapseProperties | CommandDatabaseCollapseRecordProperties | CommandDatabaseCollapseRelated | CommandDatabaseFeedFolds | CommandViewPersonalFilters | CommandJournalCompletedMine | CommandSidebarState | CommandTaskAdd | CommandTaskUpdate | CommandTaskDelete | CommandTaskRestore | CommandTaskMove | CommandTaskMoveUndo | CommandTasksBatch | CommandTasksBatchUndo | CommandTasksAssignable | CommandTaskMoveTargets | CommandPageReminderSet | CommandPageReminderDelete | CommandPageReminderList | CommandTaskTarget | CommandTasksUnassigned | CommandTasksFolded | CommandTasksProperties | CommandTasksSeen | CommandFavorite | CommandFavoriteToday | CommandDatabaseUpdate | CommandRowCreate | CommandRowUpdate | CommandRowDelete | CommandWhiteboardToRecords | CommandPageToRecord | CommandPagesToRecordsPlan | CommandPagesToRecords | CommandPageTasksToDatabase | CommandPageTasksToDatabaseUndo | CommandRowsImport | CommandRowsImportMatch | CommandRowsImportRelations | CommandCommentCreate | CommandCommentResolve | CommandCommentEdit | CommandCommentDelete | CommandCommentRemove | CommandMemberInvite | CommandInviteLinkCreate | CommandInviteLinkRevoke | CommandCalendarFeed | CommandCalendarFeedRevoke | CommandDashboardSave | CommandDashboardFlowlet | CommandDatabaseFlowlet | CommandNotebookSheetAdd | CommandWebhookDelete | CommandInboundSave | CommandInboundReview | CommandInboundRotate | CommandInboundDelete | CommandIssueSyncConnect | CommandIssueSyncDisconnect | CommandIssueSyncMap | CommandIssueSyncUnmap | CommandCalendarSyncMap | CommandCalendarSyncUnmap | CommandCalendarSyncDisconnect | CommandMeetingNote | CommandNotificationWeekly | CommandShortcutsSave | CommandHomeSave | CommandChatChannelCreate | CommandChatChannelUpdate | CommandChatChannelJoin | CommandChatChannelAdmins | CommandChatDmOpen | CommandChatSend | CommandChatEdit | CommandChatDelete | CommandChatReact | CommandChatRead | CommandChatNotify | CommandChatToTask | CommandChatRetention | CommandChatPin | CommandChatSchedule | CommandChatScheduleCancel | CommandChatRemind | CommandChatReceipts | CommandSchedulingCreate | CommandSchedulingUpdate | CommandSchedulingCancel | CommandSchedulingRespond | CommandSchedulingVote | CommandSchedulingDecide | CommandSchedulingMinutes | CommandSchedulingActions | CommandSchedulingGuestLink | CommandSchedulingGuest | CommandSchedulingFreebusy | CommandAppointmentsPage | CommandAppointmentsCreate | CommandAppointmentsUpdate | CommandAppointmentsDelete | CommandAppointmentsCalendars | CommandAppointmentsCalendarAnswer | CommandAppointmentsLink | CommandAppointmentsLinkDelete | CommandAppointmentsNoShow | CommandAppointmentsTeam | CommandAppointmentsTeamDelete | CommandAppointmentsTeamMember | CommandAppointmentsTeamAnswer | CommandAppointmentsHost | CommandAppointmentsCancel | CommandChatStatus | CommandChatDnd | CommandChatQuiet | CommandChatTyping | CommandChatShowTyping | CommandChatWebhookCreate | CommandChatWebhookRegenerate | CommandChatWebhookRevoke | CommandOther;
+export type Command = CommandInboxApply | CommandInboxRules | CommandStudySettings | CommandStudyQueue | CommandStudyReview | CommandStudyReviews | CommandStudyReminder | CommandStudyUndo | CommandTicketNumbers | CommandTicketNext | CommandTimeUndoStart | CommandStudyPrefs | CommandStudyCards | CommandStudyCustom | CommandStudyOcclusionCreate | CommandStudyCard | CommandStudyCardUndo | CommandStudyInfo | CommandStudyHistory | CommandStudyParams | CommandStudyOptimize | CommandStudyDue | CommandStudyStats | CommandWorkspaceCreate | CommandWorkspaceUpdate | CommandWorkspaceTheme | CommandWorkspaceBranding | CommandWorkspaceBrandingRemove | CommandWorkspaceLinkRules | CommandWorkspacePrintPresets | CommandPdfTemplateList | CommandPdfTemplateGet | CommandPdfTemplateSave | CommandPdfTemplateDelete | CommandProfilePrint | CommandProfilePlainLook | CommandProfilePersonalLook | CommandProfileFont | CommandProfileTextSize | CommandProfileSidebarTools | CommandProfileTextMenu | CommandProfilePageIcon | CommandProfileExternalLinkIcon | CommandProfileVocabularyMarks | CommandProfileDiscoveryPanels | CommandProfileDiscoveryFold | CommandProfileQuoteShortcut | CommandProfileGoogleEmbedsAuto | CommandProfileNextcloudEmbedsAuto | CommandProfileFormattingToolbar | CommandProfileToolbarLayout | CommandProfileToolbarLayoutState | CommandProfileMotion | CommandProfileCorners | CommandProfileInstallHint | CommandProfileFullWidthPages | CommandProfileCommentMargin | CommandProfileSubpageList | CommandProfilePageComments | CommandProfileStrikeDoneTasks | CommandProfileWhiteboardCanvas | CommandProfilePageOpen | CommandProfileSidebarTabs | CommandProfileSidebarTabLayout | CommandProfileSidebarLayout | CommandProfileSidebarLayoutState | CommandProfileWorkspaceOrder | CommandProfilePageMode | CommandProfileNotificationSound | CommandProfileTaskDoneSound | CommandProfileClock | CommandProfilePostponeOptions | CommandProfileStartScreen | CommandProfileDefaultSpace | CommandProfileUpdateNotes | CommandProfileSettingsLevel | CommandProfileModules | CommandFeaturesCounts | CommandWorkspaceModules | CommandWorkspaceDiscoveryPanels | CommandProfileHtmlScripts | CommandProfileHtmlScriptsClear | CommandReleaseNotesList | CommandSpaceCreate | CommandSpaceOverview | CommandSpaceMove | CommandSpaceUpdate | CommandSpaceReorder | CommandSpaceReorderChildren | CommandPageCreate | CommandBlockIds | CommandPageUpdate | CommandE2eeAppend | CommandE2eeFileMeta | CommandE2eeFileMove | CommandPageOwner | CommandPageReview | CommandPageAliases | CommandPageProperties | CommandPagesTag | CommandTagSave | CommandCollectionCreate | CommandCollectionUpdate | CommandPropertySave | CommandTagScope | CommandTagUsage | CommandTagMergeMany | CommandTagDeleteMany | CommandTagScopeMany | CommandPropertyScope | CommandGroupRename | CommandGroupUsage | CommandGroupDelete | CommandSpaceAccess | CommandMetaUsage | CommandPageMoveCheck | CommandPageMovePlaces | CommandTemplateCopy | CommandTemplateDependencies | CommandTemplateProperties | CommandRowRepeat | CommandDatabaseSettings | CommandPageMove | CommandPageDelete | CommandPageArchive | CommandPageUnarchive | CommandPageRestore | CommandPagePurge | CommandFileDelete | CommandFilesDeleteUnused | CommandFileRestore | CommandFilePurge | CommandFileRename | CommandFileMove | CommandFileMoveCheck | CommandFolderSameNames | CommandFolderCheckTree | CommandFolderCreateTree | CommandCollectCreate | CommandCollectUpdate | CommandCollectRenew | CommandCollectDelete | CommandFileCopy | CommandMediaUse | CommandMediaToRecord | CommandMediaToPage | CommandFilesMerge | CommandTemplatePurge | CommandTemplateDraft | CommandTemplateDraftDiscard | CommandTemplateContent | CommandTrashEmpty | CommandPageDuplicate | CommandPageFollow | CommandPageCollapseProperties | CommandDatabaseCollapseRecordProperties | CommandDatabaseCollapseRelated | CommandDatabaseFeedFolds | CommandDatabaseLastView | CommandViewPersonalFilters | CommandJournalCompletedMine | CommandSidebarState | CommandTaskAdd | CommandTaskUpdate | CommandTaskDelete | CommandTaskRestore | CommandTaskMove | CommandTaskMoveUndo | CommandTasksBatch | CommandTasksBatchUndo | CommandTasksAssignable | CommandTaskMoveTargets | CommandPageReminderSet | CommandPageReminderDelete | CommandPageReminderList | CommandTaskTarget | CommandTasksUnassigned | CommandTasksFolded | CommandTasksProperties | CommandTasksSeen | CommandFavorite | CommandFavoriteToday | CommandDatabaseUpdate | CommandRowCreate | CommandRowUpdate | CommandRowDelete | CommandWhiteboardToRecords | CommandPageToRecord | CommandPagesToRecordsPlan | CommandPagesToRecords | CommandPageTasksToDatabase | CommandPageTasksToDatabaseUndo | CommandRowsImport | CommandRowsImportMatch | CommandRowsImportRelations | CommandCommentCreate | CommandCommentResolve | CommandCommentEdit | CommandCommentDelete | CommandCommentRemove | CommandMemberInvite | CommandInviteLinkCreate | CommandInviteLinkRevoke | CommandCalendarFeed | CommandCalendarFeedRevoke | CommandDashboardSave | CommandDashboardFlowlet | CommandDatabaseFlowlet | CommandNotebookSheetAdd | CommandWebhookDelete | CommandInboundSave | CommandInboundReview | CommandInboundRotate | CommandInboundDelete | CommandIssueSyncConnect | CommandIssueSyncDisconnect | CommandIssueSyncMap | CommandIssueSyncUnmap | CommandCalendarSyncMap | CommandCalendarSyncUnmap | CommandCalendarSyncDisconnect | CommandIcalCalendarAdd | CommandIcalCalendarUpdate | CommandIcalCalendarRemove | CommandMeetingNote | CommandNotificationWeekly | CommandShortcutsSave | CommandHomeSave | CommandChatChannelCreate | CommandChatChannelUpdate | CommandChatChannelJoin | CommandChatChannelAdmins | CommandChatDmOpen | CommandChatSend | CommandChatEdit | CommandChatDelete | CommandChatReact | CommandChatRead | CommandChatNotify | CommandChatToTask | CommandChatRetention | CommandChatPin | CommandChatSchedule | CommandChatScheduleCancel | CommandChatRemind | CommandChatReceipts | CommandSchedulingCreate | CommandSchedulingUpdate | CommandSchedulingCancel | CommandSchedulingRespond | CommandSchedulingVote | CommandSchedulingDecide | CommandSchedulingMinutes | CommandSchedulingActions | CommandSchedulingGuestLink | CommandSchedulingGuest | CommandSchedulingFreebusy | CommandAppointmentsPage | CommandAppointmentsCreate | CommandAppointmentsUpdate | CommandAppointmentsDelete | CommandAppointmentsCalendars | CommandAppointmentsCalendarAnswer | CommandAppointmentsLink | CommandAppointmentsLinkDelete | CommandAppointmentsNoShow | CommandAppointmentsTeam | CommandAppointmentsTeamDelete | CommandAppointmentsTeamMember | CommandAppointmentsTeamAnswer | CommandAppointmentsHost | CommandAppointmentsCancel | CommandChatStatus | CommandChatDnd | CommandChatQuiet | CommandChatTyping | CommandChatShowTyping | CommandChatWebhookCreate | CommandChatWebhookRegenerate | CommandChatWebhookRevoke | CommandOther;
 
 /** The result of a command action, by the action sent. */
-export type CommandResultOf<A extends Command> = A extends { action: "inbox.apply" } ? CommandInboxApplyResult : A extends { action: "inbox.rules" } ? CommandInboxRulesResult : A extends { action: "study.settings" } ? CommandStudySettingsResult : A extends { action: "study.queue" } ? CommandStudyQueueResult : A extends { action: "study.review" } ? CommandStudyReviewResult : A extends { action: "study.reviews" } ? CommandStudyReviewsResult : A extends { action: "study.reminder" } ? CommandStudyReminderResult : A extends { action: "study.undo" } ? CommandStudyUndoResult : A extends { action: "ticket.numbers" } ? CommandTicketNumbersResult : A extends { action: "ticket.next" } ? CommandTicketNextResult : A extends { action: "time.undoStart" } ? CommandTimeUndoStartResult : A extends { action: "study.prefs" } ? CommandStudyPrefsResult : A extends { action: "study.cards" } ? CommandStudyCardsResult : A extends { action: "study.custom" } ? CommandStudyCustomResult : A extends { action: "study.occlusion.create" } ? CommandStudyOcclusionCreateResult : A extends { action: "study.card" } ? CommandStudyCardResult : A extends { action: "study.card.undo" } ? CommandStudyCardUndoResult : A extends { action: "study.info" } ? CommandStudyInfoResult : A extends { action: "study.history" } ? CommandStudyHistoryResult : A extends { action: "study.params" } ? CommandStudyParamsResult : A extends { action: "study.optimize" } ? CommandStudyOptimizeResult : A extends { action: "study.due" } ? CommandStudyDueResult : A extends { action: "study.stats" } ? CommandStudyStatsResult : A extends { action: "workspace.create" } ? CommandWorkspaceCreateResult : A extends { action: "workspace.update" } ? CommandWorkspaceUpdateResult : A extends { action: "workspace.theme" } ? CommandWorkspaceThemeResult : A extends { action: "workspace.branding" } ? CommandWorkspaceBrandingResult : A extends { action: "workspace.branding.remove" } ? CommandWorkspaceBrandingRemoveResult : A extends { action: "workspace.linkRules" } ? CommandWorkspaceLinkRulesResult : A extends { action: "workspace.printPresets" } ? CommandWorkspacePrintPresetsResult : A extends { action: "pdfTemplate.list" } ? CommandPdfTemplateListResult : A extends { action: "pdfTemplate.get" } ? CommandPdfTemplateGetResult : A extends { action: "pdfTemplate.save" } ? CommandPdfTemplateSaveResult : A extends { action: "pdfTemplate.delete" } ? CommandPdfTemplateDeleteResult : A extends { action: "profile.print" } ? CommandProfilePrintResult : A extends { action: "profile.plainLook" } ? CommandProfilePlainLookResult : A extends { action: "profile.personalLook" } ? CommandProfilePersonalLookResult : A extends { action: "profile.font" } ? CommandProfileFontResult : A extends { action: "profile.textSize" } ? CommandProfileTextSizeResult : A extends { action: "profile.sidebarTools" } ? CommandProfileSidebarToolsResult : A extends { action: "profile.textMenu" } ? CommandProfileTextMenuResult : A extends { action: "profile.pageIcon" } ? CommandProfilePageIconResult : A extends { action: "profile.externalLinkIcon" } ? CommandProfileExternalLinkIconResult : A extends { action: "profile.vocabularyMarks" } ? CommandProfileVocabularyMarksResult : A extends { action: "profile.discoveryPanels" } ? CommandProfileDiscoveryPanelsResult : A extends { action: "profile.discoveryFold" } ? CommandProfileDiscoveryFoldResult : A extends { action: "profile.quoteShortcut" } ? CommandProfileQuoteShortcutResult : A extends { action: "profile.googleEmbedsAuto" } ? CommandProfileGoogleEmbedsAutoResult : A extends { action: "profile.nextcloudEmbedsAuto" } ? CommandProfileNextcloudEmbedsAutoResult : A extends { action: "profile.formattingToolbar" } ? CommandProfileFormattingToolbarResult : A extends { action: "profile.toolbarLayout" } ? CommandProfileToolbarLayoutResult : A extends { action: "profile.toolbarLayoutState" } ? CommandProfileToolbarLayoutStateResult : A extends { action: "profile.motion" } ? CommandProfileMotionResult : A extends { action: "profile.corners" } ? CommandProfileCornersResult : A extends { action: "profile.installHint" } ? CommandProfileInstallHintResult : A extends { action: "profile.fullWidthPages" } ? CommandProfileFullWidthPagesResult : A extends { action: "profile.commentMargin" } ? CommandProfileCommentMarginResult : A extends { action: "profile.subpageList" } ? CommandProfileSubpageListResult : A extends { action: "profile.pageComments" } ? CommandProfilePageCommentsResult : A extends { action: "profile.strikeDoneTasks" } ? CommandProfileStrikeDoneTasksResult : A extends { action: "profile.whiteboardCanvas" } ? CommandProfileWhiteboardCanvasResult : A extends { action: "profile.pageOpen" } ? CommandProfilePageOpenResult : A extends { action: "profile.sidebarTabs" } ? CommandProfileSidebarTabsResult : A extends { action: "profile.sidebarTabLayout" } ? CommandProfileSidebarTabLayoutResult : A extends { action: "profile.sidebarLayout" } ? CommandProfileSidebarLayoutResult : A extends { action: "profile.sidebarLayoutState" } ? CommandProfileSidebarLayoutStateResult : A extends { action: "profile.workspaceOrder" } ? CommandProfileWorkspaceOrderResult : A extends { action: "profile.pageMode" } ? CommandProfilePageModeResult : A extends { action: "profile.notificationSound" } ? CommandProfileNotificationSoundResult : A extends { action: "profile.taskDoneSound" } ? CommandProfileTaskDoneSoundResult : A extends { action: "profile.clock" } ? CommandProfileClockResult : A extends { action: "profile.postponeOptions" } ? CommandProfilePostponeOptionsResult : A extends { action: "profile.startScreen" } ? CommandProfileStartScreenResult : A extends { action: "profile.defaultSpace" } ? CommandProfileDefaultSpaceResult : A extends { action: "profile.updateNotes" } ? CommandProfileUpdateNotesResult : A extends { action: "profile.settingsLevel" } ? CommandProfileSettingsLevelResult : A extends { action: "profile.modules" } ? CommandProfileModulesResult : A extends { action: "features.counts" } ? CommandFeaturesCountsResult : A extends { action: "workspace.modules" } ? CommandWorkspaceModulesResult : A extends { action: "workspace.discoveryPanels" } ? CommandWorkspaceDiscoveryPanelsResult : A extends { action: "profile.htmlScripts" } ? CommandProfileHtmlScriptsResult : A extends { action: "profile.htmlScriptsClear" } ? CommandProfileHtmlScriptsClearResult : A extends { action: "releaseNotes.list" } ? CommandReleaseNotesListResult : A extends { action: "space.create" } ? CommandSpaceCreateResult : A extends { action: "space.overview" } ? CommandSpaceOverviewResult : A extends { action: "space.move" } ? CommandSpaceMoveResult : A extends { action: "space.update" } ? CommandSpaceUpdateResult : A extends { action: "space.reorder" } ? CommandSpaceReorderResult : A extends { action: "space.reorderChildren" } ? CommandSpaceReorderChildrenResult : A extends { action: "page.create" } ? CommandPageCreateResult : A extends { action: "block.ids" } ? CommandBlockIdsResult : A extends { action: "page.update" } ? CommandPageUpdateResult : A extends { action: "e2ee.append" } ? CommandE2eeAppendResult : A extends { action: "e2ee.file.meta" } ? CommandE2eeFileMetaResult : A extends { action: "e2ee.file.move" } ? CommandE2eeFileMoveResult : A extends { action: "page.owner" } ? CommandPageOwnerResult : A extends { action: "page.review" } ? CommandPageReviewResult : A extends { action: "page.aliases" } ? CommandPageAliasesResult : A extends { action: "page.properties" } ? CommandPagePropertiesResult : A extends { action: "pages.tag" } ? CommandPagesTagResult : A extends { action: "tag.save" } ? CommandTagSaveResult : A extends { action: "collection.create" } ? CommandCollectionCreateResult : A extends { action: "collection.update" } ? CommandCollectionUpdateResult : A extends { action: "property.save" } ? CommandPropertySaveResult : A extends { action: "tag.scope" } ? CommandTagScopeResult : A extends { action: "tag.usage" } ? CommandTagUsageResult : A extends { action: "tag.mergeMany" } ? CommandTagMergeManyResult : A extends { action: "tag.deleteMany" } ? CommandTagDeleteManyResult : A extends { action: "tag.scopeMany" } ? CommandTagScopeManyResult : A extends { action: "property.scope" } ? CommandPropertyScopeResult : A extends { action: "group.rename" } ? CommandGroupRenameResult : A extends { action: "group.usage" } ? CommandGroupUsageResult : A extends { action: "group.delete" } ? CommandGroupDeleteResult : A extends { action: "space.access" } ? CommandSpaceAccessResult : A extends { action: "meta.usage" } ? CommandMetaUsageResult : A extends { action: "page.moveCheck" } ? CommandPageMoveCheckResult : A extends { action: "template.copy" } ? CommandTemplateCopyResult : A extends { action: "template.dependencies" } ? CommandTemplateDependenciesResult : A extends { action: "template.properties" } ? CommandTemplatePropertiesResult : A extends { action: "row.repeat" } ? CommandRowRepeatResult : A extends { action: "page.move" } ? CommandPageMoveResult : A extends { action: "page.delete" } ? CommandPageDeleteResult : A extends { action: "page.archive" } ? CommandPageArchiveResult : A extends { action: "page.unarchive" } ? CommandPageUnarchiveResult : A extends { action: "page.restore" } ? CommandPageRestoreResult : A extends { action: "page.purge" } ? CommandPagePurgeResult : A extends { action: "file.delete" } ? CommandFileDeleteResult : A extends { action: "files.deleteUnused" } ? CommandFilesDeleteUnusedResult : A extends { action: "file.restore" } ? CommandFileRestoreResult : A extends { action: "file.purge" } ? CommandFilePurgeResult : A extends { action: "file.rename" } ? CommandFileRenameResult : A extends { action: "file.move" } ? CommandFileMoveResult : A extends { action: "file.moveCheck" } ? CommandFileMoveCheckResult : A extends { action: "folder.sameNames" } ? CommandFolderSameNamesResult : A extends { action: "folder.checkTree" } ? CommandFolderCheckTreeResult : A extends { action: "folder.createTree" } ? CommandFolderCreateTreeResult : A extends { action: "collect.create" } ? CommandCollectCreateResult : A extends { action: "collect.update" } ? CommandCollectUpdateResult : A extends { action: "collect.renew" } ? CommandCollectRenewResult : A extends { action: "collect.delete" } ? CommandCollectDeleteResult : A extends { action: "file.copy" } ? CommandFileCopyResult : A extends { action: "media.use" } ? CommandMediaUseResult : A extends { action: "media.toRecord" } ? CommandMediaToRecordResult : A extends { action: "media.toPage" } ? CommandMediaToPageResult : A extends { action: "files.merge" } ? CommandFilesMergeResult : A extends { action: "template.purge" } ? CommandTemplatePurgeResult : A extends { action: "template.draft" } ? CommandTemplateDraftResult : A extends { action: "template.draft.discard" } ? CommandTemplateDraftDiscardResult : A extends { action: "template.content" } ? CommandTemplateContentResult : A extends { action: "trash.empty" } ? CommandTrashEmptyResult : A extends { action: "page.follow" } ? CommandPageFollowResult : A extends { action: "page.collapseProperties" } ? CommandPageCollapsePropertiesResult : A extends { action: "database.collapseRecordProperties" } ? CommandDatabaseCollapseRecordPropertiesResult : A extends { action: "database.collapseRelated" } ? CommandDatabaseCollapseRelatedResult : A extends { action: "database.feedFolds" } ? CommandDatabaseFeedFoldsResult : A extends { action: "view.personalFilters" } ? CommandViewPersonalFiltersResult : A extends { action: "journal.completedMine" } ? CommandJournalCompletedMineResult : A extends { action: "sidebar.state" } ? CommandSidebarStateResult : A extends { action: "task.add" } ? CommandTaskAddResult : A extends { action: "task.update" } ? CommandTaskUpdateResult : A extends { action: "task.delete" } ? CommandTaskDeleteResult : A extends { action: "task.restore" } ? CommandTaskRestoreResult : A extends { action: "task.move" } ? CommandTaskMoveResult : A extends { action: "task.move.undo" } ? CommandTaskMoveUndoResult : A extends { action: "tasks.batch" } ? CommandTasksBatchResult : A extends { action: "tasks.batch.undo" } ? CommandTasksBatchUndoResult : A extends { action: "tasks.assignable" } ? CommandTasksAssignableResult : A extends { action: "task.moveTargets" } ? CommandTaskMoveTargetsResult : A extends { action: "pageReminder.set" } ? CommandPageReminderSetResult : A extends { action: "pageReminder.delete" } ? CommandPageReminderDeleteResult : A extends { action: "pageReminder.list" } ? CommandPageReminderListResult : A extends { action: "task.target" } ? CommandTaskTargetResult : A extends { action: "tasks.unassigned" } ? CommandTasksUnassignedResult : A extends { action: "tasks.folded" } ? CommandTasksFoldedResult : A extends { action: "tasks.properties" } ? CommandTasksPropertiesResult : A extends { action: "tasks.seen" } ? CommandTasksSeenResult : A extends { action: "favorite" } ? CommandFavoriteResult : A extends { action: "favorite.today" } ? CommandFavoriteTodayResult : A extends { action: "database.update" } ? CommandDatabaseUpdateResult : A extends { action: "row.create" } ? CommandRowCreateResult : A extends { action: "row.update" } ? CommandRowUpdateResult : A extends { action: "row.delete" } ? CommandRowDeleteResult : A extends { action: "whiteboard.toRecords" } ? CommandWhiteboardToRecordsResult : A extends { action: "page.toRecord" } ? CommandPageToRecordResult : A extends { action: "pages.toRecordsPlan" } ? CommandPagesToRecordsPlanResult : A extends { action: "pages.toRecords" } ? CommandPagesToRecordsResult : A extends { action: "page.tasksToDatabase" } ? CommandPageTasksToDatabaseResult : A extends { action: "page.tasksToDatabase.undo" } ? CommandPageTasksToDatabaseUndoResult : A extends { action: "rows.import" } ? CommandRowsImportResult : A extends { action: "rows.import.match" } ? CommandRowsImportMatchResult : A extends { action: "rows.import.relations" } ? CommandRowsImportRelationsResult : A extends { action: "comment.create" } ? CommandCommentCreateResult : A extends { action: "comment.resolve" } ? CommandCommentResolveResult : A extends { action: "comment.edit" } ? CommandCommentEditResult : A extends { action: "comment.delete" } ? CommandCommentDeleteResult : A extends { action: "comment.remove" } ? CommandCommentRemoveResult : A extends { action: "inviteLink.create" } ? CommandInviteLinkCreateResult : A extends { action: "inviteLink.revoke" } ? CommandInviteLinkRevokeResult : A extends { action: "calendar.feed.revoke" } ? CommandCalendarFeedRevokeResult : A extends { action: "dashboard.save" } ? CommandDashboardSaveResult : A extends { action: "dashboard.flowlet" } ? CommandDashboardFlowletResult : A extends { action: "database.flowlet" } ? CommandDatabaseFlowletResult : A extends { action: "notebook.sheet.add" } ? CommandNotebookSheetAddResult : A extends { action: "webhook.delete" } ? CommandWebhookDeleteResult : A extends { action: "inbound.save" } ? CommandInboundSaveResult : A extends { action: "inbound.review" } ? CommandInboundReviewResult : A extends { action: "inbound.rotate" } ? CommandInboundRotateResult : A extends { action: "inbound.delete" } ? CommandInboundDeleteResult : A extends { action: "issueSync.connect" } ? CommandIssueSyncConnectResult : A extends { action: "issueSync.disconnect" } ? CommandIssueSyncDisconnectResult : A extends { action: "issueSync.map" } ? CommandIssueSyncMapResult : A extends { action: "issueSync.unmap" } ? CommandIssueSyncUnmapResult : A extends { action: "calendarSync.map" } ? CommandCalendarSyncMapResult : A extends { action: "calendarSync.unmap" } ? CommandCalendarSyncUnmapResult : A extends { action: "calendarSync.disconnect" } ? CommandCalendarSyncDisconnectResult : A extends { action: "meeting.note" } ? CommandMeetingNoteResult : A extends { action: "notification.weekly" } ? CommandNotificationWeeklyResult : A extends { action: "shortcuts.save" } ? CommandShortcutsSaveResult : A extends { action: "home.save" } ? CommandHomeSaveResult : A extends { action: "chat.channel.create" } ? CommandChatChannelCreateResult : A extends { action: "chat.channel.update" } ? CommandChatChannelUpdateResult : A extends { action: "chat.channel.join" } ? CommandChatChannelJoinResult : A extends { action: "chat.channel.admins" } ? CommandChatChannelAdminsResult : A extends { action: "chat.dm.open" } ? CommandChatDmOpenResult : A extends { action: "chat.send" } ? CommandChatSendResult : A extends { action: "chat.edit" } ? CommandChatEditResult : A extends { action: "chat.delete" } ? CommandChatDeleteResult : A extends { action: "chat.react" } ? CommandChatReactResult : A extends { action: "chat.read" } ? CommandChatReadResult : A extends { action: "chat.notify" } ? CommandChatNotifyResult : A extends { action: "chat.toTask" } ? CommandChatToTaskResult : A extends { action: "chat.retention" } ? CommandChatRetentionResult : A extends { action: "chat.pin" } ? CommandChatPinResult : A extends { action: "chat.schedule" } ? CommandChatScheduleResult : A extends { action: "chat.schedule.cancel" } ? CommandChatScheduleCancelResult : A extends { action: "chat.remind" } ? CommandChatRemindResult : A extends { action: "chat.receipts" } ? CommandChatReceiptsResult : A extends { action: "scheduling.create" } ? CommandSchedulingCreateResult : A extends { action: "scheduling.update" } ? CommandSchedulingUpdateResult : A extends { action: "scheduling.cancel" } ? CommandSchedulingCancelResult : A extends { action: "scheduling.respond" } ? CommandSchedulingRespondResult : A extends { action: "scheduling.vote" } ? CommandSchedulingVoteResult : A extends { action: "scheduling.decide" } ? CommandSchedulingDecideResult : A extends { action: "scheduling.minutes" } ? CommandSchedulingMinutesResult : A extends { action: "scheduling.actions" } ? CommandSchedulingActionsResult : A extends { action: "scheduling.guestLink" } ? CommandSchedulingGuestLinkResult : A extends { action: "scheduling.guest" } ? CommandSchedulingGuestResult : A extends { action: "scheduling.freebusy" } ? CommandSchedulingFreebusyResult : A extends { action: "appointments.page" } ? CommandAppointmentsPageResult : A extends { action: "appointments.create" } ? CommandAppointmentsCreateResult : A extends { action: "appointments.update" } ? CommandAppointmentsUpdateResult : A extends { action: "appointments.delete" } ? CommandAppointmentsDeleteResult : A extends { action: "appointments.calendars" } ? CommandAppointmentsCalendarsResult : A extends { action: "appointments.calendarAnswer" } ? CommandAppointmentsCalendarAnswerResult : A extends { action: "appointments.link" } ? CommandAppointmentsLinkResult : A extends { action: "appointments.linkDelete" } ? CommandAppointmentsLinkDeleteResult : A extends { action: "appointments.noShow" } ? CommandAppointmentsNoShowResult : A extends { action: "appointments.team" } ? CommandAppointmentsTeamResult : A extends { action: "appointments.teamDelete" } ? CommandAppointmentsTeamDeleteResult : A extends { action: "appointments.teamMember" } ? CommandAppointmentsTeamMemberResult : A extends { action: "appointments.teamAnswer" } ? CommandAppointmentsTeamAnswerResult : A extends { action: "appointments.host" } ? CommandAppointmentsHostResult : A extends { action: "appointments.cancel" } ? CommandAppointmentsCancelResult : A extends { action: "chat.status" } ? CommandChatStatusResult : A extends { action: "chat.dnd" } ? CommandChatDndResult : A extends { action: "chat.quiet" } ? CommandChatQuietResult : A extends { action: "chat.typing" } ? CommandChatTypingResult : A extends { action: "chat.showTyping" } ? CommandChatShowTypingResult : A extends { action: "chat.webhook.create" } ? CommandChatWebhookCreateResult : A extends { action: "chat.webhook.regenerate" } ? CommandChatWebhookRegenerateResult : A extends { action: "chat.webhook.revoke" } ? CommandChatWebhookRevokeResult : CommandResult;
+export type CommandResultOf<A extends Command> = A extends { action: "inbox.apply" } ? CommandInboxApplyResult : A extends { action: "inbox.rules" } ? CommandInboxRulesResult : A extends { action: "study.settings" } ? CommandStudySettingsResult : A extends { action: "study.queue" } ? CommandStudyQueueResult : A extends { action: "study.review" } ? CommandStudyReviewResult : A extends { action: "study.reviews" } ? CommandStudyReviewsResult : A extends { action: "study.reminder" } ? CommandStudyReminderResult : A extends { action: "study.undo" } ? CommandStudyUndoResult : A extends { action: "ticket.numbers" } ? CommandTicketNumbersResult : A extends { action: "ticket.next" } ? CommandTicketNextResult : A extends { action: "time.undoStart" } ? CommandTimeUndoStartResult : A extends { action: "study.prefs" } ? CommandStudyPrefsResult : A extends { action: "study.cards" } ? CommandStudyCardsResult : A extends { action: "study.custom" } ? CommandStudyCustomResult : A extends { action: "study.occlusion.create" } ? CommandStudyOcclusionCreateResult : A extends { action: "study.card" } ? CommandStudyCardResult : A extends { action: "study.card.undo" } ? CommandStudyCardUndoResult : A extends { action: "study.info" } ? CommandStudyInfoResult : A extends { action: "study.history" } ? CommandStudyHistoryResult : A extends { action: "study.params" } ? CommandStudyParamsResult : A extends { action: "study.optimize" } ? CommandStudyOptimizeResult : A extends { action: "study.due" } ? CommandStudyDueResult : A extends { action: "study.stats" } ? CommandStudyStatsResult : A extends { action: "workspace.create" } ? CommandWorkspaceCreateResult : A extends { action: "workspace.update" } ? CommandWorkspaceUpdateResult : A extends { action: "workspace.theme" } ? CommandWorkspaceThemeResult : A extends { action: "workspace.branding" } ? CommandWorkspaceBrandingResult : A extends { action: "workspace.branding.remove" } ? CommandWorkspaceBrandingRemoveResult : A extends { action: "workspace.linkRules" } ? CommandWorkspaceLinkRulesResult : A extends { action: "workspace.printPresets" } ? CommandWorkspacePrintPresetsResult : A extends { action: "pdfTemplate.list" } ? CommandPdfTemplateListResult : A extends { action: "pdfTemplate.get" } ? CommandPdfTemplateGetResult : A extends { action: "pdfTemplate.save" } ? CommandPdfTemplateSaveResult : A extends { action: "pdfTemplate.delete" } ? CommandPdfTemplateDeleteResult : A extends { action: "profile.print" } ? CommandProfilePrintResult : A extends { action: "profile.plainLook" } ? CommandProfilePlainLookResult : A extends { action: "profile.personalLook" } ? CommandProfilePersonalLookResult : A extends { action: "profile.font" } ? CommandProfileFontResult : A extends { action: "profile.textSize" } ? CommandProfileTextSizeResult : A extends { action: "profile.sidebarTools" } ? CommandProfileSidebarToolsResult : A extends { action: "profile.textMenu" } ? CommandProfileTextMenuResult : A extends { action: "profile.pageIcon" } ? CommandProfilePageIconResult : A extends { action: "profile.externalLinkIcon" } ? CommandProfileExternalLinkIconResult : A extends { action: "profile.vocabularyMarks" } ? CommandProfileVocabularyMarksResult : A extends { action: "profile.discoveryPanels" } ? CommandProfileDiscoveryPanelsResult : A extends { action: "profile.discoveryFold" } ? CommandProfileDiscoveryFoldResult : A extends { action: "profile.quoteShortcut" } ? CommandProfileQuoteShortcutResult : A extends { action: "profile.googleEmbedsAuto" } ? CommandProfileGoogleEmbedsAutoResult : A extends { action: "profile.nextcloudEmbedsAuto" } ? CommandProfileNextcloudEmbedsAutoResult : A extends { action: "profile.formattingToolbar" } ? CommandProfileFormattingToolbarResult : A extends { action: "profile.toolbarLayout" } ? CommandProfileToolbarLayoutResult : A extends { action: "profile.toolbarLayoutState" } ? CommandProfileToolbarLayoutStateResult : A extends { action: "profile.motion" } ? CommandProfileMotionResult : A extends { action: "profile.corners" } ? CommandProfileCornersResult : A extends { action: "profile.installHint" } ? CommandProfileInstallHintResult : A extends { action: "profile.fullWidthPages" } ? CommandProfileFullWidthPagesResult : A extends { action: "profile.commentMargin" } ? CommandProfileCommentMarginResult : A extends { action: "profile.subpageList" } ? CommandProfileSubpageListResult : A extends { action: "profile.pageComments" } ? CommandProfilePageCommentsResult : A extends { action: "profile.strikeDoneTasks" } ? CommandProfileStrikeDoneTasksResult : A extends { action: "profile.whiteboardCanvas" } ? CommandProfileWhiteboardCanvasResult : A extends { action: "profile.pageOpen" } ? CommandProfilePageOpenResult : A extends { action: "profile.sidebarTabs" } ? CommandProfileSidebarTabsResult : A extends { action: "profile.sidebarTabLayout" } ? CommandProfileSidebarTabLayoutResult : A extends { action: "profile.sidebarLayout" } ? CommandProfileSidebarLayoutResult : A extends { action: "profile.sidebarLayoutState" } ? CommandProfileSidebarLayoutStateResult : A extends { action: "profile.workspaceOrder" } ? CommandProfileWorkspaceOrderResult : A extends { action: "profile.pageMode" } ? CommandProfilePageModeResult : A extends { action: "profile.notificationSound" } ? CommandProfileNotificationSoundResult : A extends { action: "profile.taskDoneSound" } ? CommandProfileTaskDoneSoundResult : A extends { action: "profile.clock" } ? CommandProfileClockResult : A extends { action: "profile.postponeOptions" } ? CommandProfilePostponeOptionsResult : A extends { action: "profile.startScreen" } ? CommandProfileStartScreenResult : A extends { action: "profile.defaultSpace" } ? CommandProfileDefaultSpaceResult : A extends { action: "profile.updateNotes" } ? CommandProfileUpdateNotesResult : A extends { action: "profile.settingsLevel" } ? CommandProfileSettingsLevelResult : A extends { action: "profile.modules" } ? CommandProfileModulesResult : A extends { action: "features.counts" } ? CommandFeaturesCountsResult : A extends { action: "workspace.modules" } ? CommandWorkspaceModulesResult : A extends { action: "workspace.discoveryPanels" } ? CommandWorkspaceDiscoveryPanelsResult : A extends { action: "profile.htmlScripts" } ? CommandProfileHtmlScriptsResult : A extends { action: "profile.htmlScriptsClear" } ? CommandProfileHtmlScriptsClearResult : A extends { action: "releaseNotes.list" } ? CommandReleaseNotesListResult : A extends { action: "space.create" } ? CommandSpaceCreateResult : A extends { action: "space.overview" } ? CommandSpaceOverviewResult : A extends { action: "space.move" } ? CommandSpaceMoveResult : A extends { action: "space.update" } ? CommandSpaceUpdateResult : A extends { action: "space.reorder" } ? CommandSpaceReorderResult : A extends { action: "space.reorderChildren" } ? CommandSpaceReorderChildrenResult : A extends { action: "page.create" } ? CommandPageCreateResult : A extends { action: "block.ids" } ? CommandBlockIdsResult : A extends { action: "page.update" } ? CommandPageUpdateResult : A extends { action: "e2ee.append" } ? CommandE2eeAppendResult : A extends { action: "e2ee.file.meta" } ? CommandE2eeFileMetaResult : A extends { action: "e2ee.file.move" } ? CommandE2eeFileMoveResult : A extends { action: "page.owner" } ? CommandPageOwnerResult : A extends { action: "page.review" } ? CommandPageReviewResult : A extends { action: "page.aliases" } ? CommandPageAliasesResult : A extends { action: "page.properties" } ? CommandPagePropertiesResult : A extends { action: "pages.tag" } ? CommandPagesTagResult : A extends { action: "tag.save" } ? CommandTagSaveResult : A extends { action: "collection.create" } ? CommandCollectionCreateResult : A extends { action: "collection.update" } ? CommandCollectionUpdateResult : A extends { action: "property.save" } ? CommandPropertySaveResult : A extends { action: "tag.scope" } ? CommandTagScopeResult : A extends { action: "tag.usage" } ? CommandTagUsageResult : A extends { action: "tag.mergeMany" } ? CommandTagMergeManyResult : A extends { action: "tag.deleteMany" } ? CommandTagDeleteManyResult : A extends { action: "tag.scopeMany" } ? CommandTagScopeManyResult : A extends { action: "property.scope" } ? CommandPropertyScopeResult : A extends { action: "group.rename" } ? CommandGroupRenameResult : A extends { action: "group.usage" } ? CommandGroupUsageResult : A extends { action: "group.delete" } ? CommandGroupDeleteResult : A extends { action: "space.access" } ? CommandSpaceAccessResult : A extends { action: "meta.usage" } ? CommandMetaUsageResult : A extends { action: "page.moveCheck" } ? CommandPageMoveCheckResult : A extends { action: "page.movePlaces" } ? CommandPageMovePlacesResult : A extends { action: "template.copy" } ? CommandTemplateCopyResult : A extends { action: "template.dependencies" } ? CommandTemplateDependenciesResult : A extends { action: "template.properties" } ? CommandTemplatePropertiesResult : A extends { action: "row.repeat" } ? CommandRowRepeatResult : A extends { action: "page.move" } ? CommandPageMoveResult : A extends { action: "page.delete" } ? CommandPageDeleteResult : A extends { action: "page.archive" } ? CommandPageArchiveResult : A extends { action: "page.unarchive" } ? CommandPageUnarchiveResult : A extends { action: "page.restore" } ? CommandPageRestoreResult : A extends { action: "page.purge" } ? CommandPagePurgeResult : A extends { action: "file.delete" } ? CommandFileDeleteResult : A extends { action: "files.deleteUnused" } ? CommandFilesDeleteUnusedResult : A extends { action: "file.restore" } ? CommandFileRestoreResult : A extends { action: "file.purge" } ? CommandFilePurgeResult : A extends { action: "file.rename" } ? CommandFileRenameResult : A extends { action: "file.move" } ? CommandFileMoveResult : A extends { action: "file.moveCheck" } ? CommandFileMoveCheckResult : A extends { action: "folder.sameNames" } ? CommandFolderSameNamesResult : A extends { action: "folder.checkTree" } ? CommandFolderCheckTreeResult : A extends { action: "folder.createTree" } ? CommandFolderCreateTreeResult : A extends { action: "collect.create" } ? CommandCollectCreateResult : A extends { action: "collect.update" } ? CommandCollectUpdateResult : A extends { action: "collect.renew" } ? CommandCollectRenewResult : A extends { action: "collect.delete" } ? CommandCollectDeleteResult : A extends { action: "file.copy" } ? CommandFileCopyResult : A extends { action: "media.use" } ? CommandMediaUseResult : A extends { action: "media.toRecord" } ? CommandMediaToRecordResult : A extends { action: "media.toPage" } ? CommandMediaToPageResult : A extends { action: "files.merge" } ? CommandFilesMergeResult : A extends { action: "template.purge" } ? CommandTemplatePurgeResult : A extends { action: "template.draft" } ? CommandTemplateDraftResult : A extends { action: "template.draft.discard" } ? CommandTemplateDraftDiscardResult : A extends { action: "template.content" } ? CommandTemplateContentResult : A extends { action: "trash.empty" } ? CommandTrashEmptyResult : A extends { action: "page.follow" } ? CommandPageFollowResult : A extends { action: "page.collapseProperties" } ? CommandPageCollapsePropertiesResult : A extends { action: "database.collapseRecordProperties" } ? CommandDatabaseCollapseRecordPropertiesResult : A extends { action: "database.collapseRelated" } ? CommandDatabaseCollapseRelatedResult : A extends { action: "database.feedFolds" } ? CommandDatabaseFeedFoldsResult : A extends { action: "database.lastView" } ? CommandDatabaseLastViewResult : A extends { action: "view.personalFilters" } ? CommandViewPersonalFiltersResult : A extends { action: "journal.completedMine" } ? CommandJournalCompletedMineResult : A extends { action: "sidebar.state" } ? CommandSidebarStateResult : A extends { action: "task.add" } ? CommandTaskAddResult : A extends { action: "task.update" } ? CommandTaskUpdateResult : A extends { action: "task.delete" } ? CommandTaskDeleteResult : A extends { action: "task.restore" } ? CommandTaskRestoreResult : A extends { action: "task.move" } ? CommandTaskMoveResult : A extends { action: "task.move.undo" } ? CommandTaskMoveUndoResult : A extends { action: "tasks.batch" } ? CommandTasksBatchResult : A extends { action: "tasks.batch.undo" } ? CommandTasksBatchUndoResult : A extends { action: "tasks.assignable" } ? CommandTasksAssignableResult : A extends { action: "task.moveTargets" } ? CommandTaskMoveTargetsResult : A extends { action: "pageReminder.set" } ? CommandPageReminderSetResult : A extends { action: "pageReminder.delete" } ? CommandPageReminderDeleteResult : A extends { action: "pageReminder.list" } ? CommandPageReminderListResult : A extends { action: "task.target" } ? CommandTaskTargetResult : A extends { action: "tasks.unassigned" } ? CommandTasksUnassignedResult : A extends { action: "tasks.folded" } ? CommandTasksFoldedResult : A extends { action: "tasks.properties" } ? CommandTasksPropertiesResult : A extends { action: "tasks.seen" } ? CommandTasksSeenResult : A extends { action: "favorite" } ? CommandFavoriteResult : A extends { action: "favorite.today" } ? CommandFavoriteTodayResult : A extends { action: "database.update" } ? CommandDatabaseUpdateResult : A extends { action: "row.create" } ? CommandRowCreateResult : A extends { action: "row.update" } ? CommandRowUpdateResult : A extends { action: "row.delete" } ? CommandRowDeleteResult : A extends { action: "whiteboard.toRecords" } ? CommandWhiteboardToRecordsResult : A extends { action: "page.toRecord" } ? CommandPageToRecordResult : A extends { action: "pages.toRecordsPlan" } ? CommandPagesToRecordsPlanResult : A extends { action: "pages.toRecords" } ? CommandPagesToRecordsResult : A extends { action: "page.tasksToDatabase" } ? CommandPageTasksToDatabaseResult : A extends { action: "page.tasksToDatabase.undo" } ? CommandPageTasksToDatabaseUndoResult : A extends { action: "rows.import" } ? CommandRowsImportResult : A extends { action: "rows.import.match" } ? CommandRowsImportMatchResult : A extends { action: "rows.import.relations" } ? CommandRowsImportRelationsResult : A extends { action: "comment.create" } ? CommandCommentCreateResult : A extends { action: "comment.resolve" } ? CommandCommentResolveResult : A extends { action: "comment.edit" } ? CommandCommentEditResult : A extends { action: "comment.delete" } ? CommandCommentDeleteResult : A extends { action: "comment.remove" } ? CommandCommentRemoveResult : A extends { action: "inviteLink.create" } ? CommandInviteLinkCreateResult : A extends { action: "inviteLink.revoke" } ? CommandInviteLinkRevokeResult : A extends { action: "calendar.feed.revoke" } ? CommandCalendarFeedRevokeResult : A extends { action: "dashboard.save" } ? CommandDashboardSaveResult : A extends { action: "dashboard.flowlet" } ? CommandDashboardFlowletResult : A extends { action: "database.flowlet" } ? CommandDatabaseFlowletResult : A extends { action: "notebook.sheet.add" } ? CommandNotebookSheetAddResult : A extends { action: "webhook.delete" } ? CommandWebhookDeleteResult : A extends { action: "inbound.save" } ? CommandInboundSaveResult : A extends { action: "inbound.review" } ? CommandInboundReviewResult : A extends { action: "inbound.rotate" } ? CommandInboundRotateResult : A extends { action: "inbound.delete" } ? CommandInboundDeleteResult : A extends { action: "issueSync.connect" } ? CommandIssueSyncConnectResult : A extends { action: "issueSync.disconnect" } ? CommandIssueSyncDisconnectResult : A extends { action: "issueSync.map" } ? CommandIssueSyncMapResult : A extends { action: "issueSync.unmap" } ? CommandIssueSyncUnmapResult : A extends { action: "calendarSync.map" } ? CommandCalendarSyncMapResult : A extends { action: "calendarSync.unmap" } ? CommandCalendarSyncUnmapResult : A extends { action: "calendarSync.disconnect" } ? CommandCalendarSyncDisconnectResult : A extends { action: "icalCalendar.add" } ? CommandIcalCalendarAddResult : A extends { action: "icalCalendar.update" } ? CommandIcalCalendarUpdateResult : A extends { action: "icalCalendar.remove" } ? CommandIcalCalendarRemoveResult : A extends { action: "meeting.note" } ? CommandMeetingNoteResult : A extends { action: "notification.weekly" } ? CommandNotificationWeeklyResult : A extends { action: "shortcuts.save" } ? CommandShortcutsSaveResult : A extends { action: "home.save" } ? CommandHomeSaveResult : A extends { action: "chat.channel.create" } ? CommandChatChannelCreateResult : A extends { action: "chat.channel.update" } ? CommandChatChannelUpdateResult : A extends { action: "chat.channel.join" } ? CommandChatChannelJoinResult : A extends { action: "chat.channel.admins" } ? CommandChatChannelAdminsResult : A extends { action: "chat.dm.open" } ? CommandChatDmOpenResult : A extends { action: "chat.send" } ? CommandChatSendResult : A extends { action: "chat.edit" } ? CommandChatEditResult : A extends { action: "chat.delete" } ? CommandChatDeleteResult : A extends { action: "chat.react" } ? CommandChatReactResult : A extends { action: "chat.read" } ? CommandChatReadResult : A extends { action: "chat.notify" } ? CommandChatNotifyResult : A extends { action: "chat.toTask" } ? CommandChatToTaskResult : A extends { action: "chat.retention" } ? CommandChatRetentionResult : A extends { action: "chat.pin" } ? CommandChatPinResult : A extends { action: "chat.schedule" } ? CommandChatScheduleResult : A extends { action: "chat.schedule.cancel" } ? CommandChatScheduleCancelResult : A extends { action: "chat.remind" } ? CommandChatRemindResult : A extends { action: "chat.receipts" } ? CommandChatReceiptsResult : A extends { action: "scheduling.create" } ? CommandSchedulingCreateResult : A extends { action: "scheduling.update" } ? CommandSchedulingUpdateResult : A extends { action: "scheduling.cancel" } ? CommandSchedulingCancelResult : A extends { action: "scheduling.respond" } ? CommandSchedulingRespondResult : A extends { action: "scheduling.vote" } ? CommandSchedulingVoteResult : A extends { action: "scheduling.decide" } ? CommandSchedulingDecideResult : A extends { action: "scheduling.minutes" } ? CommandSchedulingMinutesResult : A extends { action: "scheduling.actions" } ? CommandSchedulingActionsResult : A extends { action: "scheduling.guestLink" } ? CommandSchedulingGuestLinkResult : A extends { action: "scheduling.guest" } ? CommandSchedulingGuestResult : A extends { action: "scheduling.freebusy" } ? CommandSchedulingFreebusyResult : A extends { action: "appointments.page" } ? CommandAppointmentsPageResult : A extends { action: "appointments.create" } ? CommandAppointmentsCreateResult : A extends { action: "appointments.update" } ? CommandAppointmentsUpdateResult : A extends { action: "appointments.delete" } ? CommandAppointmentsDeleteResult : A extends { action: "appointments.calendars" } ? CommandAppointmentsCalendarsResult : A extends { action: "appointments.calendarAnswer" } ? CommandAppointmentsCalendarAnswerResult : A extends { action: "appointments.link" } ? CommandAppointmentsLinkResult : A extends { action: "appointments.linkDelete" } ? CommandAppointmentsLinkDeleteResult : A extends { action: "appointments.noShow" } ? CommandAppointmentsNoShowResult : A extends { action: "appointments.team" } ? CommandAppointmentsTeamResult : A extends { action: "appointments.teamDelete" } ? CommandAppointmentsTeamDeleteResult : A extends { action: "appointments.teamMember" } ? CommandAppointmentsTeamMemberResult : A extends { action: "appointments.teamAnswer" } ? CommandAppointmentsTeamAnswerResult : A extends { action: "appointments.host" } ? CommandAppointmentsHostResult : A extends { action: "appointments.cancel" } ? CommandAppointmentsCancelResult : A extends { action: "chat.status" } ? CommandChatStatusResult : A extends { action: "chat.dnd" } ? CommandChatDndResult : A extends { action: "chat.quiet" } ? CommandChatQuietResult : A extends { action: "chat.typing" } ? CommandChatTypingResult : A extends { action: "chat.showTyping" } ? CommandChatShowTypingResult : A extends { action: "chat.webhook.create" } ? CommandChatWebhookCreateResult : A extends { action: "chat.webhook.regenerate" } ? CommandChatWebhookRegenerateResult : A extends { action: "chat.webhook.revoke" } ? CommandChatWebhookRevokeResult : CommandResult;
 
 // ---- Client ----
 
@@ -7962,7 +8051,7 @@ export class FlowplanClient {
   }>("POST", `/api/rooms/checkin`, { json: body }, options);
   }
 
-  /** Scheduled meetings of a workspace — The meetings you organise, are invited to or moderate, one item per occurrence in [`from`, `to`) (epoch ms, at most 400 days), and polls still running. Full members only. Answered with `Cache-Control: no-store`. (GET /api/scheduling/meetings) */
+  /** Scheduled meetings of a workspace — The meetings you organise, are invited to or moderate, one item per occurrence in [`from`, `to`) (epoch ms, at most 400 days), and polls still running. Whole-day meetings carry `allDay` and `day` (YYYY-MM-DD, since 0.17.1). Full members only. Answered with `Cache-Control: no-store`. (GET /api/scheduling/meetings) */
   async schedulingMeetings(query: { workspace: string; from: number; to: number }, options?: RequestOptions): Promise<Record<string, unknown>> {
     return this.json<Record<string, unknown>>("GET", `/api/scheduling/meetings`, { query }, options);
   }
@@ -8514,6 +8603,8 @@ export class FlowplanClient {
   /** Quick capture shorthand as chips — Reads a text like `Angebot schreiben morgen 15 Uhr #kunde @anna !hoch >Website` (German, English, French) for a target: a due date with time, an end (`15:00-15:30`, `von 15 bis 16 Uhr`, `for 30m`, `für 2 Std.`, `pendant 1h`: chip kind `end`, into the end date property a calendar or timeline view pairs with the start property, else the only date property named like an end), tags, a person, a priority and linked records – each mapped to a property the target database has, or left as text. `>Title` links a record of a relation property's database you may read (`>Projekt: 094 - Højkant` names the property): the exact title first – the longest that follows `>` –, else a title starting with or containing the words; case and accents do not count. When it may mean more than one record the chip stays text and carries `candidates` (`field`, `id`, `title`). Chip ids in `literal` stay text. `task` in the answer says whether it is saved as a task: with `task`, and always into your own page "Aufgaben"/"Tasks" of My tasks. A task's first line also takes the reminder shorthand of "Add a task" in My tasks (flowplan#1116): `!` on its own reminds at the due time, `!30m`, `!1h`, `!1d` that long before – chip kind `reminder` with `at` (local wall time YYYY-MM-DDTHH:MM) and `offset` (minutes), id `reminder:<token>`; only with a date in the text (or, with `dueToday`, today), otherwise the `!` stays text. A note keeps it as text – except into a database (flowplan#1136): a record is the task with `task` or without, and when the offset is one of the date property's reminder choices (timed: 0, 5, 10, 15, 30, 60, 120 minutes, 1, 2 days, 1 week; a day without time: 0, 1, 2 days, 1 week) the chip's `field.name` names the date property the text's date went into ("🔔 Reminder (Start)"). `!` alone and `!<n>m|h|d` never collide with the priority shorthand (`!!`, `!!!`, `!1`–`!4`, `!p1`, `!high`). Every chip has `type` (flowplan#1121): the type of the property it fills (`date`, `select`, `multiselect`, `person`, `relation`, … as GET /api/capture/fields names them), else the type its kind would fill, `reminder` for a reminder – for the icon it shows. Into a page or today's journal entry (flowplan#1122) the first `#word` of the first line that names an existing heading of the page (h1–h3; case, accents and spaces typed as `-` or `_` do not count; the first in document order) is chip kind and type `heading` with `field` `{id: "heading", name: "Under"}` and the heading as `label`: the capture goes to the end of that heading's section. Without a match it stays text. For a page or journal the answer also lists `headings` (the page's headings in document order, for suggestions while typing `#`). A moment from now (flowplan#1266: `in 30 min`, `in 2 Stunden`, `in 1h30`, `in an hour`, `dans une demi-heure`) is the due date with its time, counted from now in `timeZone`; `for 30 min` stays a duration. Nothing is saved. (POST /api/capture/preview) */
   async capturePreview(body: {
     targetId?: string;
+    /** Since 0.17.1 (flowplan#1930): a record of the database `targetId`, from GET /api/capture/entries. Read as for a page. */
+    rowId?: string;
     text: string;
     today: string;
     literal?: string[];
@@ -8545,6 +8636,8 @@ export class FlowplanClient {
   /** Save a quick capture — JSON, or multipart/form-data with the fields and up to 10 `file` parts (images, PDFs, Markdown or text files – their text –, a voice note with `transcribe`). The shorthand is read again (`parse`, `literal`) with the capturing computer's `today` and `timeZone`. Into a database as a record (properties from the shorthand, `templateId` for a record template, accepted AI values in `cells`, values set with "+ Property" in `fields` – by property id, as `GET /api/capture/fields` lists them, each checked with your rights; one that does not fit is left out and named in `skipped`), appended to a page, or to today's journal entry (a journal's id). With `task` the first line becomes an open task – into a page or journal entry that ends with a task list as a new item of that list, else as a new task list at the end; into your own page "Aufgaben"/"Tasks" of My tasks it always does. Its due date is the one the text names (`heute`, `morgen 15 Uhr`, `today` …); without one it is due today unless `dueToday` is `false` (the desktop app's "As a task", flowplan#1032), then it has no date. `#Heading` (flowplan#1122, see POST /api/capture/preview) puts the task or note at the end of that heading's section instead of the page's end – joining the task list that ends the section; `undo` then carries `at`. A reminder token in a task's first line (`!`, `!30m`, `!1h`, `!1d`, as in My tasks, flowplan#1116) leaves the title and sets your reminder of the page or record, counted from the task's date in `timeZone`; `reminder` in the answer is its moment (null when it has passed). Into a database (flowplan#1136) it applies with `task` or without and sets your reminder of the date property the text's date went into – the one "Reminder (Start)" in the record's properties sets – when its offset is one of that property's reminder choices and `timeZone` is given; otherwise an ordinary reminder of the record. Send an `Idempotency-Key`: a retry saves nothing twice. (POST /api/capture/save) */
   async captureSave(body: {
     targetId?: string;
+    /** Since 0.17.1 (flowplan#1930): a record of the database `targetId`, from GET /api/capture/entries. The capture is appended to its text as to a page; `kind` is then `append`. */
+    rowId?: string;
     text?: string;
     parse?: boolean;
     literal?: string[];
@@ -8590,9 +8683,14 @@ export class FlowplanClient {
   }>("POST", `/api/capture/save`, { json: body }, options);
   }
 
-  /** Properties quick capture can set — For "+ Property" in quick capture: the properties of the target database you may set in a capture – visible and writable for you, not the title, nothing computed (formula, rollup, created/changed, ID, progress, time), no AI properties, no files; a relation only to a database you may read. Per property `options` (select, multi-select), `multiple` (person, relation), `noTime` and `timeFormat: "12"` (date; times otherwise in 24 hours), `relation.title` (the linked database), `shorthand` (select, multi-select: what the shorthand in the text fills with it – `"tag"` for #tag, `"priority"` for !priority, null for neither); `shorthandTags` (the tag properties in the order a #tag is looked up) and `shorthandOptions` (a #tag or !priority matches only the first that many options of a property; `options` lists up to 500 for the picker); `members` for person properties. A page or a journal has none. Answered with `Cache-Control: no-store`. (GET /api/capture/fields) */
+  /** Properties quick capture can set — For "+ Property" in quick capture: the properties of the target database you may set in a capture – visible and writable for you, not the title, nothing computed (formula, rollup, created/changed, ID, progress, time), no AI properties, no files; a relation only to a database you may read. Per property `options` (select, multi-select), `multiple` (person, relation), `noTime` and `timeFormat: "12"` (date; times otherwise in 24 hours), `relation.title` (the linked database), `shorthand` (select, multi-select: what the shorthand in the text fills with it – `"tag"` for #tag, `"priority"` for !priority, null for neither); `shorthandTags` (the tag properties in the order a #tag is looked up) and `shorthandOptions` (a #tag or !priority matches only the first that many options of a property; `options` lists up to 500 for the picker); `members` for person properties; `templates` the database's record templates (since 0.17.1, flowplan#1937). A page or a journal has none. Answered with `Cache-Control: no-store`. (GET /api/capture/fields) */
   async captureFields(query?: { target?: string }, options?: RequestOptions): Promise<{
     target?: Record<string, unknown>;
+    templates?: {
+      id: string;
+      name: string;
+      default?: boolean;
+    }[];
     fields: ({
       id: string;
       name: string;
@@ -8612,6 +8710,11 @@ export class FlowplanClient {
   }> {
     return this.json<{
     target?: Record<string, unknown>;
+    templates?: {
+      id: string;
+      name: string;
+      default?: boolean;
+    }[];
     fields: ({
       id: string;
       name: string;
@@ -8644,6 +8747,31 @@ export class FlowplanClient {
       title: string;
     }[];
   }>("GET", `/api/capture/records`, { query }, options);
+  }
+
+  /** Existing records quick capture can add to — Since 0.17.1 (flowplan#1930). Up to 20 records whose title contains every word of `q` (at least two characters; case and accents do not count), the best match first, for the `rowId` of POST /api/capture/preview and /api/capture/save. Only records you may edit; none of end-to-end encrypted spaces, locked or archived databases or journals behind a PIN. Answered with `Cache-Control: no-store`. (GET /api/capture/entries) */
+  async captureEntries(query?: { q?: string; workspace?: string }, options?: RequestOptions): Promise<{
+    entries: {
+      pageId: string;
+      rowId: string;
+      name: string;
+      database: string;
+      icon?: string;
+      space?: string;
+      workspace?: string;
+    }[];
+  }> {
+    return this.json<{
+    entries: {
+      pageId: string;
+      rowId: string;
+      name: string;
+      database: string;
+      icon?: string;
+      space?: string;
+      workspace?: string;
+    }[];
+  }>("GET", `/api/capture/entries`, { query }, options);
   }
 
   /** Take a quick capture back — A captured record goes to the trash (your own only); appended blocks are removed while they are still the last ones, unchanged, and a task that joined the task list the page ended with (`items`) while it is still that list's last item, unchanged (`undo` from the save's answer, sent back as it is). With `at` (a capture under a heading, flowplan#1122) the blocks are looked for there – or, after edits above them, at the one place they still are. (POST /api/capture/undo) */
@@ -9523,7 +9651,7 @@ export class FlowplanClient {
     others?: Blob;
     transcript?: string;
     consent?: boolean;
-    language?: "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "it" | "nl" | "cs" | "tr" | "ja" | "hi";
+    language?: "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "it" | "nl" | "cs" | "tr" | "ja" | "hi" | "ko";
   }, options?: RequestOptions): Promise<{
     id: string;
     pageId?: string;
@@ -9549,7 +9677,7 @@ export class FlowplanClient {
   async regenerateMeetingSummary(meetingId: string, body: {
     instructions?: "auto" | "status" | "oneonone" | "workshop" | "customer" | "custom";
     prompt?: string;
-    language?: "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "it" | "nl" | "cs" | "tr" | "ja" | "hi";
+    language?: "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "it" | "nl" | "cs" | "tr" | "ja" | "hi" | "ko";
   }, options?: RequestOptions): Promise<Record<string, unknown>> {
     return this.json<Record<string, unknown>>("POST", `/api/meetings/${encodeURIComponent(meetingId)}/summarize`, { json: body }, options);
   }
@@ -9560,7 +9688,7 @@ export class FlowplanClient {
     force?: boolean;
     /** Only count the corrected passages */
     dryRun?: boolean;
-    language?: "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "it" | "nl" | "cs" | "tr" | "ja" | "hi";
+    language?: "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "it" | "nl" | "cs" | "tr" | "ja" | "hi" | "ko";
   }, options?: RequestOptions): Promise<{
     edited?: number;
     keepsEdited?: boolean;
@@ -10795,7 +10923,7 @@ export class FlowplanClient {
     return this.json<WidgetDataResponse>("POST", `/api/mobile/widgets/data`, { json: body }, options);
   }
 
-  /** What a widget, Live Activity or Shortcut does — Capture a note or task, upload a photo or voice memo (`capture.upload` as multipart/form-data with the fields and `file`), save what was shared from another app (`capture.share`: title, text and link, with up to 10 photos or PDFs as repeated `file` parts), tick off a task or habit, track the journal, start and stop the timer (`timer.start` answers the new time entry's `entryId`, which the command time.undoStart takes back within two minutes) or a focus session, mark mentions or inbox notifications read (`inbox.read`, `inbox.readAll`), mark a deadline's record or task done (`deadline.done`), create a meeting note. Goes through the same permission checks, versions and activity log as the web app. 30 actions per person and minute, 20 uploads per hour. (POST /api/mobile/widgets/action) */
+  /** What a widget, Live Activity or Shortcut does — Capture a note or task (since 0.17.1 into a database with `fields`: values by property id; `skipped` in the answer names those not taken; `templateId`: a record template, null for none), upload a photo or voice memo (`capture.upload` as multipart/form-data with the fields and `file`), save what was shared from another app (`capture.share`: title, text and link, with up to 10 photos or PDFs as repeated `file` parts), tick off a task or habit, track the journal, start and stop the timer (`timer.start` answers the new time entry's `entryId`, which the command time.undoStart takes back within two minutes) or a focus session, mark mentions or inbox notifications read (`inbox.read`, `inbox.readAll`), mark a deadline's record or task done (`deadline.done`), create a meeting note. Goes through the same permission checks, versions and activity log as the web app. 30 actions per person and minute, 20 uploads per hour. (POST /api/mobile/widgets/action) */
   async widgetAction(body: WidgetAction, options?: RequestOptions): Promise<{
     ok: boolean;
     action: string;
@@ -11023,6 +11151,97 @@ export class FlowplanClient {
   }>("GET", `/api/mobile/capture/targets`, { query }, options);
   }
 
+  /** Existing records a capture can be added to — Since 0.17.1 (flowplan#1930). Up to 20 records whose title contains every word of `q` (at least two characters; case and accents do not count), the best match first, for the `rowId` of `capture.note`, `capture.task`, `capture.upload` and POST /api/mobile/capture/parse. Only records you may edit; none of end-to-end encrypted spaces, locked or archived databases or journals behind a PIN. 120 requests per person and minute. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/entries) */
+  async mobileCaptureEntries(query?: { q?: string }, options?: RequestOptions): Promise<{
+    entries: {
+      pageId: string;
+      rowId: string;
+      name: string;
+      database: string;
+      icon?: string;
+      space?: string;
+      workspace?: string;
+    }[];
+  }> {
+    return this.json<{
+    entries: {
+      pageId: string;
+      rowId: string;
+      name: string;
+      database: string;
+      icon?: string;
+      space?: string;
+      workspace?: string;
+    }[];
+  }>("GET", `/api/mobile/capture/entries`, { query }, options);
+  }
+
+  /** Properties quick capture can set — Since 0.17.1 (flowplan#1936), as the same address without `mobile`, for the `fields` of `capture.note` and `capture.task`. For "+ Property" in quick capture: the properties of the target database you may set in a capture – visible and writable for you, not the title, nothing computed (formula, rollup, created/changed, ID, progress, time), no AI properties, no files; a relation only to a database you may read. Per property `options` (select, multi-select), `multiple` (person, relation), `noTime` and `timeFormat: "12"` (date; times otherwise in 24 hours), `relation.title` (the linked database), `shorthand` (select, multi-select: what the shorthand in the text fills with it – `"tag"` for #tag, `"priority"` for !priority, null for neither); `shorthandTags` (the tag properties in the order a #tag is looked up) and `shorthandOptions` (a #tag or !priority matches only the first that many options of a property; `options` lists up to 500 for the picker); `members` for person properties; `templates` the database's record templates (since 0.17.1, flowplan#1937). A page or a journal has none. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/fields) */
+  async mobileCaptureFields(query?: { target?: string }, options?: RequestOptions): Promise<{
+    target?: Record<string, unknown>;
+    templates?: {
+      id: string;
+      name: string;
+      default?: boolean;
+    }[];
+    fields: ({
+      id: string;
+      name: string;
+      type: string;
+      options?: string[];
+      multiple?: boolean;
+      noTime?: boolean;
+      timeFormat?: "12";
+      relation?: Record<string, unknown>;
+      shorthand?: "tag" | "priority" | null;
+      [key: string]: unknown;
+    })[];
+    shorthandTags?: string[];
+    shorthandOptions?: number;
+    members?: Record<string, unknown>[];
+    [key: string]: unknown;
+  }> {
+    return this.json<{
+    target?: Record<string, unknown>;
+    templates?: {
+      id: string;
+      name: string;
+      default?: boolean;
+    }[];
+    fields: ({
+      id: string;
+      name: string;
+      type: string;
+      options?: string[];
+      multiple?: boolean;
+      noTime?: boolean;
+      timeFormat?: "12";
+      relation?: Record<string, unknown>;
+      shorthand?: "tag" | "priority" | null;
+      [key: string]: unknown;
+    })[];
+    shorthandTags?: string[];
+    shorthandOptions?: number;
+    members?: Record<string, unknown>[];
+    [key: string]: unknown;
+  }>("GET", `/api/mobile/capture/fields`, { query }, options);
+  }
+
+  /** Records for a relation in quick capture — Since 0.17.1 (flowplan#1936), as the same address without `mobile`, for the `fields` of `capture.note` and `capture.task`. Up to 20 records of the database a relation property (`field`, from GET /api/capture/fields) links to, whose title contains every word of `q` (case and accents do not count) – the exact title first, then titles starting with it; without `q` the most recently changed. Only records you may read. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/records) */
+  async mobileCaptureRecords(query?: { target?: string; field?: string; q?: string }, options?: RequestOptions): Promise<{
+    records: {
+      id: string;
+      title: string;
+    }[];
+  }> {
+    return this.json<{
+    records: {
+      id: string;
+      title: string;
+    }[];
+  }>("GET", `/api/mobile/capture/records`, { query }, options);
+  }
+
   /** Save shared text, a link, images or PDFs — From the share extension and the document scanner: JSON, or multipart/form-data with the fields and up to 10 `file` parts (images and PDFs). Into a database as a record (files in its first files property), into a document as a sub page (`place: subpage`) or at its end (`place: append`; also a record's document with `rowId`). `targetId: inbox` uses the capture database. `recognized` is the text the phone read in a scanned PDF, stored as its search text. 30 saves per person and minute, 20 with files per hour. (POST /api/mobile/capture/save) */
   async mobileCaptureSave(body: {
     targetId?: string;
@@ -11057,6 +11276,8 @@ export class FlowplanClient {
     today: string;
     locale?: string;
     targetId?: string;
+    /** Since 0.17.1 (flowplan#1930): a record of the database `targetId`, from GET /api/mobile/capture/entries. Read as for a document. */
+    rowId?: string;
     /** The device's time zone (IANA): a moment from now (flowplan#1266, `in 2 hours`) is the due date with its time that long from now there, as the save reads it; without it those words stay text. */
     zone?: string;
   }, options?: RequestOptions): Promise<{

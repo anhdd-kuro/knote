@@ -338,11 +338,11 @@ export function NewPageDialogs({ shell }: { shell: ShellModel }) {
           onClose={() => setCapture(false)}
           mutate={mutate}
           onError={notifyError}
-          onSaved={(pid, _rowId, offline) => {
+          onSaved={(pid, _rowId, offline, skipped) => {
             setCapture(false);
             if (offline) notify(t("Gespeichert auf diesem Gerät – wird erfasst, sobald die Verbindung zurück ist.", "Saved on this device – captured once the connection is back."));
             else {
-              notify(t("Erfasst.", "Captured."));
+              notify(skipped?.length ? t(`Erfasst. Nicht übernommen: ${skipped.join(", ")}`, `Captured. Not taken over: ${skipped.join(", ")}`) : t("Erfasst.", "Captured."));
               if (pageId === pid) refreshInBackground();
             }
           }}

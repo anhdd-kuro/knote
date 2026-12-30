@@ -4,7 +4,7 @@
 // the due records of a workspace for the daily digest.
 import { z } from "zod";
 import { and, eq, ne } from "drizzle-orm";
-import { all, one } from "@/modules/platform/db";
+import { all } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { filesTable } from "@/modules/platform/db-schema/files";
@@ -20,7 +20,6 @@ import { notificationHooks } from "./notification-hooks";
 import { doneRule, dueSetting, guessDueField, isDone, type DoneDueSettings } from "@/modules/shared/done-rule";
 import type { Notice, NoticeEvent, NoticeItem } from "./notification-templates";
 import { pageRole } from "@/modules/workspaces/permissions";
-import { journalLocked } from "@/modules/workspaces/page-lock-check";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
 
@@ -75,26 +74,6 @@ function recordDueField(due: { field: Field; start?: Field }, cells: Cells) {
   return due.start && (value === undefined || value === null || value === "") ? due.start : due.field;
 }
 
-// Titles of related records as `reader` (the person a webhook speaks for)
-// may read them: records of the relation's database only, a database they
-// may open (not behind a PIN they have not entered), never private records
-// (the channel is not a person) nor records hidden from them.
-async function relatedTitles(field: Field, ids: string[], reader: Identity | null | undefined, lang: Locale) {
-  if (!reader || !field.relationPage || !ids.length) return [];
-  // The whole page row goes to pageRole and journalLocked: raw, so no column is left out.
-  const page = await one<Page>("SELECT * FROM pages WHERE id=? AND deleted_at IS NULL", field.relationPage);
-  if (!page || !(await pageRole(reader, page)) || (await journalLocked(reader, page))) return [];
-  const r = rowsTable;
-  const stored = (await mapAsync(ids, async (rid) =>
-    (await orm
-      .select({ id: r.id, cells: r.cells, access: r.access, created_by: r.created_by })
-      .from(r)
-      .where(and(eq(r.id, rid), eq(r.page_id, page.id), ne(r.access, "private")))
-      .limit(1))[0])).filter((row): row is NonNullable<typeof row> => !!row);
-  const target = await fieldsOf(page.id);
-  return await mapAsync(await notificationHooks().recordAccess.visibleRows(reader, page, stored), async (r) => await notificationHooks().databases.recordTitle(target, JSON.parse(r.cells), lang));
-}
-
 // How many are ticked, as modules/database-model/cell-label.ts writes it
 // (above this module's layer).
 const checklistItem = z.object({ done: z.unknown().optional() });
@@ -114,8 +93,9 @@ async function display(field: Field, value: Cells[string], reader: Identity | nu
     return (await mapAsync(ids, async (uid) => (await orm.select({ name: usersTable.name }).from(usersTable).where(eq(usersTable.id, uid)).limit(1))[0]?.name || "?")).join(", ");
   }
   if (field.type === "relation") {
-    const ids = (Array.isArray(value) ? value : [value]).filter(isNoticeText).slice(0, 10);
-    return (await relatedTitles(field, ids, reader, lang)).filter(Boolean).join(", ");
+    // As the person a webhook speaks for may read them; never private
+    // records (the channel is not a person).
+    return (await notificationHooks().databases.linkedTitles(field, value, lang, { reader, channel: true })).join(", ");
   }
   if (field.type === "number") return notificationHooks().databases.numberLabel(field, value, lang);
   if (field.type === "checklist") return checklistText(value);
@@ -162,7 +142,7 @@ export async function buildNotice(event: NoticeEvent, data: NoticeData, actor?: 
   const fields = await fieldsOf(pageId);
   const [stored] = await orm.select({ cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.id, rowId)).limit(1);
   const cells: Cells = z.util.isObject(data.cells) || Array.isArray(data.cells) ? data.cells : stored ? JSON.parse(stored.cells) : {};
-  notice.title = await notificationHooks().databases.recordTitle(fields, cells, lang);
+  notice.title = await notificationHooks().databases.recordTitle(fields, cells, lang, { reader, channel: true });
   const shown =
     event === "row.updated"
       ? fields.filter((f) => Array.isArray(data.changed) && data.changed.includes(f.id))
@@ -206,7 +186,7 @@ export async function dueItems(workspaceId: string, pageId: string | null, day: 
       if (!isNoticeText(value) || !/^\d{4}-\d{2}-\d{2}/.test(value)) continue;
       const date = value.slice(0, 10);
       if (date > day || isDone(rule, cells)) continue;
-      items.push({ pageId: page.id, rowId: row.id, title: await notificationHooks().databases.recordTitle(fields, cells, contentLocale()), page: page.title, due: date, url: recordUrl(page.id, row.id), overdue: date < day });
+      items.push({ pageId: page.id, rowId: row.id, title: await notificationHooks().databases.recordTitle(fields, cells, contentLocale(), { reader, channel: true }), page: page.title, due: date, url: recordUrl(page.id, row.id), overdue: date < day });
     }
   }
   return items.sort((a, b) => a.due.localeCompare(b.due) || a.title.localeCompare(b.title)).slice(0, limit);

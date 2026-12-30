@@ -50,6 +50,7 @@ export async function publicInvitation(token: Parameters<typeof readToken>[0], a
     startsAt: Number(m.starts_at),
     timeZone: m.time_zone,
     duration: m.duration_min,
+    allDay: !!m.all_day,
     rule: ruleOf(m),
     status: m.status,
     name: a.name,

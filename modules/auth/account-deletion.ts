@@ -58,6 +58,7 @@ const PERSONAL = [
   "whiteboard_estimate_votes",
   // AI settings with a sealed key, rules on what the AI may read.
   "ai_user_settings",
+  "ai_saved_providers",
   "ai_user_policy",
   "ai_access_rules",
   // AI properties waiting to be computed on this person's behalf.
@@ -194,10 +195,13 @@ const PERSONAL = [
   "e2ee_identities",
   // The mail client's encrypted vault (docs/specs/mail.md).
   "mail_vault",
+  "mail_icons",
   "mail_share_keys",
   "mail_share_people",
   // Device calendars (modules/calendar/device-calendars.ts): the databases stay.
   "device_calendar_links",
+  // Calendars by iCal link (#1924).
+  "ical_subscriptions",
   "app_devices",
   "app_unlock_keys",
   // The Apple Watch (#1471): tokens, pins, action log, voice notes in flight.

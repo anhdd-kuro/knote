@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { safeFetch } from "@/modules/platform/safe-fetch";
+import { stripLocation } from "./upload-safety";
 
 export type ImageResult = {
   id: string;
@@ -71,5 +72,5 @@ export async function downloadImage(url: string, maxBytes: number) {
   const type = response.type.split(";")[0].trim().toLowerCase();
   if (!imageTypes.includes(type)) throw new HttpError(415, "Das ist kein unterstütztes Bild.");
   const ext = type.split("/")[1].replace("jpeg", "jpg");
-  return { data: response.data, type, ext };
+  return { data: stripLocation(response.data, type), type, ext };
 }

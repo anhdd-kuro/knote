@@ -16,7 +16,7 @@ Mit **+** neben den Reitern eine Ansicht anlegen, optional benennen und das Layo
 
 Klick auf den aktiven Reiter, Rechtsklick oder langes Drücken öffnet das Menü für Einstellungen, Links, Seitenleistenverknüpfungen, Duplizieren und Löschen. Ziehen sortiert um, Doppelklick benennt um. **Ansichtseinstellungen → Layout** macht etwa aus einer Galerie eine Tabelle; Filter, Sortierung, Gruppierung und Eigenschaften bleiben. Beim Löschen bleiben die Einträge erhalten. Die letzte Ansicht lässt sich nicht löschen.
 
-Die **Standardansicht** mit Stern öffnet sich zuerst, sonst der erste Reiter.
+Zuerst öffnet sich die **Standardansicht** mit Stern, sonst der erste Reiter. {since=0.17.1} Danach öffnet sich geräteübergreifend deine letzte Ansicht. Direkte Ansichtslinks haben Vorrang.
 
 ## Einträge per Ziehen ordnen
 
@@ -36,7 +36,7 @@ In Tabelle, Liste, Feed, Board und Galerie am **Griff** (⋮⋮) ziehen, mit der
 - **Gruppieren:** **Ansichtseinstellungen → Gruppieren** → **Gruppieren nach** (voreingestellt **Keine Gruppierung**) gruppiert die Tabelle, **Untergruppen nach** fügt eine Ebene hinzu und **Weitere Ebenen …** bis zu fünf. Gruppen lassen sich einklappen und zeigen Zusammenfassungen.
 - **Spalten fixieren** {since=0.15.0}: Die Titelspalte bleibt beim seitlichen Scrollen stehen. **Spalte fixieren** im [Spaltenmenü](/properties-and-formulas#menue-der-spaltenueberschrift) hält weitere links fest, **Fixierung lösen** gibt sie frei; ihre Zellen bleiben bearbeitbar. Auf dem Smartphone bleibt nur die erste (höchstens 40 % breit).
 - **Seiten** {since=0.15.0} unter **Weitere Einstellungen**: 20 bis 200 Einträge pro Seite statt Nachladen beim Scrollen, Blättern in der Fußzeile („1–50 von 65.904“). Neue Suche, Filter und Sortierung beginnen auf Seite 1.
-- Beim Scrollen nach unten bleibt die Kopfzeile mit den Spaltennamen oben stehen – auch in Dokumenten, geöffneten Einträgen und der geteilten Ansicht. Sie scrollt seitlich mit den Zeilen mit. {since=0.9.7}
+- Spaltennamen bleiben oben und scrollen seitlich mit den Zeilen, auch in Dokumenten, geöffneten Einträgen und geteilter Ansicht. {since=0.9.7}
 - **Zellen umbrechen** unter **Weitere Einstellungen** zeigt den ganzen Inhalt jeder Zelle: Text bricht um, Mehrfachauswahlen, Relationen und Personen stehen auf mehreren Zeilen, höchstens zehn Zeilen je Zelle, danach „…“. Gilt für alle, auch in verknüpften Datenbanken und veröffentlichten Tabellen. {since=0.12.3} Ein Klick auf die nebeneinanderstehenden Dateivorschauen öffnet die Bilder zum Durchblättern. {since=0.16.0} Ohne diese Einstellung bleibt eine Zeile niedrig: Von Auswahlwerten, Personen und Relationen zeigt sie die ersten vier und dahinter die Zahl der übrigen („+3“). {since=0.17.1}
 - **Weitere Einstellungen** bietet **Zeilen abwechselnd hinterlegen** {since=0.16.0} und **Tabellenstil** {since=0.16.0}. **Klassisch** (Standard) zeigt Rahmen, Spaltenlinien und hinterlegte Kopfzeilen, **Minimal** nur feine Zeilenlinien. **Alle Gruppen einklappen** und **ausklappen** stehen am Ende der Reiterzeile (am Computer beim Darüberfahren).
 
@@ -56,17 +56,19 @@ Die Kanban-Ansicht gruppiert Karten in Spalten, etwa nach Status, Auswahl, Perso
 
 ## Kalender
 
-Monats-, Wochen- und Tagesansicht nach einem Datumsfeld.
+Monat, Woche und Tag nach einem Datumsfeld.
 
 - Woche und Tag: Stundenraster mit Ganztagszeile, Überschneidungen nebeneinander.
+- Die **Wochenübersicht** ersetzt das Stundenraster durch große Tagesfelder, ganztägige Einträge zuerst, dann nach Uhrzeit. Auf dem Handy zeigt das achte Feld der zweispaltigen Übersicht den ersten Tag der Folgewoche. {since=0.17.1}
+- **Kalenderwochen** folgen bei Wochenbeginn am Montag ISO 8601. Bei Sonntagsbeginn enthält Woche 1 den 1. Januar. {since=0.17.1}
 - Termine in 15-Minuten-Schritten verschieben, an den Rändern verlängern oder verkürzen.
-- Ganztägige Einträge (Monatsansicht und Ganztagszeile) mit der Maus auf einen anderen Tag ziehen, auf Touchgeräten nach kurzem Halten {since=0.16.1}; der Zieltag ist gestrichelt umrandet, <kbd>Esc</kbd> bricht ab. Mit der Tastatur verschiebt ++Alt ←/→++ einen fokussierten Eintrag um einen Tag, ++Alt ↑/↓++ in der Monatsansicht um eine Woche.
-- Jede Ansicht hat eine eigene Zeitzone (sonst die des Browsers); weicht sie von der des Geräts ab, steht sie unter der Kopfzeile, sonst in den Optionen. {since=0.11.0}
-- **Wochenbeginn** (Montag oder Sonntag) pro Ansicht; ohne Einstellung folgt er der Sprache der Person – Sonntag in [English (US)](/languages), sonst Montag.
+- Ganztägige Einträge (Monatsansicht und Ganztagszeile) mit der Maus auf einen anderen Tag ziehen, auf Touchgeräten nach kurzem Halten {since=0.16.1}; <kbd>Esc</kbd> bricht ab. Mit der Tastatur verschiebt ++Alt ←/→++ einen fokussierten Eintrag um einen Tag, ++Alt ↑/↓++ in der Monatsansicht um eine Woche.
+- Pro Ansicht gilt standardmäßig die Browser-Zeitzone. Eine abweichende Zeitzone steht unter der Kopfzeile, sonst in den Optionen. {since=0.11.0}
+- **Wochenbeginn** je Ansicht wählen. Standard ist Sonntag in [English (US)](/languages), sonst Montag.
 - In Woche und Tag verschiebt ++Alt ↑/↓++ um 15 Minuten.
-- **Kopfzeile:** links der Monat, rechts **Abonnieren** und **‹ Heute ›**. Die **Kalenderoptionen** halten Ansicht (Monat, Woche, Tag), Datumseigenschaft, Öffnen als, Wochenenden, Symbole, **Titel umbrechen**, Wochenbeginn, **Gehe zu Datum**, Zeitzone und **Meeting planen**. {since=0.15.1}
+- **Kopfzeile:** links der Monat, rechts **Abonnieren** und **‹ Heute ›**. Die **Kalenderoptionen** halten Ansicht (Monat, Woche, Wochenübersicht, Tag), Kalenderwochen, Datumseigenschaft, Öffnen als, Wochenenden, Symbole, **Titel umbrechen**, Wochenbeginn, **Gehe zu Datum**, Zeitzone und **Meeting planen**. {since=0.15.1}
 - Neue Einträge: **+** eines Monatstags (beim Darüberfahren oder per Tastatur), eine Stunde oder **Ganztägig +**. Mehrtägige Einträge sind ein Balken je Woche; ein Rechtsklick öffnet ihr Menü mit **Termin bearbeiten …**. {since=0.15.1}
-- Einträge ohne Datum stehen unter dem Kalender in Schritten von 100; **Weitere … anzeigen** holt die nächsten. {since=0.17.1}
+- Unter dem Kalender lädt **Weitere … anzeigen** jeweils 100 undatierte Einträge. {since=0.17.1}
 - **Auf dem Smartphone** {since=0.11.0}: Der Monat zeigt alle sieben Tage mit den Titeln als kurze Balken. Ein Tipp auf einen Tag listet seine Einträge darunter – mit Griff ⋮⋮ zum Verschieben, dem Kalendersymbol für den Termin und **+ Neu**. Die Woche zeigt drei Tage auf einmal und lässt sich seitlich wischen.
 
 ### Kalender abonnieren
@@ -77,11 +79,11 @@ Monats-, Wochen- und Tagesansicht nach einem Datumsfeld.
 
 Im selben Dialog richtet **Zugang einrichten** eine Synchronisation für Apple Kalender, Thunderbird oder DAVx⁵ (Android) ein. Dort angelegte, verschobene, umbenannte oder gelöschte Termine landen in der Datenbank. Ein neuer Termin – hier wie beim Kalender-Sync unten – bekommt die Werte, die die Filter der Ansicht verlangen (etwa „Zuständig ist Anna“), damit er im Kalender bleibt; Titel und Datum kommen aus dem Termin. {since=0.13.0}
 
-- **Zugangsdaten**: Du bekommst Server, Benutzername und ein Passwort, das nur einmal angezeigt wird.
+- **Zugangsdaten** umfassen Server, Benutzername und ein nur einmal sichtbares Passwort.
 - **Apple**: **In Apple Kalender einrichten** (in der App, in Safari oder auf dem Mac) lädt ein Konfigurationsprofil mit dem Account – installieren unter Einstellungen → **Profil geladen**. Mehrere Kalender auf einmal: **Einstellungen → Kalender & Issues → Auf iPhone, iPad und Mac**. Von Hand: Account hinzufügen → Andere → CalDAV-Account, Typ „Manuell“.
 - **Thunderbird und DAVx⁵**: Sie nehmen die Kalender-Adresse direkt.
-- **Mehrere Geräte**: Jedes Profil bekommt einen eigenen Zugang, ein auf dem Mac eingerichteter Kalender läuft also weiter, wenn du das Profil auf dem iPhone installierst. **Zugang beenden** oder **Neues Passwort erzeugen** beendet alle Zugänge zu diesem Kalender, auch die der Profile.
-- **Rechte**: Es gelten deine Rechte – wer die Datenbank nur lesen darf, kann im Kalender nichts ändern.
+- **Mehrere Geräte** funktionieren unabhängig, da jedes Profil einen eigenen Zugang bekommt. **Zugang beenden** oder **Neues Passwort erzeugen** beendet alle Kalenderzugänge einschließlich der Profile.
+- **Rechte** gelten auch im Kalender. Wer nur lesen darf, kann nichts ändern.
 
 Google Kalender: siehe Kalender-Sync unten.
 

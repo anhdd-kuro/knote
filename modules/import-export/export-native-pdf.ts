@@ -45,14 +45,17 @@ export type NativePdfSource = { main: string; plain: string | null; files: [stri
 export const TYPST_SERIF = "Libertinus Serif",
   TYPST_SANS = "Liberation Sans",
   TYPST_MONO = "DejaVu Sans Mono";
-// Chinese and Japanese kana (#1207): Noto Sans CJK SC/TC, shipped in the
-// Docker image (modules/platform/workers/typst-child.mjs); Traditional first for zh-Hant.
+// Chinese and Japanese kana (#1207) and Korean (#1919): Noto Sans CJK
+// SC/TC/KR, shipped in the Docker image (modules/platform/workers/typst-child.mjs);
+// Traditional first for zh-Hant, Korean first for ko (characters all three
+// have, such as Hanja and the punctuation, look different in each).
 // Without the files (local development) Typst skips the names.
-export const TYPST_CJK = ["Noto Sans SC", "Noto Sans TC"];
+export const TYPST_CJK = ["Noto Sans SC", "Noto Sans TC", "Noto Sans KR"];
 // Hindi and the other languages in Devanagari (#1251): Noto Sans
 // Devanagari, shipped and skipped the same way, after the CJK fonts.
 export const TYPST_DEVANAGARI = "Noto Sans Devanagari";
-const cjkFamilies = (locale: string) => [...(locale === "zh-Hant" ? [...TYPST_CJK].reverse() : TYPST_CJK), TYPST_DEVANAGARI].map(typstString);
+const FIRST_CJK = new Map([["zh-Hant", "Noto Sans TC"], ["ko", "Noto Sans KR"]]);
+const cjkFamilies = (locale: string) => [...new Set([FIRST_CJK.get(locale) ?? TYPST_CJK[0], ...TYPST_CJK, TYPST_DEVANAGARI])].map(typstString);
 // Default: the look of the combined print view, a serif text with sans
 // headings. The workspace's typefaces are web fonts the compiler cannot
 // read: they print as the default.
@@ -60,7 +63,7 @@ const family = (font: PrintFont, slot: "body" | "heading") => (font === "sans" |
 const TITLE_SCALE = { small: 0.8, normal: 1, large: 1.25 } as const;
 // Typst knows these languages' hyphenation and quotes (Hindi: its shaping
 // only – no hyphenation; the font is TYPST_DEVANAGARI).
-const LANGUAGES = new Set(["de", "en", "fr", "pl", "pt", "ru", "zh", "es", "hi"]);
+const LANGUAGES = new Set(["de", "en", "fr", "pl", "pt", "ru", "zh", "es", "hi", "ko"]);
 // Pictures the compiler draws.
 const TYPST_IMAGES = new Set(["png", "jpg", "gif", "webp", "svg"]);
 
@@ -89,7 +92,7 @@ export function typstRules(options: PrintOptions, title: string, author: string,
   return [
     `set document(title: ${typstString(title)}, author: ${typstString(author)})`,
     `set page(paper: ${options.paper === "letter" ? '"us-letter"' : '"a4"'}, margin: (top: 18mm, x: 16mm, bottom: 20mm)${options.pageNumbers ? ", numbering: \"1\", number-align: center + bottom" : ""})`,
-    `set text(font: (${[body, TYPST_SANS].map(typstString).join(", ")}, ${cjkFamilies(locale).join(", ")}, ${typstString(TYPST_MONO)}), size: 11pt${LANGUAGES.has(lang) ? `, lang: ${typstString(lang)}` : ""}${locale === "zh-Hant" ? ', region: "TW"' : ""})`,
+    `set text(font: (${[body, TYPST_SANS].map(typstString).join(", ")}, ${cjkFamilies(locale).join(", ")}, ${typstString(TYPST_MONO)}), size: 11pt${LANGUAGES.has(lang) ? `, lang: ${typstString(lang)}` : ""}${locale === "zh-Hant" ? ', region: "TW"' : locale === "pt-BR" ? ', region: "BR"' : ""})`,
     `set par(leading: 0.65em, spacing: 0.9em)`,
     `show heading: set text(font: (${typstString(heading)}, ${typstString(TYPST_SANS)}, ${cjkFamilies(locale).join(", ")}))`,
     `show heading: set block(above: 1.3em, below: 0.6em)`,

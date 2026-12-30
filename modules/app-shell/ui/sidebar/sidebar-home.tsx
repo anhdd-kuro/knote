@@ -359,7 +359,7 @@ function SidebarSections({ shell, tab, spaces }: { shell: ShellModel; tab: Sideb
 function TabContent({ shell, tab, spaces, calendar }: { shell: ShellModel; tab: SidebarLayoutTab; spaces: boolean; calendar: boolean }) {
   "use no memo";
   const { core, frames, places, prefs, sidebarPlaces, sidebarTabState } = shell;
-  const { boot, screen } = core;
+  const { boot, notifyError, screen } = core;
   const { mailPlace } = places;
   const { mailCtx } = sidebarPlaces;
   const { setMobile } = frames;
@@ -381,6 +381,7 @@ function TabContent({ shell, tab, spaces, calendar }: { shell: ShellModel; tab: 
           setMobile(false);
           location.hash = hash;
         }}
+        onError={notifyError}
       />
       )}
       {/* The Mail tab (docs/specs/mail.md): the mail client's folders on top. */}

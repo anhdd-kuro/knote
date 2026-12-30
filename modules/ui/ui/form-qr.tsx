@@ -18,6 +18,8 @@ export function qrFileName(title: string, extension: "svg" | "png", fallback = "
   const base = title
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
+    // Hangul in whole syllables again.
+    .normalize("NFC")
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);

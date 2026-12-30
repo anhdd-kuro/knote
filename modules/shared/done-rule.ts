@@ -27,7 +27,7 @@ export const plainName = (name: string) =>
     .trim();
 
 // Statuses that mean "finished", when nothing is configured: German,
-// English, French, Italian, Spanish, Chinese and Japanese. Only words that clearly
+// English, French, Italian, Spanish, Chinese, Japanese and Korean. Only words that clearly
 // mean done – "Expiré"/"Abgelaufen" does not (an expired voucher is not a
 // finished task); such databases set it under "Status rules and done".
 const DONE_WORDS = new RegExp(
@@ -40,11 +40,13 @@ const DONE_WORDS = new RegExp(
       "hecho|hecha|terminado|terminada|cerrado|cerrada|completado|completada|resuelto|resuelta",
       "已完成|完成|已关闭|已解决|已结束",
       "完了",
+      // Decomposed, as plainName() leaves Hangul.
+      "완료|완료됨|종료|종료됨|해결됨|닫힘".normalize("NFD"),
     ].join("|") +
     ")$",
 );
 export const isDoneWord = (option: string) => DONE_WORDS.test(plainName(option));
-const DONE_CHECKBOX = /erledigt|done|fertig|abgeschlossen|termine|fait|fini|hecho|fatto|completato|完成/;
+const DONE_CHECKBOX = new RegExp(`erledigt|done|fertig|abgeschlossen|termine|fait|fini|hecho|fatto|completato|完成|${"(?<!미)완료".normalize("NFD")}`);
 
 // The effective rule for "done": the configured one, otherwise a status
 // property with an option like "Erledigt"/"Done", otherwise a checkbox
@@ -71,6 +73,7 @@ const DUE_NAMES = [
       "scadenza|scadenze|data limite",
       "vencimiento|fecha limite|plazo",
       "截止|到期|期限",
+      "마감|기한".normalize("NFD"),
     ].join("|"),
   ),
   /termin|bis|until|jusqu|fin de validit|expir|ablauf|valable|entro il|valido fino|hasta|有效期/,

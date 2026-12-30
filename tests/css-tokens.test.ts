@@ -70,6 +70,7 @@ const RUNTIME: [string, string[], string][] = [
   ["modules/document-model/ui/cover-frame.tsx", ["--fp-cover-y"], "a cropped cover's vertical position (#804)"],
   ["modules/calls/ui/call-stage.tsx", ["--call-pointer-x", "--call-pointer-y", "--call-zoom", "--call-pan-x", "--call-pan-y", "--call-cols"], "a pointer on a shared screen in a call (#952), its zoom, the gallery's columns"],
   ["modules/ui/ui/pdf-links.tsx", ["--pdf-link-x", "--pdf-link-y", "--pdf-link-w", "--pdf-link-h"], "a PDF link's area on its page (#813)"],
+  ["modules/ui/ui/toast.tsx", ["--toast-lift"], "a toast above the message field"],
   ["modules/notebooks/ui/sheet-tapes.tsx", ["--tape-x", "--tape-y", "--tape-w", "--tape-h"], "a tape strip's box on its sheet (#814)"],
   ["modules/ui/ui/pull-to-refresh.tsx", ["--pull", "--pull-turn"], "pull to refresh following the finger (#1354)"],
   ["modules/comments/ui/comment-popover.tsx", ["--comment-sheet-room", "--popover-left", "--popover-top", "--popover-max-height", "--sheet-bottom", "--sheet-height"], "the comment popover and sheet"],

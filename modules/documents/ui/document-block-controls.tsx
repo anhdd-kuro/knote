@@ -86,7 +86,7 @@ import { dragMemo, dropCommitted, dropTicker, sameHint } from "@/modules/ui/drag
 import { blockToMath, blockToToggle, blocksToColumns, colorable, setBlockColors, toggleToBlock, turnIntoText, type TitleBlock } from "@/modules/documents/block-turn";
 import { blocksToTabs, tabsToBlocks } from "@/modules/document-model/tabs-commands";
 import { BLOCK_COLOR_NAMES, blockColor, blockColorLabels  } from "@/modules/document-model/block-colors";
-import { type Editor, getTextBetween, getTextSerializersFromSchema } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep } from "@tiptap/pm/transform";
 import { windowRange } from "@/modules/documents/block-window";
@@ -111,6 +111,7 @@ import {
   mapBlockSelection,
 } from "@/modules/documents/block-bookmarks";
 import { applyBlockChange } from "@/modules/documents/block-shortcuts";
+import { chosenBlocksText } from "@/modules/documents/block-plain-text";
 import { blockEscapeKey, escapeChoosesBlock, writeAt, writesText, writingPlace } from "@/modules/documents/block-escape";
 import { nestBlocks } from "@/modules/document-model/toggle-nesting";
 import { canShiftBlocks, followBlocks, pressTab, textSelectionOver } from "@/modules/documents/block-indent";
@@ -470,6 +471,9 @@ export function DocumentBlockControls({
   // mouse, the block with the caret, a chosen block and a handle with
   // keyboard focus – or everywhere (Settings › Appearance › Editor).
   const handlesAlways = useBlockHandlesAlways();
+  // A page opened for reading or locked is written in later with the same
+  // editor: what listens for the mouse and the keys starts then (#1928).
+  const canWrite = !!editor?.isEditable;
   const [hovered, setHovered] = useState<number | null>(null);
   // The two-line tooltip of "+" and the handle, a moment after the pointer
   // rests on one (Notion's: the action in bold, the other way in grey).
@@ -1483,6 +1487,9 @@ export function DocumentBlockControls({
   }
   function endSelection(caret: boolean) {
     const first = selected.current.length ? Math.min(...selected.current) : null;
+    // The end of the text, as typing on does; blocks without text (a
+    // picture, a divider, a closed toggle) keep the place at their start.
+    const end = caret && editor && !editor.isDestroyed && first !== null ? writingPlace(editor.state, selected.current, (pos) => !inClosedToggle(editor, pos)) : null;
     menuChose.current = false;
     selectingRef.current = false;
     setSelecting(false);
@@ -1490,6 +1497,7 @@ export function DocumentBlockControls({
     select([]);
     if (caret && editor && !editor.isDestroyed && first !== null && first <= editor.state.doc.content.size) {
       try {
+        if (end !== null) return writeAt(editor.view, end);
         // The text takes the focus now, not a frame later (TipTap's focus
         // command waits for one): keys typed right after Enter belong there,
         // not to the focus target the choice had.
@@ -1591,7 +1599,9 @@ export function DocumentBlockControls({
     const { dom } = editor.view.serializeForClipboard(slice);
     // Tiptap's plain text is that of the caret's selection, not of the slice.
     const { doc } = editor.state;
-    const text = getTextBetween(doc, blockRange(doc, selected.current), { textSerializers: getTextSerializersFromSchema(editor.schema) });
+    const range = blockRange(doc, selected.current);
+    const $at = doc.resolve(range.from);
+    const text = chosenBlocksText(range.blocks.map((block) => block.node), $at.parent, $at.index());
     return { html: dom.innerHTML, text };
   }
   // "Kopieren" and "Ausschneiden" in the block menu and the bar of the
@@ -1873,7 +1883,7 @@ export function DocumentBlockControls({
   // already selected chooses all blocks. Only when nothing else took the
   // key (the "/" menu, a calculation hint, a dialog's own Esc).
   useSubscription(() => {
-    if (!editor?.isEditable) return () => {};
+    if (!editor || !canWrite) return () => {};
     const host = surface.current;
     if (!host) return () => {};
     // Esc after every other handler of the editor (the "/" menu, a
@@ -1935,13 +1945,13 @@ export function DocumentBlockControls({
       host.removeEventListener("keydown", all, true);
       if (!editor.isDestroyed) editor.unregisterPlugin(blockEscapeKey);
     };
-  }, [editor]);
+  }, [editor, canWrite]);
   // The rectangle: pressed with the mouse in the page margin or empty space
   // (not on text, a control or a menu) and dragged; every block it touches
   // is chosen while dragging. A rectangle inside one container (a list, a
   // toggle, a callout) chooses the blocks inside it.
   useSubscription(() => {
-    if (!editor?.isEditable || picking) return () => {};
+    if (!editor || !canWrite || picking) return () => {};
     const down = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey) return;
       const host = surface.current;
@@ -1994,7 +2004,7 @@ export function DocumentBlockControls({
     };
     document.addEventListener("pointerdown", down);
     return () => document.removeEventListener("pointerdown", down);
-  }, [editor, picking, menu]);
+  }, [editor, canWrite, picking, menu]);
   // The blocks the rectangle (window coordinates) touches: its height
   // decides; the outermost level it covers more than one block of, or
   // the blocks inside the one container it lies in.
@@ -2973,7 +2983,7 @@ export function DocumentBlockControls({
     };
   }, []);
   useSubscription(() => {
-    if (!editor?.isEditable || picking) return () => {};
+    if (!editor || !canWrite || picking) return () => {};
     // At most once a frame (#546): the pointer reports every pixel, the
     // layout reads and the search below need only its latest position.
     let frame = 0;
@@ -3049,7 +3059,7 @@ export function DocumentBlockControls({
       document.documentElement.removeEventListener("pointerleave", leave);
       dom.removeEventListener("keydown", typing);
     };
-  }, [editor, picking]);
+  }, [editor, canWrite, picking]);
   // "+" (#236): an empty block below the block (⌥/Alt: above) with the block
   // picker open. Where the editor offers no picker without a "/", the "/" is
   // typed there, as on the keyboard.

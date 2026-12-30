@@ -322,7 +322,6 @@ async function notifyPeople(ctx: Ctx, rowId: string, cells: Cells, target: SlaTa
     ctx.page.workspace_id,
   );
   for (const m of members) if ((await pageRole(person(m.user_id), ctx.page)) === "owner") people.add(m.user_id);
-  const title = (await recordTitle(ctx.fields, cells)).slice(0, 200) || "Ohne Titel";
   const field = slaField(ctx.fields);
   let sent = 0;
   for (const uid of people) {
@@ -331,6 +330,7 @@ async function notifyPeople(ctx: Ctx, rowId: string, cells: Cells, target: SlaTa
     if (!(await one("SELECT 1 FROM users u JOIN members m ON m.user_id=u.id AND m.workspace_id=? WHERE u.id=? AND u.disabled=0", ctx.page.workspace_id, uid))) continue;
     if (!(await pageRole(who, ctx.page)) || (await hiddenRowIds(who, ctx.page)).has(rowId)) continue;
     if (field && (await hiddenFieldsFor(who, ctx.page, ctx.fields)).has(field.id)) continue;
+    const title = (await recordTitle(ctx.fields, cells, undefined, { reader: who })).slice(0, 200) || "Ohne Titel";
     await run(
       `INSERT INTO notifications(id,user_id,body,page_id,row_id,kind,${NOTIFICATION_FIELDS}) VALUES(?,?,?,?,?,'sla',${NOTIFICATION_FIELD_VALUES})`,
       id(),

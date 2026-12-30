@@ -14,6 +14,7 @@ import { publishEncryptedUpdate } from "@/modules/document-model/document-live";
 import { dropLiveProjections } from "@/modules/document-model/shared-live";
 import { inPinJournal, pinJournalPageIds } from "@/modules/page-locks/page-locks";
 import { removeWatchAudioOf } from "@/modules/mobile/watch-audio";
+import { mergeAiProviders } from "@/modules/ai/saved-providers";
 import { seedDemoShowcase } from "./demo-content";
 
 registerAuthHooks({
@@ -31,6 +32,8 @@ registerAuthHooks({
   mergeAppointments: async (from, to) => {
     await (await import("@/modules/appointments/lifecycle")).mergeAppointments(from, to);
   },
+  // The merged account keeps the saved AI providers of both (#1912).
+  mergeAiProviders,
   rekeyMergedConversations: rekeyDirectConversations,
   publishEncryptedUpdate,
   setEncryptedFileMeta: async (user, input, after) => (await import("@/modules/encrypted-folders/e2ee-folders")).setFileMeta(user, input, after),

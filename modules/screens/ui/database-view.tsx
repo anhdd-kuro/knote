@@ -42,7 +42,7 @@ import { suggestedPrefix } from "@/modules/database-model/ticket-ids";
 import { NextTicketNumber, TicketTakeover, useTicketPreview, type TakeoverChoice } from "@/modules/databases/ui/ticket-numbers";
 import { importTicketNumbers } from "@/modules/databases/import-mapping";
 import { addSummaries, emptySummary, fileKeys, importKey, isRelationMatchField, updateCells, type MatchAnswer, type RelationMatchAnswer } from "@/modules/databases/import-keys";
-import type { MappedImport, MatchPreview, RelationPreview } from "@/modules/databases/ui/import-mapping";
+import type { AskUnread, MappedImport, MatchPreview, RelationPreview } from "@/modules/databases/ui/import-mapping";
 import { skippedReasons, summaryLine } from "@/modules/databases/ui/import-summary";
 import { parentField, treeOrder } from "@/modules/database-model/subtasks";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -113,7 +113,7 @@ import { DatabaseToolbarChips, FilterChipBody, FilterChipRow, GroupChipBody, Pro
 import { requestSidebarViewShortcut } from "@/modules/ui/sidebar-view-shortcut";
 import { PanelRow, PanelSection, ViewSettingsPanel } from "@/modules/screens/ui/view-settings-panel";
 import type { ToolPanel } from "@/modules/screens/ui/tool-panel";
-import { PhoneCard, PhoneFieldsSetting, PhoneGroupHeader, PhoneQuickAdd, PhoneRecordMenu, PhoneRecordPager, PhoneSelectBar, PhoneTools, PhoneViewMenu, PhoneViewRename, cardActions, usePhoneGroupFolds, usePhoneTables, useRecordSwipe, type BulkField, type PhoneSheet, type SheetAction } from "@/modules/screens/ui/database-phone";
+import { PhoneCard, PhoneFieldsSetting, PhoneGroupHeader, PhoneQuickAdd, PhoneRecordMenu, PhoneRecordPager, PhoneSelectBar, PhoneTools, PhoneViewMenu, PhoneViewRename, usePhoneGroupFolds, usePhoneTables, useRecordSwipe, type BulkField, type PhoneSheet, type SheetAction } from "@/modules/screens/ui/database-phone";
 import { PhoneDatePanel, type PhoneReminder } from "@/modules/databases/ui/database-phone-date";
 import { useLongPress } from "@/modules/ui/ui/long-press";
 import { PHONE_CARD_MAX, filterChipText, filterChips, phoneCardFields, quickAddCells, quickAddFields, showsPhoneTable, swipeRightChange, withoutFilterChip, type SwipeChange } from "@/modules/database-model/database-phone";
@@ -133,6 +133,7 @@ import { NEW_TIMELINE, placeableBy, scheduleFields } from "@/modules/database-mo
 import { RECORD_DROP_EVENT, RECORD_OVER_EVENT, usePointerDrag, type DragPoint, type RecordDropDetail } from "@/modules/ui/ui/pointer-drag";
 import { keyboardStep, nearestIndex, placementIn, slotFor, type KeyPosition } from "@/modules/ui/pointer-drag";
 import { startBoardCardDrag, type BoardCardDrag } from "@/modules/databases/ui/board-card-drag";
+import { firstView, keepView, shownView, useSendPendingView } from "@/modules/databases/ui/last-view";
 import { ListTitleResizer, useListTitleLayout } from "@/modules/databases/ui/list-title-width";
 import { addGroupSource } from "@/modules/databases/board-group-source";
 import FormulaEditor from "@/modules/databases/ui/formula-editor";
@@ -345,7 +346,7 @@ import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
 import { CoverCreditLine } from "@/modules/document-model/ui/cover-credit";
 import { coverCredit } from "@/modules/ui/cover-credit";
 import { fileIdOf, fileLabel, fileUrls } from "@/modules/database-model/file-cells";
-import { cellLabel, numberField } from "@/modules/database-model/cell-label";
+import { cellLabel, numberField, listedDatabase } from "@/modules/database-model/cell-label";
 import type { Backlink } from "@/modules/databases/relation-backlinks";
 import {
   parseRecurrence,
@@ -740,6 +741,7 @@ function DatabaseViewBody({
   compact = false,
   searchRequest = 0,
   routeNavigation = false,
+  rememberView = false,
   personalTarget,
   mutate,
   onError,
@@ -799,6 +801,9 @@ function DatabaseViewBody({
   compact?: boolean;
   searchRequest?: number;
   routeNavigation?: boolean;
+  // The database as a page of its own: it opens in the view the person had
+  // open last (modules/databases/ui/last-view.ts). Embedded ones keep their own way.
+  rememberView?: boolean;
   // Where this person's own filters are kept (#1347,
   // modules/databases/personal-filters-server.ts): the database, or the host of a linked
   // database. Without it none can be added.
@@ -851,7 +856,7 @@ function DatabaseViewBody({
   // A compact view's search field (#852): open from a request until it folds.
   const [foldedSearch, setFoldedSearch] = useState(0);
   const compactSearch = !!searchRequest && searchRequest !== foldedSearch;
-  const [viewId, setViewId] = useState((data.database.views.find((v) => v.default) || data.database.views[0]).id),
+  const [viewId, setShownView] = useState(() => firstView(data.database.views, rememberView ? shownView(page.id, data.lastView) : null).id),
     [query, setQuery] = useState(""),
     // The one column the search looks in (#1171); "" every column.
     [searchIn, setSearchIn] = useState(""),
@@ -1009,6 +1014,13 @@ function DatabaseViewBody({
       setNewField(true);
     } else openViewSettings("properties");
   }
+  // Every change of the view goes through here. It is remembered at once, not
+  // after drawing: a reload can come before a transition is drawn.
+  const setViewId = (id: string) => {
+    if (rememberView) keepView(page.id, id);
+    setShownView(id);
+  };
+  useSendPendingView(page.id, viewId, rememberView);
   const readLocation = useEffectEvent(() => {
     const target = parsePageLocation(location.hash);
     if (target?.pageId === page.id && target.properties) {
@@ -1294,6 +1306,12 @@ function DatabaseViewBody({
   // A table's frozen columns (#1172, modules/databases/frozen-columns.ts): first, in order.
   const frozenColumns = view.type === "table" ? frozenIds(view, shownFields.map((f) => f.id)) : [];
   const visibleFields = frozenFirst(shownFields, frozenColumns);
+  // A tab or chip was chosen.
+  const switchView = (id: string) => {
+    // A transition lets <ViewTransition> cross-fade the views.
+    if (prefersReducedMotion()) setViewId(id);
+    else startTransition(() => setViewId(id));
+  };
   // How records open: as chosen in the right-click menu ("In der Mitte /
   // Daneben / Ganz öffnen", #859) or in the open record's head, until it
   // closes; else the person's "Seiten öffnen" (modules/database-model/page-open-pref.ts) – its
@@ -1658,6 +1676,14 @@ function DatabaseViewBody({
                 : t(`${list.length} Einträge dupliziert.`, `${list.length} records duplicated.`),
         });
     }
+  }
+  // "Als Untereintrag duplizieren" (#1939): the copy sits below its original
+  // and opens right away, to change what differs.
+  async function duplicateBelow(rowId: string) {
+    const row = data.rows.find((r) => r.id === rowId);
+    if (!row) return;
+    const result = (await act({ action: "rows.bulk", operation: "duplicate", asSubRecord: true, rows: [{ id: row.id, version: row.version }] })) as { ids?: string[] } | null;
+    if (result?.ids?.[0]) setRowId(result.ids[0]);
   }
   async function bulkAction(operation: "update" | "duplicate" | "delete") {
     if (tooManyRows) return onError(t(`Höchstens ${ROWS_BULK_MAX} Einträge auf einmal.`, `At most ${ROWS_BULK_MAX} records at a time.`));
@@ -2729,8 +2755,10 @@ function DatabaseViewBody({
   // empty cells are left out, so the records keep those values.
   async function importCsvRows(
     result: MappedImport,
-    progress?: (p: ImportProgress) => void,
-    signal?: AbortSignal,
+    progress: (p: ImportProgress) => void,
+    signal: AbortSignal,
+    // Asks about values that cannot be read; null: do not import.
+    askUnread: AskUnread,
   ) {
     const columns = new Set(result.columns);
     const all = [...fields, ...result.newFields];
@@ -2774,6 +2802,10 @@ function DatabaseViewBody({
           `The content of record ${(tooLong + 1).toLocaleString(LOCALE_TAG)} is too long (at most ${IMPORT_CONTENT_MAX.toLocaleString(LOCALE_TAG)} characters).`,
         ),
       );
+    // Values their property cannot hold: asked about the whole file, before
+    // anything is sent.
+    const skip = await askUnread(all, records, (i) => (file ? file.unique[i] : i));
+    if (skip === null) return false;
     const timeZone = browserZone();
     const outcome = await importInBatches({
       records,
@@ -2791,6 +2823,7 @@ function DatabaseViewBody({
               ...(!!ticket && { ticketFloor: ticket.floor }),
               ...(match && { match: { fieldId: match.fieldId, addMissing: match.addMissing } }),
               ...(relationMatch && { relationMatch }),
+              ...(skip && { skipUnreadable: true }),
             },
             (sent) => mutate({ pageId: page.id, ...sent }, { refresh: false }),
           ),
@@ -3323,9 +3356,10 @@ function DatabaseViewBody({
     if (await updateSchema(fields, [...views.slice(0, at), copy, ...views.slice(at)])) setViewId(copy.id);
   }
   // One view per database opens first; choosing it again goes back to the first tab.
-  function setDefaultView(id: string) {
+  async function setDefaultView(id: string) {
     const on = !views.find((v) => v.id === id)?.default;
-    return updateSchema(fields, views.map((v) => ({ ...v, default: on && v.id === id ? true : undefined })));
+    // Who sets the default view expects to see it next time as well.
+    if ((await updateSchema(fields, views.map((v) => ({ ...v, default: on && v.id === id ? true : undefined })))) && on && rememberView) keepView(page.id, id);
   }
   async function deleteView(id: string) {
     if (views.length < 2) return;
@@ -4390,7 +4424,9 @@ function DatabaseViewBody({
         )
       );
     }
-    if (f.type === "rollup") return <RollupValue field={f} value={v} names={labelContext} />;
+    // Records a rollup lists are links like those of a relation (#1945).
+    const linkedPage = listedDatabase(f, labelContext);
+    if (f.type === "rollup" && !(linkedPage && Array.isArray(v) && v.length)) return <RollupValue field={f} value={v} names={labelContext} />;
     // A checklist by its ticked items, as calendars say it: "1/3".
     if (f.type === "checklist") return cellLabel(f, v, labelContext) || <span className="muted">—</span>;
     // Web, mail and phone links open (issue #67).
@@ -4478,37 +4514,27 @@ function DatabaseViewBody({
           {!!v && <Check size={12} weight="bold" />}
         </span>
       );
-    if (f.type === "relation") {
+    if (f.type === "relation" || f.type === "rollup") {
       const ids = Array.isArray(v) ? v : [];
       const nameOf = (target: Row | undefined) => (target ? cellText(target.cells.title) || t("Ohne Titel", "Untitled") : t("Nicht verfügbar", "Not available"));
       // Each related record links to its own entry.
       return (
         <span className="relation-links inline-flex flex-wrap gap-[theme(--spacing-fixed-4)_theme(--spacing-fixed-8)]">
           {ids.slice(0, most).map((rid) => {
-            const target = related[f.relationPage || ""]?.find(
+            const target = related[linkedPage || ""]?.find(
               (x) => x.id === rid,
             );
-            return target && f.relationPage ? (
+            return target && linkedPage ? (
               <a
                 key={rid}
                 href={pageLocationHash({
-                  pageId: f.relationPage,
+                  pageId: linkedPage,
                   rowId: rid,
                 })}
                 // The record's own icon in front of its title (#190).
                 // On cards one without an icon gets a small dot (#1014).
                 className={target.icon || place === "button" ? "relation-with-icon" : undefined}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  // A plain click stays in this view (#192): a record of
-                  // another database opens on top of it; Ctrl/⌘- and
-                  // middle clicks keep the link.
-                  const how = relationClick(e, f.relationPage!, page.id);
-                  if (how === "native") return;
-                  e.preventDefault();
-                  if (how === "here") setRowId(rid);
-                  else relatedRecord.open({ pageId: f.relationPage!, rowId: rid }, e.currentTarget);
-                }}
+                onClick={(e) => openRelated(e, linkedPage, rid)}
               >
                 {target.icon ? (
                   <PageIcon name={target.icon} size={place === "button" ? 13 : 15} className="relation-icon" />
@@ -4523,7 +4549,7 @@ function DatabaseViewBody({
               </span>
             );
           })}
-          <MoreValues names={ids.slice(most).map((rid) => nameOf(related[f.relationPage || ""]?.find((x) => x.id === rid)))} />
+          <MoreValues names={ids.slice(most).map((rid) => nameOf(related[linkedPage || ""]?.find((x) => x.id === rid)))} />
         </span>
       );
     }
@@ -4585,7 +4611,7 @@ function DatabaseViewBody({
     const formulaNumber = formulaNumberText(f, v);
     if (formulaNumber !== null) return formulaNumber;
     // A yes/no result in words.
-    if (v === true || v === false) return cellLabel(f, v, labelContext);
+    if (v === true || v === false) return place === "button" ? `${f.name}: ${cellLabel(f, v, labelContext)}` : cellLabel(f, v, labelContext);
     return cellText(v) || <span className="muted">—</span>;
   }
   // A record's property, compact (#519): the value as text or chips on a
@@ -4614,20 +4640,32 @@ function DatabaseViewBody({
       </span>
     );
   }
+  // A plain click stays in this view (#192): a record of another database
+  // opens on top of it; Ctrl/⌘- and middle clicks keep the link.
+  function openRelated(e: React.MouseEvent<HTMLAnchorElement>, pageId: string, rowId: string) {
+    e.stopPropagation();
+    const how = relationClick(e, pageId, page.id);
+    if (how === "native") return;
+    e.preventDefault();
+    if (how === "here") setRowId(rowId);
+    else relatedRecord.open({ pageId, rowId }, e.currentTarget);
+  }
   function recordValueDisplay(r: Row, f: Field) {
     const v = r.cells[f.id];
     if (isFormattedText(f, fields)) return <span className="record-value-text"><InlineText value={cellText(v)} links={false} /></span>;
     if (f.type === "date") return isCellText(v) ? formatFieldDate(v, f) : null;
-    if (f.type === "relation")
+    const linkedPage = listedDatabase(f, labelContext);
+    if (f.type === "relation" || (f.type === "rollup" && linkedPage && Array.isArray(v) && v.length))
       return (
-        <span className="tags">
+        <span className="record-value-links">
           {(Array.isArray(v) ? v : []).map((rid) => {
-            const target = related[f.relationPage || ""]?.find((x) => x.id === rid);
+            const target = related[linkedPage || ""]?.find((x) => x.id === rid);
             return target ? (
-              <span key={rid} className="relation-chip inline-flex items-center gap-fixed-4 max-w-full min-h-fixed-22 rounded-control overflow-hidden text-ellipsis whitespace-nowrap underline-offset-3">
+              // Opens the linked record, as in the table (#1942); beside it the row edits.
+              <a key={rid} className="relation-chip inline-flex items-center gap-fixed-4 max-w-full min-h-fixed-22 rounded-control overflow-hidden text-ellipsis whitespace-nowrap underline-offset-3" href={pageLocationHash({ pageId: linkedPage!, rowId: rid })} onClick={(e) => openRelated(e, linkedPage!, rid)}>
                 {target.icon && <PageIcon name={target.icon} size={14} className="relation-icon" />}
                 {cellText(target.cells.title) || t("Ohne Titel", "Untitled")}
-              </span>
+              </a>
             ) : (
               <span key={rid} className="relation-chip inline-flex items-center gap-fixed-4 max-w-full min-h-fixed-22 rounded-control overflow-hidden text-ellipsis whitespace-nowrap underline-offset-3 muted">
                 {t("Nicht verfügbar", "Not available")}
@@ -4755,7 +4793,7 @@ function DatabaseViewBody({
         name={f.name}
         text={recordValueText(r, f)}
         display={recordValueDisplay(r, f)}
-        links={isLinkField(f.type) ? <LinkValue type={f.type} value={cellText(v)} icon={showsLinkIcon(f)} /> : f.type === "files" ? recordFileLinks(v) : undefined}
+        links={isLinkField(f.type) ? <LinkValue type={f.type} value={cellText(v)} icon={showsLinkIcon(f)} /> : f.type === "files" ? recordFileLinks(v) : f.type === "relation" ? recordValueDisplay(r, f) : undefined}
         wide={f.type === "relation" || f.type === "files" || isFormattedText(f, fields)}
         editor={(done, leave) => (
           <>
@@ -5969,8 +6007,8 @@ function DatabaseViewBody({
                   members={members}
                   me={userId}
                   related={related}
-                  // A multi-select's search stays open for more (#423), several people too (#535).
-                  onChange={(v, from) => updateCell(r, f, v, from, (f.type === "multiselect" && !f.tagOptions) || isMultiPerson(f))}
+                  // A multi-select's search stays open for more (#423), several people (#535) and linked records (#1941) too.
+                  onChange={(v, from) => updateCell(r, f, v, from, (f.type === "multiselect" && !f.tagOptions) || isMultiPerson(f) || (f.type === "relation" && !f.parent))}
                   keepRequired
                   upload={editable ? uploadFile : undefined}
                   files={data.files}
@@ -6218,11 +6256,12 @@ function DatabaseViewBody({
         docked={dockedId === r.id}
         primary={phonePrimary(r)}
         status={phoneStatus(r)}
-        actions={cardActions(t, {
+        actions={{
           move: canChange ? () => setTransfer({ rowIds: [r.id], mode: "move" }) : undefined,
           duplicate: editable && !phoneLocked ? () => recordsAction([r.id], "duplicate").catch(reportError) : undefined,
+          duplicateBelow: editable && !phoneLocked && subtaskParent && !lockedFields.has(subtaskParent.id) ? () => duplicateBelow(r.id).catch(reportError) : undefined,
           remove: canChange ? () => act({ action: "row.delete", rowId: r.id }).catch(reportError) : undefined,
-        })}
+        }}
         onOpen={() => setRowId(r.id)}
         onSelect={(on) => selectRow(r, on)}
       />
@@ -7522,8 +7561,7 @@ function DatabaseViewBody({
         onViewMenu={viewEditable ? (id) => openViewMenu(id, { x: 0, y: 0 }) : undefined}
         onView={(id) => {
           if (id === view.id) return;
-          if (prefersReducedMotion()) setViewId(id);
-          else startTransition(() => setViewId(id));
+          switchView(id);
         }}
         onAddView={
           viewEditable
@@ -7781,9 +7819,7 @@ function DatabaseViewBody({
                   openViewMenu(v.id, { x: r.left, y: r.bottom + 4 });
                   return;
                 }
-                // A transition lets <ViewTransition> cross-fade the views.
-                if (prefersReducedMotion()) setViewId(v.id);
-                else startTransition(() => setViewId(v.id));
+                switchView(v.id);
               }}
               // A double click renames the view shown; on another tab it only switches.
               onDoubleClick={() => {
@@ -7834,8 +7870,7 @@ function DatabaseViewBody({
                       key={v.id}
                       className="dropdown-item"
                       onSelect={() => {
-                        if (prefersReducedMotion()) setViewId(v.id);
-                        else startTransition(() => setViewId(v.id));
+                        switchView(v.id);
                       }}
                     >
                       <Icon />
@@ -9234,8 +9269,8 @@ function DatabaseViewBody({
             relationTitlesMiss={relationTitlesMiss}
             onClose={() => setImporting(null)}
             onError={onError}
-            onImport={async (mapped, progress, signal) => {
-              await importCsvRows(mapped, progress, signal);
+            onImport={async (mapped, progress, signal, askUnread) => {
+              if ((await importCsvRows(mapped, progress, signal, askUnread)) === false) return;
               const max = IMPORT_MAX_ROWS.toLocaleString(LOCALE_TAG);
               if (importing.truncated)
                 showToast({
@@ -11073,16 +11108,9 @@ function DatabaseViewBody({
                         {computedTypes.includes(f.type) ? (
                           // Computed: shown, never edited.
                           <span className="record-value box-border m-[0] [line-height:1.5] readonly">
-                            {display(
-                              {
-                                ...selected,
-                                cells: computedCells(
-                                  selected,
-                                  fields,
-                                  related,
-                                  data.relatedSchemas,
-                                ),
-                              },
+                            {/* Listed records as the chips a relation has (#1945). */}
+                            {(f.type === "rollup" && listedDatabase(f, labelContext) ? recordValueDisplay : display)(
+                              { ...selected, cells: computedCells(selected, fields, related, data.relatedSchemas) },
                               f,
                             )}
                           </span>
@@ -11488,6 +11516,7 @@ function DatabaseViewBody({
           changeable={writableIds(recordMenu.rowIds)}
           onOpen={(mode) => openRecordAs(recordMenu.rowIds[0], mode)}
           onDuplicate={() => recordsAction(recordMenu.rowIds, "duplicate").catch(reportError)}
+          onDuplicateBelow={subtaskParent && !lockedFields.has(subtaskParent.id) ? () => duplicateBelow(recordMenu.rowIds[0]).catch(reportError) : undefined}
           onDelete={() => recordsAction(recordMenu.rowIds, "delete").catch(reportError)}
           onTransfer={(mode) => setTransfer({ rowIds: recordMenu.rowIds, mode })}
           onToPage={

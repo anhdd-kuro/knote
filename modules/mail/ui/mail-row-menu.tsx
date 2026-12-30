@@ -1,7 +1,8 @@
 "use client";
 // The context menu of a row in the message list (right-click, a long press,
 // the context menu key or Shift+F10): the reader's actions for that row
-// without opening it first – a sheet on phones (modules/ui/ui/context-menu.tsx).
+// without opening it first – a sheet on phones (modules/ui/ui/context-menu.tsx),
+// where a long press selects and "Mehr" of the selection's bar opens it.
 // Read, flag, archive, delete and move apply to the whole row (a
 // conversation's mails); open, reply, forward, handing to Flowplan and the
 // .eml download to its newest mail, the one a click opens.
@@ -26,25 +27,16 @@ import {
 import type { ParsedMail } from "@/modules/mail/mime";
 import { ownBuffer } from "@/modules/mail/bytes";
 import type { ListedEnvelope, ThreadRow } from "@/modules/mail/mail-app/inbox";
+import { mailGroups } from "@/modules/mail/mail-app/selection";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { downloadBlob } from "@/modules/ui/ui/ui";
+import { confirmRemoval } from "./confirm-removal";
 import { FolderIcon, folderName } from "./folder-icon";
 import type { MailLinkAction } from "./mail-actions";
 import type { ReplyKind } from "./mail-reader";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
-
-// The row's mails by account and folder (one each in practice).
-function groups(messages: ListedEnvelope[]) {
-  const by = new Map<string, { account: string; folder: string; uids: number[] }>();
-  for (const m of messages) {
-    const key = `${m.account}\u0000${m.folder}`;
-    const group = by.get(key) ?? by.set(key, { account: m.account, folder: m.folder, uids: [] }).get(key)!;
-    group.uids.push(m.uid);
-  }
-  return [...by.values()];
-}
 
 export function MailRowMenu({
   row,
@@ -56,7 +48,10 @@ export function MailRowMenu({
   onLink,
   onLeaves,
   onSnooze,
+  onDone,
 }: {
+  // An action ran that does not take the row away (the phone's selection ends).
+  onDone?: () => void;
   // "Zurückstellen …" for the whole row (modules/mail/ui/organise-ui.tsx).
   onSnooze?: (messages: ListedEnvelope[]) => void;
   row: ThreadRow;
@@ -80,7 +75,11 @@ export function MailRowMenu({
   };
   const each = <R,>(work: (account: string, folder: string, uids: number[]) => Promise<R>, leaves = false) => {
     if (leaves) onLeaves();
-    act(() => Promise.all(groups(row.messages).map((g) => work(g.account, g.folder, g.uids))));
+    act(() => Promise.all(mailGroups(row.messages).map((g) => work(g.account, g.folder, g.uids))));
+  };
+  // For good only after a question, as with the Delete key.
+  const remove = async () => {
+    if (await confirmRemoval(runtime, mailGroups(row.messages), t)) each((account, folder, uids) => runtime.remove(account, folder, uids), true);
   };
   // The newest mail's content (parsed once, kept by the runtime).
   const withMail = (use: (mail: ParsedMail) => void) => act(() => runtime.message(e.account, e.folder, e.uid).then(use));
@@ -123,7 +122,7 @@ export function MailRowMenu({
     ...(folders.length > 0 ? [{ icon: <FolderSimple />, label: t("Verschieben nach …", "Move to …"), keepOpen: true, run: () => setMoving(true) }] : []),
     ...(archive && archive.path !== e.folder ? [{ icon: <Archive />, label: t("Archivieren (E)", "Archive (E)"), run: () => each((account, folder, uids) => runtime.move(account, folder, uids, archive.path), true) }] : []),
     ...(onSnooze ? [{ icon: <ClockCountdown />, label: t("Zurückstellen …", "Snooze …"), run: () => onSnooze(row.messages.filter((m) => m.folder === e.folder && m.account === e.account)) }] : []),
-    { icon: <Trash />, label: t("Löschen (#)", "Delete (#)"), danger: true, run: () => each((account, folder, uids) => runtime.remove(account, folder, uids), true) },
+    { icon: <Trash />, label: t("Löschen (#)", "Delete (#)"), danger: true, run: () => act(remove) },
     "separator",
     { icon: <CheckSquare />, label: t("Als Aufgabe …", "As a task …"), run: () => withMail((mail) => onLink("task", mail, e)) },
     { icon: <FileText />, label: t("Als Seite …", "As a page …"), run: () => withMail((mail) => onLink("page", mail, e)) },
@@ -140,5 +139,18 @@ export function MailRowMenu({
         }),
     },
   ];
-  return <ContextMenu key="main" x={x} y={y} label={label} items={items} onClose={onClose} />;
+  const shown = onDone
+    ? items.map((item) =>
+        item === "separator" || item.keepOpen || item.danger
+          ? item
+          : {
+              ...item,
+              run: () => {
+                onDone();
+                item.run();
+              },
+            },
+      )
+    : items;
+  return <ContextMenu key="main" x={x} y={y} label={label} items={shown} onClose={onClose} />;
 }

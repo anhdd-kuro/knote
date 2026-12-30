@@ -34,7 +34,7 @@ export type ApplyMode = (typeof APPLY_MODES)[number];
 export const TEMPLATE_UNCARRIED_TYPES = new Set(["formula", "rollup", "created_at", "updated_at", "created_by", "updated_by", "id", "progress", "time", "sla", "last_contact", "next_step"]);
 
 export type Builtin = "title" | "today" | "now" | "creator" | "me" | "database" | "space";
-// Every name a built-in answers to (German, English, French, Russian).
+// Every name a built-in answers to (German, English, French, Russian, Korean).
 const BUILTIN_NAMES = {
   title: "title",
   titel: "title",
@@ -70,19 +70,28 @@ const BUILTIN_NAMES = {
   я: "me",
   "база данных": "database",
   раздел: "space",
+  제목: "title",
+  날짜: "today",
+  오늘: "today",
+  지금: "now",
+  "만든 사람": "creator",
+  작성자: "creator",
+  나: "me",
+  데이터베이스: "database",
+  스페이스: "space",
 } satisfies Record<string, Builtin>;
 function builtinName(name: string): name is keyof typeof BUILTIN_NAMES {
   return name in BUILTIN_NAMES;
 }
 // The built-ins as the template editor offers them, in each language.
-export const BUILTINS: { key: Builtin; token: { de: string; en: string; fr: string; ru: string } }[] = [
-  { key: "title", token: { de: "Titel", en: "Title", fr: "Titre", ru: "Название" } },
-  { key: "today", token: { de: "Heute", en: "Today", fr: "Aujourd’hui", ru: "Сегодня" } },
-  { key: "now", token: { de: "Jetzt", en: "Now", fr: "Maintenant", ru: "Сейчас" } },
-  { key: "creator", token: { de: "Ersteller", en: "Creator", fr: "Créateur", ru: "Автор" } },
-  { key: "me", token: { de: "Ich", en: "Me", fr: "Moi", ru: "Я" } },
-  { key: "database", token: { de: "Datenbank", en: "Database", fr: "Base de données", ru: "База данных" } },
-  { key: "space", token: { de: "Bereich", en: "Space", fr: "Espace", ru: "Раздел" } },
+export const BUILTINS: { key: Builtin; token: { de: string; en: string; fr: string; ru: string; ko: string } }[] = [
+  { key: "title", token: { de: "Titel", en: "Title", fr: "Titre", ru: "Название", ko: "제목" } },
+  { key: "today", token: { de: "Heute", en: "Today", fr: "Aujourd’hui", ru: "Сегодня", ko: "오늘" } },
+  { key: "now", token: { de: "Jetzt", en: "Now", fr: "Maintenant", ru: "Сейчас", ko: "지금" } },
+  { key: "creator", token: { de: "Ersteller", en: "Creator", fr: "Créateur", ru: "Автор", ko: "만든 사람" } },
+  { key: "me", token: { de: "Ich", en: "Me", fr: "Moi", ru: "Я", ko: "나" } },
+  { key: "database", token: { de: "Datenbank", en: "Database", fr: "Base de données", ru: "База данных", ko: "데이터베이스" } },
+  { key: "space", token: { de: "Bereich", en: "Space", fr: "Espace", ru: "Раздел", ko: "스페이스" } },
 ];
 
 const norm = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();

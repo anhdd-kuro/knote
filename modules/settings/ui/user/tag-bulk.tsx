@@ -5,12 +5,13 @@
 // so each says what is used where (tag.usage, modules/documents/tag-usage-server.ts).
 // Loaded when one opens.
 import { useCallback, useMemo, useState } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { z } from "zod";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { Modal, api } from "@/modules/ui/ui/ui";
-import { showToast } from "@/modules/ui/ui/toast";
+import { Modal, SHEET_MEDIA, api } from "@/modules/ui/ui/ui";
+import { currentToast, dismissToast, showToast } from "@/modules/ui/ui/toast";
 import { TagChip } from "@/modules/documents/ui/tag-picker";
 import { ScopeBadge } from "@/modules/documents/ui/meta-scope";
 import type { PageTag } from "@/modules/document-model/page-properties";
@@ -61,6 +62,11 @@ export default function TagBulkDialog({
     [query, setQuery] = useState("");
   // As when the dialog opened: the list behind it may change meanwhile.
   const [sources] = useState(chosen);
+  // On phones the last one's "3 Tags gelöscht" lay over this one's warning.
+  useLayoutSync(() => {
+    const said = currentToast();
+    if (said && !said.stays && window.matchMedia(SHEET_MEDIA).matches) dismissToast(said.id);
+  }, []);
   const readUsage = useCallback(
     (signal: AbortSignal) =>
       api<{ tags: Usage[] }>("/api/command", { action: "tag.usage", workspaceId, ...(mode !== "unused" && { tagIds: sources.map((x) => x.id) }) }, {}, signal),

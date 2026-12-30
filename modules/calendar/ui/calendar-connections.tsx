@@ -1,6 +1,7 @@
 "use client";
 // Settings → Kalender & Issues → "Verbundene Kalender": one list of every
-// calendar the person connected – the Google, Microsoft 365 and CalDAV
+// calendar the person connected – their iCal links
+// (modules/calendar/ui/ical-calendars-settings.tsx, #1924), the Google, Microsoft 365 and CalDAV
 // accounts of the two-way sync (modules/calendar/calendar-sync.ts) with the database
 // views synced with them, and the device calendars the apps bring in
 // (modules/calendar/ui/device-calendars-settings.tsx). Each row: its kind, name,
@@ -18,6 +19,7 @@ import { EmptyState } from "@/modules/ui/ui/form-primitives";
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { DeviceCalendarRows, useDeviceCalendars } from "./device-calendars-settings";
+import { IcalCalendarRows } from "./ical-calendars-settings";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { api } from "@/modules/ui/ui/ui";
 import { CALENDAR_CHANGED_EVENT, connectCalendar } from "./calendar-wizard-event";
@@ -77,7 +79,7 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
     load();
   };
   const run = (body: { id: string }) => act(body, "/api/calendar-sync/run");
-  const empty = !status.connections.length && !devices.links?.length;
+  const empty = !status.connections.length && !status.subscriptions?.length && !devices.links?.length;
   return (
     <SettingGroup
       id="calendar"
@@ -85,8 +87,8 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
       description={
         <>
           {t(
-            "Google, Outlook und CalDAV gleichen Datenbankansichten in beide Richtungen ab; Gerätekalender bringt die App.",
-            "Google, Outlook and CalDAV sync database views both ways; device calendars come from the app.",
+            "Google, Outlook und CalDAV gleichen Datenbankansichten in beide Richtungen ab; iCal-Links liest K-Note nur, und Gerätekalender bringt die App.",
+            "Google, Outlook and CalDAV sync database views both ways; iCal links are read only, and device calendars come from the app.",
           )}{" "}
           <a href={docs("views", "kalender", "calendar")} target="_blank" rel="noopener noreferrer">
             {t("Mehr dazu", "Learn more")}
@@ -110,7 +112,7 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
       )}
       {!empty && (
         <div className="setting-row wide py-1">
-          <ul className="calendar-list m-0 display-grid min-w-0 list-none p-0" aria-label={t("Verbundene Kalender", "Connected calendars")}>
+          {!!status.connections.length && <ul className="calendar-list m-0 display-grid min-w-0 list-none p-0" aria-label={t("Verbundene Kalender", "Connected calendars")}>
             {status.connections.map((c) => {
               const mappings = status.mappings.filter((m) => m.connectionId === c.id);
               const failing = !!c.lastError || mappings.some((m) => mappingState(m) !== "ok");
@@ -176,7 +178,8 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
                 </CalendarListRow>
               );
             })}
-          </ul>
+          </ul>}
+          <IcalCalendarRows subscriptions={status.subscriptions ?? []} load={load} onError={onError} />
           <DeviceCalendarRows devices={devices} onError={onError} />
         </div>
       )}

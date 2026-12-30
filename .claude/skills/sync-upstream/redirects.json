@@ -6543,6 +6543,44 @@
         "boardLabels",
         "labelledItems"
       ]
+    },
+    {
+      "from": "modules/calendar/ui/calendar-wizard-event.ts",
+      "to": "modules/shared/calendar-tick.ts",
+      "names": [
+        "CALENDAR_CHANGED_EVENT"
+      ],
+      "importers": [
+        "modules/tasks/ui/calendar-tick.tsx"
+      ]
+    },
+    {
+      "from": "modules/mobile/mobile-widget-actions.ts",
+      "to": "modules/mobile/capture-target.ts",
+      "names": [
+        "captureTarget"
+      ],
+      "importers": [
+        "modules/mobile/capture-entries.ts"
+      ]
+    },
+    {
+      "from": "modules/capture/capture-fields.ts",
+      "to": "modules/tasks/capture-field-cells.ts",
+      "names": [
+        "captureFieldCells",
+        "MAX_CAPTURE_FIELDS"
+      ],
+      "importers": [
+        "modules/tasks/personal-tasks.ts"
+      ]
+    },
+    {
+      "from": "modules/calendar/ui/external-event-open.tsx",
+      "to": "modules/calendar/ui/external-event.tsx",
+      "names": [
+        "ExternalEventItem"
+      ]
     }
   ],
   "packages": [

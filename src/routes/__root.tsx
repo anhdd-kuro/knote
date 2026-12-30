@@ -103,6 +103,7 @@ import { UUID_POLYFILL_SCRIPT } from "@/modules/shared/uuid-polyfill"
 import { ZOD_CONFIG_SCRIPT } from "@/modules/shared/zod-config"
 import { KeepHtmlAttributes } from "@/modules/appearance/ui/html-attributes"
 import { NativeAppZoomLock } from "@/modules/mobile/ui/native-app-zoom-lock"
+import { ComposingEnter } from "@/modules/ui/ui/composing-enter"
 import { TouchFeedback } from "@/modules/ui/ui/touch-feedback"
 import { APP_BARS_SCRIPT } from "@/modules/mobile/app-safe-areas"
 import { APP_TEXT_SCALE_SCRIPT } from "@/modules/shared/app-text-scale"
@@ -319,6 +320,8 @@ function Document({ children }: { children: React.ReactNode }) {
           <NativeAppZoomLock />
           {/* Press feedback under a finger and ticks in the app (#777). */}
           <TouchFeedback />
+          {/* Enter while an input method composes is no Enter (#1919). */}
+          <ComposingEnter />
           {children}
           <PdfViewerHost />
           {/* Images of a Files property (#928). */}

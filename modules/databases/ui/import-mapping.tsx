@@ -26,6 +26,9 @@
 // empty; nothing is created in the other database). When such a column has
 // values no record has as its title, the step is asked even if every
 // column has its property.
+// Values a number, date or checkbox property cannot hold are named before
+// anything is imported (modules/databases/import-unread.ts): the person imports without
+// them or cancels.
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -46,8 +49,9 @@ import {
   type NewFieldType,
 } from "@/modules/databases/import-mapping";
 import { fileKeys, importPreview, isKeyField, type FileKeys, type MatchAnswer, type RelationMatchAnswer } from "@/modules/databases/import-keys";
+import { unreadValues, type UnreadValues } from "@/modules/databases/import-unread";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
-import type { Field } from "@/modules/shared/types";
+import type { Field, Row } from "@/modules/shared/types";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { TicketTakeover, useTicketPreview, type TakeoverChoice } from "./ticket-numbers";
@@ -71,6 +75,11 @@ export type MatchPreview = (mapped: MappedImport, fieldId: string) => Promise<{ 
 // What the values of a relation column would link, matched by a property of
 // the related database (rows.import.relations).
 export type RelationPreview = (fieldId: string, propertyId: string, values: string[]) => Promise<RelationMatchAnswer>;
+
+// Asks about the values of `records` that cannot be read, if there are any:
+// true to import without them, false when every value can be read, null to
+// import nothing. `row`: which row of the file a record is, from 0.
+export type AskUnread = (fields: Field[], records: readonly Row["cells"][], row: (index: number) => number) => Promise<boolean | null>;
 
 const valueOf = (target: ColumnTarget) =>
   target.kind === "field" ? `field:${target.fieldId}` : target.kind === "new" ? `new:${target.type}` : target.kind;
@@ -102,7 +111,7 @@ export default function ImportMapping({
   // Whether new properties may be made (the person may change them).
   canCreate: boolean;
   // `progress` reports each batch; `signal` asks to stop before the next.
-  onImport: (mapped: MappedImport, progress: (p: ImportProgress) => void, signal: AbortSignal) => Promise<void>;
+  onImport: (mapped: MappedImport, progress: (p: ImportProgress) => void, signal: AbortSignal, askUnread: AskUnread) => Promise<void>;
   onClose: () => void;
   onError: (message: string) => void;
   // Set when the database has records and the person may change them: the
@@ -208,6 +217,13 @@ export default function ImportMapping({
   const [stopping, setStopping] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const [retry, setRetry] = useState(false);
+  // Values that cannot be read, while the person is asked about them.
+  const [question, setQuestion] = useState<(UnreadValues & { answer: (skip: true | null) => void }) | null>(null);
+  const askUnread: AskUnread = async (all, records, row) => {
+    const found = unreadValues(all, records);
+    if (!found.count) return false;
+    return await new Promise<true | null>((answer) => setQuestion({ count: found.count, values: found.values.map((v) => ({ ...v, index: row(v.index) })), answer })).finally(() => setQuestion(null));
+  };
   const run = async (mapped: MappedImport) => {
     if (stop.current) return;
     setBusy(true);
@@ -216,7 +232,7 @@ export default function ImportMapping({
     const large = mapped.rows.length > IMPORT_BATCH_ROWS;
     if (large) setProgress({ done: 0, total: mapped.rows.length });
     try {
-      await onImport(mapped, large ? setProgress : () => {}, controller.signal);
+      await onImport(mapped, large ? setProgress : () => {}, controller.signal, askUnread);
     } catch (e) {
       if (controller.signal.aborted) {
         onClose();
@@ -245,6 +261,7 @@ export default function ImportMapping({
     await run(applyMapping(mappings, named, fields));
   });
   useAbortableTask(startImport, { onError: reportDatabaseError });
+  if (question) return <UnreadQuestion found={question} onAnswer={question.answer} />;
   if (progress) {
     const count = (n: number) => n.toLocaleString(LOCALE_TAG);
     return (
@@ -491,6 +508,48 @@ export default function ImportMapping({
           </button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+// The values no property of theirs can hold, by row, property and value.
+function UnreadQuestion({ found, onAnswer }: { found: UnreadValues; onAnswer: (skip: true | null) => void }) {
+  const t = useT();
+  const count = (n: number) => n.toLocaleString(LOCALE_TAG);
+  const more = found.count - found.values.length;
+  return (
+    <Modal sheet open onClose={() => onAnswer(null)} title={t("Nicht lesbare Werte", "Values that can't be read")}>
+      <div className="import-mapping">
+        <p>
+          {found.count === 1
+            ? t("1 Wert passt nicht zu seiner Eigenschaft. Es wurde noch nichts importiert.", "1 value does not fit its property. Nothing has been imported yet.")
+            : t(`${count(found.count)} Werte passen nicht zu ihrer Eigenschaft. Es wurde noch nichts importiert.`, `${count(found.count)} values do not fit their property. Nothing has been imported yet.`)}
+        </p>
+        <ul className="import-mapping-list display-grid gap-fixed-8 max-h-[min(50vh,theme(--spacing-fixed-420))] m-[0_0_theme(--spacing-fixed-12)] p-[0] overflow-y-auto [list-style:none]">
+          {found.values.map((v) => (
+            <li key={`${v.index}-${v.field}`} className="display-grid min-w-[0]">
+              {/* The header is row 1. */}
+              <span className="muted [overflow-wrap:anywhere]">{t(`Zeile ${count(v.index + 2)} · ${v.name}`, `Row ${count(v.index + 2)} · ${v.name}`)}</span>
+              <strong className="[overflow-wrap:anywhere]">{v.value}</strong>
+            </li>
+          ))}
+        </ul>
+        {more > 0 && <p className="muted small">{more === 1 ? t("und 1 weiterer", "and 1 more") : t(`und ${count(more)} weitere`, `and ${count(more)} more`)}</p>}
+        <p className="muted small">
+          {t(
+            "Ohne diese Werte bleiben die Felder neuer Einträge leer. Einträge, die der Import aktualisiert, behalten dort ihren Wert.",
+            "Without these values, the fields of new records stay empty. Records the import updates keep the value they have there.",
+          )}
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="button" onClick={() => onAnswer(null)}>
+            {t("Abbrechen", "Cancel")}
+          </button>
+          <button type="button" className="button primary" onClick={() => onAnswer(true)}>
+            {t("Ohne diese Werte importieren", "Import without these values")}
+          </button>
+        </div>
+      </div>
     </Modal>
   );
 }

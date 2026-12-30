@@ -980,14 +980,36 @@ export default function Whiteboard({
     field.value = text;
     field.setSelectionRange(at, at);
   });
+  const isOpenText = useEffectEvent((element: string) => editing === element);
   useSubscription(() => {
-    const watch = watchTexts(itemsMap, { lost: tellOverwritten, replaced: (element, text) => showReplaced(element, text) });
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const watch = watchTexts(itemsMap, {
+      lost: tellOverwritten,
+      // Both write in it: each keeps their own words in the open field, for
+      // foreign ones under the caret would mix with them. A moment after
+      // the last key, or on leaving, it is clear whose text stayed.
+      contested: (element) => {
+        if (!isOpenText(element)) return false;
+        clearTimeout(wait);
+        wait = setTimeout(() => watch.settle(element), 1500);
+        return true;
+      },
+      replaced: (element, text) => showReplaced(element, text),
+    });
     texts.current = watch;
     return () => {
+      clearTimeout(wait);
       watch.stop();
       texts.current = null;
     };
   }, [itemsMap]);
+  // Leaving a field: whose text stayed is clear now.
+  const leftText = useRef(editing);
+  useLayoutSync(() => {
+    const before = leftText.current;
+    leftText.current = editing;
+    if (before && before !== editing) texts.current?.settle(before);
+  }, [editing]);
   // Start with the whole board in view (or the last view on this device).
   const restoreView = useEffectEvent(() => {
     try {
@@ -2645,6 +2667,9 @@ export default function Whiteboard({
     }
     setSelection(next);
     if (editing && editing !== item.id) setEditing(null);
+    mind.holdTopic(e, item, () => {
+      gesture.current = null;
+    });
     if (next.size === 1 && next.has(item.id) && mind.pressTopic(e, item)) {
       setGesture({ kind: "topic" });
       return;
@@ -2725,6 +2750,7 @@ export default function Whiteboard({
     const p = toWorld(e.clientX, e.clientY);
     lastPointer.current = p;
     deviceCard.pressMove(e);
+    mind.moveHold(e);
     // A mouse resting on a device (no button, no gesture): its card.
     if (e.pointerType !== "touch") {
       const over = !gesture.current && !e.buttons ? targetElement(e.target)?.closest("[data-item]")?.getAttribute("data-item") : null;
@@ -3003,6 +3029,7 @@ export default function Whiteboard({
   function onUp(e: ReactPointerEvent<SVGSVGElement>) {
     notePenActivity(e);
     deviceCard.pressEnd();
+    mind.endHold();
     pointers.current.delete(e.pointerId);
     if (extras.onUp()) return;
     if (foreign(e)) return;
@@ -6143,10 +6170,13 @@ export default function Whiteboard({
         slides.length > 0 && (
           <button
             className="wb-present-start"
+            // An icon alone: the words lay over the title card's arrow.
+            aria-label={t("Präsentieren", "Present")}
+            title={t("Präsentieren", "Present")}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={startPresenting}
           >
-            <PresentationChart size={16} /> {t("Präsentieren", "Present")}
+            <PresentationChart size={18} />
           </button>
         )
       )}

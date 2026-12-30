@@ -10,7 +10,7 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { cn } from "@/modules/ui/cn";
 import type { Response as MeetingResponse } from "@/modules/calls/meetings";
 import type { publicInvitation } from "@/modules/scheduling/public";
-import { formatWhen } from "@/modules/ui/ui/meeting-format";
+import { formatWhen, formatWholeDay } from "@/modules/ui/ui/meeting-format";
 import { MEET_CARD, MEET_PUBLIC, MEET_TITLE, ask } from "./meet-page";
 import { ANSWERS, VoteSelect, answerText } from "./meeting-answers";
 
@@ -75,7 +75,7 @@ function InvitationForm({ token }: { token: string }) {
             {inv.organizer && <p className="muted">{t(`Eingeladen von ${inv.organizer}`, `Invited by ${inv.organizer}`)}</p>}
             {inv.status === "scheduled" && (
               <p>
-                {formatWhen(inv.startsAt, inv.duration, inv.timeZone, LOCALE_TAG)} · {inv.timeZone}
+                {inv.allDay ? `${formatWholeDay(inv.startsAt, inv.timeZone, LOCALE_TAG)} · ${t("Ganztägig", "All day")}` : `${formatWhen(inv.startsAt, inv.duration, inv.timeZone, LOCALE_TAG)} · ${inv.timeZone}`}
               </p>
             )}
             {inv.agenda.trim() && <p className="m-0 whitespace-pre-wrap">{inv.agenda}</p>}

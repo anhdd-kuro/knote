@@ -96,16 +96,17 @@ Um einen Eintrag anderswo zu zeigen, etwa auf einem Whiteboard ([Seite verknüpf
 
 Ein **Rechtsklick** auf einen Eintrag öffnet in jeder Ansicht sein Menü: **Zu Favoriten**, **Symbol hinzufügen**, **Öffnen in**, **Link kopieren**, **Duplizieren**, **Verschieben nach …**, **Löschen** und **Mehr** (**Kopieren nach …**, **QR-Code**, **Erinnern …**, **In Seite umwandeln …**). {since=0.15.1} In der Tabelle öffnet **Eigenschaft bearbeiten** eine Zelle der Zeile; ++⌘ D++ dupliziert die markierte Zeile, ++Entf++ löscht sie, beides mit **Rückgängig**. Bei mehreren ausgewählten gilt es für alle; die Leiste der Auswahl bleibt beim Scrollen über der Tabelle stehen und hat auch **Verschieben / kopieren nach …**.
 
-**Einträge kopieren:** Wähle Einträge in der Tabelle aus und dann **Kopieren** in der Leiste der Auswahl (oder ++⌘/Strg C++, solange kein Text markiert ist). Sie kommen mit den sichtbaren Spalten als Kopfzeile in die Zwischenablage: in Excel, Numbers oder Google Sheets eine Zelle je Wert, in einem Dokument eine Tabelle.
+**Einträge kopieren:** Wähle Einträge in der Tabelle aus und dann **Kopieren** in der Leiste der Auswahl (oder ++⌘/Strg C++, solange kein Text markiert ist). Sie kommen mit den sichtbaren Spalten als Kopfzeile in die Zwischenablage.
 
 Im Dialog wählst du die Ziel-Datenbank desselben Arbeitsbereichs:
 
 - **Kopieren** legt neue Einträge an – mit Eigenschaften, Inhalt, Symbol und Cover. Dateien und Bilder der Quell-Datenbank, die du sehen darfst und die nicht im Papierkorb liegen, werden mitkopiert; ein Verweis auf eine andere Datei bleibt ein Verweis und behält deren Berechtigungen.
 - **Verschieben** nimmt den Eintrag selbst mit: Inhalt, Kommentare, Versionsverlauf, erfasste Zeiten und Git-Verknüpfungen bleiben erhalten. In der neuen Datenbank bekommt er die nächste Nummer (Ticket-ID).
-- Eigenschaften werden **nach Namen** zugeordnet, der Titel immer zum Titel. Passende Typen werden umgewandelt (Text ↔ E-Mail, Auswahl ↔ Mehrfachauswahl, Zahl → Text …); fehlende Auswahloptionen kommen im Ziel dazu. **Fehlende Eigenschaften im Ziel erstellen** erstellt Eigenschaften, die das Ziel noch nicht hat.
+- Eigenschaften werden **nach Namen** zugeordnet, der Titel immer zum Titel. Passende Typen werden umgewandelt (Text ↔ E-Mail, Auswahl ↔ Mehrfachauswahl, Zahl → Text …); fehlende Auswahloptionen kommen im Ziel dazu. **Fehlende Eigenschaften im Ziel erstellen** ergänzt den Rest.
+- Text in einer Zahlenspalte und weitere Optionen einer einfachen Auswahl stehen danach unten im Eintrag; Werte mit eingeschränktem Leserecht fehlen. {since=0.17.1}
 - Berechnete Werte (Formeln, Rollups, Fortschritt, Erstellt/Geändert) entstehen im Ziel neu.
 
-Schneller geht es per Ziehen: Einträge am Griff (mit der Maus auch an der Karte) **in eine Datenbank der Seitenleiste ziehen** verschiebt sie dorthin – die Zieldatenbank wird hervorgehoben –, mit gedrückter <kbd>Alt</kbd>-Taste beim Loslassen werden sie kopiert. Vorher sichert Flowplan einen Stand der Quelle.
+Schneller geht es per Ziehen: Einträge am Griff (mit der Maus auch an der Karte) **in eine Datenbank der Seitenleiste ziehen** verschiebt sie dorthin, mit gedrückter <kbd>Alt</kbd>-Taste beim Loslassen werden sie kopiert. Vorher sichert Flowplan einen Stand der Quelle.
 
 ## Große Datenbanken
 

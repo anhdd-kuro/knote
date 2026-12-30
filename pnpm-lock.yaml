@@ -239,6 +239,9 @@ importers:
       '@tesseract.js-data/fra':
         specifier: ^1.0.0
         version: 1.0.0
+      '@tesseract.js-data/kor':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@textcortex/slidewise':
         specifier: ^1.21.1
         version: 1.21.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
@@ -413,6 +416,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      tldts:
+        specifier: ^7.6.10
+        version: 7.6.10
       ts-fsrs:
         specifier: 6.0.1
         version: 6.0.1
@@ -2376,6 +2382,9 @@ packages:
 
   '@tesseract.js-data/fra@1.0.0':
     resolution: {integrity: sha512-pp58gMaoyidoBBLd5y5rnf0WW0Y1994QrGqZrYatITqIU/AReUJMykD+YY3JDgvnmgz7uAx1UmhjjuyEmV8JEA==}
+
+  '@tesseract.js-data/kor@1.0.0':
+    resolution: {integrity: sha512-tepYhsYiRJ8E44R27MHxVteEDDLfYQxuvM6u4JlEHcCYqwpefvI5TGzoMgB67kunOvtyEJYtT5zfJ/6R6FVU9w==}
 
   '@textcortex/slidewise@1.21.1':
     resolution: {integrity: sha512-W1RJX9OkZmgOIlV/JUW1e9IyrrRDRB6x727U3Pe9AhYQP9c/qmbSbcr+ktPfR1b0tLzK89J9lTwT/l4o6J3rYA==}
@@ -4891,8 +4900,15 @@ packages:
     resolution: {integrity: sha512-jBrmx4lYmaC9k/mgPbylxs7kBUxHtD8256up+HjLaDFfXScKJQyil+SWXSvhAtT7XHo+yTVlpB81PGmHP8oLSQ==}
     engines: {node: ^20.0.0 || >=22.0.0}
 
+  tldts-core@7.6.10:
+    resolution: {integrity: sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==}
+
   tldts-core@7.6.9:
     resolution: {integrity: sha512-Zg/E+Ea4gdr/IyTKRb6oZIR5e5DmtHZxwaYZTd1reO0zF68TgmFBbBlVmmewzmT+qpFZ9U9jKKR/eLlThcBhjQ==}
+
+  tldts@7.6.10:
+    resolution: {integrity: sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==}
+    hasBin: true
 
   tldts@7.6.9:
     resolution: {integrity: sha512-+fZ1JHVP1v8QVngQV2sh6E3gajCG6xB3rw8gteAud/JzE7zQn8THIA44Dtgz5maH7sjXpc6MHa5d7Q3QWBlCiQ==}
@@ -6794,6 +6810,8 @@ snapshots:
   '@tesseract.js-data/eng@1.0.0': {}
 
   '@tesseract.js-data/fra@1.0.0': {}
+
+  '@tesseract.js-data/kor@1.0.0': {}
 
   '@textcortex/slidewise@1.21.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
     dependencies:
@@ -9389,7 +9407,13 @@ snapshots:
 
   tinypool@2.2.0: {}
 
+  tldts-core@7.6.10: {}
+
   tldts-core@7.6.9: {}
+
+  tldts@7.6.10:
+    dependencies:
+      tldts-core: 7.6.10
 
   tldts@7.6.9:
     dependencies:

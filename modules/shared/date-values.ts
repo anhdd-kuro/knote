@@ -1,4 +1,4 @@
-import { LOCALE_TAG, tr } from "@/modules/i18n/locale-tag";
+import { LOCALE_TAG, tr, twelveHours } from "@/modules/i18n/locale-tag";
 import type { Row } from "@/modules/shared/record-types";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
@@ -168,7 +168,7 @@ export function formatDateValue(
     minutes = local.slice(14, 16);
   const time =
     style.time === "12"
-      ? `${hours % 12 || 12}:${minutes} ${hours < 12 ? "AM" : "PM"}`
+      ? twelveHours(hours, minutes, style.tag || LOCALE_TAG)
       : local.slice(11, 16);
   const text = `${date}${style.date || style.time ? ", " : " "}${time}`;
   try {

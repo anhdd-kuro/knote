@@ -9,6 +9,7 @@ import { fieldWritable, scheduleEdge, scheduleWritable, type ScheduleEdge } from
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import {
+  Fragment,
   useEffectEvent,
   useId,
   useMemo,
@@ -35,6 +36,7 @@ import { PHONE_MEDIA } from "@/modules/ui/phone-media";
 import { dragCursor, usePointerDrag } from "@/modules/ui/ui/pointer-drag";
 import { CalendarSubscribe } from "@/modules/calendar/ui/calendar-subscribe";
 import { ChipPopover } from "@/modules/ui/ui/chip-popover";
+import { CalendarOverview } from "./calendar-overview";
 import { ScheduleButton } from "@/modules/scheduling/ui/schedule-button";
 import DateInput from "@/modules/ui/ui/date-input";
 import {
@@ -47,6 +49,7 @@ import {
 import { cellText } from "@/modules/database-model/database";
 import {
   calendarDays,
+  calendarLayout,
   calendarRange,
   calendarWeekStart,
   rangeOnDay,
@@ -57,7 +60,9 @@ import {
   type CalendarDay,
   type CalendarSegment,
   isWeekend,
+  overviewDays,
   weekdayLabels,
+  withLayout,
 } from "@/modules/database-model/database-calendar";
 import {
   Temporal,
@@ -68,6 +73,8 @@ import {
 import { scheduleFields, dateDay } from "@/modules/database-model/database-timeline";
 import { formatFieldDate } from "@/modules/database-model/field-format";
 import { useClockVersion } from "@/modules/ui/use-clock";
+import { addDays } from "@/modules/shared/date-grid";
+import { weekNumber } from "@/modules/database-model/calendar-week";
 import type { Field, Row, View } from "@/modules/shared/types";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { cn } from "@/modules/ui/cn";
@@ -125,6 +132,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   editDateRequest,
   openSetting,
   colorOf,
+  check,
   overview,
 }: {
   // "Termin bearbeiten" from the record's context menu: the date dialog of
@@ -132,12 +140,17 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   editDateRequest?: { rowId: string };
   // "Einträge öffnen als" of the view, shown among the calendar's options.
   openSetting?: ReactNode;
-  // "Alle Kalender" (#1738, modules/screens/ui/all-calendars.tsx): month and week
-  // only, without the options of one database's view. The screen holds the
-  // chosen day, whose month or week shows (it loads those days).
-  overview?: { day: string; onDay: (day: string) => void };
+  // "Alle Kalender" (#1738, modules/screens/ui/all-calendars.tsx): no single day,
+  // and without the options of one database's view. The screen holds the
+  // chosen day, whose month or week shows (it loads those days). `onPlan`
+  // (#1901): plans a meeting on a day, from `start` (ms) or the whole day;
+  // none for who may not.
+  overview?: { day: string; onDay: (day: string) => void; onPlan?: (day: string, start?: number) => void };
   // An entry's own colour (a device calendar's, #1737); else the usual look.
   colorOf?: (row: Row) => string | undefined;
+  // A box to tick an entry off with, in front of its name (#1924: tasks in
+  // "Alle Kalender"); not in a phone's narrow month cell, whose day has a list.
+  check?: (row: Row) => { done: boolean; box: ReactNode } | undefined;
   // The title as text (a person or date title by name or formatted, #529).
   titleText?: (row: Row) => string;
   // Properties this person may not change (field-level permissions, #488).
@@ -186,6 +199,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     setAnchor = overview?.onDay ?? setOwnAnchor;
   const config = local ||
       view.calendar || { mode: "month", timeZone: calendarZone },
+    layout = calendarLayout(config),
     zone = displayZoneManaged ? defaultZone : config.timeZone || defaultZone,
     { start, end, invalidEnd, computed } = scheduleFields(fields, view),
     // Today in the calendar's zone: marked in the month and the week (#714).
@@ -207,11 +221,21 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     firstDay = calendarWeekStart(config, locale),
     days = useMemo(
       () =>
-        calendarDays(anchor, config.mode, zone, firstDay).filter(
-          (day) => weekends || config.mode === "day" || !isWeekend(day.date),
-        ),
-      [anchor, config.mode, zone, firstDay, weekends],
-    );
+        layout === "overview"
+          ? overviewDays(anchor, zone, firstDay, { weekends, next: phone })
+          : calendarDays(anchor, layout, zone, firstDay).filter(
+              (day) => weekends || layout === "day" || !isWeekend(day.date),
+            ),
+      [anchor, layout, zone, firstDay, weekends, phone],
+    ),
+    // Calendar weeks (#1904), where the view switched them on.
+    weeks = !!config.weekNumbers && layout !== "day",
+    weekOf = (day: string) => weekNumber(day, firstDay).week,
+    perRow = weekends ? 7 : 5;
+  // A meeting may be planned on this day ("Alle Kalender", #1901): not
+  // further back than the server takes it.
+  const plan = overview?.onPlan,
+    planOn = (day: string) => !!plan && day >= addDays(today, -1);
   // Repeating entries appear as read-only occurrences within the shown days.
   const rows = useMemo(() => {
     if (!start || !days.length) return baseRows;
@@ -327,8 +351,8 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     if (ownAnchor === dateInZone(previousZone)) setOwnAnchor(today);
   }
   useLayoutSync(() => {
-    if (config.mode !== "month" && scroller.current) scroller.current.scrollTop = 8 * 60 * PX;
-  }, [config.mode]);
+    if (layout !== "month" && scroller.current) scroller.current.scrollTop = 8 * 60 * PX;
+  }, [layout]);
   useLayoutSync(() => {
     const current = dragging.current;
     if (
@@ -604,23 +628,25 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
   }
   // An entry in a month cell ("grid"), in a phone's narrow month cell
   // ("mini": the title alone, opened by a tap) or in the list of the chosen
-  // day below a phone's month ("agenda", with handle and date button).
+  // day below a phone's month ("agenda", with handle and date button), or
+  // in the week overview ("cell": whole days and times look different).
   // In a month cell, an entry of several days is one bar across its days
   // (`join`): squared and joined where it goes on, the title only where
   // the bar starts in its week row.
   function eventChip(
     row: Row,
     day: CalendarDay,
-    variant: "grid" | "mini" | "agenda" = "grid",
+    variant: "grid" | "mini" | "agenda" | "cell" = "grid",
     join?: ReturnType<CalendarLanes["joins"]>,
   ) {
     const range = ranges.get(row.id),
       tools = variant !== "mini" && movable(row),
       spans = variant === "grid" && !!join && (join.before || join.after);
     const style: CSSProperties & { "--calendar-span"?: number } = { ...tint(row), ...(spans && !join.rowBefore && { "--calendar-span": join.span }) };
+    const task = variant === "mini" ? undefined : check?.(row);
     return (
       <div
-        className={`${variant === "agenda" ? "calendar-agenda-item" : "calendar-chip"} ${occurrence(row.id) ? "occurrence" : ""}${spans ? " calendar-span" : ""}${spans && join.before ? " joins-before" : ""}${spans && join.after ? " joins-after" : ""}${spans && join.rowBefore ? " continues" : ""}${spans && join.rowAfter ? " goes-on" : ""}${wrapTitles && !spans ? " wrap" : ""}${tinted(row)}${tint(row) && variant === "grid" ? ` ${TINTED_CARD}` : ""}`}
+        className={`${variant === "agenda" ? "calendar-agenda-item" : "calendar-chip"} ${occurrence(row.id) ? "occurrence" : ""}${variant === "cell" ? (range?.timed ? " timed" : " whole-day") : ""}${task ? ` checkable${task.done ? " checked" : ""}` : ""}${spans ? " calendar-span" : ""}${spans && join.before ? " joins-before" : ""}${spans && join.after ? " joins-after" : ""}${spans && join.rowBefore ? " continues" : ""}${spans && join.rowAfter ? " goes-on" : ""}${wrapTitles && !spans ? " wrap" : ""}${tinted(row)}${tint(row) && variant === "grid" ? ` ${TINTED_CARD}` : ""}`}
         key={row.id}
         // The record's context menu (database-view.tsx) finds it by this.
         data-row-id={row.id.split(OCCURRENCE_SEPARATOR)[0]}
@@ -628,6 +654,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
         data-occurrence={occurrence(row.id) ? "" : undefined}
         style={style}
       >
+        {task?.box}
         <button
           className={
             variant === "agenda" ? "calendar-agenda-event self-stretch" : "calendar-event w-full"
@@ -640,7 +667,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
           // By touch a month cell's entry is held and moved itself (#1569: no
           // handle, which left no room for the name); the day's list has one.
           onPointerDown={(e) => {
-            if (e.pointerType !== "touch" || variant === "grid") beginChipDrag(e, row, day);
+            if (e.pointerType !== "touch" || variant === "grid" || variant === "cell") beginChipDrag(e, row, day);
           }}
           onKeyDown={(e) => {
             // Alt + ←/→ moves the entry by a day, Alt + ↑/↓ by a week.
@@ -711,19 +738,19 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
       </div>
     );
   }
-  const onDay = (day: CalendarDay) => {
+  const onDay = (day: CalendarDay, sorted = !!overview) => {
     const shown = rows.filter((row) => {
       const range = ranges.get(row.id);
       return range && rangeOnDay(range, day);
     });
-    // In "Alle Kalender" by time: what goes on from the day before after
+    // In "Alle Kalender" and the week overview by time: what goes on from the day before after
     // the whole days and before what starts that day.
-    if (!overview) return shown;
+    if (!sorted) return shown;
     const at = (row: Row) => {
       const range = ranges.get(row.id);
-      return range?.timed ? Math.max(range.startMs, day.start) : 0;
+      return range?.timed ? Math.max(range.startMs, day.start) : -Infinity;
     };
-    return shown.sort((a, b) => at(a) - at(b));
+    return shown.sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)));
   };
   const rowById = new Map(rows.map((row) => [row.id, row]));
   // Entries of several days as bars across each week row of the month.
@@ -739,6 +766,13 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
       days[days.length - 1]
     : undefined;
   const dayLabel = (date: string) => displayWeekdayDate(new Date(date), LOCALE_TAG, "long", "UTC");
+  // What adds something to a day: a record, or a meeting in "Alle Kalender".
+  const addTo = (day: string) =>
+    planOn(day)
+      ? { label: t(`Meeting am ${dayLabel(day)} planen`, `Plan a meeting on ${dayLabel(day)}`), run: () => plan!(day) }
+      : canEdit
+        ? { label: t(`Neuer Eintrag am ${dayLabel(day)}`, `New record on ${dayLabel(day)}`), run: () => { onCreate({ [start!.id]: day }).catch(reportDatabaseError); } }
+        : undefined;
   // A new month slides in from the side it comes from (not with reduced
   // motion, app/globals.css).
   const [slide, setSlide] = useState<"next" | "previous" | null>(null);
@@ -777,16 +811,33 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
     <Select
       aria-label={t("Kalender: Ansicht", "Calendar: view")}
       disabled={busy}
-      value={config.mode}
+      value={layout}
       onChange={(e) => {
-        const mode = e.target.value;
-        if (mode === "month" || mode === "week" || mode === "day") configure({ ...config, mode }).catch(reportDatabaseError);
+        const next = e.target.value;
+        if (next === "month" || next === "week" || next === "overview" || next === "day") configure(withLayout(config, next)).catch(reportDatabaseError);
       }}
     >
       <option value="month">{t("Monat", "Month")}</option>
       <option value="week">{t("Woche", "Week")}</option>
+      <option value="overview">{t("Wochenübersicht", "Week overview")}</option>
       {!overview && <option value="day">{t("Tag", "Day")}</option>}
     </Select>
+  );
+  // Calendar weeks (#1904): not in the day view.
+  const weekNumbersBox = layout !== "day" && (
+    <label className="checkbox-label m-0">
+      <input
+        type="checkbox"
+        aria-label={t("Kalender: Kalenderwochen anzeigen", "Calendar: show week numbers")}
+        disabled={busy}
+        checked={!!config.weekNumbers}
+        onChange={(e) => {
+          const { weekNumbers: _, ...rest } = config;
+          configure(e.target.checked ? { ...rest, weekNumbers: true } : rest).catch(reportDatabaseError);
+        }}
+      />
+      {t("Kalenderwochen", "Week numbers")}
+    </label>
   );
   return (
     <section className="calendar-view" aria-label={t("Kalender", "Calendar")}>
@@ -795,12 +846,19 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
           week, day), weekends and the other options sit behind the button,
           so the row never wraps (#346). */}
       <div className="calendar-controls flex items-center m-[theme(--spacing-fixed-12)_0_theme(--spacing-fixed-20)]">
-        <h2 className="calendar-title mr-auto min-w-[0]">
+        <h2 className={cn("calendar-title min-w-[0]", !(weeks && layout !== "month") && "mr-auto")}>
           {Temporal.PlainDate.from(anchor).toLocaleString(LOCALE_TAG, {
             month: "long",
             year: "numeric",
           })}
         </h2>
+        {/* The calendar week (#1904) beside the month's name over the week
+            and the week overview. */}
+        {weeks && layout !== "month" && (
+          <span className="calendar-week-label mr-auto" title={t("Kalenderwoche", "Calendar week")}>
+            {t("KW", "W||calendar week")} {weekOf(anchor)}
+          </span>
+        )}
         {!phone && !overview && <CalendarSubscribe pageId={pageId} viewId={view.id} />}
         <div className="calendar-nav flex items-center gap-fixed-4">
           <button
@@ -829,7 +887,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
             records open, week start, jump to a date, the time zone,
             planning and subscribing. "Alle Kalender" has the view alone,
             on wider screens in the row itself. */}
-        {overview && !phone ? modeSelect : <ChipPopover
+        {overview && !phone ? <>{modeSelect}{weekNumbersBox}</> : <ChipPopover
           iconOnly
           icon={<SlidersHorizontal />}
           label={t("Kalenderoptionen", "Calendar options")}
@@ -842,6 +900,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 <span>{t("Kalender anzeigen als", "Show calendar as")}</span>
                 {modeSelect}
               </label>
+              {weekNumbersBox}
               {!overview && <>
               <label className="calendar-setting">
                 <span>{t("Kalender nach", "Show calendar by")}</span>
@@ -1032,17 +1091,28 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
               <div className="calendar-scroll overflow-x-auto [container:calendar-month/inline-size]">
                 <div
                   key={anchor.slice(0, 7)}
-                  className={`calendar-grid [display:grid]${compact ? " compact" : ""}${slide ? ` calendar-slide-${slide}` : ""}`}
+                  className={`calendar-grid [display:grid]${compact ? " compact" : ""}${weeks ? " with-weeks" : ""}${slide ? ` calendar-slide-${slide}` : ""}`}
                   style={monthStyle}
                 >
+                  {weeks && (
+                    <div className="calendar-week-number" title={t("Kalenderwoche", "Calendar week")}>
+                      {t("KW", "W||calendar week")}
+                    </div>
+                  )}
                   {weekdayLabels(config, locale).map((d) => (
                     <div className="weekday" key={d}>
                       {d}
                     </div>
                   ))}
                   {days.map((day, index) => (
+                    <Fragment key={day.date}>
+                    {weeks && index % perRow === 0 && (
+                      <div className="calendar-week-number" title={t("Kalenderwoche", "Calendar week")}>
+                        <span className="sr-only">{t("Kalenderwoche", "Calendar week")} </span>
+                        {weekOf(day.date)}
+                      </div>
+                    )}
                     <div
-                      key={day.date}
                       data-day={day.date}
                       className={`calendar-day ${day.date.slice(0, 7) !== anchor.slice(0, 7) ? "other-month" : ""} ${touchTarget === day.date ? "touch-target" : ""}${compact && day.date === shownDay?.date ? " selected" : ""}${isWeekend(day.date) ? " weekend" : ""}`}
                       // A tap beside the entries picks the day on a phone.
@@ -1067,16 +1137,17 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                         </button>
                       ) : (
                         // Wider screens: the number is a label, "+" (on
-                        // hover or focus) adds a record on that day.
+                        // hover or focus) adds a record or plans a meeting on that day.
                         <div className="calendar-day-head flex items-center">
-                          {canEdit && (
+                          {/* A record, or in "Alle Kalender" a meeting (#1901). */}
+                          {addTo(day.date) && (
                             <button
                               type="button"
                               className="calendar-day-add icon-button"
-                              aria-label={t(`Neuer Eintrag am ${dayLabel(day.date)}`, `New record on ${dayLabel(day.date)}`)}
-                              title={t("Neuer Eintrag", "New record")}
+                              aria-label={addTo(day.date)!.label}
+                              title={planOn(day.date) ? t("Meeting planen", "Plan a meeting") : t("Neuer Eintrag", "New record")}
                               disabled={busy}
-                              onClick={() => onCreate({ [start.id]: day.date })}
+                              onClick={addTo(day.date)!.run}
                             >
                               <Plus size={14} aria-hidden />
                             </button>
@@ -1102,12 +1173,14 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                             }),
                           ]}
                     </div>
+                    </Fragment>
                   ))}
                 </div>
               </div>
               {compact && shownDay && (
                 <section
-                  className="calendar-agenda display-grid gap-fixed-6 mt-fixed-14"
+                  // A long title is cut, not wider than the screen.
+                  className="calendar-agenda display-grid grid-cols-[minmax(0,1fr)] gap-fixed-6 mt-fixed-14"
                   aria-label={t(
                     `Einträge am ${dayLabel(shownDay.date)}`,
                     `Records on ${dayLabel(shownDay.date)}`,
@@ -1115,16 +1188,13 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 >
                   <div className="calendar-agenda-heading flex items-center justify-between gap-fixed-8">
                     <h3>{dayLabel(shownDay.date)}</h3>
-                    {canEdit && (
+                    {addTo(shownDay.date) && (
                       <button
-                        className="button compact"
-                        aria-label={t(
-                          `Neuer Eintrag am ${dayLabel(shownDay.date)}`,
-                          `New record on ${dayLabel(shownDay.date)}`,
-                        )}
-                        onClick={() => onCreate({ [start.id]: shownDay.date })}
+                        className={cn("button compact", overview && "pointer-coarse:min-h-11")}
+                        aria-label={addTo(shownDay.date)!.label}
+                        onClick={addTo(shownDay.date)!.run}
                       >
-                        <Plus size={14} /> {t("Neu", "New")}
+                        <Plus size={14} /> {plan ? t("Meeting", "Meeting") : t("Neu", "New")}
                       </button>
                     )}
                   </div>
@@ -1143,6 +1213,16 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 </section>
               )}
             </>
+          ) : layout === "overview" ? (
+            <CalendarOverview
+              days={days}
+              next={phone ? days[days.length - 1]?.date : undefined}
+              today={today}
+              target={touchTarget}
+              week={weeks && phone && days.length ? weekOf(days[days.length - 1].date) : undefined}
+              entries={(day) => onDay(day, true).map((row) => eventChip(row, day, "cell"))}
+              add={addTo}
+            />
           ) : (
             <>
               {!overview && <details className="calendar-help m-[theme(--spacing-fixed-8)_0_theme(--spacing-fixed-12)] [font-size:var(--text-sm)] text-secondary-text">
@@ -1152,7 +1232,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                 </p>
               </details>}
               <div
-                className={`calendar-hours-scroll overflow-auto overscroll-contain ${config.mode}`}
+                className={`calendar-hours-scroll overflow-auto overscroll-contain ${config.mode}${plan ? " plannable" : ""}`}
                 ref={scroller}
               >
                 <div
@@ -1162,7 +1242,12 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                   {days.map((day) => (
                     <div key={day.date} className="calendar-hours-column min-w-[0] [border-right:theme(--spacing-fixed-1)_solid_var(--border)]">
                       <header
-                        className={`calendar-hours-heading position-sticky top-[0] z-5 h-fixed-130 p-fixed-8 [background:var(--bg,_white)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)] [font-size:var(--text-fixed-sm)]${day.date === today ? " calendar-today" : ""}`}
+                        // Planning by touch (#1901): room for a thumb on "Ganztägig".
+                        className={cn(
+                          "calendar-hours-heading position-sticky top-[0] z-5 h-fixed-130 p-fixed-8 [background:var(--bg,_white)] [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)] [font-size:var(--text-fixed-sm)]",
+                          plan && "pointer-coarse:h-42.5",
+                          day.date === today && "calendar-today",
+                        )}
                         aria-current={day.date === today ? "date" : undefined}
                       >
                         <strong>
@@ -1170,15 +1255,16 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                         </strong>
                         <span>{day.minutes / 60} {t("Stunden", "Hours")}</span>
                         <div
-                          className={`calendar-all-day mt-fixed-4 max-h-fixed-78 overflow-auto ${touchTarget === day.date ? "touch-target" : ""}`}
+                          className={cn("calendar-all-day mt-fixed-4 max-h-fixed-78 overflow-auto", plan && "pointer-coarse:max-h-29.5", touchTarget === day.date && "touch-target")}
                           data-day={day.date}
                         >
                           <button
-                            className="calendar-all-day-label p-[theme(--spacing-fixed-2)_0]"
-                            disabled={!canEdit || busy}
-                            onClick={() => onCreate({ [start.id]: day.date })}
+                            className={cn("calendar-all-day-label p-[theme(--spacing-fixed-2)_0]", plan && "pointer-coarse:min-h-11 pointer-coarse:w-full pointer-coarse:text-left")}
+                            aria-label={planOn(day.date) ? addTo(day.date)!.label : undefined}
+                            disabled={(!canEdit && !planOn(day.date)) || busy}
+                            onClick={addTo(day.date)?.run}
                           >
-                            {t("Ganztägig", "All day")}{canEdit ? " +" : ""}
+                            {t("Ganztägig", "All day")}{canEdit || planOn(day.date) ? " +" : ""}
                           </button>
                           {rows
                             .filter((r) => {
@@ -1214,16 +1300,30 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                 key={i}
                                 className="calendar-hour"
                                 style={{ top: i * 60 * PX }}
-                                aria-label={t(`Termin am ${day.date} um ${text} UTC${label.offset} erstellen`, `Create event on ${day.date} at ${text} UTC${label.offset}`)}
-                                disabled={!canEdit || busy}
-                                onClick={() =>
+                                aria-label={plan ? t(`Meeting am ${day.date} um ${text} planen`, `Plan a meeting on ${day.date} at ${text}`) : t(`Termin am ${day.date} um ${text} UTC${label.offset} erstellen`, `Create event on ${day.date} at ${text} UTC${label.offset}`)}
+                                title={planOn(day.date) ? t("Doppelklick: Meeting planen", "Double-click to plan a meeting") : undefined}
+                                disabled={(!canEdit && !planOn(day.date)) || busy}
+                                // "Alle Kalender" (#1901): a double-click plans
+                                // from the half hour it is on; the keyboard at
+                                // the hour. A single click does nothing.
+                                onDoubleClick={
+                                  plan && ((e) => {
+                                    const box = e.currentTarget.getBoundingClientRect();
+                                    plan(day.date, day.start + (i + (e.clientY - box.top >= box.height / 2 ? 0.5 : 0)) * 3600000);
+                                  })
+                                }
+                                onClick={(e) => {
+                                  if (plan) {
+                                    if (e.detail === 0) plan(day.date, day.start + i * 3600000);
+                                    return;
+                                  }
                                   // A start property without time (#327):
                                   // a record on that day.
                                   onCreate(start.noTime ? { [start.id]: day.date } : {
                                     [start.id]: at.toString(),
                                     ...(!!end && fieldWritable(rights, end) && { [end.id]: at.add({ hours: 1 }).toString() }),
-                                  })
-                                }
+                                  }).catch(reportDatabaseError);
+                                }}
                               >
                                 <span>
                                   {text}

@@ -185,9 +185,12 @@ WidgetConfigProgress = TypedDict("WidgetConfigProgress", {
 WidgetActionCaptureNote = TypedDict("WidgetActionCaptureNote", {
     "action": Required[Literal["capture.note"]],
     "targetId": Required[str],
+    "rowId": str,
     "title": Required[str],
     "text": str,
     "due": str,
+    "fields": dict[str, Any],
+    "templateId": Optional[str],
     "parse": bool,
     "today": str,
     "locale": Literal["de", "en", "fr"],
@@ -197,9 +200,12 @@ WidgetActionCaptureNote = TypedDict("WidgetActionCaptureNote", {
 WidgetActionCaptureTask = TypedDict("WidgetActionCaptureTask", {
     "action": Required[Literal["capture.task"]],
     "targetId": Required[str],
+    "rowId": str,
     "title": Required[str],
     "text": str,
     "due": str,
+    "fields": dict[str, Any],
+    "templateId": Optional[str],
     "parse": bool,
     "today": str,
     "locale": Literal["de", "en", "fr"],
@@ -209,6 +215,7 @@ WidgetActionCaptureTask = TypedDict("WidgetActionCaptureTask", {
 WidgetActionCaptureUpload = TypedDict("WidgetActionCaptureUpload", {
     "action": Required[Literal["capture.upload"]],
     "targetId": Required[str],
+    "rowId": str,
     "type": Required[Literal["photo", "voice"]],
     "title": str,
     "transcribe": bool,
@@ -2077,7 +2084,7 @@ CommandBlockIdsResult = TypedDict("CommandBlockIdsResult", {
     "blockId": Required[str],
 }, total=False)
 
-# Change title, icon, cover or settings of a page
+# Change title, icon, cover or settings of a page. On a read-only page (`locked`) everything but `locked` itself is refused with 409, unless the same patch sets `locked` to false.
 CommandPageUpdate = TypedDict("CommandPageUpdate", {
     "action": Required[Literal["page.update"]],
     "pageId": Required[str],
@@ -2425,6 +2432,19 @@ CommandPageMoveCheckResult = TypedDict("CommandPageMoveCheckResult", {
     "target": Required[dict[str, Any]],
 }, total=False)
 
+# Where pages can be moved. For the page `pageId` (or the selection `pageIds`): which destinations of a workspace `page.move` accepts – the workspace of the pages, or another one with `toWorkspaceId`. `spaces` are the spaces whose top level takes them, `refused` the pages you can read that do not (no write access, locked, behind a PIN or password, or in a space the pages may not go to). Changes nothing; page.move checks again.
+CommandPageMovePlaces = TypedDict("CommandPageMovePlaces", {
+    "action": Required[Literal["page.movePlaces"]],
+    "pageId": str,
+    "pageIds": list[str],
+    "toWorkspaceId": str,
+}, total=False)
+
+CommandPageMovePlacesResult = TypedDict("CommandPageMovePlacesResult", {
+    "spaces": Required[list[str]],
+    "refused": Required[list[str]],
+}, total=False)
+
 # Copy a saved template into another space or the whole workspace. Needs write access to the target space; for the whole workspace (`spaceId: null`, not private) workspace owners, and only with the workspace's tags and properties (409, or `spaceMeta: "remove"` leaves the space's out). Into another space its space's tags and properties are mapped, copied (created there now) or removed per `meta` (see template.dependencies; default `auto`). template.update takes `spaceId`, `spaceMeta` and `meta` the same way to change a template's own scope.
 CommandTemplateCopy = TypedDict("CommandTemplateCopy", {
     "action": Required[Literal["template.copy"]],
@@ -2503,7 +2523,7 @@ CommandPageMoveResult = TypedDict("CommandPageMoveResult", {
     "ok": Required[Literal[True]],
 }, total=False)
 
-# Move a page and its sub-pages to the trash
+# Move a page and its sub-pages to the trash. 409 when the page is read-only (`locked`): switch that off with page.update first. Read-only sub-pages go along.
 CommandPageDelete = TypedDict("CommandPageDelete", {
     "action": Required[Literal["page.delete"]],
     "pageId": Required[str],
@@ -2514,7 +2534,7 @@ CommandPageDeleteResult = TypedDict("CommandPageDeleteResult", {
     "ok": Required[Literal[True]],
 }, total=False)
 
-# Archive a page and its sub-pages. Needs editor rights on the page and every sub-page (as moving or deleting it; a locked page too). Archived pages leave the page tree, the default search (`archived=1` includes them), the quick search, My tasks, the graph, related pages and the AI's context, but stay readable and linkable. Not the trash: nothing is deleted after a while. The pages archived together share `archivedAt`. 409 when it is archived already.
+# Archive a page and its sub-pages. Needs editor rights on the page and every sub-page (as moving or deleting it). Archived pages leave the page tree, the default search (`archived=1` includes them), the quick search, My tasks, the graph, related pages and the AI's context, but stay readable and linkable. Not the trash: nothing is deleted after a while. The pages archived together share `archivedAt`. 409 when it is archived already or read-only (`locked`).
 CommandPageArchive = TypedDict("CommandPageArchive", {
     "action": Required[Literal["page.archive"]],
     "pageId": Required[str],
@@ -2989,6 +3009,17 @@ CommandDatabaseFeedFoldsResult = TypedDict("CommandDatabaseFeedFoldsResult", {
     "folds": Required[Optional[dict[str, Any]]],
 }, total=False)
 
+# Remember which view of a database you had open last – only for you, on all devices. `pageId` is the database, `viewId` one of its views (404 otherwise). Flowplan opens the database there next time; a view that was deleted since falls back to the first one. The page data of the database (GET /api/pages/{id}) carries it as `lastView` (null: none yet). Anyone who may read the database may set it.
+CommandDatabaseLastView = TypedDict("CommandDatabaseLastView", {
+    "action": Required[Literal["database.lastView"]],
+    "pageId": Required[str],
+    "viewId": Required[str],
+}, total=False)
+
+CommandDatabaseLastViewResult = TypedDict("CommandDatabaseLastViewResult", {
+    "viewId": Required[str],
+}, total=False)
+
 # Set your own filters on a database view, on top of its saved filters – only for you, on all devices; the view stays as it is. `pageId` is the database, or the document that holds a linked database (with `blockId`, and `rowId` when the document is a record's content); `viewId` the view. `filters`: a group joined with `and` whose rules are conditions or nested groups (as a view's `filterGroup`, at most 20 rules); `null` or no rules removes them. Anyone who may read the view may set them. The page data of the database (GET /api/pages/{id}) and of a linked database carry them as `personalFilters` ({ viewId: group }).
 CommandViewPersonalFilters = TypedDict("CommandViewPersonalFilters", {
     "action": Required[Literal["view.personalFilters"]],
@@ -3453,7 +3484,7 @@ CommandPageTasksToDatabaseUndoResult = TypedDict("CommandPageTasksToDatabaseUndo
     "removed": Required[int],
 }, total=False)
 
-# Add several records at once. Needs edit rights on the database. Values are checked like every edit: numbers, checkboxes and dates must fit their property, or the whole call is refused (400); with an API token also unknown and computed properties and people or linked records that do not exist (since 0.16.1). Values of select and multi-select properties that are not options yet become new options (a different letter case takes the existing option's spelling); at most 100 new options per call. `newOptions` lists what was added. More than 5,000 records go in several calls (the app sends a file of up to 100,000 records that way); each call's records come after the database's last record, and new properties (`newFields`) go with the first call only – the later ones fill them by their ids. A date with a time for a date property without time (`noTime: true`) keeps only its day, counted in `timeZone` (IANA, default UTC). `documents` (optional) gives records their document as HTML, by the index of the record (sanitized like every document; `null` for none). `contents` (optional, #1096) gives records their content as text, by the index of the record – a column of a CSV or Excel file: Markdown (headings, lists, quotes, code, tables, bold text, links) is converted, other text becomes a paragraph per line; empty or `null` makes no content, at most 100,000 characters each, and a document of `documents` for the same record wins. `newFields` (optional) adds properties before the records are imported, in the same call – for columns of a file that no property takes: a new UUID as `id`, a `name` no property has (letter case and spaces aside) and the type `text`, `number`, `date`, `checkbox` or `url`; the records then fill them by that id. Adding properties needs the same right as changing them (edit rights on the database) and is refused in an embedded view of a database (400).
+# Add several records at once. Needs edit rights on the database. Values are checked like every edit: numbers, checkboxes and dates must fit their property, or the whole call is refused (400) unless `skipUnreadable` is set; with an API token also unknown and computed properties and people or linked records that do not exist (since 0.16.1). Values of select and multi-select properties that are not options yet become new options (a different letter case takes the existing option's spelling); at most 100 new options per call. `newOptions` lists what was added. More than 5,000 records go in several calls (the app sends a file of up to 100,000 records that way); each call's records come after the database's last record, and new properties (`newFields`) go with the first call only – the later ones fill them by their ids. A date with a time for a date property without time (`noTime: true`) keeps only its day, counted in `timeZone` (IANA, default UTC). `documents` (optional) gives records their document as HTML, by the index of the record (sanitized like every document; `null` for none). `contents` (optional, #1096) gives records their content as text, by the index of the record – a column of a CSV or Excel file: Markdown (headings, lists, quotes, code, tables, bold text, links) is converted, other text becomes a paragraph per line; empty or `null` makes no content, at most 100,000 characters each, and a document of `documents` for the same record wins. `newFields` (optional) adds properties before the records are imported, in the same call – for columns of a file that no property takes: a new UUID as `id`, a `name` no property has (letter case and spaces aside) and the type `text`, `number`, `date`, `checkbox` or `url`; the records then fill them by that id. Adding properties needs the same right as changing them (edit rights on the database) and is refused in an embedded view of a database (400).
 CommandRowsImport = TypedDict("CommandRowsImport", {
     "action": Required[Literal["rows.import"]],
     "pageId": Required[str],
@@ -3469,6 +3500,7 @@ CommandRowsImport = TypedDict("CommandRowsImport", {
     "createdAt": list[Optional[str]],  # Since 0.16.0 (#1263): the records' original creation times by index (ISO 8601, a time without zone counts as UTC; `null`: now) – API tokens with write access only (403), not in the future and not before 1970 (400). Only for added records; an updated record keeps its own. The activity log notes it (`row.import.createdAt`).
     "notes": list[Optional[list[dict[str, Any]]]],  # Since 0.16.0 (#1285): each record's notes by index (`null`: none), at most 500 per record and 10,000 per call (413) – added as imported comments to the record the row created or updated (also an unchanged one; none for a skipped row). API tokens with write access only (403). A note whose `externalId` the record already has is skipped and not changed, so a re-run adds only new notes.
     "report": bool,  # Since 0.16.0 (#1263): answer `results`, what became of each row
+    "skipUnreadable": bool,  # Since 0.17.1: import without the values a number, checkbox or date property cannot hold, instead of refusing the call. They stay empty in added records; an updated record (`match`) keeps the value it has, and a row whose key cannot be read is skipped (`noKey`). The answer names them in `unreadable`.
 }, total=False)
 
 CommandRowsImportResult = TypedDict("CommandRowsImportResult", {
@@ -3476,6 +3508,7 @@ CommandRowsImportResult = TypedDict("CommandRowsImportResult", {
     "newOptions": Required[list[dict[str, Any]]],
     "newFields": list[str],
     "relations": dict[str, dict[str, Any]],  # With `relationMatch`: per relation property, how many of its values linked a record (`matched`), found none (`missing`) or several (`ambiguous`), with the first 20 of those values
+    "unreadable": dict[str, Any],  # With `skipUnreadable`: how many values were left out, and the first 20 with the row's index, the property and the value (at most 80 characters)
     "updated": int,
     "unchanged": int,
     "notes": dict[str, Any],  # With `notes`: all records together
@@ -3854,6 +3887,43 @@ CommandCalendarSyncDisconnectResult = TypedDict("CommandCalendarSyncDisconnectRe
     "ok": Required[Literal[True]],
 }, total=False)
 
+# Add a calendar by iCal link. Since 0.17.1. Browser sessions only. Shows the calendar of an https or webcal link in “All calendars”, the start page's agenda and the sidebar's Calendar tab of one workspace, for the caller alone and read only. The link is loaded once and refused when it is no calendar; it is stored encrypted and never answered again. At most 20 per person. `name` defaults to the calendar's own.
+CommandIcalCalendarAdd = TypedDict("CommandIcalCalendarAdd", {
+    "action": Required[Literal["icalCalendar.add"]],
+    "workspaceId": Required[str],
+    "url": Required[str],
+    "name": str,
+    "color": Optional[str],  # As #rrggbb; without one a colour from the name
+}, total=False)
+
+CommandIcalCalendarAddResult = TypedDict("CommandIcalCalendarAddResult", {
+    "id": Required[str],
+    "name": Required[str],
+    "events": Required[int],  # Events in the calendar, a series counted once
+}, total=False)
+
+# Rename or colour a calendar added by iCal link. Since 0.17.1. Browser sessions only; one's own.
+CommandIcalCalendarUpdate = TypedDict("CommandIcalCalendarUpdate", {
+    "action": Required[Literal["icalCalendar.update"]],
+    "id": Required[str],
+    "name": str,
+    "color": Optional[str],  # null: a colour from the name
+}, total=False)
+
+CommandIcalCalendarUpdateResult = TypedDict("CommandIcalCalendarUpdateResult", {
+    "id": Required[str],
+}, total=False)
+
+# Remove a calendar added by iCal link. Since 0.17.1. Browser sessions only; one's own. The calendar itself stays as it is.
+CommandIcalCalendarRemove = TypedDict("CommandIcalCalendarRemove", {
+    "action": Required[Literal["icalCalendar.remove"]],
+    "id": Required[str],
+}, total=False)
+
+CommandIcalCalendarRemoveResult = TypedDict("CommandIcalCalendarRemoveResult", {
+    "ok": Required[Literal[True]],
+}, total=False)
+
 # Create a meeting note for an appointment of a journal day. Needs editor rights on the journal. For a record (`event.pageId` and `event.rowId`) the title, people and attendees come from the record; for a calendar event they come from `event`. Attendees whose e-mail belongs to a member become mentions. Returns the existing note when there already is one for the appointment.
 CommandMeetingNote = TypedDict("CommandMeetingNote", {
     "action": Required[Literal["meeting.note"]],
@@ -4152,7 +4222,7 @@ CommandChatReceiptsResult = TypedDict("CommandChatReceiptsResult", {
     "receipts": Required[bool],
 }, total=False)
 
-# Plan a meeting. A meeting at `start` (local time `YYYY-MM-DDTHH:MM`) in `timeZone` (IANA) for `duration` minutes, optionally a series (`rule`: `freq` daily/weekly/monthly/yearly, `interval`, `until` or `count`, `exclude`). `members`: user ids of full members of the workspace; `emails`: addresses without an account (needs SMTP, 400 otherwise) – they answer through a signed link in their mail and are kept only while the meeting exists and at most 30 days after its end. Everyone invited gets a notification (kind `meeting`) and an e-mail with an iCalendar file (`METHOD:REQUEST`, the meeting's UID, `SEQUENCE`). `spaceId`: the agenda and minutes page is made there from a template (you need edit rights; a series gets a series page and each occurrence its own page once it starts or is opened). `poll`: 2–20 proposed local times instead of one – the meeting waits for the vote (`scheduling.vote`, `scheduling.decide`). `calendar`: a calendar view the meeting was planned in – a record for it is added there. `guestLink`: create a guest link right away (also done when addresses are invited and guest links are on). `remindMin`: the reminder before each start (default 10, 0: none). `room`: a meeting room for its times (since 0.16.0, `GET /api/rooms`; 409 when it is taken, as `POST /api/rooms/booking`). Returns the meeting as `GET /api/scheduling/meeting` shows it.
+# Plan a meeting. A meeting at `start` (local time `YYYY-MM-DDTHH:MM`) in `timeZone` (IANA) for `duration` minutes, optionally a series (`rule`: `freq` daily/weekly/monthly/yearly, `interval`, `until` or `count`, `exclude`). `members`: user ids of full members of the workspace; `emails`: addresses without an account (needs SMTP, 400 otherwise) – they answer through a signed link in their mail and are kept only while the meeting exists and at most 30 days after its end. Everyone invited gets a notification (kind `meeting`) and an e-mail with an iCalendar file (`METHOD:REQUEST`, the meeting's UID, `SEQUENCE`). `spaceId`: the agenda and minutes page is made there from a template (you need edit rights; a series gets a series page and each occurrence its own page once it starts or is opened). `poll`: 2–20 proposed local times instead of one – the meeting waits for the vote (`scheduling.vote`, `scheduling.decide`). `calendar`: a calendar view the meeting was planned in – a record for it is added there. `guestLink`: create a guest link right away (also done when addresses are invited and guest links are on). `remindMin`: the reminder before each start (default 10, 0: none). `allDay` (since 0.17.1): the whole day of `start` in `timeZone` – `duration` is ignored, there is no call, guest link or reminder, it blocks nobody's time, and the calendar file carries dates only; not for a poll. `room`: a meeting room for its times (since 0.16.0, `GET /api/rooms`; 409 when it is taken, as `POST /api/rooms/booking`). Returns the meeting as `GET /api/scheduling/meeting` shows it.
 CommandSchedulingCreate = TypedDict("CommandSchedulingCreate", {
     "action": Required[Literal["scheduling.create"]],
     "workspaceId": Required[str],
@@ -4162,6 +4232,7 @@ CommandSchedulingCreate = TypedDict("CommandSchedulingCreate", {
     "start": Required[str],
     "timeZone": Required[str],
     "duration": Required[int],
+    "allDay": bool,
     "rule": Optional[dict[str, Any]],
     "members": list[str],
     "emails": list[dict[str, Any]],
@@ -4176,7 +4247,7 @@ CommandSchedulingCreateResult = TypedDict("CommandSchedulingCreateResult", {
     "id": Required[str],
 }, total=False)
 
-# Change a meeting. Organiser and moderators (who may edit the meeting's space; without a space the workspace's owners and editors). A new time, title or agenda sends everyone an update (`SEQUENCE` + 1, same UID); a new time asks everyone to answer again. `members` and `emails` replace the lists: new people are invited, removed ones get a cancellation (`METHOD:CANCEL`) and removed addresses are deleted – their links stop working. `room` (since 0.16.0): another meeting room, null gives it back; left out, the booking follows a new time – 409 when the room is taken then.
+# Change a meeting. Organiser and moderators (who may edit the meeting's space; without a space the workspace's owners and editors). A new time, title or agenda sends everyone an update (`SEQUENCE` + 1, same UID); a new time asks everyone to answer again. `members` and `emails` replace the lists: new people are invited, removed ones get a cancellation (`METHOD:CANCEL`) and removed addresses are deleted – their links stop working. `room` (since 0.16.0): another meeting room, null gives it back; left out, the booking follows a new time – 409 when the room is taken then. `allDay` (since 0.17.1): a whole day, or a time again; a guest link goes with it.
 CommandSchedulingUpdate = TypedDict("CommandSchedulingUpdate", {
     "action": Required[Literal["scheduling.update"]],
     "meetingId": Required[str],
@@ -4186,6 +4257,7 @@ CommandSchedulingUpdate = TypedDict("CommandSchedulingUpdate", {
     "start": str,
     "timeZone": str,
     "duration": int,
+    "allDay": bool,
     "rule": Any,
     "members": list[str],
     "emails": list[dict[str, Any]],
@@ -4661,7 +4733,7 @@ CommandChatWebhookRevokeResult = TypedDict("CommandChatWebhookRevokeResult", {
 }, total=False)
 
 # One action of the interface, as sent by POST /api/command.
-Command = Union["CommandInboxApply", "CommandInboxRules", "CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandTicketNumbers", "CommandTicketNext", "CommandTimeUndoStart", "CommandStudyPrefs", "CommandStudyCards", "CommandStudyCustom", "CommandStudyOcclusionCreate", "CommandStudyCard", "CommandStudyCardUndo", "CommandStudyInfo", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceUpdate", "CommandWorkspaceTheme", "CommandWorkspaceBranding", "CommandWorkspaceBrandingRemove", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandPdfTemplateList", "CommandPdfTemplateGet", "CommandPdfTemplateSave", "CommandPdfTemplateDelete", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfilePersonalLook", "CommandProfileFont", "CommandProfileTextSize", "CommandProfileSidebarTools", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileVocabularyMarks", "CommandProfileDiscoveryPanels", "CommandProfileDiscoveryFold", "CommandProfileQuoteShortcut", "CommandProfileGoogleEmbedsAuto", "CommandProfileNextcloudEmbedsAuto", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileToolbarLayoutState", "CommandProfileMotion", "CommandProfileCorners", "CommandProfileInstallHint", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileSubpageList", "CommandProfilePageComments", "CommandProfileStrikeDoneTasks", "CommandProfileWhiteboardCanvas", "CommandProfilePageOpen", "CommandProfileSidebarTabs", "CommandProfileSidebarTabLayout", "CommandProfileSidebarLayout", "CommandProfileSidebarLayoutState", "CommandProfileWorkspaceOrder", "CommandProfilePageMode", "CommandProfileNotificationSound", "CommandProfileTaskDoneSound", "CommandProfileClock", "CommandProfilePostponeOptions", "CommandProfileStartScreen", "CommandProfileDefaultSpace", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandFeaturesCounts", "CommandWorkspaceModules", "CommandWorkspaceDiscoveryPanels", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceOverview", "CommandSpaceMove", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandSpaceReorderChildren", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandE2eeFileMeta", "CommandE2eeFileMove", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandTagUsage", "CommandTagMergeMany", "CommandTagDeleteMany", "CommandTagScopeMany", "CommandPropertyScope", "CommandGroupRename", "CommandGroupUsage", "CommandGroupDelete", "CommandSpaceAccess", "CommandMetaUsage", "CommandPageMoveCheck", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandTemplateProperties", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageArchive", "CommandPageUnarchive", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandFileRename", "CommandFileMove", "CommandFileMoveCheck", "CommandFolderSameNames", "CommandFolderCheckTree", "CommandFolderCreateTree", "CommandCollectCreate", "CommandCollectUpdate", "CommandCollectRenew", "CommandCollectDelete", "CommandFileCopy", "CommandMediaUse", "CommandMediaToRecord", "CommandMediaToPage", "CommandFilesMerge", "CommandTemplatePurge", "CommandTemplateDraft", "CommandTemplateDraftDiscard", "CommandTemplateContent", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandDatabaseCollapseRelated", "CommandDatabaseFeedFolds", "CommandViewPersonalFilters", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTaskUpdate", "CommandTaskDelete", "CommandTaskRestore", "CommandTaskMove", "CommandTaskMoveUndo", "CommandTasksBatch", "CommandTasksBatchUndo", "CommandTasksAssignable", "CommandTaskMoveTargets", "CommandPageReminderSet", "CommandPageReminderDelete", "CommandPageReminderList", "CommandTaskTarget", "CommandTasksUnassigned", "CommandTasksFolded", "CommandTasksProperties", "CommandTasksSeen", "CommandFavorite", "CommandFavoriteToday", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageToRecord", "CommandPagesToRecordsPlan", "CommandPagesToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandRowsImportMatch", "CommandRowsImportRelations", "CommandCommentCreate", "CommandCommentResolve", "CommandCommentEdit", "CommandCommentDelete", "CommandCommentRemove", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandDashboardFlowlet", "CommandDatabaseFlowlet", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandInboundSave", "CommandInboundReview", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandChatChannelCreate", "CommandChatChannelUpdate", "CommandChatChannelJoin", "CommandChatChannelAdmins", "CommandChatDmOpen", "CommandChatSend", "CommandChatEdit", "CommandChatDelete", "CommandChatReact", "CommandChatRead", "CommandChatNotify", "CommandChatToTask", "CommandChatRetention", "CommandChatPin", "CommandChatSchedule", "CommandChatScheduleCancel", "CommandChatRemind", "CommandChatReceipts", "CommandSchedulingCreate", "CommandSchedulingUpdate", "CommandSchedulingCancel", "CommandSchedulingRespond", "CommandSchedulingVote", "CommandSchedulingDecide", "CommandSchedulingMinutes", "CommandSchedulingActions", "CommandSchedulingGuestLink", "CommandSchedulingGuest", "CommandSchedulingFreebusy", "CommandAppointmentsPage", "CommandAppointmentsCreate", "CommandAppointmentsUpdate", "CommandAppointmentsDelete", "CommandAppointmentsCalendars", "CommandAppointmentsCalendarAnswer", "CommandAppointmentsLink", "CommandAppointmentsLinkDelete", "CommandAppointmentsNoShow", "CommandAppointmentsTeam", "CommandAppointmentsTeamDelete", "CommandAppointmentsTeamMember", "CommandAppointmentsTeamAnswer", "CommandAppointmentsHost", "CommandAppointmentsCancel", "CommandChatStatus", "CommandChatDnd", "CommandChatQuiet", "CommandChatTyping", "CommandChatShowTyping", "CommandChatWebhookCreate", "CommandChatWebhookRegenerate", "CommandChatWebhookRevoke", "CommandOther"]
+Command = Union["CommandInboxApply", "CommandInboxRules", "CommandStudySettings", "CommandStudyQueue", "CommandStudyReview", "CommandStudyReviews", "CommandStudyReminder", "CommandStudyUndo", "CommandTicketNumbers", "CommandTicketNext", "CommandTimeUndoStart", "CommandStudyPrefs", "CommandStudyCards", "CommandStudyCustom", "CommandStudyOcclusionCreate", "CommandStudyCard", "CommandStudyCardUndo", "CommandStudyInfo", "CommandStudyHistory", "CommandStudyParams", "CommandStudyOptimize", "CommandStudyDue", "CommandStudyStats", "CommandWorkspaceCreate", "CommandWorkspaceUpdate", "CommandWorkspaceTheme", "CommandWorkspaceBranding", "CommandWorkspaceBrandingRemove", "CommandWorkspaceLinkRules", "CommandWorkspacePrintPresets", "CommandPdfTemplateList", "CommandPdfTemplateGet", "CommandPdfTemplateSave", "CommandPdfTemplateDelete", "CommandProfilePrint", "CommandProfilePlainLook", "CommandProfilePersonalLook", "CommandProfileFont", "CommandProfileTextSize", "CommandProfileSidebarTools", "CommandProfileTextMenu", "CommandProfilePageIcon", "CommandProfileExternalLinkIcon", "CommandProfileVocabularyMarks", "CommandProfileDiscoveryPanels", "CommandProfileDiscoveryFold", "CommandProfileQuoteShortcut", "CommandProfileGoogleEmbedsAuto", "CommandProfileNextcloudEmbedsAuto", "CommandProfileFormattingToolbar", "CommandProfileToolbarLayout", "CommandProfileToolbarLayoutState", "CommandProfileMotion", "CommandProfileCorners", "CommandProfileInstallHint", "CommandProfileFullWidthPages", "CommandProfileCommentMargin", "CommandProfileSubpageList", "CommandProfilePageComments", "CommandProfileStrikeDoneTasks", "CommandProfileWhiteboardCanvas", "CommandProfilePageOpen", "CommandProfileSidebarTabs", "CommandProfileSidebarTabLayout", "CommandProfileSidebarLayout", "CommandProfileSidebarLayoutState", "CommandProfileWorkspaceOrder", "CommandProfilePageMode", "CommandProfileNotificationSound", "CommandProfileTaskDoneSound", "CommandProfileClock", "CommandProfilePostponeOptions", "CommandProfileStartScreen", "CommandProfileDefaultSpace", "CommandProfileUpdateNotes", "CommandProfileSettingsLevel", "CommandProfileModules", "CommandFeaturesCounts", "CommandWorkspaceModules", "CommandWorkspaceDiscoveryPanels", "CommandProfileHtmlScripts", "CommandProfileHtmlScriptsClear", "CommandReleaseNotesList", "CommandSpaceCreate", "CommandSpaceOverview", "CommandSpaceMove", "CommandSpaceUpdate", "CommandSpaceReorder", "CommandSpaceReorderChildren", "CommandPageCreate", "CommandBlockIds", "CommandPageUpdate", "CommandE2eeAppend", "CommandE2eeFileMeta", "CommandE2eeFileMove", "CommandPageOwner", "CommandPageReview", "CommandPageAliases", "CommandPageProperties", "CommandPagesTag", "CommandTagSave", "CommandCollectionCreate", "CommandCollectionUpdate", "CommandPropertySave", "CommandTagScope", "CommandTagUsage", "CommandTagMergeMany", "CommandTagDeleteMany", "CommandTagScopeMany", "CommandPropertyScope", "CommandGroupRename", "CommandGroupUsage", "CommandGroupDelete", "CommandSpaceAccess", "CommandMetaUsage", "CommandPageMoveCheck", "CommandPageMovePlaces", "CommandTemplateCopy", "CommandTemplateDependencies", "CommandTemplateProperties", "CommandRowRepeat", "CommandDatabaseSettings", "CommandPageMove", "CommandPageDelete", "CommandPageArchive", "CommandPageUnarchive", "CommandPageRestore", "CommandPagePurge", "CommandFileDelete", "CommandFilesDeleteUnused", "CommandFileRestore", "CommandFilePurge", "CommandFileRename", "CommandFileMove", "CommandFileMoveCheck", "CommandFolderSameNames", "CommandFolderCheckTree", "CommandFolderCreateTree", "CommandCollectCreate", "CommandCollectUpdate", "CommandCollectRenew", "CommandCollectDelete", "CommandFileCopy", "CommandMediaUse", "CommandMediaToRecord", "CommandMediaToPage", "CommandFilesMerge", "CommandTemplatePurge", "CommandTemplateDraft", "CommandTemplateDraftDiscard", "CommandTemplateContent", "CommandTrashEmpty", "CommandPageDuplicate", "CommandPageFollow", "CommandPageCollapseProperties", "CommandDatabaseCollapseRecordProperties", "CommandDatabaseCollapseRelated", "CommandDatabaseFeedFolds", "CommandDatabaseLastView", "CommandViewPersonalFilters", "CommandJournalCompletedMine", "CommandSidebarState", "CommandTaskAdd", "CommandTaskUpdate", "CommandTaskDelete", "CommandTaskRestore", "CommandTaskMove", "CommandTaskMoveUndo", "CommandTasksBatch", "CommandTasksBatchUndo", "CommandTasksAssignable", "CommandTaskMoveTargets", "CommandPageReminderSet", "CommandPageReminderDelete", "CommandPageReminderList", "CommandTaskTarget", "CommandTasksUnassigned", "CommandTasksFolded", "CommandTasksProperties", "CommandTasksSeen", "CommandFavorite", "CommandFavoriteToday", "CommandDatabaseUpdate", "CommandRowCreate", "CommandRowUpdate", "CommandRowDelete", "CommandWhiteboardToRecords", "CommandPageToRecord", "CommandPagesToRecordsPlan", "CommandPagesToRecords", "CommandPageTasksToDatabase", "CommandPageTasksToDatabaseUndo", "CommandRowsImport", "CommandRowsImportMatch", "CommandRowsImportRelations", "CommandCommentCreate", "CommandCommentResolve", "CommandCommentEdit", "CommandCommentDelete", "CommandCommentRemove", "CommandMemberInvite", "CommandInviteLinkCreate", "CommandInviteLinkRevoke", "CommandCalendarFeed", "CommandCalendarFeedRevoke", "CommandDashboardSave", "CommandDashboardFlowlet", "CommandDatabaseFlowlet", "CommandNotebookSheetAdd", "CommandWebhookDelete", "CommandInboundSave", "CommandInboundReview", "CommandInboundRotate", "CommandInboundDelete", "CommandIssueSyncConnect", "CommandIssueSyncDisconnect", "CommandIssueSyncMap", "CommandIssueSyncUnmap", "CommandCalendarSyncMap", "CommandCalendarSyncUnmap", "CommandCalendarSyncDisconnect", "CommandIcalCalendarAdd", "CommandIcalCalendarUpdate", "CommandIcalCalendarRemove", "CommandMeetingNote", "CommandNotificationWeekly", "CommandShortcutsSave", "CommandHomeSave", "CommandChatChannelCreate", "CommandChatChannelUpdate", "CommandChatChannelJoin", "CommandChatChannelAdmins", "CommandChatDmOpen", "CommandChatSend", "CommandChatEdit", "CommandChatDelete", "CommandChatReact", "CommandChatRead", "CommandChatNotify", "CommandChatToTask", "CommandChatRetention", "CommandChatPin", "CommandChatSchedule", "CommandChatScheduleCancel", "CommandChatRemind", "CommandChatReceipts", "CommandSchedulingCreate", "CommandSchedulingUpdate", "CommandSchedulingCancel", "CommandSchedulingRespond", "CommandSchedulingVote", "CommandSchedulingDecide", "CommandSchedulingMinutes", "CommandSchedulingActions", "CommandSchedulingGuestLink", "CommandSchedulingGuest", "CommandSchedulingFreebusy", "CommandAppointmentsPage", "CommandAppointmentsCreate", "CommandAppointmentsUpdate", "CommandAppointmentsDelete", "CommandAppointmentsCalendars", "CommandAppointmentsCalendarAnswer", "CommandAppointmentsLink", "CommandAppointmentsLinkDelete", "CommandAppointmentsNoShow", "CommandAppointmentsTeam", "CommandAppointmentsTeamDelete", "CommandAppointmentsTeamMember", "CommandAppointmentsTeamAnswer", "CommandAppointmentsHost", "CommandAppointmentsCancel", "CommandChatStatus", "CommandChatDnd", "CommandChatQuiet", "CommandChatTyping", "CommandChatShowTyping", "CommandChatWebhookCreate", "CommandChatWebhookRegenerate", "CommandChatWebhookRevoke", "CommandOther"]
 
 # ---- Parameters of the operations ----
 
@@ -4956,6 +5028,11 @@ CaptureRecordsQuery = TypedDict("CaptureRecordsQuery", {
     "q": str,  # Words of the title
 }, total=False)
 
+CaptureEntriesQuery = TypedDict("CaptureEntriesQuery", {
+    "q": str,  # Words of the title
+    "workspace": str,  # Only this workspace (all of yours without it)
+}, total=False)
+
 SyncedBlocksQuery = TypedDict("SyncedBlocksQuery", {
     "workspace": Required[str],  # Workspace ID
 }, total=False)
@@ -5237,7 +5314,7 @@ CreateMeetingForm = TypedDict("CreateMeetingForm", {
     "others": FormFile,
     "transcript": str,
     "consent": bool,
-    "language": Literal["de", "en", "fr", "pl", "pt", "zh", "ru", "es", "it", "nl", "cs", "tr", "ja", "hi"],
+    "language": Literal["de", "en", "fr", "pl", "pt", "zh", "ru", "es", "it", "nl", "cs", "tr", "ja", "hi", "ko"],
 }, total=False)
 
 GetMeetingQuery = TypedDict("GetMeetingQuery", {
@@ -5562,6 +5639,20 @@ MobileCaptureTargetsQuery = TypedDict("MobileCaptureTargetsQuery", {
     "lang": str,  # Language of the titles (de, en, fr); the profile's language wins
 }, total=False)
 
+MobileCaptureEntriesQuery = TypedDict("MobileCaptureEntriesQuery", {
+    "q": str,  # Words of the title
+}, total=False)
+
+MobileCaptureFieldsQuery = TypedDict("MobileCaptureFieldsQuery", {
+    "target": str,  # A target id from GET /api/capture/targets, or "inbox" (the default)
+}, total=False)
+
+MobileCaptureRecordsQuery = TypedDict("MobileCaptureRecordsQuery", {
+    "target": str,  # A target id, or "inbox"
+    "field": str,  # The relation property's id
+    "q": str,  # Words of the title
+}, total=False)
+
 ListWorkflowsQuery = TypedDict("ListWorkflowsQuery", {
     "workspaceId": Required[str],  # Workspace ID
 }, total=False)
@@ -5794,7 +5885,7 @@ class FlowplanClient:
         return self._json("POST", "/api/rooms/checkin", json_body=body, headers=headers)
 
     def scheduling_meetings(self, query: "SchedulingMeetingsQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
-        """Scheduled meetings of a workspace — The meetings you organise, are invited to or moderate, one item per occurrence in [`from`, `to`) (epoch ms, at most 400 days), and polls still running. Full members only. Answered with `Cache-Control: no-store`. (GET /api/scheduling/meetings)"""
+        """Scheduled meetings of a workspace — The meetings you organise, are invited to or moderate, one item per occurrence in [`from`, `to`) (epoch ms, at most 400 days), and polls still running. Whole-day meetings carry `allDay` and `day` (YYYY-MM-DD, since 0.17.1). Full members only. Answered with `Cache-Control: no-store`. (GET /api/scheduling/meetings)"""
         return self._json("GET", "/api/scheduling/meetings", query=dict(query) if query else None, headers=headers)
 
     def scheduling_meeting(self, query: "SchedulingMeetingQuery", headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
@@ -5994,12 +6085,16 @@ class FlowplanClient:
         return self._json("POST", "/api/capture/save", json_body=body, headers=headers)
 
     def capture_fields(self, query: Optional["CaptureFieldsQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
-        """Properties quick capture can set — For "+ Property" in quick capture: the properties of the target database you may set in a capture – visible and writable for you, not the title, nothing computed (formula, rollup, created/changed, ID, progress, time), no AI properties, no files; a relation only to a database you may read. Per property `options` (select, multi-select), `multiple` (person, relation), `noTime` and `timeFormat: "12"` (date; times otherwise in 24 hours), `relation.title` (the linked database), `shorthand` (select, multi-select: what the shorthand in the text fills with it – `"tag"` for #tag, `"priority"` for !priority, null for neither); `shorthandTags` (the tag properties in the order a #tag is looked up) and `shorthandOptions` (a #tag or !priority matches only the first that many options of a property; `options` lists up to 500 for the picker); `members` for person properties. A page or a journal has none. Answered with `Cache-Control: no-store`. (GET /api/capture/fields)"""
+        """Properties quick capture can set — For "+ Property" in quick capture: the properties of the target database you may set in a capture – visible and writable for you, not the title, nothing computed (formula, rollup, created/changed, ID, progress, time), no AI properties, no files; a relation only to a database you may read. Per property `options` (select, multi-select), `multiple` (person, relation), `noTime` and `timeFormat: "12"` (date; times otherwise in 24 hours), `relation.title` (the linked database), `shorthand` (select, multi-select: what the shorthand in the text fills with it – `"tag"` for #tag, `"priority"` for !priority, null for neither); `shorthandTags` (the tag properties in the order a #tag is looked up) and `shorthandOptions` (a #tag or !priority matches only the first that many options of a property; `options` lists up to 500 for the picker); `members` for person properties; `templates` the database's record templates (since 0.17.1, flowplan#1937). A page or a journal has none. Answered with `Cache-Control: no-store`. (GET /api/capture/fields)"""
         return self._json("GET", "/api/capture/fields", query=dict(query) if query else None, headers=headers)
 
     def capture_records(self, query: Optional["CaptureRecordsQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Records for a relation in quick capture — Up to 20 records of the database a relation property (`field`, from GET /api/capture/fields) links to, whose title contains every word of `q` (case and accents do not count) – the exact title first, then titles starting with it; without `q` the most recently changed. Only records you may read. Answered with `Cache-Control: no-store`. (GET /api/capture/records)"""
         return self._json("GET", "/api/capture/records", query=dict(query) if query else None, headers=headers)
+
+    def capture_entries(self, query: Optional["CaptureEntriesQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Existing records quick capture can add to — Since 0.17.1 (flowplan#1930). Up to 20 records whose title contains every word of `q` (at least two characters; case and accents do not count), the best match first, for the `rowId` of POST /api/capture/preview and /api/capture/save. Only records you may edit; none of end-to-end encrypted spaces, locked or archived databases or journals behind a PIN. Answered with `Cache-Control: no-store`. (GET /api/capture/entries)"""
+        return self._json("GET", "/api/capture/entries", query=dict(query) if query else None, headers=headers)
 
     def capture_undo(self, body: dict[str, Any], headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Take a quick capture back — A captured record goes to the trash (your own only); appended blocks are removed while they are still the last ones, unchanged, and a task that joined the task list the page ended with (`items`) while it is still that list's last item, unchanged (`undo` from the save's answer, sent back as it is). With `at` (a capture under a heading, flowplan#1122) the blocks are looked for there – or, after edits above them, at the one place they still are. (POST /api/capture/undo)"""
@@ -6686,7 +6781,7 @@ class FlowplanClient:
         return self._json("POST", "/api/mobile/widgets/data", json_body=body, headers=headers)
 
     def widget_action(self, body: "WidgetAction", headers: Optional[dict[str, str]] = None, idempotency_key: Optional[str] = None) -> dict[str, Any]:
-        """What a widget, Live Activity or Shortcut does — Capture a note or task, upload a photo or voice memo (`capture.upload` as multipart/form-data with the fields and `file`), save what was shared from another app (`capture.share`: title, text and link, with up to 10 photos or PDFs as repeated `file` parts), tick off a task or habit, track the journal, start and stop the timer (`timer.start` answers the new time entry's `entryId`, which the command time.undoStart takes back within two minutes) or a focus session, mark mentions or inbox notifications read (`inbox.read`, `inbox.readAll`), mark a deadline's record or task done (`deadline.done`), create a meeting note. Goes through the same permission checks, versions and activity log as the web app. 30 actions per person and minute, 20 uploads per hour. (POST /api/mobile/widgets/action)"""
+        """What a widget, Live Activity or Shortcut does — Capture a note or task (since 0.17.1 into a database with `fields`: values by property id; `skipped` in the answer names those not taken; `templateId`: a record template, null for none), upload a photo or voice memo (`capture.upload` as multipart/form-data with the fields and `file`), save what was shared from another app (`capture.share`: title, text and link, with up to 10 photos or PDFs as repeated `file` parts), tick off a task or habit, track the journal, start and stop the timer (`timer.start` answers the new time entry's `entryId`, which the command time.undoStart takes back within two minutes) or a focus session, mark mentions or inbox notifications read (`inbox.read`, `inbox.readAll`), mark a deadline's record or task done (`deadline.done`), create a meeting note. Goes through the same permission checks, versions and activity log as the web app. 30 actions per person and minute, 20 uploads per hour. (POST /api/mobile/widgets/action)"""
         return self._json("POST", "/api/mobile/widgets/action", json_body=body, headers=headers, idempotent=True, idempotency_key=idempotency_key)
 
     def watch_token_create(self, body: dict[str, Any], headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
@@ -6744,6 +6839,18 @@ class FlowplanClient:
     def mobile_capture_targets(self, query: Optional["MobileCaptureTargetsQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
         """Where the share extension can save — The inbox (the person's capture database, null when none is set) and every database and document the person may add to, with the upload limits. 60 requests per person and minute. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/targets)"""
         return self._json("GET", "/api/mobile/capture/targets", query=dict(query) if query else None, headers=headers)
+
+    def mobile_capture_entries(self, query: Optional["MobileCaptureEntriesQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Existing records a capture can be added to — Since 0.17.1 (flowplan#1930). Up to 20 records whose title contains every word of `q` (at least two characters; case and accents do not count), the best match first, for the `rowId` of `capture.note`, `capture.task`, `capture.upload` and POST /api/mobile/capture/parse. Only records you may edit; none of end-to-end encrypted spaces, locked or archived databases or journals behind a PIN. 120 requests per person and minute. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/entries)"""
+        return self._json("GET", "/api/mobile/capture/entries", query=dict(query) if query else None, headers=headers)
+
+    def mobile_capture_fields(self, query: Optional["MobileCaptureFieldsQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Properties quick capture can set — Since 0.17.1 (flowplan#1936), as the same address without `mobile`, for the `fields` of `capture.note` and `capture.task`. For "+ Property" in quick capture: the properties of the target database you may set in a capture – visible and writable for you, not the title, nothing computed (formula, rollup, created/changed, ID, progress, time), no AI properties, no files; a relation only to a database you may read. Per property `options` (select, multi-select), `multiple` (person, relation), `noTime` and `timeFormat: "12"` (date; times otherwise in 24 hours), `relation.title` (the linked database), `shorthand` (select, multi-select: what the shorthand in the text fills with it – `"tag"` for #tag, `"priority"` for !priority, null for neither); `shorthandTags` (the tag properties in the order a #tag is looked up) and `shorthandOptions` (a #tag or !priority matches only the first that many options of a property; `options` lists up to 500 for the picker); `members` for person properties; `templates` the database's record templates (since 0.17.1, flowplan#1937). A page or a journal has none. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/fields)"""
+        return self._json("GET", "/api/mobile/capture/fields", query=dict(query) if query else None, headers=headers)
+
+    def mobile_capture_records(self, query: Optional["MobileCaptureRecordsQuery"] = None, headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Records for a relation in quick capture — Since 0.17.1 (flowplan#1936), as the same address without `mobile`, for the `fields` of `capture.note` and `capture.task`. Up to 20 records of the database a relation property (`field`, from GET /api/capture/fields) links to, whose title contains every word of `q` (case and accents do not count) – the exact title first, then titles starting with it; without `q` the most recently changed. Only records you may read. Answered with `Cache-Control: no-store`. (GET /api/mobile/capture/records)"""
+        return self._json("GET", "/api/mobile/capture/records", query=dict(query) if query else None, headers=headers)
 
     def mobile_capture_save(self, body: dict[str, Any], headers: Optional[dict[str, str]] = None, idempotency_key: Optional[str] = None) -> dict[str, Any]:
         """Save shared text, a link, images or PDFs — From the share extension and the document scanner: JSON, or multipart/form-data with the fields and up to 10 `file` parts (images and PDFs). Into a database as a record (files in its first files property), into a document as a sub page (`place: subpage`) or at its end (`place: append`; also a record's document with `rowId`). `targetId: inbox` uses the capture database. `recognized` is the text the phone read in a scanned PDF, stored as its search text. 30 saves per person and minute, 20 with files per hour. (POST /api/mobile/capture/save)"""

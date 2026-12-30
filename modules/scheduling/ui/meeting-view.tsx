@@ -6,7 +6,7 @@
 // minutes page (a series' occurrence gets its own when opened); action
 // items into a database; the poll; and for moderators the guest link
 // (switch "guestlinks") with the waiting room, editing and cancelling.
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState, useContext } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ArrowsClockwise, CalendarBlank, CalendarCheck, CalendarPlus, CaretLeft, Copy, DotsThree, FileText, Hourglass, LinkBreak, MapPin, PencilSimple, PhoneCall, Plus, UserCirclePlus } from "@phosphor-icons/react";
@@ -28,7 +28,7 @@ import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import { GroupHeading, Segmented, SettingsBlock, SettingsDisclosure, SettingsGroup, SettingsRow } from "@/modules/settings-kit/ui/settings-dialog";
 import type { MeetingListItem, MeetingView, Response as MeetingResponse } from "@/modules/calls/meetings";
 import { meetingHash } from "@/modules/shared/meeting-rules";
-import { browserZone, formatDay, formatTime, formatWhen } from "@/modules/ui/ui/meeting-format";
+import { browserZone, formatDay, formatTime, formatWhen, formatWholeDay } from "@/modules/ui/ui/meeting-format";
 import type { MeetingDialogContext } from "./plan-fields";
 import { ANSWERS, VoteSelect, answerText } from "./meeting-answers";
 import { placeLabel } from "./place-label";
@@ -36,6 +36,7 @@ import { cn } from "@/modules/ui/cn";
 import { z } from "zod";
 import type { BookingTeam, CalendarQuestion } from "@/modules/calls/meeting-bookings";
 import { slot } from "@/modules/ui/host-slots";
+import { MayPlanMeetings } from "./schedule-button";
 import { useRooms } from "@/modules/rooms/ui/room-data";
 import { RoomState } from "@/modules/rooms/ui/room-state";
 
@@ -103,6 +104,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
   const hidden = useHiddenModules();
   const [items, setItems] = useState<MeetingListItem[] | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
+  const mayPlan = useContext(MayPlanMeetings);
   const [creating, setCreating] = useState<"time" | "poll" | null>(null);
   const rooms = useRooms(ctx.workspaceId);
   const [roomsOpen, setRoomsOpen] = useState(false);
@@ -163,7 +165,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
   const split = !!selected && any;
   const days: { label: string; items: MeetingListItem[] }[] = [];
   for (const i of upcoming) {
-    const label = dayLabel(t, i.start, now);
+    const label = dayLabel(t, i.day ? new Date(`${i.day}T12:00:00`).getTime() : i.start, now);
     if (days[days.length - 1]?.label === label) days[days.length - 1].items.push(i);
     else days.push({ label, items: [i] });
   }
@@ -188,8 +190,8 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
               <Hourglass size={16} className="text-muted-foreground" aria-label={t("Abstimmung läuft", "Poll running")} />
             ) : (
               <>
-                <span className={cn(live && "text-ok")}>{formatTime(i.start, LOCALE_TAG)}</span>
-                <small className="text-sm font-normal text-muted-foreground">{formatTime(i.end, LOCALE_TAG)}</small>
+                <span className={cn(live && "text-ok")}>{i.allDay ? t("Ganztägig", "All day") : formatTime(i.start, LOCALE_TAG)}</span>
+                {!i.allDay && <small className="text-sm font-normal text-muted-foreground">{formatTime(i.end, LOCALE_TAG)}</small>}
               </>
             )}
           </span>
@@ -233,7 +235,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
               <MapPin size={16} aria-hidden /> {t("Räume", "Rooms")}
             </button>
           )}
-          {(any || selected) && (
+          {mayPlan && (any || selected) && (
             <button type="button" className="button primary" onClick={() => setCreating("time")}>
               <Plus size={16} aria-hidden /> {t("Meeting planen", "Plan a meeting")}
             </button>
@@ -255,17 +257,21 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
               "A meeting brings invitation, agenda and minutes page together – with a call to join, as a series if you like. When the time is not settled yet, everyone votes.",
             )}
           </p>
-          <div className="no-select mt-1 flex flex-wrap justify-center gap-2">
-            <button type="button" className="button primary" onClick={() => setCreating("time")}>
-              <Plus size={16} aria-hidden /> {t("Meeting planen", "Plan a meeting")}
-            </button>
-            <button type="button" className="button" onClick={() => setCreating("poll")}>
-              <Hourglass size={16} aria-hidden /> {t("Zeit abstimmen lassen", "Let everyone vote on a time")}
-            </button>
-          </div>
-          <p className="text-sm leading-[1.5] text-muted-foreground">
-            {t("Auch aus dem Kalender: In der Kalenderansicht einer Datenbank erstellt „Meeting planen“ den Termin zugleich als Eintrag.", "From a calendar too: in a database's calendar view, “Plan a meeting” also adds the meeting as a record.")}
-          </p>
+          {mayPlan && (
+            <>
+              <div className="no-select mt-1 flex flex-wrap justify-center gap-2">
+                <button type="button" className="button primary" onClick={() => setCreating("time")}>
+                  <Plus size={16} aria-hidden /> {t("Meeting planen", "Plan a meeting")}
+                </button>
+                <button type="button" className="button" onClick={() => setCreating("poll")}>
+                  <Hourglass size={16} aria-hidden /> {t("Zeit abstimmen lassen", "Let everyone vote on a time")}
+                </button>
+              </div>
+              <p className="text-sm leading-[1.5] text-muted-foreground">
+                {t("Auch aus dem Kalender: In der Kalenderansicht einer Datenbank erstellt „Meeting planen“ den Termin zugleich als Eintrag.", "From a calendar too: in a database's calendar view, “Plan a meeting” also adds the meeting as a record.")}
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div
@@ -487,8 +493,8 @@ function MeetingDetailView({
             {m.status !== "poll" && (
               <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-secondary-text">
                 <CalendarBlank size={16} className="flex-none text-muted-foreground" aria-hidden />
-                <span>{formatWhen(when, m.duration, zone, LOCALE_TAG)}</span>
-                <small className="text-sm text-muted-foreground">{zone}</small>
+                <span>{m.allDay ? formatWholeDay(when, m.timeZone, LOCALE_TAG) : formatWhen(when, m.duration, zone, LOCALE_TAG)}</span>
+                <small className="text-sm text-muted-foreground">{m.allDay ? t("Ganztägig", "All day") : zone}</small>
               </p>
             )}
             {m.room && <RoomState room={m.room} minutes={m.duration} zone={zone} onChanged={refresh} />}
@@ -510,7 +516,7 @@ function MeetingDetailView({
         </section>
         {m.me.attendee && !m.booking && m.status === "scheduled" && (
           <SettingsGroup title={t("Deine Antwort", "Your answer")}>
-            <SettingsRow label={t("Kommst du?", "Are you coming?")} inline>
+            <SettingsRow label={t("Kommst du?", "Are you coming?")}>
               <Segmented
                 name={`answer-${m.id}`}
                 label={t("Deine Antwort", "Your answer")}

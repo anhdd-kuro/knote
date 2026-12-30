@@ -8,6 +8,7 @@
 //   answers, and in cluster mode Redis and the bucket too (which of those
 //   two count: FLOWPLAN_READY_REQUIRE); not while the instance is stopping
 //   (modules/platform/cluster/runtime.ts).
+import { z } from "zod";
 import { one } from "../db";
 import { registeredDataSteps } from "../data-steps-registry";
 import { errorText } from "../error-message";
@@ -16,7 +17,37 @@ import { redis } from "./bus";
 import { shuttingDown } from "./runtime";
 import { bucketFetch, storageConfig } from "@/modules/platform/storage";
 
-export type Check = { ok: boolean; ms: number; error?: string };
+export type Check = { ok: boolean; ms: number; error?: string; cause?: CheckCause; status?: number };
+// Why a check failed, as a fixed word: a warning names it (modules/shared/ops-warnings.ts).
+export type CheckCause = "timeout" | "http" | "dns" | "refused" | "tls" | "network";
+class HttpError extends Error {
+  constructor(readonly status: number, code = "") {
+    super(`HTTP ${status}${code ? ` ${code}` : ""}`);
+  }
+}
+class NoAnswer extends Error {}
+// fetch() only says "fetch failed"; the system's code is in its cause.
+const withCode = z.object({ code: z.unknown() });
+const codeOf = (value: Parameters<typeof withCode.safeParse>[0]) => {
+  const code = withCode.safeParse(value).data?.code;
+  return code === undefined || code === null ? "" : String(code);
+};
+export function checkFailure(error: Parameters<typeof errorText>[0]): Pick<Check, "error" | "cause" | "status"> {
+  const message = errorText(error);
+  if (error instanceof HttpError) return { error: message, cause: "http", status: error.status };
+  if (error instanceof NoAnswer) return { error: message, cause: "timeout" };
+  const code = codeOf(error instanceof Error ? error.cause : undefined) || codeOf(error);
+  const cause: CheckCause = /^(ENOTFOUND|EAI_AGAIN)$/.test(code)
+    ? "dns"
+    : code === "ECONNREFUSED"
+      ? "refused"
+      : /CERT|^ERR_(TLS|SSL)|^UNABLE_TO_|^EPROTO$/.test(code)
+        ? "tls"
+        : /TIMEDOUT|TIMEOUT/.test(code)
+          ? "timeout"
+          : "network";
+  return { error: `${message}${code && !message.includes(code) ? ` (${code})` : ""}`.slice(0, 200), cause };
+}
 
 async function timed<T>(fn: () => Promise<T>, timeoutMs = 3000): Promise<Check> {
   const start = performance.now();
@@ -25,12 +56,12 @@ async function timed<T>(fn: () => Promise<T>, timeoutMs = 3000): Promise<Check> 
     await Promise.race([
       fn(),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
+        timer = setTimeout(() => reject(new NoAnswer(`no answer within ${timeoutMs} ms`)), timeoutMs);
       }),
     ]);
     return { ok: true, ms: Math.round(performance.now() - start) };
   } catch (error) {
-    return { ok: false, ms: Math.round(performance.now() - start), error: errorText(error).slice(0, 200) };
+    return { ok: false, ms: Math.round(performance.now() - start), ...checkFailure(error) };
   } finally {
     clearTimeout(timer);
   }
@@ -49,7 +80,8 @@ export async function checkBucket(now = Date.now()): Promise<Check> {
   if (bucketCache && now - bucketCache.at < 10_000) return bucketCache.check;
   const check = await timed(async () => {
     const response = await bucketFetch(`?list-type=2&max-keys=1&prefix=${encodeURIComponent(storageConfig()!.prefix)}`, { method: "GET" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    // S3 names the reason in the body: <Code>SlowDown</Code>.
+    if (!response.ok) throw new HttpError(response.status, /<Code>([A-Za-z]{1,60})<\/Code>/.exec(await response.text().catch(() => ""))?.[1]);
   });
   bucketCache = { at: now, check };
   return check;

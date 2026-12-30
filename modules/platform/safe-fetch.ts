@@ -29,6 +29,8 @@ type Options = {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
+  // Ends the whole exchange, redirects included (`timeout` is per pause).
+  signal?: AbortSignal;
 };
 // Why an address is not asked at all; safeFetch turns it into its messages,
 // safeStatus's callers (the link check) read the reason.
@@ -52,12 +54,14 @@ export class RefusedAddress extends Error {
 // The check of an address before each hop: scheme, credentials, port (only
 // where `ports` lists some) and an IP address written out (a name is
 // checked when it is resolved, pinnedLookup).
-function assertPublicAddress(url: URL, { http, allowPrivate, ports }: { http: boolean; allowPrivate: boolean; ports?: ReadonlySet<string> }) {
+// `quiet`: refused without a line in the security log, which would name the
+// host (safeGet).
+function assertPublicAddress(url: URL, { http, allowPrivate, ports, quiet }: { http: boolean; allowPrivate: boolean; ports?: ReadonlySet<string>; quiet?: boolean }) {
   if (url.protocol !== "https:" && !(http && url.protocol === "http:")) throw new RefusedAddress("scheme");
   if (url.username || url.password) throw new RefusedAddress("credentials");
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (!allowPrivate && isIP(host) && privateAddress(host)) {
-    securityEvent("blocked.ssrf", { detail: url.hostname });
+    if (!quiet) securityEvent("blocked.ssrf", { detail: url.hostname });
     throw new RefusedAddress("internal");
   }
   if (ports && !allowPrivate && url.port && !ports.has(url.port)) throw new RefusedAddress("port");
@@ -71,14 +75,15 @@ const flatHeaders = (headers: Record<string, string | string[] | undefined>) =>
 // and an IPv4 address still connects when the server answers on one family
 // only (e.g. "localhost" → ::1 first, 127.0.0.1 second on GitHub's runners;
 // a host whose AAAA record is not reachable from here).
+// `quiet`: a refusal leaves no line in the security log (safeGet).
 // `blocked` decides which addresses are internal (tests of probeUrl give
 // their own; every other caller keeps privateAddress).
-export function pinnedLookup(allowPrivate: boolean, blocked: (address: string) => boolean = privateAddress): LookupFunction {
+export function pinnedLookup(allowPrivate: boolean, quiet = false, blocked: (address: string) => boolean = privateAddress): LookupFunction {
   return (host, options, done) =>
     dnsLookup(host, { all: true }, (error, list) => {
       if (error) return done(error, "", 4);
       if (!list.length || (!allowPrivate && list.some((a) => blocked(a.address)))) {
-        if (list.length) securityEvent("blocked.ssrf", { detail: `${host} → ${list[0].address}` });
+        if (list.length && !quiet) securityEvent("blocked.ssrf", { detail: `${host} → ${list[0].address}` });
         return done(new RefusedAddress("internal"), "", 4);
       }
       if (options.all) return done(null, list);
@@ -160,7 +165,8 @@ function once(
   // `statusOnly` (safeStatus): the answer's status and headers, its body
   // never read; `timeout` is then the most the whole exchange may take, name
   // lookup included.
-  extra: Pick<Options, "method" | "headers" | "body"> & { statusOnly?: boolean; signal?: AbortSignal } = {},
+  // `cut`: a longer answer ends after `maxBytes` instead of failing.
+  extra: Pick<Options, "method" | "headers" | "body"> & { statusOnly?: boolean; signal?: AbortSignal; quiet?: boolean; cut?: boolean; userAgent?: string } = {},
 ) {
   return new Promise<Fetched & { location?: string }>((resolve, reject) => {
     const request = url.protocol === "http:" ? httpRequest : httpsRequest;
@@ -171,14 +177,14 @@ function once(
         method,
         timeout,
         headers: {
-          "user-agent": "Flowplan-LinkPreview/1.0",
+          "user-agent": extra.userAgent || "Flowplan-LinkPreview/1.0",
           accept,
           ...extra.headers,
           ...(extra.body !== undefined && { "content-length": String(Buffer.byteLength(extra.body)) }),
         },
         // Resolve, check and pin the address that is used, on a connection
         // of its own.
-        lookup: pinnedLookup(allowPrivate),
+        lookup: pinnedLookup(allowPrivate, extra.quiet),
         agent: false,
         signal: extra.signal,
       },
@@ -192,7 +198,12 @@ function once(
           return;
         }
         if (status >= 300 && status < 400 && res.headers.location && method === "GET" && !extra.headers) {
-          res.resume();
+          // With a deadline (safeGet) the redirect's own body is not read:
+          // nothing would end one that never ends.
+          if (extra.signal) {
+            res.on("error", () => {});
+            req.destroy();
+          } else res.resume();
           return resolve({
             url: url.href,
             status,
@@ -205,15 +216,7 @@ function once(
         }
         let size = 0;
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > maxBytes) {
-            req.destroy(new Error("Antwort zu groß."));
-            return;
-          }
-          chunks.push(chunk);
-        });
-        res.on("end", () => {
+        const finish = () => {
           const data = Buffer.concat(chunks);
           resolve({
             url: url.href,
@@ -223,7 +226,22 @@ function once(
             data,
             headers: flatHeaders(res.headers),
           });
+        };
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > maxBytes) {
+            if (extra.cut) {
+              chunks.push(chunk.subarray(0, chunk.length - (size - maxBytes)));
+              finish();
+              req.destroy();
+              return;
+            }
+            req.destroy(new Error("Antwort zu groß."));
+            return;
+          }
+          chunks.push(chunk);
         });
+        res.on("end", finish);
         res.on("error", reject);
       },
     );
@@ -272,6 +290,48 @@ export async function safeStatus(
     hops.push({ status: answer.status, url: url.href });
   }
 }
+// A small public resource of an address that came from a stranger (the
+// website icons beside mail, modules/mail/mail-icons.ts): https on port 443 only, no
+// cookies or credentials, at most `maxHops` redirects with every hop checked
+// like the first, the whole exchange – name lookups and redirects included –
+// within `timeout`. Refusals leave no line in the security log, which would
+// name the host. Throws a RefusedAddress for an address not asked, else the
+// connection's own error with its `code`.
+const HTTPS_ONLY: ReadonlySet<string> = new Set(["443"]);
+export async function safeGet(
+  raw: string,
+  {
+    maxBytes,
+    cut,
+    timeout,
+    accept,
+    userAgent,
+    maxHops = MAX_REDIRECTS,
+    // Only for tests with a local server: which addresses may be private.
+    allowPrivate,
+  }: { maxBytes: number; cut?: boolean; timeout: number; accept: string; userAgent: string; maxHops?: number; allowPrivate?: (url: URL) => boolean },
+): Promise<{ url: string; status: number; type: string; data: Buffer }> {
+  const until = Date.now() + timeout;
+  let url = new URL(raw);
+  for (let hop = 0; ; hop++) {
+    const local = allowPrivate?.(url) ?? false;
+    assertPublicAddress(url, { http: local, allowPrivate: local, ports: HTTPS_ONLY, quiet: true });
+    const left = until - Date.now();
+    if (left <= 0) throw timedOut();
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), left);
+    try {
+      const answer = await once(url, maxBytes, left, accept, local, { quiet: true, cut, userAgent, signal: stop.signal });
+      if (!answer.location) return { url: answer.url, status: answer.status, type: answer.type, data: answer.data };
+      if (hop >= maxHops) return { url: answer.url, status: answer.status, type: "", data: Buffer.alloc(0) };
+      url = new URL(answer.location, url);
+    } catch (error) {
+      throw stop.signal.aborted ? timedOut() : error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
 // The request after a redirect (RFC 9110 §15.4) that safeSend's callers
 // follow themselves (workflow HTTP requests): 303, and 301/302 after
 // anything but GET, become a GET without a body; 307/308 keep the method,
@@ -294,6 +354,7 @@ export async function safeFetch(
     method,
     headers,
     body,
+    signal,
   }: Options = {},
 ): Promise<Fetched> {
   let url: URL;
@@ -311,7 +372,7 @@ export async function safeFetch(
     }
     let result;
     try {
-      result = await once(url, maxBytes, timeout, accept, allowPrivate, { method, headers, body });
+      result = await once(url, maxBytes, timeout, accept, allowPrivate, { method, headers, body, signal });
     } catch (error) {
       const message = errorMessage(error);
       throw new HttpError(502, message ? `Die Seite konnte nicht geladen werden: ${message}` : "Die Seite konnte nicht geladen werden.", { service: "web", host: url });
@@ -395,7 +456,7 @@ function probeOnce(url: URL, timeout: number, allowPrivate: boolean, blocked: (a
     const request = url.protocol === "http:" ? httpRequest : httpsRequest;
     let req: ReturnType<typeof httpRequest>;
     try {
-      req = request(url, { method: "GET", headers: PROBE_HEADERS, lookup: pinnedLookup(allowPrivate, blocked), agent: false }, (res) => {
+      req = request(url, { method: "GET", headers: PROBE_HEADERS, lookup: pinnedLookup(allowPrivate, false, blocked), agent: false }, (res) => {
         const hop: Hop = { status: res.statusCode || 0 };
         if (res.headers.location !== undefined) hop.location = res.headers.location;
         settle(hop);

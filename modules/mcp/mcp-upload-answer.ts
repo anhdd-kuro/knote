@@ -3,6 +3,8 @@
 import type { acceptUpload } from "@/modules/databases/upload-request";
 import { markdownLink, markdownText } from "@/modules/import-export/markdown";
 import { appUrl } from "@/modules/platform/app-url";
+import { uploadedFileBlock } from "@/modules/files/file-blocks";
+import { formatAttributes } from "@/modules/document-model/markdown-directives";
 
 export type StoredUpload = Awaited<ReturnType<typeof acceptUpload>>;
 
@@ -22,7 +24,11 @@ export function uploadAnswer(stored: StoredUpload, { claimed, size, pageId, alt:
     // After the location was removed from a photo.
     size,
     pageId: page?.id ?? pageId,
-    markdown: picture ? `![${markdownText(alt)}](${stored.url})` : markdownLink(stored.name, stored.url),
+    markdown: picture
+      ? `![${markdownText(alt)}](${stored.url})`
+      : uploadedFileBlock({ url: stored.url, name: stored.name, type: stored.mime }).type === "media"
+        ? `::file[${markdownText(stored.name)}]${formatAttributes({ id: stored.id })}`
+        : markdownLink(stored.name, stored.url),
     ...(!!page && { page: { id: page.id, title: page.title, url: `${base}/#page=${page.id}` } }),
     // The type was not kept (SVG, HTML, or not what the content is).
     ...(stored.mime === "application/octet-stream" && claimed !== stored.mime && {

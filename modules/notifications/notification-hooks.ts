@@ -81,7 +81,12 @@ export type NotificationHooks = {
     // A record's title as people read it (modules/database-model/record-title.ts).
     // The language is always named: the registered function may come from
     // another copy of modules/platform/content-locale.ts.
-    recordTitle(fields: Field[], cells: Row["cells"], locale: Locale): Promise<string>;
+    // `who`: the titles of linked records follow the rights of their own
+    // database, as `reader` may read them; `channel`: never a private one's.
+    recordTitle(fields: Field[], cells: Row["cells"], locale: Locale, who?: TitleReader): Promise<string>;
+    // Linked records by title as `who.reader` may read them, the others
+    // "Nicht verfügbar" (modules/database-model/record-title.ts, linkedTitles).
+    linkedTitles(field: Pick<Field, "relationPage">, value: Row["cells"][string], locale: Locale, who: TitleReader): Promise<string[]>;
     // A number in its property's format (modules/database-model/cell-label.ts).
     numberLabel(field: Field, value: Row["cells"][string], locale: Locale): string;
   };
@@ -93,6 +98,9 @@ export type NotificationHooks = {
     requireRow(user: Identity, pageId: string, rowId: string, write?: boolean): Promise<{ page: Page; row: Row }>;
   };
 };
+
+// Who reads a record title (modules/database-model/record-title.ts, TitleReader).
+export type TitleReader = { reader?: Identity | null; channel?: boolean };
 
 const holder: typeof globalThis & { flowplanNotificationHooks?: { hooks: NotificationHooks } } = globalThis;
 

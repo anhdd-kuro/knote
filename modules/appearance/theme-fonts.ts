@@ -18,17 +18,18 @@ export const bundledFont = (id: string | null | undefined) => BUNDLED_FONTS.find
 // The look as it is without a choice (app/globals.css).
 export const DEFAULT_FONTS = { ui: "instrument-sans", display: "instrument-serif", mono: "jetbrains-mono" } satisfies Record<FontSlot, string>;
 
-const CJK_SANS = `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC"`;
+// Chinese, then Korean (the Chinese faces have no Hangul).
+const CJK_SANS = `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR"`;
 const FALLBACK = {
   sans: `ui-sans-serif, system-ui, -apple-system, "Segoe UI", ${CJK_SANS}, sans-serif`,
-  serif: `"Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", serif`,
-  mono: `ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace`,
+  serif: `"Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", "AppleMyungjo", "Noto Serif KR", serif`,
+  mono: `ui-monospace, "SF Mono", Menlo, "PingFang SC", "Apple SD Gothic Neo", "Malgun Gothic", monospace`,
 } satisfies Record<FontCategory, string>;
 // "System" in each slot: the platform's own interface, serif and code faces.
 const SYSTEM_STACK = {
   ui: `system-ui, -apple-system, "Segoe UI", Roboto, ${CJK_SANS}, sans-serif`,
-  display: `ui-serif, "Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", serif`,
-  mono: `ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace`,
+  display: `ui-serif, "Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", "AppleMyungjo", "Noto Serif KR", serif`,
+  mono: `ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", "Apple SD Gothic Neo", "Malgun Gothic", monospace`,
 } satisfies Record<FontSlot, string>;
 const SLOT_CATEGORY = { ui: "sans", display: "serif", mono: "mono" } satisfies Record<FontSlot, FontCategory>;
 

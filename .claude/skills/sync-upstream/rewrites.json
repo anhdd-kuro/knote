@@ -2011,7 +2011,7 @@
       "to": [
         "tests/scim.test.ts"
       ],
-      "note": "Fork-added tests or assertions (upstream's stay): ab1791ce8 refactor(auth): SCIM tokens, users, groups, the request log and the claim of provisioned accounts use the Drizzle query builder. Use createdResult to verify a string id on group.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Check SCIM response contracts without replacing raw response bodies, preserving excluded fields, errors and response headers."
+      "note": "Fork-added tests or assertions (upstream's stay): ab1791ce8 refactor(auth): SCIM tokens, users, groups, the request log and the claim of provisioned accounts use the Drizzle query builder. Use createdResult to verify a string id on group.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Check SCIM response contracts without replacing raw response bodies, preserving excluded fields, errors and response headers. Sync f33168df: Validate the emailVerified resources, list results, schema and extension discovery through scimWith. Use JSON-typed PATCH operations and typed query parameters."
     },
     {
       "from": "tests/search-visits.test.ts",
@@ -22305,7 +22305,7 @@
       "to": [
         "tests/browser/offline-status.spec.ts"
       ],
-      "note": "Wait for home hydration before cutting the network so the app has loaded its network listeners."
+      "note": "Wait for home hydration before cutting the network so the app has loaded its network listeners. Sync f33168df: Simulate loss of Vite's initial scripts or the workspace chunk through /assets/ requests and await actual request failure."
     },
     {
       "from": "tests/word-import.test.ts",
@@ -67350,13 +67350,12 @@
     {
       "from": "modules/capture/capture-fields.ts",
       "names": [
-        "captureRecordsOf",
-        "captureFieldCells"
+        "captureRecordsOf"
       ],
       "to": [
         "modules/capture/capture-fields.ts"
       ],
-      "note": "Use recordsQuery for raw input, shared row cells and a wall-time pattern before applying zone conversion and existing per-field permissions."
+      "note": "Use recordsQuery to validate the search for records available for capture."
     },
     {
       "from": "modules/capture/clipper.ts",
@@ -86845,7 +86844,7 @@
       "to": [
         "tests/browser/database-view-switch-click.spec.ts"
       ],
-      "note": "The fork updates database-view-switch-click.spec to narrow DOM elements and event targets and validate values before consuming them. Sync ee1381b1: upstream's new lines are in, typed or spelt the fork's way where they differ."
+      "note": "The fork updates database-view-switch-click.spec to narrow DOM elements and event targets and validate values before consuming them. Sync ee1381b1: upstream's new lines are in, typed or spelt the fork's way where they differ. Sync f33168df: Parse lastView in the persistence case and settle database cleanup separately."
     },
     {
       "from": "tests/browser/database-windows.spec.ts",
@@ -87869,7 +87868,7 @@
       "to": [
         "tests/browser/record-sub-pages.spec.ts"
       ],
-      "note": "The fork updates record-sub-pages.spec to validate values before consuming them. Sync 2fbe7c77: The fork's imports next to upstream's phone steps."
+      "note": "The fork updates record-sub-pages.spec to validate values before consuming them. Sync 2fbe7c77: The fork's imports next to upstream's phone steps. Sync f33168df: Validate the converted child page id and stored parent fields with Zod."
     },
     {
       "from": "tests/browser/record-title-typed.spec.ts",
@@ -87885,7 +87884,7 @@
       "to": [
         "tests/browser/relation-records.spec.ts"
       ],
-      "note": "The fork updates relation-records.spec to validate values before consuming them."
+      "note": "The fork updates relation-records.spec to validate values before consuming them. Sync f33168df: Run the new browser cases with the project's standard timeout."
     },
     {
       "from": "tests/browser/requester-reply.spec.ts",
@@ -89389,7 +89388,7 @@
       "to": [
         "tests/stale-copy.test.ts"
       ],
-      "note": "Upstream #1214 test runs unchanged except its `as` cast on p.window.history: the stand-in history's replaceState takes a typed HistoryState ({ tree } or null), so the test reads p.window.history directly and records HistoryState calls (strict lint: require-safety-comment-for-type-assertion, no-unknown-parameters). The stand-in timers are an oldest-first array of callable timers with their ms (upstream's test calls timers.shift()?.()); flush runs short timers (under 5 s and within `through`) until none is left, those they schedule too, as upstream did, then fires longer ones up to `through` from a snapshot so fetch settles first."
+      "note": "Upstream #1214 test runs unchanged except its `as` cast on p.window.history: the stand-in history's replaceState takes a typed HistoryState ({ tree } or null), so the test reads p.window.history directly and records HistoryState calls (strict lint: require-safety-comment-for-type-assertion, no-unknown-parameters). The stand-in timers are an oldest-first array of callable timers with their ms (upstream's test calls timers.shift()?.()); flush runs short timers (under 5 s and within `through`) until none is left, those they schedule too, as upstream did, then fires longer ones up to `through` from a snapshot so fetch settles first. Sync f33168df: Retain the fork's TanStack assets and lazy chunk coverage alongside the three upstream online recovery tests."
     },
     {
       "from": "tests/browser/my-tasks-move-journal.spec.ts",
@@ -91876,7 +91875,7 @@
       "to": [
         "tests/browser/workspace.spec.ts"
       ],
-      "note": "The fork updates workspace.spec to validate values before consuming them. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+      "note": "The fork updates workspace.spec to validate values before consuming them. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Sync f33168df: Preserve the remembered chart and feed view on reload and explicitly switch to the table in row order and grouping cases."
     },
     {
       "from": "tests/browser/offline-create-record.spec.ts",
@@ -93654,7 +93653,7 @@
       "to": [
         "tests/browser/mail.spec.ts"
       ],
-      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout."
+      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout. Sync f33168df: Run the new browser cases with the project's standard timeout."
     },
     {
       "from": "tests/browser/mail-share.spec.ts",
@@ -97741,7 +97740,7 @@
       "to": [
         "tests/browser/relation-create.spec.ts"
       ],
-      "note": "No raised test timeout (no-flake-masking); typed answers. Sync f8bbb720: upstream's tests of the picker's filter are in, with typed rows and fields. A column's head opens K-Note's column menu first; the property dialog is its \"Eigenschaft bearbeiten\"."
+      "note": "No raised test timeout (no-flake-masking); typed answers. Sync f8bbb720: upstream's tests of the picker's filter are in, with typed rows and fields. A column's head opens K-Note's column menu first; the property dialog is its \"Eigenschaft bearbeiten\". Sync f33168df: Run the new browser cases with the project's standard timeout."
     },
     {
       "from": "tests/browser/room-calendars.spec.ts",
@@ -98218,7 +98217,7 @@
       "to": [
         "tests/mcp-structure.test.ts"
       ],
-      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Use createdResult to verify a string id on row.create results while keeping each original object. Use tokenResult to check for a string token in successful token.create results and keep the original object. Check MCP tool results, expected refusals, catalogue entries and database view facts. Use the existing database field and view types. Check the parsed revision type against string before the record update checks. ok returns the tool's JSON without any; the answers are read with zod (id, view, query, space and record answers). Parse the duplicate_space fixtures and results with the same space and id schemas. Texts say K-Note instead of Flowplan. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Use createdResult to verify a string id on row.create results while keeping each original object. Use tokenResult to check for a string token in successful token.create results and keep the original object. Check MCP tool results, expected refusals, catalogue entries and database view facts. Use the existing database field and view types. Check the parsed revision type against string before the record update checks. ok returns the tool's JSON without any; the answers are read with zod (id, view, query, space and record answers). Parse the duplicate_space fixtures and results with the same space and id schemas. Texts say K-Note instead of Flowplan. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Sync f33168df: Use McpArguments for calendar layout settings in set_view calls."
     },
     {
       "from": "tests/mcp.test.ts",
@@ -105943,7 +105942,7 @@
       "to": [
         "tests/browser/all-calendars.spec.ts"
       ],
-      "note": "Sync cbe065cc: K-Note's tab is called Meetings, dates read YYYY-MM-DD; requests are parsed with zod; no test.setTimeout. Checks the overnight event's end in the phone agenda."
+      "note": "Sync cbe065cc: K-Note's tab is called Meetings, dates read YYYY-MM-DD; requests are parsed with zod; no test.setTimeout. Checks the overnight event's end in the phone agenda. Sync f33168df: Run the new browser cases with the project's standard timeout. Use K-Note's ISO day labels and await the calendar refresh response after planning a meeting."
     },
     {
       "from": "tests/browser/offline-missed.spec.ts",
@@ -108979,7 +108978,7 @@
       "to": [
         "tests/office-start.test.ts"
       ],
-      "note": "Sync fd6f308e: The fork offers Japanese: its tag and typeface are in the expected list."
+      "note": "Sync fd6f308e: The fork offers Japanese: its tag and typeface are in the expected list. Sync f33168df: Include Korean and Brazilian tags in the fork's locale fixtures alongside Japanese, with a typed Map of fonts."
     },
     {
       "from": "tests/office-typing.test.ts",
@@ -109892,7 +109891,7 @@
       "to": [
         "tests/browser/office-slides.spec.ts"
       ],
-      "note": "Strict lint: answers are parsed, animations are noted on the document element instead of a window property. Same tests. The longer timeouts of single tests are one for the file. Added: the toolbar shows the look at the caret after undo and after typing in another place. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. Added: keys and a narrower window leave alone what an open menu of the toolbar works on."
+      "note": "Strict lint: answers are parsed, animations are noted on the document element instead of a window property. Same tests. The longer timeouts of single tests are one for the file. Added: the toolbar shows the look at the caret after undo and after typing in another place. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. Added: keys and a narrower window leave alone what an open menu of the toolbar works on. Sync f33168df: Run the new browser cases with the project's standard timeout."
     },
     {
       "from": "app/vocabulary.css",
@@ -115093,7 +115092,7 @@
       "to": [
         "tests/lost-texts.test.ts"
       ],
-      "note": "Strict lint: a typed itemsOf reads the Y.Map and the title helper takes the id, instead of casts. Assertions kept."
+      "note": "Strict lint: a typed itemsOf reads the Y.Map and the title helper takes the id, instead of casts. Assertions kept. Sync f33168df: Use the fork's typed itemsOf for the two concurrent writers. Close the field before settling, and show both client ids in failures."
     },
     {
       "from": "tests/moving-dates.test.ts",
@@ -115638,7 +115637,7 @@
       "to": [
         "tests/browser/title-save.spec.ts"
       ],
-      "note": "Sync 2778fd2c: Strict lint: typed answer instead of a cast. The welcome dialog is found by K-Note's name. Callbacks in the page have block bodies instead of void.",
+      "note": "Sync 2778fd2c: Strict lint: typed answer instead of a cast. The welcome dialog is found by K-Note's name. Callbacks in the page have block bodies instead of void. Sync f33168df: Match the K-Note welcome dialog in the offline title retry test.",
       "replace": true
     },
     {
@@ -115756,6 +115755,1162 @@
         "modules/databases/row-files.ts"
       ],
       "note": "Keep the supplied permission context for partial database references without reloading broader access. Retain hidden field, trash grant, uploader and meeting audio checks. rowFileHidden (new) asks the same about one file, for GET /api/files: port an upstream change of hiddenRowFileIds (a new place a record keeps files in, another rule for a shared file) into it as well; tests/row-file-hidden.test.ts compares the two. It reads in a transaction with the option snapshot (modules/platform/db-driver: context.ts TxOptions, BEGIN and the hooks around the commit in sqlite.ts and postgres.ts), keep that when upstream changes the drivers. audioRefs is the audio loop of hiddenRowFileIds. uploadedForHidden reads the grants through one JSON list parameter, as a file can be used by more private records than a statement takes parameters."
+    },
+    {
+      "from": "modules/calendar/ui/external-event.css",
+      "names": [
+        "*"
+      ],
+      "prefixes": [
+        "external-event"
+      ],
+      "to": [
+        "modules/calendar/ui/external-event.tsx"
+      ],
+      "note": "Tailwind: Keep the calendar event modal and its description readable on small screens."
+    },
+    {
+      "from": "modules/screens/ui/calendar-overview.css",
+      "names": [
+        "*"
+      ],
+      "prefixes": [
+        "calendar-overview-"
+      ],
+      "to": [
+        "modules/screens/ui/calendar-overview.tsx"
+      ],
+      "note": "Tailwind: Use the calendar grid and touch targets of the week overview in the component."
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "WorkspaceApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/page-lock-actions.tsx",
+        "modules/app-shell/ui/page-context-menu.tsx",
+        "modules/app-shell/ui/top-bar/shell-top-bar.tsx"
+      ],
+      "note": "Sync f33168df: shared page protection and read-only hints for both menus, including the settings action on a missing password."
+    },
+    {
+      "from": "modules/mobile/capture-entries.ts",
+      "names": [
+        "titleOf",
+        "captureEntry"
+      ],
+      "to": [
+        "modules/mobile/capture-entries.ts"
+      ],
+      "note": "Read stored cells with the existing parser before applying title visibility and edit rules."
+    },
+    {
+      "from": "modules/calendar/ui/external-event.tsx",
+      "names": [
+        "ExternalEvent",
+        "eventWhen"
+      ],
+      "to": [
+        "modules/calendar/ui/external-event.tsx"
+      ],
+      "note": "Use the shared modal, abortable loading and the display timezone for event dates and 24-hour times."
+    },
+    {
+      "from": "modules/screens/ui/calendar-overview.tsx",
+      "names": [
+        "CalendarOverview"
+      ],
+      "to": [
+        "modules/screens/ui/calendar-overview.tsx"
+      ],
+      "note": "Render the responsive week grid with K-Note utilities and ISO date labels."
+    },
+    {
+      "from": "modules/tasks/calendar-tasks.ts",
+      "names": [
+        "editableIn"
+      ],
+      "to": [
+        "modules/tasks/calendar-tasks.ts"
+      ],
+      "note": "Use the shared document access check directly to keep tasks independent of the mobile widgets."
+    },
+    {
+      "from": "modules/shared/calendar-color.ts",
+      "names": [
+        "storedPrefs"
+      ],
+      "to": [
+        "modules/shared/calendar-color.ts"
+      ],
+      "note": "Read older calendar preferences without weekNumbers and keep the saved mode and hidden calendars."
+    },
+    {
+      "from": "app/capture-entry.css",
+      "names": [
+        "*"
+      ],
+      "prefixes": [
+        "capture-entry"
+      ],
+      "to": [
+        "modules/capture/ui/capture-entry.tsx",
+        "modules/capture/ui/quick-capture.tsx"
+      ],
+      "note": "Tailwind: keep quick capture input, selection, and phone layout in the capture controls."
+    },
+    {
+      "from": "app/capture-properties.css",
+      "names": [
+        "*"
+      ],
+      "prefixes": [
+        "capture-properties",
+        "capture-property"
+      ],
+      "to": [
+        "modules/capture/ui/capture-properties.tsx"
+      ],
+      "note": "Tailwind: keep quick capture input, selection, and phone layout in the capture controls."
+    },
+    {
+      "from": "tests/ai-saved-providers.test.ts",
+      "names": [],
+      "to": [
+        "tests/ai-saved-providers.test.ts"
+      ],
+      "note": "Use inferred JSON serialization, typed draft settings and the actual exported settings file for the active-provider round trip."
+    },
+    {
+      "from": "tests/capture-entry-1930.test.ts",
+      "names": [],
+      "to": [
+        "tests/capture-entry-1930.test.ts"
+      ],
+      "note": "Use checked Identity fixtures and an error matcher exposing only the HTTP status."
+    },
+    {
+      "from": "tests/clock-words.test.ts",
+      "names": [],
+      "to": [
+        "tests/clock-words.test.ts"
+      ],
+      "note": "Keep the Korean 12-hour assertion with the fork's clock formatting, which omits UTC offsets from the visible value."
+    },
+    {
+      "from": "tests/ical-calendars.test.ts",
+      "names": [],
+      "to": [
+        "tests/ical-calendars.test.ts"
+      ],
+      "note": "Await active refreshes through settleFeeds instead of guessing network completion. Return after the mock redirect response."
+    },
+    {
+      "from": "tests/korean.test.ts",
+      "names": [],
+      "to": [
+        "tests/korean.test.ts"
+      ],
+      "note": "Keep Korean as a test-only UI locale, verify its Japanese fallback and use the catalogue. Exercise the composition listener with a scoped happy-dom window and verify it is mounted by the TanStack root."
+    },
+    {
+      "from": "tests/mail-app-watch.test.ts",
+      "names": [],
+      "to": [
+        "tests/mail-app-watch.test.ts"
+      ],
+      "note": "Exercise app watch with a real MailRuntime and typed snapshot and subscription callbacks."
+    },
+    {
+      "from": "tests/mail-icons.test.ts",
+      "names": [],
+      "to": [
+        "tests/mail-icons.test.ts"
+      ],
+      "note": "Use the version returned at vault creation for subsequent updates. Mock DNS through the typed lookup hook, send explicit response headers and yield to the event loop when counting parallel work. Sync f33168df: Use the version returned at vault creation for subsequent updates. Mock DNS through the typed lookup hook, send explicit response headers and yield to the event loop when counting parallel work. Keep cache writes and fixture expiry on the same clock so a slow second vault creation cannot expire the first person's entries."
+    },
+    {
+      "from": "tests/mail-selection.test.ts",
+      "names": [],
+      "to": [
+        "tests/mail-selection.test.ts"
+      ],
+      "note": "Build a complete MailClientBoot. Use generic exclusive callbacks, explicit method bodies and joined message ids for the fake operations."
+    },
+    {
+      "from": "tests/mail-sidebar-folders.test.ts",
+      "names": [],
+      "to": [
+        "tests/mail-sidebar-folders.test.ts"
+      ],
+      "note": "Use a Map for per-folder unread counts and a storage setter returning no value."
+    },
+    {
+      "from": "tests/mcp-read-file.test.ts",
+      "names": [],
+      "to": [
+        "tests/mcp-read-file.test.ts"
+      ],
+      "note": "Parse text and image content blocks in read_file responses with a discriminated Zod schema."
+    },
+    {
+      "from": "tests/page-code.test.ts",
+      "names": [],
+      "to": [
+        "tests/page-code.test.ts"
+      ],
+      "note": "Advance the fake clock without returning the new elapsed time from the wait callback."
+    },
+    {
+      "from": "tests/pt-br.test.ts",
+      "names": [],
+      "to": [
+        "tests/pt-br.test.ts"
+      ],
+      "note": "Test Portuguese matching with both catalogues explicitly enabled, verify Japanese fallback in production, and check catalogue ordering separately from the offered languages."
+    },
+    {
+      "from": "tests/rollup-linked-records.test.ts",
+      "names": [],
+      "to": [
+        "tests/rollup-linked-records.test.ts"
+      ],
+      "note": "Check the fixture against Identity at creation instead of casting the result."
+    },
+    {
+      "from": "tests/task-shortcut.test.ts",
+      "names": [],
+      "to": [
+        "tests/task-shortcut.test.ts"
+      ],
+      "note": "Use outlineOf to describe the editor document hierarchy."
+    },
+    {
+      "from": "tests/helpers/located-media.ts",
+      "names": [],
+      "to": [
+        "tests/helpers/located-media.ts"
+      ],
+      "note": "Write 64-bit TIFF values in explicit little-endian and big-endian branches."
+    },
+    {
+      "from": "tests/browser/ai-saved-providers.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/ai-saved-providers.spec.ts"
+      ],
+      "note": "Run the new browser cases with the project's standard timeout. Specify the German desktop and mobile contexts explicitly."
+    },
+    {
+      "from": "tests/browser/calendar-overview.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/calendar-overview.spec.ts"
+      ],
+      "note": "Run the new browser cases with the project's standard timeout. Use the ISO date with weekday for creating a record from the overview."
+    },
+    {
+      "from": "tests/browser/capture-entry.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/capture-entry.spec.ts"
+      ],
+      "note": "Run the new browser cases with the project's standard timeout."
+    },
+    {
+      "from": "tests/browser/capture-properties.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/capture-properties.spec.ts"
+      ],
+      "note": "Run the new browser cases with the project's standard timeout."
+    },
+    {
+      "from": "tests/browser/import-unread-values.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/import-unread-values.spec.ts"
+      ],
+      "note": "Run the new browser cases with the project's standard timeout. Mark onboarding complete through profile.onboarded before checking the import dialog."
+    },
+    {
+      "from": "tests/browser/rollup-linked-records.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/rollup-linked-records.spec.ts"
+      ],
+      "note": "Run the new browser cases with the project's standard timeout."
+    },
+    {
+      "from": "tests/ocr-korean.test.ts",
+      "names": [],
+      "to": [
+        "tests/ocr-korean.test.ts"
+      ],
+      "note": "Check that the packaged runtime's asset globs include the Korean trained data in scripts/package-start.mjs."
+    },
+    {
+      "from": "tests/small-things-0171.test.ts",
+      "names": [],
+      "to": [
+        "tests/small-things-0171.test.ts"
+      ],
+      "note": "Process the reminders in German for the unavailable linked title assertion. The fork defaults to Japanese."
+    },
+    {
+      "from": "modules/mobile/capture-entries.ts",
+      "names": [
+        "captureEntries"
+      ],
+      "to": [
+        "modules/mobile/capture-entries.ts"
+      ],
+      "note": "Check the search input with the reusable entries query schema."
+    },
+    {
+      "from": "modules/capture/ui/capture-entry.tsx",
+      "names": [
+        "CaptureEntrySearch",
+        "CaptureEntryChosen"
+      ],
+      "to": [
+        "modules/capture/ui/capture-entry.tsx"
+      ],
+      "note": "Keep quick capture search cancellable and use the existing Tailwind input and list controls."
+    },
+    {
+      "from": "modules/capture/ui/capture-properties.tsx",
+      "names": [
+        "CaptureProperties",
+        "PropertyValue",
+        "RelationValue",
+        "Chosen",
+        "list"
+      ],
+      "to": [
+        "modules/capture/ui/capture-properties.tsx"
+      ],
+      "note": "Keep typed property choices, abortable relation search, responsive utilities and the shared dropdown."
+    },
+    {
+      "from": "modules/mcp/mcp-read-file.ts",
+      "names": [
+        "Facts",
+        "readFileContent",
+        "part",
+        "pdfTexts",
+        "pdfPictures"
+      ],
+      "to": [
+        "modules/mcp/mcp-read-file.ts"
+      ],
+      "note": "Use typed metadata and include optional file and pagination fields only when supplied."
+    },
+    {
+      "from": "modules/files/pdf-pages.ts",
+      "names": [
+        "PdfText",
+        "PdfPictures",
+        "holder",
+        "REASONS",
+        "failure",
+        "inChild",
+        "pdfPagesText",
+        "pdfPagesPictures"
+      ],
+      "to": [
+        "modules/files/pdf-pages.ts"
+      ],
+      "note": "Validate PDF worker messages with Zod before accepting text, pictures or offsets."
+    },
+    {
+      "from": "modules/platform/workers/pdf-pages-child.mjs",
+      "names": [
+        "open",
+        "run"
+      ],
+      "to": [
+        "modules/platform/workers/pdf-pages-child.mjs"
+      ],
+      "note": "Supply only the applicable PDF options and page limit flag."
+    },
+    {
+      "from": "modules/files/media-location.ts",
+      "names": [
+        "TYPE_BYTES",
+        "tiffPlan"
+      ],
+      "to": [
+        "modules/files/media-location.ts"
+      ],
+      "note": "Look up TIFF type sizes by numeric type code."
+    },
+    {
+      "from": "modules/ai/saved-providers.ts",
+      "names": [
+        "saveSavedProvider",
+        "switchProvider",
+        "deleteSavedProvider"
+      ],
+      "to": [
+        "modules/ai/saved-providers.ts"
+      ],
+      "note": "Use the command input schemas and distinguish omitted, removed and supplied keys after parsing."
+    },
+    {
+      "from": "modules/platform/cluster/health.ts",
+      "names": [
+        "codeOf",
+        "checkFailure"
+      ],
+      "to": [
+        "modules/platform/cluster/health.ts"
+      ],
+      "note": "Use the existing error parser for request failures and narrow the cause before reading its code."
+    },
+    {
+      "from": "modules/document-model/task-shortcut.ts",
+      "names": [
+        "taskFromMarker"
+      ],
+      "to": [
+        "modules/document-model/task-shortcut.ts"
+      ],
+      "note": "Build both list fragments without returning the array length to the iterator."
+    },
+    {
+      "from": "modules/mail/mail-vault-server.ts",
+      "names": [
+        "MailVaultPut"
+      ],
+      "to": [
+        "modules/mail/mail-vault-server.ts"
+      ],
+      "note": "Keep the vault format checked by vaultPutSchema and accept the optional icon setting on PUT."
+    },
+    {
+      "from": "modules/mail/mail-app/app-watch.ts",
+      "names": [
+        "appMailWatch",
+        "quietReport"
+      ],
+      "to": [
+        "modules/mail/mail-app/app-watch.ts"
+      ],
+      "note": "Validate native app watch callbacks while preserving the receiver of the bridge methods."
+    },
+    {
+      "from": "modules/mail/mail-app/accounts.ts",
+      "names": [
+        "mailSettings"
+      ],
+      "to": [
+        "modules/mail/mail-app/accounts.ts"
+      ],
+      "note": "Decode opt-in settings alongside stored mail accounts."
+    },
+    {
+      "from": "modules/mail/mail-app/sidebar-folders.ts",
+      "names": [
+        "normalizeCollapsedFolders",
+        "withChosenFolders",
+        "hiddenUnread",
+        "loadCollapsedAccounts"
+      ],
+      "to": [
+        "modules/mail/mail-app/sidebar-folders.ts"
+      ],
+      "note": "Validate stored folder choices and preserve account defaults."
+    },
+    {
+      "from": "modules/mail/mail-app/site-icons.ts",
+      "names": [
+        "SiteIcons"
+      ],
+      "to": [
+        "modules/mail/mail-app/site-icons.ts"
+      ],
+      "note": "Handle background icon load failures without logging domains."
+    },
+    {
+      "from": "modules/mail/mail-icons.ts",
+      "names": [
+        "failure",
+        "mailIcons"
+      ],
+      "to": [
+        "modules/mail/mail-icons.ts"
+      ],
+      "note": "Handle failed icon downloads and transient lookup errors."
+    },
+    {
+      "from": "modules/mail/ui/runtime.ts",
+      "names": [
+        "MailRuntime"
+      ],
+      "to": [
+        "modules/mail/ui/runtime.ts"
+      ],
+      "note": "Keep the existing icon preference when a vault update omits it."
+    },
+    {
+      "from": "modules/mail/ui/app-watch-sync.ts",
+      "names": [
+        "installAppWatchSync"
+      ],
+      "to": [
+        "modules/mail/ui/app-watch-sync.ts"
+      ],
+      "note": "Use typed snapshots and report failed background updates."
+    },
+    {
+      "from": "modules/mail/ui/app-watch.tsx",
+      "names": [
+        "AppWatchSettings"
+      ],
+      "to": [
+        "modules/mail/ui/app-watch.tsx"
+      ],
+      "note": "Read the status through useAbortableTask, use K-Note labels and 24-hour timestamps."
+    },
+    {
+      "from": "modules/mail/ui/row-avatar.tsx",
+      "names": [
+        "RowAvatar"
+      ],
+      "to": [
+        "modules/mail/ui/row-avatar.tsx"
+      ],
+      "note": "Request icons when subscribing to their store."
+    },
+    {
+      "from": "modules/ai/settings.ts",
+      "names": [
+        "AiRow",
+        "parseUser"
+      ],
+      "to": [
+        "modules/instance/ai-user-settings.ts"
+      ],
+      "note": "Read the provider identity, settings and key from the same Drizzle row in the instance module."
+    },
+    {
+      "from": "modules/ai/settings.ts",
+      "names": [
+        "parseInstance"
+      ],
+      "to": [
+        "modules/instance/ai-instance-settings.ts"
+      ],
+      "note": "Read the provider identity, settings and key from the same Drizzle row in the instance module."
+    },
+    {
+      "from": "modules/ai/settings.ts",
+      "names": [
+        "ROW"
+      ],
+      "to": [
+        "modules/instance/ai-user-settings.ts",
+        "modules/instance/ai-instance-settings.ts"
+      ],
+      "note": "Read the provider identity, settings and key from the same Drizzle row in the instance module."
+    },
+    {
+      "from": "modules/chat/chat-unsent-flag.ts",
+      "names": [
+        "UNSENT_PREFIX"
+      ],
+      "to": [
+        "modules/shared/chat-device-texts.ts"
+      ],
+      "note": "Reuse the same client storage key as the chat outbox and device cleanup."
+    },
+    {
+      "from": "modules/database-model/database-settings-schema.ts",
+      "names": [
+        "DONE_CHECKBOX",
+        "DUE_NAMES"
+      ],
+      "to": [
+        "modules/shared/done-rule.ts"
+      ],
+      "note": "Keep Korean task name recognition with the shared completion and due date rules."
+    },
+    {
+      "from": "modules/admin-console/ops-warnings-server.ts",
+      "names": [
+        "checkWarnings"
+      ],
+      "to": [
+        "modules/admin-console/ops-warnings-server.ts"
+      ],
+      "note": "Record the HTTP status only when the service check returned one."
+    },
+    {
+      "from": "app/api/ai/[...path]/handler.ts",
+      "names": [
+        "settingsView"
+      ],
+      "to": [
+        "app/api/ai/[...path]/handler.ts"
+      ],
+      "note": "Keep the fork HTTP context, principal checks and native Response when serving provider or mail settings."
+    },
+    {
+      "from": "app/api/mail/icons/handler.ts",
+      "names": [
+        "failure",
+        "handlePOST"
+      ],
+      "to": [
+        "app/api/mail/icons/handler.ts"
+      ],
+      "note": "Keep the fork HTTP context, principal checks and native Response when serving provider or mail settings."
+    },
+    {
+      "from": "modules/ai/resolve.ts",
+      "names": [
+        "provider"
+      ],
+      "to": [
+        "modules/ai/resolve.ts"
+      ],
+      "note": "Use the selected provider and model rules with the fork permission checks."
+    },
+    {
+      "from": "modules/ai/results-core.ts",
+      "names": [
+        "guessFieldMap"
+      ],
+      "to": [
+        "modules/ai/results-core.ts"
+      ],
+      "note": "Use the fork field and result types for AI mapping suggestions."
+    },
+    {
+      "from": "modules/ai/settings.ts",
+      "names": [
+        "envKeyFor",
+        "savedCount",
+        "changeActive",
+        "keyOfUser"
+      ],
+      "to": [
+        "modules/ai/settings.ts"
+      ],
+      "note": "Keep typed instance and user settings, Drizzle reads and K-Note messages when providers change."
+    },
+    {
+      "from": "modules/ai/ui/ai-provider-fields.tsx",
+      "names": [
+        "ProviderFields",
+        "FetchModels"
+      ],
+      "to": [
+        "modules/ai/ui/ai-provider-fields.tsx"
+      ],
+      "note": "Use K-Note settings controls and model picker utilities for active and saved providers."
+    },
+    {
+      "from": "modules/ai/ui/ai-saved-providers.tsx",
+      "names": [
+        "useSavedProviders",
+        "ProviderDialog"
+      ],
+      "to": [
+        "modules/ai/ui/ai-saved-providers.tsx"
+      ],
+      "note": "Reuse the settings dialog, save state and error handling for provider management."
+    },
+    {
+      "from": "modules/appearance/ui-theme.ts",
+      "names": [
+        "keptFonts"
+      ],
+      "to": [
+        "modules/appearance/ui-theme.ts"
+      ],
+      "note": "Apply fallback fonts within the fork font selection."
+    },
+    {
+      "from": "modules/auth/scim.ts",
+      "names": [
+        "schemas"
+      ],
+      "to": [
+        "modules/auth/scim.ts"
+      ],
+      "note": "Include email verification in the typed SCIM extension schema."
+    },
+    {
+      "from": "modules/calendar/calendar-connect.ts",
+      "names": [
+        "icalPayload"
+      ],
+      "to": [
+        "modules/calendar/calendar-connect.ts"
+      ],
+      "note": "Carry the selected workspace through the existing iCal connection form."
+    },
+    {
+      "from": "modules/calendar/external-event-text.ts",
+      "names": [
+        "ENTITIES",
+        "plainDescription"
+      ],
+      "to": [
+        "modules/calendar/external-event-text.ts"
+      ],
+      "note": "Decode only the recognized HTML entities in event descriptions."
+    },
+    {
+      "from": "modules/calendar/ical-feed.ts",
+      "names": [
+        "eventsIn",
+        "keepFeed"
+      ],
+      "to": [
+        "modules/calendar/ical-feed.ts"
+      ],
+      "note": "Read loaded iCal events with the shared occurrence expansion and feed cache."
+    },
+    {
+      "from": "modules/calendar/ui/calendar-wizard.tsx",
+      "names": [
+        "SyncStep"
+      ],
+      "to": [
+        "modules/calendar/ui/calendar-wizard.tsx"
+      ],
+      "note": "Keep the calendar setup controls and add personal links in the selected workspace."
+    },
+    {
+      "from": "modules/calendar/ui/ical-calendars-settings.tsx",
+      "names": [
+        "IcalCalendarRows"
+      ],
+      "to": [
+        "modules/calendar/ui/ical-calendars-settings.tsx"
+      ],
+      "note": "Reuse calendar list rows, rename and removal dialogs for iCal subscriptions."
+    },
+    {
+      "from": "modules/calls/meetings.ts",
+      "names": [
+        "createInput",
+        "recordDates",
+        "MeetingView"
+      ],
+      "to": [
+        "modules/calls/meetings.ts"
+      ],
+      "note": "Preserve all-day meetings and calendar record dates in the fork meeting and permission model."
+    },
+    {
+      "from": "modules/calls/recording.ts",
+      "names": [
+        "summarize"
+      ],
+      "to": [
+        "modules/calls/recording.ts"
+      ],
+      "note": "Apply the model policy to the selected provider when summarizing recordings."
+    },
+    {
+      "from": "modules/capture/requester-mail.ts",
+      "names": [
+        "stripQuoted"
+      ],
+      "to": [
+        "modules/capture/requester-mail.ts"
+      ],
+      "note": "Strip cited text with the existing mail parser."
+    },
+    {
+      "from": "modules/chat/chat-outbox.ts",
+      "names": [
+        "tab"
+      ],
+      "to": [
+        "modules/chat/chat-outbox.ts"
+      ],
+      "note": "Share tab state for detecting unsent messages without loading the chat client."
+    },
+    {
+      "from": "modules/chat/chat-unsent-flag.ts",
+      "names": [
+        "unsentTab"
+      ],
+      "to": [
+        "modules/chat/chat-unsent-flag.ts"
+      ],
+      "note": "Read the same unsent message state as the fork outbox."
+    },
+    {
+      "from": "modules/database-model/calendar-week.ts",
+      "names": [
+        "weekNumber"
+      ],
+      "to": [
+        "modules/database-model/calendar-week.ts"
+      ],
+      "note": "Use the fork timeline and date helpers to compute the week number."
+    },
+    {
+      "from": "modules/database-model/database-calendar.ts",
+      "names": [
+        "withLayout"
+      ],
+      "to": [
+        "modules/database-model/database-calendar.ts"
+      ],
+      "note": "Apply the new week layout to the typed calendar configuration."
+    },
+    {
+      "from": "modules/database-model/record-title.ts",
+      "names": [
+        "linkedTitles"
+      ],
+      "to": [
+        "modules/database-model/record-title.ts"
+      ],
+      "note": "Resolve linked titles through the fork record access rules."
+    },
+    {
+      "from": "modules/databases/import-unread.ts",
+      "names": [
+        "importedValueFits",
+        "unreadValue",
+        "unreadValues"
+      ],
+      "to": [
+        "modules/databases/import-unread.ts"
+      ],
+      "note": "Use the shared cell types when checking values before import."
+    },
+    {
+      "from": "modules/databases/row-transfer.ts",
+      "names": [
+        "leftOver"
+      ],
+      "to": [
+        "modules/databases/row-transfer.ts"
+      ],
+      "note": "Use the fork field readers to report values the target cannot represent."
+    },
+    {
+      "from": "modules/databases/ui/import-mapping.tsx",
+      "names": [
+        "AskUnread",
+        "UnreadQuestion"
+      ],
+      "to": [
+        "modules/databases/ui/import-mapping.tsx"
+      ],
+      "note": "Show unread import values in the existing mapping dialog."
+    },
+    {
+      "from": "modules/databases/ui/last-view.ts",
+      "names": [
+        "send",
+        "useSendPendingView"
+      ],
+      "to": [
+        "modules/databases/ui/last-view.ts"
+      ],
+      "note": "Send the selected view with the existing background error and lifecycle hooks."
+    },
+    {
+      "from": "modules/document-model/page-view-prefs.ts",
+      "names": [
+        "lastView",
+        "setLastView"
+      ],
+      "to": [
+        "modules/document-model/page-view-prefs.ts"
+      ],
+      "note": "Read and persist last_view through the fork preference queries."
+    },
+    {
+      "from": "modules/document-model/tag-look.ts",
+      "names": [
+        "WORDS"
+      ],
+      "to": [
+        "modules/document-model/tag-look.ts"
+      ],
+      "note": "Retain the fork locale names for tag appearance."
+    },
+    {
+      "from": "modules/files/file-text.ts",
+      "names": [
+        "extract"
+      ],
+      "to": [
+        "modules/files/file-text.ts"
+      ],
+      "note": "Use the packaged file workers and language data for text extraction."
+    },
+    {
+      "from": "modules/files/ocr.ts",
+      "names": [
+        "worker"
+      ],
+      "to": [
+        "modules/files/ocr.ts"
+      ],
+      "note": "Resolve the additional OCR data with the fork worker layout."
+    },
+    {
+      "from": "modules/home/home-widgets.ts",
+      "names": [
+        "agendaItems"
+      ],
+      "to": [
+        "modules/home/home-widgets.ts"
+      ],
+      "note": "Build the calendar agenda with existing page checks, iCal and task sources."
+    },
+    {
+      "from": "modules/home/ui/widgets.tsx",
+      "names": [
+        "usePendingCalendars",
+        "MonthAnswer"
+      ],
+      "to": [
+        "modules/home/ui/widgets.tsx"
+      ],
+      "note": "Refresh pending agenda sources through the fork widget hooks."
+    },
+    {
+      "from": "modules/import-export/export-native-pdf.ts",
+      "names": [
+        "FIRST_CJK",
+        "cjkFamilies"
+      ],
+      "to": [
+        "modules/import-export/export-native-pdf.ts"
+      ],
+      "note": "Include Korean in the native PDF font selection."
+    },
+    {
+      "from": "modules/mail/ui/collapsed-folders-dialog.tsx",
+      "names": [
+        "CollapsedFoldersDialog"
+      ],
+      "to": [
+        "modules/mail/ui/collapsed-folders-dialog.tsx"
+      ],
+      "note": "Handle rejected folder preference writes in the existing mail dialog."
+    },
+    {
+      "from": "modules/mail/ui/mail-select-bar.tsx",
+      "names": [
+        "MailSelectBar"
+      ],
+      "to": [
+        "modules/mail/ui/mail-select-bar.tsx"
+      ],
+      "note": "Report failed bulk mail commands through the mail runtime."
+    },
+    {
+      "from": "modules/mobile/mobile-widget-actions.ts",
+      "names": [
+        "appendToEntry",
+        "entryRow"
+      ],
+      "to": [
+        "modules/mobile/mobile-widget-actions.ts"
+      ],
+      "note": "Use the entry access checks in mobile capture and validate the resulting task id."
+    },
+    {
+      "from": "modules/offline/offline-queue.ts",
+      "names": [
+        "onlyTitle"
+      ],
+      "to": [
+        "modules/offline/offline-queue.ts"
+      ],
+      "note": "Use the fork typed queue when deciding whether to replay a title alone."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "migrateMailIcons"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Apply the mail icon migration with the fork database driver."
+    },
+    {
+      "from": "modules/platform/safe-fetch.ts",
+      "names": [
+        "once"
+      ],
+      "to": [
+        "modules/platform/safe-fetch.ts"
+      ],
+      "note": "Keep request cancellation and quiet address refusals in the existing transport."
+    },
+    {
+      "from": "modules/scheduling/meeting-wizard.ts",
+      "names": [
+        "meetingProblems",
+        "MeetingCreate",
+        "meetingPayload"
+      ],
+      "to": [
+        "modules/scheduling/meeting-wizard.ts"
+      ],
+      "note": "Validate whole-day inputs and send them with the fork meeting payload."
+    },
+    {
+      "from": "modules/shared/home-layout-schema.ts",
+      "names": [
+        "widgetConfigs"
+      ],
+      "to": [
+        "modules/shared/home-layout-schema.ts"
+      ],
+      "note": "Validate the agenda source choices in the existing widget schema."
+    },
+    {
+      "from": "modules/shared/ops-warnings.ts",
+      "names": [
+        "warningDetail"
+      ],
+      "to": [
+        "modules/shared/ops-warnings.ts"
+      ],
+      "note": "Include the service check cause and status in the typed warning detail."
+    },
+    {
+      "from": "modules/tasks/calendar-tasks.ts",
+      "names": [
+        "rank",
+        "tickOf"
+      ],
+      "to": [
+        "modules/tasks/calendar-tasks.ts"
+      ],
+      "note": "Check task editability with the shared page role types and keep the undo state."
+    },
+    {
+      "from": "modules/tasks/personal-tasks.ts",
+      "names": [
+        "pageShorthand"
+      ],
+      "to": [
+        "modules/tasks/personal-tasks.ts"
+      ],
+      "note": "Share capture property validation and task shorthand with Quick Capture."
+    },
+    {
+      "from": "modules/tasks/task-append.ts",
+      "names": [
+        "taskItemJson"
+      ],
+      "to": [
+        "modules/tasks/task-append.ts"
+      ],
+      "note": "Use the typed task node shape when appending a captured item."
+    },
+    {
+      "from": "modules/tasks/ui/calendar-tick.tsx",
+      "names": [
+        "useTicks"
+      ],
+      "to": [
+        "modules/tasks/ui/calendar-tick.tsx"
+      ],
+      "note": "Use the shared calendar refresh event and fork undo commands for task completion."
+    },
+    {
+      "from": "modules/ui/ui/composing-enter.tsx",
+      "names": [
+        "ComposingEnter"
+      ],
+      "to": [
+        "modules/ui/ui/composing-enter.tsx"
+      ],
+      "note": "Install and release the composition listener with the subscription hook."
+    },
+    {
+      "from": "modules/ui/ui/meeting-format.ts",
+      "names": [
+        "formatWholeDay"
+      ],
+      "to": [
+        "modules/ui/ui/meeting-format.ts"
+      ],
+      "note": "Use the shared ISO date format for all-day meetings."
+    },
+    {
+      "from": "modules/ui/ui/ui.tsx",
+      "names": [
+        "ApiError"
+      ],
+      "to": [
+        "modules/ui/ui/ui.tsx"
+      ],
+      "note": "Keep transport and offline state on API errors."
+    },
+    {
+      "from": "modules/workflows/graph.ts",
+      "names": [
+        "wrongSettings"
+      ],
+      "to": [
+        "modules/workflows/graph.ts"
+      ],
+      "note": "Validate workflow settings with the fork node definitions."
+    },
+    {
+      "from": "modules/workflows/setting-names.ts",
+      "names": [
+        "KEY_TEXT",
+        "TYPE_KEY_TEXT",
+        "keyLabel"
+      ],
+      "to": [
+        "modules/workflows/setting-names.ts"
+      ],
+      "note": "Resolve labels through the fork workflow settings vocabulary."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ":is(.field-access, .field-default, .field-required, .field-search).sd-group",
+        ".toast",
+        ".relation-chip"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Preserve the fork property controls, relation chip utilities and toast offset above the active composer."
+    },
+    {
+      "from": "app/query-block.css",
+      "names": [
+        ".query-block .query-cards > .query-card"
+      ],
+      "to": [
+        "app/query-block.css"
+      ],
+      "note": "Keep the query card layout on the existing K-Note controls."
+    },
+    {
+      "from": "modules/mail/ui/mail.css",
+      "names": [
+        ".mail-row-avatar[data-icon]"
+      ],
+      "to": [
+        "modules/mail/ui/mail.css"
+      ],
+      "note": "Use a white background for site icons independently of the active theme."
     }
   ]
 }

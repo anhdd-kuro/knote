@@ -43,27 +43,31 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
   const { setShortcuts, shortcutsMounted, shortcuts } = shortcutState;
   const { askMounted, openAsk } = sidePanels;
   const { calendarTargets, chatCtx, meetingCtx } = sidebarPlaces;
-  const { chatShown, meetingsShown } = sidebarTabState;
+  const { chatShown, mayPlanMeetings } = sidebarTabState;
   const { onPaletteOpened } = startChecklist;
   const { folds } = treeFolds;
   const { activePages } = view;
   return (
     <>
       {newChat && <ChatNewDialogs ctx={chatCtx} kind={newChat} onClose={() => setNewChat(null)} />}
-      {planning && meetingsShown && (
+      {planning && mayPlanMeetings && (
         <MeetingWizard
           ctx={meetingCtx}
           calendar={planning.calendar ?? null}
           initialStart={planning.start}
+          initialAllDay={planning.allDay}
           onClose={() => setPlanning(null)}
-          onSaved={(id) => {
+          onSaved={(id, kind) => {
             setPlanning(null);
+            // A poll has no time to show there yet.
+            if (planning.onPlanned && kind === "time") return planning.onPlanned();
             location.hash = meetingHash(id);
           }}
         />
       )}
       {connectingCalendar && !boot.user.demo && (
         <CalendarWizard
+          workspaceId={boot.workspace.id}
           journals={calendarTargets.journals}
           databases={calendarTargets.databases}
           spaces={calendarTargets.spaces}
@@ -202,6 +206,7 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
           space={spaceManager.space}
           purge={spaceManager.purge}
           remove={spaceManager.remove}
+          protection={spaceManager.protection}
           counts={boot.pageCounts?.spaces[spaceManager.space.id] || (boot.pageCounts ? { pages: 0, days: 0 } : undefined)}
           manageAccess={boot.workspace.role === "owner"}
           parentName={spaceManager.space.parent_id ? boot.spaces.find((sp) => sp.id === spaceManager.space.parent_id)?.name : undefined}

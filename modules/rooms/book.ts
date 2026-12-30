@@ -12,7 +12,7 @@ import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { isGuest, memberRole } from "@/modules/workspaces/permissions";
 import { recurrenceSchema } from "@/modules/shared/recurrence";
 import { requireRow } from "@/modules/record-access/require-row";
-import { occurrenceStarts, validLocal } from "@/modules/shared/time";
+import { occurrenceEnd, occurrenceStarts, validLocal } from "@/modules/shared/time";
 import { MAX_DURATION_MIN } from "@/modules/shared/meeting-rules";
 import type { JsonValue } from "@/modules/shared/json-value";
 import type { Identity } from "@/modules/shared/types";
@@ -53,7 +53,7 @@ export async function listRooms(user: Identity, workspaceId: string | null): Pro
 // ---- Free or taken ----
 
 const zone = z.string().max(100).refine(validZone);
-const timeQuery = z.object({ start: z.string().refine(validLocal), timeZone: zone, duration: z.coerce.number().int().min(5).max(MAX_DURATION_MIN), rule: recurrenceSchema.nullable().optional() });
+const timeQuery = z.object({ start: z.string().refine(validLocal), timeZone: zone, duration: z.coerce.number().int().min(5).max(MAX_DURATION_MIN), allDay: z.boolean().optional(), rule: recurrenceSchema.nullable().optional() });
 export const availabilityQuery = z.union([
   // A meeting being planned or changed (`meetingId`: its own times are not in its way).
   timeQuery.extend({ workspaceId: uuid, meetingId: uuid.optional() }),
@@ -70,7 +70,8 @@ export async function availability(user: Identity, input: JsonValue, now = Date.
     times = (await eventTimes({ meeting_id: null, row_id: q.rowId, view_id: q.viewId ?? null, time_zone: q.timeZone }, now, now + HORIZON_MS)).times;
     own = (await one<{ id: string }>("SELECT id FROM room_bookings WHERE row_id=?", q.rowId))?.id;
   } else {
-    times = occurrenceStarts({ start_local: q.start, time_zone: q.timeZone, duration_min: q.duration, rrule: q.rule ?? null }, now, now + HORIZON_MS).map((start) => ({ start, end: start + q.duration * MINUTE }));
+    const time = { start_local: q.start, time_zone: q.timeZone, duration_min: q.duration, all_day: q.allDay, rrule: q.rule ?? null };
+    times = occurrenceStarts(time, now, now + HORIZON_MS).map((start) => ({ start, end: occurrenceEnd(time, start) }));
     if (q.meetingId) own = (await one<{ id: string }>("SELECT b.id FROM room_bookings b JOIN sched_meetings m ON m.id=b.meeting_id WHERE b.meeting_id=? AND m.workspace_id=?", q.meetingId, q.workspaceId))?.id;
   }
   const rooms = await roomsOf(q.workspaceId);

@@ -13,8 +13,15 @@
 // #1119: on phones the text field is folded into "+ Text" under the title
 // (modules/capture/capture-text-field.ts) – opened, it opens again next time on this
 // device; empty, the same control folds it again.
+// #1930: "In vorhandenen Eintrag …" appends to the text of a record instead
+// of making one (modules/capture/ui/capture-entry.tsx) – as a task, with the
+// shorthand of quick capture, through POST /api/capture/save; only online.
+// #1936: "+ Eigenschaft" sets properties of the new record
+// (modules/capture/ui/capture-properties.tsx); another database drops the values.
 import { useCallback, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { z } from "zod";
+import dynamic from "@/modules/ui/ui/lazy-view";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { ArrowClockwise, Check, Minus, Plus, Sparkle, Stop, X } from "@phosphor-icons/react";
@@ -28,11 +35,23 @@ import { deviceWriteFits, deviceWritePrompt } from "@/modules/ai/device-prompts"
 import { captureImprovable, captureImproveChanged, captureImproveSource, lostCaptureTokens, parseCaptureImprove, type CaptureText } from "@/modules/capture/capture-improve";
 import { appCache } from "@/modules/shared/swr-cache";
 import { cn } from "@/modules/ui/cn";
+import { capturePropertyFields, type CaptureProperty, type CaptureTemplate } from "@/modules/capture/capture-property-values";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
-import { Modal, friendlyError, reportError } from "@/modules/ui/ui/ui";
+import { Modal, friendlyError, reportError, api } from "@/modules/ui/ui/ui";
 import { AiProviderFooter, DeviceAiChip, useAiBlockedHint, useAiRoute } from "@/modules/ui/ui/ai-context";
+import type { CaptureEntryHit } from "./capture-entry";
 import { CaptureTargetPicker, rememberCaptureTarget, useCaptureTargets } from "./capture-target";
+import { loadView } from "@/modules/ui/ui/load-view";
+
+// Loaded once they show, not with every page. Both ask the server: without a
+// connection the sheet does without the properties, and says nothing.
+const CaptureProperties = dynamic(() => loadView(() => import("./capture-properties").then((m) => m.CaptureProperties), { quiet: true }), { ssr: false });
+const CaptureEntrySearch = dynamic(() => loadView(() => import("./capture-entry").then((m) => m.CaptureEntrySearch)), { ssr: false });
+const CaptureEntryChosen = dynamic(() => loadView(() => import("./capture-entry").then((m) => m.CaptureEntryChosen)), { ssr: false });
+
+// What the server did not take of a saved record (#1936).
+const savedAnswer = z.object({ skipped: z.array(z.string()).optional() });
 
 type Improve = {
   phase: "running" | "done" | "error";
@@ -43,7 +62,18 @@ type Improve = {
   ranOn: "device" | "server" | null;
 };
 
-export type CaptureCommand = { action: "capture.record"; pageId: string; rowId: string; title: string; text: string };
+export type CaptureCommand = {
+  action: "capture.record";
+  pageId: string;
+  rowId: string;
+  title: string;
+  text: string;
+  // #1936: properties set with "+ Eigenschaft" (a date with a time in `timeZone`).
+  fields?: Record<string, unknown>;
+  timeZone?: string;
+  // #1937: a record template; null: none, missing: the default.
+  templateId?: string | null;
+};
 
 type QuickCaptureProps = {
   workspaceId: string;
@@ -54,7 +84,8 @@ type QuickCaptureProps = {
   online?: boolean;
   onClose: () => void;
   mutate: (b: CaptureCommand) => Promise<object | null | undefined>;
-  onSaved: (pageId: string, rowId: string, offline: boolean) => void;
+  // `skipped`: properties set here that the server did not take.
+  onSaved: (pageId: string, rowId: string, offline: boolean, skipped?: string[]) => void;
   onError: (error: Error) => void;
 };
 
@@ -81,6 +112,17 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
   // A successful empty list or a permissions error must never revive a stale target.
   const database = unavailable ? last : choice || targets?.default || targets?.databases[0]?.id || "";
   const [makeDefault, setMakeDefault] = useState(false);
+  const [properties, setProperties] = useState<CaptureProperty[]>([]);
+  const [template, setTemplate] = useState<CaptureTemplate>(undefined);
+  // #1930: an existing record; "search" while one is being looked for.
+  const [entry, setEntry] = useState<CaptureEntryHit | "search" | null>(null);
+  const [task, setTask] = useState(true);
+  const chosen = entry && entry !== "search" ? entry : null;
+  const entryButton = useRef<HTMLButtonElement>(null);
+  const leaveEntry = () => {
+    setEntry(null);
+    requestAnimationFrame(() => entryButton.current?.focus());
+  };
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   // #1119: the text field on phones – folded unless this device keeps it open.
@@ -92,7 +134,7 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
   const textShown = captureTextShown(textState);
   const textToggle = captureTextToggle(textState);
   const [busy, setBusy] = useState(false);
-  const improve = useImprove(database, online);
+  const improve = useImprove(chosen?.pageId ?? database, online);
   const blockedHint = useAiBlockedHint();
   const titleField = useRef<HTMLInputElement>(null);
   const improveButton = useRef<HTMLButtonElement>(null);
@@ -108,16 +150,40 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
     }).catch(onError);
   }
   const save = async () => {
-    if (saving.current || improving?.phase === "running" || !database || (!title.trim() && !text.trim())) return;
+    if (saving.current || improving?.phase === "running" || entry === "search" || !(chosen || database) || (!title.trim() && !text.trim())) return;
     const owner = appCache().owner();
     const sameAccount = () => appCache().owner() === owner;
     saving.current = sameAccount;
     setBusy(true);
     try {
+      if (chosen) {
+        await api("/api/capture/save", {
+          targetId: chosen.pageId,
+          rowId: chosen.rowId,
+          text: [title.trim(), text.trim()].filter(Boolean).join("\n"),
+          task,
+          dueToday: false,
+          today: localDay(),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          locale: textLocaleNow,
+        });
+        if (liveRef.current && sameAccount()) onSaved(chosen.pageId, chosen.rowId, false);
+        return;
+      }
       const rowId = crypto.randomUUID();
-      const result = await mutate({ action: "capture.record", pageId: database, rowId, title, text });
+      const fields = capturePropertyFields(properties);
+      const result = await mutate({
+        action: "capture.record",
+        pageId: database,
+        rowId,
+        title,
+        text,
+        ...(Object.keys(fields).length > 0 && { fields, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        ...(template !== undefined && { templateId: template }),
+      });
       if (!liveRef.current || !sameAccount()) return;
       const offline = !!result && "offline" in result && result.offline === true;
+      const skipped = savedAnswer.safeParse(result).data?.skipped;
       try {
         localStorage.setItem(`flowplan-capture:${workspaceId}`, database);
       } catch {
@@ -129,7 +195,7 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
           if (liveRef.current && sameAccount()) reportError(error, { toast: true });
         });
       }
-      if (liveRef.current && sameAccount()) onSaved(database, rowId, offline);
+      if (liveRef.current && sameAccount()) onSaved(database, rowId, offline, skipped);
     } catch (error) {
       if (!sameAccount()) return;
       if (!liveRef.current) throw new Error(`${t("Erfassen", "Capture")} – ${t("Speichern fehlgeschlagen", "Saving failed")}`);
@@ -214,7 +280,7 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
               ref={improveButton}
               type="button"
               className="button compact [&_svg]:text-primary disabled:[&_svg]:text-inherit"
-              disabled={busy || !improve.usable || !database || !captureImprovable({ title, text })}
+              disabled={busy || !improve.usable || !(chosen || database) || !captureImprovable({ title, text })}
               title={
                 improve.usable
                   ? t("Rechtschreibung und Grammatik mit KI verbessern – gespeichert wird erst mit „Erfassen“", "Improve spelling and grammar with AI – nothing is saved until “Capture”")
@@ -298,16 +364,49 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
             <AiProviderFooter device={improving.ranOn ? improving.ranOn === "device" : improve.primary === "device"} />
           </div>
         )}
-        {offlineFallback ? (
+        {chosen ? (
+          <CaptureEntryChosen entry={chosen} task={task} onTask={setTask} onRemove={leaveEntry} />
+        ) : entry === "search" ? (
+          <CaptureEntrySearch
+            workspaceId={workspaceId}
+            onChoose={(found) => {
+              setEntry(found);
+              titleField.current?.focus();
+            }}
+            onCancel={leaveEntry}
+          />
+        ) : offlineFallback ? (
           <p className="muted small">{t("Offline: wird in die zuletzt gewählte Datenbank erfasst, sobald die Verbindung zurück ist.", "Offline: captured into the last chosen database once the connection is back.")}</p>
         ) : (
-          <CaptureTargetPicker disabled={busy} targets={targets} value={database} onChange={(id) => { resetImprove(); setDatabase(id); }} makeDefault={makeDefault} onMakeDefault={setMakeDefault} />
+          <>
+            <CaptureTargetPicker
+              disabled={busy}
+              targets={targets}
+              value={database}
+              onChange={(next) => {
+                resetImprove();
+                setDatabase(next);
+                setProperties([]);
+                setTemplate(undefined);
+              }}
+              makeDefault={makeDefault}
+              onMakeDefault={setMakeDefault}
+            />
+            {!!targets?.databases.length && (online || properties.length > 0 || template !== undefined) && (
+              <CaptureProperties database={database} properties={properties} onChange={setProperties} template={template} onTemplate={setTemplate} />
+            )}
+            {online && !!targets?.databases.length && (
+              <button ref={entryButton} type="button" disabled={busy} className="self-start justify-start py-1.25 text-md text-secondary-text max-sm:min-h-11" onClick={() => setEntry("search")}>
+                {t("In vorhandenen Eintrag …", "Into an existing record …")}
+              </button>
+            )}
+          </>
         )}
         <div className="modal-actions">
           <button type="button" className={cn("button", screen && "min-h-11 flex-[1_1_0]")} onClick={close}>
             {screen ? t("Zur App", "To the app") : t("Abbrechen", "Cancel")}
           </button>
-          <button className={cn("button primary", screen && "min-h-11 flex-[1_1_0]")} disabled={busy || improving?.phase === "running" || !database || (!title.trim() && !text.trim())}>
+          <button className={cn("button primary", screen && "min-h-11 flex-[1_1_0]")} disabled={busy || improving?.phase === "running" || entry === "search" || !(chosen || database) || (!title.trim() && !text.trim())}>
             {busy ? t("Wird gespeichert …", "Saving …") : t("Erfassen", "Capture")}
           </button>
         </div>

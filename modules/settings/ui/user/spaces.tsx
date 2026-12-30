@@ -71,6 +71,8 @@ export default function SpacesSection() {
     [busy, setBusy] = useState(false),
     [note, setNote] = useState("");
   const spaces = boot.managedSpaces || [];
+  // A sub-space marked "team" has the access of the space it sits in.
+  const isPrivate = (space: (typeof spaces)[number]) => [space, ...spaceAncestors(boot.spaces, space)].some((s) => s.visibility === "private");
   // Only spaces shown in the sidebar move; private spaces of others keep
   // their place and are never sent.
   const order = boot.spaces.filter((s) => !s.deleted_at).map((s) => s.id),
@@ -110,7 +112,7 @@ export default function SpacesSection() {
                   <div className="ws-item-text display-grid wrap-anywhere gap-fixed-3 min-w-[0] [font-size:var(--text-md-plus)]">
                     <strong className="ws-break wrap-anywhere">{space.name}</strong>
                     <span className="ws-badges flex flex-wrap items-center gap-fixed-6 mt-fixed-2">
-                      {space.visibility === "private" ? <StatusBadge tone="warn">{t("Privat", "Private")}</StatusBadge> : <StatusBadge tone="off">{t("Gesamtes Team", "Whole team")}</StatusBadge>}
+                      {isPrivate(space) ? <StatusBadge tone="warn">{t("Privat", "Private")}</StatusBadge> : <StatusBadge tone="off">{t("Gesamtes Team", "Whole team")}</StatusBadge>}
                     </span>
                   </div>
                   <div className="ws-item-controls min-w-[0]">

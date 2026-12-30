@@ -36,7 +36,7 @@ import {
 } from "@/modules/appearance/workspace-theme";
 import { BUNDLED_FONTS, CUSTOM_PREFIX, DEFAULT_FONTS, FONT_SLOTS, SYSTEM_FONT, bundledFont, bundledFontFaces, fontStack, type FontCategory, type FontSlot } from "@/modules/appearance/theme-fonts";
 import { settingsHandler, settingsError, useUserSettings } from "../user-context";
-import { DEFAULT_THEME_ID } from "@/modules/appearance/ui-theme";
+import { DEFAULT_THEME_ID, keptFonts } from "@/modules/appearance/ui-theme";
 import { PublishButton } from "@/modules/editor-kit/ui/marketplace";
 import { BrandMark } from "@/modules/ui/ui/brand-mark";
 import { AccentPicker, BackgroundPicker, SWATCHES } from "./look-pickers";
@@ -204,6 +204,7 @@ function LookHiddenRow() {
   const [busy, setBusy] = useState(false);
   const hidden = lookHiddenBy(boot);
   if (!hidden) return null;
+  const kept = boot.uiTheme?.theme ? keptFonts(boot.uiTheme.theme, boot.look?.theme) : "none";
   const show = async () => {
     setBusy(true);
     try {
@@ -221,9 +222,17 @@ function LookHiddenRow() {
       label={t("Du siehst dieses Erscheinungsbild gerade nicht", "You don't see this appearance at the moment")}
       description={
         hidden === "ownTheme"
-          ? t("Du hast unter Darstellung & Sprache ein Theme gewählt. Es ersetzt für dich die Farben und Schriften des Arbeitsbereichs.", "You chose a theme under Appearance & language. For you, it replaces the workspace's colours and typefaces.")
+          ? kept === "all"
+            ? t("Du hast unter Darstellung & Sprache ein Theme gewählt. Es ersetzt für dich die Farben des Arbeitsbereichs; seine Schriften bleiben.", "You chose a theme under Appearance & language. For you, it replaces the workspace's colours; its typefaces stay.")
+            : kept === "some"
+              ? t("Du hast unter Darstellung & Sprache ein Theme gewählt. Es ersetzt für dich die Farben und einen Teil der Schriften des Arbeitsbereichs.", "You chose a theme under Appearance & language. For you, it replaces the workspace's colours and some of its typefaces.")
+              : t("Du hast unter Darstellung & Sprache ein Theme gewählt. Es ersetzt für dich die Farben und Schriften des Arbeitsbereichs.", "You chose a theme under Appearance & language. For you, it replaces the workspace's colours and typefaces.")
           : hidden === "workspaceTheme"
-            ? t("Für diesen Arbeitsbereich ist ein Theme als Standard gewählt. Es ersetzt diese Farben und Schriften für alle, die kein eigenes Theme gewählt haben.", "A theme is set as this workspace's default. It replaces these colours and typefaces for everyone who hasn't chosen a theme of their own.")
+            ? kept === "all"
+              ? t("Für diesen Arbeitsbereich ist ein Theme als Standard gewählt. Es ersetzt diese Farben für alle, die kein eigenes Theme gewählt haben; die Schriften bleiben.", "A theme is set as this workspace's default. It replaces these colours for everyone who hasn't chosen a theme of their own; the typefaces stay.")
+              : kept === "some"
+                ? t("Für diesen Arbeitsbereich ist ein Theme als Standard gewählt. Es ersetzt diese Farben und einen Teil der Schriften für alle, die kein eigenes Theme gewählt haben.", "A theme is set as this workspace's default. It replaces these colours and some of the typefaces for everyone who hasn't chosen a theme of their own.")
+                : t("Für diesen Arbeitsbereich ist ein Theme als Standard gewählt. Es ersetzt diese Farben und Schriften für alle, die kein eigenes Theme gewählt haben.", "A theme is set as this workspace's default. It replaces these colours and typefaces for everyone who hasn't chosen a theme of their own.")
             : hidden === "flowplan"
               ? t("Du hast unter Darstellung & Sprache K-Notes eigene Darstellung gewählt.", "You chose K-Note's own look under Appearance & language.")
               : t("Du hast unter Darstellung & Sprache eigene Farben gewählt.", "You chose your own colours under Appearance & language.")

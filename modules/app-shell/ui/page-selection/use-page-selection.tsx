@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { useRef, useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback, useRef, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Page, Bootstrap } from "@/modules/shared/types";
 import { useT } from "@/modules/i18n/ui/i18n";
 import type { ForeignMeta, MetaPlan } from "@/modules/document-model/meta-scope";
@@ -11,7 +11,8 @@ import { Lock, LockOpen, Star, Archive, Link as LinkIcon } from "@phosphor-icons
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { api } from "@/modules/ui/ui/ui";
 import { copyOrShow } from "@/modules/ui/ui/copy-refused";
-import { moveTargets, withDescendants, rememberMoveTarget } from "@/modules/database-model/move-targets";
+import { allowedTargets, moveTargets, withDescendants, rememberMoveTarget } from "@/modules/database-model/move-targets";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { toastSerial, undoShownSince } from "@/modules/ui/ui/toast";
 import type { Command } from "@/modules/app-shell/optimistic-commands";
 import type { Screen } from "../screen";
@@ -195,18 +196,31 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
   // The destinations of the bulk move dialog (#929): built only while it is
   // open, without the selected pages and what lies below them.
   const bulkSearch = useRef<HTMLInputElement>(null);
+  // What the server accepts for the selection (modules/documents/move-places.ts);
+  // null until known.
+  const [bulkPlaces, setBulkPlaces] = useState<{ spaces: string[]; refused: string[] } | null>(null);
+  const movingIds = bulkDialog === "move" && selectedPages.length > 0 && selectedPages.length <= PAGES_BULK_MAX ? selectedPages : null;
+  const loadBulkPlaces = useCallback(
+    async () => (movingIds ? api<{ spaces: string[]; refused: string[] }>("/api/command", { action: "page.movePlaces", pageIds: movingIds }) : null),
+    [movingIds],
+  );
+  // Unknown (a failure, or nothing to move): every target is offered, the server decides.
+  useAbortableTask(loadBulkPlaces, { onStart: () => setBulkPlaces(null), onSuccess: setBulkPlaces, onError: () => setBulkPlaces(null) });
   const bulkTargets = useMemo(
     () =>
       bulkDialog === "move"
-        ? moveTargets({
-            spaces: boot.spaces,
-            pages: activePages,
-            exclude: withDescendants(activePages, selectedPages),
-            records: new Map([...recordItems].map(([id, rows]) => [id, rows.map((r) => ({ rowId: r.rowId, title: r.title }))])),
-            untitled: t("Ohne Titel", "Untitled"),
-          })
+        ? allowedTargets(
+            moveTargets({
+              spaces: boot.spaces,
+              pages: activePages,
+              exclude: withDescendants(activePages, selectedPages),
+              records: new Map([...recordItems].map(([id, rows]) => [id, rows.map((r) => ({ rowId: r.rowId, title: r.title }))])),
+              untitled: t("Ohne Titel", "Untitled"),
+            }),
+            bulkPlaces,
+          )
         : [],
-    [bulkDialog, boot.spaces, activePages, selectedPages, recordItems, t],
+    [bulkDialog, boot.spaces, activePages, selectedPages, recordItems, t, bulkPlaces],
   );
   function submitBulkMove(target: string) {
     if (!target) return;
@@ -269,7 +283,7 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
         const { count = 0, skipped = 0 } = (z.object({ count: z.number().optional(), skipped: z.number().optional() }).safeParse(result).data ?? {});
         clearSelection();
         const done = t(`${pagesLabel(count)} archiviert.`, `${pagesLabel(count)} archived.`);
-        notify(skipped ? `${done} ${t(`${pagesLabel(skipped)} ohne Bearbeitungsrechte übersprungen.`, `${pagesLabel(skipped)} without edit rights skipped.`)}` : done);
+        notify(skipped ? `${done} ${t(`${pagesLabel(skipped)} übersprungen (schreibgeschützt oder ohne Bearbeitungsrechte).`, `${pagesLabel(skipped)} skipped (read-only or without edit rights).`)}` : done);
       } else if (result && ["lock", "unlock", "favorite", "unfavorite"].includes(operation)) {
         // The selection stays: another action for the same pages may follow.
         const { count = 0, skipped = 0 } = (z.object({ count: z.number().optional(), skipped: z.number().optional() }).safeParse(result).data ?? {});

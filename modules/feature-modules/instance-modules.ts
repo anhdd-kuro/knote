@@ -122,6 +122,7 @@ const COMMANDS = {
   "calendar.feed": "calendar",
   "calendar.caldav": "calendar",
   "calendarSync.map": "calendar",
+  "icalCalendar.add": "calendar",
   "plugin.update": "marketplace",
   // Flowlets (#1318): no new version or approval while it is off.
   "flowlet.activate": "marketplace",

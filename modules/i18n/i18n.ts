@@ -16,7 +16,8 @@ import { zhHantAutoDetect } from "./zh-hant-auto";
 // the English texts are British, the American ones are generated from them
 // (modules/i18n/american-english.mjs, `npm run i18n`) into a small catalogue with
 // only the texts that differ. A script variant ("zh-Hant", #1057) is a language of its own
-// with its own catalogue: its texts are not those of "zh" (Simplified).
+// with its own catalogue: its texts are not those of "zh" (Simplified). So is
+// Brazilian Portuguese ("pt-BR"), a region in form only: "pt" is European.
 export const LANGUAGES = {
   de: { name: "Deutsch", tag: "de-DE", flag: "🇩🇪" },
   en: { name: "English", tag: "en-GB", flag: "🇬🇧" },
@@ -24,8 +25,10 @@ export const LANGUAGES = {
   es: { name: "Español", tag: "es-ES", flag: "🇪🇸" },
   fr: { name: "Français", tag: "fr-FR", flag: "🇫🇷" },
   hi: { name: "हिन्दी", tag: "hi-IN", flag: "🇮🇳" },
+  ko: { name: "한국어", tag: "ko-KR", flag: "🇰🇷" },
   pl: { name: "Polski", tag: "pl-PL", flag: "🇵🇱" },
-  pt: { name: "Português", tag: "pt-PT", flag: "🇵🇹" },
+  pt: { name: "Português (Portugal)", tag: "pt-PT", flag: "🇵🇹" },
+  "pt-BR": { name: "Português (Brasil)", tag: "pt-BR", flag: "🇧🇷" },
   zh: { name: "简体中文", tag: "zh-CN", flag: "🇨🇳" },
   ru: { name: "Русский", tag: "ru-RU", flag: "🇷🇺" },
   ja: { name: "日本語", tag: "ja-JP", flag: "🇯🇵" },
@@ -44,8 +47,9 @@ export const DEFAULT_LOCALE = "ja" as const satisfies Locale;
 // keeps its catalogue for sync and tests, like Simplified Chinese.
 export const IN_TRANSLATION: readonly string[] = [];
 // The language of the texts: a regional variant shares its language's
-// ("en-US" → "en"), a script variant keeps its own ("zh-Hant").
-export type TextLocale = Exclude<Locale, `${string}-${Uppercase<string>}`>;
+// ("en-US" → "en"), a script variant and Brazilian Portuguese keep their
+// own ("zh-Hant", "pt-BR").
+export type TextLocale = Exclude<Locale, "en-US">;
 // The language path of docs.flowplan.org for a UI language (#367). The fork
 // offers English and Japanese only, and Japanese reads the English docs. A
 // language recognised only in test builds (NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES:
@@ -62,9 +66,11 @@ export const aiLocale = (locale: Locale) => {
   return lang === "zh-Hant" ? "en" : lang;
 };
 // The same for any tag ("zh-Hant-TW" → "zh-Hant", "fr-CA" → "fr"): a second
-// subtag of four letters is a script (BCP 47) and stays, a region goes.
+// subtag of four letters is a script (BCP 47) and stays, a region goes –
+// except Brazil's ("pt-BR"), whose texts are its own.
 export function textLanguage(tag: string): string {
   const [lang, second] = tag.split(/[-_]/);
+  if (lang.toLowerCase() === "pt" && second?.toLowerCase() === "br") return "pt-BR";
   return second && /^[A-Za-z]{4}$/.test(second) ? `${lang.toLowerCase()}-${second[0].toUpperCase()}${second.slice(1).toLowerCase()}` : lang.toLowerCase();
 }
 // Every language with a catalogue (locales/*.json stay for upstream syncs
@@ -93,8 +99,8 @@ export const offeredOr = <T extends string>(locale: T): T | typeof DEFAULT_LOCAL
 export const localeTag = (locale: Locale) => LANGUAGES[locale].tag;
 // Numbers with a decimal comma (2,5) rather than a point (2.5).
 export const decimalComma = (locale: Locale) => (1.5).toLocaleString(localeTag(locale)).includes(",");
-// The first column of calendars: Sunday in the US, Monday elsewhere (ISO 8601).
-export const weekStart = (locale: Locale): "monday" | "sunday" => (localeTag(locale) === "en-US" ? "sunday" : "monday");
+// The first column of calendars: Sunday in the US, Brazil and Korea, Monday elsewhere (ISO 8601).
+export const weekStart = (locale: Locale): "monday" | "sunday" => (locale === "en-US" || locale === "pt-BR" || locale === "ko" ? "sunday" : "monday");
 
 // Short weekday names of narrow calendar columns, Monday to Sunday. European
 // Portuguese writes them in full as "short" ("segunda"), Portuguese calendars
@@ -117,7 +123,8 @@ export const shortWeekdays = (tag: string): string[] => {
 const TRADITIONAL_CHINESE = /^zh-(hant|tw|hk|mo)(-|$)/;
 
 // The first supported language of an Accept-Language header, by weight: a
-// regional variant for its own region ("en-US"), else the language ("en-AU" → "en").
+// regional variant for its own region ("en-US", "pt-BR"), else the language
+// ("en-AU" → "en", "pt" and "pt-AO" → "pt").
 export function pickLocale(cookie?: string | null, acceptLanguage?: string | null): Locale {
   if (isLocale(cookie)) return cookie;
   const wanted = (acceptLanguage || "")
@@ -132,7 +139,9 @@ export function pickLocale(cookie?: string | null, acceptLanguage?: string | nul
   for (const { tag: raw } of wanted) {
     const tag = raw.replaceAll("_", "-");
     if (TRADITIONAL_CHINESE.test(tag) && zhHantAutoDetect() && isLocale("zh-Hant")) return "zh-Hant";
-    const variant = LOCALES.find((l) => l.includes("-") && l.toLowerCase() === tag);
+    // Over every catalogue: a variant switched on for tests ("pt-BR") counts
+    // too; Traditional Chinese only through the detection above.
+    const variant = TRADITIONAL_CHINESE.test(tag) ? undefined : CATALOG_LOCALES.find((l) => l.includes("-") && l.toLowerCase() === tag && isLocale(l));
     if (variant) return variant;
     const lang = tag.slice(0, 2);
     if (isLocale(lang)) return lang;

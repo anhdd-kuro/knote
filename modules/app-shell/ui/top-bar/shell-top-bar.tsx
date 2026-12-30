@@ -18,6 +18,7 @@ import { exportName } from "@/modules/shared/export-name";
 import { useCallback } from "react";
 import { useLeaving } from "@/modules/ui/ui/motion";
 import { ARRANGE_BLOCKS_EVENT } from "@/modules/documents/block-arrange";
+import { pageProtector, readOnlyHint } from "../page-lock-actions";
 import * as PageMenu from "@/modules/documents/ui/page-menu";
 import { MenuSwitch } from "@/modules/ui/ui/menu-switch";
 import { guardChromeTouches } from "../mobile-tab-bar";
@@ -102,8 +103,9 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
   const { addPageFlow, atRender, addressNav, core, dialogs, docListPlace, env, frames, journalOpeners, offlineSetup, pageOpening, pageView, places, prefs, protectedPages, services, shortcutActions, shortcutState, sidePanels, spaceTree, treeBranchState, view } = shell;
   const { downloadFolder } = addPageFlow;
   const { leaveDeleted } = addressNav;
-  const { act, boot, busy, data, localOpen, missingPage, notify, notifyError, offlineQueue, online, pageId, readHtml, screen, signedOut, titleOf, unsent } = core;
-  const { comments, share, setAiSummary, setComments, setCoverPicker, setHistory, setIconPicker, setMove, setPageExport, setPageQr, setShare, setSourcePage, setSpaceKeys, setTasksToDatabase, setTemplateName, setToRecord } = dialogs;
+  const { act, boot, busy, data, localOpen, missingPage, mutate, notify, notifyError, offlineQueue, online, pageId, readHtml, screen, signedOut, titleOf, unsent } = core;
+  const { comments, share, setAiSummary, setComments, setCoverPicker, setHistory, setIconPicker, setMove, setPageExport, setPageQr, setShare, setSourcePage, setSpaceKeys, setSpaceManager, setTasksToDatabase, setTemplateName, setToRecord } = dialogs;
+  const protectPage = pageProtector({ boot, mutate, notifyError, openProtection: (space) => setSpaceManager({ space, protection: true }), t: env.t });
   const { docIndex, setDocListScreen, showDocList, toggleDocList } = docListPlace;
   const { hydrated, phone, saveStatus, sheetMenus, t } = env;
   const { chooseCollapsed, docList, hint, keyHints, mac, setDesktopCollapsed, setMobile, wide } = frames;
@@ -446,9 +448,10 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   {t("Duplizieren", "Duplicate")}
                 </PageMenu.Item>
               )}
-              <PageMenu.Item className="dropdown-item" onSelect={() => setMove(true)}>
+              <PageMenu.Item className="dropdown-item" disabled={!!data.page.locked} onSelect={() => setMove(true)}>
                 <ArrowRight />
                 {t("Verschieben", "Move")}
+                {readOnlyHint(data.page, t)}
               </PageMenu.Item>
               {!sheetMenus && editEntries}
               {!data.encrypted && commentsShown && (
@@ -459,7 +462,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
               )}
               <PageMenu.Separator className="dropdown-separator" />
               </PageMenu.First>
-              <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />}>
+              <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />} blocked={readOnlyHint(data.page, t)}>
                 <PageMenu.Heading>{t("Schriftart", "Font style")}</PageMenu.Heading>
                 <PageMenu.Group className="page-menu-tiles">
                   {(
@@ -581,6 +584,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
               {!reading && (
                 <PageMenu.Item
                   className="dropdown-item danger"
+                  disabled={!!data.page.locked}
                   onSelect={async () => {
                     // Gone at once; a refusal opens the page again.
                     const deleted = pageId;
@@ -591,6 +595,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 >
                   <Trash />
                   {t("In den Papierkorb", "Move to trash")}
+                  {readOnlyHint(data.page, t)}
                 </PageMenu.Item>
               )}
               <PageMenu.Separator className="dropdown-separator" />
@@ -679,15 +684,17 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   </PageMenu.Item>
                 )}
                 {!data.encrypted && (
-                  <PageMenu.Item className="dropdown-item" onSelect={() => setTemplateName(true)}>
+                  <PageMenu.Item className="dropdown-item" disabled={!!data.page.locked} onSelect={() => setTemplateName(true)}>
                     <SquaresFour />
                     {t("Als Vorlage speichern", "Save as template")}
+                    {readOnlyHint(data.page, t)}
                   </PageMenu.Item>
                 )}
                 {data.page.kind !== "database" && !data.page.journal_date && !data.encrypted && (
-                  <PageMenu.Item className="dropdown-item" onSelect={() => setToRecord({ pageId: data.page.id })}>
+                  <PageMenu.Item className="dropdown-item" disabled={!!data.page.locked} onSelect={() => setToRecord({ pageId: data.page.id })}>
                     <Table />
                     {t("In Datenbank verschieben …", "Move into database …")}
+                    {readOnlyHint(data.page, t)}
                   </PageMenu.Item>
                 )}
                 {data.page.kind === "document" && editable && !data.locked && !data.encrypted && !data.draft && !data.offlineNew && (
@@ -705,7 +712,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   <PageMenu.CheckboxItem
                     className="dropdown-item"
                     checked={!!data.page.protected_at}
-                    onSelect={() => runWorkspaceAction(act({ action: "protection.page", pageId: data.page.id, protected: !data.page.protected_at }))}
+                    onSelect={() => runWorkspaceAction(protectPage(data.page))}
                   >
                     <Key />
                     {t("Mit Passwort schützen", "Protect with password")}
@@ -866,10 +873,12 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                     page stays open with its banner. */}
                 <PageMenu.Item
                   className="dropdown-item"
+                  disabled={!!data.page.locked && !data.page.archived_at}
                   onSelect={() => runWorkspaceAction(act({ action: data.page.archived_at ? "page.unarchive" : "page.archive", pageId: data.page.id }))}
                 >
                   <Archive />
                   {data.page.archived_at ? t("Aus dem Archiv holen", "Restore from archive") : t("Archivieren", "Archive")}
+                  {!data.page.archived_at && readOnlyHint(data.page, t)}
                 </PageMenu.Item>
               </PageMenu.Sub>
             </PageMenu.Root>

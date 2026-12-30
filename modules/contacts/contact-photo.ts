@@ -13,6 +13,7 @@ import { publishUpload, uploadPath, uploadSource, uploadsDir } from "@/modules/p
 import { adminUserIds } from "@/modules/instance/admin-ids";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { enforceUserStorage } from "@/modules/admin/user-limits";
+import { stripLocation } from "@/modules/files/upload-safety";
 import type { VCardContact } from "./vcard";
 
 const MAX_PHOTO = 256 * 1024;
@@ -51,9 +52,11 @@ export async function rowPhoto(pageId: string, icon: string | null | undefined):
 // Stores a photo as a file of the database and makes it the record's
 // symbol. False when the photo is no JPEG or PNG within the limit, or the
 // workspace's quota or the storage of the person it is booked on is used up.
-export async function storeContactPhoto(page: { id: string; workspace_id: string }, rowId: string, bytes: Buffer, author: string | null) {
-  const mime = photoMime(bytes);
+export async function storeContactPhoto(page: { id: string; workspace_id: string }, rowId: string, photo: Buffer, author: string | null) {
+  const mime = photoMime(photo);
   if (!mime) return false;
+  // Without the place it was taken (EXIF GPS), as every other upload.
+  const bytes = stripLocation(photo, mime);
   try {
     await enforceQuota(page.workspace_id, bytes.length);
     if (author) await enforceUserStorage({ id: author, isAdmin: (await adminUserIds()).includes(author) }, bytes.length);

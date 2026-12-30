@@ -96,7 +96,8 @@
 }
 
 /* Cards */
-.query-card {
+/* Over the rules for lists in a document (.document-editor … li). */
+.query-block .query-cards > .query-card {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }

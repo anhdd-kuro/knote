@@ -53,8 +53,15 @@ export type QueuedChange = { key?: string } & (
       rowId: string;
       title: string;
       text: string;
+      // "+ Eigenschaft" (#1936): checked by the server when sent.
+      fields?: Record<string, unknown>;
+      timeZone?: string;
+      // The record template (#1937); null: none, missing: the default.
+      templateId?: string | null;
       at: number;
     }
+  // A page's new title the server did not take yet. One per page.
+  | OfflineTitleChange
   // A page made offline (#370, modules/offline/offline-create.ts): created with this
   // id once online, then its content (the editor's, the board's or the
   // notebook's, kept on the device) is sent.
@@ -63,6 +70,17 @@ export type QueuedChange = { key?: string } & (
   // (modules/offline/ui/offline-uploads.ts) and is uploaded with this id.
   | OfflineUploadChange
 );
+export type OfflineTitleChange = {
+  id: string;
+  kind: "title";
+  pageId: string;
+  title: string;
+  // The page's title before, and the titles typed on the way: one of them
+  // may have reached the server although its answer never came.
+  before: string[];
+  at: number;
+  key?: string;
+};
 export type OfflinePageKind = "document" | "database" | "whiteboard" | "notebook";
 export type OfflinePageChange = {
   id: string;
@@ -175,7 +193,7 @@ export function applyQueue(
       ];
     } else if (change.kind === "delete")
       result = result.filter((r) => r.id !== change.rowId);
-    else if (change.kind === "capture" || change.kind === "page" || change.kind === "upload") continue;
+    else if (change.kind === "capture" || change.kind === "title" || change.kind === "page" || change.kind === "upload") continue;
     else
       result = result.map((r) =>
         r.id === change.rowId
@@ -257,9 +275,15 @@ export type QueueCommand = {
   base?: unknown;
   title?: unknown;
   text?: unknown;
+  fields?: unknown;
+  timeZone?: unknown;
+  templateId?: unknown;
+  patch?: unknown;
 };
+const captureFields = z.record(z.string(), z.unknown());
+const captureTemplate = z.string().nullable();
 // A command of queueableActions as it waits on the device.
-export function queuedChange(b: QueueCommand, rows: Row[], at: number, key: string): Exclude<QueuedChange, { kind: "page" | "upload" }> {
+export function queuedChange(b: QueueCommand, rows: Row[], at: number, key: string): Exclude<QueuedChange, { kind: "title" | "page" | "upload" }> {
   const pageId = String(b.pageId),
     // One of the browser's ids, or a new one.
     rowId = recordId.safeParse(b.rowId).data ?? newIdempotencyKey(),
@@ -268,7 +292,19 @@ export function queuedChange(b: QueueCommand, rows: Row[], at: number, key: stri
     // that failed, it is still the same entry.
     shared = { id: key, pageId, rowId, at, key };
   if (b.action === "row.create") return { ...shared, kind: "create", cells };
-  if (b.action === "capture.record") return { ...shared, kind: "capture", title: String(b.title || ""), text: String(b.text || "") };
+  if (b.action === "capture.record") {
+    // "+ Eigenschaft" (#1936) and the record template (#1937) go along.
+    const fields = captureFields.safeParse(b.fields).data;
+    const template = captureTemplate.safeParse(b.templateId);
+    return {
+      ...shared,
+      kind: "capture",
+      title: String(b.title || ""),
+      text: String(b.text || ""),
+      ...(fields && { fields, timeZone: z.string().safeParse(b.timeZone).data }),
+      ...(template.success && { templateId: template.data }),
+    };
+  }
   if (b.action === "row.delete") return { ...shared, kind: "delete" };
   const row = rows.find((r) => r.id === b.rowId);
   // The values the person saw (modules/databases/row-patch.ts). Those shown now may hold
@@ -284,6 +320,25 @@ export function queuedChange(b: QueueCommand, rows: Row[], at: number, key: stri
     ...(!!row && { snapshot: { ...row.cells } }),
   };
 }
+// The new title alone, as modules/documents/ui/title-save.ts sends it.
+const titlePatch = z.object({ title: z.string() }).strict();
+export function onlyTitle(b: QueueCommand): string | null {
+  if (b.action !== "page.update" || !z.string().safeParse(b.pageId).success) return null;
+  const title = titlePatch.safeParse(b.patch).data?.title;
+  return title?.trim() ? title : null;
+}
+// The queue with a page's new title, in place of one that waits already.
+export function withTitle(queue: QueuedChange[], pageId: string, title: string, before: string, at: number, key: string): QueuedChange[] {
+  const old = queue.find((c): c is OfflineTitleChange => c.kind === "title" && c.pageId === pageId);
+  const next: OfflineTitleChange = { id: key, kind: "title", pageId, title, before: old ? [...new Set([...old.before, old.title])] : [before], at, key };
+  return [...queue.filter((c) => c !== old), next];
+}
+// The title that waits for a page, if any.
+export const waitingTitle = (queue: QueuedChange[], pageId: string) => queue.find((c): c is OfflineTitleChange => c.kind === "title" && c.pageId === pageId)?.title;
+// What becomes of a waiting title, given the page's title now: somebody
+// else's newer one stays.
+export const titleOutcome = (change: OfflineTitleChange, current: string): "send" | "done" | "changed" =>
+  current === change.title ? "done" : change.before.includes(current) ? "send" : "changed";
 // Changes still on their way when a window went (modules/databases/row-queue.ts unsent):
 // an entry per window, taken over by the next one that opens.
 export const sendingKey = (userId: string, windowId = "") => `${queueKey(userId)}:sending:${windowId}`;

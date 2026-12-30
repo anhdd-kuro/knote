@@ -25,6 +25,8 @@ test("every part loaded on demand goes through loadView", () => {
   // The page itself, whose code comes with it: without it there is no page.
   // lazyView itself gets the loadView() call of its callers.
   const page = new Set(["modules/app-shell/ui/app-entry.tsx", "modules/auth/ui/sign-in-entry.tsx", "modules/ui/ui/lazy-view.tsx"]);
+  for (const file of page)
+    for (const m of readFileSync(file, "utf8").matchAll(/^export const .*dynamic\(.*|^const .*dynamic\(.*/gm)) assert.match(m[0], /dynamic\(\(\) => pageCode\(/, `${file}: tried again after a dropped connection (modules/ui/page-code.ts)`);
   let seen = 0;
   for (const file of [...walk("modules"), ...walk("app"), ...walk("src")]) {
     if (page.has(file)) continue;

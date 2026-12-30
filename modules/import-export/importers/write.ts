@@ -19,7 +19,7 @@ import { rowDocumentsTable } from "@/modules/platform/db-schema/row-documents";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { templateFilesTable } from "@/modules/platform/db-schema/template-files";
 import { templatesTable } from "@/modules/platform/db-schema/templates";
-import { writeZipData } from "../zip-file";
+import { writeImportedFile } from "../zip-file";
 import { BATCH_MS, importRun } from "./batches";
 import { HttpError } from "@/modules/platform/http-error";
 import { isGuest, memberRole, pageRole, requireMember, requirePage, spaceRole } from "@/modules/workspaces/permissions";
@@ -37,7 +37,7 @@ import { preparedDocument } from "../document-import";
 import { withToggleIds } from "@/modules/document-model/block-ids";
 import { enforceQuota, quotaCheckpoint } from "@/modules/instance/workspace-quota";
 import { enforceUserStorage } from "@/modules/admin/user-limits";
-import { sanitizeFileName, verifiedMime } from "@/modules/files/upload-safety";
+import { sanitizeFileName, stripLocation, verifiedMime } from "@/modules/files/upload-safety";
 import { storedAliases } from "@/modules/shared/aliases";
 import { applyPortableMeta, canManageScope, frontmatterMeta, memberByName } from "@/modules/documents/page-properties-server";
 import type { PropertyHints } from "../frontmatter-types";
@@ -663,7 +663,7 @@ export async function writeImport(
           const name = known?.name ?? sanitizeFileName(file.name, "datei");
           const mime = known?.mime ?? verifiedMime(file.mime, importFileHead(file));
           written.push(fid);
-          const size = await writeZipData("data" in file ? file.data : file, resolve(dir, fid));
+          const size = await writeImportedFile("data" in file ? file.data : file, resolve(dir, fid), mime);
           fileRows.push([fid, databaseId || pageIds.get(pageKey)!, name, mime, size, user.id]);
           fileUrls.set(key, { url: `/api/files/${fid}`, name, mime });
         } while (at < usedFiles.length && performance.now() - start < BATCH_MS);
@@ -881,7 +881,8 @@ export async function writeImport(
             continue;
           }
           const data = importFileData(file);
-          const entry = { original: id(), name: sanitizeFileName(file.name, "datei"), mime: verifiedMime(file.mime, data), data };
+          const mime = verifiedMime(file.mime, data);
+          const entry = { original: id(), name: sanitizeFileName(file.name, "datei"), mime, data: stripLocation(data, mime) };
           stored.push(entry);
           own.set(key, { url: `/api/files/${entry.original}`, name: entry.name, mime: entry.mime });
         }

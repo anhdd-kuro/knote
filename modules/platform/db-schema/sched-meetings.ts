@@ -26,4 +26,5 @@ export const schedMeetingsTable = pgTable("sched_meetings", {
   guest_share: text(),
   created_at: bigint({ mode: "number" }).notNull(),
   updated_at: bigint({ mode: "number" }).notNull(),
+  all_day: bigint({ mode: "number" }).notNull().default(sql`0`),
 });

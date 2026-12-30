@@ -70,7 +70,7 @@ const zipIn = async (locale: Locale, options: Exported = { pageId: root }) => {
 const bodies = async (pid: string) => (await rows(pid)).map((r) => [r.cells.title || "", /Body \d+/.exec(String(r.content))?.[0]]);
 const expected = titles.map((title, i) => [title, `Body ${i}`]);
 
-for (const locale of ["de", "en", "fr", "pl", "zh-Hant", "hi"] as const)
+for (const locale of ["de", "en", "fr", "pl", "zh-Hant", "hi", "ko"] as const)
   test(`round trip of an export in ${locale}`, async () => {
     const exports: Exported[] = [{ pageId: root }, { spaceId: source }];
     for (const options of exports) {
@@ -118,7 +118,7 @@ test("a checkbox stays a checkbox in every language", async () => {
   await act({ action: "database.update", pageId: done, version, fields: [{ id: "title", name: "Name", type: "text" }, { id: "done", name: "Done", type: "checkbox" }], views });
   const values = [true, false, true, false, true];
   for (const [i, value] of values.entries()) await act({ action: "row.create", pageId: done, cells: { title: `R${i}`, done: value } });
-  for (const locale of ["de", "en", "es", "fr", "hi", "pl", "pt", "ru", "zh", "zh-Hant"] as const) {
+  for (const locale of ["de", "en", "es", "fr", "hi", "ko", "pl", "pt", "pt-BR", "ru", "zh", "zh-Hant"] as const) {
     const target = await newSpace(`Checkboxes ${locale}`);
     await importZip(owner, wid, target, await zipIn(locale, { pageId: done }));
     const copy = (await tree(target)).list.find((p) => p.kind === "database")!.id;

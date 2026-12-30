@@ -32,6 +32,7 @@
 // reader (modules/import-export/importers/obsidian-canvas.ts) with its limits; texts keep the
 // board's small rich-text markup (modules/whiteboards/whiteboard-richtext.ts), which is
 // never rendered as HTML.
+import { ToolPicture } from "./mcp-answers";
 import * as Y from "yjs";
 import { z } from "zod";
 import { appUrl } from "@/modules/platform/app-url";
@@ -68,15 +69,6 @@ export type WhiteboardTool<Result = unknown> = {
   thirdParty?: boolean;
   run: (user: Identity, args: never) => Result;
 };
-
-// An answer that is a picture, with what it shows as JSON (modules/mcp/mcp.ts).
-export class ToolPicture {
-  constructor(
-    readonly facts: Record<string, z.JSONType>,
-    readonly bytes: Buffer,
-    readonly mime: string,
-  ) {}
-}
 
 const MAX_ITEMS_PER_CALL = 500;
 const MAX_LISTED = 2000;

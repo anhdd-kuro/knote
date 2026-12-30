@@ -7,6 +7,8 @@ import { flipList, type Point } from "@/modules/ui/motion";
 import type { Page } from "@/modules/shared/types";
 import { treeHaptic } from "../page-tree-row";
 import { runWorkspaceAction } from "../background-tasks";
+import { leftOverMessage } from "@/modules/databases/transfer-left-over";
+import { z } from "zod";
 import type { PageDataState } from "../shell-data/use-page-data";
 import type { ShellDialogs } from "../dialogs/use-shell-dialogs";
 import type { ShellEnvironment } from "../use-shell-environment";
@@ -17,6 +19,8 @@ import type { TreeFolds } from "./use-tree-folds";
 import type { TreeHandle } from "./use-tree-handle";
 import type { TreeUi } from "./use-tree-ui";
 import type { WorkspaceView } from "../shell-data/use-workspace-view";
+// What did not fit in the target database (modules/databases/row-transfer.ts).
+const transferLeftOver = z.object({ unread: z.number().optional(), kept: z.number().optional() });
 export function useTreeDrag({ core, dialogs, env, pageSelection, selection, treeBranchState, treeFolds, treeHandle, treeUi, view }: { core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; pageSelection: PageSelection; selection: SelectionState; treeBranchState: TreeBranch; treeFolds: TreeFolds; treeHandle: TreeHandle; treeUi: TreeUi; view: WorkspaceView }) {
   "use no memo";
   const { act, boot, notify } = core;
@@ -197,8 +201,9 @@ export function useTreeDrag({ core, dialogs, env, pageSelection, selection, tree
     if (!target || target.kind !== "database" || !from.pageId || !from.rowId || from.pageId === target.id) return;
     const mode = from.copy ? "copy" : "move";
     runWorkspaceAction(act({ action: "rows.transfer", pageId: from.pageId, rowIds: [from.rowId], targetPageId: target.id, mode }).then((result) => {
-      if (result)
-        notify(mode === "move" ? t(`Eintrag nach „${target.title}“ verschoben.`, `Record moved to “${target.title}”.`) : t(`Eintrag nach „${target.title}“ kopiert.`, `Record copied to “${target.title}”.`));
+      if (!result) return;
+      const done = mode === "move" ? t(`Eintrag nach „${target.title}“ verschoben.`, `Record moved to “${target.title}”.`) : t(`Eintrag nach „${target.title}“ kopiert.`, `Record copied to “${target.title}”.`);
+      notify(`${done} ${leftOverMessage(transferLeftOver.safeParse(result).data ?? {}, t)}`.trim());
     }));
   };
   useWindowListener(RECORD_OVER_EVENT, (e) => {

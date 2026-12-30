@@ -28,7 +28,12 @@ import { localDay, localZone } from "@/modules/ui/ui/format";
 import { displayWeekdayDate } from "@/modules/shared/display-date";
 import type { MeetingListItem } from "@/modules/calls/meetings";
 import { meetingHash } from "@/modules/shared/meeting-rules";
-import { AGENDA_DAYS, agendaEvents, weekMeetings, type DayEvent, type WidgetAnswer } from "./sidebar-calendar-data";
+import { AGENDA_CONFIG, AGENDA_DAYS, agendaEvents, weekMeetings, type DayEvent, type WidgetAnswer } from "./sidebar-calendar-data";
+import { cn } from "@/modules/ui/cn";
+import { TickBox, canTick, useTicks, type TickTask } from "@/modules/tasks/ui/calendar-tick";
+import { useExternalEvent } from "@/modules/calendar/ui/external-event-open";
+import { calendarSwatch } from "@/modules/shared/calendar-color";
+import { pageLocationHash } from "@/modules/ui/page-location";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { CALENDAR_CHANGED_EVENT } from "@/modules/calendar/ui/calendar-wizard-event";
 
@@ -64,6 +69,8 @@ const AGENDA_LIST = "m-0 list-none p-0";
 const EVENT = "favorite-nav flex justify-start [border:0] [background:none] font-inherit text-left no-underline items-center gap-2 py-1.25";
 const EVENT_TIME = "min-w-11 flex-none text-sm leading-[1.2] tabular-nums";
 const EVENT_TITLE = "flex min-w-0 flex-1 flex-col leading-[1.25] [&>small]:truncate [&>small]:text-xs [&>small]:text-muted-foreground [&>span]:truncate";
+// The box of a task: a full touch target on phones and by touch.
+const TICK = "m-0 display-grid min-w-7 flex-none cursor-pointer place-items-center self-stretch p-0 has-disabled:cursor-default [&>input]:m-0 [&>input]:size-3.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:[&>input]:size-4.5 max-phone:min-h-11 max-phone:min-w-11";
 const EVENT_NOW = "flex-none text-xs font-semibold text-ok";
 // The colour dot of an entry's source: meetings, or a calendar's own.
 const TONE = {
@@ -109,6 +116,7 @@ export default function SidebarCalendar({
   calls,
   visible,
   onNavigate,
+  onError,
 }: {
   workspaceId: string;
   me: { id: string; name: string };
@@ -119,11 +127,12 @@ export default function SidebarCalendar({
   visible: boolean;
   // Opens a place of the app (a hash: a record, a meeting, #meetings).
   onNavigate: (hash: string) => void;
+  onError: (message: string) => void;
 }) {
   const t = useT();
   const [now, setNow] = useState(() => Date.now());
   const today = localDay(new Date(now));
-  const [events, setEvents] = useState<{ items: DayEvent[]; calendars: number; total: number } | null>(null);
+  const [events, setEvents] = useState<{ items: DayEvent[]; calendars: number; total: number; stale: string[]; pending: boolean } | null>(null);
   const [list, setList] = useState<MeetingListItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [monthOpen, setMonthOpen] = useState(readMonthOpen);
@@ -146,6 +155,10 @@ export default function SidebarCalendar({
   const [picked, setPicked] = useState<string | null>(null);
   const [pickedData, setPickedData] = useState<{ day: string; items: DayEvent[]; meetings: MeetingListItem[] } | null>(null);
   const loaded = useRef(0);
+  // How often the tab was read: a picked day is asked for again (a task ticked off, #1924).
+  const [reads, setReads] = useState(0);
+  const ticks = useTicks(onError);
+  const external = useExternalEvent(workspaceId);
   const load = useCallback(async () => {
     // The first load may take what was asked for ahead (the tab hovered).
     const ahead = !loaded.current;
@@ -155,7 +168,8 @@ export default function SidebarCalendar({
       agendaEvents(workspaceId, ahead).then((answer) => {
         const data = answer.widgets[0]?.ok ? answer.widgets[0].data : undefined;
         const items = data?.items ?? [];
-        setEvents({ items, calendars: data?.calendars ?? 0, total: data?.total ?? items.length });
+        setEvents({ items, calendars: data?.calendars ?? 0, total: data?.total ?? items.length, stale: data?.stale ?? [], pending: !!data?.pending });
+        setReads((n) => n + 1);
       }),
     ];
     if (meetings) asks.push(weekMeetings(workspaceId, ahead).then((answer) => setList(answer.meetings)));
@@ -172,6 +186,21 @@ export default function SidebarCalendar({
     if (visible) load().catch(reportError);
     else loaded.current = 0;
   });
+  // iCal links that were never read load in the background (#1924): asked
+  // again a few times.
+  const tries = useRef(0);
+  useSubscription(() => {
+    if (!events?.pending) {
+      tries.current = 0;
+      return () => {};
+    }
+    if (!visible || tries.current >= 4) return () => {};
+    const timer = window.setTimeout(() => {
+      tries.current++;
+      load().catch(reportError);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [events, visible, load]);
   // A meeting's call started or ended (#1126): asked again while the tab
   // shows – a meeting whose call runs past its end stays with "Beitreten".
   useSubscription(() => {
@@ -196,7 +225,7 @@ export default function SidebarCalendar({
     return () => window.clearInterval(timer);
   }, [visible]);
 
-  // The agenda: today and the next days. The widget answers at most ten
+  // The agenda: today and the next days. The widget answers at most forty
   // events; when it left some out, the agenda ends with the last day it
   // reached, and a later day is asked for on its own when picked.
   const loadedAll = !!events && (!meetings || !!list);
@@ -219,19 +248,21 @@ export default function SidebarCalendar({
   const selected = picked && picked !== today ? picked : today;
   const ownDay = selected !== today && !(inAgenda(selected) && agendaHas(selected)) ? selected : null;
   const fetchDay = ownDay && !inAgenda(ownDay) ? ownDay : null;
+  const fetchAsk = useMemo(() => (fetchDay ? { day: fetchDay, reads } : null), [fetchDay, reads]);
   const loadPicked = useCallback(async () => {
-    if (!fetchDay) return null;
+    if (!fetchAsk) return null;
+    const fetchDay = fetchAsk.day;
     const from = new Date(`${fetchDay}T00:00:00`).getTime();
     const asks: [Promise<DayEvent[]>, Promise<MeetingListItem[]>] = [
       api<WidgetAnswer>("/api/home/data", {
         workspaceId,
         today: fetchDay,
         zone: localZone(),
-        widgets: [{ id: "sidebar-day", kind: "calendar", config: { range: "today", tasks: false, max: 10 } }],
+        widgets: [{ id: "sidebar-day", kind: "calendar", config: { range: "today", ...AGENDA_CONFIG } }],
       }).then((answer) => (answer.widgets[0]?.ok ? (answer.widgets[0].data?.items ?? []) : [])),
       meetings
         ? api<{ meetings: MeetingListItem[] }>(`/api/scheduling/meetings?${new URLSearchParams({ workspace: workspaceId, from: String(from), to: String(from + DAY_MS) })}`).then((a) =>
-            a.meetings.filter((m) => m.status === "scheduled" && dayOf(m.start) === fetchDay),
+            a.meetings.filter((m) => m.status === "scheduled" && (m.day ?? dayOf(m.start)) === fetchDay),
           )
         : Promise.resolve([]),
     ];
@@ -240,7 +271,7 @@ export default function SidebarCalendar({
       shown: { day: fetchDay, items: items.status === "fulfilled" ? items.value : [], meetings: found.status === "fulfilled" ? found.value : [] },
       failed: items.status === "rejected" || found.status === "rejected",
     };
-  }, [fetchDay, workspaceId, meetings]);
+  }, [fetchAsk, workspaceId, meetings]);
   useAbortableTask(loadPicked, {
     onSuccess: (result) => {
       if (!result) return;
@@ -263,7 +294,7 @@ export default function SidebarCalendar({
   // Days with something on them: the dots of the strip and the month.
   const marked = useMemo(() => {
     const days = new Set(agenda.filter((d) => d.entries.length).map((d) => d.day));
-    for (const m of list ?? []) if (m.status === "scheduled") days.add(dayOf(m.start));
+    for (const m of list ?? []) if (m.status === "scheduled") days.add(m.day ?? dayOf(m.start));
     if (pickedData && (pickedData.items.length || pickedData.meetings.length)) days.add(pickedData.day);
     return days;
   }, [agenda, list, pickedData]);
@@ -360,22 +391,33 @@ export default function SidebarCalendar({
     const clock = at && time(at.ms);
     const m = e.meeting;
     const live = m ? meetingLive(m, now) : false;
+    const task: TickTask | null = e.event?.type === "task" && e.event.pageId ? { pageId: e.event.pageId, rowId: e.event.rowId, title: e.title || t("Ohne Text", "No text"), tick: e.event.tick } : null;
+    const done = !!task && ticks.isTicked(task);
+    const openEntry = () => {
+      const from = e.event;
+      if (from?.external)
+        external.open({ ...from.external, day: from.day, title: from.title, start: from.start, end: from.end, timed: from.timed, name: from.calendar ?? "", swatch: calendarSwatch({ name: from.calendar ?? "", color: from.color }) });
+      else if (task) onNavigate(pageLocationHash({ pageId: task.pageId, ...(!!task.rowId && { rowId: task.rowId }) }).replace(/^#/, ""));
+      else openUrl(e.url);
+    };
     const running = !m && e.start !== null && e.end !== null && e.start <= now && now < e.end;
     const inner = (
       <>
-        <span className={`sidebar-agenda-bar size-2 flex-none rounded-full ${e.color ? OWN_COLOR : TONE[e.tone]}`} style={e.color ? swatchStyle(e.color) : undefined} aria-hidden />
-        <span className={`${EVENT_TIME} ${live || running ? "font-semibold text-ok" : "text-muted-foreground"}`}>
+        {!task && <span className={`sidebar-agenda-bar size-2 flex-none rounded-full ${e.color ? OWN_COLOR : TONE[e.tone]}`} style={e.color ? swatchStyle(e.color) : undefined} aria-hidden />}
+        {!task && <span className={`${EVENT_TIME} ${live || running ? "font-semibold text-ok" : "text-muted-foreground"}`}>
           {!e.timed ? t("Ganztägig", "All day") : !at ? "…" : at.at === "end" ? t(`bis ${clock}`, `until ${clock}||time`) : clock}
-        </span>
+        </span>}
         <span className={EVENT_TITLE}>
-          <span>{e.title}</span>
+          <span>{task ? task.title : e.title}</span>
           {(e.source || m) && <small>{m ? t("Meeting", "Meeting") : e.source}</small>}
         </span>
         {(live || running) && <span className={EVENT_NOW}>{live ? t("Läuft", "Live||meeting") : t("Jetzt", "Now")}</span>}
       </>
     );
+    // A task with its box (#1924) where the times of the others are, struck
+    // through once done.
     return (
-      <li key={e.key} data-sidebar-meeting={m?.id}>
+      <li key={e.key} className={cn(task && "flex items-center pl-3")} data-sidebar-meeting={m?.id}>
         {m ? (
           <a
             href={meetingHash(m.id)}
@@ -388,9 +430,14 @@ export default function SidebarCalendar({
             {inner}
           </a>
         ) : (
-          <button type="button" className={EVENT} onClick={() => openUrl(e.url)}>
-            {inner}
-          </button>
+          <>
+            {task && <TickBox className={TICK} title={task.title} checked={done} disabled={!canTick(task)} onTick={() => {
+                  ticks.tick(task).catch(reportError);
+                }} />}
+            <button type="button" className={cn(EVENT, task && "min-w-0 flex-1 pl-1", done && "[&>span]:text-muted-foreground [&>span]:line-through")} onClick={openEntry}>
+              {inner}
+            </button>
+          </>
         )}
         {m && live && calls && (
           <button type="button" className="button compact primary mt-0.5 mr-3 mb-1.5 ml-5.5 flex w-[calc(100%-2.125rem)] justify-center" onClick={() => join(m)}>
@@ -548,6 +595,11 @@ export default function SidebarCalendar({
           </button>
         </p>
       )}
+
+      {!!events?.stale.length && (
+        <p className={EMPTY}>{t(`Antwortet gerade nicht: ${events.stale.join(", ")}`, `Not answering right now: ${events.stale.join(", ")}`)}</p>
+      )}
+      {external.dialog}
 
       <div className="mx-5.5 mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 border-t border-border pt-2">
         <a

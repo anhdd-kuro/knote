@@ -8,4 +8,6 @@ export const aiInstanceTable = pgTable("ai_instance", {
   key_cipher: text(),
   key_hint: text().notNull().default(sql`''`),
   updated_at: bigint({ mode: "number" }),
+  provider_id: text(),
+  provider_name: text().notNull().default(sql`''`),
 });

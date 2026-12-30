@@ -7,7 +7,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
-import { attributeRuns, authorColor, authorRuns, authorShares } from "@/modules/document-model/authorship";
+import { attributeRuns, authorColor, authorRuns, authorShares, authorColors } from "@/modules/document-model/authorship";
 
 export type AuthorshipInfo = {
   clients: Record<string, string>;
@@ -57,6 +57,7 @@ export const Authorship = Extension.create<{ onShares?: (result: AuthorShares) =
             const doc = view.state.doc;
             const runs = authorRuns(binding.type, doc, binding.mapping);
             const ranges = attributeRuns(runs, info.clients, info.self).filter((r) => r.from < r.to && r.to <= doc.content.size);
+            const colors = authorColors(ranges.map((r) => r.userId));
             const decorations = DecorationSet.create(
               doc,
               ranges.map((r) =>
@@ -64,7 +65,7 @@ export const Authorship = Extension.create<{ onShares?: (result: AuthorShares) =
                   r.from,
                   r.to,
                   r.userId
-                    ? { class: "author-mark", style: `background-color: ${authorColor(r.userId)}`, title: info.names[r.userId] || "" }
+                    ? { class: "author-mark", style: `background-color: ${authorColor(colors, r.userId)}`, title: info.names[r.userId] || "" }
                     : { class: "author-mark earlier", title: info.earlier },
                 ),
               ),

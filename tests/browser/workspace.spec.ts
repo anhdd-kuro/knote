@@ -1313,6 +1313,7 @@ test("independent guest links provide read, comment and edit access with revocat
     ).toBe(true);
   } finally {
     await guestContext.close();
+    await command({ action: "page.update", pageId: created.id, patch: { locked: false } });
     await command({ action: "page.delete", pageId: created.id });
   }
 });
@@ -1828,6 +1829,7 @@ test("manual row order supports desktop drag, mobile actions, independent views 
     ),
   });
   await page.reload();
+  await page.getByRole("button", { name: "Tabelle", exact: true }).click();
   await expect.poll(tableOrder).toEqual([ids[3], ids[2], ids[1], ids[0]]);
   await handle("Alpha").click();
   await dialog
@@ -2228,8 +2230,8 @@ test("chart views aggregate filtered rows, persist settings, export and open sou
   const chunks = [];
   for await (const chunk of stream!) chunks.push(chunk);
   expect(Buffer.concat(chunks).toString()).toContain("Open,5,2");
+  // The database opens in the view left last.
   await page.reload();
-  await page.getByRole("button", { name: "Diagramm", exact: true }).click();
   await expect(chart.locator('svg[aria-label="Donutdiagramm"]')).toBeVisible();
   await page.screenshot({
     path: `test-results/${testInfo.project.name}-database-chart.png`,
@@ -2483,8 +2485,8 @@ test("feed views show rich documents, load more entries and preserve searchable 
   ).toHaveCount(0);
   await expect(alpha.locator(".feed-properties")).toHaveCount(0);
   await expect(alpha.locator("time")).toHaveCount(0);
+  // The database opens in the view left last.
   await page.reload();
-  await page.getByRole("button", { name: "Feed", exact: true }).click();
   await expect(alpha.locator(".feed-compact .feed-document")).toHaveText(
     "Aktualisierter Feed-Inhalt",
   );
@@ -2890,6 +2892,7 @@ test("grouped tables and lists collapse independently, select visible rows and m
       () => document.documentElement.scrollWidth > innerWidth,
     ),
   ).toBe(false);
+  await page.getByRole("button", { name: "Tabelle", exact: true }).click();
   // Read-only UI may collapse locally without submitting a schema mutation.
   const persisted = (await read()).database.views[0].groupSettings;
   // The page itself, also with the app's ?rows=… (modules/database-model/ui/page-rows.ts).

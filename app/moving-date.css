@@ -29,3 +29,9 @@
     min-height: 44px;
   }
 }
+@media (max-width: 767.98px) {
+  /* The choice and the date each on a line of their own, to be read whole. */
+  .moving-date > :is(.fp-select, .date-field) {
+    flex-basis: 100%;
+  }
+}

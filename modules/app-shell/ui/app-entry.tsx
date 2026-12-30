@@ -7,12 +7,13 @@
 // lazyView's post-mount update can discard the server markup while the
 // workspace chunk is still loading, losing focus and the first click.
 import { lazy, Suspense, type ComponentProps } from "react";
+import { pageCode } from "@/modules/ui/page-code";
 
 // Resolve the server component before streaming: a suspended first request
 // otherwise puts the shell in a hidden segment until the next browser frame.
-const loadWorkspace = () => import("./workspace-app");
+const loadWorkspace = () => pageCode(() => import("./workspace-app"));
 const WorkspaceApp = import.meta.env.SSR ? (await loadWorkspace()).default : lazy(loadWorkspace);
-const StartGate = lazy(() => import("./start-gate").then((m) => ({ default: m.StartGate })));
+const StartGate = lazy(() => pageCode(() => import("./start-gate").then((m) => ({ default: m.StartGate }))));
 type Props = ComponentProps<typeof import("./workspace-app").default>;
 
 export function AppEntry({ startGate, ...props }: Props & { startGate: boolean }) {

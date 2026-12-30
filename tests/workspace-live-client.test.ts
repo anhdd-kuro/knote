@@ -218,6 +218,7 @@ test("what a signal makes a tab fetch", () => {
   assert.deepEqual(wantedFor({ type: "changed", parts: ["notifications"] }, null), { boot: true, page: false });
   assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"], pages: ["p1", "p2"] }, "p1"), { boot: false, page: true });
   assert.equal(wantedFor({ type: "changed", parts: ["pages"], pages: ["p2"] }, "p1"), null, "another page");
+  assert.deepEqual(wantedFor({ type: "changed", parts: ["pages"], pages: ["p2"] }, "p1", ["p2"]), { boot: false, page: true }, "a database its relations point to");
   assert.equal(wantedFor({ type: "changed", parts: ["pages"], pages: ["p1"] }, null), null, "no page open");
   // Busy workspaces: at most one bootstrap per BOOT_GAP_MS, one page per PAGE_GAP_MS.
   const last = { boot: 1000, page: 5000 };
@@ -239,7 +240,7 @@ test("a signed-out tab stops its background requests (#513)", async () => {
   const app = source("workspace-app.tsx");
   assert.match(app, /\{!signedOut && <ActivityPing /, "no ping behind the signed-out banner");
   assert.match(app, /useLiveSignals\(\{ core, /, "the live stream reads the shell's own signed-out state");
-  assert.match(source("shell-data/use-live-signals.ts"), /useWorkspaceSignals\([^)]*!signedOut\)/, "no live stream behind the banner");
+  assert.match(source("shell-data/use-live-signals.ts"), /useWorkspaceSignals\([^)]*!signedOut\b/, "no live stream behind the banner");
 });
 
 // A clock with timers that run when the test moves it on.

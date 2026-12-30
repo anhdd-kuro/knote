@@ -150,6 +150,7 @@ fixedToolbarTest("code blocks select languages, preserve literal input, indent, 
   ).toBeEnabled();
   await expect(code).toHaveText(text!);
   await page.goto("/#home");
+  await f.command({ action: "page.update", pageId: f.host.id, patch: { locked: false } });
   await f.command({ action: "page.delete", pageId: f.host.id });
 });
 test("record code appears highlighted in feeds and public pages and remains editable through guest links", async ({

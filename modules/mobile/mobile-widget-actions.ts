@@ -17,6 +17,7 @@ import { notificationsTable } from "@/modules/platform/db-schema/notifications";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { timeEntriesTable } from "@/modules/platform/db-schema/time-entries";
 import { widgetFocusTable } from "./db-schema/widget-focus";
+import { captureTarget } from "./capture-target";
 import { runningTimeEntries } from "./mobile-indexes";
 import { storedCells } from "./widget-record-tasks";
 import { HttpError } from "@/modules/platform/http-error";
@@ -25,16 +26,16 @@ import { ct } from "@/modules/platform/content-locale";
 import { doneRule, isDone, writableDueField, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { undoRecordCompletion } from "@/modules/database-model/completion-undo";
-import { cleanHtml, escaped, htmlState } from "@/modules/document-model/document-server";
+import { cleanHtml, escaped, htmlJson, htmlState } from "@/modules/document-model/document-server";
 import { rewriteDocument, rewriteSchema } from "@/modules/document-model/document-rewrite";
-import { appendTask as appendTaskItem, taskItemJson } from "@/modules/tasks/task-append";
+import { appendBlocks, appendTask as appendTaskItem, taskItemJson } from "@/modules/tasks/task-append";
 import { indexPageTasks, syncDocTasks } from "@/modules/tasks/doc-tasks";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
-import { pageModule, requireModule } from "@/modules/feature-modules/instance-modules";
 import { dayTitle } from "@/modules/journal/journal";
 import { recordPageEdit } from "@/modules/documents/page-activity";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { bootstrapChangedOnCommit } from "@/modules/workspaces/workspace-live";
+import { ensureRowDocument } from "@/modules/document-model/row-document";
 import { requireRow } from "@/modules/record-access/require-row";
 import { transcribe, transcriptionEnabled } from "@/modules/transcription/transcribe";
 import { sanitizeFileName, stripLocation, verifiedMime } from "@/modules/files/upload-safety";
@@ -46,22 +47,21 @@ import {
   focusRow,
   focusState,
   habitDay,
-  pageAccess,
   runningTimer,
   writableJournals,
   writerOf,
 } from "./mobile-widgets";
 import { isCellText } from "@/modules/database-model/empty-value";
-import type { Field, Identity, Page } from "@/modules/shared/types";
+import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { actionSchemas, widgetActions } from "./mobile-widget-schema";
 import { markLiveActivity } from "@/modules/notifications/live-activity-queue";
 import { publishUpload } from "@/modules/platform/storage";
 
 export { actionSchemas, widgetActions, type WidgetAction } from "./mobile-widget-schema";
 const url = (pageId: string, rowId?: string | null) => `/#page=${pageId}${rowId ? `&row=${rowId}` : ""}`;
-const rank = { viewer: 1, editor: 2, owner: 3 } satisfies Record<string, number>;
 const createdItem = z.object({ id: z.string() });
-const capturedRecord = z.object({ rowId: z.string() });
+// `skipped`: properties set in the capture that the server did not take.
+const capturedRecord = z.object({ rowId: z.string(), skipped: z.array(z.string()).optional() });
 const journalDay = z.object({ dayId: z.string() });
 const journalEntry = z.object({ values: z.record(z.string(), z.unknown()) });
 const meetingResult = createdItem.extend({ existing: z.boolean() });
@@ -75,21 +75,7 @@ const stopFocusRow = async (userId: string) => await changes(orm.delete(widgetFo
 
 // ---- Capture ----
 
-// A target the person may add to: readable for writing, not read-only, not
-// behind a PIN, not end-to-end encrypted (the server would see plaintext),
-// not of a feature switched off for the instance (#386, as command write()).
-export async function captureTarget(user: Identity, pageId: string) {
-  const access = await pageAccess(user, pageId);
-  if (!access) throw new HttpError(404, ct("Seite nicht gefunden.", "Page not found."));
-  if (access.encrypted) throw new HttpError(409, ct("Für verschlüsselte Seiten nicht verfügbar.", "Not available for encrypted pages."));
-  if (access.locked) throw new HttpError(423, ct("Dieses Journal ist gesperrt.", "This journal is locked."));
-  if (rank[access.role] < 2) throw new HttpError(403, ct("Keine Berechtigung für diese Seite.", "No permission for this page."));
-  if (access.page.locked) throw new HttpError(409, ct("Diese Seite ist schreibgeschützt.", "This page is read-only."));
-  await requireModule(pageModule(access.page));
-  if (access.page.kind !== "database" && access.page.kind !== "document")
-    throw new HttpError(400, ct("Hierhin kann nicht erfasst werden.", "Cannot capture here."));
-  return access;
-}
+export { captureTarget };
 const textHtml = (text: string) =>
   text
     .split(/\n{2,}/)
@@ -124,57 +110,91 @@ export async function subPage(writer: Identity, target: Page, title: string, htm
 
 // A task at the end of a document, as if typed there: into the task list
 // the document ends with, else a new one (#1111, modules/tasks/task-append.ts).
-async function appendTask(writer: Identity, page: Page, text: string, due?: string) {
-  const item = taskItemJson(text ? [{ type: "text", text }] : [], { due });
-  const result = (await rewriteDocument(page.id, null, writer.id, (doc) => appendTaskItem(doc, rewriteSchema(), item)))!;
-  await syncDocTasks(writer, page, null, result.ydoc);
+// `row`: the document of this entry of the database (#1930).
+async function appendTask(writer: Identity, page: Page, text: string, due?: string, notes?: string, row?: Row) {
+  const item = taskItemJson(text ? [{ type: "text", text }] : [], { due, notes });
+  if (row) await ensureRowDocument(row);
+  const result = (await rewriteDocument(page.id, row?.id ?? null, writer.id, (doc) => appendTaskItem(doc, rewriteSchema(), item)))!;
+  await syncDocTasks(writer, page, row?.id ?? null, result.ydoc);
   await recordPageEdit(writer, page.id);
   await audit(writer.id, "task.create", page.id);
   return result.publish;
+}
+// Text and media at the end of an entry's document (#1930).
+async function appendToEntry(writer: Identity, page: Page, row: Row, html: string) {
+  await ensureRowDocument(row);
+  const schema = rewriteSchema();
+  const content = htmlJson(cleanHtml(html)).content || [];
+  if (!Array.isArray(content)) throw new TypeError("Expected document content to be an array");
+  const nodes = content.map((node) => schema.nodeFromJSON(node));
+  const result = await rewriteDocument(page.id, row.id, writer.id, (doc) => appendBlocks(doc, nodes).doc);
+  await recordPageEdit(writer, page.id);
+  return result?.publish ?? (() => {});
 }
 
 async function captureText(user: Identity, action: "capture.note" | "capture.task", input: z.infer<(typeof actionSchemas)["capture.note"]>) {
   const writer = writerOf(user);
   const { page } = await captureTarget(user, input.targetId);
+  const row = input.rowId ? await entryRow(user, input.targetId, input.rowId) : undefined;
   // The shorthand of the title (flowplan#1042): into a database, or a task
   // into a document; a note into a document stays a sub page as typed.
-  if (input.parse && input.today && (page.kind === "database" || action === "capture.task")) {
+  if (input.parse && input.today && ((page.kind === "database" && !row) || action === "capture.task")) {
     const { captureWithShorthand } = await import("@/modules/tasks/personal-tasks");
     const afterCommit: (() => void)[] = [];
     const added = await transaction(
       async () =>
-        await captureWithShorthand(writer, page, { text: input.title, body: input.text, today: input.today!, locale: input.locale, zone: input.zone, ...(!!input.due && { due: input.due }) }, afterCommit),
+        await captureWithShorthand(writer, page, { text: input.title, body: input.text, today: input.today!, locale: input.locale, zone: input.zone, ...(!!input.due && { due: input.due }), ...(input.fields && { fields: input.fields }), ...(input.templateId !== undefined && { templateId: input.templateId }) }, afterCommit, row),
       writer,
     );
     for (const done of afterCommit) done();
-    return { pageId: added.pageId, ...(!!added.rowId && { rowId: added.rowId }), url: url(page.id, added.rowId), task: added.task, ...("reminder" in added && { reminder: added.reminder }) };
+    return { pageId: added.pageId, ...(!!added.rowId && { rowId: added.rowId }), url: url(page.id, added.rowId), task: added.task, ...("reminder" in added && { reminder: added.reminder }), ...(!!added.skipped?.length && { skipped: added.skipped }) };
   }
-  if (page.kind === "database") {
+  if (row && action === "capture.note") {
+    let publish: () => void = () => {};
+    await transaction(async () => {
+      publish = await appendToEntry(writer, page, row, textHtml([input.title, input.text || ""].join("\n\n")));
+    }, writer);
+    publish();
+    return { pageId: page.id, rowId: row.id, url: url(page.id, row.id) };
+  }
+  if (page.kind === "database" && !row) {
     return await transaction(async () => {
-      const created = capturedRecord.parse(await registeredCommandRunner()(writer, { action: "capture.record", pageId: page.id, title: input.title, text: input.text || "" }, true));
+      const created = capturedRecord.parse(
+        await registeredCommandRunner()(
+          writer,
+          { action: "capture.record", pageId: page.id, title: input.title, text: input.text || "", ...(input.fields && { fields: input.fields, timeZone: input.zone }), ...(input.templateId !== undefined && { templateId: input.templateId }) },
+          true,
+        ),
+      );
       const due = input.due ? (await dueField(user, page)) : undefined;
-      if (input.due && due) {
+      if (input.due && due && !input.fields?.[due.id]) {
         const version = await versionOf(created.rowId);
         // The other end of a range the same day: an all-day item (#1038).
         const { captureProperties } = await import("@/modules/databases/capture-properties");
         const cells = allDayRange(await captureProperties(user, page), { [due.id]: input.due });
         await registeredCommandRunner()(writer, { action: "row.update", pageId: page.id, rowId: created.rowId, version, cells }, true);
       }
-      return { pageId: page.id, rowId: created.rowId, url: url(page.id, created.rowId) };
+      return { pageId: page.id, rowId: created.rowId, url: url(page.id, created.rowId), ...(!!created.skipped?.length && { skipped: created.skipped }) };
     }, writer);
   }
   if (action === "capture.task") {
-    // The text of a task is its first line; more text becomes a sub page.
+    // More text stays with the task, below its line.
     await requirePage(writer, page.id, true);
     let publish: () => void = () => {};
     await transaction(async () => {
-      publish = await appendTask(writer, page, input.title.replace(/\s+/g, " ").slice(0, 500), input.due);
+      publish = await appendTask(writer, page, input.title.replace(/\s+/g, " ").slice(0, 500), input.due, input.text, row);
     }, writer);
     publish();
-    return { pageId: page.id, url: url(page.id) };
+    return { pageId: page.id, ...(!!row && { rowId: row.id }), url: url(page.id, row?.id) };
   }
   const pageId = await transaction(async () => await subPage(writer, page, input.title, textHtml(input.text || "")), writer);
   return { pageId, url: url(pageId) };
+}
+
+// The entry a capture names (#1930, modules/mobile/capture-entries.ts), with its rights.
+async function entryRow(user: Identity, pageId: string, rowId: string) {
+  const { captureEntry } = await import("./capture-entries");
+  return (await captureEntry(user, pageId, rowId)).row;
 }
 
 export type UploadFile = { name: string; type: string; bytes: Buffer };
@@ -182,6 +202,8 @@ async function captureUpload(user: Identity, input: z.infer<(typeof actionSchema
   if (!file || !file.bytes.length) throw new HttpError(400, ct("Datei fehlt.", "File missing."));
   const writer = writerOf(user);
   const { page } = await captureTarget(user, input.targetId);
+  const row = input.rowId ? await entryRow(user, input.targetId, input.rowId) : undefined;
+  let publish: () => void = () => {};
   const maxMb = await maxUploadMbFor(user);
   if (file.bytes.length > maxMb * 1024 * 1024) throw new HttpError(413, ct(`Maximal ${maxMb} MB pro Datei.`, `At most ${maxMb} MB per file.`));
   const mime = verifiedMime(file.type, file.bytes);
@@ -189,7 +211,7 @@ async function captureUpload(user: Identity, input: z.infer<(typeof actionSchema
     throw new HttpError(400, input.type === "photo" ? ct("Bitte ein Foto senden.", "Please send a photo.") : ct("Bitte eine Sprachnotiz senden.", "Please send a voice memo."));
   await enforceQuota(page.workspace_id, file.bytes.length);
   await enforceUserStorage(user, file.bytes.length);
-  const content = input.type === "photo" ? stripLocation(file.bytes, mime) : file.bytes;
+  const content = stripLocation(file.bytes, mime);
   const name = sanitizeFileName(file.name || (input.type === "photo" ? "foto.jpg" : "sprachnotiz.m4a"));
   // Voice memos become text where the instance has a transcription service;
   // without one (or when it fails) the recording is kept on its own.
@@ -224,6 +246,11 @@ async function captureUpload(user: Identity, input: z.infer<(typeof actionSchema
       await orm.insert(filesTable).values({ id: fileId, page_id: ownerId, name, mime, size: content.length, created_by: user.id });
       await audit(user.id, "file.upload", ownerId, name);
     };
+    if (row) {
+      await store(page.id);
+      publish = await appendToEntry(writer, page, row, `${input.title ? textHtml(input.title) : ""}${media}${textHtml(transcript)}`);
+      return { pageId: page.id, rowId: row.id, url: url(page.id, row.id) };
+    }
     if (page.kind === "database") {
       // Files of records belong to their database (like e-mail capture).
       await store(page.id);
@@ -241,6 +268,7 @@ async function captureUpload(user: Identity, input: z.infer<(typeof actionSchema
     await setDocument(pageId, html);
     return { pageId, url: url(pageId) };
   }, writer);
+  publish();
   return { ...result, file: fileUrl, transcribed, ...(!!transcript && { text: transcript.slice(0, 500) }) };
 }
 

@@ -433,6 +433,8 @@ export type Bootstrap = {
   toolbarLayoutCustom?: boolean;
   // The settings level (#294, modules/settings-kit/settings-level.ts).
   settingsLevel?: import("@/modules/shared/settings-level-types").SettingsLevelBoot;
+  // The person connected an app by signing in (#1862, modules/auth/oauth.ts).
+  connectedApps?: boolean;
   // The features the person switched off (#378, modules/instance/feature-modules.ts).
   modules?: import("@/modules/shared/feature-modules-types").FeatureModulesBoot;
   // "Animationen" (#260, modules/shared/motion-pref.ts).

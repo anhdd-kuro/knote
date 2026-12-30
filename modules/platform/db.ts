@@ -600,6 +600,18 @@ function migrate(d: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS ai_access_rules(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,target_id TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('workspace','space','page')),workspace_id TEXT NOT NULL,mode TEXT NOT NULL CHECK(mode IN ('include','exclude')),PRIMARY KEY(user_id,target_id));
     CREATE TABLE IF NOT EXISTS ai_blocks(target_id TEXT PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('space','page')),workspace_id TEXT NOT NULL,created_by TEXT,created_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS ai_blocks_workspace ON ai_blocks(workspace_id);`);
+  // Several saved providers (#1912, modules/ai/saved-providers.ts): the active one
+  // stays in the two rows above, as before; provider_id and provider_name are
+  // its id and name in the list. The others are here (user_id NULL: the
+  // instance's), each with its own sealed key. An older version ignores all
+  // of it and goes on with the active one.
+  for (const table of ["ai_instance", "ai_user_settings"]) {
+    const columns = pragmaColumnNames(d, `PRAGMA table_info(${table})`);
+    if (!columns.includes("provider_id")) d.exec(`ALTER TABLE ${table} ADD COLUMN provider_id TEXT`);
+    if (!columns.includes("provider_name")) d.exec(`ALTER TABLE ${table} ADD COLUMN provider_name TEXT NOT NULL DEFAULT ''`);
+  }
+  d.exec(`CREATE TABLE IF NOT EXISTS ai_saved_providers(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL DEFAULT '',provider TEXT NOT NULL,key_cipher TEXT,key_hint TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS ai_saved_providers_user ON ai_saved_providers(user_id);`);
   // Semantic search (modules/ai/semantic.ts): one vector per text chunk of a
   // page or record, made with the instance's embedding model. Only the hash
   // of the chunk is kept, never its text; changed pages and records are
@@ -2071,6 +2083,12 @@ function migrate(d: DatabaseSync) {
   // (assignments, statuses and internal notes, encrypted with the mailbox
   // key). An older version ignores the table, so no new number.
   migrateMailShareInbox(d);
+  // Website icons beside mail (#1903, modules/mail/mail-icons.ts): mail_vault.icons
+  // (1: the person switched them on for an account) and mail_icons, the
+  // icons fetched for a person – under a keyed hash instead of the domain,
+  // the picture sealed (NULL: the website has none). An older version
+  // ignores both (and shows no icons), so no new number.
+  migrateMailIcons(d);
   // Device calendars (modules/calendar/device-calendars.ts): device_calendar_links (a
   // calendar of a person's phone or Mac → its database) and
   // device_calendar_items (an event → its record). An older version ignores
@@ -2270,12 +2288,27 @@ function migrate(d: DatabaseSync) {
   // scim_user_aliases. An older version ignores the table and answers such
   // an id with 404, as before; the rows go with the account. No new number.
   migrateScimAliases(d);
+  // The view of a database a person had open last
+  // (modules/document-model/page-view-prefs.ts): page_view_prefs.last_view. An older version
+  // ignores the column and opens the first view, so no new number.
+  if (!pragmaColumnNames(d, "PRAGMA table_info(page_view_prefs)").includes("last_view"))
+    d.exec("ALTER TABLE page_view_prefs ADD COLUMN last_view TEXT");
+  // Calendars by iCal link of a person (#1924, modules/home/ical-calendars.ts):
+  // ical_subscriptions. An older version ignores the table; its rows go with
+  // the account and the workspace. No new number.
+  migrateIcalSubscriptions(d);
   migrateTreeVersions(d);
   // A database from a newer version keeps its number.
   if (Number(d.prepare("PRAGMA user_version").get()!.user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
   forgetStatements(d);
   globalDb.flowplanSchema = SCHEMA_VERSION;
+}
+// `secret`: the link, sealed (whoever has it reads the calendar); `host` is
+// what the settings show of it.
+function migrateIcalSubscriptions(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS ical_subscriptions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,secret TEXT NOT NULL,name TEXT NOT NULL,color TEXT,host TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS ical_subscriptions_user ON ical_subscriptions(user_id,workspace_id);`);
 }
 // Schema 141 – error_digest_state (modules/admin/error-digest.ts): per error
 // signature ("fp-err-v1-…", computed from error_groups when reading) when it
@@ -2771,6 +2804,11 @@ export function migrateUiThemes(d: DatabaseSync) {
 }
 export function migrateMailShareInbox(d: DatabaseSync) {
   d.exec(`CREATE TABLE IF NOT EXISTS mail_share_inbox(share_id TEXT PRIMARY KEY REFERENCES mail_shares(id) ON DELETE CASCADE,key_version INTEGER NOT NULL,version INTEGER NOT NULL DEFAULT 1,ciphertext TEXT NOT NULL,size INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL)`);
+}
+export function migrateMailIcons(d: DatabaseSync) {
+  if (!pragmaColumnNames(d, "PRAGMA table_info(mail_vault)").includes("icons")) d.exec("ALTER TABLE mail_vault ADD COLUMN icons INTEGER NOT NULL DEFAULT 0");
+  d.exec(`CREATE TABLE IF NOT EXISTS mail_icons(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,domain_key TEXT NOT NULL,icon TEXT,expires_at INTEGER NOT NULL,PRIMARY KEY(user_id,domain_key));
+    CREATE INDEX IF NOT EXISTS mail_icons_expires ON mail_icons(expires_at);`);
 }
 // record_entries: kind 'call' | 'meeting' | 'note' | 'mail'; `at` the
 // time it happened (ms), `mail` the attached mail card's attributes as JSON
@@ -3291,6 +3329,10 @@ export function migrateScheduling(d: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS sched_actions(meeting_id TEXT NOT NULL REFERENCES sched_meetings(id) ON DELETE CASCADE,page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,task_key TEXT NOT NULL,record_page TEXT,row_id TEXT,created_by TEXT REFERENCES users(id) ON DELETE SET NULL,created_at INTEGER NOT NULL,PRIMARY KEY(page_id,task_key));
     CREATE INDEX IF NOT EXISTS sched_actions_meeting ON sched_actions(meeting_id);
     CREATE TABLE IF NOT EXISTS sched_sent(meeting_id TEXT NOT NULL REFERENCES sched_meetings(id) ON DELETE CASCADE,start_ms INTEGER NOT NULL,PRIMARY KEY(meeting_id,start_ms));`);
+  // Whole-day meetings (#1901): start_local at 00:00, a day long; an older
+  // version ignores the column and shows midnight to midnight.
+  if (!pragmaColumnNames(d, "PRAGMA table_info(sched_meetings)").includes("all_day"))
+    d.exec("ALTER TABLE sched_meetings ADD COLUMN all_day INTEGER NOT NULL DEFAULT 0");
   // Invitations carry an iCalendar part (METHOD:REQUEST/CANCEL) – mail_queue.ics.
   if (!pragmaColumnNames(d, "PRAGMA table_info(mail_queue)").includes("ics"))
     d.exec("ALTER TABLE mail_queue ADD COLUMN ics TEXT");

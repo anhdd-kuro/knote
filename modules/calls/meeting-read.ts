@@ -20,6 +20,8 @@ export type MeetingRow = {
   start_local: string;
   time_zone: string;
   duration_min: number;
+  // A whole day (#1901): start_local at 00:00, no call, no reminder.
+  all_day: number;
   rrule: string | null;
   starts_at: number;
   ends_at: number | null;
@@ -51,13 +53,16 @@ export const TEXTS = {
   poll: "Für dieses Meeting läuft keine Terminabstimmung.",
   slot: "Diese Zeit steht nicht zur Wahl.",
   space: "Wähle einen Bereich, in dem du Seiten erstellen darfst.",
+  allDayCall: "Ganztägige Meetings haben keinen Anruf.",
+  allDayBooking: "Ein gebuchter Termin braucht eine Uhrzeit.",
+  readers: "Wer im Arbeitsbereich nur liest, kann keine Meetings planen.",
   past: "Der Beginn liegt zu weit in der Vergangenheit.",
 };
 
 // Raw: whole rows (SELECT *) of meetings, attendees, spaces and pages – they go to other modules (scheduling) and the views.
 export const meetingRow = async (id: string) => await one<MeetingRow>("SELECT * FROM sched_meetings WHERE id=?", id);
 export const ruleOf = (m: Pick<MeetingRow, "rrule">) => parseRule(m.rrule);
-export const timeOf = (m: MeetingRow): MeetingTime => ({ start_local: m.start_local, time_zone: m.time_zone, duration_min: m.duration_min, rrule: ruleOf(m) });
+export const timeOf = (m: MeetingRow): MeetingTime => ({ start_local: m.start_local, time_zone: m.time_zone, duration_min: m.duration_min, all_day: m.all_day, rrule: ruleOf(m) });
 export const attendeesOf = async (meetingId: string) => await all<AttendeeRow>("SELECT * FROM sched_attendees WHERE meeting_id=? ORDER BY CASE WHEN user_id IS NULL THEN 1 ELSE 0 END,created_at,name,id", meetingId);
 
 // A full member of the workspace (not a workspace guest): their role.

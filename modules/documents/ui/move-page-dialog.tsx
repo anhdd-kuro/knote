@@ -4,13 +4,13 @@ import { documentFailed, useDocumentScope } from "./document-action";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { Modal, api } from "@/modules/ui/ui/ui";
+import { Modal, api, ApiError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { MetaResolution, moveIntro } from "./meta-scope";
 import { planFrom, type ForeignMeta, type MetaChoice, type MetaPlan } from "@/modules/document-model/meta-scope";
 import type { Field, Page, Space } from "@/modules/shared/types";
 import { cellText } from "@/modules/shared/cell-text";
-import { moveTargets, parseTargetValue, rememberMoveTarget, withDescendants } from "@/modules/database-model/move-targets";
+import { moveTargets, parseTargetValue, rememberMoveTarget, withDescendants, allowedTargets } from "@/modules/database-model/move-targets";
 import { MoveTargetPicker, searchHoldsEscape, touchInput } from "./move-target-picker";
 import type { JsonValue } from "@/modules/shared/json-value";
 
@@ -124,6 +124,38 @@ export function MovePageDialog({
       documentFailed(error);
     },
   });
+  // What page.move accepts there (modules/documents/move-places.ts); null until known.
+  type Places = { workspaceId: string; spaces: string[]; refused: string[] };
+  const [places, setPlaces] = useState<Places | null>(null),
+    [refusal, setRefusal] = useState("");
+  const movingId = page?.id;
+  const placesKey = JSON.stringify([open, movingId, workspaceId]);
+  const [placesSeen, setPlacesSeen] = useState(placesKey);
+  if (placesSeen !== placesKey) {
+    setPlacesSeen(placesKey);
+    setPlaces(null);
+    setRefusal("");
+  }
+  const loadPlaces = useCallback(
+    async (signal: AbortSignal): Promise<Places | null> => {
+      if (!open || !movingId) return null;
+      const answer = await api<{ spaces: string[]; refused: string[] }>("/api/command", { action: "page.movePlaces", pageId: movingId, toWorkspaceId: workspaceId }, {}, signal);
+      return { workspaceId, spaces: answer.spaces, refused: answer.refused };
+    },
+    [open, movingId, workspaceId],
+  );
+  useAbortableTask(loadPlaces, {
+    onSuccess: (answer) => {
+      if (answer) setPlaces(answer);
+    },
+    // The page itself may not be moved: say why, offer nothing. Without a
+    // connection everything stays offered, and the move reports it.
+    onError: (e) => {
+      if (!(e instanceof ApiError) || e.transient || ![403, 404, 409, 423].includes(e.status)) return;
+      setPlaces({ workspaceId, spaces: [], refused: [] });
+      setRefusal(e.message);
+    },
+  });
   const place = foreign ? other : current;
   // The page cannot go below itself or one of its own sub pages.
   // Closed (it is always mounted, on the server too): no destinations to work out.
@@ -132,8 +164,8 @@ export function MovePageDialog({
   // without journal days and the page's own branch.
   const untitled = t("Ohne Titel", "Untitled");
   const targets = useMemo(
-    () => (open && place ? moveTargets({ spaces: place.spaces, pages: place.pages, exclude: excluded, untitled }) : []),
-    [open, place, excluded, untitled],
+    () => (open && place && !refusal ? allowedTargets(moveTargets({ spaces: place.spaces, pages: place.pages, exclude: excluded, untitled }), places?.workspaceId === workspaceId ? places : null) : []),
+    [open, place, excluded, untitled, places, refusal, workspaceId],
   );
   const target = parentId ? `page:${parentId}` : spaceId ? `space:${spaceId}` : "";
   // A chosen value as space and parent (null: not a destination here).
@@ -157,6 +189,8 @@ export function MovePageDialog({
   const targetName = place?.spaces.find((s) => s.id === spaceId)?.name ?? "";
   // A space of the chosen workspace (its spaces may still be loading).
   const spaceReady = !!place?.spaces.some((s) => s.id === spaceId && !s.deleted_at);
+  // The page's own place may be one it could not be moved to.
+  const refusedHere = !!refusal || (places?.workspaceId === workspaceId && (parentId ? places.refused.includes(parentId) : !places.spaces.includes(spaceId)));
   const parentDatabase = parents.find((p) => p.id === parentId && p.kind === "database");
   const [recordsFor, setRecordsFor] = useState({ open, parentDatabase });
   if (recordsFor.open !== open || recordsFor.parentDatabase !== parentDatabase) {
@@ -311,6 +345,11 @@ export function MovePageDialog({
             }}
           />
         </div>
+        {refusal && (
+          <p className="callout move-page-note" role="alert">
+            {refusal}
+          </p>
+        )}
         {parentDatabase && (
           <label>
             {t("Unter Eintrag", "Below record")}
@@ -335,7 +374,7 @@ export function MovePageDialog({
           </button>
           <button
             className="button primary"
-            disabled={busy || !spaceReady || !page}
+            disabled={busy || !spaceReady || !page || refusedHere}
             onClick={() => submit()}
           >
             {busy ? t("Wird verschoben …", "Moving …") : t("Verschieben", "Move")}

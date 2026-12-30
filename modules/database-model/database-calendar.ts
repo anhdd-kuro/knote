@@ -33,6 +33,16 @@ export function weekdayLabels(
   const days = calendarWeekStart(config, locale) === "sunday" ? [6, 0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6];
   return days.filter((d) => config.showWeekends !== false || d < 5).map((d) => labels[d]);
 }
+// What the choice "Kalender: Ansicht" offers.
+export type CalendarLayout = CalendarConfig["mode"] | "overview";
+export const calendarLayout = (config: Pick<CalendarConfig, "mode" | "overview">): CalendarLayout => (config.mode === "week" && config.overview ? "overview" : config.mode);
+export function withLayout<T extends Pick<CalendarConfig, "mode" | "overview">>(config: T, layout: CalendarLayout): T {
+  const mode: CalendarConfig["mode"] = layout === "overview" ? "week" : layout;
+  const next = Object.assign({ ...config }, { mode });
+  if (layout === "overview") next.overview = true;
+  else Reflect.deleteProperty(next, "overview");
+  return next;
+}
 // The view's first day of the week, or the reader's when the view has none.
 export const calendarWeekStart = (config: Pick<CalendarConfig, "weekStart">, locale: Locale = "de") =>
   config.weekStart ?? weekStart(locale);
@@ -258,6 +268,16 @@ export function calendarDays(
       };
     },
   );
+}
+// The cells of the week overview (#1900): the week's days, without
+// weekends where they are hidden; `next`: and the first day shown of the
+// week after (a phone's two columns have an eighth cell).
+export function overviewDays(anchor: string, zone: string, weekStart: CalendarConfig["weekStart"], options: { weekends: boolean; next: boolean }) {
+  const shown = (days: CalendarDay[]) => days.filter((day) => options.weekends || !isWeekend(day.date));
+  const week = shown(calendarDays(anchor, "week", zone, weekStart));
+  if (!options.next) return week;
+  const after = Temporal.PlainDate.from(anchor).add({ days: 7 }).toString();
+  return [...week, ...shown(calendarDays(after, "week", zone, weekStart)).slice(0, 1)];
 }
 export type CalendarDay = Awaited<ReturnType<typeof calendarDays>>[number];
 export function rangeOnDay(range: CalendarRange, day: CalendarDay) {

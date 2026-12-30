@@ -30,6 +30,7 @@ import { meetingsTable } from "@/modules/platform/db-schema/meetings";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { pluginsTable } from "@/modules/platform/db-schema/plugins";
 import { recordSharesTable } from "@/modules/platform/db-schema/record-shares";
+import { schedMeetingsTable } from "@/modules/platform/db-schema/sched-meetings";
 import { shareLinksTable } from "@/modules/platform/db-schema/share-links";
 import { timeEntriesTable } from "@/modules/platform/db-schema/time-entries";
 import { HttpError } from "@/modules/platform/http-error";
@@ -117,6 +118,13 @@ export async function countFeatureContent(s: Scope): Promise<FeatureCounts> {
         .where(and(inArray(recordSharesTable.kind, ["link", "publication"]), authored(s, recordSharesTable.created_by))),
     )) +
     (await total(orm.select(n).from(pagesTable).where(and(isNotNull(pagesTable.public_token), live, where))));
+  // Planned meetings and open polls (#953).
+  out.scheduling = await total(
+    orm
+      .select(n)
+      .from(schedMeetingsTable)
+      .where(and(ne(schedMeetingsTable.status, "cancelled"), authored(s, schedMeetingsTable.organizer_id, schedMeetingsTable.workspace_id))),
+  );
   // Chat messages (#951): the channels' workspace stands in for the page's.
   out.chat = await total(
     orm

@@ -119,11 +119,19 @@ export const notifyPerson: NodeImpl = async (ctx) => {
   let markup: string | null = hasNotifyMarkup(trimmed) ? notifyMarkup(trimmed) : null;
   // The rules' wording (modules/workflows/automations.ts notify()).
   let body: string;
-  if (automation) {
-    const title = (await recordTitle(inline.fields, cells)) || "Ohne Titel";
-    body = message ? `${message} – „${title}“` : `${c.ruleName || "Automation"}: „${title}“ in „${inline.databasePage.title}“`;
-    if (markup) markup = `${markup} – „${notifyEscape(title)}“`;
-  } else {
+  // Per person: a record named after a linked one shows its title only to
+  // those who may read it.
+  const automationText = async (rule: NonNullable<typeof inline>, reader?: Identity) => {
+    const title = (await recordTitle(rule.fields, cells, undefined, { reader })) || "Ohne Titel";
+    const own = hasNotifyMarkup(trimmed) ? `${notifyMarkup(trimmed)} – „${notifyEscape(title)}“` : null;
+    return {
+      body: message ? `${message} – „${title}“` : `${c.ruleName || "Automation"}: „${title}“ in „${rule.databasePage.title}“`,
+      markup: own && own.length > MAX_NOTIFY_MARKUP ? null : own,
+    };
+  };
+  const linked = automation && inline.fields[0]?.type === "relation" ? inline : null;
+  if (automation) ({ body, markup } = await automationText(inline));
+  else {
     const title = renderText(c.title || "", ctx.scope).trim();
     body = [title, message].filter(Boolean).join(" – ") || ctx.workflowPage?.title || "Workflow";
     if (markup && title) markup = `${notifyEscape(title)} – ${markup}`;
@@ -168,13 +176,14 @@ export const notifyPerson: NodeImpl = async (ctx) => {
       if (c.kind === "automation") continue;
       linkPage = linkRow = null;
     }
+    const text = linked ? await automationText(linked, who) : { body, markup };
     const nid = id();
     const inserted = await changes(
       orm.insert(notificationsTable).values({
         id: nid,
         user_id: uid,
-        body: body.slice(0, 500),
-        markup,
+        body: text.body.slice(0, 500),
+        markup: text.markup,
         page_id: linkPage,
         row_id: linkRow,
         kind: c.kind === "automation" ? "automation" : "workflow",

@@ -27,7 +27,6 @@ import { forgetAiPerson } from "@/modules/platform/metrics";
 import { and, eq, inArray, like as likeOp, sql as dsql } from "drizzle-orm";
 import { all, audit, foreignKeyColumns, one, run, tableColumns, tableNames, updateIgnoringConflicts, inSavepoint, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
-import { aiUserSettingsTable } from "@/modules/platform/db-schema/ai-user-settings";
 import { e2eeIdentitiesTable } from "@/modules/auth/db-schema/e2ee-identities";
 import { e2eeSpaceKeysTable } from "@/modules/auth/db-schema/e2ee-space-keys";
 import { localAccountsTable } from "@/modules/platform/db-schema/local-accounts";
@@ -41,7 +40,6 @@ import { HttpError } from "@/modules/platform/http-error";
 import { lockKeyHolders } from "./e2ee-server";
 import { securityEvent } from "./security-events";
 import { openSecret, sealSecret } from "@/modules/platform/secret-box";
-import { userAiKeyAad } from "@/modules/platform/sealed-values";
 import { authHooks, type AuthHooks } from "./auth-hooks";
 import type { Identity, Role, Row } from "@/modules/shared/types";
 import { mapAsync } from "@/modules/shared/each-async";
@@ -76,6 +74,8 @@ const userReferences = {
   "e2ee_identities.user_id": "custom",
   "e2ee_space_keys.user_id": "custom",
   "ai_user_settings.user_id": "custom",
+  // Saved AI providers (#1912): sealed to the account, re-sealed for the target.
+  "ai_saved_providers.user_id": "custom",
   // Sign-ins of the source: gone with it.
   "sessions.user_id": "drop",
   // The groups of the source's latest SSO sign-in (#289): the target's own
@@ -328,6 +328,8 @@ const userReferences = {
   // unless the target has one of its own (then the target's stays). It is
   // not bound to the account, so its passphrase still opens it.
   "mail_vault.user_id": "move",
+  // Website icons beside mail (#1903): keyed to the source, fetched again.
+  "mail_icons.user_id": "drop",
   // Shared mailboxes (modules/mail/mail-shares.ts): ownership, access and the sealed
   // keys move along (a sealed key is not bound to the account id); where
   // both had one, the target's stays.
@@ -339,6 +341,8 @@ const userReferences = {
   // Device calendars (modules/calendar/device-calendars.ts): the links move along; where
   // both synced the same calendar of the same device, the target's stays.
   "device_calendar_links.user_id": "move",
+  // Calendars by iCal link (#1924, modules/home/ical-calendars.ts).
+  "ical_subscriptions.user_id": "move",
   "page_ink.updated_by": "move",
   "page_ink_versions.created_by": "move",
   "notebook_recordings.created_by": "move",
@@ -628,7 +632,7 @@ async function refuseLastKeyHolder(from: string) {
 }
 
 // One row per account: the source's moves only into an empty place.
-async function mergeSingles(from: string, to: string) {
+async function mergeSingles(from: string, to: string, hooks: AuthHooks) {
   // Kept raw: the table is a parameter (a list of names below too).
   const has = async (table: string, user: string, extra = "") => !!(await one(`SELECT 1 FROM ${table} WHERE user_id=?${extra}`, user));
   const la = localAccountsTable;
@@ -659,8 +663,7 @@ async function mergeSingles(from: string, to: string) {
   // when it has none. Recovery codes are hashed with the account and cannot
   // move – a new set is made in the settings.
   const tt = userTotpTable,
-    ei = e2eeIdentitiesTable,
-    ai_ = aiUserSettingsTable;
+    ei = e2eeIdentitiesTable;
   const [totp] = await orm.select({ secret: tt.secret, enabled: tt.enabled }).from(tt).where(eq(tt.user_id, from)).limit(1);
   if (totp?.enabled && !(await has("user_totp", to))) {
     try {
@@ -677,19 +680,9 @@ async function mergeSingles(from: string, to: string) {
   }
   await orm.delete(ei).where(eq(ei.user_id, from));
   await orm.delete(e2eeSpaceKeysTable).where(eq(e2eeSpaceKeysTable.user_id, from));
-  // Own AI provider key, sealed to the account.
-  const [ai] = await orm.select({ key_cipher: ai_.key_cipher }).from(ai_).where(eq(ai_.user_id, from)).limit(1);
-  if (ai && !(await has("ai_user_settings", to))) {
-    let cipher: string | null = null;
-    try {
-      cipher = ai.key_cipher ? sealSecret(openSecret(ai.key_cipher, userAiKeyAad(from)), userAiKeyAad(to)) : null;
-    } catch {}
-    await orm
-      .update(ai_)
-      .set({ user_id: to, key_cipher: cipher, ...(cipher === null && { key_hint: "" }) })
-      .where(eq(ai_.user_id, from));
-  }
-  await orm.delete(ai_).where(eq(ai_.user_id, from));
+  // Own AI providers, their keys sealed to the account (modules/ai/saved-providers.ts,
+  // through the auth hooks: auth sits below ai).
+  await hooks.mergeAiProviders(from, to);
   // Transcription minutes (#817): summed per month into the target.
   // Kept raw: an INSERT … SELECT upsert that sums into existing rows.
   await run(
@@ -747,7 +740,7 @@ export async function mergeAccounts(admin: Identity, sourceId: string, targetId:
     to = targetId;
   await refuseLastKeyHolder(from);
   await mergeMemberships(from, to);
-  await mergeSingles(from, to);
+  await mergeSingles(from, to, hooks);
   await hooks.mergeAppointments(from, to);
   const publish = await mergeContent(from, to, hooks);
   // The source's waiting watch voice notes are files (#1471): they go with their rows.

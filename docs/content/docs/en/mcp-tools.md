@@ -14,7 +14,7 @@ How the [MCP tools](/mcp#tools) change pages, databases, spaces, files, workflow
 
 `move_page` follows the same rules as moving in the sidebar: editor rights at both ends, and never below the page itself or one of its sub-pages. `trash_page` and `trash_record` only move to the [trash](/pages-and-spaces#trash) – you restore from there under **Trash → Restore**, and the answer says how long the trash keeps it. **Permanent deletion is not available over MCP.**
 
-`duplicate_page` works like **Duplicate** in the page menu: the page with its sub-pages, records and attachments is copied right after the original, with "(copy)" in its title. It needs editor rights on the page and read access to everything below it; locked pages and [encrypted spaces](/encrypted-spaces) are refused. {since=0.16.0}
+`duplicate_page` works like **Duplicate** in the page menu: the page with its sub-pages, records and attachments is copied right after the original, with "(copy)" in its title. It needs editor rights on the page and read access to everything below it; [encrypted spaces](/encrypted-spaces) are refused. {since=0.16.0}
 
 `set_task` changes one task without replacing the text: check or uncheck it, set its state, its due date or its assignee (by e-mail address or name; the person is notified). `read_page`, `get_record` and `my_tasks` name each task by `index` and `key`; with both, `set_task` refuses if the task changed in the meantime. The task's text alone works too, as long as it is unique.
 
@@ -64,7 +64,7 @@ The [chat](/chat) is open to members of the workspace, not to guests, and has to
 
 ## Upload files {since=0.13.3}
 
-`upload_file` stores a picture or file on a page – base64 `content` with a `name`, or a public https `url` (no internal addresses). It returns `/api/files/<ID>` and a `markdown` snippet (picture or link) for `update_page` or `append_to_page`; `asFilePage` makes the file a page of its own. The interface's rules apply: edit rights, your upload size, your storage and the workspace quota; SVG and HTML become downloads. A request may have 2 MB, so base64 takes about 1.4 MB – use `url` for larger files.
+`upload_file` stores a picture or file on a page – base64 `content` with a `name`, or a public https `url` (no internal addresses). It returns `/api/files/<ID>` and a `markdown` snippet for `update_page` or `append_to_page`: a picture, a [`::file` block](/mcp-blocks) with a preview for PDFs, videos, audio, spreadsheets and Office files, else a link; `asFilePage` makes the file a page of its own. The interface's rules apply: edit rights, your upload size, your storage and the workspace quota; SVG and HTML become downloads. A request may have 2 MB, so base64 takes about 1.4 MB – use `url` for larger files.
 
 `rename_file` renames an uploaded file (`fileId`, the ID in `/api/files/<ID>`, and the new `name`); the extension stays, as when you [rename in Flowplan](/media-library#renaming-files). {since=0.15.0}
 
@@ -75,6 +75,22 @@ For **files on your computer** there is `create_upload_link` (`pageId`, `name`):
 `create_collect_link` makes a [link to collect files](/folders#collect-files) for a folder, `list_collect_links` lists them with their state and number of files, `update_collect_link` changes, pauses or renews one, `delete_collect_link` deletes it. All need the right to share the folder publicly; a password can only be set in Flowplan. {since=0.17.0}
 
 `list_folder` lists the files of a [folder](/folders) and the pages below it, sorted, filtered and in parts. `create_page` with `kind: "folder"` creates a folder, `create_folders` many with their subfolders at once, `upload_file` uploads into it. `move_files` moves files between folders of the same workspace – all or none, with edit rights in both –, and `copy_files` copies files you may read into a folder. {since=0.17.0}
+
+## Read files {since=0.17.1}
+
+`read_file` gives an assistant the content of a file, such as flipchart photos, scanned documents or slides somebody put on a page. It names the `fileId` from `/api/files/<ID>`, from a [`::file` block](/mcp-blocks) or from `list_folder`.
+
+| File | What the assistant gets |
+| --- | --- |
+| Pictures | The picture, scaled down to `width` (1400 pixels by default) and without its location and camera data |
+| PDF | The text page by page; `page` and `pages` choose the pages |
+| PDF with `as: "picture"` | Up to four pages per call as pictures, for scans, forms and plans |
+| Word, Excel, PowerPoint, OpenDocument, Numbers, Pages | The text |
+| Text, Markdown, CSV, JSON and the like | The content |
+
+Long texts come in parts. For scans and pictures, `as: "text"` returns the text that text recognition found for the search. The tool does not read video or audio.
+
+Only what you may open in Flowplan can be read, and nothing from [encrypted spaces](/encrypted-spaces). The content goes to the assistant and so to its provider, like the text of a page.
 
 ## Workflows
 

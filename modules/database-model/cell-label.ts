@@ -16,7 +16,7 @@ import { isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { personIds } from "./person-values";
 import type { Field, Row } from "@/modules/shared/types";
-import { numericAggregates, percentAggregate } from "./rollups";
+import { numericAggregates, percentAggregate, listsValues } from "./rollups";
 import type { ClockHours } from "@/modules/shared/clock-pref";
 import { SLA_STATE_TEXT, slaStateOf } from "@/modules/shared/sla-schema";
 
@@ -77,6 +77,18 @@ export const numberFields = (fields: readonly Field[], schemas: CellLabelContext
 const NAMED = new Set<Field["type"]>(["person", "created_by", "updated_by", "relation", "files", "sprint"]);
 export const listsNames = (field: Pick<Field, "type">) => NAMED.has(field.type);
 
+// The database whose records a property lists: a relation's own, or that of
+// the relation a rollup shows the values of, through rollups of rollups
+// (#1945). undefined: it lists no records.
+export function listedDatabase(field: Field, ctx: Pick<CellLabelContext, "fields" | "schemas">, depth = 0): string | undefined {
+  if (field.type === "relation") return field.relationPage || undefined;
+  if (field.type !== "rollup" || !listsValues(field) || depth > 5) return undefined;
+  const target = rollupTarget(field, ctx);
+  if (!target) return undefined;
+  const relation = ctx.fields?.find((f) => f.id === field.relationField);
+  return listedDatabase(target, { ...ctx, fields: ctx.schemas?.[relation?.relationPage || ""] }, depth + 1);
+}
+
 // Exports keep values as stored, but the ids a rollup lists of people,
 // records, files or sprints as names; null: any other rollup or property, and
 // sprints whose names the caller does not have (their ids stay).
@@ -108,7 +120,7 @@ function rollupLabel(field: Field, value: Row["cells"][string], ctx: CellLabelCo
       if (one === true || one === false) return one ? t("Ja", "Yes") : t("Nein", "No");
       if (!target) return rollupValueText({}, one, ctx.zone, ctx.hours, ctx.tag) ?? cellText(one);
       // The rollup's list is flat: one entry of a list property at a time.
-      const list = target.type === "multiselect" || target.type === "aliases" || (listsNames(target) && target.type !== "sprint");
+      const list = target.type === "multiselect" || (target.type === "rollup" && listsValues(target)) || target.type === "aliases" || (listsNames(target) && target.type !== "sprint");
       return depth > 5 ? cellText(one) : labelOf(target, list ? [one] : one, there, depth + 1);
     })
     .filter(Boolean)
@@ -142,7 +154,8 @@ function typeLabel(field: Field, value: Row["cells"][string], ctx: CellLabelCont
         .filter((id): id is string => isCellText(id) && !!id)
         .map((id) => {
           const target = ctx.related?.[field.relationPage || ""]?.find((r) => r.id === id);
-          return target ? cellText(target.cells.title) || t("Ohne Titel", "Untitled") : t("Nicht verfügbar", "Not available");
+          // Named by the first property of its database, whatever its id.
+          return target ? cellText(target.cells[ctx.schemas?.[field.relationPage || ""]?.[0]?.id ?? "title"] ?? target.cells.title) || t("Ohne Titel", "Untitled") : t("Nicht verfügbar", "Not available");
         })
         .join(", ");
     case "sprint":

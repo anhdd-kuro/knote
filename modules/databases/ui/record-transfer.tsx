@@ -3,7 +3,7 @@ import type { Hosts } from "@/modules/ui/host-slots";
 import { databaseError, useDatabaseAction, useLatestRequest } from "./database-action";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useId, useState, type ReactNode } from "react";
-import { ArrowSquareOut, BellRinging, CalendarBlank, CalendarX, Clock, Copy, ArrowsLeftRight, CopySimple, DotsThree, Link as LinkIcon, NotePencil, PencilSimple, QrCode, Smiley, SquaresFour, Star, Trash } from "@phosphor-icons/react";
+import { ArrowSquareOut, BellRinging, CalendarBlank, CalendarX, Clock, Copy, ArrowsLeftRight, CopySimple, DotsThree, Link as LinkIcon, NotePencil, PencilSimple, QrCode, Smiley, SquaresFour, Star, Trash, TreeStructure } from "@phosphor-icons/react";
 import { isMacPlatform } from "@/modules/ui/keymap";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, PageIcon, api } from "@/modules/ui/ui/ui";
@@ -13,11 +13,15 @@ import type { PageOpenPref } from "@/modules/database-model/page-open-pref";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { PHONE_MEDIA } from "@/modules/ui/phone-media";
 import { useDatabaseEntries } from "@/modules/database-model/ui/database-picker";
+import { leftOverMessage } from "@/modules/databases/transfer-left-over";
 import { ROWS_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
+import { z } from "zod";
 
 type Target = { id: string; title: string; icon: string };
 const NONE: Target[] = [];
+// The values of rows.transfer that did not fit their property there.
+const leftOverCounts = z.object({ kept: z.number().optional(), unread: z.number().optional() });
 
 // Right-click on a record (or several selected ones): open – in the middle,
 // beside or full (#859, modules/app-shell/ui/open-as-menu.tsx) –, duplicate,
@@ -31,6 +35,7 @@ export function RecordMenu({
   changeable = editable,
   onOpen,
   onDuplicate,
+  onDuplicateBelow,
   onTransfer,
   onToPage,
   onApplyTemplate,
@@ -60,6 +65,9 @@ export function RecordMenu({
   changeable?: boolean;
   onOpen?: (mode: PageOpenPref) => void;
   onDuplicate: () => void;
+  // "Als Untereintrag duplizieren" (#1939): a copy with this record as its
+  // parent, in databases with a parent property.
+  onDuplicateBelow?: () => void;
   onTransfer: (mode: "copy" | "move") => void;
   onToPage?: () => void;
   // "Vorlage anwenden …" (modules/databases/ui/apply-template.tsx).
@@ -136,6 +144,7 @@ export function RecordMenu({
   const items: ContextMenuItem[] = [];
   if (onOpen && !many) items.push(...openAsItems(t, { beside: true }, onOpen), "separator");
   if (editable) items.push({ icon: <CopySimple />, label: many ? t(`${count} duplizieren`, `Duplicate ${count}`) : t("Duplizieren", "Duplicate"), run: onDuplicate });
+  if (onDuplicateBelow && editable && !many) items.push({ icon: <TreeStructure />, label: t("Als Untereintrag duplizieren", "Duplicate as sub-record"), run: onDuplicateBelow });
   items.push({ icon: <Copy />, label: many ? t(`${count} kopieren nach …`, `Copy ${count} to …`) : t("Kopieren nach …", "Copy to …"), run: () => onTransfer("copy") });
   if (onQr && !many) items.push({ icon: <QrCode />, label: t("QR-Code", "QR code"), run: onQr });
   if (onRemind && !many) items.push({ icon: <BellRinging />, label: t("Erinnern …", "Remind me …"), run: onRemind });
@@ -216,10 +225,8 @@ function TransferDialogBody({
             const name = entries.find((x) => x.id === target)?.fullLabel || "";
             const count = result instanceof Object && "count" in result ? result.count : undefined;
             const what = count === 1 ? t("1 Eintrag", "1 record") : t(`${String(count)} Einträge`, `${String(count)} records`);
-            onDone(
-              mode === "move" ? t(`${what} nach „${name}“ verschoben.`, `${what} moved to “${name}”.`) : t(`${what} nach „${name}“ kopiert.`, `${what} copied to “${name}”.`),
-              target,
-            );
+            const done = mode === "move" ? t(`${what} nach „${name}“ verschoben.`, `${what} moved to “${name}”.`) : t(`${what} nach „${name}“ kopiert.`, `${what} copied to “${name}”.`);
+            onDone(`${done} ${leftOverMessage(leftOverCounts.catch({}).parse(result), t)}`.trim(), target);
           });
         }}
       >

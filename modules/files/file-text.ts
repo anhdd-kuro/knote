@@ -2,8 +2,9 @@ import { errorMessage } from "@/modules/platform/error-message";
 import { contentSource } from "@/modules/platform/storage";
 import { isPagesName } from "./office-files";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
-import { all, run } from "@/modules/platform/db";
+import { all, run, one } from "@/modules/platform/db";
 import { transientFailure } from "@/modules/platform/db-driver";
+import { HttpError } from "@/modules/platform/http-error";
 import { MAX_PDF_TEXT, pdfScanImages, pdfText } from "./pdf-text";
 import { OFFICE_TYPES, officeKind, officeText } from "./office-text";
 import { ocrImage, ocrSetup } from "./ocr";
@@ -47,8 +48,8 @@ const IMAGE_TYPES = ["image/png", "image/jpeg"];
 // files uploaded without a specific type.
 const officeMimes = Object.keys(OFFICE_TYPES);
 
-async function extract(file: { id: string; name: string; mime: string; content_key: string | null }) {
-  const path = await contentSource(file);
+async function extract(file: { id: string; name: string; mime: string; content_key: string | null }, at?: string) {
+  const path = at ?? (await contentSource(file));
   const size = statSync(path).size;
   const office = officeKind(file.mime, file.name);
   if (office) {
@@ -111,6 +112,19 @@ async function extract(file: { id: string; name: string; mime: string; content_k
 // encoding UTF8: 0x00"); PDFs and Office files may contain them (e.g. UTF-16
 // text read as single bytes), and they carry nothing to search for.
 const storableText = (text: string) => text.replaceAll("\0", "");
+// The text of an Office, Numbers or Pages file now (read_file,
+// modules/mcp/mcp-read-file.ts): the stored one, or read here when the round has
+// not come to a new file yet. null for other files.
+export async function officeTextNow(file: { id: string; name: string; mime: string; content_key?: string | null }, path: string): Promise<string | null> {
+  if (!officeKind(file.mime, file.name) && !/\.numbers$/i.test(file.name.trim()) && !isPagesName(file.name)) return null;
+  const stored = await one<{ text: string; status: string }>("SELECT text,status FROM file_texts WHERE file_id=?", file.id);
+  if (stored?.status === "ok") return stored.text;
+  try {
+    const { text, status } = await extract({ ...file, content_key: file.content_key ?? null }, path);
+    if (status === "ok") return text;
+  } catch {}
+  throw new HttpError(422, "Der Text dieser Datei lässt sich nicht lesen; sie ist vielleicht beschädigt, geschützt oder zu groß.");
+}
 // Extracts text of PDFs, Office, Numbers and Pages files and images without a stored result;
 // failures are stored too, so a broken file is not retried on every run.
 export async function extractPendingFileTexts(limit = 5) {

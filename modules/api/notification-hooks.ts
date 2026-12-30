@@ -10,7 +10,7 @@
 // hooks registered.
 import { registerNotificationHooks } from "@/modules/notifications/notification-hooks";
 import { cellLabel } from "@/modules/database-model/cell-label";
-import { recordTitle } from "@/modules/database-model/record-title";
+import { linkedTitles, recordTitle } from "@/modules/database-model/record-title";
 import { localeTag } from "@/modules/i18n/i18n";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
 import { requireRow } from "@/modules/record-access/require-row";
@@ -66,6 +66,7 @@ registerNotificationHooks({
   databases: {
     settings: async (pageId) => (await import("@/modules/databases/database-settings-store")).databaseSettings(pageId),
     recordTitle,
+    linkedTitles,
     numberLabel: (field, value, locale) => cellLabel(field, value, { tag: localeTag(locale) }),
   },
   recordAccess: {
