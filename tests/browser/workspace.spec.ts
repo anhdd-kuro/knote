@@ -3,6 +3,7 @@ import type { Editor } from "@tiptap/core";
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect } from "@playwright/test";
 import { openSidebarTool } from "./sidebar-tools";
+import { showPagesFilter } from "./sidebar-filter";
 import { menuLevel, openShare, searchPageMenu } from "./page-top-bar";
 import { formProof } from "./form-proof";
 import { addViewButton, addViewOfType, chooseNewPropertyType, openAdvancedFilter, openGroupSettings, openView, openViewSettings, escapeViewSettings, phoneNewRecord, searchView, switchViewSettings } from "./database-controls";
@@ -49,9 +50,13 @@ fixedToolbarTest("workspace, documents, databases and mobile navigation", async 
   await page.keyboard.type("Erste Aufgabe");
   await expect(page.locator(".tiptap")).toContainText("Erste Aufgabe");
   await page.locator(".tiptap").screenshot({ path: `test-results/${testInfo.project.name}-editor.png` });
-  if (testInfo.project.name === "mobile")
+  if (testInfo.project.name === "mobile") {
     await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
-  await page
+    await expect(page.locator("aside.sidebar:not([inert])")).toBeVisible();
+    // The current page can be hundreds of rows from the roadmap in the virtual tree.
+    await (await showPagesFilter(page)).fill("Produkt-Roadmap");
+  }
+  await page.locator("aside.sidebar")
     .getByRole("button", { name: "Produkt-Roadmap", exact: true })
     .first()
     .click();

@@ -91876,7 +91876,7 @@
       "to": [
         "tests/browser/workspace.spec.ts"
       ],
-      "note": "The fork updates workspace.spec to validate values before consuming them. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Sync f33168df: Preserve the remembered chart and feed view on reload and explicitly switch to the table in row order and grouping cases. Select the table explicitly since the account remembers the last view. Capture only quick actions, the editor and calendar grid in the navigation smoke test. Scope the inverse property to its grid to avoid the same name in the sidebar."
+      "note": "The fork updates workspace.spec to validate values before consuming them. The fork's record head moved into menus (peek mode, more actions, layout popover) and a table opens a record from the Öffnen pill, so the spec follows them. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Sync f33168df: Preserve the remembered chart and feed view on reload and explicitly switch to the table in row order and grouping cases. Select the table explicitly since the account remembers the last view. Capture only quick actions, the editor and calendar grid in the navigation smoke test. Scope the inverse property to its grid to avoid the same name in the sidebar. Use the phone drawer filter to bring the roadmap into the rendered part of a long tree."
     },
     {
       "from": "tests/browser/offline-create-record.spec.ts",
@@ -116012,7 +116012,7 @@
       "to": [
         "tests/browser/calendar-overview.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout. Use the ISO date with weekday for creating a record from the overview. Use the shared JSON command payload type in browser setup."
+      "note": "Run the new browser cases with the project's standard timeout. Use the ISO date with weekday for creating a record from the overview. Use the shared JSON command payload type in browser setup. Close the view options before activating the add button on a calendar day."
     },
     {
       "from": "tests/browser/capture-entry.spec.ts",
@@ -116887,7 +116887,7 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
+      "selectors": [
         ":is(.field-access, .field-default, .field-required, .field-search).sd-group",
         ".toast",
         ".relation-chip"
@@ -116899,7 +116899,7 @@
     },
     {
       "from": "app/query-block.css",
-      "names": [
+      "selectors": [
         ".query-block .query-cards > .query-card"
       ],
       "to": [
@@ -116909,7 +116909,7 @@
     },
     {
       "from": "modules/mail/ui/mail.css",
-      "names": [
+      "selectors": [
         ".mail-row-avatar[data-icon]"
       ],
       "to": [

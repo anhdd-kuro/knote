@@ -3283,7 +3283,7 @@
     },
     "tests/browser/calendar-overview.spec.ts": {
       "upstream": "dd29734b52520b0c920e75cd90ca9ff3dac26424",
-      "fork": "81164c27b660a5afc4f98c9be5fbc8a18c258178"
+      "fork": "d1aec49c111263fa00e7ecdedd4fa7b16b532dda"
     },
     "tests/browser/calendar-time.spec.ts": {
       "upstream": "d3de245263657358fb9b2cc6b401c6749fe948a4",
@@ -6343,7 +6343,7 @@
     },
     "tests/browser/workspace.spec.ts": {
       "upstream": "1738463ce96aa822b577ac93a394d0ded3398fd4",
-      "fork": "6b1380a2100652e347e4cc01ec2e7573e3c0080e"
+      "fork": "082b602d492faf45369b1396db801dadb8078f68"
     },
     "tests/browser/writing-first-steps.spec.ts": {
       "upstream": "732d010a2ee67df32a5078e0f29be52fd2151048",

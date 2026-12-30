@@ -45,6 +45,9 @@ test("the week overview: whole days first, then by time, and a new record on a d
   page.on("pageerror", (e) => errors.push(e.message));
   const { read, done } = await start(page, `Wochenübersicht ${info.project.name} ${Date.now()}`);
   await page.getByLabel("Kalender: Ansicht", { exact: true }).selectOption({ label: "Wochenübersicht" });
+  const options = page.getByRole("button", { name: "Kalenderoptionen", exact: true });
+  if ((await options.getAttribute("aria-expanded")) === "true") await options.click();
+  await expect(page.getByRole("dialog", { name: "Kalenderoptionen" })).toHaveCount(0);
   const cells = page.locator(".calendar-overview-day");
   const phone = info.project.name === "mobile";
   // A phone's two columns end with the next week's first day.
