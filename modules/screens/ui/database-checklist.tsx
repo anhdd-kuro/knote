@@ -13,6 +13,7 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { ArrowCounterClockwise, CaretDown, CaretRight, Plus, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { VirtualRows, useLongList, type RowMemory } from "@/modules/ui/ui/virtual-rows";
 import { usePhoneGroupFolds } from "./database-phone";
 import { cellText } from "@/modules/shared/cell-text";
 import {
@@ -57,6 +58,9 @@ export default function DatabaseChecklist({
   onAddDoneProperty,
   orderHandle,
   rowEvents,
+  listKey,
+  memory,
+  keep,
 }: {
   databaseId: string;
   view: View;
@@ -82,6 +86,9 @@ export default function DatabaseChecklist({
   onAddDoneProperty?: () => void;
   orderHandle: (row: Row, groupKey?: string) => ReactNode;
   rowEvents: (row: Row, groupKey?: string) => HTMLAttributes<HTMLElement>;
+  listKey: string;
+  memory: RowMemory;
+  keep: (string | null | undefined)[];
 }) {
   const t = useT();
   const fold = usePhoneGroupFolds(databaseId, view.id, folds, checklistFoldedByDefault);
@@ -106,6 +113,12 @@ export default function DatabaseChecklist({
       setBulkBusy(false);
     }
   }
+  const { sections, done: doneAtEnd, grouped } = rule ? checklistSections(rows, fields, view, rule, { t, related, members }) : { sections: [], done: [], grouped: false };
+  const groupFolded = (key: string) => grouped && fold.folded(groupFoldKeyOf(key));
+  const doneOpen = (key: string) => !fold.folded(doneFoldKey(key));
+  const unfolded = sections.filter((s) => !groupFolded(s.key));
+  const lines = unfolded.reduce((n, s) => n + s.open.length + (doneOpen(s.key) ? s.done.length : 0), doneOpen("*") ? doneAtEnd.length : 0);
+  const long = useLongList(lines, `${databaseId} ${view.id}`);
   if (!rule)
     return (
       <div className="empty-state text-center items-center checklist-no-rule" role="note">
@@ -123,7 +136,6 @@ export default function DatabaseChecklist({
       </div>
     );
   const config = checklistConfig(view);
-  const { sections, done: doneAtEnd, grouped } = checklistSections(rows, fields, view, rule, { t, related, members });
   const meta = config.meta.map((id) => fields.find((f) => f.id === id)).filter((f): f is Field => !!f && f.id !== fields[0]?.id);
   // A record typed into a group gets the group's value.
   const canAdd = checklistCanAdd(fields) && (grouped ? fieldWritable({ editable, readOnlyFields }, checklistGroupField(fields, view)) : editable);
@@ -132,7 +144,7 @@ export default function DatabaseChecklist({
   const deletable = allDone.filter((r) => editable && r.role !== "viewer");
   const openCount = rows.length - allDone.length;
   const who = { editable, readOnlyFields };
-  const line = (row: Row, groupKey: string | undefined, ticked: boolean) => {
+  const line = (row: Row, groupKey: string | undefined, ticked: boolean, place?: { "aria-posinset": number; "aria-setsize": number }) => {
     const title = cellText(row.cells[fields[0]?.id]) || t("Ohne Titel", "Untitled");
     const tickable = canTick(row, who, rule);
     const shown = meta.filter((f) => !empty(row.cells[f.id]));
@@ -141,6 +153,7 @@ export default function DatabaseChecklist({
       <li
         key={row.id}
         {...events}
+        {...place}
         className={`checklist-item flex items-center gap-fixed-2 min-h-fixed-48 [border-bottom:theme(--spacing-fixed-1)_solid_color-mix(in_srgb,_var(--border)_60%,_transparent)]${ticked ? " checklist-item-done" : ""} ${events.className || ""}`}
         data-row-id={row.id}
         {...(groupKey !== undefined ? { "data-row-group": groupKey } : {})}
@@ -170,9 +183,27 @@ export default function DatabaseChecklist({
       </li>
     );
   };
+  const drawn = { lines: 0 };
+  const listLines = (list: Row[], groupKey: string | undefined, ticked: boolean) => {
+    if (!long) return list.map((r) => line(r, groupKey, ticked));
+    const before = drawn.lines;
+    drawn.lines += list.length;
+    return (
+      <VirtualRows
+        as="li"
+        first={Math.max(0, 40 - before)}
+        keys={list.map((r) => r.id)}
+        render={(i) => line(list[i], groupKey, ticked, { "aria-posinset": i + 1, "aria-setsize": list.length })}
+        keep={keep}
+        memory={memory}
+        list={listKey}
+        name={JSON.stringify([groupKey, ticked])}
+      />
+    );
+  };
   const doneList = (key: string, list: Row[], groupKey: string | undefined, label: string) => {
     if (!list.length) return null;
-    const open = !fold.folded(doneFoldKey(key));
+    const open = doneOpen(key);
     const id = `checklist-done-${view.id}-${sections.findIndex((s) => s.key === key)}`;
     return (
       <div className="checklist-done mt-fixed-2">
@@ -188,7 +219,7 @@ export default function DatabaseChecklist({
         </button>
         {open && (
           <ul id={id} className="checklist-items m-[0] p-[0] [list-style:none]" aria-label={label}>
-            {list.map((r) => line(r, groupKey, true))}
+            {listLines(list, groupKey, true)}
           </ul>
         )}
       </div>
@@ -217,7 +248,7 @@ export default function DatabaseChecklist({
       </div>
       {sections.map((section, index) => {
         const groupKey = grouped ? section.key : undefined;
-        const folded = grouped && fold.folded(groupFoldKeyOf(section.key));
+        const folded = groupFolded(section.key);
         const bodyId = `checklist-group-${view.id}-${index}`;
         return (
           <div key={section.key} className={`checklist-group${grouped ? "" : " checklist-ungrouped"}`}>
@@ -239,7 +270,7 @@ export default function DatabaseChecklist({
               <div id={bodyId}>
                 {section.open.length > 0 && (
                   <ul className="checklist-items m-[0] p-[0] [list-style:none]" aria-label={grouped ? section.label : t("Offen", "Open||task status")}>
-                    {section.open.map((r) => line(r, groupKey, false))}
+                    {listLines(section.open, groupKey, false)}
                   </ul>
                 )}
                 {canAdd && (

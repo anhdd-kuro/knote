@@ -457,7 +457,7 @@ import type { ApplyMode } from "@/modules/database-model/record-placeholders";
 import { windowSpec } from "@/modules/database-model/ui/page-rows";
 import { downloadExport, downloadPdf } from "@/modules/import-export/ui/export-download";
 import { requestPrint } from "@/modules/import-export/ui/print-dialog";
-import { VirtualRows, VIRTUAL_MIN, holdRow, revealRow, rowBeside, virtualDrawn, virtualKeys } from "@/modules/ui/ui/virtual-rows";
+import { VirtualRows, VIRTUAL_MIN, bringIntoView, holdRow, revealRow, rowBeside, rowMemory, virtualDrawn, virtualKeys } from "@/modules/ui/ui/virtual-rows";
 import { exportName } from "@/modules/shared/export-name";
 import { PDF_MAX_RECORDS } from "@/modules/shared/print-options";
 // What the server answers for the file's unique keys (rows.import.match).
@@ -986,6 +986,7 @@ function DatabaseViewBody({
   }
   const { fields, views } = data.database;
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const [listMemory] = useState(rowMemory);
   const ownHash = useRef("");
   // A link to a view (#340, "&view=<id>", with "&study=1" its focus mode):
   // the view opens, a study view starts its session (DatabaseStudy). The
@@ -1934,7 +1935,7 @@ function DatabaseViewBody({
     e.preventDefault();
     setRowId(next);
     revealRow(root, next);
-    root?.querySelector(`[data-row-id="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    bringIntoView(root?.querySelector(`[data-row-id="${CSS.escape(next)}"]`), { block: "nearest", inline: "nearest" });
   });
   // The database as it is now, for "Undo" after it changed (#242).
   const databaseRef = useRef(data.database);
@@ -2659,7 +2660,7 @@ function DatabaseViewBody({
     setRowId(id, undefined, undefined, undefined, true);
     // The view behind (a side peek beside it) shows where it is.
     revealRow(boardRef.current, id);
-    boardRef.current?.querySelector(`[data-row-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    bringIntoView(boardRef.current?.querySelector(`[data-row-id="${CSS.escape(id)}"]`), { block: "nearest", inline: "nearest" });
   };
   const stepNext = stepPosition?.next
     ? () => stepTo(stepPosition.next!)
@@ -8868,6 +8869,9 @@ function DatabaseViewBody({
           readOnlyFields={data.readOnlyFields}
           act={act}
           onOpen={setRowId}
+          viewId={view.id}
+          listKey={longFor}
+          memory={listMemory}
         />
       )}
       {/* A Flowlet's frame over the view (#1318): it asks the server itself,
@@ -8926,6 +8930,9 @@ function DatabaseViewBody({
           onAddDoneProperty={editable && allowFieldChanges && !page.locked ? () => addDoneProperty().catch(reportError) : undefined}
           orderHandle={(r, key) => (editable ? orderHandle(r, key) : null)}
           rowEvents={(r, key) => ({ className: dropClass(r, key) })}
+          listKey={longFor}
+          memory={listMemory}
+          keep={[selected?.id, keyLift?.rowId]}
         />
       )}
       {view.type === "feed" && (
@@ -11327,6 +11334,7 @@ function DatabaseViewBody({
         }}
         // Back to the record's row or card, so the keyboard stays in the view.
         onCloseAutoFocus={(event) => {
+          if (view.type === "checklist" && lastOpened.current) revealRow(boardRef.current, lastOpened.current);
           const row = lastOpened.current && boardRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(lastOpened.current)}"]`);
           const opener = row && (row.querySelector<HTMLElement>(".row-title-link, .row-open") || row.querySelector("button"));
           if (!opener) return;
