@@ -190,10 +190,12 @@ const corrections = new WeakMap<HTMLElement, number>();
 const correctedIn = (el: HTMLElement) => corrections.get(el) ?? 0;
 
 // The browser's own scroll anchoring rests for this frame (note()).
-const resting = new Set<HTMLElement>();
+const resting = new Map<HTMLElement, CSSNumberish | null>();
+const thisFrame = () => document.timeline.currentTime;
+const wasAnchored = (el: HTMLElement) => CSS.supports("overflow-anchor", "auto") && (!resting.has(el) || resting.get(el) === thisFrame());
 function restAnchoring(el: HTMLElement) {
   if (resting.has(el)) return;
-  resting.add(el);
+  resting.set(el, thisFrame());
   const was = el.style.getPropertyValue("overflow-anchor");
   el.style.setProperty("overflow-anchor", "none");
   // The frame after the one that shows the change.
@@ -417,14 +419,14 @@ export function VirtualRows({
   const live = useLiveRef({ offsets, keys, index });
   const clip = useRef<HTMLElement[] | null>(null);
   // The first row in view and where it is, noted before the list draws other rows or other heights.
-  const pin = useRef<{ row: Element; top: number; scroll: number; corrected: number } | null>(null);
+  const pin = useRef<(({ row: Element; top: number } | { row?: undefined; height: number }) & { scroll: number; corrected: number; relaid?: boolean }) | null>(null);
   // A row about to take the focus (rowBeside()).
   const wanted = useRef<string | null>(null);
   // How far onNeed was asked last (a request that failed is not sent again until the list moves).
   const asked = useRef("");
   const spacers = useRef<IntersectionObserver | null>(null);
   const rounds = useRef(0);
-  const seenTop = useRef(0);
+  const seen = useRef({ top: 0, end: 0, scroll: 0, corrected: 0 });
 
   const ends = useRef<End[]>([]);
   const placing = useRef(false);
@@ -449,25 +451,45 @@ export function VirtualRows({
     if (own) own.scrollTop += by;
     else window.scrollBy(0, by);
   };
+  const place = () => ({ scroll: scrollTop(), corrected: correctedIn(pane()) });
+  const shown = () => !!bottom.current?.getClientRects().length;
+  const edges = () => {
+    const from = top.current?.getBoundingClientRect().top ?? 0;
+    return { top: from, end: (shown() && bottom.current?.getBoundingClientRect().bottom) || from };
+  };
+  const heightAbove = (view: number, { top: from, end } = edges()) => (end > from && end <= view ? edges().end - edges().top : undefined);
   const note = () => {
     if (!clip.current) return;
     const band = visibleBand(clip.current);
     const row = drawnRows().find((el) => el.getBoundingClientRect().bottom > band.top);
     const at = row?.getBoundingClientRect().top;
-    pin.current = row && at !== undefined && at < band.bottom ? { row, top: at, scroll: scrollTop(), corrected: correctedIn(pane()) } : null;
+    const height = heightAbove(band.top);
+    pin.current = null;
+    if (row && at !== undefined && at < band.bottom) pin.current = { row, top: at, ...place() };
+    else if (height !== undefined) pin.current = { height, ...place() };
     if (pin.current) restAnchoring(pane());
   };
   const settle = () => {
     const was = pin.current;
     pin.current = null;
-    if (!was || !was.row.isConnected || !clip.current) return;
+    if (!was || !clip.current || !(was.row ? was.row.isConnected : shown())) return;
     const from = scrollTop();
     const cut = from < was.scroll && from >= pane().scrollHeight - pane().clientHeight - 1;
     if (cut) corrections.set(pane(), was.corrected + from - was.scroll);
     const byOthers = correctedIn(pane()) - was.corrected;
-    const expected = was.top - (from - was.scroll - byOthers);
-    const by = was.row.getBoundingClientRect().top - expected;
-    if (Math.abs(by) < 1 || expected > visibleBand(clip.current).bottom) return;
+    const band = visibleBand(clip.current);
+    let by = 0;
+    if (was.row) {
+      const expected = was.top - (from - was.scroll - byOthers);
+      if (expected > band.bottom) return;
+      by = was.row.getBoundingClientRect().top - expected;
+    } else {
+      const clamped = cut ? from - was.scroll : 0;
+      const { top: listTop, end } = edges();
+      if (listTop + was.height + clamped > band.top + 1) return;
+      by = end - listTop - was.height - clamped;
+    }
+    if (Math.abs(by) < 1) return;
     scrollBy(by);
     corrections.set(pane(), correctedIn(pane()) + scrollTop() - from);
   };
@@ -548,7 +570,7 @@ export function VirtualRows({
     clip.current ??= clippers(anchor);
     const band = sharedBand(clip.current);
     const listTop = anchor.getBoundingClientRect().top;
-    seenTop.current = listTop;
+    seen.current = { ...edges(), ...place() };
     const { next, end } = nextWindow(offsets, range, band.top - listTop, band.bottom - listTop, marginOf(band));
     // A window of a large database: more records as the drawn rows near the loaded end.
     if (onNeed && total > keys.length && end > keys.length - 20) {
@@ -604,15 +626,36 @@ export function VirtualRows({
     }
     measure();
   });
-  const relaid = useEffectEvent(() => {
+  const scrolledTo = (row: Element, kept: number) => {
+    const { top: listTop, scroll, corrected } = seen.current;
+    const moved = scrollTop() - scroll - (correctedIn(pane()) - corrected);
+    if (!wasAnchored(pane())) return kept - moved;
+    const listGrew = top.current!.getBoundingClientRect().top - listTop + moved;
+    const rowGrew = row.getBoundingClientRect().top - kept + moved;
+    const byReader = [moved, moved - listGrew, moved - rowGrew].sort((x, y) => Math.abs(x) - Math.abs(y));
+    return kept - byReader[0];
+  };
+  const relaid = useEffectEvent((scrolled = false) => {
     const anchor = top.current;
-    if (all || !anchor || !sizes.heights.size || look() === sizes.look) return;
+    if (all || !anchor || !sizes.heights.size || look() === sizes.look) return false;
     clip.current ??= clippers(anchor);
-    const above = visibleBand(clip.current).top - seenTop.current;
-    const read = rowAt(offsets, above);
-    const row = above > 0 && drawnRows().find((el) => keyOf(el, attribute) === keys[read]);
+    const rows = drawnRows();
+    if (scrolled && !rows.length) return false;
+    const from = visibleBand(clip.current).top;
+    const read = rowAt(offsets, from - seen.current.top);
+    const height = heightAbove(from, seen.current);
+    const row = height === undefined && from > seen.current.top ? rows.find((el) => keyOf(el, attribute) === keys[read]) : undefined;
+    const kept = seen.current.top + offsets[read];
+    const waiting = pin.current?.relaid ? pin.current : null;
+    const at = row && scrolled ? scrolledTo(row, kept) : kept;
     measure();
-    if (row) pin.current = { row, top: seenTop.current + offsets[read], scroll: scrollTop(), corrected: correctedIn(pane()) };
+    if (waiting) pin.current = waiting;
+    else if (row) pin.current = { row, top: at, ...place(), relaid: true };
+    else if (height !== undefined) pin.current = { height, ...place(), relaid: true };
+    return true;
+  });
+  const follow = useEffectEvent(() => {
+    if (!relaid(true)) update();
   });
   const backToWindow = () => {
     const anchor = top.current;
@@ -671,7 +714,7 @@ export function VirtualRows({
       all: draw,
       anchor: () => top.current,
       keys: () => live.current?.keys ?? [],
-      now: () => update(),
+      now: () => follow(),
       placeOf: (node) => (as === "li" && top.current?.parentElement ? endIn(top.current.parentElement, attribute, node, 0) : null),
       focused: (key) => (lastFocused.current = key),
       resume: (after) => {
@@ -691,7 +734,7 @@ export function VirtualRows({
         const there = drawnRow(key);
         if (there) return there;
         wanted.current = key;
-        flushSync(() => update());
+        flushSync(() => follow());
         wanted.current = null;
         return drawnRow(key);
       },
@@ -706,7 +749,7 @@ export function VirtualRows({
         const own = scroller(clip.current);
         if (own) own.scrollTop += by;
         else window.scrollBy(0, by);
-        flushSync(() => update());
+        flushSync(() => follow());
         return true;
       },
     };

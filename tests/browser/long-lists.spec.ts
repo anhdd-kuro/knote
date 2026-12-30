@@ -1057,6 +1057,46 @@ for (const what of ["width", "text size"])
     expect(app.errors).toEqual([]);
   });
 
+for (const [what, groups] of [["width", false], ["text size", false], ["width", true], ["text size", true]] as const)
+  test(`a scroll in the moment of another ${what} moves the line being read only by itself${groups ? ", with groups" : ""}`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "Window of the desktop.");
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const app = await start(page);
+    const view = groups ? { type: "checklist", groupBy: "area" } : { type: "checklist" };
+    const id = await app.database("Moment", view, { long: (n) => n % 3 === 0, text: " mit einem Titel, der nur in der schmalen Spalte umbricht" });
+    await open(page, id, CHECK);
+    await measureAll(page);
+    const { textSizeCss } = await import("../../modules/appearance/text-size-css");
+    const css = what === "width" ? ".main-scroll { padding-right: 200px !important; }" : textSizeCss("x-large");
+    for (const line of groups ? [410, 700, 820, 1100] : [300, 820])
+      for (const by of [0, 1, "event", "top"] as const) {
+        await scrollToRow(page, CHECK, line);
+        await frames(page);
+        await frames(page);
+        const was = await firstSeen(page);
+        const style = await page.evaluateHandle(
+          ({ css, by }) => {
+            const main = document.querySelector(".main-scroll")!;
+            const style = document.head.appendChild(document.createElement("style"));
+            style.textContent = css;
+            if (by === "event") main.dispatchEvent(new Event("scroll"));
+            else if (by === "top") main.scrollTop = 0;
+            else if (by) main.scrollTop += by;
+            return style;
+          },
+          { css, by },
+        );
+        for (let n = 0; n < 4; n++) await frames(page);
+        const now = await firstSeen(page);
+        const told = `line ${line}, scrolled by ${by}`;
+        expect(now.n, told).toBe(by === "top" ? 1 : was.n);
+        if (by !== "top") expect(Math.abs(now.top - was.top), told).toBeLessThan(15);
+        await style.evaluate((el) => el.remove());
+        for (let n = 0; n < 4; n++) await frames(page);
+      }
+    expect(app.errors).toEqual([]);
+  });
+
 test("another width leaves the line being read in place with several groups", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Window of the desktop.");
   await page.setViewportSize({ width: 790, height: 800 });
@@ -1377,7 +1417,8 @@ test("Tab goes on from a record that was filtered out before a swipe", async ({ 
     for (let swipe = 0; swipe < 4; swipe++) {
       await finger("touchStart", 300);
       for (let y = 330; y <= 750; y += 30) await finger("touchMove", y);
-      await idle(page);
+      await frames(page);
+      await frames(page);
       await finger("touchMove", 751);
       await finger("touchEnd");
     }
