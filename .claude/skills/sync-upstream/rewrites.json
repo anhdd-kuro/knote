@@ -93638,7 +93638,7 @@
       "to": [
         "tests/browser/sidebar-calendar-agenda.spec.ts"
       ],
-      "note": "Cleanup failure noted on the test; no raised timeouts. K-Note: the calendar tab is the Meetings preset (tab /^Meetings/, panel #sidebar-panel-meetings, the tab id), dates read 2031-03-12 (Mittwoch). Strict lint: the meeting extras are typed, the request body and the bootstrap are parsed with zod."
+      "note": "Cleanup failure noted on the test; no raised timeouts. K-Note: the calendar tab is the Meetings preset (tab /^Meetings/, panel #sidebar-panel-meetings, the tab id), dates read 2031-03-12 (Mittwoch). Strict lint: the meeting extras are typed, the request body and the bootstrap are parsed with zod. Check that iCal details match the agenda across different browser and instance time zones."
     },
     {
       "from": "tests/browser/sidebar-tab-loading.spec.ts",
@@ -106539,7 +106539,7 @@
       "to": [
         "modules/scheduling/ui/sidebar-calendar.tsx"
       ],
-      "note": "Sync fd6f308e: times of entries over several days ported into the fork's agenda."
+      "note": "Sync fd6f308e: times of entries over several days ported into the fork's agenda. Open iCal events in the agenda's local zone even when the instance uses a different display zone."
     },
     {
       "from": "modules/home/dashboard.ts",

@@ -396,7 +396,7 @@ export default function SidebarCalendar({
     const openEntry = () => {
       const from = e.event;
       if (from?.external)
-        external.open({ ...from.external, day: from.day, title: from.title, start: from.start, end: from.end, timed: from.timed, name: from.calendar ?? "", swatch: calendarSwatch({ name: from.calendar ?? "", color: from.color }) });
+        external.open({ ...from.external, day: from.day, zone: localZone(), title: from.title, start: from.start, end: from.end, timed: from.timed, name: from.calendar ?? "", swatch: calendarSwatch({ name: from.calendar ?? "", color: from.color }) });
       else if (task) onNavigate(pageLocationHash({ pageId: task.pageId, ...(!!task.rowId && { rowId: task.rowId }) }).replace(/^#/, ""));
       else openUrl(e.url);
     };

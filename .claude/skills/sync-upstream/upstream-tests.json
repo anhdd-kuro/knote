@@ -5543,7 +5543,7 @@
     },
     "tests/browser/sidebar-calendar-agenda.spec.ts": {
       "upstream": "6cafbcb08b3663310784ac9fa912b03c4499a717",
-      "fork": "813a00da5b960659f43354ab0ef6b727cccf0ecf"
+      "fork": "5da1ee2ee3a3c56eb11acd824b555138e44b2f21"
     },
     "tests/browser/sidebar-collapsed-reload.spec.ts": {
       "upstream": "c26b72745e1680149846f14450c1880efa92a9cf",

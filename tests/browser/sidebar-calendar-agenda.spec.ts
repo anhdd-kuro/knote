@@ -49,6 +49,7 @@ async function answer(page: Page, empty = false) {
         { type: "event", title: "Zahnarzt", day: "2031-03-12", start: "2031-03-12T14:00:00Z", end: "2031-03-12T15:00:00Z", timed: true, calendar: "Privat", color: "#ff9500", url: "#home" },
         { type: "event", title: "Feiertag planen", day: "2031-03-12", start: "2031-03-12", end: "2031-03-12", timed: false, calendar: "Team" },
         { type: "event", title: "Mittagessen mit Sam", day: "2031-03-13", start: "2031-03-13T11:30:00Z", end: "2031-03-13T12:30:00Z", timed: true, calendar: "Privat", url: "#home" },
+        { type: "event", title: "Konzert", day: "2031-03-13", start: "2031-03-13T19:00:00Z", end: "2031-03-13T21:00:00Z", timed: true, calendar: "Proton", external: { calendar: "ical", key: "concert" } },
         { type: "event", title: "Workshop", day: "2031-03-17", start: "2031-03-17T08:00:00Z", end: "2031-03-17T11:00:00Z", timed: true, calendar: "Team", url: "#home" },
       ];
   await page.route("**/api/home/data", (route) => {
@@ -66,8 +67,12 @@ async function answer(page: Page, empty = false) {
   await page.route("**/api/scheduling/meetings?*", (route) => route.fulfill({ json: { meetings } }));
 }
 
-async function openTab(page: Page, empty = false) {
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "The same panel slides out on phones (gallery scenes).");
   await page.request.post("/api/auth/demo", { headers: { origin } });
+});
+
+async function openTab(page: Page, empty = false) {
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.sidebarTabs", sidebarTabs: true } });
   const boot = z.looseObject({ workspace: z.looseObject({ id: z.string() }) }).parse(await (await page.request.get("/api/bootstrap")).json());
@@ -81,8 +86,7 @@ async function openTab(page: Page, empty = false) {
   return sidebar.locator("#sidebar-panel-meetings");
 }
 
-test("calendar tab: week strip, one agenda, a running meeting, a day on its own, the month", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "The same panel slides out on phones (gallery scenes).");
+test("calendar tab: week strip, one agenda, a running meeting, a day on its own, the month", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const panel = await openTab(page);
@@ -150,8 +154,28 @@ test("calendar tab: week strip, one agenda, a running meeting, a day on its own,
   expect(errors).toEqual([]);
 });
 
-test("calendar tab: one quiet line when nothing is planned", async ({ page }, info) => {
-  test.skip(info.project.name !== "desktop", "Once is enough.");
+test("calendar tab: iCal details keep the agenda's local day and time across instance zones", async ({ page }) => {
+  const boot = await page.request.get("/api/bootstrap");
+  const { instance } = z.looseObject({ instance: z.looseObject({ displayTimeZone: z.string().nullable() }) }).parse(await boot.json());
+  const setZone = async (displayTimeZone: string | null) => {
+    const response = await page.request.post("/api/command", { headers: { origin }, data: { action: "admin.settings", settings: { displayTimeZone } } });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  await page.route("**/api/home/calendars/event", (route) => route.fulfill({ json: { location: "Berlin", description: "" } }));
+  try {
+    await setZone("Asia/Tokyo");
+    const panel = await openTab(page);
+    const concert = panel.getByRole("button", { name: /Konzert/ });
+    await expect(concert).toContainText("20:00");
+    await concert.click();
+    const dialog = page.getByRole("dialog", { name: "Konzert" });
+    await expect(dialog).toContainText(/2031-03-13 .*20:00 – 22:00/);
+  } finally {
+    await setZone(instance.displayTimeZone);
+  }
+});
+
+test("calendar tab: one quiet line when nothing is planned", async ({ page }) => {
   const panel = await openTab(page, true);
   await expect(panel.getByText("Nichts geplant in den nächsten 7 Tagen.")).toBeVisible();
   await expect(panel.locator(".skeleton")).toHaveCount(0);
