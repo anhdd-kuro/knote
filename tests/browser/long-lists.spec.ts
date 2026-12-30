@@ -1584,6 +1584,35 @@ test("an open record that changes its group gets the focus back when it closes",
   expect(app.errors).toEqual([]);
 });
 
+test("the panel beside a long checklist gives the focus back to the record that opened it", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "Panel of the desktop.");
+  const app = await start(page);
+  await open(page, await app.database("Daneben", { type: "checklist", recordOpen: "side" }), CHECK);
+  const title = (n: number) => row(page, CHECK, n).locator(".checklist-title");
+  const panel = page.locator(".side-panel-record");
+  for (const close of ["button", "Escape"] as const) {
+    await scrollToRow(page, CHECK, 20);
+    await title(20).focus();
+    await page.keyboard.press("Enter");
+    await expect(panel).toContainText(name(20));
+    await scrollToRow(page, CHECK, 900);
+    await title(900).click();
+    await expect(panel).toContainText(name(900));
+    await idle(page);
+    const button = panel.getByRole("button", { name: /schließen/i }).first();
+    if (close === "button") await button.click();
+    else {
+      await button.focus();
+      await page.keyboard.press("Escape");
+    }
+    await expect(panel).toHaveCount(0);
+    await idle(page);
+    expect(await focused(page), close).toBe("0020 title");
+    expect(await page.locator(CHECK).count()).toBeLessThan(BOUND);
+  }
+  expect(app.errors).toEqual([]);
+});
+
 test("a record of a long checklist opened by key after scrolling away gets the focus back when it closes", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);

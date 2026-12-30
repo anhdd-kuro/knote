@@ -93,6 +93,14 @@ export function withAllRows<T>(root: Element, copy: () => T): T {
   }
 }
 
+const awaited = new Set<Element>();
+export function keepRowOf(element: Element) {
+  awaited.add(element);
+  return () => {
+    awaited.delete(element);
+  };
+}
+
 let finding = false;
 export function drawForFind(on: boolean) {
   finding = on;
@@ -524,6 +532,7 @@ export function VirtualRows({
     if (as === "li") {
       const near = listsBesideFocus();
       readEnds();
+      for (const element of awaited) around.push(rowAround(element, box, attribute) ?? "");
       if (near.after === anchor) around.push(keys[0]);
       if (near.before === anchor) around.push(keys[keys.length - 1]);
       for (const end of [...ends.current, startHere()?.at]) {
