@@ -129,6 +129,7 @@ export function RecordMenu({
     if (onEditDate) first.push({ icon: <CalendarBlank />, label: t("Termin bearbeiten …", "Edit date …"), run: onEditDate });
     if (onCopyLink) first.push({ icon: <LinkIcon />, label: t("Link kopieren", "Copy link"), run: onCopyLink });
     if (editable) first.push({ icon: <CopySimple />, label: t("Duplizieren", "Duplicate"), run: onDuplicate, shortcut: keys?.duplicate });
+    if (editable && onDuplicateBelow) first.push({ icon: <TreeStructure />, label: t("Als Untereintrag duplizieren", "Duplicate as sub-record"), run: onDuplicateBelow });
     if (editable) first.push({ icon: <ArrowsLeftRight />, label: t("Verschieben nach …", "Move to …"), run: () => onTransfer("move") });
     const more: ContextMenuItem[] = [{ icon: <Copy />, label: t("Kopieren nach …", "Copy to …"), run: () => onTransfer("copy") }];
     if (onQr) more.push({ icon: <QrCode />, label: t("QR-Code", "QR code"), run: onQr });
@@ -144,7 +145,6 @@ export function RecordMenu({
   const items: ContextMenuItem[] = [];
   if (onOpen && !many) items.push(...openAsItems(t, { beside: true }, onOpen), "separator");
   if (editable) items.push({ icon: <CopySimple />, label: many ? t(`${count} duplizieren`, `Duplicate ${count}`) : t("Duplizieren", "Duplicate"), run: onDuplicate });
-  if (onDuplicateBelow && editable && !many) items.push({ icon: <TreeStructure />, label: t("Als Untereintrag duplizieren", "Duplicate as sub-record"), run: onDuplicateBelow });
   items.push({ icon: <Copy />, label: many ? t(`${count} kopieren nach …`, `Copy ${count} to …`) : t("Kopieren nach …", "Copy to …"), run: () => onTransfer("copy") });
   if (onQr && !many) items.push({ icon: <QrCode />, label: t("QR-Code", "QR code"), run: onQr });
   if (onRemind && !many) items.push({ icon: <BellRinging />, label: t("Erinnern …", "Remind me …"), run: onRemind });

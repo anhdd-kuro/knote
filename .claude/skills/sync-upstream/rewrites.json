@@ -105064,7 +105064,7 @@
       "to": [
         "modules/databases/ui/record-transfer.tsx"
       ],
-      "note": "Sync 2fbe7c77: on phones the fork's one-record menu shows a single \"Open\" (across the screen) in place of the \"Open in\" submenu."
+      "note": "Sync 2fbe7c77: on phones the fork's one-record menu shows a single \"Open\" (across the screen) in place of the \"Open in\" submenu. Sync f33168df: expose Duplicate as sub-record beside Duplicate in the single-record menu, before returning the separate multi-record menu."
     },
     {
       "from": "modules/mcp/mcp-whiteboard.ts",
