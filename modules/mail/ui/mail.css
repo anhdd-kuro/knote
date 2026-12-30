@@ -295,6 +295,13 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+@media (max-width: 767.98px), (any-pointer: coarse) {
+  .mail-sidebar-account .ui-section-header-label,
+  .mail-sidebar-account .ui-section-header-actions .ui-icon-button {
+    min-width: var(--control-touch);
+    min-height: var(--control-touch);
+  }
+}
 /* Folders when collapsed (modules/mail/ui/collapsed-folders-dialog.tsx). */
 .mail-folder-choice {
   max-height: 50dvh;
