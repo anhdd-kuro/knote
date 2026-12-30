@@ -118,9 +118,8 @@ fixedToolbarTest("code blocks select languages, preserve literal input, indent, 
   await expect(code.locator('[class*="tok-"]')).toHaveCount(0);
   await pickLanguage(block, "typescript");
   await expect(code.locator(".tok-keyword").first()).toBeVisible();
-  await page.screenshot({
+  await block.screenshot({
     path: `test-results/${info.project.name}-code-editor.png`,
-    fullPage: true,
     animations: "disabled",
   });
   expect(
@@ -129,9 +128,8 @@ fixedToolbarTest("code blocks select languages, preserve literal input, indent, 
     ),
   ).toBe(false);
   await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
-  await page.screenshot({
+  await block.screenshot({
     path: `test-results/${info.project.name}-code-dark.png`,
-    fullPage: true,
     animations: "disabled",
   });
   expect(errors).toEqual([]);
@@ -194,6 +192,7 @@ test("record code appears highlighted in feeds and public pages and remains edit
     name: "Datenbank-Feed",
     exact: true,
   });
+  await feed.waitFor();
   await expect(feed.locator(".tok-keyword").first()).toHaveText("def");
   await expect(feed.locator(".code-block-view")).toHaveCount(1);
   await feed.getByRole("button", { name: "Code example", exact: true }).click();
@@ -234,6 +233,7 @@ test("record code appears highlighted in feeds and public pages and remains edit
       `${f.origin}/share/${link.token}/${f.host.id}?row=${row.id}`,
     );
     // Public rows use their explicit record URL parameter.
+    await guest.locator(".code-block-view").first().waitFor();
     await expect(guest.locator(".tok-keyword").first()).toHaveText("def");
     await expect(guest.locator(".code-block-view")).toHaveCount(1);
     await guest

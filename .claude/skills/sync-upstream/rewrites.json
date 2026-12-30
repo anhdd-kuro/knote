@@ -22436,7 +22436,7 @@
       "to": [
         "tests/browser/document-blocks.spec.ts"
       ],
-      "note": "Opt in to the fixed formatting toolbar for cases that exercise its controls or geometry, then restore the previous preference. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Keep the drag sampler and the assertion on the same numeric glide array. Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout). Sync 2fbe7c77: fixedToolbarTest (the fork's fixed toolbar) with upstream's wholeBar reset."
+      "note": "Opt in to the fixed formatting toolbar for cases that exercise its controls or geometry, then restore the previous preference. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Keep the drag sampler and the assertion on the same numeric glide array. Open the \"Mehr\" level of the block menu for actions that moved there (Notion layout). Sync 2fbe7c77: fixedToolbarTest (the fork's fixed toolbar) with upstream's wholeBar reset. Wait for the editor before checking the initial paragraphs and capture the editor only."
     },
     {
       "from": "tests/browser/code-blocks.spec.ts",
@@ -22444,7 +22444,7 @@
       "to": [
         "tests/browser/code-blocks.spec.ts"
       ],
-      "note": "Opt in to the fixed formatting toolbar for cases that exercise its controls or geometry, then restore the previous preference. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Sync fd6f308e: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Opt in to the fixed formatting toolbar for cases that exercise its controls or geometry, then restore the previous preference. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Wait for the feed and the shared code block to render before checking highlighting. Crop the light and dark pictures to the code block."
     },
     {
       "from": "tests/browser/public-embeds.spec.ts",
@@ -116032,7 +116032,7 @@
       "to": [
         "tests/browser/import-unread-values.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout. Mark onboarding complete through profile.onboarded before checking the import dialog."
+      "note": "Use the standard timeout and finish onboarding through profile.onboarded. Wait for the desktop tools menu or the phone import button and capture only the unreadable values dialog."
     },
     {
       "from": "tests/browser/rollup-linked-records.spec.ts",

@@ -34,7 +34,7 @@ test("import: unreadable values are named first; cancel writes nothing, the impo
     fields: [{ ...d.fields[0], name: "Posten" }, { id: "amount", name: "Betrag", type: "number" }, { id: "paid", name: "Bezahlt am", type: "date" }],
   });
   await page.goto(`/#page=${id}`);
-  await expect(page.getByRole("button", { name: "Importieren", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: info.project.name === "mobile" ? "Importieren" : "Weitere Werkzeuge", exact: true })).toBeVisible({ timeout: 20_000 });
   const choose = async () =>
     await page.locator('input[type=file][accept*=".xlsx"]').setInputFiles({
       name: "Ausgaben.csv",
@@ -48,7 +48,7 @@ test("import: unreadable values are named first; cancel writes nothing, the impo
   await expect(question).toBeVisible({ timeout: 20_000 });
   await expect(question.getByText("2 Werte passen nicht zu ihrer Eigenschaft. Es wurde noch nichts importiert.")).toBeVisible();
   await expect(question.getByRole("listitem")).toHaveText(["Zeile 3 · Betragauf Anfrage", "Zeile 4 · Bezahlt am2026-02-30"]);
-  await page.screenshot({ path: `test-results/import-unread-values-${info.project.name}.png` });
+  await question.screenshot({ path: `test-results/import-unread-values-${info.project.name}.png` });
   await question.getByRole("button", { name: "Abbrechen" }).click();
   await expect(question).toBeHidden();
   expect((await pageData(page, id)).rows).toHaveLength(0);
