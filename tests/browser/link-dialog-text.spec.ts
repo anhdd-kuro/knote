@@ -38,7 +38,7 @@ fixedToolbarTest("the link dialog sets and changes the text with the address, in
     return r.json();
   };
   const doc = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Linktext ${Date.now()}` });
-  const html = `<p>Hallo Welt und <a href="https://example.com/">Altlink</a> Ende</p>`;
+  const html = `<p>Hallo Welt und <a href="https://example.com/">Altlink</a> Ende</p><p><a href="mailto:hallo@example.com">Mail</a></p>`;
   const { htmlState } = await import("../../modules/document-model/document-server");
   const db = new DatabaseSync(join(dir!, "flowplan.sqlite"));
   db.prepare("UPDATE documents SET state=?,html=?,generation=? WHERE page_id=?").run(htmlState(html), html, crypto.randomUUID(), doc.id);
@@ -47,6 +47,8 @@ fixedToolbarTest("the link dialog sets and changes the text with the address, in
   const content = page.getByLabel("Dokumentinhalt", { exact: true });
   await expect(content).toContainText("Altlink");
   const paragraph = content.locator("p").first();
+  // Links are underlined, not only coloured.
+  for (const name of ["Altlink", "Mail"]) await expect(content.getByRole("link", { name })).toHaveCSS("text-decoration-line", "underline");
   const linkButton = page.getByRole("toolbar", { name: "Textformatierung" }).getByTitle("Link", { exact: true });
 
   // A selection: its text is prefilled; text and address change together.
@@ -57,6 +59,8 @@ fixedToolbarTest("the link dialog sets and changes the text with the address, in
   const address = dialog.getByRole("combobox", { name: "Link einfügen oder Seiten suchen" });
   await expect(text).toHaveValue("Welt");
   await expect(address).toHaveValue("");
+  // Nothing to remove where there is no link.
+  await expect(dialog.getByRole("button", { name: "Link entfernen" })).toHaveCount(0);
   await text.fill("schöne Welt");
   await address.fill("https://a.example/");
   await address.press("Enter");

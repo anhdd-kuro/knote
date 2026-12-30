@@ -4,7 +4,7 @@
 import { automationAction, automationSchema, sprintSchema } from "@/modules/shared/database-settings-schema";
 export { workflowSchema, automationTrigger, automationAction, automationSchema, sprintSchema, settingsSchema, type DatabaseSettings } from "@/modules/shared/database-settings-schema";
 import { z } from "zod";
-import { doneSchema, dueSchema, plainName, doneRule, guessDueField, dueSetting, dueField, dueDates, rangeEndOf, shownDue, recordDueField, writableDueField, isDone, type RangeView } from "@/modules/shared/done-rule";
+import { doneSchema, dueSchema, plainName, doneRule, guessDueField, dueSetting, dueField, dueDates, rangeEndOf, shownDue, recordDueField, writableDueField, isDone, isDoneWord, type RangeView } from "@/modules/shared/done-rule";
 import type { DatabaseSettings } from "@/modules/shared/database-settings-schema";
 
 export type Automation = z.infer<typeof automationSchema>;
@@ -14,7 +14,7 @@ export type ScheduleTrigger = Extract<Automation["trigger"], { type: "schedule" 
 
 export type Sprint = z.infer<typeof sprintSchema>;
 
-export { doneSchema, dueSchema, plainName, doneRule, guessDueField, dueSetting, dueField, dueDates, rangeEndOf, shownDue, recordDueField, writableDueField, isDone, type RangeView };
+export { doneSchema, dueSchema, plainName, doneRule, guessDueField, dueSetting, dueField, dueDates, rangeEndOf, shownDue, recordDueField, writableDueField, isDone, isDoneWord, type RangeView };
 
 // Settings for a person who does not read the story points: without the
 // property and the sums the closed sprints keep of it.

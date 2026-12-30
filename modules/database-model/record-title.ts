@@ -6,18 +6,51 @@ import { cellLabel } from "./cell-label";
 import { contentLocale } from "@/modules/platform/content-locale";
 import { one } from "@/modules/platform/db";
 import { mapAsync } from "@/modules/shared/each-async";
-import { localeTag, type Locale } from "@/modules/i18n/i18n";
+import { visibleFields } from "@/modules/database-model/visible-fields";
+import { localeTag, translate, type Locale } from "@/modules/i18n/i18n";
+import { journalLocked } from "@/modules/workspaces/page-lock-check";
+import { pageRole } from "@/modules/workspaces/permissions";
 import { personIds } from "./person-values";
-import type { Field, Row } from "@/modules/shared/types";
+import { isCellText } from "./empty-value";
+import { storedFieldsSchema } from "@/modules/shared/stored-fields";
+import type { Field, Row, Identity, Page } from "@/modules/shared/types";
+import { visibleRows } from "@/modules/record-access/row-access";
 
-export async function recordTitle(fields: Field[], cells: Row["cells"], locale: Locale = contentLocale()): Promise<string> {
+// Who reads it: `reader` for the titles of linked records, which follow the
+// rights of their own database; `channel`: it goes to a channel of several
+// people, never a private record's title.
+export type TitleReader = { reader?: Identity | null; channel?: boolean };
+// A linked record titled by a linked record, and so on (also in a circle).
+const DEEPEST = 3;
+
+// Linked records by title, as far as `reader` may read them (not behind a
+// PIN they have not entered, not hidden from them); the others are "Nicht
+// verfügbar", as everywhere in the app.
+export async function linkedTitles(field: Pick<Field, "relationPage">, value: Row["cells"][string], locale: Locale, { reader, channel }: TitleReader, depth = 0): Promise<string[]> {
+  const ids = (Array.isArray(value) ? value : [value]).filter((v): v is string => isCellText(v) && !!v).slice(0, 10);
+  if (!reader || !ids.length) return [];
+  const say = translate(locale);
+  const titles = new Map<string, string>();
+  const page = field.relationPage ? await one<Page>("SELECT * FROM pages WHERE id=? AND deleted_at IS NULL", field.relationPage) : undefined;
+  if (page && (await pageRole(reader, page)) && !(await journalLocked(reader, page))) {
+    const fields = storedFieldsSchema.parse(JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))?.fields || "[]"));
+    const shown = !fields[0] || (await visibleFields(reader, page, fields)).some((f) => f.id === fields[0].id);
+    const stored = await mapAsync(ids, async (rid) => await one<{ id: string; cells: string; access: string; created_by: string | null }>("SELECT id,cells,access,created_by FROM rows WHERE id=? AND page_id=?", rid, page.id));
+    if (shown)
+      for (const r of await visibleRows(reader, page, stored.filter((r): r is NonNullable<typeof r> => !!r && !(channel && r.access === "private"))))
+        titles.set(r.id, (depth < DEEPEST ? await recordTitle(fields, JSON.parse(r.cells), locale, { reader, channel }, depth + 1) : "") || say("Ohne Titel", "Untitled"));
+  }
+  return ids.map((rid) => titles.get(rid) ?? say("Nicht verfügbar", "Not available"));
+}
+
+export async function recordTitle(fields: Field[], cells: Row["cells"], locale: Locale = contentLocale(), who: TitleReader = {}, depth = 0): Promise<string> {
   const field: Field = fields[0] ?? { id: "title", name: "", type: "text" };
   const value = cells[field.id];
   if (field.type === "person")
     return (await mapAsync(personIds(value).slice(0, 20), async (uid) => (await one<{ name: string }>("SELECT name FROM users WHERE id=?", uid))?.name ?? ""))
       .filter(Boolean)
       .join(", ");
-  // Titles of other databases follow their own rights: none here.
-  if (field.type === "relation") return "";
+  // Titles of other databases follow their own rights: none without a reader.
+  if (field.type === "relation") return (await linkedTitles(field, value, locale, who, depth)).join(", ");
   return cellLabel(field, value, { fields, tag: localeTag(locale) });
 }

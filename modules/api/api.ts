@@ -7,6 +7,7 @@ import { rescuePageDocument, rescueRowDocument } from "@/modules/documents/docum
 import { withReadMemo } from "@/modules/platform/read-memo";
 import { withRowActivity } from "@/modules/platform/row-activity-context";
 import { applyImportUpdates, importMatchInput, planImportMatch, previewImportMatch } from "@/modules/databases/import-update";
+import { UNREAD_SHOWN, unreadValue, type UnreadValue } from "@/modules/databases/import-unread";
 import { applyRelationMatch, previewRelationMatch, relationMatchInput } from "@/modules/databases/import-relations";
 import { checkedNewCells, checkImportedRows, relationMatchKeys } from "@/modules/databases/client-cells";
 import { importedAuthor, importedTime, importNotes, keepTicketNumbers, NOTES_PER_CALL, parseNotes, requireImportToken, type ImportNote } from "@/modules/databases/record-import";
@@ -75,6 +76,7 @@ import { adminSetSettingsLevel, setUserSettingsLevel, userSettingsLevel } from "
 import { adminResetFeatureModules, applyModulesToAll, setUserFeatureModules, userFeatureModules } from "@/modules/feature-modules/user-feature-modules";
 import { addedOffFields, addedOffViews, kindModule, moduleOffError, modulesOff, pageModule, refuseOffCommand, requireModule } from "@/modules/feature-modules/instance-modules";
 import { moduleOffIn, refuseWorkspaceOffCommand, requireModuleIn, setWorkspaceModules, workspaceModuleOffError, workspaceModulesOff } from "@/modules/feature-modules/workspace-modules";
+import { addIcal, readNewIcal, removeIcal, updateIcal } from "@/modules/home/ical-calendars";
 import { featureContentCounts } from "@/modules/feature-modules/feature-content";
 import { deleteWorkspaceFont, fontNameSchema, importLook, renameWorkspaceFont, saveWorkspaceTheme, setPersonalLook, setPlainLook, userLook, workspaceLook } from "@/modules/appearance/workspace-fonts";
 import { personalLookPatchSchema, personalLookSchema, workspaceThemeSchema } from "@/modules/appearance/workspace-theme";
@@ -95,6 +97,7 @@ import { addDomain, removeDomain, savePublicationTheme } from "@/modules/publish
 import { afterEncryptedPageCreate, e2eeCommand, guardEncryptedCommand, isEncryptedPage, makeSpaceEncrypted, requirePlaintext } from "@/modules/auth/e2ee-server";
 import { emergencyCommand } from "@/modules/auth/emergency-access";
 import { deadmanCommand } from "@/modules/auth/dead-man-switch";
+import { deleteSavedProvider, saveSavedProvider, switchProvider } from "@/modules/ai/saved-providers";
 import { saveInstanceAi, saveUserAiProvider, setUserAiPolicy } from "@/modules/ai/settings";
 import { saveUserAiPrefs } from "@/modules/ai/model-policy";
 import { saveImageLibraryKey } from "@/modules/files/image-library-key";
@@ -175,7 +178,7 @@ import { editActions, recentVisits, recordPageEdit, setFollowing } from "@/modul
 import { commentRecipients, commentTextMentions, mayHearComment } from "@/modules/document-model/comment-recipients";
 import { MAX_ARCHIVE_ROWS } from "@/modules/import-export/archive-limits";
 import { setPersonalFilters } from "@/modules/databases/personal-filters-server";
-import { setPropertiesCollapsed, setRecordPropertiesCollapsed, setRecordRelatedCollapsed } from "@/modules/document-model/page-view-prefs";
+import { setPropertiesCollapsed, setRecordPropertiesCollapsed, setRecordRelatedCollapsed, setLastView } from "@/modules/document-model/page-view-prefs";
 import { saveSidebarState, sidebarState, sidebarStateInput } from "@/modules/app-shell/sidebar-state";
 import { changeDocTask, deleteDocTask, indexPageTasks, markTasksSeen, reindexRowTasks, restoreDocTask, syncDocTasks } from "@/modules/tasks/doc-tasks";
 import { taskBadges } from "@/modules/tasks/task-badges";
@@ -346,6 +349,8 @@ import { validateDatabaseRelations } from "@/modules/database-model/related-data
 import { configureRelation } from "@/modules/databases/two-way-relations";
 import { restoreRelationPairs, pairedFields } from "@/modules/database-model/relation-sync";
 import { duplicatePageTree, withDeferredCopyPlacement } from "@/modules/documents/page-tree";
+import { movePlaces } from "@/modules/documents/move-places";
+import { hasConnectedApps } from "@/modules/auth/oauth";
 import { privateSpaceOf, requireCopyBeside, requireTakeOut } from "@/modules/workspaces/private-spaces";
 import { PAGES_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { applyStarterTemplate, starterTemplates } from "./starter-templates";
@@ -680,6 +685,9 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     updateNotes: await userUpdateNotes(user),
     // The settings level (#294, modules/settings-kit/settings-level.ts).
     settingsLevel: await userSettingsLevel(user.id),
+    // An app is connected (#1862, modules/auth/oauth.ts): Settings shows where to
+    // disconnect it at every level.
+    ...((await hasConnectedApps(user)) && { connectedApps: true }),
     // The features the person switched off (#378, modules/instance/feature-modules.ts).
     modules: await userFeatureModules(user.id, workspace.id),
     pages,
@@ -1071,6 +1079,9 @@ async function runCommand(
   // Who could take over a team's booking (#1656): their calendars are asked
   // before the transaction, never inside it.
   const freeForBooking = action === "appointments.host" && !withinTransaction ? await askHandover(user, b) : undefined;
+  // A calendar by iCal link (#1924): the other server is asked before the
+  // transaction, never inside it.
+  const newIcal = action === "icalCalendar.add" && !withinTransaction ? await readNewIcal(user, b) : undefined;
   const pid = () => uuid.parse(b.pageId);
   const wid = () => uuid.parse(b.workspaceId);
   const write = async () => {
@@ -1079,10 +1090,9 @@ async function runCommand(
     // Changing a protected page counts as activity: its space stays
     // unlocked for another 15 minutes (#950).
     await renewWhileEditing(user, p);
-    if (
-      p.locked &&
-      !["page.update", "page.delete", "page.snapshot"].includes(action)
-    )
+    // page.update checks itself: taking the write protection off goes through.
+    // A duplicate leaves the original as it is; the copy may be edited (#1934).
+    if (p.locked && !["page.update", "page.snapshot", "page.duplicate"].includes(action))
       throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
     // A page whose kind is switched off for the instance (#386) is kept
     // read-only: renaming, moving, deleting and versions stay.
@@ -1221,6 +1231,16 @@ async function runCommand(
       case "admin.ai":
         result = await saveInstanceAi(user, b);
         break;
+      // The instance's other saved providers (#1912, modules/ai/saved-providers.ts).
+      case "admin.aiProvider.save":
+        result = await saveSavedProvider(user, "instance", b);
+        break;
+      case "admin.aiProvider.use":
+        result = await switchProvider(user, "instance", b);
+        break;
+      case "admin.aiProvider.delete":
+        result = await deleteSavedProvider(user, "instance", b);
+        break;
       // The Pexels or Pixabay key of the image library (#831, #1128, modules/files/image-library.ts).
       case "admin.imageLibrary":
         result = await saveImageLibraryKey(user, b);
@@ -1241,6 +1261,16 @@ async function runCommand(
         break;
       case "ai.provider":
         result = await saveUserAiProvider(user, b);
+        break;
+      // The person's other saved providers (#1912).
+      case "ai.provider.save":
+        result = await saveSavedProvider(user, "user", b);
+        break;
+      case "ai.provider.use":
+        result = await switchProvider(user, "user", b);
+        break;
+      case "ai.provider.delete":
+        result = await deleteSavedProvider(user, "user", b);
         break;
       case "ai.rule":
         result = await setAiRule(user, b);
@@ -2212,10 +2242,12 @@ async function runCommand(
             icon_size: iconSizeSchema.optional(),
           })
           .parse(b.patch);
+        // A read-only page changes in nothing but that switch, its title, icon
+        // and appearance included (#1934).
+        if (p.locked && data.locked !== false && Object.keys(data).some((key) => key !== "locked"))
+          throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
         if (data.full_width_below && p.kind !== "folder") throw new HttpError(400, NOT_A_FOLDER);
         if (data.cover !== undefined || data.cover_position !== undefined) {
-          if (p.locked && data.locked !== false)
-            throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
           if (
             b.coverBase &&
             JSON.stringify(appearanceSchema.parse(b.coverBase)) !==
@@ -2366,6 +2398,9 @@ async function runCommand(
           for (const child of await descendants(p.id))
             if (child !== p.id) covered.add(child);
         const roots = pages.filter((p) => !covered.has(p.id));
+        // Which one is read-only the single command's answer does not say (#1934).
+        if ((operation === "delete" || operation === "move") && roots.some((p) => p.locked))
+          throw new HttpError(409, "Die Auswahl enthält schreibgeschützte Seiten. Hebe zuerst ihren Schreibschutz auf.");
         const created: string[] = [];
         let previous: string | undefined;
         const each = async () => {
@@ -2424,6 +2459,17 @@ async function runCommand(
           foreign: destination.id === p.space_id ? [] : (await moveForeignMeta(await descendants(p.id), { workspaceId: destination.workspace_id, spaceId: sid })),
           target: { workspaceId: destination.workspace_id, spaceId: sid, spaceName: destination.name },
         };
+        break;
+      }
+      // Which destinations of a workspace page.move accepts for the page or
+      // a selection (modules/documents/move-places.ts): the dialogs offer only those.
+      case "page.movePlaces": {
+        const ids = b.pageIds ? [...new Set(z.array(uuid).min(1).max(PAGES_BULK_MAX).parse(b.pageIds))] : [pid()];
+        const pages = await mapAsync(ids, async (moving) => await requirePage(user, moving, true));
+        if (pages.some((p) => p.locked)) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
+        const subtree = new Set<string>();
+        for (const p of pages) if (!subtree.has(p.id)) for (const child of await descendants(p.id)) subtree.add(child);
+        result = await movePlaces(user, pages, [...subtree], b.toWorkspaceId ? uuid.parse(b.toWorkspaceId) : pages[0].workspace_id);
         break;
       }
       case "page.move": {
@@ -2684,6 +2730,10 @@ async function runCommand(
       case "view.personalFilters":
         result = await setPersonalFilters(user, b);
         break;
+      // The view the person has open: the database opens there next time.
+      case "database.lastView":
+        result = await setLastView(user, b);
+        break;
       // Records of a feed view folded or open (#981).
       case "database.feedFolds":
         result = await setFeedFolds(user, b);
@@ -2882,7 +2932,7 @@ async function runCommand(
         await restoreTrashedPage(user, b);
         break;
       // Archive (#806, modules/document-model/page-archive.ts): rights as for moving or
-      // deleting the page, a locked page too.
+      // deleting the page.
       case "page.archive":
         result = await archivePageTree(user, b);
         break;
@@ -3149,6 +3199,7 @@ async function runCommand(
             html: string;
             html_gzip: Uint8Array | null;
             title: string;
+            kind: string | null;
             appearance: string | null;
           }>(
             "SELECT * FROM snapshots WHERE id=? AND page_id=?",
@@ -3344,7 +3395,8 @@ async function runCommand(
           // Tag-backed properties: values become tags again where allowed (#79).
           await reconcileTagFields(user, p.id);
         }
-        await orm.update(pagesTable).set({ title: s.title ?? null, updated_at: nowText() }).where(eq(pagesTable.id, p.id));
+        // A version of unsent changes is named after the device, not the page.
+        await orm.update(pagesTable).set({ title: (s.kind === "unsent" ? p.title : s.title) ?? null, updated_at: nowText() }).where(eq(pagesTable.id, p.id));
         break;
       }
       case "database.update": {
@@ -3984,7 +4036,23 @@ async function runCommand(
         // different letter case takes the option's spelling).
         const options = addImportedOptions(targetFields, imported);
         const importFields = options.fields;
-        for (const cells of imported) validateImportedCells(importFields, cells, isText(b.timeZone) ? b.timeZone : undefined);
+        // `skipUnreadable`: values their property cannot hold are left out
+        // and counted, instead of refusing the import (modules/databases/import-unread.ts).
+        const unreadable: { count: number; values: UnreadValue[] } | null = b.skipUnreadable === true ? { count: 0, values: [] } : null;
+        const leftOut = new Map<number, string[]>();
+        imported.forEach((cells, i) =>
+          validateImportedCells(
+            importFields,
+            cells,
+            isText(b.timeZone) ? b.timeZone : undefined,
+            unreadable
+              ? (f, value) => {
+                  if (unreadable.count++ < UNREAD_SHOWN) unreadable.values.push(unreadValue(i, f, value));
+                  leftOut.set(i, [...(leftOut.get(i) ?? []), f.id]);
+                }
+              : undefined,
+          ),
+        );
         if (options.added.length) {
           await autoDatabaseSnapshot(user, await write());
           await orm
@@ -4013,6 +4081,10 @@ async function runCommand(
         // others are added (or skipped); `contents` and `documents` go only
         // with the added ones.
         const plan = match ? await planImportMatch(user, await write(), importFields, match, imported) : null;
+        // A record that is updated keeps the value it has there.
+        plan?.forEach((p, i) => {
+          if (p.kind === "update") for (const key of leftOut.get(i) ?? []) delete imported[i][key];
+        });
         const updates = plan ? plan.flatMap((p, i) => (p.kind === "update" ? [{ id: p.id, cells: imported[i] }] : [])) : [];
         const toAdd = plan ? plan.flatMap((p, i) => (p.kind === "add" ? [i] : [])) : imported.map((_, i) => i);
         // Kept ticket numbers: a record whose number is taken or unreadable
@@ -4040,6 +4112,7 @@ async function runCommand(
           newOptions: options.added,
           ...(!!newFields.length && { newFields: newFields.map((f) => f.id) }),
           ...(!!relations && { relations }),
+          ...(!!unreadable && { unreadable }),
           ...(plan && {
             updated: changed.updated,
             unchanged: changed.unchanged,
@@ -5587,6 +5660,16 @@ async function runCommand(
         break;
       case "calendarSync.disconnect":
         await disconnectCalendar(user, b);
+        break;
+      // A person's calendars by iCal link (#1924, modules/home/ical-calendars.ts).
+      case "icalCalendar.add":
+        result = await addIcal(user, b, newIcal);
+        break;
+      case "icalCalendar.update":
+        result = await updateIcal(user, b);
+        break;
+      case "icalCalendar.remove":
+        await removeIcal(user, b);
         break;
       // A meeting note for an appointment of a journal day (modules/meetings/meeting-notes.ts).
       case "meeting.note":

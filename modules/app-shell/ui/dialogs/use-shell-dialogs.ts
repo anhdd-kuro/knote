@@ -58,6 +58,8 @@ export function useShellDialogs({ props }: { props: WorkspaceAppProps }) {
     purge?: boolean;
     // Straight to deleting (a sub-space's "Löschen", #909).
     remove?: boolean;
+    // Straight to the protection password.
+    protection?: boolean;
   } | null>(null);
   const [history, setHistory] = useState(false);
   const [reminderFor, setReminderFor] = useState<PageReminderTarget | null>(null);

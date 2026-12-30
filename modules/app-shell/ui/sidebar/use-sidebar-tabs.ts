@@ -36,6 +36,8 @@ export function useSidebarTabs({ core, env, frames, places, prefs, treeUi }: { c
   const featureOffFor = { guest: !!boot.workspace.guest, owner: boot.workspace.role === "owner", admin: !!boot.user.isAdmin };
   // Scheduled meetings (#953): on for the workspace (opt-in), full members only.
   const meetingsShown = featureShown("scheduling") && !boot.workspace.guest;
+  // Planning a meeting needs a right to write in the workspace.
+  const mayPlanMeetings = meetingsShown && boot.workspace.role !== "viewer";
   const sidebarTabsOn = useSidebarTabsPref();
   const calendarShown = (featureShown("calendar") || meetingsShown) && !boot.workspace.guest;
   // The Mail tab while the instance offers the mail client to this person
@@ -257,6 +259,6 @@ export function useSidebarTabs({ core, env, frames, places, prefs, treeUi }: { c
     showToast({ text: t("Ansicht in der Seitenleiste abgelegt", "View added to the sidebar") });
   });
   useSubscription(() => watchSidebarViewShortcut(addViewShortcut), []);
-  return { chatShown, meetingsShown, calendarShown, featureOffFor, mailShown, layout, visibleTabs, tabItems, tabNamesHidden, setTabNamesHidden, resetTab, sidebarTabs, chooseStacked, editLayout, moveTab, tabPresets, addTab, renamingTab, tabRowShown, setRenamingTab, renameTab, setTabIcon, removeTab, sidebarTabsOn, drawerFilter, setDrawerFilter, touchHandles, setTouchHandles, tabsPossible, tabsActive, sidebarTab, tabsVisited, chooseSidebarTab, sidebarTabKey };
+  return { chatShown, meetingsShown, mayPlanMeetings, calendarShown, featureOffFor, mailShown, layout, visibleTabs, tabItems, tabNamesHidden, setTabNamesHidden, resetTab, sidebarTabs, chooseStacked, editLayout, moveTab, tabPresets, addTab, renamingTab, tabRowShown, setRenamingTab, renameTab, setTabIcon, removeTab, sidebarTabsOn, drawerFilter, setDrawerFilter, touchHandles, setTouchHandles, tabsPossible, tabsActive, sidebarTab, tabsVisited, chooseSidebarTab, sidebarTabKey };
 }
 export type SidebarTabsState = ReturnType<typeof useSidebarTabs>;

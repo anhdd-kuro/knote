@@ -14,9 +14,9 @@ A database has as many views as you like, with their own layout, filters, sortin
 
 Click **+** beside the tabs, optionally name the view and choose a layout. {since=0.15.1} **View settings** opens **Layout**, **Property visibility**, **Filter**, **Sort** and **Group** on the right. **Esc** goes back. Phones use **View and properties**. **+ Filter** adds a condition below the tabs. Open **…** for imports and exports or the arrow beside **New** for templates.
 
-Click the active tab, right-click any tab or long-press for settings, links, sidebar shortcuts, duplication and deletion. Drag to reorder or double-click to rename. **View settings → Layout** turns a gallery into a table, for example; filters, sorting, grouping and properties stay. Deleting a view keeps its records. The last view cannot be deleted.
+Click the active tab, right-click any tab or long-press for settings, links, sidebar shortcuts, duplication and deletion. Drag to reorder or double-click to rename. **View settings → Layout** turns e.g. a gallery into a table; filters, sorting, grouping and properties stay. Deleting a view keeps its records. The last view cannot be deleted.
 
-The starred **default view** opens first. Otherwise the first tab opens.
+On your first visit, the starred **default view** opens. Without one, the first tab opens. {since=0.17.1} Later, your last view opens across devices. Direct view links take precedence.
 
 ## Reordering records by dragging
 
@@ -36,7 +36,7 @@ Drag **⋮⋮** in tables, lists, feeds, boards and galleries. With a mouse, dra
 - **Grouping:** **View settings → Group** → **Group by** (**No grouping** by default) groups the table, **Sub-groups by** adds a level and **More levels …** up to five. Groups fold and show summaries.
 - **Freeze columns** {since=0.15.0}: the title column stays in place while the table scrolls sideways. **Freeze column** in the [column menu](/properties-and-formulas#column-header-menu) keeps more at the left, **Unfreeze column** lets them go; their cells stay editable. On a phone only the first stays (at most 40 % wide).
 - **Pages** {since=0.15.0} under **More settings**: 20 to 200 records per page instead of loading while scrolling, turned in the footer ("1–50 of 65,904"). A new search, filter or sort starts on page 1.
-- When you scroll down, the header row with the column names stays at the top – also in documents, open records and the split view. It scrolls sideways with the rows. {since=0.9.7}
+- Column headers stay visible and scroll horizontally with rows, including in documents, open records and split view. {since=0.9.7}
 - **Wrap cells** under **More settings** shows the whole content of every cell: text wraps, multi-selects, relations and people run onto several lines, at most ten lines per cell, then "…". Applies to everyone, also in linked databases and published tables. {since=0.12.3} Click adjacent Files thumbnails to browse images. {since=0.16.0} Without this setting a row stays low: of options, people and relations it shows the first four, followed by the number of the others ("+3"). {since=0.17.1}
 - **More settings** offers **Alternate row shading** {since=0.16.0} and **Table style** {since=0.16.0}. **Classic** (default) adds borders, column dividers and shaded headers. **Minimal** uses light row dividers only. **Collapse all groups** and **Expand all groups** appear at the end of the tabs (hover on desktop).
 
@@ -56,17 +56,19 @@ The kanban view groups cards into columns, for example by status, select, person
 
 ## Calendar
 
-Month, week and day view by a date field.
+Month, week and day by a date field.
 
 - Week and day: an hourly grid with an all-day row, overlaps side by side.
+- **Week overview** replaces the hourly grid with large day cells, all-day records first, then timed records. Phones show two columns. The eighth cell shows the first day of next week. {since=0.17.1}
+- **Week numbers** follow ISO 8601 for Monday starts. For Sunday starts, week 1 includes 1 January. {since=0.17.1}
 - Move appointments in 15-minute steps, extend or shorten them at their edges.
-- Drag whole-day entries (month view and the all-day row) to another day with the mouse, on touch devices after holding them briefly {since=0.16.1}; the target day gets a dashed outline, <kbd>Esc</kbd> cancels. With the keyboard, ++Alt ←/→++ moves a focused entry by one day, ++Alt ↑/↓++ in the month view by one week.
-- Every view has its own time zone (else the browser's); when it differs from your device's, it shows below the header, otherwise in the options. {since=0.11.0}
-- The **week start** (Monday or Sunday) can be set per view; without a setting it follows the reader's language – Sunday in [English (US)](/languages), Monday otherwise.
+- Drag whole-day entries (month view and the all-day row) to another day with the mouse, on touch devices after holding them briefly {since=0.16.1}; <kbd>Esc</kbd> cancels. With the keyboard, ++Alt ←/→++ moves a focused entry by one day, ++Alt ↑/↓++ in the month view by one week.
+- Each view defaults to the browser’s time zone. A different zone appears below the header, otherwise in options. {since=0.11.0}
+- Set **week start** per view. It defaults to Sunday in [English (US)](/languages), Monday otherwise.
 - In week and day, ++Alt ↑/↓++ moves by 15 minutes.
-- **Header:** the month at the left, **Subscribe** and **‹ Today ›** at the right. The **Calendar options** hold the view (month, week, day), date property, open as, weekends, icons, **Wrap titles**, week start, **Go to date**, time zone and **Plan a meeting**. {since=0.15.1}
+- **Header:** the month at the left, **Subscribe** and **‹ Today ›** at the right. The **Calendar options** hold the view (month, week, week overview, day), week numbers, date property, open as, weekends, icons, **Wrap titles**, week start, **Go to date**, time zone and **Plan a meeting**. {since=0.15.1}
 - New records: a month day's **+** (on hover or by keyboard), an hour or **All day +**. Records over several days are one bar per week; right-clicking opens their menu with **Edit date …**. {since=0.15.1}
-- Records without a date are listed below the calendar in steps of 100; **Show … more** brings the next ones. {since=0.17.1}
+- Below the calendar, **Show … more** loads undated records in batches of 100. {since=0.17.1}
 - **On a phone** {since=0.11.0}: the month shows all seven days with the titles as short bars. A tap on a day lists its records below – with the ⋮⋮ handle to move, the calendar icon for the date and **+ New**. The week shows three days at a time and swipes sideways.
 
 ### Subscribe to a calendar
@@ -77,11 +79,11 @@ Month, week and day view by a date field.
 
 In the same dialog, **Set up access** sets up sync with Apple Calendar, Thunderbird or DAVx⁵ (Android). Events you add, move, rename or delete there land in the database. {since=0.13.0} New events get the values the view's filters require (e.g. the assignee), here and with calendar sync.
 
-- **Credentials**: you get a server, a username and a password that is shown only once.
+- **Credentials** include server, username and a password shown only once.
 - **Apple**: **Set up in Apple Calendar** downloads a configuration profile with the account – install it under Settings → **Profile Downloaded**. Several calendars at once: **Settings → Calendars & issues → On iPhone, iPad and Mac**. By hand: Add account → Other → CalDAV account, type “Manual”.
 - **Thunderbird and DAVx⁵**: they take the calendar address directly.
-- **Several devices**: each profile gets its own access, so a calendar set up on the Mac keeps working when you install the profile on the iPhone. **End access** or **Create new password** ends all accesses to this calendar, those of profiles included.
-- **Permissions**: your own rights apply – whoever can only read the database cannot change anything from the calendar.
+- **Several devices** work independently because each profile gets separate access. **End access** or **Create new password** revokes all access to this calendar, including profiles.
+- **Permissions** carry over. Read-only database access also prevents calendar edits.
 
 Google Calendar: see the calendar sync below.
 

@@ -3,19 +3,27 @@
 // meeting dialog of the workspace (modules/app-shell/ui/workspace-app.tsx listens for
 // PLAN_MEETING_EVENT), with a record in this calendar for the meeting.
 // Shown while the feature "scheduling" is on.
+import { createContext, useContext } from "react";
 import { CalendarCheck } from "@phosphor-icons/react";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { useT } from "@/modules/i18n/ui/i18n";
 
 export const PLAN_MEETING_EVENT = "flowplan:plan-meeting";
-export type PlanMeeting = { calendar?: { pageId: string; viewId: string }; start?: number };
+// `allDay`: opens as a whole-day meeting. `onPlanned`: stays where it was
+// opened ("Alle Kalender", #1901) instead of going to the meeting.
+export type PlanMeeting = { calendar?: { pageId: string; viewId: string }; start?: number; allDay?: boolean; onPlanned?: () => void };
 export const planMeeting = (detail: PlanMeeting = {}) => window.dispatchEvent(new CustomEvent<PlanMeeting>(PLAN_MEETING_EVENT, { detail }));
+
+// Viewers of the workspace plan no meetings (modules/calls/meetings.ts
+// createMeeting refuses it): the buttons are not shown to them.
+export const MayPlanMeetings = createContext(true);
 
 export function ScheduleButton({ pageId, viewId, editable }: { pageId: string; viewId: string; editable: boolean }) {
   const t = useT();
   const shown = moduleShownIn(useHiddenModules(), "scheduling");
-  if (!shown) return null;
+  const mayPlan = useContext(MayPlanMeetings);
+  if (!shown || !mayPlan) return null;
   return (
     <button type="button" className="button compact" onClick={() => planMeeting(editable ? { calendar: { pageId, viewId } } : {})}>
       <CalendarCheck size={15} /> {t("Meeting planen", "Plan a meeting")}

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
-import { viewTabs } from "./database-controls";
+import { openView, viewTabs } from "./database-controls";
 
 // Switching database views cross-fades (#338, modules/screens/ui/database-view.tsx,
 // app/globals.css). While a view transition runs the browser hit-tests
@@ -111,3 +111,24 @@ for (const motion of ["full", "reduced"] as const)
       await Promise.allSettled([command({ action: "page.delete", pageId: db.id })]);
     }
   });
+
+test("a database opens in the view the person had open last; a link that names a view wins", async ({ page }) => {
+  const { db, command } = await fixture(page);
+  const current = (name: string) => expect(viewTabs(page).getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "true", { timeout: 30_000 });
+  const stored = async () => z.string().nullish().parse((await (await page.request.get(`/api/pages/${db.id}`)).json()).lastView) ?? null;
+  try {
+    await page.goto(`/#page=${db.id}`);
+    await current("Liste");
+    await openView(page, "Tabelle");
+    await current("Tabelle");
+    await expect.poll(stored).toBe("table");
+    await page.reload();
+    await current("Tabelle");
+    await page.goto("/#home");
+    await expect(viewTabs(page)).toHaveCount(0);
+    await page.goto(`/#page=${db.id}&view=list`);
+    await current("Liste");
+  } finally {
+    await Promise.allSettled([command({ action: "page.delete", pageId: db.id })]);
+  }
+});

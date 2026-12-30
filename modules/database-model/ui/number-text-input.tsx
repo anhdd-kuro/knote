@@ -3,7 +3,7 @@
 // counts whatever the browser's language ("25000,50" is 25000.5; a number
 // input in English dropped the comma). What cannot be read is marked
 // invalid and not passed on. Rules: modules/database-model/number-input.ts.
-import { useMemo, useRef, useState, type ComponentProps } from "react";
+import { useMemo, useRef, useState, type ComponentProps, useId } from "react";
 import { LANGUAGES } from "@/modules/i18n/i18n";
 import { isCellNumber, isCellText } from "@/modules/database-model/empty-value";
 import { decimalSeparator, numberDraft, parseNumberInput, type DecimalSeparator } from "@/modules/database-model/number-input";
@@ -36,6 +36,7 @@ export function NumberTextInput({
   value,
   onValue,
   onUnreadable,
+  explain = false,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange" | "type" | "defaultValue"> & {
   value: Row["cells"][string];
@@ -43,6 +44,8 @@ export function NumberTextInput({
   onValue: (value: number | null) => void;
   // That text, where the form itself refuses it (surveys).
   onUnreadable?: (text: string) => void;
+  // Says below the field what is wrong, where no form does (filters).
+  explain?: boolean;
 }) {
   const decimal = useDecimalSeparator();
   const message = useNotANumber();
@@ -61,7 +64,8 @@ export function NumberTextInput({
   useLayoutSync(() => {
     input.current?.setCustomValidity(invalid ? message : "");
   }, [invalid, message]);
-  return (
+  const hint = useId();
+  const field = (
     <input
       {...props}
       ref={input}
@@ -69,6 +73,7 @@ export function NumberTextInput({
       inputMode="decimal"
       autoComplete="off"
       aria-invalid={invalid || undefined}
+      aria-describedby={explain && invalid ? hint : props["aria-describedby"]}
       title={invalid ? message : props.title}
       value={draft}
       onChange={(e) => {
@@ -80,5 +85,16 @@ export function NumberTextInput({
         else onUnreadable?.(text);
       }}
     />
+  );
+  if (!explain) return field;
+  return (
+    <>
+      {field}
+      {invalid && (
+        <small id={hint} className="field-error" role="alert">
+          {message}
+        </small>
+      )}
+    </>
   );
 }

@@ -1,13 +1,16 @@
 "use client";
 // The sidebar's Mail tab (docs/specs/mail.md, part 3; modules/chat/sidebar-tabs.ts):
 // the unified inbox, then each account with its folders – special ones
-// first, with their icons and unread counts – and "Konto hinzufügen".
+// first, with their icons and unread counts – and "Konto hinzufügen". An
+// account's heading collapses it to the folders chosen for that
+// (./collapsed-folders-dialog.tsx, modules/mail/mail-app/sidebar-folders.ts).
 // Locked or not set up yet, one row that leads to the mail screen. Loaded
 // only when the tab is first opened (modules/app-shell/ui/workspace-app.tsx).
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { useState } from "react";
-import { ArrowClockwise, DotsThree, GearSix, LockSimple, PencilSimple, Plus, Stack, Trash, EnvelopeSimple, NotePencil, ShareNetwork, SignOut } from "@phosphor-icons/react";
+import { ArrowClockwise, DotsThree, GearSix, LockSimple, ListChecks, PencilSimple, Plus, Stack, Trash, EnvelopeSimple, NotePencil, ShareNetwork, SignOut } from "@phosphor-icons/react";
 import { accountLabel, type MailAccount } from "@/modules/mail/mail-app/accounts";
+import { countsUnread, foldersWhenCollapsed, hiddenUnread, loadCollapsedAccounts, saveCollapsedAccount, withCollapsed } from "@/modules/mail/mail-app/sidebar-folders";
 import { INBOX, mailHash, UNIFIED, type MailPlace } from "@/modules/shared/mail-app-route";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
@@ -17,6 +20,7 @@ import { CountBadge, EmptyState, IconButton, ListRow, SectionHeader, Button } fr
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
 import { FolderIcon, folderName } from "./folder-icon";
 import { AccountDialog } from "./account-dialog";
+import { CollapsedFoldersDialog } from "./collapsed-folders-dialog";
 import { ShareDialog } from "./share-dialog";
 import { MailCtx, mailErrorText, useMail, useMailContext, type MailContext } from "./use-mail";
 import { unreadKey, type ShareMeta } from "./runtime";
@@ -25,6 +29,14 @@ import "@/modules/mail/ui/mail.css";
 
 const refreshFailed = (cause: unknown) => {
   console.warn("Mail: folders not refreshed", cause);
+};
+
+const deviceStorage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 };
 
 // "Geteilt mit …" under a mailbox one shared.
@@ -62,7 +74,7 @@ function AssignedToMe({ account }: { account: MailAccount }) {
 export default function SidebarMail({ ctx, current }: { ctx: MailContext; current: MailPlace | null }) {
   return (
     <MailCtx.Provider value={ctx}>
-      <SidebarMailBody current={current} />
+      <SidebarMailBody key={ctx.userId} current={current} />
     </MailCtx.Provider>
   );
 }
@@ -73,6 +85,12 @@ function SidebarMailBody({ current }: { current: MailPlace | null }) {
   const { runtime, snapshot } = useMail();
   const [editing, setEditing] = useState<MailAccount | "new" | null>(null);
   const [sharing, setSharing] = useState<MailAccount | null>(null);
+  const [choosing, setChoosing] = useState<MailAccount | null>(null);
+  const [collapsedAccounts, setCollapsedAccounts] = useState(() => loadCollapsedAccounts(deviceStorage(), ctx.userId));
+  const collapse = (account: string, on: boolean) => {
+    setCollapsedAccounts((list) => withCollapsed(list, account, on));
+    saveCollapsedAccount(deviceStorage(), ctx.userId, account, on);
+  };
   const go = (place: Partial<MailPlace>) => ctx.navigate(mailHash(place));
   if (snapshot.phase === "loading") return <ListSkeleton rows={4} />;
   if (snapshot.phase !== "unlocked")
@@ -130,11 +148,24 @@ function SidebarMailBody({ current }: { current: MailPlace | null }) {
         const share = snapshot.shares[account.id] ?? null;
         const firstShared = !!share && (index === 0 || !snapshot.shares[sorted[index - 1].id]);
         const owner = !share || share.role === "owner";
+        const collapsed = collapsedAccounts.includes(account.id);
+        const shown = folders && collapsed ? foldersWhenCollapsed(folders, snapshot.settings.collapsedFolders, account.id, here?.account === account.id ? here.folder : null) : folders;
+        const hidden = folders && shown && collapsed ? hiddenUnread(folders, shown, (path) => snapshot.unread[unreadKey(account.id, path)] ?? 0) : null;
         return (
           <section key={account.id} className="mail-sidebar-account" data-shared={share ? "" : undefined}>
             {firstShared && <h3 className="mail-sidebar-group">{t("Geteilte Postfächer", "Shared mailboxes")}</h3>}
             <SectionHeader
-              label={accountLabel(account)}
+              label={
+                <>
+                  <span className="mail-sidebar-account-name">{accountLabel(account)}</span>
+                  {!!hidden?.count && (
+                    <CountBadge count={hidden.count} emphasis={hidden.inbox} label={t(`${hidden.count} ungelesen in ausgeblendeten Ordnern`, `${hidden.count} unread in hidden folders`)} />
+                  )}
+                </>
+              }
+              collapsed={collapsed}
+              onToggle={() => collapse(account.id, !collapsed)}
+              controls={`mail-folders-${account.id}`}
               actions={
                 <Dropdown.Root>
                   <Dropdown.Trigger asChild>
@@ -147,6 +178,10 @@ function SidebarMailBody({ current }: { current: MailPlace | null }) {
                         }}>
                         <ArrowClockwise />
                         {t("Ordner aktualisieren", "Refresh folders")}
+                      </Dropdown.Item>
+                      <Dropdown.Item className="dropdown-item" disabled={!folders?.length} onSelect={() => setChoosing(account)}>
+                        <ListChecks />
+                        {t("Ordner beim Einklappen …", "Folders when collapsed …")}
                       </Dropdown.Item>
                       {owner && (
                         <Dropdown.Item className="dropdown-item" onSelect={() => setEditing(account)}>
@@ -202,7 +237,7 @@ function SidebarMailBody({ current }: { current: MailPlace | null }) {
                 </Dropdown.Root>
               }
             />
-            {share && (
+            {share && !collapsed && (
               <p className="mail-sidebar-note muted">
                 {share.role === "owner" ? shareAudience(share, t) : t(`Geteilt von ${share.owner.name}`, `Shared by ${share.owner.name}`)}
               </p>
@@ -219,23 +254,25 @@ function SidebarMailBody({ current }: { current: MailPlace | null }) {
               </p>
             )}
             {!folders && connection?.state !== "error" && <p className="mail-sidebar-note muted">{t("Ordner werden geladen …", "Loading folders …")}</p>}
-            {folders?.map((folder) => {
-              const unread = snapshot.unread[unreadKey(account.id, folder.path)] ?? 0;
-              const name = folderName(folder, t);
-              return (
-                <ListRow
-                  key={folder.path}
-                  level={folder.use ? 0 : folder.depth}
-                  icon={<FolderIcon use={folder.use} />}
-                  title={name}
-                  disabled={!folder.selectable}
-                  active={isCurrent(account.id, folder.path)}
-                  current={isCurrent(account.id, folder.path) ? "page" : undefined}
-                  count={unread && folder.use !== "trash" && folder.use !== "junk" ? <CountBadge count={unread} emphasis={folder.use === "inbox"} label={t(`${unread} ungelesen`, `${unread} unread`)} /> : undefined}
-                  onClick={() => folder.selectable && go({ account: account.id, folder: folder.path })}
-                />
-              );
-            })}
+            <div id={`mail-folders-${account.id}`}>
+              {shown?.map((folder) => {
+                const unread = snapshot.unread[unreadKey(account.id, folder.path)] ?? 0;
+                const name = folderName(folder, t);
+                return (
+                  <ListRow
+                    key={folder.path}
+                    level={folder.use || collapsed ? 0 : folder.depth}
+                    icon={<FolderIcon use={folder.use} />}
+                    title={name}
+                    disabled={!folder.selectable}
+                    active={isCurrent(account.id, folder.path)}
+                    current={isCurrent(account.id, folder.path) ? "page" : undefined}
+                    count={unread && countsUnread(folder) ? <CountBadge count={unread} emphasis={folder.use === "inbox"} label={t(`${unread} ungelesen`, `${unread} unread`)} /> : undefined}
+                    onClick={() => folder.selectable && go({ account: account.id, folder: folder.path })}
+                  />
+                );
+              })}
+            </div>
           </section>
         );
       })}
@@ -249,6 +286,7 @@ function SidebarMailBody({ current }: { current: MailPlace | null }) {
         </p>
       )}
       {editing && <AccountDialog account={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {choosing && <CollapsedFoldersDialog account={choosing} onClose={() => setChoosing(null)} />}
       {sharing && <ShareDialog account={sharing} onClose={() => setSharing(null)} />}
     </nav>
   );

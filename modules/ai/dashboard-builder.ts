@@ -43,8 +43,8 @@ import { requireAi } from "./run";
 export const DASHBOARD_AI_LIMITS = { prompt: 1000, databases: 40, journals: 20, fields: 60, options: 30, views: 20, text: 2000 } as const;
 // The AI languages (modules/shared/prompts.ts AiLocale; the app sends aiLocale of
 // the reader's language, Japanese by default in this fork).
-const LOCALES = ["de", "en", "fr", "pl", "pt", "zh", "ru", "es", "hi", "ja"] as const satisfies readonly AiLocale[];
-const LANGUAGE = { de: "German", en: "English", fr: "French", pl: "Polish", pt: "Portuguese", zh: "Chinese", ru: "Russian", es: "Spanish", hi: "Hindi", ja: "Japanese" } as const satisfies Record<(typeof LOCALES)[number], string>;
+const LOCALES = ["de", "en", "fr", "pl", "pt", "pt-BR", "zh", "ru", "es", "hi", "ko", "ja"] as const satisfies readonly AiLocale[];
+const LANGUAGE = { de: "German", en: "English", fr: "French", pl: "Polish", pt: "European Portuguese", "pt-BR": "Brazilian Portuguese", zh: "Chinese", ru: "Russian", es: "Spanish", hi: "Hindi", ko: "Korean", ja: "Japanese" } as const satisfies Record<(typeof LOCALES)[number], string>;
 
 export const dashboardAiInput = z.object({
   pageId: z.uuid(),

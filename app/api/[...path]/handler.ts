@@ -156,6 +156,7 @@ import { bibliography, bibliographyForDoi, resolveDoi } from "@/modules/document
 import { BOARD_IMPORT_LIMITS } from "@/modules/whiteboards/whiteboard-import";
 import { importMarkdownRecords, markdownEntries } from "@/modules/import-export/markdown-records";
 import { captureTargets } from "@/modules/capture/capture";
+import { captureEntries } from "@/modules/mobile/capture-entries";
 import { sortQueue } from "@/modules/capture/inbox-sort";
 import { captureFields, captureRecords, captureUndo, capturePreview, desktopCaptureSave, desktopCaptureTargets } from "@/modules/capture/desktop-capture";
 import { MAX_CAPTURE_FILES } from "@/modules/mobile/mobile-capture";
@@ -185,6 +186,7 @@ import { userUnassignedTasks } from "@/modules/tasks/unassigned-tasks-pref";
 import { personalTasks } from "@/modules/tasks/personal-tasks";
 import { myTaskTarget, taskTargetDatabases, taskTargetJournals } from "@/modules/tasks/my-task-target";
 import { allCalendars } from "@/modules/home/all-calendars";
+import { icalEvent } from "@/modules/home/ical-calendars";
 import { homeAction, homeData, homeOptions } from "@/modules/home/home-widgets";
 import { localAccountInfo, localLoginEnabled } from "@/modules/auth/local-auth";
 import { unconfirmedOverview } from "@/modules/auth/unconfirmed-deletion";
@@ -947,6 +949,12 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
     if (path.length === 2 && path[0] === "capture" && path[1] === "records")
       return Response.json(
         await captureRecords(user, { target: url.searchParams.get("target") || undefined, field: url.searchParams.get("field"), q: url.searchParams.get("q") || "" }),
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    // Entries of databases a capture can be added to (#1930), by title.
+    if (path.length === 2 && path[0] === "capture" && path[1] === "entries")
+      return Response.json(
+        await captureEntries(user, { q: url.searchParams.get("q") || "", workspaceId: url.searchParams.get("workspace") || undefined }),
         { headers: { "Cache-Control": "no-store" } },
       );
     // "Eingang sortieren" (#940, modules/capture/inbox-sort.ts): the items of the
@@ -2165,6 +2173,10 @@ async function handlePOST(
     // "Alle Kalender" (#1738, modules/home/all-calendars.ts): reads as well.
     if (path.length === 2 && path[0] === "home" && path[1] === "calendars")
       return Response.json(await allCalendars(user, await readJsonLimited(req, 50_000, "Anfrage zu groß.")), { headers: { "Cache-Control": "no-store" } });
+    // One event of an iCal calendar there, with its place and description
+    // (#1924, modules/home/ical-calendars.ts).
+    if (path.length === 3 && path[0] === "home" && path[1] === "calendars" && path[2] === "event")
+      return Response.json(await icalEvent(user, await readJsonLimited(req, 5_000, "Anfrage zu groß.")), { headers: { "Cache-Control": "no-store" } });
     // The filter of the relation picker (#1694, modules/databases/relation-matching.ts):
     // reads, with the conditions in the body.
     if (path.length === 3 && path[0] === "pages" && path[2] === "matching")

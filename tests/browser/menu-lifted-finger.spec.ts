@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { expect, test } from "@playwright/test";
 
-// Holding a page in the phone's tree opens its menu as a sheet under the
-// finger. Lifting it chooses nothing – also while the sheet's parts that load
-// on demand (menu-sheet-chrome) are missing, as offline.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("lifting the finger of a long press chooses nothing in the menu, even without the sheet's own code", async ({ page }, info) => {
@@ -18,12 +15,13 @@ test("lifting the finger of a long press chooses nothing in the menu, even witho
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const { id } = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Halten ${Date.now()}`, kind: "document" });
   await page.route("**/assets/menu-sheet-chrome-*.js", (route) => route.abort());
-  await page.goto("/#home");
+  // The virtual tree keeps the open page mounted even at the end of a long demo workspace.
+  expect(id).toBeTruthy();
+  await page.goto(`/#page=${id}`);
   await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
 
   const title = page.locator(`aside.sidebar [role="treeitem"][data-page-id="${id}"] .page-nav-title`);
-  await title.scrollIntoViewIfNeeded();
-  // The drawer slides in.
+  await title.evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }));
   let box = await title.boundingBox();
   await expect
     .poll(async () => {
@@ -32,7 +30,8 @@ test("lifting the finger of a long press chooses nothing in the menu, even witho
       return !!before && !!box && before.x === box.x && before.y === box.y && box.x >= 0;
     })
     .toBe(true);
-  const at = { x: box!.x + 20, y: box!.y + box!.height / 2 };
+  // The row centre can land on the divider below the first menu item.
+  const at = { x: box!.x + 20, y: box!.y + box!.height * 0.75 };
   const touch = await page.context().newCDPSession(page);
   await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 1 }] });
   const menu = page.getByRole("menu", { name: /^Aktionen für Halten/ });
@@ -44,7 +43,6 @@ test("lifting the finger of a long press chooses nothing in the menu, even witho
   await page.waitForTimeout(500);
   await expect(menu).toBeVisible();
 
-  // A new tap works.
   const saved = page.waitForRequest((request) => request.url().endsWith("/api/command") && (request.postData() ?? "").includes('"favorite"'));
   await menu.getByRole("menuitem", { name: "Zu Favoriten", exact: true }).tap();
   expect((await saved).postDataJSON()).toMatchObject({ pageId: id, value: true });

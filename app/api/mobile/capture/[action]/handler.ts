@@ -2,6 +2,8 @@ import { readFormData, readTextLimited } from "@/modules/platform/request-body";
 import { HttpError } from "@/modules/platform/http-error";
 import { withDevice } from "@/modules/mobile/mobile-device-route";
 import { captureParse, captureTargets, MAX_CAPTURE_FILES, saveCapture, spotlightItems } from "@/modules/mobile/mobile-capture";
+import { captureEntries } from "@/modules/mobile/capture-entries";
+import { captureFields, captureRecords } from "@/modules/capture/desktop-capture";
 import { limitWidgets } from "@/modules/mobile/mobile-widgets";
 import type { UploadFile } from "@/modules/mobile/mobile-widget-actions";
 import { requireBodySize } from "@/modules/files/upload-safety";
@@ -11,6 +13,9 @@ import { withIdempotency } from "@/modules/platform/idempotency";
 // Share extension, document scanner and Spotlight of the mobile apps
 // (modules/mobile/mobile-capture.ts), only with the device token (Bearer fpd_…):
 // GET  /api/mobile/capture/targets
+// GET  /api/mobile/capture/entries?q=  entries of databases to add to, by title (flowplan#1930)
+// GET  /api/mobile/capture/fields?target=  the properties "+ Property" can set (flowplan#1936)
+// GET  /api/mobile/capture/records?target=&field=&q=  records for a relation among them
 // GET  /api/mobile/capture/spotlight
 // POST /api/mobile/capture/save   JSON, or multipart/form-data with the fields and up to 10 "file"
 // POST /api/mobile/capture/parse  JSON {text, today, locale, targetId?}: the title's shorthand as chips (flowplan#1042, #1034)
@@ -22,7 +27,18 @@ const MAX_REQUEST = 100 * 1024 * 1024;
 export async function GET(req: Request, { params }: { params: Promise<{ action: string }> }) {
   const { action } = await params;
   return withDevice(req, async (user) => {
+    if (action === "entries") {
+      // Asked while typing (flowplan#1930), like the parser.
+      limitWidgets(user, "parse");
+      return Response.json(await captureEntries(user, { q: new URL(req.url).searchParams.get("q") || "" }), { headers });
+    }
+    if (action === "records") {
+      limitWidgets(user, "parse");
+      const q = new URL(req.url).searchParams;
+      return Response.json(await captureRecords(user, { target: q.get("target") || undefined, field: q.get("field") || "", q: q.get("q") || "" }), { headers });
+    }
     limitWidgets(user, "options");
+    if (action === "fields") return Response.json(await captureFields(user, { target: new URL(req.url).searchParams.get("target") || undefined }), { headers });
     if (action === "targets") return Response.json(await captureTargets(user), { headers });
     if (action === "spotlight") return Response.json(await spotlightItems(user), { headers });
     throw new HttpError(404, "Nicht gefunden");

@@ -21,7 +21,7 @@ Durchsucht werden:
 - Kommentare,
 - Dateinamen,
 - der Text von PDF-Anhängen (bis 50 MB, die ersten 100.000 Zeichen),
-- gescannte PDFs und Bilder per Texterkennung (Deutsch und Englisch, auf Wunsch Französisch oder Chinesisch (Kurzzeichen) über `FLOWPLAN_OCR_LANGS`),
+- gescannte PDFs und Bilder per Texterkennung (Deutsch und Englisch, auf Wunsch Französisch, Chinesisch (Kurzzeichen) oder Koreanisch {since=0.17.1} über `FLOWPLAN_OCR_LANGS`),
 - Word-, Excel-, PowerPoint- und OpenDocument-Dateien, {since=0.12.4} Apple-Numbers-Dateien.
 
 Eine Zeile unter dem Suchfeld grenzt die Treffer ein: **Nur Titel**, **Erstellt von** (eine Person), **In** (eine Seite samt allem darunter) und **+ Filter** für **Typ**, **Datum** (zuletzt bearbeitet) und **Bereich**. Ein Filter mit Wert steht als blauer Chip da, der Trichter oben rechts blendet die Zeile aus. <kbd>Esc</kbd> schließt erst eine offene Liste, dann die Suche. Eine Person, Seite oder ein Datum allein listet ohne Suchwörter die passenden Seiten. {since=0.15.1} [Journaltage](/journal#tage-in-listen-suche-graph-und-export) stehen hinter allen anderen Treffern; **Ohne Journaltage** (Reglersymbol unten rechts) lässt sie ganz weg und bleibt für die nächste Suche eingeschaltet. Dateitexte werden im Hintergrund erfasst und sind nach wenigen Sekunden auffindbar. Die Suche zeigt nur, was du lesen darfst. <kbd>Enter</kbd> öffnet den ersten Treffer.

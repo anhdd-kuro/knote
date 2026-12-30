@@ -21,7 +21,7 @@ It searches:
 - comments,
 - file names,
 - the text of PDF attachments (up to 50 MB, the first 100,000 characters),
-- scanned PDFs and images with text recognition (German and English, French or Chinese (Simplified) on request via `FLOWPLAN_OCR_LANGS`),
+- scanned PDFs and images with text recognition (German and English, French, Chinese (Simplified) or Korean {since=0.17.1} on request via `FLOWPLAN_OCR_LANGS`),
 - Word, Excel, PowerPoint and OpenDocument files, {since=0.12.4} Apple Numbers files.
 
 A row under the search field narrows the hits: **Title only**, **Created by** (a person), **In** (a page and everything below it) and **+ Filter** for **Type**, **Date** (last edited) and **Space**. A filter with a value shows as a blue chip, and the funnel at the top right hides the row. <kbd>Esc</kbd> closes an open list first, then the search. A person, page or date alone, without words, lists the matching pages. {since=0.15.1} [Journal days](/journal#days-in-lists-search-graph-and-export) come after all other hits; **Without journal days** (sliders icon at the bottom right) leaves them out completely and stays on for the next search. File text is indexed in the background and can be found after a few seconds. The search only shows what you may read. <kbd>Enter</kbd> opens the first hit.

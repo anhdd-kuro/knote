@@ -47,6 +47,9 @@ export type AuthHooks = {
   endAppointments: (userId: string) => Promise<void>;
   // Account merge: the source's booking pages, team places and calendars join the target's (#1655).
   mergeAppointments: (from: string, to: string) => Promise<void>;
+  // Account merge: the source's saved AI providers and own AI settings join the
+  // target's, their keys sealed anew (#1912, modules/ai/saved-providers.ts).
+  mergeAiProviders: (from: string, to: string) => Promise<void>;
   // Account merge: the direct conversations of the target get the key of their members again.
   rekeyMergedConversations: (userId: string) => Promise<void>;
   // Encrypted documents (e2ee-server.ts): an appended update reaches the open editors.

@@ -7,13 +7,18 @@ import * as Y from "yjs";
 import { one } from "@/modules/platform/db";
 import { htmlState } from "@/modules/document-model/document-server";
 import { rewriteSchema } from "@/modules/document-model/document-rewrite";
+import type { Row } from "@/modules/shared/types";
 import { documentHeadings } from "./task-append";
 
 // The headings of a page "#word" may name (modules/tasks/task-append.ts
 // documentHeadings: top-level h1–h3 in document order), read without
 // changing it; the save matches the word again in the document it writes.
-export async function pageHeadingTitles(pageId: string): Promise<string[]> {
-  const stored = await one<{ state: Uint8Array | null; html: string }>("SELECT state,html FROM documents WHERE page_id=?", pageId);
+// `row`: an entry of a database (#1930), its own document (or, before it has
+// one, its content).
+export async function pageHeadingTitles(pageId: string, row?: Pick<Row, "id" | "content"> | null): Promise<string[]> {
+  const stored = row
+    ? ((await one<{ state: Uint8Array | null; html: string }>("SELECT state,html FROM row_documents WHERE row_id=?", row.id)) ?? { state: null, html: row.content || "" })
+    : await one<{ state: Uint8Array | null; html: string }>("SELECT state,html FROM documents WHERE page_id=?", pageId);
   if (!stored) return [];
   const ydoc = new Y.Doc();
   try {

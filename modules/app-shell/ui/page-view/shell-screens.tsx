@@ -88,7 +88,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
   const describePlace = useDescribeStep() ?? describeStep;
   const { openAddedWorkspace, openNotification, unreadNotifications } = sidebarModel;
   const { chatCtx, mailCtx, meetingCtx, meetingDatabases } = sidebarPlaces;
-  const { calendarShown, chatShown, featureOffFor, meetingsShown } = sidebarTabState;
+  const { calendarShown, chatShown, featureOffFor, mayPlanMeetings, meetingsShown } = sidebarTabState;
   const { openSubspace } = spaceTree;
   const { activePages, canCreate, librarySpace, manageableSpaces } = view;
   return (
@@ -293,9 +293,11 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
             workspaceId={boot.workspace.id}
             userId={boot.user.id}
             meetings={meetingsShown}
+            canPlan={mayPlanMeetings}
             navigate={(hash) => {
               location.hash = hash;
             }}
+            onError={notifyError}
           />
         ) : (
           <FeatureOff module="calendar" {...featureOffFor} />

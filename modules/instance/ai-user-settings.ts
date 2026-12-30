@@ -13,7 +13,9 @@ import { aiUserSettingsTable } from "@/modules/platform/db-schema/ai-user-settin
 import { AI_INSTRUCTIONS_MAX, AI_PROVIDER_KINDS, DEVICE_AI_MODES, REASONING_EFFORT_MAX, withFeatureDefaults, type AiFeature } from "@/modules/shared/features";
 
 export type StoredAiConfig = { features?: object | null };
-export type Row = { config: string; key_cipher: string | null; key_hint: string };
+// A row with the active provider (ai_instance, ai_user_settings): its id and
+// name among the saved ones (#1912, modules/ai/saved-providers.ts).
+export type AiRow = { config: string; key_cipher: string | null; key_hint: string; provider_id: string | null; provider_name: string };
 
 export const aiProviderSchema = z.object({
   kind: z.enum(AI_PROVIDER_KINDS),
@@ -78,14 +80,14 @@ const defaultUser = (): AiUserSettings => ({
   instanceModel: "",
   instructions: "",
 });
-type UserRow = Row & { user_id: string };
 const us = aiUserSettingsTable;
-export const userRow = async (userId: string): Promise<UserRow | undefined> =>
-  (await orm.select({ user_id: us.user_id, config: us.config, key_cipher: us.key_cipher, key_hint: us.key_hint }).from(us).where(eq(us.user_id, userId)).limit(1))[0];
-export async function userAiSettings(userId: string): Promise<AiUserSettings> {
+export const userRow = async (userId: string): Promise<AiRow | undefined> =>
+  (await orm.select({ config: us.config, key_cipher: us.key_cipher, key_hint: us.key_hint, provider_id: us.provider_id, provider_name: us.provider_name }).from(us).where(eq(us.user_id, userId)).limit(1))[0];
+export const userAiSettings = async (userId: string): Promise<AiUserSettings> => parseUser((await userRow(userId)) ?? null);
+export function parseUser(row: AiRow | null): AiUserSettings {
   let stored: StoredAiConfig = {};
   try {
-    stored = JSON.parse((await userRow(userId))?.config || "{}");
+    stored = JSON.parse(row?.config || "{}");
   } catch {}
   const parsed = userSchema.safeParse({ ...defaultUser(), ...stored, features: withFeatureDefaults({ ...stored.features }, stored.features) });
   return parsed.success ? parsed.data : defaultUser();

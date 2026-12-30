@@ -326,6 +326,7 @@ export function FilterConditionFields({
         ) : field?.type === "number" ? (
           // A decimal comma counts whatever the browser's language (#1411).
           <NumberTextInput
+            explain
             aria-label={t("Filterwert", "Filter value")}
             maxLength={500}
             value={node.value}
@@ -356,7 +357,7 @@ export function FilterConditionFields({
               />
             </MovingDate>
           ) : (
-            <NumberTextInput aria-label={t("Filterwert bis", "Filter value to")} value={node.to || ""} onValue={(n) => patch({ to: n === null ? "" : String(n) })} />
+            <NumberTextInput explain aria-label={t("Filterwert bis", "Filter value to")} value={node.to || ""} onValue={(n) => patch({ to: n === null ? "" : String(n) })} />
           ),
         )}
       {remove}

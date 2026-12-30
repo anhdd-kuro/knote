@@ -125,7 +125,15 @@ function cardValue(f: Field, row: Pick<Row, "cells">, fields: Field[], reader: P
     const { t } = reader;
     return <CardCheck name={f.name} checked={value === true} state={value === true ? t("Abgehakt", "Checked") : t("Nicht abgehakt", "Not checked")} />;
   }
-  return publicValue(f, value, fields, { links: false, reader });
+  // A yes/no that is not a checkbox property (a formula's result): with its name too.
+  const text = publicValue(f, value, fields, { links: false, reader });
+  return value === true || value === false ? (
+    <>
+      {f.name}: {text}
+    </>
+  ) : (
+    text
+  );
 }
 
 type PublishedPageProps = {

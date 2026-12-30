@@ -95,6 +95,7 @@ fixedToolbarTest("block handles drag with mouse or touch, bulk actions preserve 
   await wholeBar(page, true);
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
+  await editor.waitFor();
   await expect(
     editor.locator(":scope > p").filter({ hasText: /\S/ }),
   ).toHaveText(["Alpha", "Bravo", "Charlie"]);
@@ -187,9 +188,8 @@ fixedToolbarTest("block handles drag with mouse or touch, bulk actions preserve 
   ]);
   await expect(editor.locator("pre code")).toHaveText("const value = 42;");
   await expect(editor.locator("pre")).toHaveAttribute("data-code-wrap", "true");
-  await page.screenshot({
+  await editor.screenshot({
     path: `test-results/${info.project.name}-blocks.png`,
-    fullPage: true,
     animations: "disabled",
   });
   expect(
@@ -208,6 +208,7 @@ fixedToolbarTest("block handles drag with mouse or touch, bulk actions preserve 
   ).toHaveCount(0);
   expect(errors).toEqual([]);
   await page.goto("/#home");
+  await f.command({ action: "page.update", pageId: f.host.id, patch: { locked: false } });
   await f.command({ action: "page.delete", pageId: f.host.id });
 });
 test("record and guest editors reorder blocks while guest duplication preserves private embed boundaries", async ({

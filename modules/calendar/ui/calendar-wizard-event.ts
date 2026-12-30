@@ -6,5 +6,5 @@
 export const CONNECT_CALENDAR_EVENT = "flowplan:connect-calendar";
 export type ConnectCalendar = { pageId?: string; viewId?: string; journalId?: string };
 // Sent when the wizard closes: lists of connections load again.
-export const CALENDAR_CHANGED_EVENT = "flowplan:calendar-changed";
+export { CALENDAR_CHANGED_EVENT } from "@/modules/shared/calendar-tick";
 export const connectCalendar =(detail: ConnectCalendar = {}) => window.dispatchEvent(new CustomEvent<ConnectCalendar>(CONNECT_CALENDAR_EVENT, { detail }));

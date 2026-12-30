@@ -38,7 +38,7 @@ import { moduleOffIn } from "@/modules/feature-modules/workspace-modules";
 import { NOTIFICATION_FIELDS, NOTIFICATION_FIELD_VALUES, notificationFields } from "@/modules/platform/notification-fields";
 import type { Identity } from "@/modules/shared/types";
 import { guestKey, readToken, signToken, validGuestKey } from "./tokens";
-import { meetingRow, requireMeeting, type MeetingRow } from "./meeting-read";
+import { meetingRow, requireMeeting, TEXTS, type MeetingRow } from "./meeting-read";
 // Registers the live nudge of a new notification (flowplanNotificationHook), which the guest notices need.
 import "@/modules/workspaces/workspace-live";
 import { GUEST_NAME_MAX, meetingHash } from "@/modules/shared/meeting-rules";
@@ -109,6 +109,7 @@ export async function setGuestLink(user: Identity, input: Parameters<typeof gues
   const b = guestLinkInput.parse(input);
   const { m } = await requireMeeting(user, b.meetingId, true);
   if (b.mode !== "off" && !(await guestsOn(m))) fail(403, GUEST_TEXTS.off);
+  if (b.mode !== "off" && m.all_day) fail(400, TEXTS.allDayCall);
   if (b.share) {
     const [link] = await orm
       .select({ workspace_id: pagesTable.workspace_id })

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import type { JsonValue } from "@/modules/shared/json-value";
 import { UNIFIED } from "@/modules/shared/mail-app-route";
+import { normalizeCollapsedFolders, type CollapsedFolders } from "./sidebar-folders";
 import { emptyOrganise, normalizeOrganise, type OrganiseState } from "./organise";
 
 export type MailAuth =
@@ -62,6 +63,14 @@ export type MailSettings = {
   // null: its records suggest addresses in the editor, and an invitation's
   // attendees are matched with them.
   contactsDatabase: string | null;
+  // Website icons beside the messages of these accounts (#1903, account
+  // ids, shared mailboxes included). The server only learns that there is
+  // one (VaultPut.icons, modules/mail/mail-vault-server.ts).
+  iconAccounts: string[];
+  // Folders that stay visible while an account is collapsed in the sidebar
+  // (#1911, by account id, shared mailboxes included;
+  // modules/mail/mail-app/sidebar-folders.ts). No entry: only the inbox.
+  collapsedFolders: CollapsedFolders;
 };
 
 // A text snippet ("Textbaustein"), inserted in the editor with "/" and its
@@ -85,7 +94,7 @@ export type MailVaultContents = {
   organise: OrganiseState;
 };
 
-export const DEFAULT_SETTINGS: MailSettings = { remoteSenders: [], aiNoticeSkip: false, markReadOnOpen: true, undoSeconds: 5, notify: false, contactsDatabase: null };
+export const DEFAULT_SETTINGS: MailSettings = { remoteSenders: [], aiNoticeSkip: false, markReadOnOpen: true, undoSeconds: 5, notify: false, contactsDatabase: null, iconAccounts: [], collapsedFolders: {} };
 export const UNDO_CHOICES = [0, 5, 10, 20, 30] as const;
 export const MAX_ACCOUNTS = 20;
 export const MAX_ALIASES = 30;
@@ -98,7 +107,7 @@ export const SNIPPET_NAME_MAX = 80;
 export const SNIPPET_TEXT_MAX = 5000;
 export const SNIPPET_SUBJECT_MAX = 300;
 
-export const emptyContents = (): MailVaultContents => ({ v: 1, accounts: [], settings: { ...DEFAULT_SETTINGS }, recents: [], snippets: [], organise: emptyOrganise() });
+export const emptyContents = (): MailVaultContents => ({ v: 1, accounts: [], settings: { ...DEFAULT_SETTINGS, iconAccounts: [], collapsedFolders: {} }, recents: [], snippets: [], organise: emptyOrganise() });
 
 // A new account's id: 12 random letters and digits (never "all", the
 // unified inbox's address).
@@ -197,8 +206,10 @@ const mailSettings = z
       .catch(DEFAULT_SETTINGS.undoSeconds),
     notify: z.boolean().catch(false),
     contactsDatabase: z.string().regex(/^[\w-]{1,64}$/).nullable().catch(null),
+    iconAccounts: kept(z.string().regex(/^[a-z0-9]{1,32}$/)).transform((ids) => [...new Set(ids)].slice(0, 2 * MAX_ACCOUNTS)),
+    collapsedFolders: z.json().optional().catch(undefined).transform((raw) => normalizeCollapsedFolders(raw, 2 * MAX_ACCOUNTS)),
   })
-  .catch(() => ({ ...DEFAULT_SETTINGS, remoteSenders: [] }));
+  .catch(() => ({ ...DEFAULT_SETTINGS, remoteSenders: [], iconAccounts: [], collapsedFolders: {} }));
 const recentAddress = z
   .looseObject({ address: z.string(), name: text(200), at: z.unknown().optional(), count: z.unknown().optional() })
   .transform((x): RecentAddress => ({ address: x.address.toLowerCase().slice(0, 320), name: x.name, at: Number(x.at) || 0, count: Math.max(1, Number(x.count) || 1) }));
@@ -210,7 +221,7 @@ const mailSnippet = z
   });
 const vaultContents = z
   .object({ accounts: kept(mailAccount), settings: mailSettings, recents: kept(recentAddress), snippets: kept(mailSnippet), organise: z.json().optional().catch(undefined) })
-  .catch(() => ({ accounts: [], settings: { ...DEFAULT_SETTINGS }, recents: [], snippets: [], organise: undefined }));
+  .catch(() => ({ accounts: [], settings: { ...DEFAULT_SETTINGS, remoteSenders: [], iconAccounts: [], collapsedFolders: {} }, recents: [], snippets: [], organise: undefined }));
 
 // The decrypted vault as this version understands it: unknown or broken
 // entries are left out, missing settings take their defaults.

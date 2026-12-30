@@ -1,5 +1,6 @@
 import { tr } from "@/modules/i18n/locale-tag";
 import { STUDY_PENDING, studyPendingFlag } from "@/modules/study/study-pending-flag";
+import { chatUnsentFlag } from "@/modules/chat/chat-unsent-flag";
 import { joinRefusalText } from "@/modules/workspaces/ui/join-refusal";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { useCallback, useEffectEvent, useRef } from "react";
@@ -46,7 +47,7 @@ export function useWorkspaceServices({ core, dialogs, env, props }: { core: Page
   // device that is said (modules/app-shell/back-online.ts).
   const waitsHere = useEffectEvent(() => {
     const notes = unsentStorage();
-    return !!(offlineQueue.queue.length || offlineQueue.failed.length || offlineQueue.syncing) || studyPendingFlag() || !!(notes && unsentEntries(notes, bootState.user.id).length);
+    return !!(offlineQueue.queue.length || offlineQueue.failed.length || offlineQueue.syncing) || studyPendingFlag() || chatUnsentFlag(bootState.user.id) || !!(notes && unsentEntries(notes, bootState.user.id).length);
   });
   const returned = useRef<ReturnType<typeof backOnline> | null>(null);
   useSubscription(() => {

@@ -9,7 +9,6 @@
 import { aiError } from "./ai-error";
 import { useCallback, useRef, useState } from "react";
 import { Sparkle } from "@phosphor-icons/react";
-import { z } from "zod";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
@@ -22,14 +21,10 @@ import { AdminStatus, FixLink, type StatusItem } from "@/modules/settings-kit/ui
 import { aiLocale } from "@/modules/i18n/i18n";
 import { serverMessage } from "@/modules/i18n/server-message";
 import {
-  AI_DEFAULTS,
   AI_FEATURES,
   AI_INSTRUCTIONS_MAX,
-  AI_PROVIDER_KINDS,
   AI_PROVIDER_NAMES,
   AI_PROVIDER_NAMES_EN,
-  REASONING_EFFORT_MAX,
-  REASONING_EFFORTS,
   aiProviderLabel,
   type AiFeature,
   type AiProviderKind,
@@ -39,13 +34,12 @@ import {
 import { aiReasonText } from "@/modules/ai/client";
 import { DEVICE_MODEL_NAME, deviceModel, deviceReason, deviceReasonText } from "@/modules/ai/device";
 import { useDeviceAi } from "@/modules/ui/ui/ai-context";
-import { AiModelSelect } from "@/modules/ui/ui/ai-model-choice";
+import { AiModelSelect, announceAiChange } from "@/modules/ui/ui/ai-model-choice";
+import { blankProvider, ProviderFields, type KeyChange, type KeyInfo, type Provider } from "./ai-provider-fields";
+import { NameRow, useSavedProviders, type ProvidersView } from "./ai-saved-providers";
 import type { Bootstrap } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
 
-// reasoningEffort: OpenAI-compatible only (#1048); empty or absent: not sent.
-type Provider = { kind: AiProviderKind; baseUrl: string; model: string; embeddingModel: string; reasoningEffort?: string };
-type KeyInfo = { stored: boolean; hint: string; fromEnv?: boolean; unreadable?: boolean };
 type InstanceAi = {
   enabled: boolean;
   provider: Provider | null;
@@ -78,9 +72,6 @@ const PRICE_INPUT = "w-full min-w-0";
 const ROW = "flex w-full flex-wrap items-center gap-2";
 // The result of a test or a fetch, a download's progress.
 const TEST_RESULT = "text-sm-plus text-secondary-text";
-// A model of the provider's list.
-const MODEL_OPTION =
-  "cursor-pointer rounded-control px-2 py-1.25 wrap-anywhere aria-selected:font-semibold [&:hover]:bg-hover [&:hover]:[outline:none] focus-visible:bg-hover focus-visible:[outline:none]";
 
 // Administration → KI → Preise: per model the price per million input and
 // output tokens, as the provider bills them – only for the estimated costs
@@ -137,315 +128,14 @@ type AdminView = {
   env: { provider: { kind: AiProviderKind; baseUrl: string } | null; key: boolean; instructions?: boolean };
   secretsKey: "encryption-key" | "secrets-key" | "file";
   allowedUsers: string[];
+  // The active provider's name and state and the other saved ones (#1912).
+  providers?: ProvidersView;
+  // Provider kinds the model rules of people, groups and roles are for.
+  ruleKinds?: string[];
   // Semantic search (modules/ai/semantic.ts): what is stored.
   semantic?: { active: boolean; model: string; chunks: number; bytes: number; sources: number; pending: number };
 };
 type TestResult = { models: string[]; reply: string; ms: number; modelListed: boolean; listError: string };
-// What the save sends for the key: a new one, null to remove, nothing to keep.
-type KeyChange = { apiKey?: string | null };
-
-const blankProvider = (kind: AiProviderKind = "ollama"): Provider => ({
-  kind,
-  baseUrl: AI_DEFAULTS[kind].baseUrl,
-  model: AI_DEFAULTS[kind].model,
-  embeddingModel: AI_DEFAULTS[kind].embeddingModel,
-});
-const sameEndpoint = (a: Provider | null, b: Provider | null) =>
-  !!a && !!b && a.kind === b.kind && a.baseUrl.trim().replace(/\/+$/, "").toLowerCase() === b.baseUrl.trim().replace(/\/+$/, "").toLowerCase();
-
-// Kind, address, models and key of one provider.
-function ProviderFields({
-  value,
-  saved,
-  keyInfo,
-  keyChange,
-  onChange,
-  onKeyChange,
-  own,
-  modelsUrl,
-  idPrefix,
-}: {
-  value: Provider;
-  saved: Provider | null;
-  keyInfo: KeyInfo;
-  keyChange: KeyChange;
-  onChange: (next: Provider) => void;
-  onKeyChange: (next: KeyChange) => void;
-  // A person's own provider: public https addresses only.
-  own: boolean;
-  // Where "Modelle abrufen" lists the models of the provider as typed.
-  modelsUrl: string;
-  idPrefix: string;
-}) {
-  const t = useT();
-  const [replacing, setReplacing] = useState(false);
-  const moved = keyInfo.stored && !!saved && !sameEndpoint(value, saved);
-  const kindName = (kind: AiProviderKind) => t(AI_PROVIDER_NAMES[kind], AI_PROVIDER_NAMES_EN[kind]);
-  const key = z.string().safeParse(keyChange.apiKey);
-  const typing = key.success;
-  return (
-    <>
-      <SettingRow id={`${idPrefix}-kind`} label={t("Anbieter", "Provider")} description={t("Ollama läuft auf deinem Server; die anderen sind Dienste im Internet oder kompatible Server (LM Studio, vLLM, LocalAI, OpenRouter, Mistral …).", "Ollama runs on your server; the others are internet services or compatible servers (LM Studio, vLLM, LocalAI, OpenRouter, Mistral …).")}>
-        <Select
-          id={`${idPrefix}-kind`}
-          value={value.kind}
-          onChange={(e) => {
-            const kind = e.target.value;
-            if (isOneOf(AI_PROVIDER_KINDS, kind)) onChange(blankProvider(kind));
-          }}
-        >
-          {AI_PROVIDER_KINDS.map((kind) => (
-            <option key={kind} value={kind}>
-              {kindName(kind)}
-            </option>
-          ))}
-        </Select>
-      </SettingRow>
-      <SettingRow
-        id={`${idPrefix}-url`}
-        label={t("Adresse", "Address")}
-        description={
-          own
-            ? t("Nur öffentliche https-Adressen. Bei OpenAI-kompatiblen Servern mit /v1 am Ende.", "Public https addresses only. For OpenAI-compatible servers ending in /v1.")
-            : t("Darf im eigenen Netz liegen, z. B. http://ollama:11434. Bei OpenAI-kompatiblen Servern mit /v1 am Ende. Weiterleitungen werden nicht verfolgt.", "May be in your own network, e.g. http://ollama:11434. For OpenAI-compatible servers ending in /v1. Redirects are not followed.")
-        }
-      >
-        <input id={`${idPrefix}-url`} type="url" maxLength={500} value={value.baseUrl} placeholder={AI_DEFAULTS[value.kind].baseUrl} onChange={(e) => onChange({ ...value, baseUrl: e.target.value })} />
-      </SettingRow>
-      <SettingRow id={`${idPrefix}-model`} label={t("Modell", "Model")} description={t("Jede Modell-ID des Anbieters, z. B. ", "Any model id of the provider, e.g. ") + AI_DEFAULTS[value.kind].model}>
-        <FetchModels
-          key={`${value.kind} ${value.baseUrl}`}
-          url={modelsUrl}
-          idPrefix={idPrefix}
-          provider={value}
-          apiKey={keyChange.apiKey}
-          onPick={(model) => onChange({ ...value, model })}
-        />
-      </SettingRow>
-      {value.kind !== "anthropic" && (
-        <SettingRow id={`${idPrefix}-embed`} label={t("Modell für Embeddings (optional)", "Embedding model (optional)")} description={t("Für die Suche nach Bedeutung, z. B. ", "For searching by meaning, e.g. ") + AI_DEFAULTS[value.kind].embeddingModel}>
-          <input id={`${idPrefix}-embed`} list={`${idPrefix}-models`} maxLength={200} value={value.embeddingModel} onChange={(e) => onChange({ ...value, embeddingModel: e.target.value })} />
-        </SettingRow>
-      )}
-      {value.kind === "openai" && (
-        <SettingRow
-          id={`${idPrefix}-effort`}
-          label={t("Denkaufwand (reasoning_effort, optional)", "Reasoning effort (reasoning_effort, optional)")}
-          description={t(
-            "Leer: wird nicht mitgeschickt. Sonst geht der Wert mit jeder Anfrage an diesen Anbieter mit – im Chat, in Workflows und Aktionen. Welche Werte gelten, hängt von Anbieter und Modell ab, z. B. none, low oder high; „none“ schaltet das Nachdenken bei manchen Modellen ab.",
-            "Empty: not sent. Otherwise the value goes with every request to this provider – in chat, workflows and actions. Which values apply depends on provider and model, e.g. none, low or high; “none” turns thinking off for some models.",
-          )}
-        >
-          <input
-            id={`${idPrefix}-effort`}
-            list={`${idPrefix}-efforts`}
-            maxLength={REASONING_EFFORT_MAX}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={t("nicht gesetzt", "not set")}
-            value={value.reasoningEffort ?? ""}
-            onChange={(e) => onChange({ ...value, reasoningEffort: e.target.value.toLowerCase().replace(/[^a-z_-]/g, "") })}
-          />
-          <datalist id={`${idPrefix}-efforts`}>
-            {REASONING_EFFORTS.map((effort) => (
-              <option key={effort} value={effort} />
-            ))}
-          </datalist>
-        </SettingRow>
-      )}
-      <SettingRow
-        id={`${idPrefix}-key`}
-        label={t("API-Schlüssel", "API key")}
-        description={
-          AI_DEFAULTS[value.kind].keyRequired
-            ? t("Wird verschlüsselt gespeichert und nie wieder angezeigt.", "Stored encrypted and never shown again.")
-            : t("Nur falls der Server einen verlangt. Wird verschlüsselt gespeichert und nie wieder angezeigt.", "Only if the server requires one. Stored encrypted and never shown again.")
-        }
-      >
-        {keyInfo.fromEnv && !typing && !keyInfo.stored ? (
-          <span className="setting-value text-md-plus tabular-nums">{t("aus Umgebungsvariable", "from environment variable")}</span>
-        ) : keyInfo.stored && !moved && !replacing && keyChange.apiKey !== null ? (
-          <>
-            <span className="setting-value text-md-plus tabular-nums">
-              {keyInfo.unreadable
-                ? t("gespeichert, aber nicht lesbar – bitte ersetzen", "stored but unreadable – please replace")
-                : keyInfo.hint
-                  ? t(`gespeichert · endet auf …${keyInfo.hint}`, `stored · ends in …${keyInfo.hint}`)
-                  : t("gespeichert", "stored")}
-            </span>
-            <button type="button" className="button compact" onClick={() => setReplacing(true)}>
-              {t("Ersetzen", "Replace")}
-            </button>
-            <button type="button" className="button compact danger" onClick={() => onKeyChange({ apiKey: null })}>
-              {t("Entfernen", "Remove")}
-            </button>
-          </>
-        ) : (
-          <>
-            {keyChange.apiKey === null && keyInfo.stored && <span className="setting-value text-md-plus tabular-nums">{t("wird beim Speichern entfernt", "removed when saving")}</span>}
-            <input
-              id={`${idPrefix}-key`}
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={1000}
-              placeholder={t("Schlüssel einfügen", "Paste key")}
-              value={key.data ?? ""}
-              onChange={(e) => onKeyChange(e.target.value ? { apiKey: e.target.value } : keyChange.apiKey === null ? { apiKey: null } : {})}
-            />
-          </>
-        )}
-      </SettingRow>
-      {moved && !typing && (
-        <p className="callout mx-5.5 mt-0 mb-3.5" role="note">
-          {t("Anbieter oder Adresse geändert: Der gespeicherte Schlüssel wird beim Speichern gelöscht. Bitte gib ihn neu ein.", "Provider or address changed: the stored key is deleted when saving. Please enter it again.")}
-        </p>
-      )}
-    </>
-  );
-}
-
-// The model field with "Modelle abrufen" (#290): lists the models of the
-// provider as typed in the form, saved or not (without a typed key the
-// server uses the saved one for the saved address). A search narrows the
-// list; picking fills the field, which stays free text.
-function FetchModels({
-  url,
-  idPrefix,
-  provider,
-  apiKey,
-  onPick,
-}: {
-  url: string;
-  idPrefix: string;
-  provider: Provider;
-  apiKey: string | null | undefined;
-  onPick: (model: string) => void;
-}) {
-  const t = useT();
-  const [models, setModels] = useState<string[] | null>(null),
-    [open, setOpen] = useState(false),
-    [query, setQuery] = useState(""),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const list = useRef<HTMLDivElement>(null),
-    field = useRef<HTMLInputElement>(null);
-  const shown = (() => {
-    const q = query.trim().toLowerCase();
-    return (models || []).filter((m) => m.toLowerCase().includes(q));
-  })();
-  const listId = `${idPrefix}-model-list`;
-  async function load() {
-    setBusy(true);
-    setError("");
-    try {
-      const body = { provider: { kind: provider.kind, baseUrl: provider.baseUrl }, ...(apiKey !== undefined && { apiKey }) };
-      setModels((await api<{ models: string[] }>(url, body)).models);
-      setQuery("");
-      setOpen(true);
-    } catch (e) {
-      setOpen(false);
-      setError(t("Modelle konnten nicht abgerufen werden: ", "Could not fetch the models: ") + aiError(e, apiKey));
-    }
-    setBusy(false);
-  }
-  const pick = (model: string) => {
-    onPick(model);
-    setOpen(false);
-    field.current?.focus();
-  };
-  // Arrow keys move between the options, Enter or space picks one.
-  const options = () => [...(list.current?.querySelectorAll<HTMLElement>("[role=option]") || [])];
-  const move = (from: number, by: number) => {
-    const all = options();
-    if (all.length) all[Math.max(0, Math.min(all.length - 1, from + by))].focus();
-  };
-  return (
-    <div className="display-grid w-[min(26.25rem,100%)] justify-items-end gap-2">
-      <div className="flex w-full flex-wrap gap-2">
-        <input className="min-w-0 flex-[1_1_10rem]" ref={field} id={`${idPrefix}-model`} list={`${idPrefix}-models`} maxLength={200} value={provider.model} onChange={(e) => onPick(e.target.value)} />
-        <button type="button" className="button compact flex-none" disabled={busy} aria-expanded={open} aria-controls={open ? listId : undefined} onClick={load}>
-          {busy ? t("Wird abgerufen …", "Fetching …") : t("Modelle abrufen", "Fetch models")}
-        </button>
-      </div>
-      <datalist id={`${idPrefix}-models`}>
-        {models?.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
-      {error && (
-        <p role="alert" className="error m-0 w-full px-2.5 py-2 text-sm-plus">
-          {error}
-        </p>
-      )}
-      {open && models && (
-        <div className="display-grid w-full gap-1.5">
-          <input
-            type="search"
-            aria-label={t("Modelle durchsuchen", "Search models")}
-            aria-controls={listId}
-            placeholder={t("Modelle durchsuchen …", "Search models …")}
-            value={query}
-            autoFocus
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                move(0, 0);
-              } else if (e.key === "Enter") {
-                // Not the form's submit: the first match is picked.
-                e.preventDefault();
-                if (shown[0]) pick(shown[0]);
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                setOpen(false);
-                field.current?.focus();
-              }
-            }}
-          />
-          <span role="status" className={TEST_RESULT}>
-            {models.length === 0
-              ? t("Der Anbieter nennt keine Modelle.", "The provider lists no models.")
-              : shown.length === models.length
-                ? t(`${models.length} Modelle`, `${models.length} models`)
-                : t(`${shown.length} von ${models.length} Modellen`, `${shown.length} of ${models.length} models`)}
-          </span>
-          {shown.length > 0 && (
-            <div ref={list} id={listId} role="listbox" aria-label={t("Modelle des Anbieters", "The provider's models")} className="m-0 max-h-60 list-none overflow-y-auto rounded-[0.5rem] border border-border p-1">
-              {shown.map((m, i) => (
-                <div
-                  key={m}
-                  role="option"
-                  className={MODEL_OPTION}
-                  aria-selected={m === provider.model}
-                  tabIndex={i === 0 ? 0 : -1}
-                  onClick={() => pick(m)}
-                  onKeyDown={(e) => {
-                    const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[e.key];
-                    if (step !== undefined) {
-                      e.preventDefault();
-                      move(i, step);
-                    } else if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      pick(m);
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      setOpen(false);
-                      field.current?.focus();
-                    }
-                  }}
-                >
-                  {m}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // "Verbindung testen": address, key and model at once.
 function TestButton({ url, disabled, onError }: { url: string; disabled: boolean; onError: (message: string) => void }) {
   const t = useT();
@@ -633,10 +323,46 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
   const t = useT();
   const { view, reload, retry } = useSettingsView<AdminView>("/api/ai/admin", onError);
   const [edits, setDraft] = useState<InstanceAi | null>(null),
+    [nameEdit, setName] = useState<string | null>(null),
     [keyChange, setKeyChange] = useState<KeyChange>({}),
     [busy, setBusy] = useState(false),
     [formKey, setFormKey] = useState(0);
   const draft = edits ?? view?.settings;
+  const savedName = view?.providers?.active.name ?? "";
+  const name = nameEdit ?? savedName;
+  const dirty = !!view && (JSON.stringify(draft) !== JSON.stringify(view.settings) || "apiKey" in keyChange || name.trim() !== savedName);
+  const providers = useSavedProviders({
+    view: view?.providers,
+    active: view?.settings.provider ?? null,
+    scope: "instance",
+    dirty,
+    modelsUrl: "/api/ai/admin/models",
+    // Everyone's AI goes to the other provider at once: asked only where
+    // more than that changes.
+    question: (target, label) => {
+      const now = view?.settings;
+      const notes = [
+        view?.ruleKinds?.includes(target.kind) &&
+          t(`Für diese Anbieterart gelten Modelle, die du für Personen, Gruppen oder Rollen festgelegt hast. Prüfe unter „Kontingente & Preise“, ob es sie bei „${label}“ gibt.`, `Models you set for people, groups or roles apply to this kind of provider. Check under “Quotas & prices” that “${label}” has them.`),
+        now?.semanticSearch &&
+          (target.kind === "anthropic" || !target.embeddingModel.trim()
+            ? t("Ohne Modell für Embeddings pausiert die Suche nach Bedeutung.", "Without an embedding model, semantic search pauses.")
+            : t("Der Index der Suche nach Bedeutung wird neu aufgebaut.", "The index for semantic search is built again.")),
+      ].filter(Boolean);
+      return notes.length ? [t(`„${label}“ verwenden?`, `Use “${label}”?`), ...notes].join(" ") : null;
+    },
+    onSaved: async () => {
+      if (!(await reload())) return;
+      setDraft(null);
+      setName(null);
+      setKeyChange({});
+      setFormKey((k) => k + 1);
+      // An open "KI fragen" names the new model.
+      announceAiChange();
+      await onChange?.();
+    },
+    onError,
+  });
   if (!view && retry) return retry;
   if (!view || !draft)
     return (
@@ -644,7 +370,7 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
         {t("Wird geladen …", "Loading …")}
       </p>
     );
-  const dirty = JSON.stringify(draft) !== JSON.stringify(view.settings) || "apiKey" in keyChange;
+  const several = !!view.providers?.others.length;
   const saved = view.settings;
   const items: StatusItem[] = [saved.enabled ? { tone: "ok", label: t("KI an", "AI on") } : { tone: "off", label: t("KI aus", "AI off") }];
   if (saved.enabled) {
@@ -675,11 +401,14 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
         const work = async () => {
           try {
             // Rows without a model name are left out.
-            const settings = { ...draft, prices: (draft.prices || []).filter((p) => p.model.trim()) };
-            await api("/api/command", { action: "admin.ai", settings, ...keyChange });
+            const all = { ...draft, prices: (draft.prices || []).filter((p) => p.model.trim()) };
+            // The prices leave the provider alone: another one may be active by now.
+            const settings = part === "prices" ? { ...all, provider: undefined } : all;
+            await api("/api/command", { action: "admin.ai", settings, ...keyChange, ...(part === "provider" && view.providers && { name: name.trim(), rev: view.providers.active.rev }) });
             setKeyChange((current) => current === keyChange ? {} : current);
             if (!await reload(keyChange.apiKey)) return;
             setDraft((current) => current === edits ? null : current);
+            setName((current) => current === nameEdit ? null : current);
             setFormKey((k) => k + 1);
             await onChange?.();
           } catch (err) {
@@ -740,10 +469,15 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
                 : t("Ohne Anbieter der Instanz nutzen Personen nur eigene Anbieter (falls erlaubt).", "Without an instance provider people only use their own providers (if allowed).")
             }
             actions={
-              provider ? (
-                <button type="button" className="button compact" onClick={() => set({ provider: null })}>
-                  {t("Kein Anbieter", "No provider")}
-                </button>
+              several ? (
+                providers.add
+              ) : provider ? (
+                <>
+                  {providers.add}
+                  <button type="button" className="button compact" onClick={() => set({ provider: null })}>
+                    {t("Kein Anbieter", "No provider")}
+                  </button>
+                </>
               ) : (
                 <button type="button" className="button compact" onClick={() => set({ provider: blankProvider("ollama") })}>
                   {t("Anbieter einrichten", "Set up provider")}
@@ -751,8 +485,10 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
               )
             }
           >
+            {providers.list}
             {provider && (
               <>
+                {several && <NameRow id="ai-admin-name" name={name} provider={provider} onChange={setName} />}
                 <ProviderFields
                   idPrefix="ai-admin"
                   value={provider}
@@ -930,10 +666,14 @@ export function AdminAi({ onError, onChange, part = "provider" }: { onError: (me
       <SaveBar
         dirty={dirty}
         busy={busy}
+        // Loaded again: saving may have been refused because somebody else
+        // changed or switched the provider.
         onDiscard={() => {
           setDraft(null);
+          setName(null);
           setKeyChange({});
           setFormKey((k) => k + 1);
+          return reload();
         }}
         saveLabel={t("Speichern", "Save")}
         discardLabel={t("Verwerfen", "Discard")}
@@ -977,6 +717,8 @@ export function AiUserSwitch({ userId, name, allowed, onChange }: { userId: stri
 type UserView = {
   settings: { enabled: boolean; features: Partial<Record<AiFeature, boolean>>; source: "instance" | "user"; scope: "all" | "selected"; provider: Provider | null; device: DeviceAiMode; instructions?: string };
   key: KeyInfo;
+  // As AdminView's.
+  providers?: ProvidersView;
   rules: { targetId: string; kind: "workspace" | "space" | "page"; mode: "include" | "exclude"; title: string }[];
   status: AiStatus;
   instance: { enabled: boolean; userProviders: boolean; provider: boolean; features: Record<AiFeature, boolean>; device: boolean; instructions?: boolean };
@@ -984,7 +726,7 @@ type UserView = {
 
 type UserCommand = KeyChange & (
   | { action: "ai.settings"; enabled?: boolean; features?: Partial<Record<AiFeature, boolean>>; device?: string; scope?: string; source?: string; instructions?: string }
-  | { action: "ai.provider"; provider: Provider | null }
+  | { action: "ai.provider"; provider: Provider | null; name?: string; rev?: string }
   | { action: "ai.rule"; targetId: string; mode: "include" | "exclude" | null }
 );
 type UserSettingsProps = { boot: Bootstrap; onError: (message: string) => void; onRefresh: () => Promise<void> };
@@ -1113,7 +855,13 @@ function WorkspaceAiSettings({ boot, onError, onRefresh }: UserSettingsProps) {
       </SettingGroup>
       {settings.enabled && <MyInstructions view={view} command={command} saving={saving} />}
       <DeviceAiSettings view={view} command={command} saving={saving} />
-      {(instance.userProviders || settings.provider) && <OwnProvider view={view} command={command} onError={onError} />}
+      {(instance.userProviders || settings.provider || !!view.providers?.others.length) && (
+        // Another saved provider made active: its fields start afresh. A save
+        // of this one keeps the id, so newer edits survive it.
+        <OwnProvider key={view.providers?.active.id ?? ""} view={view} command={command} onSaved={async () => {
+          await refresh();
+        }} onError={onError} />
+      )}
       <AiAccessRules boot={boot} view={view} command={command} saving={saving} />
     </>
   );
@@ -1190,15 +938,30 @@ function DeviceAiSettings({
   );
 }
 
-function OwnProvider({ view, command, onError }: { view: UserView; command: (b: UserCommand, committed?: () => void) => Promise<boolean>; onError: (m: string) => void }) {
+function OwnProvider({ view, command, onSaved, onError }: { view: UserView; command: (b: UserCommand, committed?: () => void) => Promise<boolean>; onSaved: () => Promise<void>; onError: (m: string) => void }) {
   const t = useT();
   const saved = view.settings.provider;
+  const savedName = view.providers?.active.name ?? "";
+  const several = !!view.providers?.others.length;
   const [edits, setDraft] = useState<Provider | null | undefined>(undefined),
+    [nameEdit, setName] = useState<string | null>(null),
     [keyChange, setKeyChange] = useState<KeyChange>({}),
     [busy, setBusy] = useState(false),
     [formKey, setFormKey] = useState(0);
   const draft = edits === undefined ? saved : edits;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || "apiKey" in keyChange;
+  const name = nameEdit ?? savedName;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || "apiKey" in keyChange || name.trim() !== savedName;
+  const providers = useSavedProviders({
+    view: view.providers,
+    active: saved,
+    scope: "user",
+    used: view.settings.source === "user" || !view.instance.provider,
+    allowed: view.instance.userProviders,
+    dirty,
+    modelsUrl: "/api/ai/models",
+    onSaved,
+    onError,
+  });
   return (
     <form
       key={formKey}
@@ -1206,12 +969,13 @@ function OwnProvider({ view, command, onError }: { view: UserView; command: (b: 
         e.preventDefault();
         if (!dirty || busy) return;
         setBusy(true);
-        const ok = await command({ action: "ai.provider", provider: draft, ...keyChange }, () => {
+        const ok = await command({ action: "ai.provider", provider: draft, ...keyChange, ...(view.providers && { name: name.trim(), rev: view.providers.active.rev }) }, () => {
           setKeyChange((current) => current === keyChange ? {} : current);
         });
         setBusy(false);
         if (ok) {
           setDraft((current) => current === edits ? undefined : current);
+          setName((current) => current === nameEdit ? null : current);
           setFormKey((k) => k + 1);
         }
       }}
@@ -1223,10 +987,15 @@ function OwnProvider({ view, command, onError }: { view: UserView; command: (b: 
           "Your own account with an AI provider, with your key. The key is stored encrypted, never shown and only sent to exactly this address; if the address changes, it is deleted.",
         )}
         actions={
-          draft ? (
-            <button type="button" className="button compact" onClick={() => setDraft(null)}>
-              {t("Entfernen", "Remove")}
-            </button>
+          several ? (
+            providers.add
+          ) : draft ? (
+            <>
+              {providers.add}
+              <button type="button" className="button compact" onClick={() => setDraft(null)}>
+                {t("Entfernen", "Remove")}
+              </button>
+            </>
           ) : view.instance.userProviders ? (
             <button type="button" className="button compact" onClick={() => setDraft(blankProvider("openai"))}>
               {t("Eigenen Anbieter einrichten", "Set up own provider")}
@@ -1235,8 +1004,10 @@ function OwnProvider({ view, command, onError }: { view: UserView; command: (b: 
         }
       >
         {!view.instance.userProviders && <p className="callout">{t("Eigene Anbieter sind auf dieser Instanz nicht mehr erlaubt.", "Own providers are no longer allowed on this instance.")}</p>}
+        {providers.list}
         {draft && (
           <>
+            {several && <NameRow id="ai-own-name" name={name} provider={draft} onChange={setName} />}
             <ProviderFields idPrefix="ai-own" value={draft} saved={saved} keyInfo={view.key} keyChange={keyChange} onChange={setDraft} onKeyChange={setKeyChange} own modelsUrl="/api/ai/models" />
             <SettingRow label={t("Verbindung", "Connection")}>
               <TestButton url="/api/ai/test" disabled={dirty || !saved} onError={onError} />
@@ -1257,8 +1028,11 @@ function OwnProvider({ view, command, onError }: { view: UserView; command: (b: 
         busy={busy}
         onDiscard={() => {
           setDraft(undefined);
+          setName(null);
           setKeyChange({});
           setFormKey((k) => k + 1);
+          // As in AdminAi: with what somebody else changed meanwhile.
+          return onSaved();
         }}
         saveLabel={t("Speichern", "Save")}
         discardLabel={t("Verwerfen", "Discard")}

@@ -1914,7 +1914,9 @@
 @source "../../calendar/ui/calendar-sync-dialog.tsx";
 @source "../../calendar/ui/calendar-wizard.tsx";
 @source "../../calendar/ui/device-calendars-settings.tsx";
+@source "../../calendar/ui/external-event.tsx";
 @source "../../screens/ui/all-calendars.tsx";
+@source "../../screens/ui/calendar-overview.tsx";
 /* Capture (unit U4+): every UI file of modules/capture/ui. */
 @source "../../capture/ui";
 /* The start gate (modules/app-shell/ui/start-gate.tsx): the splash and the choice between capture and workspace; the rest of app-shell is not converted yet. */
@@ -2173,6 +2175,7 @@
 @source inline("[@container_record-time_(width<=600px)]:[grid-area:2/2/auto/-1]");
 @source inline("[@container_record-time_(width<=600px)]:whitespace-normal [@container_record-time_(width<=600px)]:empty:hidden");
 @source inline("[background:color-mix(in_srgb,var(--swatch)_18%,var(--bg))]");
+@source inline("pointer-coarse:h-42.5 pointer-coarse:max-h-29.5 pointer-coarse:min-h-11 pointer-coarse:w-full pointer-coarse:text-left");
 /* The theme tiles of the introduction (modules/onboarding/ui/onboarding.tsx)
    and a prompt's choices (modules/ui/ui/confirm-dialog.tsx), which no @source
    scans: the parts inside .onboarding-theme-list and .confirm-prompt-choices. */
@@ -2312,8 +2315,8 @@
 @source inline("gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-10)]");
 @source inline("gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)]");
 @source inline("gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-14)]");
-@source inline("gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-16)] gap-fixed-1 gap-fixed-11 gap-fixed-20");
-@source inline("gap-fixed-24 gap-fixed-28 gap-fixed-9 gap-x-fixed-20 gap-x-fixed-6 gap-y-fixed-3");
+@source inline("gap-[theme(--spacing-fixed-8)_theme(--spacing-fixed-16)] gap-fixed-11 gap-fixed-20 gap-fixed-24");
+@source inline("gap-fixed-28 gap-fixed-9 gap-x-fixed-20 gap-x-fixed-6 gap-y-fixed-3");
 @source inline("grid-cols-[140px_150px_minmax(0,1fr)_minmax(0,150px)_auto] grid-cols-[auto_minmax(0,_1fr)]");
 @source inline("grid-cols-[auto_minmax(0,_1fr)_auto] grid-cols-[max-content_minmax(0,_1fr)] grid-cols-[minmax(0,_1fr)]");
 @source inline("grid-cols-[minmax(0,_1fr)_auto] grid-cols-[minmax(0,_1fr)_auto_auto]");
@@ -2550,8 +2553,9 @@
 @source inline("p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-12)]");
 @source inline("p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-24)_theme(--spacing-fixed-6)_theme(--spacing-fixed-5)]");
 @source inline("p-fixed-14 p-fixed-15 p-fixed-16 p-fixed-2 p-fixed-24 p-fixed-28 p-fixed-3 p-fixed-5 p-fixed-6");
-@source inline("pb-fixed-14 pb-fixed-2 pb-fixed-24 pb-fixed-72 pl-fixed-20 pl-fixed-22 pr-fixed-8 ps-fixed-10 ps-fixed-15");
-@source inline("ps-fixed-8 pt-fixed-10 pt-fixed-12 pt-fixed-28 pt-fixed-3 pt-fixed-40 pt-fixed-6");
+@source inline("pb-fixed-14 pb-fixed-2 pb-fixed-24 pb-fixed-72 pl-fixed-20 pl-fixed-22 pointer-coarse:h-42.5");
+@source inline("pointer-coarse:max-h-29.5 pointer-coarse:text-left pointer-coarse:w-full pr-fixed-8 ps-fixed-10");
+@source inline("ps-fixed-15 ps-fixed-8 pt-fixed-10 pt-fixed-12 pt-fixed-28 pt-fixed-3 pt-fixed-40 pt-fixed-6");
 @source inline("px-[theme(--spacing-fixed-10)_theme(--spacing-fixed-28)] right-[0] right-[var(--frame-right,_0)]");
 @source inline("right-fixed-10 right-fixed-2 right-fixed-4 right-fixed-5 right-fixed-6 right-fixed-8");
 @source inline("rounded-[theme(--spacing-fixed-10)] rounded-[theme(--spacing-fixed-12)]");

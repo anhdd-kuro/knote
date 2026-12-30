@@ -9,8 +9,10 @@ import es from "./texts/es.json";
 import fr from "./texts/fr.json";
 import hi from "./texts/hi.json";
 import ja from "./texts/ja.json";
+import ko from "./texts/ko.json";
 import pl from "./texts/pl.json";
 import pt from "./texts/pt.json";
+import ptBR from "./texts/pt-BR.json";
 import ru from "./texts/ru.json";
 import zh from "./texts/zh.json";
 import zhHant from "./texts/zh-Hant.json";
@@ -19,7 +21,7 @@ interface Texts {
   [english: string]: string;
 }
 type StartTexts = { [locale in Exclude<TextLocale, "de" | "en">]: Texts };
-export const OFFICE_START_TEXTS: StartTexts = { es, fr, hi, ja, pl, pt, ru, zh, "zh-Hant": zhHant };
+export const OFFICE_START_TEXTS: StartTexts = { es, fr, hi, ja, ko, pl, pt, "pt-BR": ptBR, ru, zh, "zh-Hant": zhHant };
 // Where the American text is another one, not only spelled differently.
 const AMERICAN: Texts = { "[Town, postcode]": "[City, state, ZIP code]" };
 
@@ -37,8 +39,10 @@ const WAYS: Ways = {
   fr: { date: DAY_FIRST, money: `${PLAIN}\\ "€"` },
   hi: { date: DAY_FIRST, money: `"₹"${PLAIN}`, complex: "Nirmala UI" },
   ja: { date: "yyyy/mm/dd", money: `"¥"#,##0`, asian: "Yu Gothic" },
+  ko: { date: "yyyy-mm-dd", money: `"₩"#,##0`, asian: "Malgun Gothic" },
   pl: { date: "dd.mm.yyyy", money: `${PLAIN}\\ "zł"` },
   pt: { date: DAY_FIRST, money: PLAIN },
+  "pt-BR": { date: DAY_FIRST, money: `"R$"\\ ${PLAIN}` },
   ru: { date: "dd.mm.yyyy", money: `${PLAIN}\\ "₽"` },
   zh: { date: "yyyy/mm/dd", money: `"¥"${PLAIN}`, asian: "Microsoft YaHei" },
   "zh-Hant": { date: "yyyy/mm/dd", money: PLAIN, asian: "Microsoft JhengHei" },

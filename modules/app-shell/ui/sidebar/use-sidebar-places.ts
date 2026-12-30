@@ -1,6 +1,7 @@
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { openModeOf } from "@/modules/settings-kit/open-place";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { useActivityReport } from "@/modules/chat/ui/activity-report";
@@ -9,6 +10,7 @@ import { CONNECT_CALENDAR_EVENT, type ConnectCalendar } from "@/modules/calendar
 import type { ChatContext } from "@/modules/chat/ui/chat-view";
 import type { MailContext } from "@/modules/mail/ui/use-mail";
 import { setMailAvailable, setMailClient } from "@/modules/mail/mail-known";
+import { appMailWatch } from "@/modules/mail/mail-app/app-watch";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { isPhoneLayout } from "@/modules/ui/phone-media";
@@ -105,6 +107,13 @@ export function useSidebarPlaces({ core, dialogs, env, frames, navigation, place
       setMailAvailable(false);
     };
   }, [mailShown, mailBoot, mailUser]);
+  // The instance no longer offers the mail client: its settings are out of
+  // reach, so the phone app drops the inboxes it checks (modules/mail/mail-app/app-watch.ts).
+  const mailOff = !!boot.instance && !mailBoot;
+  const dropAppInboxes = useCallback(async () => {
+    if (mailOff) await appMailWatch()?.unwatchAll();
+  }, [mailOff]);
+  useAbortableTask(dropAppInboxes, { onError: () => console.warn("Mail: app watch not ended") });
   const mailPagesRef = useLiveRef(titledPages);
   const mailCtx = useMemo<MailContext | null>(
     () =>

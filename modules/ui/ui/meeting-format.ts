@@ -53,6 +53,8 @@ export function formatWhen(ms: number, minutes: number, zone: string, _tag: stri
   const end = displayTime(ms + minutes * 60_000, zone);
   return `${day} – ${end}`;
 }
+// A whole-day meeting: its day in its own zone, the same for everyone.
+export const formatWholeDay = (ms: number, zone: string, tag: string) => displayWeekdayDate(ms, tag, "short", zone);
 // One moment, in the zone given or the viewer's.
 export const formatMoment = (ms: number, _tag: string, zone?: string) => displayDateTime(ms, zone);
 export const formatDay = (ms: number, tag: string) => displayWeekdayDate(ms, tag, "long");

@@ -409,11 +409,20 @@ function Level({ levels, label, icon, children }: { levels: { level: string | nu
 // A submenu ("Appearance & layout", "More"): opens beside the dropdown
 // (hover, click or the right arrow) with `value` before its arrow; in the
 // sheet a level of its own. While searching its entries show in the list
-// itself, found by their own words and by the submenu's name.
-export function Sub({ label, icon, value, children }: { label: string; icon: ReactNode; value?: string; children: ReactNode }) {
+// itself, found by their own words and by the submenu's name. With `blocked`,
+// why none of its entries applies now, it stays as a disabled entry.
+export function Sub({ label, icon, value, blocked, children }: { label: string; icon: ReactNode; value?: string; blocked?: ReactNode; children: ReactNode }) {
   const levels = useContext(Levels);
   const query = useContext(Query);
   if (!Children.toArray(children).length) return null;
+  if (blocked)
+    return levels && levels.level !== null ? null : (
+      <Item className="dropdown-item" disabled>
+        {icon}
+        {label}
+        {blocked}
+      </Item>
+    );
   if (levels)
     return (
       <Level levels={levels} label={label} icon={icon}>

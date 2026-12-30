@@ -400,6 +400,7 @@ function DraftComposer({
   const dragged = (e: React.DragEvent) => takesFiles && e.dataTransfer.types.includes("Files");
   return (
     <div
+      data-toast-above
       className={cn(
         "chat-composer",
         place === "conversation" && cn(BOX, DROPPING, "mx-4 mt-0 mb-3 chat-narrow:mx-2 chat-narrow:mb-2"),

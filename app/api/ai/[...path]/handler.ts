@@ -27,6 +27,8 @@ import { QUOTA_PERIODS } from "@/modules/shared/quota-shared";
 import { aiStreamResponse, AI_LIMITS } from "@/modules/ai/run";
 import { listModels, pullModel, testConnection } from "@/modules/ai/providers";
 import { adminAiView, assertSettingsCaller, instanceAiSettings, userAiSettings, userKeyInfo } from "@/modules/ai/settings";
+import { savedProvidersView } from "@/modules/ai/saved-providers";
+import { modelRuleKinds } from "@/modules/ai/model-policy";
 import { redactSecrets } from "@/modules/platform/redact";
 import { requireTokenAi } from "@/modules/ai/token-access";
 import { askInput, prepareAsk, NOTHING_FOUND } from "@/modules/ai/ask";
@@ -116,6 +118,7 @@ async function settingsView(user: Identity, workspaceId: string | null) {
   return {
     settings,
     key,
+    providers: await savedProvidersView(user.id),
     rules,
     status: await aiStatus(user, workspaceId || undefined),
     instance: {
@@ -163,7 +166,7 @@ async function handleGET(req: Request, { params }: { params: Promise<{ path: str
       );
     if (path.length === 1 && path[0] === "admin") {
       requireAdmin(user);
-      return Response.json({ ...(await adminAiView()), semantic: await semanticStats() }, noStore);
+      return Response.json({ ...(await adminAiView()), providers: await savedProvidersView(null), ruleKinds: await modelRuleKinds(), semantic: await semanticStats() }, noStore);
     }
     // The AI quotas with the usage of a period (Administration → KI → Kontingente).
     if (path.length === 2 && path[0] === "admin" && path[1] === "quotas") {

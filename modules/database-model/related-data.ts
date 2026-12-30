@@ -11,7 +11,8 @@ import { moduleOff, pageModule } from "@/modules/feature-modules/instance-module
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { titleMode } from "./title-input";
 import { HttpError } from "@/modules/platform/http-error";
-import { allowedAggregates } from "./rollups";
+import { allowedAggregates, listsValues } from "./rollups";
+import { isCellText } from "./empty-value";
 import { formulaReferences } from "@/modules/shared/formula";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 
@@ -179,6 +180,12 @@ export async function relatedForRows(user: Identity, root: Page, fields: Field[]
       );
       const target = linked?.fields.find((f) => f.id === field.rollupField);
       if (linked && target && WORKED_OUT.has(target.type)) work.push({ databaseId: relation.relationPage, fields: linked.fields, field: target, rows: linked.rows });
+      // The records a listed relation points to, for their names (#1945).
+      if (linked && target?.type === "relation" && target.relationPage && listsValues(field))
+        await load(target.relationPage, linked.rows.flatMap((r) => {
+            const ids = r.cells[target.id];
+            return Array.isArray(ids) ? ids.filter((v): v is string => isCellText(v)) : [];
+          }));
     }
   }
   const related: Record<string, Row[]> = {};
@@ -212,7 +219,10 @@ export async function relatedForView(user: Identity, root: Page): Promise<{ rela
   relatedSchemas[root.id] = own.fields;
   // The cells needed per related database ('' for none: the records only).
   const needs = new Map<string, Set<string> | typeof ALL>();
-  const work: [string, string | typeof ALL][] = [];
+  // `shown`: a rollup lists the property's values, so those of a relation
+  // need the names of the records it points to (#1945).
+  const work: [databaseId: string, wanted: string | typeof ALL, shown?: boolean][] = [];
+  const named = new Set<string>();
   // A property of a database and what it reads in turn.
   const expand = (fields: Field[], databaseId: string, field: Field) => {
     if (field.type === "formula") {
@@ -226,7 +236,7 @@ export async function relatedForView(user: Identity, root: Page): Promise<{ rela
     } else if (field.type === "rollup") {
       const relation = fields.find((f) => f.id === field.relationField && f.type === "relation");
       if (relation) work.push([databaseId, relation.id]);
-      if (relation?.relationPage) work.push([relation.relationPage, field.rollupField || ""]);
+      if (relation?.relationPage) work.push([relation.relationPage, field.rollupField || "", listsValues(field)]);
       if (relation?.relationPage === root.id) ownRows = true;
     } else if (field.type === "progress") work.push([databaseId, ALL]);
   };
@@ -236,11 +246,17 @@ export async function relatedForView(user: Identity, root: Page): Promise<{ rela
     if (field.type === "rollup") expand(own.fields, root.id, field);
   }
   while (work.length) {
-    const [databaseId, wanted] = work.shift()!;
-    // The root's records are sent whole.
-    if (databaseId === root.id) continue;
+    const [databaseId, wanted, shown] = work.shift()!;
     const schema = await schemaOf(databaseId);
     if (!schema) continue;
+    if (shown && !named.has(`${databaseId}:${String(wanted)}`)) {
+      named.add(`${databaseId}:${String(wanted)}`);
+      const field = schema.fields.find((f) => f.id === wanted);
+      if (field?.type === "relation" && field.relationPage) work.push([field.relationPage, "title"]);
+      if (field?.type === "relation" && field.relationPage === root.id) ownRows = true;
+    }
+    // The root's records are sent whole.
+    if (databaseId === root.id) continue;
     let have = needs.get(databaseId);
     if (!have) {
       needs.set(databaseId, (have = new Set(["title", ...(schema.fields[0] ? [schema.fields[0].id] : [])])));

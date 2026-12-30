@@ -10,7 +10,7 @@ import { isHtmlName } from "@/modules/files/html-files";
 import { isSheetName } from "@/modules/files/sheet-files";
 import { isOfficeName } from "@/modules/files/office-files";
 
-type FileBlockAttrs = { src?: unknown; kind?: unknown; title?: unknown; display?: unknown; alt?: unknown };
+type FileBlockAttrs = { src?: unknown; kind?: unknown; title?: unknown; display?: unknown; alt?: unknown; width?: unknown };
 
 export type FileBlock = {
   type: string;
@@ -50,6 +50,13 @@ export function fileBlock(file: { url: string; name: string; type: string; alt?:
   if (type.startsWith("video/") || type.startsWith("audio/")) return media(type.startsWith("video/") ? "video" : "audio");
   return { type: "paragraph", content: [{ type: "text", text: name, marks: [{ type: "link", attrs: { href: url } }] }] };
 }
+
+// The same for a stored file whose type was checked against its content:
+// one only named ".pdf" is a link, not a viewer that cannot open it.
+export const uploadedFileBlock = (file: { url: string; name: string; type: string; alt?: string }): FileBlock =>
+  /\.pdf$/i.test(file.name) && file.type !== "application/pdf"
+    ? { type: "paragraph", content: [{ type: "text", text: file.name, marks: [{ type: "link", attrs: { href: file.url } }] }] }
+    : fileBlock(file);
 
 // The title of a page made from a file: its name without the extension
 // ("Quarterly report.pdf" → "Quarterly report"), as captures and imports

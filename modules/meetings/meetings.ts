@@ -89,7 +89,6 @@ import { enforceUserStorage } from "@/modules/admin/user-limits";
 import { purgeFiles } from "@/modules/files/file-trash";
 import { sanitizeFileName } from "@/modules/files/upload-safety";
 import { contentLocale, ct } from "@/modules/platform/content-locale";
-import { textLocale } from "@/modules/i18n/i18n";
 import { requireTokenAi } from "@/modules/ai/token-access";
 import { aiJson } from "@/modules/ai/json";
 import { aiStreamResponse } from "@/modules/ai/run";
@@ -707,8 +706,8 @@ export async function retryMeeting(user: Identity, meetingId: string, language?:
   launchProcessing(user, row.id, meetingLanguage(language || languageOfLocale()));
   return await meetingStatus(user, row.id);
 }
-// The request's language without its region ("en-US" → "en").
-const languageOfLocale = (): MeetingLanguage => meetingLanguage(textLocale(contentLocale()));
+// Without its region or script: "pt-BR" speaks "pt", "en-US" "en".
+const languageOfLocale = (): MeetingLanguage => meetingLanguage(contentLocale().split("-")[0]);
 
 // ---- Processing ----
 
@@ -1557,12 +1556,12 @@ export async function askMeeting(user: Identity, meetingId: string, input: Param
 // ---- Record properties (a meeting inside a record of a database) ----
 
 const NAMES = {
-  date: /^(datum|date|termin|when|wann)$/i,
-  attendees: /(teilnehm|attendee|participant|personen|people)/i,
-  duration: /(dauer|duration|länge|length|minuten|minutes)/i,
-  status: /^status$/i,
+  date: /^(datum|date|termin|when|wann|날짜|일시)$/i,
+  attendees: /(teilnehm|attendee|participant|personen|people|참석자|참가자)/i,
+  duration: /(dauer|duration|länge|length|minuten|minutes|소요 시간)/i,
+  status: /^(status|상태)$/i,
 };
-const DONE = /^(erledigt|done|abgeschlossen|completed|fertig|protokolliert|transkribiert)$/i;
+const DONE = /^(erledigt|done|abgeschlossen|completed|fertig|protokolliert|transkribiert|완료|완료됨)$/i;
 // Date, attendees (person), duration (minutes) and status of the record,
 // when the database has such properties the person may change.
 async function fillRecordProperties(actor: Identity, row: MeetingRow) {

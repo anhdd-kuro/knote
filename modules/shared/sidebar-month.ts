@@ -3,6 +3,7 @@
 // days (YYYY-MM-DD, null outside the month), starting on Monday or Sunday
 // as the language does (modules/i18n/i18n.ts weekStart).
 import { monthWeeks, type WeekStart } from "@/modules/shared/date-grid";
+import type { CalendarTick } from "./calendar-tick";
 
 export type MonthGrid = { year: number; month: number; weeks: (string | null)[][] };
 
@@ -29,9 +30,9 @@ export function dayOf(ms: number) {
 // Whether a meeting is on now or its call has started: "Join now".
 // `callRunning` (#1126): this occurrence's call runs (people are in it) –
 // also before its start and past its planned end; `call` (older servers):
-// the meeting's call runs.
-type ListedMeeting = { status: string; start: number; end: number; call?: boolean; callRunning?: boolean };
-export const meetingLive = (m: ListedMeeting, now: number) => m.status === "scheduled" && (!!(m.callRunning ?? m.call) || (m.start <= now && now < m.end));
+// the meeting's call runs. A whole-day meeting (#1901, `day`) has no call.
+type ListedMeeting = { status: string; start: number; end: number; call?: boolean; callRunning?: boolean; allDay?: boolean; day?: string };
+export const meetingLive = (m: ListedMeeting, now: number) => m.status === "scheduled" && !m.allDay && (!!(m.callRunning ?? m.call) || (m.start <= now && now < m.end));
 // Whether a scheduled meeting is still listed: before its end, or while its
 // call runs past it (#1126).
 export const meetingListed = (m: ListedMeeting, now: number) => m.status === "scheduled" && (m.end > now || !!m.callRunning);
@@ -39,9 +40,12 @@ export const meetingListed = (m: ListedMeeting, now: number) => m.status === "sc
 // The agenda of the Calendar tab: the events of the calendars and the
 // scheduled meetings of the next days in one list per day, all-day entries
 // first, then by their start. A meeting whose call runs on (#1126) stays
-// on today. `tone` picks the colour bar: the meetings' own, or one of the
+// on today. `external` and the task's fields (#1924) go through as they are.
+// `tone` picks the colour bar: the meetings' own, or one of the
 // chart colours by the calendar's name (the same calendar, the same colour).
-export type AgendaEvent = { title: string; day: string; start: string; end: string; timed: boolean; calendar?: string; url?: string; color?: string };
+// An event of an iCal link (its calendar and key), or one of My tasks.
+export type AgendaExtras = { type?: "event" | "task"; external?: { calendar: string; key: string }; pageId?: string; rowId?: string | null; tick?: CalendarTick };
+export type AgendaEvent = { title: string; day: string; start: string; end: string; timed: boolean; calendar?: string; url?: string; color?: string } & AgendaExtras;
 export type AgendaMeeting = ListedMeeting & { id: string; title: string };
 export type AgendaEntry = {
   key: string;
@@ -55,6 +59,8 @@ export type AgendaEntry = {
   color?: string;
   url?: string;
   meeting?: AgendaMeeting;
+  // An event as the calendars answered it (#1924).
+  event?: AgendaEvent;
 };
 // The time a timed entry shows on `day`, as on the page "Alle Kalender"
 // (modules/screens/ui/database-calendar.tsx): its start on the day it starts, its
@@ -92,6 +98,7 @@ export function agendaDays(input: { days: string[]; events: AgendaEvent[]; meeti
       source: e.calendar ?? "",
       tone: sourceTone(e.calendar ?? ""),
       url: e.url,
+      event: e,
     };
     if (e.color) entry.color = e.color;
     byDay.get(e.day)?.push(entry);
@@ -99,8 +106,8 @@ export function agendaDays(input: { days: string[]; events: AgendaEvent[]; meeti
   for (const m of meetings) {
     if (!meetingListed(m, now)) continue;
     const live = meetingLive(m, now);
-    const day = live && dayOf(m.start) < days[0] ? days[0] : dayOf(m.start);
-    byDay.get(day)?.push({ key: `m:${m.id}:${m.start}`, title: m.title, timed: true, start: m.start, end: m.end, source: "", tone: "meeting", meeting: m });
+    const day = live && dayOf(m.start) < days[0] ? days[0] : (m.day ?? dayOf(m.start));
+    byDay.get(day)?.push({ key: `m:${m.id}:${m.start}`, title: m.title, timed: !m.allDay, start: m.start, end: m.end, source: "", tone: "meeting", meeting: m });
   }
   return days.map((day) => ({
     day,

@@ -9,10 +9,10 @@
 // preamble ("Hier ist …").
 import type { AiRunInput, PromptLink } from "./ai-run-types";
 
-export type AiLocale = "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "hi" | "ja";
+export type AiLocale = "de" | "en" | "fr" | "pl" | "pt" | "pt-BR" | "zh" | "ru" | "es" | "hi" | "ko" | "ja";
 // Languages the answers are written in (a superset of the interface's: any
 // WRITE_LANGUAGES entry may be the language of the text being worked on).
-export type TextLanguage = "de" | "en" | "fr" | "pl" | "pt" | "zh" | "ru" | "es" | "hi" | "ja";
+export type TextLanguage = "de" | "en" | "fr" | "pl" | "pt" | "pt-BR" | "zh" | "ru" | "es" | "hi" | "ko" | "ja";
 
 // i18n-table: 2 4 – [id, German, English, German hint, English hint]
 export const WRITE_ACTIONS = [
@@ -56,11 +56,13 @@ export const WRITE_LANGUAGES = [
   ["nl", "Niederländisch", "Dutch"],
   ["pl", "Polnisch", "Polish"],
   ["pt", "Portugiesisch", "Portuguese"],
+  ["pt-BR", "Portugiesisch (Brasilien)", "Portuguese (Brazil)"],
   ["ru", "Russisch", "Russian"],
   ["sv", "Schwedisch", "Swedish"],
   ["tr", "Türkisch", "Turkish"],
   ["uk", "Ukrainisch", "Ukrainian"],
   ["ja", "Japanisch", "Japanese"],
+  ["ko", "Koreanisch", "Korean"],
   ["zh", "Chinesisch", "Chinese"],
 ] as const;
 export type WriteLanguage = (typeof WRITE_LANGUAGES)[number][0];
@@ -79,19 +81,22 @@ const STOPWORDS = {
 // Characters only Chinese writes: simplified forms whose Japanese form
 // differs (们, 说 for 説, 发 for 発 …), traditional 們 這, and particles (吗 呢 吧).
 const CHINESE_ONLY = /[们們这這说个么麼发请读关应该样东车见实现进过开对头为时题问还吗呢吧嗎馈欢]/gu;
-// "de", "en", "fr", "pl", "pt", "es", "ja", "zh", "ru" or "hi" when the text clearly is in that language, else
+// "de", "en", "fr", "pl", "pt", "es", "ja", "zh", "ru", "hi" or "ko" when the text clearly is in that language, else
 // null (too short, mixed or another language: the model then keeps the text's
 // language by itself). With the Japanese interface (locale "ja") kanji
 // without kana stay ambiguous: a Japanese headline has none either.
 export function guessLanguage(text: string, locale?: string): TextLanguage | null {
   const words = text.toLowerCase().match(/[\p{L}']+/gu) || [];
   if (words.length < 3) return null;
+  // Mostly Hangul, with a few Chinese characters (Hanja) or Latin words in it.
+  const hangul = (text.match(/[\uac00-\ud7a3]/g) || []).length;
   const cjk = (text.match(/[㐀-鿿]/g) || []).length;
   const letters = (text.match(/\p{L}/gu) || []).length;
   // Japanese writes kanji with kana (ひらがな, カタカナ); Chinese has none.
   // Kana letters only: the middle dot ・ and the long mark ー also occur in Chinese text.
   const kana = (text.match(/[\u3041-\u3096\u30a1-\u30fa]/g) || []).length;
   if (kana >= 5 && (kana + cjk) / letters > 0.2) return "ja";
+  if (hangul >= 10 && hangul / letters > 0.5) return "ko";
   if (cjk >= 10 && cjk / letters > 0.2) {
     if (kana) return null;
     // With the Japanese interface kanji alone stay ambiguous, unless the text
@@ -125,9 +130,10 @@ export function guessLanguage(text: string, locale?: string): TextLanguage | nul
 export function defaultTranslateTarget(text: string, locale: AiLocale): WriteLanguage {
   const lang = guessLanguage(text, locale) || locale;
   if (locale === "pl") return lang === "pl" ? "en" : "pl";
-  if (locale === "pt") return lang === "pt" ? "en" : "pt";
+  if (locale === "pt" || locale === "pt-BR") return lang.startsWith("pt") ? "en" : locale;
   if (locale === "es") return lang === "es" ? "en" : "es";
   if (locale === "hi") return lang === "hi" ? "en" : "hi";
+  if (locale === "ko") return lang === "ko" ? "en" : "ko";
   return lang === "de" ? "en" : "de";
 }
 
@@ -309,6 +315,7 @@ export type SummaryKind = "page" | "record" | "database" | "transcript" | "journ
 export const SUMMARY_HEADINGS = {
   pl: { summary: "Podsumowanie", points: "Najważniejsze informacje", tasks: "Otwarte zadania", none: "Brak" },
   pt: { summary: "Resumo", points: "Pontos principais", tasks: "Tarefas pendentes", none: "Nenhuma" },
+  "pt-BR": { summary: "Resumo", points: "Pontos principais", tasks: "Tarefas pendentes", none: "Nenhuma" },
   de: { summary: "Zusammenfassung", points: "Kernpunkte", tasks: "Offene Aufgaben", none: "Keine" },
   en: { summary: "Summary", points: "Key points", tasks: "Open tasks", none: "None" },
   fr: { summary: "Résumé", points: "Points clés", tasks: "Tâches ouvertes", none: "Aucune" },
@@ -316,6 +323,7 @@ export const SUMMARY_HEADINGS = {
   ru: { summary: "Краткое содержание", points: "Ключевые моменты", tasks: "Открытые задачи", none: "Нет" },
   es: { summary: "Resumen", points: "Puntos clave", tasks: "Tareas pendientes", none: "Ninguna" },
   hi: { summary: "सारांश", points: "मुख्य बिंदु", tasks: "खुले कार्य", none: "कोई नहीं" },
+  ko: { summary: "요약", points: "핵심 사항", tasks: "남은 작업", none: "없음" },
   ja: { summary: "要約", points: "要点", tasks: "未完了のタスク", none: "なし" },
 } satisfies Record<TextLanguage, { summary: string; points: string; tasks: string; none: string }>;
 
@@ -337,9 +345,10 @@ const KIND_HINT = {
 } satisfies Record<SummaryKind, string>;
 
 // The language of a summary: that of the content when clear, else the
-// interface's.
+// interface's. Portuguese content reads Brazilian for a Brazilian reader.
 export function summaryLanguage(content: string, locale: AiLocale): TextLanguage {
-  return guessLanguage(content, locale) || locale;
+  const guess = guessLanguage(content, locale);
+  return guess === "pt" && locale === "pt-BR" ? locale : guess || locale;
 }
 
 export type SummaryRequest = {
@@ -398,6 +407,7 @@ export function summaryPrompt(request: SummaryRequest): AiRunInput {
 export const JOURNAL_SUMMARY_HEADINGS = {
   pl: { highlights: "Najważniejsze wydarzenia i osiągnięcia", overview: "Przegląd chronologiczny", open: "Otwarte sprawy i kolejne kroki", none: "Brak" },
   pt: { highlights: "Destaques e conquistas", overview: "Resumo cronológico", open: "Pontos em aberto e próximos passos", none: "Nenhum" },
+  "pt-BR": { highlights: "Destaques e conquistas", overview: "Resumo cronológico", open: "Pontos em aberto e próximos passos", none: "Nenhum" },
   de: { highlights: "Höhepunkte & Erfolge", overview: "Chronologischer Überblick", open: "Offene Punkte & nächste Schritte", none: "Keine" },
   en: { highlights: "Highlights & achievements", overview: "Chronological overview", open: "Open items & follow-ups", none: "None" },
   fr: { highlights: "Points forts et réussites", overview: "Aperçu chronologique", open: "Points ouverts et suites à donner", none: "Aucun" },
@@ -405,6 +415,7 @@ export const JOURNAL_SUMMARY_HEADINGS = {
   ru: { highlights: "Главное и достижения", overview: "Хронологический обзор", open: "Открытые вопросы и дальнейшие шаги", none: "Нет" },
   es: { highlights: "Momentos destacados y logros", overview: "Resumen cronológico", open: "Puntos abiertos y próximos pasos", none: "Ninguno" },
   hi: { highlights: "मुख्य अंश और उपलब्धियाँ", overview: "समयानुसार अवलोकन", open: "खुले मुद्दे और आगे के कदम", none: "कोई नहीं" },
+  ko: { highlights: "주요 내용과 성과", overview: "시간순 개요", open: "남은 사항과 다음 단계", none: "없음" },
   ja: { highlights: "ハイライトと成果", overview: "時系列の概要", open: "未完了の項目と次のステップ", none: "なし" },
 } satisfies Record<TextLanguage, { highlights: string; overview: string; open: string; none: string }>;
 

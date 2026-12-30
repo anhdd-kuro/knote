@@ -6,7 +6,7 @@ import { encryptedPageData, isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { database, rows } from "@/modules/databases/database-row";
 import { whiteboardData } from "@/modules/whiteboards/whiteboard";
 import { personalFilters } from "@/modules/databases/personal-filters-read";
-import { propertiesCollapsed, recordPropertiesCollapsed, recordRelatedCollapsed } from "@/modules/document-model/page-view-prefs";
+import { lastView, propertiesCollapsed, recordPropertiesCollapsed, recordRelatedCollapsed } from "@/modules/document-model/page-view-prefs";
 import { syncedUsage } from "@/modules/documents/synced-blocks";
 import { textBacklinks } from "@/modules/document-model/text-backlinks";
 import { notePresence, pagePresence } from "@/modules/document-model/page-presence";
@@ -92,6 +92,8 @@ async function assemblePageData(user: Identity, pid: string, options: PageOption
           recordRelatedCollapsed: await recordRelatedCollapsed(user, data.page.id),
           // The records this person folded in the feed views (#981).
           feedFolds: await feedFolds(user, data.page.id),
+          // The view this person had open last (null: none yet).
+          lastView: await lastView(user, data.page.id),
         }
       : {};
   const properties = await pageMetaFor(data.page);

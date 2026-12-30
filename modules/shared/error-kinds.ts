@@ -55,11 +55,11 @@ export function informative(message: string | undefined | null): message is stri
 
 // Recently thrown request errors by their message: components that hand
 // only `error.message` to an onError prop still get the right kind.
-type Remembered = { status: number; transient: boolean; at: number };
+type Remembered = { status: number; transient: boolean; explained: boolean; at: number };
 const recent = new Map<string, Remembered>();
-export function rememberError(message: string, status: number, transient = false) {
+export function rememberError(message: string, status: number, transient = false, explained = false) {
   recent.delete(message);
-  recent.set(message, { status, transient, at: Date.now() });
+  recent.set(message, { status, transient, explained, at: Date.now() });
   if (recent.size > 30) recent.delete(recent.keys().next().value!);
 }
 function recall(message: string) {
@@ -67,7 +67,7 @@ function recall(message: string) {
   return hit && Date.now() - hit.at < 120_000 ? hit : null;
 }
 
-type Statusful = { message?: unknown; status?: unknown; transient?: unknown; detail?: unknown };
+type Statusful = { message?: unknown; status?: unknown; transient?: unknown; explained?: unknown; detail?: unknown };
 const isErrorObject = (cause: unknown): cause is Statusful => z.util.isObject(cause) || Array.isArray(cause);
 const text = z.string();
 const isErrorText = (cause: unknown): cause is string => text.safeParse(cause).success;
@@ -97,6 +97,9 @@ function classifyKind(cause: unknown): ClassifiedError {
   const message = isErrorText(cause) ? cause : object && isErrorText(cause.message) ? cause.message : "";
   if (object && isStatus(cause.status)) {
     const status = cause.status;
+    // Flowplan answered and says who did not ("Der KI-Anbieter ist nicht
+    // erreichbar."): its words, not "something went wrong on the server".
+    if (cause.transient === true && cause.explained === true && informative(message)) return { kind: "server", detail: message };
     // No answer from Flowplan itself (gateway page, restart).
     if (cause.transient === true) return { kind: status === 0 ? "offline" : "server" };
     const kind = kindForStatus(status, message);
@@ -105,7 +108,7 @@ function classifyKind(cause: unknown): ClassifiedError {
   }
   if (NETWORK_ERRORS.test(message.trim())) return { kind: "offline" };
   const known = recall(message);
-  if (known) return classifyError({ message, status: known.status, transient: known.transient });
+  if (known) return classifyError({ message, status: known.status, transient: known.transient, explained: known.explained });
   if (/^internal( server error)?\.?$/i.test(message.trim())) return { kind: "server" };
   if (/^(Abort|Timeout)Error$/.test(z.object({ name: z.string() }).safeParse(cause).data?.name || "")) return { kind: "offline" };
   return informative(message) ? { kind: "unknown", detail: message } : { kind: "unknown" };
@@ -136,6 +139,8 @@ export function describeError({ kind, detail, requestId }: ClassifiedError, t: T
   // is the message. So is a conflict's: the generic "changed elsewhere"
   // misleads when the server names the actual reason ("The grouping was
   // changed", "Remove the active sort first", a full WIP column – #445).
-  if (kind === "unknown" || kind === "conflict") return { title: detail };
+  // A server error carries a detail only when Flowplan names the service that
+  // did not answer.
+  if (kind === "unknown" || kind === "conflict" || kind === "server") return { title: detail };
   return { title, detail };
 }

@@ -139,11 +139,12 @@
   --text-monitoring-value: 14px;
   --font-ui: "Instrument Sans", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    "Noto Sans SC", sans-serif;
+    "Noto Sans SC", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR",
+    sans-serif;
   --font-display: "Instrument Serif", "Iowan Old Style", Georgia, "Songti SC",
-    "Noto Serif SC", serif;
+    "Noto Serif SC", "AppleMyungjo", "Noto Serif KR", serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, "PingFang SC",
-    monospace;
+    "Apple SD Gothic Neo", "Malgun Gothic", monospace;
   /* Pages set in "Serif"; a workspace's heading face takes its place. */
   --font-page-serif: Georgia, serif;
   /* The display face's weight: K-Note's serif speaks at 400; a theme
@@ -412,6 +413,9 @@ textarea:focus,
 .fp-select:focus-within {
   border-color: var(--focus-border);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+input[type="radio"] {
+  accent-color: var(--blue);
 }
 input[type="checkbox"] {
   accent-color: var(--blue);
@@ -2478,6 +2482,28 @@ a.icon-button {
   font-size: var(--text-sm);
   white-space: nowrap;
 }
+.read-only-note > svg {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .topbar .read-only-note {
+    display: flex;
+    align-items: center;
+    margin-right: 0;
+    padding: 0 var(--space-1);
+    border: 0;
+  }
+  .topbar .read-only-note > svg {
+    display: block;
+  }
+  .topbar .read-only-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 /* The second frame has no top bar of its own. */
 .split-read-only {
   display: flex;
@@ -4259,7 +4285,7 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 /* The groups of a property's settings (Standardwert, Pflichtfeld,
    Sichtbarkeit; modules/settings-kit/ui/settings-dialog.tsx): a little room above
    each, selects of one width. */
-:is(.field-access, .field-default, .field-required).sd-group {
+:is(.field-access, .field-default, .field-required, .field-search).sd-group {
   margin-top: 8px;
 }
 :is(.field-access, .field-default).sd-group .sd-row:not(.wide) > .sd-row-control > .fp-select {
@@ -4866,6 +4892,58 @@ tr:hover .row-open,
   min-width: 0;
   margin: 0;
 }
+/* A task in a calendar with a box to tick it off (#1924,
+   modules/tasks/ui/calendar-tick.tsx). Done ones leave with the next answer. */
+.calendar-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  margin: 0;
+  padding: 0 0 0 var(--space-1);
+  cursor: pointer;
+}
+.calendar-tick input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.calendar-tick:has(input:disabled) {
+  cursor: default;
+}
+.calendar-agenda-item .calendar-tick,
+.sidebar-task .calendar-tick,
+.home-agenda-task .calendar-tick {
+  min-width: 28px;
+  padding: 0;
+}
+.checkable.checked :is(.calendar-event, .calendar-agenda-event),
+:is(.sidebar-task, .home-agenda-task).checked > button > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+/* By touch: a full target in the lists; in the narrow columns of a month or
+   week as much as leaves room for the name. */
+@media (pointer: coarse) {
+  .calendar-tick {
+    min-width: 28px;
+    padding: 0;
+  }
+  .calendar-tick input {
+    width: 18px;
+    height: 18px;
+  }
+  :is(.calendar-agenda-item, .calendar-overview .calendar-chip, .sidebar-task, .home-agenda-task) .calendar-tick {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 767.98px) {
+  :is(.calendar-agenda-item, .calendar-overview .calendar-chip, .sidebar-task, .home-agenda-task) .calendar-tick {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .calendar-edit {
   height: 26px;
   color: var(--blue);
@@ -5252,6 +5330,52 @@ tr:hover .row-open,
   font-size: var(--text-fixed-sm);
   color: var(--secondary);
   margin-bottom: 5px;
+}
+/* A calendar week's number (#1904): the first cell of its row in the month,
+   beside the month's name over the week and the week overview. */
+.calendar-grid.with-weeks {
+  grid-template-columns: 34px repeat(var(--calendar-weekdays, 7), minmax(0, 1fr));
+}
+.calendar-grid.compact.with-weeks {
+  grid-template-columns: 28px repeat(var(--calendar-weekdays, 7), minmax(0, 1fr));
+}
+.calendar-week-number {
+  padding: 8px 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.calendar-week-label {
+  margin-left: 6px;
+  color: var(--secondary);
+  font-size: var(--text-md);
+  white-space: nowrap;
+}
+/* The "+" of a day (#1900, #1901): in the week overview, and in the month
+   of "Alle Kalender". */
+.calendar-add {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--secondary);
+}
+.calendar-add:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  .calendar-add {
+    width: 44px;
+    height: 44px;
+  }
 }
 .calendar-day.other-month {
   background: var(--surface);
@@ -6884,6 +7008,18 @@ td:hover .link-cell-edit,
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
 }
+.public-calendar-grid.with-weeks {
+  grid-template-columns: 26px repeat(var(--calendar-weekdays, 7), minmax(0, 1fr));
+}
+.public-calendar-week {
+  padding: 4px 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: var(--text-xs);
+  text-align: center;
+}
 .public-calendar-weekday,
 .public-calendar-day {
   border-right: 1px solid var(--border);
@@ -7668,6 +7804,9 @@ mark[data-color],
   gap: 6px;
   margin-top: 14px;
 }
+.template-categories + .saved-templates {
+  margin-top: var(--space-4);
+}
 .template-categories button {
   padding: 5px 11px;
   border: 1px solid var(--border);
@@ -7712,7 +7851,7 @@ mark[data-color],
   position: fixed;
   bottom: 24px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, calc(-1 * var(--toast-lift, 0px)));
   z-index: var(--z-toast);
   display: flex;
   align-items: center;
@@ -7905,6 +8044,13 @@ mark[data-color],
   flex: 1 1 auto;
   min-width: 0;
 }
+/* What stands beside a breakdown goes below it. */
+.setting-row.wide .setting-control:has(> .storage-breakdown) {
+  flex-wrap: wrap;
+}
+.setting-row.wide .setting-control > .storage-breakdown {
+  flex-basis: 100%;
+}
 .setting-control > input:not([type="checkbox"]) {
   width: min(320px, 100%);
 }
@@ -8089,6 +8235,20 @@ mark[data-color],
   flex: 1;
   color: var(--secondary);
   font-size: var(--text-md);
+}
+/* The message above its buttons: side by side they are wider than a phone. */
+@media (max-width: 640px) {
+  .save-bar {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-left: 12px;
+  }
+  .save-bar > span {
+    flex-basis: 100%;
+  }
+  .save-bar > span:empty {
+    display: none;
+  }
 }
 @keyframes save-bar-in {
   from {
@@ -8411,7 +8571,7 @@ button.record-value:focus-visible {
    row (a pencil at its end) opens the editor. */
 .record-value-wrap.with-links > :is(.cell-link, .cell-link-text, .record-value-links) {
   min-width: 0;
-  padding: 4px 0 4px 8px;
+  padding: 4px 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -8449,6 +8609,12 @@ button.record-value:focus-visible {
   background: var(--surface);
   text-decoration: underline;
   text-decoration-color: var(--border);
+}
+a.relation-chip {
+  color: var(--text);
+}
+a.relation-chip:hover {
+  text-decoration-color: currentColor;
 }
 /* Beside the text the column is narrow: the names take a share of it. */
 .row-columns.properties-side .row-property:has(> .row-property-name) {
@@ -15370,7 +15536,7 @@ textarea {
    Only with full motion: not with "Animationen: Reduziert / Aus"
    (data-motion) or the system's "reduce motion". */
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion]) :is(.my-tasks-group li, .my-task-card, .home-tasks li) input[type="checkbox"][data-ticked] {
+  :root:not([data-motion]) :is(.my-tasks-group li, .my-task-card, .home-tasks li, .calendar-tick) input[type="checkbox"][data-ticked] {
     animation: task-tick 260ms var(--ease-out);
   }
 }
@@ -16597,19 +16763,27 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   white-space: nowrap;
 }
 /* ---------- References vs. links ----------
-   Links to the web are underlined with an outward arrow; references to
-   Flowplan pages are chips with a page symbol; people keep their @ chip. */
+   Links in the text are thinly underlined, so that not only their colour
+   tells them (the line itself has 3:1 on the page), stronger under the
+   mouse: web links, with an outward arrow, and the others (mail, phone,
+   addresses inside this instance). References to Flowplan pages are chips
+   with a page symbol; people keep their @ chip. */
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  a[href^="http"] {
+  a[href^="http"],
+:is(.document-editor, .shared-rich-editor, .inline-comment-panel)
+  :is(p, h1, h2, h3, h4) > a[href]:not([class], [data-page-link], [href*="#page="], [href^="/share/"]) {
   color: var(--blue);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--blue) 40%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--blue) 60%, transparent);
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  a[href^="http"]:hover {
+  a[href^="http"]:hover,
+:is(.document-editor, .shared-rich-editor, .inline-comment-panel)
+  :is(p, h1, h2, h3, h4) > a[href]:not([class], [data-page-link], [href*="#page="], [href^="/share/"]):hover {
   text-decoration-color: var(--blue);
+  text-decoration-thickness: 2px;
 }
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
   a[href^="http"]::after {
@@ -17386,6 +17560,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   right: calc(8px + var(--wb-inset-right));
 }
 .whiteboard.wb-layout-dock .wb-present-start {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   top: calc(8px + var(--wb-inset-top));
   right: calc(56px + var(--wb-inset-right));
 }
@@ -18139,6 +18317,17 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
     background: var(--hover);
     color: var(--text);
   }
+}
+
+/* Korean puts spaces between its words, so running text breaks there, not
+   inside a word; a word longer than its line still breaks. Labels, chips and
+   cells keep the browser's breaks between syllables, which fit any width.
+   Without weight: any rule of its own (codes, addresses) wins. */
+:where(:root:lang(ko)) {
+  overflow-wrap: break-word;
+}
+:where(:root:lang(ko)) :where(p, dd, blockquote, figcaption, h1, h2, h3) {
+  word-break: keep-all;
 }
 
 /* ---------- Brand type ---------- */
@@ -24168,6 +24357,22 @@ h3 .block-reactions {
 .workflow-settings legend + * {
   clear: both;
 }
+.automation-editor .automation-value {
+  gap: var(--space-1);
+  margin-bottom: 0;
+}
+/* Always whole at the dialog's foot (phones: app/mobile-ux.css), not cut by
+   its edge while the rule is longer than the window. */
+@media (min-width: 768px) {
+  .modal > .automation-editor > .modal-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--modal-pad-bottom));
+    z-index: 2;
+    margin: 0 0 calc(-1 * var(--modal-pad-bottom));
+    padding: var(--space-3) 0 var(--modal-pad-bottom);
+    background: var(--modal-bg);
+  }
+}
 .workflow-matrix caption {
   margin-bottom: 6px;
   color: var(--muted);
@@ -25310,6 +25515,15 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 .import-mapping > p {
   margin: 0 0 12px;
 }
+/* Values their property cannot hold: where each is, and what it says. */
+.import-unread li {
+  display: grid;
+  min-width: 0;
+}
+.import-unread strong,
+.import-unread span {
+  overflow-wrap: anywhere;
+}
 .import-mapping-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
@@ -26154,6 +26368,13 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
     padding-inline: 6px;
   }
 }
+
+/* The description keeps room to read beside these wide controls. */
+@container main (min-width: 701px) {
+  .setting-row:has(> .setting-control > :is(.ai-test, .ai-model-field)) {
+    grid-template-columns: minmax(min(200px, 45%), 1fr) auto;
+  }
+}
 .ai-block {
   margin: 14px 0;
 }
@@ -26178,6 +26399,24 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   display: block;
   margin-top: 4px;
   font-size: var(--text-sm);
+}
+/* Several saved providers (modules/ai/ui/ai-saved-providers.tsx): the row above
+   the note already has the card's padding. */
+.ai-providers-note {
+  margin: 0 22px 14px;
+  font-size: var(--text-sm);
+}
+/* The dialog is too narrow for a label beside its field, as on phones. */
+.ai-provider-rows .setting-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ai-provider-rows .setting-control {
+  justify-content: flex-start;
+}
+@media (max-width: 860px) {
+  .ai-providers .button {
+    min-height: var(--control-touch);
+  }
 }
 /* The page in front of a protected or expired link (modules/publishing/ui/public-page.tsx). */
 .share-gate-card {
@@ -29168,6 +29407,7 @@ tr:hover .row-open-mark,
 }
 .toast-text span {
   opacity: 0.9;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 .toast .toast-action {
@@ -29180,6 +29420,21 @@ tr:hover .row-open-mark,
   font-size: var(--text-sm);
   font-weight: 600;
   white-space: nowrap;
+}
+/* Phones: beside its button a longer message would be a narrow column. */
+@media (max-width: 640px) {
+  .toast-stacks,
+  .toast:has(> .toast-text):has(> .toast-action) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    width: calc(100% - 32px);
+  }
+  .toast-stacks > .toast-action,
+  .toast:has(> .toast-text) > .toast-action {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 .toast .toast-action:hover {
   background: #ffffff22;
@@ -29510,7 +29765,7 @@ tr:hover .row-open-mark,
   html.keyboard-docked .toast {
     top: calc(var(--keyboard-visible-end) - 53px - 12px);
     bottom: auto;
-    transform: translate(-50%, -100%);
+    transform: translate(-50%, calc(-100% - var(--toast-lift, 0px)));
   }
 }
 /* A row right above the keyboard ends before the button: it lay on what
@@ -33246,6 +33501,24 @@ svg.page-mark {
   flex-shrink: 0;
   margin-left: 0;
   vertical-align: 0;
+}
+.home-list li.home-agenda-task > .calendar-tick {
+  width: auto;
+  display: grid;
+}
+.home-list li.home-agenda-task {
+  display: flex;
+  align-items: center;
+}
+.home-list li.home-agenda-task > button {
+  flex: 1;
+  width: auto;
+  padding-left: var(--space-1);
+}
+.home-agenda-stale {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .home-agenda-day + .home-agenda-day {
   margin-top: 10px;

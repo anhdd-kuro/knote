@@ -60,7 +60,7 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { sanitizeFileName, stripLocation, uploadMime, verifiedMime } from "@/modules/files/upload-safety";
 import { createFilePage, filePagePlace, filePageSpaces, type FilePage } from "@/modules/databases/file-pages";
 import { enforceUserStorage, maxUploadMbFor } from "@/modules/admin/user-limits";
-import type { Field, Identity, Page } from "@/modules/shared/types";
+import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { filterAsync } from "@/modules/shared/each-async";
 import { captureDraft, draftShorthandText, type CaptureDraftChip } from "@/modules/tasks/task-draft-due";
 import { publishUpload } from "@/modules/platform/storage";
@@ -138,7 +138,7 @@ export async function prepareCaptureFiles(user: Identity, files: UploadFile[], o
     // Recordings: the browser's own type (MediaRecorder), checked by its start.
     if (options.audio && AUDIO.test(claimed) && audioLooksRight(file.bytes)) {
       const fileId = id();
-      return { id: fileId, name: sanitizeFileName(file.name || "sprachnotiz.webm"), mime: claimed, content: file.bytes, url: `/api/files/${fileId}`, pdf: false, audio: true };
+      return { id: fileId, name: sanitizeFileName(file.name || "sprachnotiz.webm"), mime: claimed, content: stripLocation(file.bytes, claimed), url: `/api/files/${fileId}`, pdf: false, audio: true };
     }
     const mime = verifiedMime(file.type, file.bytes);
     const pdf = mime === "application/pdf";
@@ -332,7 +332,7 @@ async function saveFilePages(writer: Identity, input: z.infer<typeof captureSave
     if (file.bytes.length > maxMb * 1024 * 1024) throw new HttpError(413, ct(`Maximal ${maxMb} MB pro Datei.`, `At most ${maxMb} MB per file.`));
     const name = sanitizeFileName(file.name || `datei-${index + 1}`);
     const mime = uploadMime(file.type, name, file.bytes);
-    return { id: id(), name, mime, content: IMAGE.test(mime) ? stripLocation(file.bytes, mime) : file.bytes };
+    return { id: id(), name, mime, content: stripLocation(file.bytes, mime) };
   });
   const size = prepared.reduce((sum, f) => sum + f.content.length, 0);
   await enforceQuota(place.workspaceId, size);
@@ -439,6 +439,8 @@ export const captureParseSchema = z.object({
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   locale: z.string().max(20).optional(),
   targetId: z.uuid().optional(),
+  // An entry of the database `targetId` (#1930): read as for a page.
+  rowId: z.uuid().optional(),
   // The device's time zone (IANA): "in 2 Stunden" (#1266) is that long from
   // now there, as the save reads it; without it those words stay text.
   zone: z.string().max(100).optional(),
@@ -452,15 +454,17 @@ export async function captureParse(user: Identity, raw: Parameters<typeof captur
   const draft = captureDraft(input.text, context);
   if (!input.targetId) return draft;
   let page: Page;
+  let row: Row | undefined;
   try {
-    page = (await captureTarget(user, input.targetId)).page;
+    if (input.rowId) ({ page, row } = await (await import("./capture-entries")).captureEntry(user, input.targetId, input.rowId));
+    else page = (await captureTarget(user, input.targetId)).page;
   } catch (e) {
     if (e instanceof HttpError) return draft;
     throw e;
   }
   const { targetShorthand } = await import("@/modules/tasks/personal-tasks");
   const written = draftShorthandText(input.text, context);
-  const parsed = await targetShorthand(writerOf(user), page, written, context);
+  const parsed = await targetShorthand(writerOf(user), page, written, context, row);
   const chips: CaptureDraftChip[] = [];
   for (const c of parsed.chips) {
     if (!c.field || !isOneOf(TARGET_CHIPS, c.kind)) continue;

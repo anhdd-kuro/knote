@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { readOnlyHint } from "./page-lock-actions";
 import type { JsonValue } from "@/modules/shared/json-value";
 import type { Command } from "@/modules/app-shell/optimistic-commands";
 import type { Page, Bootstrap, PageKind } from "@/modules/shared/types";
@@ -119,6 +120,7 @@ export function PageContextMenu({
   showsWide,
   wideFromAbove,
   writesIn,
+  protectPage,
 }: {
   safePadding: ReturnType<typeof safeCollisionPadding>;
   pageMenu: { page: Page; x: number; y: number; today?: boolean; focusBack?: HTMLElement } | null;
@@ -171,6 +173,8 @@ export function PageContextMenu({
   wideFromAbove: ReadonlySet<string>;
   // Whether the person may make pages in that space.
   writesIn: (spaceId: string) => boolean;
+  // "Mit Passwort schützen" (page-lock-actions.tsx).
+  protectPage: (page: Page) => Promise<void>;
 }) {
   return (
     <>
@@ -376,9 +380,10 @@ export function PageContextMenu({
                           {t("Unterseite hinzufügen", "Add sub-page")}
                         </Dropdown.Item>
                       )}
-                      <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setMove(true))}>
+                      <Dropdown.Item className="dropdown-item" disabled={!!target.locked} onSelect={() => openThen(() => setMove(true))}>
                         <ArrowRight />
                         {t("Verschieben", "Move")}
+                        {readOnlyHint(target, t)}
                       </Dropdown.Item>
                     </>
                   )}
@@ -391,6 +396,7 @@ export function PageContextMenu({
                   {canCreate && (
                     <Dropdown.Item
                       className="dropdown-item danger"
+                      disabled={!!target.locked}
                       onSelect={async () => {
                         const open = screen === "page" && pageId === target.id;
                         const pending = act({ action: "page.delete", pageId: target.id });
@@ -400,6 +406,7 @@ export function PageContextMenu({
                     >
                       <Trash />
                       {t("In den Papierkorb", "Move to trash")}
+                      {readOnlyHint(target, t)}
                     </Dropdown.Item>
                   )}
                   {!sheetMenus && (
@@ -412,7 +419,7 @@ export function PageContextMenu({
                   {/* Phones: how the page looks, a level of its own as in the
                       top bar's ⋯ menu; elsewhere "Icon ändern" is under "More". */}
                   {canCreate && sheetMenus && (
-                    <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />}>
+                    <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />} blocked={readOnlyHint(target, t)}>
                       <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setIconPicker(true))}>
                         <Flag />
                         {t("Icon ändern", "Change icon")}
@@ -477,9 +484,10 @@ export function PageContextMenu({
                           </Dropdown.Item>
                         )}
                         {!sheetMenus && (
-                          <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setIconPicker(true))}>
+                          <Dropdown.Item className="dropdown-item" disabled={!!target.locked} onSelect={() => openThen(() => setIconPicker(true))}>
                             <Flag />
                             {t("Icon ändern", "Change icon")}
+                            {readOnlyHint(target, t)}
                           </Dropdown.Item>
                         )}
                       </>
@@ -518,7 +526,7 @@ export function PageContextMenu({
                           <Dropdown.CheckboxItem
                             className="dropdown-item"
                             checked={!!target.protected_at}
-                            onSelect={() => runWorkspaceAction(act({ action: "protection.page", pageId: target.id, protected: !target.protected_at }))}
+                            onSelect={() => runWorkspaceAction(protectPage(target))}
                           >
                             <Key />
                             {t("Mit Passwort schützen", "Protect with password")}
@@ -526,9 +534,10 @@ export function PageContextMenu({
                           </Dropdown.CheckboxItem>
                         )}
                         <Dropdown.Separator className="dropdown-separator" />
-                        <Dropdown.Item className="dropdown-item" onSelect={() => runWorkspaceAction(act({ action: "page.archive", pageId: target.id }))}>
+                        <Dropdown.Item className="dropdown-item" disabled={!!target.locked} onSelect={() => runWorkspaceAction(act({ action: "page.archive", pageId: target.id }))}>
                           <Archive />
                           {t("Archivieren", "Archive")}
+                          {readOnlyHint(target, t)}
                         </Dropdown.Item>
                       </>
                     )}

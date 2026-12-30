@@ -18,7 +18,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { ARCHIVE_LIMIT } from "@/modules/platform/zip-write";
 import { requireMember, spaceRole } from "@/modules/workspaces/permissions";
 import { LAZY_ZIP_TEXT, LAZY_ZIP_TOTAL, readZip, readZipFile } from "./archive";
-import { extractZipEntry, writeZipData, zipText, type ZipData } from "./zip-file";
+import { extractZipEntry, writeImportedFile, zipText, type ZipData } from "./zip-file";
 import { importRun } from "./importers/batches";
 import { importScratchDir } from "./importers/upload";
 import { jobProgress } from "@/modules/platform/background-jobs";
@@ -1070,7 +1070,8 @@ async function importEntries(user: Identity, workspaceId: string, spaceId: strin
         // Written outside a transaction (an entry of a ZIP on disk streamed),
         // then recorded in one; removed again when that fails.
         try {
-          const size = await writeZipData(data, resolve(dir, fid));
+          const mime = isKnownExtension(ext) ? mimeTypes[ext] : "application/octet-stream";
+          const size = await writeImportedFile(data, resolve(dir, fid), mime);
           await publishUpload(fid);
           await batches.step(
             async () =>
@@ -1078,7 +1079,7 @@ async function importEntries(user: Identity, workspaceId: string, spaceId: strin
                 id: fid,
                 page_id: pageId,
                 name: posix.basename(target).slice(0, 200),
-                mime: isKnownExtension(ext) ? mimeTypes[ext] : "application/octet-stream",
+                mime,
                 size,
                 created_by: user.id,
               }),

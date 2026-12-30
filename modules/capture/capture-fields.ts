@@ -17,19 +17,15 @@
 // (relationProperties: only titles that can match the text).
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
-import { database } from "@/modules/databases/database-row";
 import { ct } from "@/modules/platform/content-locale";
-import { validateCellPatch } from "@/modules/databases/database-operations";
 import { isMultiPerson } from "@/modules/database-model/person-values";
-import { localToInstant, validZone } from "@/modules/shared/date-values";
 import { MAX_SHORTHAND_OPTIONS, norm, shorthandUses, type CaptureMember, type CaptureProperty, type ShorthandUse } from "@/modules/database-model/capture-parse";
 import { capturableFields, MAX_SCANNED, readableRecords } from "./capture-relations";
-import type { Identity, Page, Row } from "@/modules/shared/types";
+import type { Identity, Page } from "@/modules/shared/types";
 
 export { CAPTURE_FIELD_TYPES, capturableFields, relationProperties } from "./capture-relations";
+export { captureFieldCells, MAX_CAPTURE_FIELDS } from "@/modules/tasks/capture-field-cells";
 const MAX_RECORDS = 20;
-export const MAX_CAPTURE_FIELDS = 30;
-const wallTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 
 // ---- GET /api/capture/fields ----
 
@@ -88,39 +84,4 @@ export async function captureRecordsOf(user: Identity, page: Page, raw: Paramete
       .slice(0, MAX_RECORDS)
       .map(({ r }) => ({ id: r.id, title: r.title })),
   };
-}
-
-// ---- Saving: `fields` ----
-
-// The values the person set with "+ Eigenschaft", checked one by one with
-// their rights (validateCellPatch: options, members, records they may read,
-// dates, numbers). A value that does not fit is left out and named in
-// `skipped`, the capture is saved anyway – it may have waited offline.
-// A date with a time is the capturing computer's wall time in `zone`.
-export async function captureFieldCells(user: Identity, page: Page, input: Row["cells"], zone?: string | null) {
-  const cells: Row["cells"] = {};
-  const skipped: string[] = [];
-  const entries = Object.entries(input).slice(0, MAX_CAPTURE_FIELDS);
-  if (!entries.length || page.kind !== "database") return { cells, skipped };
-  const allowed = new Map((await capturableFields(user, page)).map((x) => [x.field.id, x.field]));
-  const fields = (await database(page.id)).fields;
-  for (const [key, value] of entries) {
-    const f = allowed.get(key);
-    if (!f) {
-      skipped.push(fields.find((x) => x.id === key)?.name || key.slice(0, 100));
-      continue;
-    }
-    // An empty value sets nothing.
-    if (value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
-    try {
-      const local = f.type === "date" ? wallTime.safeParse(value).data : undefined;
-      const cell = local ? (zone && validZone(zone) && !f.noTime ? localToInstant(local, zone, "earlier") : local.slice(0, 10)) : value;
-      Object.assign(cells, await validateCellPatch(user, page, fields, { [key]: cell }));
-    } catch {
-      // Not a value of this property for this person (or a time that
-      // does not exist in the zone).
-      skipped.push(f.name);
-    }
-  }
-  return { cells, skipped };
 }

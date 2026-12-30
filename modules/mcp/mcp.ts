@@ -71,7 +71,8 @@ import { workflowTools } from "@/modules/workflows/mcp-tools";
 import { featureTools } from "@/modules/feature-modules/feature-assistant/mcp-tools";
 import { fileTools } from "./mcp-files";
 import { directiveMarkdown, mcpMarkdownHtml } from "./mcp-blocks";
-import { boardSource, boardSourceFields, fillBoard, ToolPicture, whiteboardTools } from "./mcp-whiteboard";
+import { boardSource, boardSourceFields, fillBoard, whiteboardTools } from "./mcp-whiteboard";
+import { Parts, ToolPicture } from "./mcp-answers";
 import { chatTools } from "./mcp-chat";
 import { schedulingTools } from "./mcp-scheduling";
 import { appointmentTools } from "./mcp-appointments";
@@ -118,10 +119,6 @@ const MAX_TEXT = 200_000;
 const uuid = z.uuid();
 
 type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[]; isError?: boolean };
-// An answer in several text blocks (read_page: the Markdown, then its facts).
-class Parts {
-  constructor(readonly texts: string[]) {}
-}
 type Tool<Schema extends z.ZodObject = z.ZodObject, Result = unknown> = {
   name: string;
   title: string;
@@ -156,7 +153,7 @@ const isText = (value: Row["cells"][string]): value is string => !z.util.isObjec
 export function thirdPartyAnswer(value: Awaited<ReturnType<Tool["run"]>>) {
   if (value instanceof Parts) return new Parts(value.texts.map((text, i) => (i === 0 ? thirdPartyText(text) : text)));
   // A picture's facts are marked like any other answer (render_whiteboard, #1722).
-  if (value instanceof ToolPicture) return new ToolPicture({ contentNote: CONTENT_NOTE, ...value.facts }, value.bytes, value.mime);
+  if (value instanceof ToolPicture) return new ToolPicture({ contentNote: CONTENT_NOTE, ...value.facts }, value.bytes, value.mime, value.more);
   if (isText(value)) return thirdPartyText(value);
   if (z.util.isObject(value)) return { contentNote: CONTENT_NOTE, ...value };
   return value;
@@ -255,7 +252,7 @@ async function readable(user: Identity, pageId: string) {
 // Code blocks highlight every language Shiki bundles (modules/document-model/code-languages.ts).
 // Flowplan's own blocks (#920, modules/import-export/markdown-directives.ts).
 const BLOCK_DIRECTIVES =
-  "K-Note blocks as directives (read_page writes them the same way; keep them unchanged to keep the blocks): :mention[Name]{user=<person id>}, :mention[Title]{page=<page id>}, :mention[2026-12-05]{date=2026-12-05} (journal day), :date[2026-12-05] or :date[2026-12-05T14:00+01:00]{zone=Europe/Berlin} (a date), :badge[Done]{color=green}, :spoiler[text], :value[Open]{database=<database id> record=<record id> property=<property id>} (a record's property shown live: the label is its current value for you and is not stored); a task given to people ends with 👤 and their mentions (\"- [ ] Report 👤 :mention[Ana]{user=<id>} 📅 2026-12-09\"); on a line of their own ::linkcard[Title]{url=\"https://…\"}, ::embed[Page]{page=<id> heading=\"Section\"} or ![[Page#Section]], ::toc{depth=3}, ::subpages{depth=1 sort=tree}, ::recent{limit=10}; columns as ::::columns, then 2–3 blocks :::column{width=40} … ::: and a closing ::::. Synced blocks: ::synced{id=<synced block id>} shows an existing one you may read; a new one is :::synced, its content as Markdown, then ::: (its content is a page of its own: change it later with update_page on that id). Query blocks: ::query[Title]{mode=items query=\"type:record #offer\" display=table columns=\"updated,prop:Status\" sort=updated dir=desc group=tag limit=25} (or collection=<id> instead of query; display list|table|cards, limit 10|25|50) or ::query[Title]{mode=tasks status=open due=week assignee=me scope=space space=<id> group=page} (status open|done|all, due any|overdue|today|week|dated|undated|range with from=/to=, scope workspace|this|space|page, priority, sources all|documents|databases); invalid values are refused with what is allowed. Linked databases: ::database{source=<database id> view=<view id>} embeds a view of a database you may read (view optional: the first); read_page writes them as ::database[Title]{id=<block id> source=<id>} (compact=true, width=full optional) – keep the id to keep the block. Older ::synced/::query/::database{keep=…} placeholders still keep their block. Text colour and highlight as spans: [text]{.color-red}, [text]{.highlight-gray} (palette gray, brown, orange, yellow, green, blue, purple, pink, red), any other colour [text]{color=#rrggbb} or [text]{highlight=#rrggbb}, both in one span ({.color-red .highlight-gray}); other values are dropped (the text stays). <mark>text</mark> is the default (yellow) highlight; <u>, <sup>, <sub> underline, raise and lower text. Other raw HTML stays text.";
+  "K-Note blocks as directives (read_page writes them the same way; keep them unchanged to keep the blocks): :mention[Name]{user=<person id>}, :mention[Title]{page=<page id>}, :mention[2026-12-05]{date=2026-12-05} (journal day), :date[2026-12-05] or :date[2026-12-05T14:00+01:00]{zone=Europe/Berlin} (a date), :badge[Done]{color=green}, :spoiler[text], :value[Open]{database=<database id> record=<record id> property=<property id>} (a record's property shown live: the label is its current value for you and is not stored); a task given to people ends with 👤 and their mentions (\"- [ ] Report 👤 :mention[Ana]{user=<id>} 📅 2026-12-09\"); on a line of their own ::linkcard[Title]{url=\"https://…\"}, ::embed[Page]{page=<id> heading=\"Section\"} or ![[Page#Section]], ::file[plan.pdf]{id=<file id>} (an uploaded PDF, video, audio, spreadsheet or Office file shown in the page; optional display=full|compact and width=25|50|75; ::embed{url=…} only keeps an outside embed the text holds), ::toc{depth=3}, ::subpages{depth=1 sort=tree}, ::recent{limit=10}; columns as ::::columns, then 2–3 blocks :::column{width=40} … ::: and a closing ::::. Synced blocks: ::synced{id=<synced block id>} shows an existing one you may read; a new one is :::synced, its content as Markdown, then ::: (its content is a page of its own: change it later with update_page on that id). Query blocks: ::query[Title]{mode=items query=\"type:record #offer\" display=table columns=\"updated,prop:Status\" sort=updated dir=desc group=tag limit=25} (or collection=<id> instead of query; display list|table|cards, limit 10|25|50) or ::query[Title]{mode=tasks status=open due=week assignee=me scope=space space=<id> group=page} (status open|done|all, due any|overdue|today|week|dated|undated|range with from=/to=, scope workspace|this|space|page, priority, sources all|documents|databases); invalid values are refused with what is allowed. Linked databases: ::database{source=<database id> view=<view id>} embeds a view of a database you may read (view optional: the first); read_page writes them as ::database[Title]{id=<block id> source=<id>} (compact=true, width=full optional) – keep the id to keep the block. Older ::synced/::query/::database{keep=…} placeholders still keep their block. Text colour and highlight as spans: [text]{.color-red}, [text]{.highlight-gray} (palette gray, brown, orange, yellow, green, blue, purple, pink, red), any other colour [text]{color=#rrggbb} or [text]{highlight=#rrggbb}, both in one span ({.color-red .highlight-gray}); other values are dropped (the text stays). <mark>text</mark> is the default (yellow) highlight; <u>, <sup>, <sub> underline, raise and lower text. Other raw HTML stays text.";
 const CODE_FENCES =
   "Code blocks: fenced with a language id as in VS Code/Shiki (```python, ```typescript, ```terraform, ```svelte …; aliases such as js, ts, py, sh, yml are understood). After the language: {3-5} highlights lines, showLineNumbers and startLine=10 number them, view=preview|split shows the rendering of html, svg, markdown, mermaid, latex and typst blocks (```mermaid shows its diagram by default), collapsed folds a long block.";
 
@@ -375,7 +372,7 @@ async function readPage(user: Identity, args: { pageId: string; offset?: number;
         (page.kind === "document" ? " Do not write a part back as the whole text (update_page mode replace): change one section (section) instead." : ""),
     );
   }
-  if (page.kind === "folder") notes.push("This is a folder: list_folder returns its files with IDs, sizes and dates.");
+  if (page.kind === "folder") notes.push("This is a folder: list_folder returns its files with IDs, sizes and dates; read_file reads one.");
   if (notes.length) markdown += `\n\n[${notes.join(" ")}]`;
   if (page.kind === "document") {
     const found = await storedDocument(page.id);
@@ -897,7 +894,7 @@ async function movePage(
   };
 }
 // "Duplicate" in the page menu (#1304): the same command, so the same
-// rights – editor rights on the page, not locked or behind a PIN, every page
+// rights – editor rights on the page, not behind a PIN, every page
 // below it readable, not in an encrypted space – and the same copy: the
 // page with everything below it (records, sub-pages, attachments), right
 // after the original.
@@ -1530,7 +1527,7 @@ const tools: Tool[] = [
     name: "duplicate_page",
     title: "Duplicate a page",
     description:
-      "Copies a page with everything below it (sub-pages, a database's records, attachments), like Duplicate in its menu in K-Note. The copy's title gets \"(Kopie)\" or \"(copy)\" added (rename it with update_page) and it goes right after the original; links between the copied pages point into the copy. Comments and history are not copied. Use move_page to put it elsewhere, duplicate_space for a whole space. Needs editor rights on the page and read access to every page below it; not for locked or encrypted pages. Answers the copy's page ID and how many pages were copied.",
+      "Copies a page with everything below it (sub-pages, a database's records, attachments), like Duplicate in its menu in K-Note. The copy's title gets \"(Kopie)\" or \"(copy)\" added (rename it with update_page) and it goes right after the original; links between the copied pages point into the copy. Comments and history are not copied. Use move_page to put it elsewhere, duplicate_space for a whole space. Needs editor rights on the page and read access to every page below it; not for encrypted pages. The copy of a read-only page can be edited. Answers the copy's page ID and how many pages were copied.",
     input: z.object({ pageId: id("Page ID to copy") }),
     write: true,
     run: (user, args) => duplicatePage(user, { pageId: uuid.parse(args.pageId) }),
@@ -1816,7 +1813,7 @@ async function callTool(user: Identity, name: Params["name"], args: Params["argu
     if (value instanceof Parts) return { content: value.texts.map((text) => ({ type: "text" as const, text: clip(text) })) };
     // A picture (render_whiteboard, #1722) after what it shows.
     if (value instanceof ToolPicture)
-      return { content: [{ type: "text", text: clip(JSON.stringify(value.facts, null, 2)) }, { type: "image", data: value.bytes.toString("base64"), mimeType: value.mime }] };
+      return { content: [{ type: "text", text: clip(JSON.stringify(value.facts, null, 2)) }, ...[value, ...value.more].map((p) => ({ type: "image" as const, data: p.bytes.toString("base64"), mimeType: p.mime }))] };
     return { content: [{ type: "text", text: clip(isText(value) ? value : JSON.stringify(value, null, 2)) }] };
   } catch (e) {
     if (!(e instanceof HttpError) && !(e instanceof z.ZodError)) {

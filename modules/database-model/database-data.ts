@@ -73,6 +73,8 @@ export type DatabaseData = {
   personalFilters?: Record<string, FilterGroup>;
   // The records this person folded in the feed views (#981, per view).
   feedFolds?: FeedFolds;
+  // The view this person had open last (modules/document-model/page-view-prefs.ts).
+  lastView?: string | null;
   // A linked view in a record's content (#649): the record it sits in, for
   // "Relation = this record" (modules/database-model/this-record.ts).
   thisRecord?: ThisRecord;

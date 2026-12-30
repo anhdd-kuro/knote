@@ -15,5 +15,6 @@ export const mailVaultTable = pgTable("mail_vault", {
   updated_at: bigint({ mode: "number" }).notNull(),
   public_key: text(),
   private_key: text(),
+  icons: bigint({ mode: "number" }).notNull().default(sql`0`),
   wrapped_key_devices: text(),
 });

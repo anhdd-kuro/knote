@@ -12,7 +12,7 @@ import { eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { aiInstanceTable } from "@/modules/platform/db-schema/ai-instance";
 import { AI_DEFAULTS, AI_FEATURE_IDS, AI_INSTRUCTIONS_MAX, AI_PROVIDER_KINDS, FEATURE_DEFAULTS, reasoningEffortValue, withFeatureDefaults, type AiProviderKind } from "@/modules/shared/features";
-import { aiFeatureFlags, aiProviderSchema, type AiProviderSettings, type Row, type StoredAiConfig } from "./ai-user-settings";
+import { aiFeatureFlags, aiProviderSchema, type AiProviderSettings, type AiRow, type StoredAiConfig } from "./ai-user-settings";
 
 // Custom instructions (#1457): plain text, added after K-Note's own
 // system prompt (modules/ai/instructions.ts).
@@ -128,14 +128,15 @@ function envDefaults(): AiInstanceSettings {
 // ---- Instance ----
 
 const ai = aiInstanceTable;
-export const instanceRow = async (): Promise<Row | undefined> =>
-  (await orm.select({ config: ai.config, key_cipher: ai.key_cipher, key_hint: ai.key_hint }).from(ai).where(eq(ai.id, 1)).limit(1))[0];
+export const instanceRow = async (): Promise<AiRow | undefined> =>
+  (await orm.select({ config: ai.config, key_cipher: ai.key_cipher, key_hint: ai.key_hint, provider_id: ai.provider_id, provider_name: ai.provider_name }).from(ai).where(eq(ai.id, 1)).limit(1))[0];
 // Read on every use (route handlers run as separate module instances).
-export async function instanceAiSettings(): Promise<AiInstanceSettings> {
+export const instanceAiSettings = async (): Promise<AiInstanceSettings> => parseInstance((await instanceRow()) ?? null);
+export function parseInstance(row: AiRow | null): AiInstanceSettings {
   const defaults = envDefaults();
   let stored: StoredAiConfig = {};
   try {
-    stored = JSON.parse((await instanceRow())?.config || "{}");
+    stored = JSON.parse(row?.config || "{}");
   } catch {}
   // Features the environment lists count as set (FLOWPLAN_AI_FEATURES).
   const listed = process.env.FLOWPLAN_AI_FEATURES?.trim() ? defaults.features : {};

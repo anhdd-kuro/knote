@@ -263,6 +263,8 @@ export async function removeFromWorkspace(userId: string, wid: string, spacesTo?
     .where(and(eq(groupMembersTable.user_id, userId), inArray(groupMembersTable.group_id, orm.select({ id: groupsTable.id }).from(groupsTable).where(eq(groupsTable.workspace_id, wid)))));
   // Own collections of the workspace (#86) leave with the person.
   await orm.delete(collectionsTable).where(and(eq(collectionsTable.owner_id, userId), eq(collectionsTable.workspace_id, wid)));
+  // Their calendars by iCal link there (#1924).
+  await run("DELETE FROM ical_subscriptions WHERE user_id=? AND workspace_id=?", userId, wid);
   // Their booking page (#1655): upcoming appointments are cancelled.
   await spaceContentSteps().endAppointments({ userId, workspaceId: wid });
   // Invitations to the workspace's meetings (#953) leave with the person.

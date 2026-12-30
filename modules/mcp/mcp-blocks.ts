@@ -30,6 +30,9 @@ import { z } from "zod";
 //       ::database{source=… view=…} a database the writer may read, its
 //         view (or first view) copied as the editor's picker does;
 //     the phase-1 placeholders ({keep=…}) only keep a block of the text,
+//   - ::file (#1932) shows an uploaded file the writer may read, as the
+//     block the editor makes of it (modules/files/file-blocks.ts); one the text holds
+//     stays unchecked, an outside embed (::embed{url=…}) only stays,
 //   - a link card keeps its picture only when
 //     the text already has that card with it (no new outside addresses that
 //     load when someone opens the page, like images, modules/mcp/mcp.ts ownImageSrc).
@@ -57,6 +60,8 @@ import { journalDayLink } from "@/modules/journal/journal-days";
 import { DirectiveError, KEPT_BLOCKS, keepKey } from "@/modules/import-export/markdown-directives";
 import { markdownToHtmlAsync } from "@/modules/import-export/markdown-import";
 import { htmlToMarkdown, prepareMarkdown, type MarkdownContext } from "@/modules/import-export/markdown";
+import { readableFile, type StoredFile } from "@/modules/files/file-access";
+import { uploadedFileBlock, type FileBlock } from "@/modules/files/file-blocks";
 import { findEmbedPage } from "@/modules/document-model/page-embed";
 import { isGuest, memberRole, pageRole, requirePage, spaceRole } from "@/modules/workspaces/permissions";
 import { withLookups } from "@/modules/shared/resolve-ahead";
@@ -78,11 +83,13 @@ type Existing = {
   queries: Map<string, string>;
   linked: Map<string, BlockJson>;
   values: Set<string>;
+  // File blocks and outside embeds by their address.
+  media: Map<string, BlockJson>;
 };
 type BlockJson = { type: string; attrs?: { [key: string]: JsonValue | undefined }; content?: JsonValue[]; marks?: JsonValue[]; text?: string };
 const blockHtml = (node: BlockJson) => jsonHtml({ type: "doc", content: [node] });
 function existingBlocks(html: string | null | undefined): Existing {
-  const existing: Existing = { kept: new Map(), labels: new Set(), pictures: new Set(), synced: new Set(), queries: new Map(), linked: new Map(), values: new Set() };
+  const existing: Existing = { kept: new Map(), labels: new Set(), pictures: new Set(), synced: new Set(), queries: new Map(), linked: new Map(), values: new Set(), media: new Map() };
   if (!html) return existing;
   const doc = documentSchema().nodeFromJSON(htmlJson(cleanHtml(html)));
   doc.descendants((node) => {
@@ -93,6 +100,7 @@ function existingBlocks(html: string | null | undefined): Existing {
       const key = effectiveQueryConfig(String(node.attrs.config || ""));
       if (!existing.queries.has(key)) existing.queries.set(key, blockHtml(node.toJSON()));
     }
+    if (node.type.name === "media") existing.media.set(String(node.attrs.src), node.toJSON());
     if (node.type.name === "linkedDatabase") existing.linked.set(String(node.attrs.id), node.toJSON());
     if (node.type.name === "mention") existing.labels.add(`${node.attrs.userId}\u0000${node.attrs.label}`);
     // The people a task is given to (#998), written as mentions after "👤".
@@ -239,6 +247,27 @@ export async function mcpMarkdownHtml(
         const attrs = node.attrs ?? {};
         if (source && source !== String(attrs.source).toLowerCase()) throw refused("Die Quelle einer bestehenden verknüpften Datenbank lässt sich nicht ändern; erstelle mit ::database{source=…} eine neue.");
         return { html: blockHtml({ ...node, attrs: { ...attrs, compact: compact === "true", fullWidth: width === "full" } }) };
+      }
+      case "file": {
+        const [fileId, title, display, width] = args;
+        const url = `/api/files/${fileId}`;
+        let block: BlockJson | FileBlock | undefined = stored().media.get(url);
+        if (!block) {
+          let file: StoredFile;
+          try {
+            file = await readableFile(user, fileId);
+          } catch {
+            throw refused("Diese Datei gibt es nicht oder du kannst sie nicht lesen.");
+          }
+          block = uploadedFileBlock({ url, name: file.name, type: file.mime, alt: title || undefined });
+        }
+        const shown = block.type === "media" ? { ...block, attrs: { ...block.attrs, title: title || block.attrs?.title, ...(!!display && { display }), width: Number(width) || 100 } } : block;
+        return { html: jsonHtml({ type: "doc", content: [shown] }) };
+      }
+      case "media": {
+        const node = stored().media.get(args[0]);
+        if (!node) throw refused("Diese Einbettung (url=) gibt es in diesem Text nicht. Eine neue fügst du in K-Note ein; hier geht ein Link oder ::linkcard.");
+        return { html: blockHtml(node) };
       }
       case "database": {
         const [source, viewId, compact, width] = args;

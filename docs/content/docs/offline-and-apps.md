@@ -102,13 +102,17 @@ Die Vorschau fragt, ob gespeichert wird **als Seite**, **als Eintrag** in einer 
 
 ### Web-Clipper im Browser
 
-Unter **Einstellungen → Web-Clipper** liegt der Knopf **In Flowplan speichern**. In die Lesezeichenleiste gezogen, öffnet er auf jeder Webseite ein kleines Fenster mit Titel, Adresse und dem markierten Text – dieselbe Vorschau wie beim Teilen. Nach dem Speichern schließt sich das Fenster.
+Ziehe **In Flowplan speichern** aus **Einstellungen → Web-Clipper** in die Lesezeichenleiste. Auf jeder Webseite öffnet der Knopf dieselbe Vorschau wie beim Teilen mit Titel, Adresse und markiertem Text. Nach dem Speichern schließt sie sich.
 
 ### Erfassen in eine Datenbank
 
-Für einen Eingang („Inbox“), etwa nach PARA: **Schnell erfassen** auf der Startseite, ++⌘ ⌥ N++, `> erfassen` in der Schnellsuche oder – bei der installierten App – ein langer Druck auf das App-Symbol → **Erfassen** öffnen ein kleines Fenster mit Titel und Text. Gespeichert wird als Eintrag in der gewählten Datenbank; ohne Verbindung wartet er auf dem Gerät und wird erstellt, sobald die Verbindung zurück ist.
+Für einen Eingang („Inbox“), etwa nach PARA, öffnest du **Schnell erfassen** auf der Startseite, drückst ++⌘ ⌥ N++ oder tippst `> erfassen` in die Schnellsuche. Bei installierter App halte das App-Symbol gedrückt und wähle **Erfassen**. Offline wartet der Eintrag auf dem Gerät, bis er in der gewählten Datenbank gespeichert wird.
 
-**Text verbessern** (mit dem KI-Symbol) unter den Feldern lässt den [Schreibassistenten](/ai-writing#schreibassistent) Rechtschreibung und Grammatik von Titel und Text verbessern. Das Ergebnis erscheint als Vorschau: **Übernehmen** setzt es in die Felder, **Original behalten** lässt alles, wie es war – gespeichert wird erst mit **Erfassen**. Kürzel wie `#tag`, `@Person`, `!hoch` oder „morgen“ und Links soll die KI unverändert lassen; hat sie eines davon verändert oder entfernt, nennt die Vorschau es, bevor du übernimmst. Den Knopf gibt es nur mit Verbindung und wenn der Schreibassistent für dich und die gewählte Datenbank erlaubt ist; er läuft wie im Editor über den Server oder [auf dem Gerät](/ai#ki-auf-dem-geraet-apple). Das Erfassen-Fenster der Desktop-App bekommt denselben Knopf mit der nächsten Version (siehe [Schnell erfassen (Desktop)](/desktop-capture#ki-vorschlag-optional)).
+Mit **Text verbessern** (KI-Symbol unter den Feldern) prüft der [Schreibassistent](/ai-writing#schreibassistent) Rechtschreibung und Grammatik von Titel und Text. Die Vorschau nennt geänderte Links und Kürzel wie `#tag` oder „morgen“. **Übernehmen** füllt die Felder, **Erfassen** speichert. Der Assistent braucht eine Verbindung und die Freigabe für dich und die Datenbank. Er läuft auf dem Server oder [auf dem Gerät](/ai#ki-auf-dem-geraet-apple).
+
+**Vorlage** wählt eine [Datensatzvorlage](/templates#datensatzvorlagen) der Datenbank. **+ Eigenschaft** setzt Eigenschaften des neuen Eintrags, wie in der [Desktop-App](/desktop-capture#jede-eigenschaft-setzen). Eine andere Datenbank verwirft die Werte. {since=0.17.1}
+
+**In vorhandenen Eintrag …** sucht einen Eintrag, etwa ein Projekt, und hängt an seinen Text an: **Als Aufgabe** in die Aufgabenliste (und in **Meine Aufgaben**), sonst als Absatz. Kürzel wirken wie [in einer Seite](/desktop-capture#kuerzel-im-text). {since=0.17.1}
 
 Auf dem Handy kann Flowplan gleich mit dem Erfassen starten: [Beim Öffnen gleich erfassen](/mobile-capture#beim-oeffnen-gleich-erfassen). {since=0.9.7}
 

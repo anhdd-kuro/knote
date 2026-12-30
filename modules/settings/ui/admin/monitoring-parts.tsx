@@ -168,6 +168,7 @@ export function eventText(e: MonitoringEvent, t: T): EventText {
         "admin.groupLimits": t("Grenzen pro Gruppe", "Limits per group"),
         "admin.limitsImport": t("Grenzen und KI-Einstellungen importiert", "Limits and AI settings imported"),
         "admin.ai": t("KI", "AI"),
+        "admin.aiProvider": t("KI-Anbieter der Instanz", "The instance's AI providers"),
         "admin.aiQuotas": t("KI-Kontingente", "AI quotas"),
         "admin.aiRule": t("KI-Modell und -Kontingent einer Person oder Gruppe", "AI model and quota of a person or group"),
         "admin.modulesOff": t("Funktionen dieser Instanz", "Features of this instance"),

@@ -187,7 +187,7 @@ export function ChatMessageItem({
                 </li>
               ) : (
                 <li key={f.id}>
-                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="chip gap-1.5 no-underline">
+                  <a href={f.url} target="_blank" rel="noopener noreferrer" className="chip inline-flex items-center gap-1.5 no-underline">
                     <FileIcon size={14} aria-hidden="true" />
                     <span>{f.name}</span>
                     <small>{fileSizeText(f.size)}</small>

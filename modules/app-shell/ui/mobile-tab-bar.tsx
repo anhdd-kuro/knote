@@ -9,7 +9,7 @@ import { useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { showNotice } from "@/modules/ui/ui/ui";
+import { showToast } from "@/modules/ui/ui/toast";
 import { usePhoneNewAction } from "@/modules/ui/ui/phone-new-action";
 import { useNavDrawerShown } from "@/modules/app-shell/nav-drawer";
 import { coveredBelow } from "@/modules/ui/keyboard-caret";
@@ -384,7 +384,7 @@ export function MobileTabBar({
         type="button"
         className="mobile-tab mobile-tab-new"
         // Without the right to create, a tap says why.
-        onClick={record ? record.run : (onNew ?? (() => showNotice(noNew)))}
+        onClick={record ? record.run : (onNew ?? (() => showToast({ text: noNew, tone: "note" })))}
         aria-disabled={(!record && !onNew) || undefined}
         // Only the round "+" shows (#297), so the name is given here.
         aria-label={record ? t("Neuer Eintrag", "New record") : t("Neue Seite", "New page")}

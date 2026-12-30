@@ -3,6 +3,8 @@ export { rollupAggregates, type RollupAggregate } from "@/modules/shared/rollup-
 import { isDateFieldType } from "./date-field-types";
 import { isCellNumber, isCellText, isEmptyValue } from "./empty-value";
 import type { Field, Row } from "@/modules/shared/types";
+// A rollup that shows the values themselves instead of a calculation.
+export const listsValues = (field: Pick<Field, "aggregate">) => field.aggregate === "show_original" || field.aggregate === "show_unique";
 export const aggregateNames = {
   count: "Verknüpfte Einträge zählen",
   show_original: "Originalwerte anzeigen",

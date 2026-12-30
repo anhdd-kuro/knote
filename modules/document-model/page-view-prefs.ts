@@ -12,7 +12,8 @@
 // _desktop; the default: modules/databases/record-properties.ts isRecordFolded). And
 // whether "Verwandte Seiten" below a record's properties is folded
 // (related_collapsed; one choice for all records of the database; NULL:
-// never chosen, folded).
+// never chosen, folded). And which of its views the person had open last
+// (last_view): the database opens there next time.
 // Looking is not changing: anyone who may open the page may choose, and the
 // choice is nobody else's business (no notification, no version, no event).
 import { z } from "zod";
@@ -41,6 +42,7 @@ const dropEmptyPrefs = async (userId: string, pageId: string) =>
         isNull(v.record_properties_desktop),
         isNull(v.related_collapsed),
         isNull(v.feed_folds),
+        isNull(v.last_view),
       ),
     );
 
@@ -132,4 +134,31 @@ export async function setRecordRelatedCollapsed(user: Identity, body: Parameters
     });
   if (value === null) await dropEmptyPrefs(user.id, page.id);
   return { collapsed: b.collapsed };
+}
+
+// The view of the database the person had open last (null: none yet). It may
+// be gone by now: the browser then opens the first view.
+export async function lastView(user: Pick<Identity, "id">, databaseId: string): Promise<string | null> {
+  const [row] = await orm.select({ last_view: v.last_view }).from(v).where(prefsOf(user.id, databaseId)).limit(1);
+  return row?.last_view ?? null;
+}
+
+const viewInput = z.object({ pageId: z.string().uuid(), viewId: z.string().min(1).max(100) });
+const storedViewIds = z.array(z.object({ id: z.string().catch("") }).catch({ id: "" })).catch([]);
+
+// The command `database.lastView`: { pageId (the database), viewId }.
+export async function setLastView(user: Identity, body: Parameters<typeof viewInput.parse>[0]): Promise<{ viewId: string }> {
+  const b = viewInput.parse(body);
+  const page = await requirePage(user, b.pageId);
+  const [database] = await orm.select({ views: databasesTable.views }).from(databasesTable).where(eq(databasesTable.page_id, page.id)).limit(1);
+  if (!database) throw new HttpError(400, "Keine Datenbank.");
+  if (!storedViewIds.parse(JSON.parse(database.views)).some((view) => view.id === b.viewId)) throw new HttpError(404, "Ansicht nicht gefunden.");
+  await orm
+    .insert(v)
+    .values({ user_id: user.id, page_id: page.id, last_view: b.viewId, updated_at: Date.now() })
+    .onConflictDoUpdate({
+      target: [v.user_id, v.page_id],
+      set: { last_view: sql`excluded.last_view`, updated_at: sql`excluded.updated_at` },
+    });
+  return { viewId: b.viewId };
 }

@@ -10,7 +10,7 @@ import { lazy, Suspense, useState } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { Fingerprint, Funnel, Key, LockSimple, Trash } from "@phosphor-icons/react";
 import { MAIL_PASSPHRASE_MIN } from "@/modules/mail/mail-vault";
-import { accountLabel, UNDO_CHOICES, type MailAccount } from "@/modules/mail/mail-app/accounts";
+import { accountLabel, UNDO_CHOICES, type MailAccount, type MailSettings } from "@/modules/mail/mail-app/accounts";
 import { AUTO_LOCK_CHOICES, saveDevicePrefs, type DevicePrefs } from "@/modules/mail/mail-app/prefs";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { shownDevice } from "@/modules/shared/device-name";
@@ -26,9 +26,17 @@ import { appDeviceLabel, useBiometricDevice } from "@/modules/auth/ui/app-unlock
 import { devicePrefs, setDevicePrefs } from "./background";
 import { setAccountWatch, useDesktopWatch } from "./desktop-watch";
 import { desktopKind, desktopMailWatch, type MailWatchState } from "@/modules/mail/mail-desktop-watch";
+import { AppWatchSettings } from "./app-watch";
 
 const SnippetsEditor = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.SnippetsEditor }))));
 const ContactsSetting = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.ContactsSetting }))));
+
+// The pending changes without those a save settled.
+function settled(pending: Partial<MailSettings>, patch: Partial<MailSettings>): Partial<MailSettings> {
+  const next = { ...pending };
+  for (const [key, value] of Object.entries(patch)) if (Object.entries(next).some(([k, v]) => k === key && v === value)) Reflect.deleteProperty(next, key);
+  return next;
+}
 
 // `focus: "passkey"`: opened from the lock screen's hint, at the passkey
 // button (modules/mail/ui/passkey-offer.tsx).
@@ -41,7 +49,10 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
   const [busy, setBusy] = useState("");
   const [passphrase, setPassphrase] = useState({ open: false, value: "", repeat: "" });
   const [recoveryKey, setRecoveryKey] = useState("");
-  const settings = snapshot.settings;
+  // What was just changed shows at once, not only after the vault is saved;
+  // a second change made meanwhile builds on the first.
+  const [pending, setPending] = useState<Partial<MailSettings>>({});
+  const settings = { ...snapshot.settings, ...pending };
   // Face ID, Touch ID or the fingerprint in the iPhone, iPad and Android
   // app (modules/ui/app-biometric.ts): set up here, listed below with the other
   // apps that unlock; removing one revokes it.
@@ -63,6 +74,18 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
   const start = (name: string, work: () => Promise<void>) => {
     run(name, work).catch((cause) => {
       console.warn("Mail: settings action failed", cause);
+    });
+  };
+  // Shown at once; once saved (or failed), the change leaves `pending`
+  // unless a later one of the same setting replaced it.
+  const change = (name: string, patch: Partial<MailSettings>) => {
+    setPending((p) => ({ ...p, ...patch }));
+    start(name, async () => {
+      try {
+        await runtime.updateSettings(patch);
+      } finally {
+        setPending((p) => settled(p, patch));
+      }
     });
   };
   const changePrefs = (patch: Partial<DevicePrefs>) => {
@@ -97,7 +120,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
       <div className="mail-form mail-settings">
         <h3>{t("Lesen und Senden", "Reading and sending")}</h3>
         <label className="checkbox-label mail-check">
-          <input type="checkbox" checked={settings.markReadOnOpen} onChange={(e) => start("read", () => runtime.updateSettings({ markReadOnOpen: e.target.checked }))} />
+          <input type="checkbox" checked={settings.markReadOnOpen} onChange={(e) => change("read", { markReadOnOpen: e.target.checked })} />
           {t("Geöffnete Mails als gelesen markieren", "Mark opened mails as read")}
         </label>
         <label className="checkbox-label mail-check">
@@ -106,7 +129,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
         </label>
         <label>
           {t("Senden rückgängig machen", "Undo send")}
-          <Select value={String(settings.undoSeconds)} onChange={(e) => start("undo", () => runtime.updateSettings({ undoSeconds: Number(e.target.value) }))}>
+          <Select value={String(settings.undoSeconds)} onChange={(e) => change("undo", { undoSeconds: Number(e.target.value) })}>
             {UNDO_CHOICES.map((s) => (
               <option key={s} value={s}>
                 {s === 0 ? t("Sofort senden", "Send at once") : t(`${s} Sekunden`, `${s} seconds`)}
@@ -132,6 +155,8 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
         </label>
         <p className="muted">{t("Absender und Betreff stellt dein Browser zusammen; nichts davon geht an den Server.", "Your browser puts sender and subject together; none of it goes to the server.")}</p>
         {desktopMailWatch() && <DesktopWatchSection runtime={runtime} accounts={snapshot.accounts} />}
+        <AppWatchSettings />
+        <SiteIconsSection accounts={snapshot.accounts} on={settings.iconAccounts} onChange={(iconAccounts) => change("icons", { iconAccounts })} />
         {settings.remoteSenders.length > 0 && (
           <p>
             {t(`Bilder werden immer geladen für ${settings.remoteSenders.length} Absender.`, `Images always load for ${settings.remoteSenders.length} sender(s).`)}{" "}
@@ -327,6 +352,38 @@ function watchErrorText(error: string | undefined, t: T): string {
   if (error === "oauth-off") return t("Die Anmeldung mit Microsoft ist auf dieser Instanz aus.", "Signing in with Microsoft is off on this instance.");
   if (error === "host") return t("Mailserver mit privater Adresse – nicht möglich.", "Mail server with a private address – not possible.");
   return t("Die Desktop-App hat das Konto nicht übernommen.", "The desktop app did not take the account.");
+}
+
+// Website icons beside the messages (#1903), per account and off until
+// switched on: says what the server and the websites learn.
+function SiteIconsSection({ accounts, on, onChange }: { accounts: MailAccount[]; on: string[]; onChange: (accounts: string[]) => void }) {
+  const t = useT();
+  if (!accounts.length) return null;
+  const label = t("Website-Symbole neben den Mails zeigen", "Show website icons beside messages");
+  const row = (account: MailAccount, text: string) => (
+    <label key={account.id} className="checkbox-label mail-check">
+      <input type="checkbox" checked={on.includes(account.id)} onChange={(e) => onChange(e.target.checked ? [...on, account.id] : on.filter((id) => id !== account.id))} />
+      {text}
+    </label>
+  );
+  return (
+    <div className="mail-desktop-watch" data-testid="mail-site-icons">
+      {accounts.length === 1 ? (
+        row(accounts[0], label)
+      ) : (
+        <>
+          <p>{label}</p>
+          {accounts.map((account) => row(account, accountLabel(account)))}
+        </>
+      )}
+      <p className="muted">
+        {t(
+          "Dein K-Note-Server fragt dafür die Website des Absenders (in „Gesendet“: des Empfängers) nach ihrem Symbol. Sie sieht eine Anfrage vom Server, nicht von dir, und weder die Adresse noch die Mail. Der Server erfährt die Domains der angezeigten Mails.",
+          "For this, your K-Note server asks the sender's website (in “Sent”: the recipient's) for its icon. The website sees a request from the server, not from you, and neither the address nor the mail. The server learns the domains of the messages shown.",
+        )}
+      </p>
+    </div>
+  );
 }
 
 // "Neue Mails auch melden, wenn Flowplan geschlossen ist" (desktop app only,

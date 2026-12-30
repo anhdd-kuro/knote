@@ -21,8 +21,10 @@ const loaders = {
   es: () => import("@/locales/es.json", { with: { type: "json" } }),
   fr: () => import("@/locales/fr.json", { with: { type: "json" } }),
   hi: () => import("@/locales/hi.json", { with: { type: "json" } }),
+  ko: () => import("@/locales/ko.json", { with: { type: "json" } }),
   pl: () => import("@/locales/pl.json", { with: { type: "json" } }),
   pt: () => import("@/locales/pt.json", { with: { type: "json" } }),
+  "pt-BR": () => import("@/locales/pt-BR.json", { with: { type: "json" } }),
   zh: () => import("@/locales/zh.json", { with: { type: "json" } }),
   ru: () => import("@/locales/ru.json", { with: { type: "json" } }),
   ja: () => import("@/locales/ja.json", { with: { type: "json" } }),
@@ -52,8 +54,8 @@ export const loadShortTexts = () =>
 const holder: typeof globalThis & { flowplanCatalogLoads?: { loading: Map<string, Promise<Catalog | null>>; warned: Set<string> } } = globalThis;
 const state = (holder.flowplanCatalogLoads ??= { loading: new Map(), warned: new Set() });
 
-// The catalogue of a language ("fr", or "fr-FR" for its texts; "zh-Hant" is
-// a language of its own, "en-US" the American spellings), loaded and
+// The catalogue of a language ("fr", or "fr-FR" for its texts; "zh-Hant" and
+// "pt-BR" are languages of their own, "en-US" the American spellings), loaded and
 // registered once; null for German, British English and unknown languages.
 export function ensureCatalog(locale: string): Promise<Catalog | null> {
   const lang = Object.hasOwn(loaders, locale) ? locale : textLanguage(locale);

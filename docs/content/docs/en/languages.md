@@ -5,7 +5,7 @@ new: help-translate 2026-11-17
 
 # Languages and translations
 
-Flowplan is available in {{facts.languages|word}} languages: **Japanese** (日本語) **and English**. English is British English, and there is also **English (US)**: dates with the month first, weeks starting on Sunday and the interface in [American spelling](#english-british-or-american). Japanese is the default.
+Flowplan is available in {{facts.languages|word}} languages: **Japanese** (日本語) **and English**. English is British English, and there is also **English (US)**: weeks starting on Sunday and the interface in [American spelling](#english-british-or-american). Japanese is the default.
 
 > [!TIP]
 > Help bring Flowplan to your language: at [translate.flowplan.org](https://translate.flowplan.org) you translate right in the browser, signed in with GitHub – [here’s how](#help-translate).
@@ -14,13 +14,13 @@ Flowplan is available in {{facts.languages|word}} languages: **Japanese** (日�
 
 Flowplan follows your browser's language; browsers set to any other language get Japanese. Under **Settings → Appearance & language → Language** you pick 日本語 🇯🇵, English 🇬🇧 or English (US) 🇺🇸 from the list – it then applies on all devices, also to e-mails and push notifications; **Automatic (follows the browser)** undoes the choice and picks English (US) for browsers set to US English (`en-US`), English for other English browsers and Japanese for all others. On the sign-in page the small button in the footer (e.g. **🇯🇵 JA**) opens a menu with these languages. {since=0.15.0}
 
-Dates, times and numbers follow the language (Japanese: `ja-JP`, e.g. “2026年10月15日”; English: `en-GB`, e.g. “15 Oct 2026”; English (US): `en-US`, e.g. “Oct 15, 2026”). {since=0.15.0} Calendars start the week on Sunday in English (US) and on Monday in Japanese and English – unless the view sets its own week start.
+Numbers follow the language (Japanese `ja-JP`, English `en-GB`, English (US) `en-US`). {since=0.15.0} Calendars start the week on Sunday in English (US) and on Monday in Japanese and English – unless the view sets its own week start.
 
 ### Time format: 24 or 12 hours {since=0.14.0}
 
-Under **Settings → Appearance & language → Time format** you choose how Flowplan shows times of day: **24 hours** (“21:05”) or **12 hours** (“9:05 PM”) – whatever the language, on all devices. An example next to the choice shows the format right away. **Automatic** (the default) follows your phone's 24-hour setting in the iPhone, iPad and Android app, also when you change it while the app is in the background; in the browser and the desktop app it follows the regional format your browser names for Flowplan's language – English with a browser set to `en-GB` or `en-DK` shows 24 hours, with `en-US` 12. {since=0.14.3} If the browser names no region for that language, it follows the language – English (US) then shows 12 hours, every other language 24. With 12 hours there is no leading zero (“1:00 PM”, not “01:00 PM”). {since=0.14.3}
+Under **Settings → Appearance & language → Time format** you can see the format used in all languages, `YYYY-MM-DD HH:mm`. Times use the **24-hour clock** (“21:05”).
 
-This applies to times all over the interface, such as “Completed this day” in the [journal](/journal), My tasks, chat, meetings, reminders and dates in the text. Date properties in databases follow it too, unless the property sets 24 or 12 hours itself. {since=0.16.0} E-mails, push notifications, chat apps, meeting invitations and Live Activities show times in your format as well. On **Automatic** they use the format your device reported last – Flowplan remembers it when you open the web app, the desktop app or the app; until then the language applies. {since=0.16.0}
+For a date property in a database, choose **12 hours** to show a time such as “9:05 PM” instead. {since=0.16.0}
 
 What you create yourself – pages, databases, properties – stays in the language it was made in. Templates and example content exist in German and English; Japanese accounts get the English ones. What new [office files](/office-editing) can start with (a letter, an invoice, a pitch and so on) comes in every language. {since=0.17.0} {since=0.15.0}
 
@@ -33,14 +33,13 @@ What you create yourself – pages, databases, properties – stays in the langu
 | Spelling | colour, favourite, centre, licence, cancelled | color, favorite, center, license, canceled |
 | Endings | customise, organise, summarise | customize, organize, summarize |
 | Words | tick off, on holiday | check off, on vacation |
-| Dates | 26 Nov 2026 | Nov 26, 2026 |
 | Week start | Monday | Sunday |
 
 This covers the interface, e-mails, push notifications, messages from the server, “What's new” and the templates that come with Flowplan. What you write yourself stays as it is. This documentation names the British labels.
 
 ## Help translate
 
-At **[translate.flowplan.org](https://translate.flowplan.org)** the community translates Flowplan right in the browser – no Git, no tools of your own, no need to touch the catalogues. It covers the texts of the web app, the app for iPhone, iPad and Android (with widgets, Siri commands and the app store texts) and the desktop app. Today that means **French**, **Simplified Chinese**, **Russian**, **Polish**, **Portuguese** and, for the web app, **Traditional Chinese** {since=0.14.2}; German and English are the originals and are only shown there. The tool is free, without tracking and open source ([flowplan-translate on GitHub](https://github.com/yannicschuller/flowplan-translate)).
+At **[translate.flowplan.org](https://translate.flowplan.org)** the community translates Flowplan right in the browser – no Git, no tools of your own, no need to touch the catalogues. It covers the texts of the web app, the app for iPhone, iPad and Android (with widgets, Siri commands and the app store texts) and the desktop app. Today that means **French**, **Simplified Chinese**, **Russian**, **Polish**, **Portuguese** (Portugal and Brazil), **Spanish**, **Hindi**, **Traditional Chinese** and, for the web app, **Korean** {since=0.17.1}; German and English are the originals and are only shown there. The tool is free, without tracking and open source ([flowplan-translate on GitHub](https://github.com/yannicschuller/flowplan-translate)).
 
 ::: steps
 
@@ -105,4 +104,4 @@ In the code, texts are `t("Deutsch", "English")` in components, `tr()` outside o
 
 ## Text recognition
 
-Text recognition for scanned PDFs and images is separate: it reads German and English, French with `FLOWPLAN_OCR_LANGS=fra,eng` and Chinese (Simplified) with `FLOWPLAN_OCR_LANGS=chi_sim,eng` (see [Configuration](/configuration)).
+Text recognition for scanned PDFs and images is separate: it reads German and English, French with `FLOWPLAN_OCR_LANGS=fra,eng`, Chinese (Simplified) with `FLOWPLAN_OCR_LANGS=chi_sim,eng` and Korean with `FLOWPLAN_OCR_LANGS=kor,eng` {since=0.17.1} (see [Configuration](/configuration)).

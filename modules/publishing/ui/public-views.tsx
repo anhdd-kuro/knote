@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { weekNumber } from "@/modules/database-model/calendar-week";
 import type { PublicReader } from "@/modules/publishing/public-value";
 import { requestClockHours, requestLocale, serverT } from "@/modules/auth/i18n-server";
 import { localeTag } from "@/modules/i18n/i18n";
@@ -210,6 +211,7 @@ export async function PublicCalendar({
         month={month}
         labels={weekdayLabels(config, locale)}
         weekends={weekends}
+        weeks={config.weekNumbers ? days.filter((_, i) => i % (weekends ? 7 : 5) === 0).map((day) => weekNumber(day, sunday ? "sunday" : "monday").week) : undefined}
         editable={editable}
         token={token}
         pageId={pageId}

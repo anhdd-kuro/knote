@@ -162,25 +162,63 @@ test("a failed checklist addition keeps its text for retry and IME Enter never s
   assert.deepEqual(saved, Array(2).fill([{ text: "東京", done: false }]));
 });
 
-test("a refused relation save restores the latest selection, even after a remote update", async (t) => {
-  const { show, host, errors } = editor(t, { id: "r", name: "Related", type: "relation", relationPage: "p" });
+function relationEditor(t: TestContext) {
+  const { show, host, errors, key } = editor(t, { id: "r", name: "Related", type: "relation", relationPage: "p" });
   const rows: Row[] = ["A", "B", "C"].map((id, position) => ({
     id, page_id: "p", cells: { title: id }, position, version: 1,
     created_at: "2026-01-01", updated_at: "2026-01-01", created_by: "owner", updated_by: "owner",
   }));
   const request = Promise.withResolvers<boolean>();
-  const render = (ids: string[]) => show(ids, () => request.promise, { related: { p: rows } });
+  const saved: unknown[] = [];
+  const render = (ids: string[]) => show(ids, (next) => {
+    saved.push(next);
+    return saved.length === 1 ? request.promise : Promise.resolve(true);
+  }, { related: { p: rows } }, true);
+  const boxes = () => [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  const checked = () => boxes().map((box) => box.checked);
+  return { render, boxes, checked, request, saved, key, errors, host };
+}
+
+test("a pending relation save keeps focus for Escape and blocks further changes", async (t) => {
+  const { render, boxes, checked, request, saved, key, host } = relationEditor(t);
   await render(["A"]);
-  const boxes = [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-  await act(async () => boxes[1].click());
+  const [, b, c] = boxes();
+  await act(async () => { b.focus(); b.click(); });
   await render(["A"]);
-  assert.ok(boxes[1].checked && boxes[1].disabled);
-  await render(["C"]);
-  await act(async () => request.reject(new Error("save failed")));
-  assert.deepEqual(boxes.map((box) => box.checked), [false, false, true]);
-  assert.equal(boxes[1].disabled, false);
-  assert.equal(errors.length, 1);
+  assert.equal(b.disabled, false);
+  assert.equal(b.getAttribute("aria-disabled"), "true");
+  assert.ok(document.activeElement === b);
+  const clear = host.querySelector<HTMLButtonElement>(".relation-picker > button");
+  assert.ok(clear);
+  assert.equal(clear.getAttribute("aria-disabled"), "true");
+  await act(async () => clear.click());
+  await act(async () => c.click());
+  await act(async () => b.click());
+  assert.deepEqual(checked(), [true, true, false]);
+  assert.deepEqual(saved, [["A", "B"]]);
+  assert.ok(document.activeElement === b);
+  await key("Escape", false, b);
+  assert.equal(boxes().length, 0);
+  await act(async () => request.resolve(true));
+  assert.deepEqual(saved, [["A", "B"]]);
 });
+
+for (const remote of [false, true]) {
+  test(`a refused relation save restores the ${remote ? "latest remote" : "original"} selection and permits retry`, async (t) => {
+    const { render, boxes, checked, request, saved, errors } = relationEditor(t);
+    await render(["A"]);
+    await act(async () => boxes()[1].click());
+    assert.deepEqual(checked(), [true, true, false]);
+    if (remote) await render(["C"]);
+    await act(async () => request.reject(new Error("save failed")));
+    assert.deepEqual(checked(), remote ? [false, false, true] : [true, false, false]);
+    assert.equal(errors.length, 1);
+    const b = boxes()[1];
+    assert.equal(b.hasAttribute("aria-disabled"), false);
+    await act(async () => b.click());
+    assert.deepEqual(saved, [["A", "B"], [remote ? "C" : "A", "B"]]);
+  });
+}
 
 test("failed link saves keep the URL for retry and block overlapping submissions", async (t) => {
   const { show, input, key, edit, errors } = editor(t, { id: "f", name: "Files", type: "files" });

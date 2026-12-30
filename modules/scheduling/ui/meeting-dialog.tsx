@@ -13,16 +13,19 @@ import { ArrowsClockwise, CalendarBlank, CaretRight, MapPin, UsersThree } from "
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
 import type { MeetingView } from "@/modules/calls/meetings";
-import { MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN } from "@/modules/shared/meeting-rules";
-import { meetingRule } from "@/modules/scheduling/meeting-wizard";
-import { AgendaField, FindTime, InviteeFields, PlanLine, ReminderField, RepeatFields, TimeFields, type Invitees, type MeetingDialogContext, type Repeat } from "./plan-fields";
+import { MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN, DEFAULT_REMIND } from "@/modules/shared/meeting-rules";
+import { meetingRule, DEFAULT_DURATION, dayStart } from "@/modules/scheduling/meeting-wizard";
+import { AgendaField, AllDayField, FindTime, InviteeFields, PlanLine, ReminderField, RepeatFields, TimeFields, type Invitees, type MeetingDialogContext, type Repeat } from "./plan-fields";
 import { useRooms, type RoomPick } from "@/modules/rooms/ui/room-data";
 import { RoomPicker } from "@/modules/rooms/ui/room-picker";
 
 export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: MeetingDialogContext; meeting: MeetingView; onClose: () => void; onSaved: (id: string) => void }) {
   const t = useT();
   const [title, setTitle] = useState(meeting.title);
-  const [time, setTime] = useState({ start: meeting.start, duration: meeting.duration, zone: meeting.timeZone });
+  // A whole day (#1901) keeps a time for when it is switched off; a booked
+  // appointment keeps its time.
+  const [time, setTime] = useState({ start: meeting.allDay ? `${meeting.start.slice(0, 10)}T09:00` : meeting.start, duration: meeting.allDay ? DEFAULT_DURATION : meeting.duration, zone: meeting.timeZone });
+  const [allDay, setAllDay] = useState(meeting.allDay);
   const [initialRepeat] = useState<Repeat>({ freq: meeting.rule?.freq ?? "", interval: meeting.rule?.interval ?? 1, until: meeting.rule?.until ?? "", count: meeting.rule?.count ?? "" });
   const [repeat, setRepeat] = useState(initialRepeat);
   const [invitees, setInvitees] = useState<Invitees>({
@@ -30,7 +33,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
     emails: meeting.attendees.filter((a) => a.external && a.email).map((a) => (a.name && a.name !== a.email ? { email: a.email!, name: a.name } : { email: a.email! })),
   });
   const [agenda, setAgenda] = useState(meeting.agenda);
-  const [remind, setRemind] = useState(meeting.remindMin);
+  const [remind, setRemind] = useState(meeting.allDay ? DEFAULT_REMIND : meeting.remindMin);
   const rooms = useRooms(meeting.workspaceId);
   const [room, setRoom] = useState<RoomPick | null>(meeting.room ? { id: meeting.room.id, name: meeting.room.name, show: meeting.room.show, notes: meeting.room.notes, partly: false } : null);
   const [more, setMore] = useState(false);
@@ -51,10 +54,10 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
         title,
         agenda,
         timeZone: time.zone,
-        duration: time.duration,
+        duration: allDay ? MAX_DURATION_MIN : time.duration,
         ...invitees,
-        remindMin: remind,
-        ...(!poll && { start: time.start }),
+        remindMin: allDay ? 0 : remind,
+        ...(!poll && { start: allDay ? dayStart(time.start) : time.start, allDay }),
         ...(!poll && changed && { rule }),
         ...(!poll && !!(room || meeting.room) && { room: room && { id: room.id, show: room.show, notes: room.notes, ...(room.partly && { skipTaken: true }) } }),
       });
@@ -93,7 +96,8 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
 
         {!poll && (
           <PlanLine icon={<CalendarBlank size={18} />} label={t("Wann", "When||time")}>
-            <TimeFields value={time} onChange={(patch) => setTime((x) => ({ ...x, ...patch }))} />
+            <TimeFields value={{ ...time, allDay }} onChange={(patch) => setTime((x) => ({ ...x, ...patch }))} />
+            {!meeting.booking && <AllDayField value={allDay} onChange={setAllDay} />}
           </PlanLine>
         )}
 
@@ -106,7 +110,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
         {!poll && (rooms.length > 0 || room) && (
           <PlanLine icon={<MapPin size={18} />} label={t("Raum", "Room")}>
             <RoomPicker
-              query={{ workspaceId: meeting.workspaceId, meetingId: meeting.id, start: time.start, timeZone: time.zone, duration: Math.min(MAX_DURATION_MIN, Math.max(MIN_DURATION_MIN, time.duration)), rule }}
+              query={{ workspaceId: meeting.workspaceId, meetingId: meeting.id, start: allDay ? dayStart(time.start) : time.start, timeZone: time.zone, duration: allDay ? MAX_DURATION_MIN : Math.min(MAX_DURATION_MIN, Math.max(MIN_DURATION_MIN, time.duration)), ...(allDay && { allDay: true }), rule }}
               zone={time.zone}
               value={room}
               onChange={setRoom}
@@ -117,7 +121,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
 
         <PlanLine icon={<UsersThree size={18} />} label={t("Eingeladen", "Invited")}>
           <InviteeFields ctx={ctx} value={invitees} onChange={(patch) => setInvitees((i) => ({ ...i, ...patch }))} />
-          {!poll && <FindTime ctx={ctx} time={time} members={invitees.members} except={meeting.id} onPick={(start, duration) => setTime((x) => ({ ...x, start, duration }))} />}
+          {!poll && !allDay && <FindTime ctx={ctx} time={time} members={invitees.members} except={meeting.id} onPick={(start, duration) => setTime((x) => ({ ...x, start, duration }))} />}
         </PlanLine>
 
         <details className="border-t border-t-border pt-3" open={more} onToggle={(e) => setMore(e.currentTarget.open)}>
@@ -131,7 +135,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
             {t("Mehr Optionen", "More options")}
           </summary>
           <div className="flex flex-col gap-4 pt-3 pr-0 pb-0 pl-8 at-sheet:ps-0">
-            <ReminderField value={remind} onChange={setRemind} />
+            {!allDay && <ReminderField value={remind} onChange={setRemind} />}
             <AgendaField value={agenda} onChange={setAgenda} />
           </div>
         </details>

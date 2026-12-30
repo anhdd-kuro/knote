@@ -7,6 +7,7 @@
 // server answers a repeat with the stored message.
 import { onForgetUnsent, UNSENT_PREFIX } from "@/modules/shared/chat-device-texts";
 import type { ChatMessage } from "./chat-client";
+import { shareUnsentTab } from "./chat-unsent-flag";
 
 export const UNSENT_DAYS = 30;
 export const UNSENT_PER_CONVERSATION = 50;
@@ -22,6 +23,8 @@ const here = (): Store | null => {
 export const unsentKey = (userId: string, channelId: string) => `${UNSENT_PREFIX}${userId}:${channelId}`;
 
 const tab = new Map<string, ChatMessage[]>();
+// Asked by the workspace without loading the chat (chat-unsent-flag.ts).
+shareUnsentTab(tab);
 const listeners = new Set<() => void>();
 export const onUnsentChange = (listener: () => void) => {
   listeners.add(listener);

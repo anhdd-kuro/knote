@@ -120,7 +120,7 @@ test("every AI entry point asks the switch", () => {
 });
 
 test("the settings' panels leave the AI's parts out", () => {
-  assert.match(read("modules/settings/ui/settings.tsx"), /aiShown \? own : settingsWithoutAi\(own\)/);
+  assert.match(read("modules/settings/ui/settings.tsx"), /aiShown \? apps : settingsWithoutAi\(apps\)/);
   for (const file of [
     "modules/settings/ui/user/usage.tsx",
     "modules/settings/ui/previews.tsx",

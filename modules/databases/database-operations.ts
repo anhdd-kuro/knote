@@ -1,13 +1,14 @@
 import { isCellText } from "@/modules/database-model/empty-value";
-import { numberCell } from "@/modules/database-model/field-format";
 import { ROWS_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { personCell, personIds } from "@/modules/database-model/person-values";
-import { dateOnly, isTimed, validDateValue } from "@/modules/shared/date-values";
+import { dateOnly, isTimed } from "@/modules/shared/date-values";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { one, run, id, nowText, sql } from "@/modules/platform/db";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
+import { assertFieldsWritable } from "@/modules/record-access/field-access";
+import { parentField } from "@/modules/database-model/subtasks";
 import { HttpError } from "@/modules/platform/http-error";
 import { replaceRowDocument } from "@/modules/document-model/row-document";
 import { colorOptions } from "@/modules/database-model/option-colors";
@@ -18,6 +19,7 @@ import { maintainRowOrders } from "./row-order-maintain";
 import { trashRow } from "./row-trash";
 import { assertRequiredKept, validateCellPatch } from "./cell-patch";
 export { TITLE_BLOCKED_TYPES, assertDates, assertEditableTitle, assertNoNewTimes, assertRequiredKept, validFilterCells, validateCellPatch } from "./cell-patch";
+import { emptyImported, importedValueFits } from "./import-unread";
 // Most new options one import may add to select properties (per call; the
 // browser checks a whole file that goes in batches, modules/databases/import-batches.ts).
 export { IMPORT_NEW_OPTIONS_LIMIT };
@@ -116,26 +118,17 @@ export function importNewFields(fields: Field[], input: Parameters<typeof newFie
 // missing from a select property are added first (addImportedOptions).
 // Dates with a time for a property without time keep only their day (in
 // `zone`, the importing person's time zone).
-export function validateImportedCells(fields: Field[], cells: Row["cells"], zone?: string) {
+export function validateImportedCells(fields: Field[], cells: Row["cells"], zone?: string, skip?: (field: Field, value: Row["cells"][string]) => void) {
   for (const f of fields) {
     const value = cells[f.id];
     if (value === undefined) continue;
-    const fits =
-      f.type === "number"
-        ? value === null || (() => {
-            try {
-              numberCell(f, value);
-              return true;
-            } catch {
-              return false;
-            }
-          })()
-        : f.type === "checkbox"
-          ? value === true || value === false
-          : f.type === "date"
-            ? value === null || value === "" || validDateValue(value)
-            : true;
-    if (!fits) {
+    if (!importedValueFits(f, value)) {
+      // Left out instead of refused (rows.import `skipUnreadable`).
+      if (skip) {
+        skip(f, value);
+        cells[f.id] = emptyImported(f);
+        continue;
+      }
       const shown = isCellText(value) ? value : JSON.stringify(value);
       throw new HttpError(400, `„${String(shown).slice(0, 80)}“ passt nicht in die Eigenschaft „${f.name}“.`);
     }
@@ -175,6 +168,8 @@ export async function bulkRows(
       .min(1)
       .max(ROWS_BULK_MAX)
       .parse(input.rows);
+  // "Als Untereintrag duplizieren" (#1939): each copy below its original.
+  const below = operation === "duplicate" && z.boolean().optional().parse(input.asSubRecord) === true;
   if (new Set(selected.map((r) => r.id)).size !== selected.length)
     throw new HttpError(400, "Doppelte Einträge in der Auswahl.");
   const access = await rowRoleResolver(user, page);
@@ -213,6 +208,11 @@ export async function bulkRows(
       pageId,
     ))!,
     fields: Field[] = JSON.parse(db.fields);
+  const parent = below ? parentField(fields) : undefined;
+  if (below) {
+    if (!parent) throw new HttpError(400, "Diese Datenbank hat keine Eigenschaft „Übergeordneter Eintrag“.");
+    await assertFieldsWritable(user, page, fields, [parent.id]);
+  }
   const patch =
     operation === "update"
       ? (await validateCellPatch(user, page, fields, input.cells))
@@ -246,6 +246,7 @@ export async function bulkRows(
           cells[f.id] = cells[f.id].map(
             (rid: string) => mapping.get(rid) || rid,
           );
+      if (parent) cells[parent.id] = [row.id];
       const rid = mapping.get(row.id)!;
       // "Dupliziert von …" in the copy's activity (#1091).
       await withRowActivity({ k: "duplicate", from: row.id }, () => run(

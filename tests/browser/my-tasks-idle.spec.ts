@@ -73,9 +73,16 @@ test("the start page's My tasks widget left open does not ask for its records ag
     scope: "workspace",
     layout: { ...boot.home.layout, widgets: [{ id: "mytasks", kind: "tasks", size: "m", config: { max: 10, mine: { source: "databases", person: "mine", range: "any", done: false } } }] },
   });
-  await page.goto("/#home");
-  await expect(page.locator('.home-widget[data-widget-kind="tasks"] .my-tasks-group li').first()).toBeVisible({ timeout: 30_000 });
-  await rested();
+  try {
+    await page.goto("/#home");
+    await expect(page.locator('.home-widget[data-widget-kind="tasks"] .my-tasks-group li').first()).toBeVisible({ timeout: 30_000 });
+    await rested();
+  } finally {
+    const workspaceId = boot.workspace.id;
+    await command(boot.home.source === "workspace"
+      ? { action: "home.save", workspaceId, scope: "workspace", layout: boot.home.layout }
+      : { action: "home.reset", workspaceId, scope: "workspace" });
+  }
 });
 
 test("My tasks left open shows a record changed elsewhere, also after the connection was lost", async ({ page, context }) => {

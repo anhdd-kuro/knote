@@ -47,7 +47,7 @@ function AccountCapture({ initial, onApp }: StartCaptureProps) {
   const t = useT();
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const [round, setRound] = useState(0);
-  const [saved, setSaved] = useState<null | { offline: boolean }>(null);
+  const [saved, setSaved] = useState<null | { offline: boolean; skipped?: string[] }>(null);
   const [message, setMessage] = useState("");
   const queue = useOfflineQueue({ userId: initial.user.id, onSynced, notify: setMessage });
   const mutate = async (b: CaptureCommand) => {
@@ -80,7 +80,9 @@ function AccountCapture({ initial, onApp }: StartCaptureProps) {
               <Check size={18} weight="bold" aria-hidden />{" "}
               {saved.offline
                 ? t("Gespeichert auf diesem Gerät – wird erfasst, sobald die Verbindung zurück ist.", "Saved on this device – captured once the connection is back.")
-                : t("Erfasst.", "Captured.")}
+                : saved.skipped?.length
+                  ? t(`Erfasst. Nicht übernommen: ${saved.skipped.join(", ")}`, `Captured. Not taken over: ${saved.skipped.join(", ")}`)
+                  : t("Erfasst.", "Captured.")}
             </p>
             <div className="modal-actions">
               <button type="button" className="button min-h-11 flex-[1_1_0]" onClick={onApp}>
@@ -109,9 +111,9 @@ function AccountCapture({ initial, onApp }: StartCaptureProps) {
             mutate={mutate}
             onError={(error) => setMessage(friendlyError(error))}
             onClose={onApp}
-            onSaved={(_pageId, _rowId, offline) => {
+            onSaved={(_pageId, _rowId, offline, skipped) => {
               setMessage("");
-              setSaved({ offline });
+              setSaved({ offline, skipped });
               if (!offline) nativeRefresh();
             }}
           />

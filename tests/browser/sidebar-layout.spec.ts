@@ -36,8 +36,6 @@ async function setUp(page: Page) {
   restore = await switchOn(page.request, z.string().parse(boot.workspace.id), ["scheduling"]);
   await page.addInitScript(() => {
     try {
-      localStorage.removeItem("flowplan.sidebar-tab");
-      localStorage.removeItem("flowplan.sidebar-tab-id");
       localStorage.setItem("flowplan-app-promo", "1");
     } catch {}
   });
@@ -69,7 +67,9 @@ test("Home chosen by hand stays chosen after a reload, though Meetings comes fir
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   await sidebar.locator('[role="tab"][data-sidebar-tab="home"]').click();
   await expect(sidebar.locator('[role="tab"][data-sidebar-tab="home"]')).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => localStorage.getItem("flowplan.sidebar-tab-id"))).toBe("home");
   await page.reload();
+  await page.locator('html[data-flowplan-ready="1"]').waitFor();
   await expect(sidebar.locator('[role="tab"][data-sidebar-tab="home"]')).toHaveAttribute("aria-selected", "true");
   await expect(sidebar.locator('[role="tab"][data-sidebar-tab="meetings"]')).toHaveAttribute("aria-selected", "false");
 });

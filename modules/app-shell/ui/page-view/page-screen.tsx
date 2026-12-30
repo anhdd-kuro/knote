@@ -378,6 +378,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
                   )}
                   <DatabaseView
                     key={data.page.id}
+                    rememberView
                     routeNavigation
                     page={data.page}
                     userId={boot.user.id}

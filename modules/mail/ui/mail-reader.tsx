@@ -45,6 +45,7 @@ import { MenuContent, MenuSubContent } from "@/modules/ui/ui/menu-sheet";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { downloadBlob } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
+import { confirmRemoval } from "./confirm-removal";
 import { FolderIcon, folderName } from "./folder-icon";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
 import { MailLinkMenuItems, MailAiBar, type MailLinkAction } from "./mail-actions";
@@ -189,6 +190,11 @@ export function MailReader({
     work().catch((e) => ctx.notifyError(mailErrorText(e, t, ctx.boot)));
   };
 
+  // For good only after a question, as with the Delete key.
+  const remove = async () => {
+    if (await confirmRemoval(runtime, [{ account, folder, uids: [uid] }], t)) act(() => runtime.remove(account, folder, [uid]), true);
+  };
+
   const meta = (
     <dl className="mail-reader-meta">
       {!embedded && (
@@ -256,7 +262,7 @@ export function MailReader({
         {archive && archive.path !== folder && (
           <IconButton label={t("Archivieren (E)", "Archive (E)")} icon={<Archive size={18} />} onClick={() => act(() => runtime.move(account, folder, [uid], archive.path), true)} />
         )}
-        <IconButton label={t("Löschen (#)", "Delete (#)")} icon={<Trash size={18} />} onClick={() => act(() => runtime.remove(account, folder, [uid]), true)} />
+        <IconButton label={t("Löschen (#)", "Delete (#)")} icon={<Trash size={18} />} onClick={() => act(remove)} />
         <IconButton
           label={flagged ? t("Markierung entfernen (S)", "Unflag (S)") : t("Markieren (S)", "Flag (S)")}
           pressed={flagged}

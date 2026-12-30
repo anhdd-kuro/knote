@@ -90,7 +90,7 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
         enabled: true,
         trigger: { type: "changed", field: status.field.id, to: status.values[0] },
         conditions: [],
-        actions: [{ type: "set", field: (dates.find((f) => /erledigt|abgeschlossen|done|closed|fertig/i.test(f.name)) || dates[0]).id, value: "@today" }],
+        actions: [{ type: "set", field: (dates.find((f) => /erledigt|abgeschlossen|done|closed|fertig|완료/i.test(f.name)) || dates[0]).id, value: "@today" }],
       }),
     });
   // The status (or another choice) property, e.g. "Status → Genehmigt".
@@ -194,17 +194,18 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
                 </button>
               ) : editable && (
                 <>
-                  <label className="switch" title={rule.enabled ? t("Ausschalten", "Switch off") : t("Einschalten", "Switch on")}>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-checked={rule.enabled}
-                      aria-label={t(`${rule.name || t("Regel", "Rule")} aktiv`, `${rule.name || t("Regel", "Rule")} active`)}
-                      checked={rule.enabled}
-                      disabled={busy}
-                      onChange={(e) => store(rules.map((r) => (r.id === rule.id ? { ...r, enabled: e.target.checked } : r))).catch(reportError)}
-                    />
-                  </label>
+                  <button
+                    type="button"
+                    className="switch"
+                    role="switch"
+                    title={rule.enabled ? t("Ausschalten", "Switch off") : t("Einschalten", "Switch on")}
+                    aria-label={t(`${rule.name || t("Regel", "Rule")} aktiv`, `${rule.name || t("Regel", "Rule")} active`)}
+                    aria-checked={rule.enabled}
+                    disabled={busy}
+                    onClick={() => store(rules.map((r) => (r.id === rule.id ? { ...r, enabled: !r.enabled } : r))).catch(reportError)}
+                  >
+                    <span />
+                  </button>
                   <button type="button" className="icon-button" aria-label={t("Bearbeiten", "Edit")} onClick={() => setDraft(rule)}>
                     <PencilSimple />
                   </button>
@@ -499,14 +500,17 @@ function AutomationEditor({
           </Select>
         )}
         {trigger.type === "changed" && triggerField && (
-          <ValueInput
-            label={t("auf (leer: beliebig)", "to (empty: any value)")}
-            field={triggerField}
-            members={members}
-            value={trigger.to ?? ""}
-            plain
-            onChange={(v) => setR({ ...r, trigger: { ...trigger, to: v === "" || v === undefined ? undefined : String(v) } })}
-          />
+          <label className="m-0 gap-1">
+            <span>{t("auf (leer: beliebig)", "to (empty: any value)")}</span>
+            <ValueInput
+              label={t("auf (leer: beliebig)", "to (empty: any value)")}
+              field={triggerField}
+              members={members}
+              value={trigger.to ?? ""}
+              plain
+              onChange={(v) => setR({ ...r, trigger: { ...trigger, to: v === "" || v === undefined ? undefined : String(v) } })}
+            />
+          </label>
         )}
         {trigger.type === "overdue" && (
           <p className="muted">{t("Einmal je Eintrag und Datum, nur solange er nicht erledigt ist.", "Once per record and date, only while it is not done.")}</p>

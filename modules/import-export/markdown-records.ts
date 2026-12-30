@@ -28,6 +28,7 @@ import { readZip } from "./archive";
 import { storedDocument, escaped } from "@/modules/document-model/document-server";
 import { markdownToHtmlAsync } from "./markdown-import";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
+import { stripLocation } from "@/modules/files/upload-safety";
 import { enforceUserStorage } from "@/modules/admin/user-limits";
 import { cellText } from "@/modules/shared/cell-text";
 import { autoDatabaseSnapshot } from "@/modules/databases/database-snapshot";
@@ -331,11 +332,13 @@ export async function importMarkdownRecords(
       }
       const record = rowIds.get(target) || rowIds.get(`${target}.md`);
       if (record && kind === "link") return `/#page=${page.id}&row=${record}`;
-      const data = entries.get(target);
-      if (!data || /\.(md|markdown)$/i.test(target)) return null;
+      const entry = entries.get(target);
+      if (!entry || /\.(md|markdown)$/i.test(target)) return null;
       if (uploaded.has(target)) return uploaded.get(target)!;
       const fid = id(),
-        ext = target.split(".").pop()!.toLowerCase();
+        mime = mimeTypes.get(target.split(".").pop()!.toLowerCase()) || "application/octet-stream",
+        // Photos and films lose their location, as in every upload.
+        data = stripLocation(entry, mime);
       writing += data.length;
       await enforceQuota(page.workspace_id, writing);
       await enforceUserStorage(user, writing);
@@ -347,7 +350,7 @@ export async function importMarkdownRecords(
         id: fid,
         page_id: page.id,
         name: posix.basename(target).slice(0, 200),
-        mime: mimeTypes.get(ext) || "application/octet-stream",
+        mime,
         size: data.length,
         created_by: user.id,
       });

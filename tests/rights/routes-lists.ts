@@ -62,6 +62,7 @@ export const listRoutes: Routes = {
   "GET content": [members({ name: "without an owner", list: OWNER, query: "workspace=[workspace]&filter=unowned" }), members({ name: "of a private space", query: `workspace=[workspace]&filter=unowned&space=${hidden.space}`, list: OWNER })],
   "GET capture": members(),
   "GET capture/targets": everyone(),
+  "GET capture/entries": everyone({ query: "q=record" }),
   "GET capture/fields": everyone({ query: "target=[plan]", list: EDITORS }),
   "GET export": members(),
   "GET study/due": everyone({ query: "workspace=[workspace]" }),
@@ -102,5 +103,6 @@ export const listRoutes: Routes = {
   "GET issue-sync": members({ list: EVERYONE, ownerSeesNothingPrivate: "no connection is set up" }),
   "GET rooms": members({ list: READERS, ownerSeesNothingPrivate: "rooms belong to the instance" }),
   "POST home/calendars": everyone({ list: MEMBERS, body: { workspaceId: "[workspace]", from: today, to: today, zone: "UTC" } }),
+  "POST home/calendars/event": everyone({ list: [], body: { workspaceId: "[workspace]", calendar: "[journal]", key: "x", day: today }, ownerSeesNothingPrivate: "no iCal calendar holds the event" }),
   "POST home/data": everyone({ list: MEMBERS, body: { workspaceId: "[workspace]", widgets: WIDGETS } }),
 };

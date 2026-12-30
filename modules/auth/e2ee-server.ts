@@ -600,6 +600,7 @@ export async function e2eeCommand(user: Identity, action: string, b: Parameters<
       const space = await encryptedSpace(page.space_id);
       if (!space?.encrypt_titles) throw new HttpError(400, "In diesem Bereich sind Titel nicht verschlüsselt.");
       await requireHolder(user, space);
+      if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
       const cipher = titleCipher.parse(b.cipher);
       if (JSON.parse(cipher).v !== space.key_version) throw new HttpError(409, "Der Schlüssel des Bereichs wurde erneuert. Bitte neu laden.");
       await orm.update(pagesTable).set({ title: ENCRYPTED_TITLE, title_cipher: cipher, updated_at: nowText() }).where(eq(pagesTable.id, page.id));

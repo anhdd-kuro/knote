@@ -11,4 +11,5 @@ export const pageViewPrefsTable = pgTable("page_view_prefs", {
   record_properties_desktop: bigint({ mode: "number" }),
   feed_folds: text(),
   related_collapsed: bigint({ mode: "number" }),
+  last_view: text(),
 }, (t) => [primaryKey({ columns: [t.user_id, t.page_id] })]);

@@ -38,6 +38,7 @@ import { FOLDER_SORTS, listFolder } from "@/modules/folders/folders";
 import { acceptUpload, uploadTooLarge, type UploadFields } from "@/modules/databases/upload-request";
 import { maxUploadMbFor } from "@/modules/admin/user-limits";
 import { uploadAnswer } from "./mcp-upload-answer";
+import { READ_FILE_DESCRIPTION, readFileContent, readFileInput } from "./mcp-read-file";
 import { createUploadLink, UPLOAD_LINK_DESCRIPTION, uploadLinkInput } from "./mcp-upload-links";
 
 // The body limit of the MCP endpoint (app/api/mcp/handler.ts).
@@ -142,7 +143,7 @@ const folderFilesInput = z.object({
 });
 
 export const UPLOAD_FILE_DESCRIPTION =
-  "Uploads a file (screenshot, picture, PDF, attachment) to a page, like an upload in K-Note, and returns its address and a ready `markdown` snippet to put into the page with update_page, append_to_page or create_record: `![alt](/api/files/…)` for pictures, a link with the file's name for other files. " +
+  "Uploads a file (screenshot, picture, PDF, attachment) to a page, like an upload in K-Note, and returns its address and a ready `markdown` snippet to put into the page with update_page, append_to_page or create_record: `![alt](/api/files/…)` for pictures, `::file[name]{id=…}` on a line of its own for PDFs, videos, audio, spreadsheets, Office and 3D files (shown in the page), a link with the file's name for other files. " +
   "Give the file as base64 `content` with its `name`, or as a public https `url` to download (no internal addresses, at most three redirects). " +
   `The MCP request is limited to ${MCP_MAX_BODY / 1_000_000} MB, so content takes files up to about ${contentMb} MB; use url for larger ones, or create_upload_link for a file on the computer you run commands on. ` +
   "The same limits as in K-Note apply: your largest upload, your storage and the workspace's quota. The type is checked against the content: SVG, HTML and other types a browser could run are stored as a plain download (not shown as a picture); photos lose their location. " +
@@ -260,7 +261,7 @@ export async function uploadFile(user: Identity, args: UploadFileArgs, options: 
   return uploadAnswer(stored, { claimed, size, pageId: fields.get("pageId"), alt: args.alt });
 }
 
-export type FileTool<Result = unknown> = { name: string; title: string; description: string; input: z.ZodObject; write: boolean; openWorld?: boolean; destructive?: boolean; run: (user: Identity, args: never) => Result };
+export type FileTool<Result = unknown> = { name: string; title: string; description: string; input: z.ZodObject; write: boolean; openWorld?: boolean; destructive?: boolean; thirdParty?: boolean; run: (user: Identity, args: never) => Result };
 
 // A new version of a file (#1659, modules/file-versions/file-versions.ts).
 const storedVersion = z.object({ id: z.string(), url: z.string(), name: z.string(), mime: z.string(), size: z.number(), version: z.number(), unchanged: z.boolean().optional() });
@@ -296,6 +297,16 @@ export const fileTools: FileTool[] = [
     input: uploadLinkInput,
     write: true,
     run: async (user: Identity, args: z.infer<typeof uploadLinkInput>) => await createUploadLink(user, args),
+  },
+  // What is in a file (#1932, modules/mcp/mcp-read-file.ts).
+  {
+    name: "read_file",
+    title: "Read a file",
+    description: READ_FILE_DESCRIPTION,
+    input: readFileInput,
+    write: false,
+    thirdParty: true,
+    run: async (user: Identity, args: z.infer<typeof readFileInput>) => await readFileContent(user, args),
   },
   // A new stored name, the extension kept (#1138, modules/databases/file-rename-server.ts).
   {

@@ -5,6 +5,7 @@ import { useInterval } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { untilAnswered } from "@/modules/ui/until-answered";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { CALENDAR_CHANGED_EVENT } from "@/modules/calendar/ui/calendar-wizard-event";
 
 const REFRESH_GAP_MS = 20_000;
 
@@ -40,6 +41,11 @@ export function useWidgetLoads<T>({ boot, load, delay, onSuccess, onError }: Wid
   useAbortableTask(begin, { delay, reload: version, follow: signals, onSuccess, onError });
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const follow = useCallback(() => setSignals((n) => n + 1), []);
+  // A calendar connected or changed, a task ticked off in the agenda (#1924).
+  useSubscription(() => {
+    window.addEventListener(CALENDAR_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(CALENDAR_CHANGED_EVENT, reload);
+  }, [reload]);
   const refreshIfStale = useCallback(() => {
     if (Date.now() - lastLoad.current >= REFRESH_GAP_MS && document.visibilityState === "visible") follow();
   }, [follow]);

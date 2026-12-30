@@ -137,9 +137,11 @@ export const widgetConfigs = {
     range: z.enum(["today", "3days", "week"]).default("week"),
     // Calendar and timeline views (also those synced with CalDAV, Google or
     // Microsoft 365); none: all of this workspace.
-    sources: z.array(z.object({ pageId: uuid, viewId: viewId.optional() })).max(10).default([]),
-    tasks: z.boolean().default(true),
-    max: count(1, 10, 8),
+    // An iCal link (#1924) by its id as `pageId`.
+    sources: z.array(z.object({ pageId: uuid, viewId: viewId.optional() })).max(30).default([]),
+    // "documents": without the records of databases (the sidebar's agenda).
+    tasks: z.union([z.boolean(), z.literal("documents")]).default(true),
+    max: count(1, 40, 8),
     // Epoch ms: timed events that ended by then are left out before `max`
     // (the sidebar's Upcoming section).
     after: z.number().int().nonnegative().optional(),

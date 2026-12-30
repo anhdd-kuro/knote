@@ -17,7 +17,6 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { widgetTaskFilters } from "@/modules/tasks/home-task-filters";
 import {
   ArrowUpRight,
-  CheckSquare,
   ChatCircle,
   Fire,
   LockKey,
@@ -58,12 +57,16 @@ import { formatDateValueHere, meetingWhenHere } from "@/modules/ui/clock-date";
 import { notificationUrl, parsePageLocation, type PageLocation } from "@/modules/ui/page-location";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { dueLabel, dueState } from "@/modules/document-model/task-due";
+import { TickBox, canTick, useTicks, type TickTask } from "@/modules/tasks/ui/calendar-tick";
 import { useCaptureTargets } from "@/modules/capture/ui/capture-target";
+import { useExternalEvent, type ExternalEventItem } from "@/modules/calendar/ui/external-event-open";
 import { Select } from "@/modules/ui/ui/select";
 import type { Bootstrap, Page, PageKind } from "@/modules/shared/types";
 import type { Locale } from "@/modules/i18n/i18n";
 import { MAX_FLOWLET_WIDGET_DATA, RECENT_MAX, type ActivityPeriod, type HomeWidget, type WidgetConfig, type ServerWidgetKind } from "@/modules/shared/home-layout-schema";
 import type { ActivityFigure, MyActivity } from "@/modules/home/my-activity";
+import { calendarSwatch } from "@/modules/shared/calendar-color";
+import type { CalendarTick } from "@/modules/shared/calendar-tick";
 import { taskTicked } from "@/modules/notifications/task-done-sound-client";
 import type { TimeTarget } from "@/modules/home/time-targets";
 import type { PluginInfo } from "@/modules/shared/plugin-info";
@@ -90,7 +93,13 @@ type WidgetData = {
     calendars: number;
     // The "month" display (modules/home/home-month.ts).
     month?: string; total?: number; counts?: Record<string, number>;
-    items: { type: "event" | "task"; day: string | null; title: string; calendar: string; timed: boolean; start: string | null; end: string | null; url?: string; pageId?: string; rowId?: string | null; color?: string }[];
+    // iCal links (#1924) that do not answer, or still load.
+    stale?: string[]; pending?: boolean;
+    items: {
+      type: "event" | "task"; day: string | null; title: string; calendar: string; timed: boolean; start: string | null; end: string | null; url?: string; pageId?: string; rowId?: string | null; color?: string;
+      // An iCal event, a task to tick off (modules/tasks/calendar-tasks.ts).
+      external?: { calendar: string; key: string }; tick?: CalendarTick; tickRecord?: true;
+    }[];
   };
   database: WidgetAccess & { view?: string; total?: number; properties?: string[]; items?: { id: string; title: string; values: string[]; url: string }[] };
   pinned: { unconfigured: true } | (WidgetAccess & {
@@ -425,6 +434,8 @@ function RecentWidget({ widget, config }: Props<"recent">) {
   const shown = list.slice(0, config.style === "row" ? config.max : Math.min(config.max, RECENT_MAX));
   const when = (at: string | number) =>
     isCellNumber(at) ? relativeTime(new Date(at).toISOString(), env.clock, env.locale) : relativeTime(at, env.clock, env.locale);
+  // Whole phrases: some languages put the time first.
+  const noteOf = (time: string) => (viewed ? t(`Angesehen ${time}`, `Viewed ${time}`) : t(`Bearbeitet ${time}`, `Edited ${time}`));
   return (
     <>
       <Heading widget={widget}>
@@ -443,13 +454,13 @@ function RecentWidget({ widget, config }: Props<"recent">) {
       {config.style === "row" ? (
         <RecentRow label={widgetName(widget, t)} count={shown.length}>
           {shown.map(({ page: p, at }, i) => (
-            <RecentCard key={p.id} page={p} index={i} note={`${viewed ? t("Angesehen", "Viewed") : t("Bearbeitet", "Edited")} ${when(at)}`} />
+            <RecentCard key={p.id} page={p} index={i} note={noteOf(when(at))} />
           ))}
         </RecentRow>
       ) : config.style === "cards" ? (
         <div className="recent-grid display-grid">
           {shown.map(({ page: p, at }, i) => (
-            <RecentCard key={p.id} page={p} index={i} note={`${viewed ? t("Angesehen", "Viewed") : t("Bearbeitet", "Edited")} ${when(at)}`} />
+            <RecentCard key={p.id} page={p} index={i} note={noteOf(when(at))} />
           ))}
         </div>
       ) : (
@@ -1222,12 +1233,20 @@ function JournalWidget({ widget, config, data }: DataProps<"journal">) {
 }
 
 type AgendaItem = WidgetData["calendar"]["items"][number];
-// One entry of the agenda, opened as the list opens it: its record, or the
-// task's page (and record).
-function AgendaEntry({ item: i }: { item: AgendaItem }) {
+// One entry of the agenda, opened as the list opens it: its record, the
+// task's page (and record), or an iCal event's details (#1924). A task has a
+// box to tick it off.
+function AgendaEntry({ item: i, ticks, onExternal }: { item: AgendaItem; ticks: ReturnType<typeof useTicks>; onExternal: (item: ExternalEventItem) => void }) {
   const t = useT();
   const env = useEnv();
   const open = useOpen();
+  const task: TickTask | null = i.type === "task" && i.pageId ? { pageId: i.pageId, rowId: i.rowId, title: i.title || t("Ohne Text", "No text"), tick: i.tick, tickRecord: i.tickRecord } : null;
+  const done = !!task && ticks.isTicked(task);
+  const show = () => {
+    if (i.external && i.day && i.start && i.end) onExternal({ ...i.external, day: i.day, title: i.title, start: i.start, end: i.end, timed: i.timed, name: i.calendar, swatch: calendarSwatch({ name: i.calendar, color: i.color }) });
+    else if (i.url) open(i.url);
+    else if (i.pageId) env.openPage(i.pageId, { pageId: i.pageId, ...(!!i.rowId && { rowId: i.rowId }) });
+  };
   // An entry over midnight shows its end on the day it ends, as in the
   // sidebar's calendar.
   const timed = i.timed && i.start;
@@ -1235,10 +1254,11 @@ function AgendaEntry({ item: i }: { item: AgendaItem }) {
   const clock = at && clockTime(new Date(at.ms).toISOString());
   const time = !timed ? t("Ganztägig", "All day") : !at ? "…" : at.at === "end" ? t(`bis ${clock}`, `until ${clock}||time`) : clock;
   return (
-    <li>
-      <button type="button" onClick={() => (i.url ? open(i.url) : i.pageId && env.openPage(i.pageId, { pageId: i.pageId, ...(!!i.rowId && { rowId: i.rowId }) }))}>
-        {i.type === "task" ? <CheckSquare size={16} aria-hidden /> : <span className="home-agenda-time">{time}</span>}
-        <span>{i.title}</span>
+    <li className={task ? `home-agenda-task${done ? " checked" : ""}` : undefined}>
+      {task && <TickBox title={task.title} checked={done} disabled={!canTick(task)} onTick={() => ticks.tick(task).catch(env.notifyError)} />}
+      <button type="button" onClick={show}>
+        {!task && <span className="home-agenda-time">{time}</span>}
+        <span>{task ? task.title : i.title}</span>
         {/* A device calendar's own colour (#1737) as a dot by its name. */}
         <small className={i.color ? "home-agenda-calendar" : undefined} style={i.color ? ({ "--swatch": i.color } satisfies CSSProperties & { "--swatch": string }) : undefined}>
           {i.calendar}
@@ -1247,6 +1267,27 @@ function AgendaEntry({ item: i }: { item: AgendaItem }) {
     </li>
   );
 }
+// Calendars by iCal link that do not answer: said quietly below the entries.
+function StaleCalendars({ names }: { names?: string[] }) {
+  const t = useT();
+  if (!names?.length) return null;
+  return <p className="home-agenda-stale">{t(`Antwortet gerade nicht: ${names.join(", ")}`, `Not answering right now: ${names.join(", ")}`)}</p>;
+}
+// Links that were never read load in the background: asked again a few times.
+// Each new answer that still has some counts as one try.
+function usePendingCalendars(answer: { pending?: boolean }) {
+  const { reload } = useEnv();
+  const tries = useRef(0);
+  useSubscription(() => {
+    if (!answer.pending) tries.current = 0;
+    if (!answer.pending || tries.current >= 4) return () => {};
+    const timer = window.setTimeout(() => {
+      tries.current++;
+      reload();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [answer, reload]);
+}
 function noCalendarHint(t: (de: string, en: string) => string) {
   return t("Noch kein Kalender: eine Datenbank mit Kalenderansicht oder ein verbundener Kalender erscheint hier.", "No calendar yet: a database with a calendar view or a connected calendar shows up here.");
 }
@@ -1254,6 +1295,9 @@ function noCalendarHint(t: (de: string, en: string) => string) {
 function CalendarWidget({ widget, config, data }: DataProps<"calendar">) {
   const t = useT();
   const env = useEnv();
+  usePendingCalendars(data);
+  const ticks = useTicks(env.notifyError);
+  const external = useExternalEvent(env.boot.workspace.id);
   if (config.display === "month") return <CalendarMonth widget={widget} config={config} data={data} />;
   const items = data.items || [];
   const days = [...new Set(items.map((i) => String(i.day)))];
@@ -1268,11 +1312,13 @@ function CalendarWidget({ widget, config, data }: DataProps<"calendar">) {
             {items
               .filter((i) => i.day === day)
               .map((i, n) => (
-                <AgendaEntry key={`${i.title}:${n}`} item={i} />
+                <AgendaEntry key={`${i.title}:${n}`} item={i} ticks={ticks} onExternal={external.open} />
               ))}
           </ul>
         </div>
       ))}
+      <StaleCalendars names={data.stale} />
+      {external.dialog}
     </>
   );
 }
@@ -1294,6 +1340,8 @@ function CalendarMonth({ widget, config, data }: DataProps<"calendar">) {
   const env = useEnv();
   const { today } = env;
   const workspaceId = env.boot.workspace.id;
+  const ticks = useTicks(env.notifyError);
+  const external = useExternalEvent(workspaceId);
   const home = monthOfDay(today);
   const [month, setMonth] = useState(home);
   const [picked, setPicked] = useState<string | null>(null);
@@ -1350,7 +1398,7 @@ function CalendarMonth({ widget, config, data }: DataProps<"calendar">) {
   const fetchDay = day && loaded && !complete && !fresh.days[day] ? day : null;
   const loadDay = useCallback(async (signal: AbortSignal) => {
     if (!fetchDay) return null;
-    const found = await ask({ display: "list", range: "today", max: 10, month: undefined }, fetchDay, signal)
+    const found = await ask({ display: "list", range: "today", max: 40, month: undefined }, fetchDay, signal)
       .then((list) => list.items.filter((i) => i.day === fetchDay))
       .catch(() => "failed" as const);
     return { source: data, day: fetchDay, found };
@@ -1471,12 +1519,14 @@ function CalendarMonth({ widget, config, data }: DataProps<"calendar">) {
           ) : (
             <ul className="home-list [list-style:none] m-[0] p-[0] display-grid gap-fixed-1">
               {dayItems.map((i, n) => (
-                <AgendaEntry key={`${i.title}:${n}`} item={i} />
+                <AgendaEntry key={`${i.title}:${n}`} item={i} ticks={ticks} onExternal={external.open} />
               ))}
             </ul>
           )}
         </div>
       )}
+      <StaleCalendars names={loaded?.stale} />
+      {external.dialog}
     </>
   );
 }
@@ -1625,7 +1675,7 @@ function PinnedWidget({ widget, config, data }: DataProps<"pinned">) {
             </ul>
           )}
           {!data.excerpt && !items.length && config.preview && <Empty>{t("Diese Seite ist noch leer.", "This page is still empty.")}</Empty>}
-          {data.updatedAt && <p className="home-foot [font-size:var(--text-sm)] text-muted-foreground m-[theme(--spacing-fixed-8)_0_0]">{t("Bearbeitet", "Edited")} {relativeTime(data.updatedAt, env.clock, env.locale)}</p>}
+          {data.updatedAt && <p className="home-foot [font-size:var(--text-sm)] text-muted-foreground m-[theme(--spacing-fixed-8)_0_0]">{t(`Bearbeitet ${relativeTime(data.updatedAt, env.clock, env.locale)}`, `Edited ${relativeTime(data.updatedAt, env.clock, env.locale)}`)}</p>}
         </>
       )}
     </>

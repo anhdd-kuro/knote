@@ -28,6 +28,7 @@ import {
   syncOwnMapping,
 } from "@/modules/calendar/calendar-sync";
 import { accountCalendars, calendarConnected } from "@/modules/appointments/calendars";
+import { icalSubscriptions, testIcalCalendar } from "@/modules/home/ical-calendars";
 import { testIcsCalendar } from "@/modules/journal/journal-extras";
 
 const FLOW_COOKIE = "flowplan_calendar_oauth";
@@ -99,7 +100,9 @@ export const GET = withRequestLocale(async (req: Request, { params }: { params: 
     const user = await browserUser();
     if (path.length === 1 && path[0] === "status") {
       const page = url.searchParams.get("page");
-      return Response.json(await calendarSyncStatus(user, page ? z.uuid().parse(page) : null), { headers: { "Cache-Control": "no-store" } });
+      // The person's calendars by iCal link (#1924) only where all are listed.
+      const connections = await calendarSyncStatus(user, page ? z.uuid().parse(page) : null);
+      return Response.json(page ? connections : { ...connections, subscriptions: await icalSubscriptions(user) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (path.length === 1 && path[0] === "calendars")
       return Response.json({ calendars: await listExternalCalendars(user, url.searchParams.get("connection")) }, { headers: { "Cache-Control": "no-store" } });
@@ -123,6 +126,8 @@ export const POST = withRequestLocale(async (req: Request, { params }: { params:
     // The password goes no further than the sealed connection (never into logs or answers).
     if (path.length === 1 && path[0] === "caldav") return Response.json(await connectCalDav(user, await req.json()));
     // "Verbindung testen" of an iCal link ("Kalender verbinden"): loads it once, stores nothing.
+    // The same for a link of one's own (#1924, modules/home/ical-calendars.ts).
+    if (path.length === 1 && path[0] === "ical-test") return Response.json(await testIcalCalendar(user, await req.json()));
     if (path.length === 1 && path[0] === "ics-test") return Response.json(await testIcsCalendar(user, await req.json()));
     throw new HttpError(404, "Nicht gefunden.");
   } catch (error) {

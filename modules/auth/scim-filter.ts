@@ -7,8 +7,10 @@ import { z } from "zod";
 export const USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User";
 export const GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group";
 export const ENTERPRISE_SCHEMA = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
+// Flowplan's own user extension (modules/auth/scim.ts).
+export const FLOWPLAN_USER_SCHEMA = "urn:ietf:params:scim:schemas:extension:flowplan:2.0:User";
 const CORE = [USER_SCHEMA, GROUP_SCHEMA];
-const EXTENSIONS = [ENTERPRISE_SCHEMA];
+const EXTENSIONS = [ENTERPRISE_SCHEMA, FLOWPLAN_USER_SCHEMA];
 
 export class ScimFilterError extends Error {}
 

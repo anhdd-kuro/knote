@@ -1,13 +1,15 @@
 // Proactive warnings to administrators (#1558, modules/admin-console/ops-warnings-server.ts):
 // stored once per step, sent as notifications and by webhook, never twice,
 // never on missing samples; the settings are the administrators' only.
+import { tcpAddress } from "./helpers/tcp-address";
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
+import type { Check } from "../modules/platform/cluster/health";
 import type { Identity } from "../modules/shared/types";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-warnings-"));
@@ -55,7 +57,7 @@ before(async () => {
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  await saveAlertSettings(ada.id, { url: `http://127.0.0.1:${(server.address() as { port: number }).port}/hook`, events: ["server_warning"] });
+  await saveAlertSettings(ada.id, { url: `http://127.0.0.1:${tcpAddress(server.address()).port}/hook`, events: ["server_warning"] });
 });
 after(() => new Promise<void>((done) => server.close(() => done())));
 beforeEach(async () => {
@@ -259,6 +261,23 @@ test("S3 not reachable: critical after three minutes, all-clear with how long it
   assert.match(received.at(-1)!.detail, /etwa 20 Minuten/);
 });
 
+test("S3 not reachable: the warning names the reason, the log the error, also of a short disruption", async (t) => {
+  const warned = t.mock.method(console, "warn", () => {}),
+    logged = t.mock.method(console, "error", () => {});
+  const lines = (m: typeof warned) => m.mock.calls.map((c) => String(c.arguments[0])).filter((l) => l.startsWith("S3"));
+  let check: Check = { ok: false, ms: 1, error: "HTTP 503 SlowDown", cause: "http", status: 503 };
+  const bucket = async () => check;
+  await w.checkWarnings(at(0), { bucket });
+  assert.deepEqual([lines(warned), lines(logged)], [["S3 storage check failed: HTTP 503 SlowDown"], []]);
+  for (const minute of [1, 2, 3]) await w.checkWarnings(at(minute), { bucket });
+  assert.deepEqual([lines(warned).length, lines(logged)], [1, ["S3 storage not reachable for 3 min: HTTP 503 SlowDown"]]);
+  assert.match(received.at(-1)!.detail, /Der Speicher hat mit HTTP 503 geantwortet\./);
+  check = { ok: true, ms: 1 };
+  for (const minute of [4, 5, 6, 7]) await w.checkWarnings(at(minute), { bucket });
+  assert.equal(lines(warned).at(-1), "S3 storage reachable again.");
+  assert.doesNotMatch(received.at(-1)!.detail, /HTTP/);
+});
+
 test("the database away: webhook from memory, nothing stored; afterwards one notification", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   t.mock.method(console, "warn", () => {});
@@ -285,11 +304,13 @@ test("the database away: webhook from memory, nothing stored; afterwards one not
 
 test("settings: administrators in the browser only, bounded, audited; what is off is gone at once", async () => {
   await assert.rejects(w.saveWarningSettings(member, { action: "warnings.save", off: [] }), (e: { status: number }) => e.status === 403);
-  await assert.rejects(w.saveWarningSettings({ ...ada, apiScope: "write" } as Identity, { action: "warnings.save", off: [] }), (e: { status: number }) => e.status === 403);
+  await assert.rejects(w.saveWarningSettings({ ...ada, apiScope: "write" }, { action: "warnings.save", off: [] }), (e: { status: number }) => e.status === 403);
   // As a browser sends them: the types do not allow every one.
-  const refused: unknown[] = [{ memoryWarnShare: 1.2 }, { cpuMinutes: 0 }, { cpuMinutes: 7.5 }, { nonsense: 1 }, { queueMinutes: "30" }];
-  for (const thresholds of refused)
-    await assert.rejects(w.saveWarningSettings(ada, { action: "warnings.save", thresholds: thresholds as Record<string, number> }), ZodError);
+  const refused = [{ memoryWarnShare: 1.2 }, { cpuMinutes: 0 }, { cpuMinutes: 7.5 }, { nonsense: 1 }, { queueMinutes: "30" }];
+  for (const thresholds of refused) {
+    const request = z.looseObject({ action: z.literal("warnings.save") }).parse({ action: "warnings.save", thresholds });
+    await assert.rejects(w.saveWarningSettings(ada, request), ZodError);
+  }
   await assert.rejects(w.saveWarningSettings(ada, { action: "warnings.save", thresholds: { memoryWarnShare: 0.97 } }), (e: { status: number }) => e.status === 400);
   assert.deepEqual((await w.warningSettings()).thresholds, WARNING_DEFAULTS);
 
@@ -313,7 +334,7 @@ test("who switched the kind off gets nothing; the text is in the reader's langua
   assert.deepEqual(list.map((n) => n.user_id), [ada.id]);
   await run("DELETE FROM notification_prefs WHERE user_id=?", ben.id);
   assert.match(notificationBody(list[0], "en", null), /^Memory is running low: 92 % in use/);
-  const line = notificationLine({ ...list[0], id: "n" } as never, (_, en) => en);
+  const line = notificationLine({ ...list[0], id: "n", page_id: null, row_id: null, thread_id: null, read_at: null, created_at: "" }, (_, en) => en);
   assert.deepEqual([line.title, line.severity, line.category], ["Memory is running low", "warn", "system"]);
   assert.equal(notificationActionLabel(line, (_, en) => en), "Open monitoring");
   const chat = await notificationMessage({ ...list[0], kind: "ops_critical", page_id: null }, "en", { preview: true, encrypted: false });

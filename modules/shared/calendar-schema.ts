@@ -8,6 +8,12 @@ export const calendarSchema = z.object({
   // Monday) and whether Sat/Sun are shown.
   weekStart: z.enum(["monday", "sunday"]).optional(),
   showWeekends: z.boolean().optional(),
+  // The week overview (#1900): the week's days as cells listing their
+  // entries, without an hour grid. Kept beside mode "week", so a client or
+  // server that does not know it shows the week.
+  overview: z.boolean().optional(),
+  // Calendar weeks numbered (#1904, modules/database-model/calendar-week.ts); off by default.
+  weekNumbers: z.boolean().optional(),
   // Entries show their record's icon (default on) and wrap long titles
   // instead of cutting them (default off).
   showIcons: z.boolean().optional(),

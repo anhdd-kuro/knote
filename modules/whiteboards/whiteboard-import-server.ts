@@ -12,7 +12,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { requireMember, requirePage, spaceRole } from "@/modules/workspaces/permissions";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { enforceUserStorage, maxUploadMbFor } from "@/modules/admin/user-limits";
-import { verifiedMime } from "@/modules/files/upload-safety";
+import { verifiedMime, stripLocation } from "@/modules/files/upload-safety";
 import { requireRecordParent } from "@/modules/record-access/record-parent";
 import { createPage } from "@/modules/workspaces/seed";
 import { writeWhiteboard } from "./whiteboard";
@@ -57,7 +57,7 @@ export async function storeBoardImages(
   const dir = resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
   mkdirSync(dir, { recursive: true });
   for (const image of board.images) {
-    const data = Buffer.from(image.data);
+    const data = stripLocation(Buffer.from(image.data), image.mime);
     if (data.length > maxFile || verifiedMime(image.mime, data) !== image.mime) continue;
     // The pictures before it are recorded and counted already.
     await enforceQuota(workspaceId, data.length);

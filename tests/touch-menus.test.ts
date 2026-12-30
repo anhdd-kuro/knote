@@ -17,7 +17,7 @@ const WAYS = {
   "modules/notebooks/ui/ink/ink-layer.tsx": [1, "no menu, only keeps the browser's away"],
   "modules/ui/ui/item-menu.ts": [1, PRESS],
   "modules/ui/ui/long-press.ts": [1, PRESS],
-  "modules/mail/ui/mail-view.tsx": [1, PRESS],
+  "modules/mail/ui/mail-view.tsx": [1, `${PRESS}; on phones it selects the row, "Mehr" of the selection's bar has the menu`],
   "modules/tasks/ui/my-records.tsx": [1, "a tap does the same"],
   "modules/tasks/ui/my-task-menu.tsx": [2, PRESS],
   "modules/tasks/ui/my-tasks-row.tsx": [1, "a tap does the same"],
