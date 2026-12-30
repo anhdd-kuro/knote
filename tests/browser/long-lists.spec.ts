@@ -830,7 +830,9 @@ const FILTERED: Step[][] = [
   [["narrow"], ["click", 1000], ["widen"], ["shift", 200]],
 ];
 const mixed = (seed: number) => [randomSteps(seed, true, { gone: new Set<number>(), narrow: false })];
-for (const [what, walks] of [["after scrolling away", SELECTIONS], ["while others change the records", CHANGED], ["backwards while others change its records", BACKWARDS], ["while others delete many records beside it", ABOVE], ["while the saved filter crosses the limit", FILTERED], ...[11, 12, 13].map((seed) => [`while others change records in mixed order ${seed}`, mixed(seed)] as const), ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
+const inParts = (what: string, walks: Step[][], size: number) =>
+  Array.from({ length: Math.ceil(walks.length / size) }, (_, part) => [`${what}, part ${part + 1},`, walks.slice(part * size, (part + 1) * size)] as const);
+for (const [what, walks] of [["after scrolling away", SELECTIONS], ...inParts("while others change the records", CHANGED, 4), ...inParts("backwards while others change its records", BACKWARDS, 3), ["while others delete many records beside it", ABOVE], ...inParts("while the saved filter crosses the limit", FILTERED, 2), ...[11, 12, 13].map((seed) => [`while others change records in mixed order ${seed}`, mixed(seed)] as const), ["in mixed order", [1, 2, 3].map((seed) => randomSteps(seed))], ["in another mixed order", [4, 5, 6].map((seed) => randomSteps(seed))]] as const)
   test(`text clicked and pressed ${what} is selected as in a list drawn whole`, async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "Mouse and keyboard of the desktop.");
     const app = await start(page);
@@ -1361,7 +1363,9 @@ test("Tab goes on from a record that was filtered out before a swipe", async ({ 
   const app = await start(page);
   const id = await app.database("Wischen", { type: "checklist" });
   await open(page, id, CHECK);
-  const touch = await page.context().newCDPSession(page);
+  const cdp = await page.context().newCDPSession(page);
+  const finger = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: 190, y }] });
   for (const [key, next] of [["Tab", 801], ["Shift+Tab", 400]] as const) {
     await scrollToRow(page, CHECK, 600);
     await row(page, CHECK, 600).getByRole("checkbox").focus();
@@ -1370,8 +1374,14 @@ test("Tab goes on from a record that was filtered out before a swipe", async ({ 
     await idle(page);
     const top = () => page.locator(".main-scroll").evaluate((el) => el.scrollTop);
     const before = await top();
-    await touch.send("Input.synthesizeScrollGesture", { x: 190, y: 400, yDistance: 3000, speed: 12_000, gestureSourceType: "touch", preventFling: true });
-    expect(await top()).toBeLessThan(before - 1000);
+    for (let swipe = 0; swipe < 4; swipe++) {
+      await finger("touchStart", 300);
+      for (let y = 330; y <= 750; y += 30) await finger("touchMove", y);
+      await idle(page);
+      await finger("touchMove", 751);
+      await finger("touchEnd");
+    }
+    await expect.poll(top).toBeLessThan(before - 1000);
     await idle(page);
     await page.keyboard.press(key);
     expect(await focused(page), key).toContain(name(next).slice(6));

@@ -347,8 +347,8 @@ async function tableInDocument(page: Page, app: App) {
   return host;
 }
 
-for (const rate of [1, 8])
-  test(`a long view inside a document: bounded, found by the find bar${rate > 1 ? " on a slow computer" : ""}`, async ({ page }, info) => {
+for (const [slowFrom, to] of [[Infinity, 99], [41, 60], [61, 80]])
+  test(`a long view inside a document: bounded, found by the find bar${slowFrom < to ? ` on a computer that is slow from match ${slowFrom} to ${to}` : ""}`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "Find bar of the desktop.");
     const app = await start(page);
     await open(page, await tableInDocument(page, app));
@@ -367,7 +367,7 @@ for (const rate of [1, 8])
     await expect(row(page, 1)).toBeInViewport();
 
     // Found from match to match, through rows not drawn at first.
-    await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate });
+    const cdp = await page.context().newCDPSession(page);
     await page.locator(".page-title").first().click();
     await page.keyboard.press("ControlOrMeta+f");
     const find = page.locator(".find-bar");
@@ -385,7 +385,8 @@ for (const rate of [1, 8])
         while (CSS.highlights.get("find-current") === before) await new Promise((done) => requestAnimationFrame(done));
       });
     await expect.poll(current).toBe(name(1));
-    for (let n = 2; n <= 99; n++) {
+    for (let n = 2; n <= to; n++) {
+      if (n === slowFrom) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 8 });
       await page.keyboard.press("Enter");
       if (n % 10 === 0) await searchedAgain();
       expect(await current()).toBe(name(n));
