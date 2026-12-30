@@ -34,7 +34,7 @@ function markedAddress(address: string): string {
   if (!mark || address.includes("fileVersion=")) return address;
   const [rest, hash] = address.split("#");
   const [path, query = ""] = rest.split("?");
-  const kept = query.split("&").filter((part) => part && !part.startsWith("v="));
+  const kept = query.split("&").filter((part) => part && part !== "w=640" && !part.startsWith("v="));
   return `${path}?${[...kept, `v=${mark}`].join("&")}${hash ? `#${hash}` : ""}`;
 }
 

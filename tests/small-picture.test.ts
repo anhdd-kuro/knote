@@ -18,7 +18,7 @@ const caches = {
     },
   }),
 };
-for (const [name, value] of Object.entries({ window: win, document: win.document, navigator: { userAgent: "test", serviceWorker }, caches, IS_REACT_ACT_ENVIRONMENT: true })) {
+for (const [name, value] of Object.entries({ window: win, document: win.document, navigator: { userAgent: "test", serviceWorker }, caches, MutationObserver: win.MutationObserver, Element: win.Element, IS_REACT_ACT_ENVIRONMENT: true })) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, name);
   Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
   after(() => {
@@ -148,7 +148,7 @@ test("a current worker that takes over while an older one is asked decides", asy
   await page.close();
 });
 
-test("when an older worker takes over, loaded tiles stay until their original is there", async (t) => {
+test("when a worker takes over, loaded tiles stay and the others wait for its answer", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const tick = (ms: number) => act(async () => {
     t.mock.timers.tick(ms);
@@ -163,13 +163,34 @@ test("when an older worker takes over, loaded tiles stay until their original is
   await tick(10_000);
   assert.deepEqual(page.shown(), [small(own), null, small(shared)], "a busy page is not a worker that does not answer");
   for (let i = 0; i < 9; i++) await tick(50);
-  assert.deepEqual(page.shown(), [own, small(own), next, small(shared)]);
-  await page.load(1);
-  assert.deepEqual(page.shown(), [own, small(own), next, small(shared)], "the original has not come, e.g. without a connection");
-  await page.load(0);
-  assert.deepEqual(page.shown(), [own, next, small(shared)]);
+  assert.deepEqual(page.shown(), [small(own), next, small(shared)]);
   await page.show(`${own}?v=2`, next, shared);
   assert.deepEqual(page.shown(), [`${own}?v=2`, next, small(shared)], "a new version of a loaded picture");
+  await page.close();
+});
+
+test("a replaced photo is loaded as the original, in loaded, new and waiting tiles", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { fileContentChanged } = await import("../modules/ui/ui/file-content");
+  const [photo, other] = ["1", "2"].map((digit) => `/api/files/${digit.repeat(8)}-0000-4000-8000-000000000000`);
+  const page = await openPage(null);
+  await page.show(photo, other);
+  await page.load(0);
+  await act(async () => fileContentChanged(photo.slice("/api/files/".length)));
+  const [marked] = page.shown();
+  assert.match(marked ?? "", new RegExp(`^${photo}\\?v=[^&]+$`));
+  assert.deepEqual(page.shown(), [marked, small(other)]);
+  await page.show(photo, other, `${photo}?v=1`);
+  assert.deepEqual(page.shown(), [marked, small(other), marked]);
+  await page.load(0);
+  await page.takeover(older);
+  assert.deepEqual(page.shown().slice(0, 2), [marked, null]);
+  for (let i = 0; i < 10; i++)
+    await act(async () => {
+      t.mock.timers.tick(50);
+      await settle();
+    });
+  assert.deepEqual(page.shown(), [marked, other, marked]);
   await page.close();
 });
 
