@@ -66,11 +66,19 @@ function subscribe(listener: () => void) {
   };
 }
 
+const UNSEEN = { position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" } as const;
 export function SmallPicture({ url, decoding }: { url: string; decoding?: "async" }) {
   const state = useSyncExternalStore<Tiles>(subscribe, () => tiles ?? "waiting", () => "waiting");
   const [loaded, setLoaded] = useState<string>();
   const small = fileThumbUrl(url);
-  const fits = state === "small" || loaded === small || !url.startsWith("/api/files/");
+  const own = url.startsWith("/api/files/");
+  const swaps = own && state === "original" && loaded === small && small !== url;
+  const fits = !own || state === "small" || loaded === small;
   const src = fits ? small : state === "original" ? url : undefined;
-  return <img src={src} alt="" loading="lazy" decoding={decoding} onLoad={() => setLoaded(src)} />;
+  return (
+    <>
+      {swaps && <img src={url} alt="" aria-hidden loading="lazy" style={UNSEEN} onLoad={() => setLoaded(url)} />}
+      <img src={src} alt="" loading="lazy" decoding={decoding} onLoad={() => setLoaded(src)} />
+    </>
+  );
 }

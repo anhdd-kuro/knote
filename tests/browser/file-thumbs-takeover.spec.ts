@@ -52,6 +52,10 @@ async function throughProxy() {
   return { state, server, url: `http://127.0.0.1:${port}` };
 }
 
+const folders: (() => Promise<void>)[] = [];
+test.afterEach(async () => {
+  for (const remove of folders.splice(0)) await remove();
+});
 async function setup(page: Page, tag: string) {
   await page.context().addInitScript(() => {
     localStorage.setItem("flowplan-offline-offer", "never");
@@ -72,6 +76,9 @@ async function setup(page: Page, tag: string) {
   await command({ action: "profile.onboarded" });
   const spaceId = boot.spaces[0].id;
   const folder = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId, kind: "folder", title: `Fotos ${tag}` })).id;
+  folders.push(async () => {
+    await command({ action: "page.delete", pageId: folder });
+  });
   const first = await upload({ pageId: folder }, "a-first.jpg", "image/jpeg", await picture(1600, 1200));
   const icon = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#808080" } }).png().toBuffer();
   await Promise.all(Array.from({ length: 60 }, (_, i) => upload({ pageId: folder }, `b-${i}.png`, "image/png", icon)));
@@ -87,7 +94,7 @@ const useOffline = (page: Page) =>
     await settings.put("/__flowplan-offline", Response.json({ user, since: Date.now(), lastRefresh: Date.now() }));
     active?.postMessage({ type: "flowplan-offline" });
   });
-const tile = (page: Page, id: string) => page.locator(`.folder-picture img[src*="${id}"], .folder-picture[href*="${id}"] img, a[href*="${id}"] img`).first();
+const tile = (page: Page, id: string) => page.locator(`.folder-picture img[src*="${id}"], .folder-picture[href*="${id}"] img, a[href*="${id}"] img`).and(page.locator("img:not([aria-hidden])")).first();
 const width = (page: Page, id: string) => tile(page, id).evaluate((image) => (image instanceof HTMLImageElement ? image.naturalWidth : 0));
 const kept = (page: Page) => page.evaluate(async () => (await (await caches.open("flowplan-data-v1")).keys()).map(({ url }) => new URL(url).pathname + new URL(url).search).filter((key) => key.startsWith("/api/files/")));
 
@@ -181,7 +188,7 @@ test("an older service worker without small pictures: new tiles use the original
       await (await navigator.serviceWorker.ready).update();
       await taken;
     });
-    expect(await width(page, first)).toBe(640);
+    await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(1600);
     await page.reload();
     await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(1600);
     expect(await width(page, last)).toBe(0);
@@ -242,3 +249,43 @@ test("an older service worker takes over a page with small pictures: a tile that
     server.close();
   }
 });
+
+for (const locked of [true, false])
+  test(`a loaded tile whose photo is replaced under an older service worker leaves no outdated photo, ${locked ? "protected" : "open"} folder`, async ({ page, context }, info) => {
+    const { state, server, url } = await throughProxy();
+    try {
+      const { command, upload, spaceId, folder, first } = await setup(page, `${info.project.name}${Date.now()}`);
+      await page.goto(`${url}/#page=${folder}`);
+      await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(640);
+      await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe("activated");
+      state.old = true;
+      state.build++;
+      await page.evaluate(async () => {
+        const taken = new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+        await (await navigator.serviceWorker.getRegistration())?.update();
+        await taken;
+      });
+      await expect.poll(() => width(page, first), { timeout: 20_000 }).toBe(1600);
+      const other = await context.newPage();
+      await other.goto(`${url}/#settings/devices`);
+      await useOffline(other);
+      await page.bringToFront();
+      await page.evaluate(async (path) => (await fetch(path)).blob(), `/api/files/${first}`);
+      await expect.poll(() => kept(page)).toContain(`/api/files/${first}`);
+      if (locked) {
+        await command({ action: "protection.set", spaceId, password: "geheim-und-lang", current: "geheim-und-lang" });
+        await command({ action: "protection.page", pageId: folder, protected: true });
+        await command({ action: "protection.unlock", spaceId, password: "geheim-und-lang" });
+      }
+      await upload({ purpose: "version", fileId: first }, "a-first.jpg", "image/jpeg", await picture(1200, 1600));
+      const device = () =>
+        other.evaluate(async (path) => {
+          const answer = await (await caches.open("flowplan-data-v1")).match(path);
+          return answer ? (await createImageBitmap(await answer.blob())).width : 0;
+        }, `/api/files/${first}`);
+      await expect.poll(device, { timeout: 30_000 }).toBe(locked ? 0 : 1200);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });

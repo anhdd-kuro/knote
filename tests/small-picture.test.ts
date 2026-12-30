@@ -148,23 +148,37 @@ test("a current worker that takes over while an older one is asked decides", asy
   await page.close();
 });
 
-test("when a worker takes over, loaded tiles stay and the others wait for its answer", async (t) => {
+test("when an older worker takes over, loaded tiles stay until their original is there", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const tick = (ms: number) => act(async () => {
     t.mock.timers.tick(ms);
     await settle();
   });
   const page = await openPage(null);
+  await page.show(own, next, shared);
+  await page.load(0);
+  await page.load(2);
+  await page.takeover(older);
+  assert.deepEqual(page.shown(), [small(own), null, small(shared)]);
+  await tick(10_000);
+  assert.deepEqual(page.shown(), [small(own), null, small(shared)], "a busy page is not a worker that does not answer");
+  for (let i = 0; i < 9; i++) await tick(50);
+  assert.deepEqual(page.shown(), [own, small(own), next, small(shared)]);
+  await page.load(1);
+  assert.deepEqual(page.shown(), [own, small(own), next, small(shared)], "the original has not come, e.g. without a connection");
+  await page.load(0);
+  assert.deepEqual(page.shown(), [own, next, small(shared)]);
+  await page.show(`${own}?v=2`, next, shared);
+  assert.deepEqual(page.shown(), [`${own}?v=2`, next, small(shared)], "a new version of a loaded picture");
+  await page.close();
+});
+
+test("loaded tiles keep their picture when a current worker takes over", async () => {
+  const page = await openPage(current());
   await page.show(own, next);
   await page.load(0);
-  await page.takeover(older);
-  assert.deepEqual(page.shown(), [small(own), null]);
-  await tick(10_000);
-  assert.deepEqual(page.shown(), [small(own), null], "a busy page is not a worker that does not answer");
-  for (let i = 0; i < 9; i++) await tick(50);
-  assert.deepEqual(page.shown(), [small(own), next]);
-  await page.show(`${own}?v=2`, next);
-  assert.deepEqual(page.shown(), [`${own}?v=2`, next], "a new version of a loaded picture");
+  await page.takeover(current());
+  assert.deepEqual(page.shown(), [small(own), small(next)]);
   await page.close();
 });
 
