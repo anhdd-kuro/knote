@@ -458,6 +458,7 @@ export async function databaseTemplateExtras(user: Identity, page: Page) {
       // The old row type: is_default is 0 or 1 (DEFAULT 0).
       await orm
         .select({
+          id: rowTemplatesTable.id,
           name: rowTemplatesTable.name,
           cells: rowTemplatesTable.cells,
           html: rowTemplatesTable.html,
@@ -688,7 +689,7 @@ export async function pageTemplateProperties(user: Identity, input: TemplateComm
       // A value that does not fit is left out, as when applying.
     }
     const key = stored?.id ?? name;
-    fields.set(key, { key, id: stored?.id ?? null, name: def.name, type: def.type, options: def.options, value, ...(def.type === "relation" ? { relationPage: def.relationPage } : {}) });
+    fields.set(key, { key, id: stored?.id ?? null, name: def.name, type: def.type, options: def.options, value, ...(def.type === "relation" && { relationPage: def.relationPage }) });
     // The names of the records the person may read (#1972).
     const links = def.type === "relation" ? await pageLinks(user, workspaceId, [def], [{ id: "", values: { [def.id]: value } }]) : null;
     if (links) Object.assign(fields.get(key)!, links.forClient({ [def.id]: value }));

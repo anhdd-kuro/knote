@@ -11055,6 +11055,10 @@
       "upstream": "6bcefc73eec7357a8a7bb849e391fc8c997a00d4",
       "fork": "aede9a50ef7b17c5a19d6782edd5bfaa8702c97a"
     },
+    "tests/view-template.test.ts": {
+      "upstream": "202d4166dfd5d39397cf8771716091fb7f1e19bf",
+      "fork": "f5586d5d9390d763c23531b41a6a6282889b134a"
+    },
     "tests/view-timer.test.ts": {
       "upstream": "c08c3aa27fb2230285f2f7cd43ec1a4abda7b161",
       "fork": "69e093f5bab310cfdab030b9c84a7fa3c843780c"

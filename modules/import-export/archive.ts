@@ -82,7 +82,7 @@ import { zipEntryName } from "@/modules/platform/zip-names";
 import { archiveFileLimit, isZipStart, MAX_RATIO, readZip } from "@/modules/instance/read-zip";
 export { readZip, type ZipOptions } from "@/modules/instance/read-zip";
 import { Readable } from "node:stream";
-import { open, readFile, stat } from "node:fs/promises";
+import { open, readFile, stat, writeFile } from "node:fs/promises";
 import { lazyZipEntry, readZipEntrySync, type ZipData, type ZipEntryRef } from "./zip-file";
 import { zipEntryMethod, zipEntryMismatch, zipError } from "./zip-errors";
 import { createHash } from "node:crypto";
@@ -97,8 +97,7 @@ import {
   unlinkSync,
   rmSync,
 } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 import { z } from "zod";
 import { MAX_TEMPLATE_PAYLOAD } from "@/modules/shared/template-rules";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
@@ -138,7 +137,7 @@ import { packVersion, versionHtml } from "@/modules/document-model/version-paylo
 import type { Identity, Page, Field, Space } from "@/modules/shared/types";
 import { MAX_ARCHIVE_ROWS } from "./archive-limits";
 import { filterAsync, flatMapAsync, forEachLimited, mapAsync } from "@/modules/shared/each-async";
-import { contentSource, publishUpload, uploadPath, openUpload, withUploadFile } from "@/modules/platform/storage";
+import { contentSource, publishUpload, uploadPath } from "@/modules/platform/storage";
 import { ABORTED_MESSAGE, offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
 import { sha256File } from "@/modules/files/file-hashes";
 import { withOptionColors } from "@/modules/database-model/option-colors";
@@ -629,7 +628,7 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
         properties: await (async () => {
               const all = await workspaceProperties(wid);
               const relationNames = new Map(all.map((d) => [d.id, d.name]));
-              return (await filterAsync(all, async (d) => await canOpenSpace(d.spaceId))).map((d) => ({ name: d.name, type: d.type, ...(!!d.options.length && { options: d.options }), ...(d.type === "relation" ? { relationPage: d.relationPage, ...(d.showWithSubPages ? { showWithSubPages: true } : {}) } : {}), ...(d.type === "rollup" ? { relation: relationNames.get(d.relationField ?? ""), rollupField: d.rollupField, aggregate: d.aggregate } : {}), ...(d.spaceId && { spaceId: d.spaceId }) }));
+              return (await filterAsync(all, async (d) => await canOpenSpace(d.spaceId))).map((d) => ({ name: d.name, type: d.type, ...(!!d.options.length && { options: d.options }), ...(d.type === "relation" && { relationPage: d.relationPage, ...(!!(d.showWithSubPages) && { showWithSubPages: true }) }), ...(d.type === "rollup" && { relation: relationNames.get(d.relationField ?? ""), rollupField: d.rollupField, aggregate: d.aggregate }), ...(d.spaceId && { spaceId: d.spaceId }) }));
             })(),
       },
     }),
@@ -1507,7 +1506,8 @@ async function importEntries(
     const pageMap = new Map(data.pages.map((p) => [p.id, id()])),
       rowMap = new Map(
         data.pages.flatMap(
-          (p) => p.database?.rows.map((r) => [r.id, id()] as const) || [],
+          // Views name record templates too (#2004).
+          (p) => [...(p.database?.rows || []), ...(p.database?.templates || [])].flatMap((r) => (r.id ? [[r.id, id()] as const] : [])),
         ),
       ),
       fileMap = new Map(data.files.map((f) => [f.id, id()])),

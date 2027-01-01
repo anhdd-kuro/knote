@@ -120373,6 +120373,14 @@
         "public/sw.js"
       ],
       "note": "Block cached workspace data and shell fallback after a sign-out until a fresh bootstrap confirms the owner of the offline copy, while keeping the staged shell unchanged."
+    },
+    {
+      "from": "tests/view-template.test.ts",
+      "names": [],
+      "to": [
+        "tests/view-template.test.ts"
+      ],
+      "note": "Type the default view against the application's View definition."
     }
   ]
 }

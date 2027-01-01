@@ -46,7 +46,7 @@ const template = async (name: string, cells: Record<string, unknown>) => {
 };
 const bug = await template("Fehler", { kind: "bug", salary: 5 }),
   idea = await template("Idee", { kind: "idea" });
-const base = { id: "all", name: "Alle", type: "table", filters: [], sorts: [] } as unknown as View;
+const base: View = { id: "all", name: "Alle", type: "table", filters: [], sorts: [] };
 const cellsOf = async (rid: string) => JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rid))!.cells);
 
 test("the view's default goes before the database's; a deleted one counts as none", () => {
