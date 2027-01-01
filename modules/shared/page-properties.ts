@@ -13,9 +13,9 @@ import { foldName } from "@/modules/shared/fold-name";
 import { readNumber } from "@/modules/shared/read-number";
 import { tagIdsWithinName } from "./tag-paths";
 import type { RollupAggregate } from "./rollup-aggregates";
-import type { Field, Row } from "./types";
-export const PAGE_TAG_COLORS = ["gray", "blue", "green", "red", "yellow", "orange", "purple", "pink", "teal"] as const;
-export type PageTagColor = (typeof PAGE_TAG_COLORS)[number];
+import type { Field, Row } from "./record-types";
+import { PAGE_TAG_COLORS, type PageTagColor } from "./page-tag-colors";
+export { PAGE_TAG_COLORS, type PageTagColor };
 
 // Types reuse the database property types (modules/shared/types.ts FieldType) and their
 // editors (modules/databases/ui/cell-input.tsx). The last four are read from the page.

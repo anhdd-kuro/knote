@@ -78,7 +78,7 @@ function RelationBacklinks({ pageId, rowId }: { pageId: string; rowId: string })
   useAbortableTask(load, { reload: saved, onSuccess: setLinks, onError: () => setLinks([]) });
   if (!links?.length) return null;
   return (
-    <section className="row-backlinks" aria-label={t("Verknüpft von", "Linked from")}>
+    <section className="row-backlinks m-[theme(--spacing-fixed-12)_0]" aria-label={t("Verknüpft von", "Linked from")}>
       <h3>{t("Verknüpft von", "Linked from")}</h3>
       <DiscoveryGroups list="backlinks" items={links}>
         {(items, grouped) => (

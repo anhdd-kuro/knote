@@ -107,5 +107,5 @@ test("large archives stream through disk in both directions", async () => {
   await run("INSERT INTO files(id,page_id,name,mime,size,created_by) VALUES(?,?,?,?,?,?)", second, page, "notiz.txt", "text/plain", 5, owner.id);
   const stream = await exportArchiveStream(owner, wid);
   rmSync(join(dir, second));
-  await assert.rejects(pipeline(stream, createWriteStream(archive)), /ENOENT/);
+  await assert.rejects(pipeline(stream, createWriteStream(archive)), { status: 409, message: "Datei „notiz.txt“ fehlt auf dem Server. Sicherung abgebrochen." });
 });

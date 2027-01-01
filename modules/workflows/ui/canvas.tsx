@@ -69,7 +69,7 @@ const nodeTypes = { wf: NodeCard };
 // connection or its label, or the canvas has the focus; always on touch.
 // String.raw keeps the escaped underscores of xyflow's class names.
 const EDGE_ADD = cn(
-  String.raw`nodrag nopan [pointer-events:all] absolute display-grid h-5.5 w-5.5 place-items-center rounded-[50%] border border-border [background:var(--bg)] text-secondary-text opacity-0 [transition:opacity_0.12s] hover-none:opacity-100 focus-visible:border-primary focus-visible:text-primary focus-visible:opacity-100 motion-reduce:[transition:none] [&_svg]:h-3 [&_svg]:w-3 hover:border-primary hover:text-primary pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))] [&:hover]:opacity-100 [.react-flow\_\_edge:hover~*_&]:opacity-100 [.react-flow\_\_edgelabel-renderer:hover_&]:opacity-100 [.wf-canvas:focus-within_&]:opacity-100 [.wf-canvas:hover_&]:opacity-100`,
+  String.raw`nodrag nopan [pointer-events:all] absolute display-grid h-5.5 w-5.5 place-items-center rounded-[50%] border border-border [background:var(--bg)] text-secondary-text opacity-0 [transition:opacity_0.12s] hover-none:opacity-100 focus-visible:border-primary focus-visible:text-primary focus-visible:opacity-100 motion-reduce:[transition:none] [&_svg]:h-3 [&_svg]:w-3 hover:border-primary hover:text-primary pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))] [&:hover]:opacity-100 [.react-flow\_\_edge:hover~*_&]:opacity-100 [.react-flow\_\_edgelabel-renderer:hover_&]:opacity-100 [.wf-canvas:focus-within_&]:opacity-100 [.wf-canvas:hover_&]:opacity-100`,
 );
 
 // A connection with "+" to insert a node in between; while it is selected

@@ -170,3 +170,15 @@ export async function listTags(workspaceId: string, spaceId?: string | null): Pr
   return rows.map(asTag);
 }
 
+
+// The colours of the workspace's tags for tag properties (#79), once per space.
+export function tagColors(workspaceId: string) {
+  const cache = new Map<string, Map<string, PageTag["color"]>>();
+  return async (spaceId: string | null) => {
+    const key = spaceId || "";
+    if (!cache.has(key))
+      cache.set(key, new Map((await contextTags(workspaceId, spaceId)).map((tag) => [tag.name.toLowerCase(), tag.color])));
+    const colors = cache.get(key)!;
+    return (name: string) => colors.get(name.toLowerCase()) ?? "gray";
+  };
+}

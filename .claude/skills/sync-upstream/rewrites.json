@@ -6823,7 +6823,8 @@
         "listMobileDevices"
       ],
       "to": [
-        "modules/mobile/mobile-devices.ts"
+        "modules/mobile/mobile-devices.ts",
+        "modules/mobile/device-session.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts); the installation read and its removal with the push subscription are installation() and removeDevice() (new); \"end\" IS NULL is runningTimeEntries() of mobile-indexes.ts (partial index time_entries_running). Raw: deviceIdentity's and deviceFromToken's SELECT u.* (read as a User), runningTimer's SELECT * FROM pages (read as a Page). Port an upstream SQL change into the query; the column names are the SQL's. deviceIdentity and sessionUser are cut verbatim into modules/mobile/device-identity.ts (redirects.json); device-session.ts re-exports deviceIdentity and imports sessionUser back. openWidgetToken and widgetTokenAad are cut verbatim into modules/mobile/widget-token.ts (redirects.json; openSecret of modules/platform/secrets.ts, re-exported by secret-box.ts before); mobile-devices.ts re-exports both. EXPO_ENDPOINT and RELAY_ENDPOINT come from modules/notifications/push-endpoints.ts (redirects.json) instead of push.ts. Bind raw values to their existing parsers, type activity and timer reads and preserve session checks, device ownership and time zone limits."
     },
@@ -18799,7 +18800,8 @@
         "marketplaceConfig"
       ],
       "to": [
-        "modules/marketplace/marketplace-config.ts"
+        "modules/marketplace/marketplace-config.ts",
+        "modules/instance/marketplace-config.ts"
       ],
       "note": "Read both instance switches from one settings snapshot."
     },
@@ -25303,7 +25305,7 @@
       ],
       "to": [
         "modules/documents/ui/text-menu.tsx",
-        "modules/screens/ui/editor.tsx"
+        "modules/documents/ui/format-menus.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -25315,7 +25317,7 @@
       ],
       "to": [
         "modules/documents/ui/text-menu.tsx",
-        "modules/screens/ui/editor.tsx"
+        "modules/documents/ui/format-menus.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -25964,17 +25966,6 @@
     {
       "from": "app/globals.css",
       "names": [
-        ".cover-image-notice"
-      ],
-      "to": [
-        "modules/documents/ui/cover-picker.tsx"
-      ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
-      "inlineUtilities": true
-    },
-    {
-      "from": "app/globals.css",
-      "names": [
         ".linked-database-header"
       ],
       "to": [
@@ -26529,7 +26520,7 @@
         ".journal-day-number"
       ],
       "to": [
-        "modules/journal/ui/journal-view.tsx"
+        "modules/journal/ui/journal-list.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -26551,7 +26542,7 @@
         ".journal-heatmap"
       ],
       "to": [
-        "modules/journal/ui/journal-view.tsx",
+        "modules/journal/ui/journal-heatmap.tsx",
         "modules/study/ui/stats.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
@@ -26629,7 +26620,7 @@
         ".journal-day-excerpt"
       ],
       "to": [
-        "modules/journal/ui/journal-view.tsx"
+        "modules/journal/ui/journal-list.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -26640,7 +26631,7 @@
         ".journal-day-place"
       ],
       "to": [
-        "modules/journal/ui/journal-view.tsx"
+        "modules/journal/ui/journal-list.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -26651,7 +26642,7 @@
         ".journal-day-thumb"
       ],
       "to": [
-        "modules/journal/ui/journal-view.tsx"
+        "modules/journal/ui/journal-list.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -26662,7 +26653,7 @@
         ".journal-day-mood"
       ],
       "to": [
-        "modules/journal/ui/journal-view.tsx"
+        "modules/journal/ui/journal-list.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -30339,7 +30330,7 @@
         ".library-chapter-row"
       ],
       "to": [
-        "modules/documents/ui/library-view.tsx"
+        "modules/documents/ui/library-parts.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -30350,7 +30341,7 @@
         ".library-chapter-number"
       ],
       "to": [
-        "modules/documents/ui/library-view.tsx"
+        "modules/documents/ui/library-parts.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -30362,7 +30353,7 @@
       ],
       "to": [
         "modules/documents/ui/library-home.tsx",
-        "modules/documents/ui/library-view.tsx"
+        "modules/documents/ui/library-parts.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -33341,10 +33332,10 @@
         ".row-backlinks"
       ],
       "to": [
-        "modules/screens/ui/database-view.tsx",
+        "modules/screens/ui/record-lists.tsx",
         "modules/whiteboards/ui/on-whiteboards.tsx"
       ],
-      "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
+      "note": "RelationBacklinks moved from database-view to record-lists. Both record and whiteboard backlinks retain their original vertical margin.",
       "inlineUtilities": true
     },
     {
@@ -39615,13 +39606,13 @@
     },
     {
       "from": "modules/ui/ui/option-colors.css",
-      "names": [
-        ".dropdown-item:not(.block-menu-item, .task-status-item)[role=\"menuitemradio\"][aria-checked=\"true\"]::after"
-      ],
       "to": [
         "modules/ui/ui/option-colors.css"
       ],
-      "note": "The language menu draws its own check mark. Keep the .language-menu exclusion on the renamed selector."
+      "note": "The language menu draws its own check mark. Keep the .language-menu exclusion on the renamed selector.",
+      "selectors": [
+        ".dropdown-item:not(.block-menu-item"
+      ]
     },
     {
       "from": "proxy.ts",
@@ -40009,7 +40000,7 @@
       "to": [
         "tests/archive-large.test.ts"
       ],
-      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Infer the streamed archive result so file counts and remapped IDs use the importer contract."
+      "note": "Use createdResult to verify a string id on page.create results while keeping each original object. Check complete fixtures against Identity without casting or changing their fields. Infer the streamed archive result so file counts and remapped IDs use the importer contract. Verify the missing file causes the fork’s HTTP 409 archive error, without a filesystem path."
     },
     {
       "from": "tests/archive-manifest-limit.test.ts",
@@ -54029,7 +54020,8 @@
         "setTaskProperties"
       ],
       "to": [
-        "modules/tasks/my-task-properties.ts"
+        "modules/tasks/my-task-properties.ts",
+        "modules/document-model/page-meta-read.ts"
       ],
       "note": "Narrow saved selections and relation and author IDs, use normalized tag colors and read typed fields and visible cells while preserving title visibility and reset behavior."
     },
@@ -69258,7 +69250,8 @@
         "Job"
       ],
       "to": [
-        "modules/platform/worker-pool.ts"
+        "modules/platform/worker-pool.ts",
+        "modules/platform/worker-pool-state.ts"
       ],
       "note": "Type Zod issues and queued job results, narrow structured clones for in-place Buffer revival, and keep unsupported heap readers in the settled promise list."
     },
@@ -100024,7 +100017,8 @@
         "withDav"
       ],
       "to": [
-        "modules/calendar/calendar-sync.ts"
+        "modules/calendar/calendar-sync.ts",
+        "modules/calendar/calendar-mappings.ts"
       ],
       "note": "Sync 59fc4c9c: ConnectIntent, readIntent (zod), graphLink (string|null), startCalendarConnection, finishCalendarConnection, accessToken, call, describe, davSend, withDav, caldavAddresses, listExternalCalendars, saveCalendarMapping, calendarSyncStatus, syncCalendarMapping, startCalendarSyncWorker: Drizzle and zod"
     },
@@ -102394,13 +102388,13 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@container calendar-month (max-width: 760px) › .calendar-grid:not(.compact) .calendar-edit"
-      ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Tailwind: the date button hides itself in narrow days in modules/screens/ui/database-calendar.tsx (@max-[760px]/calendar-month:hidden), its display is a utility."
+      "note": "Tailwind: the date button hides itself in narrow days in modules/screens/ui/database-calendar.tsx (@max-[760px]/calendar-month:hidden), its display is a utility.",
+      "selectors": [
+        ".calendar-grid:not(.compact) .calendar-edit"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -104130,7 +104124,8 @@
         "Database"
       ],
       "to": [
-        "modules/shared/types.ts"
+        "modules/shared/types.ts",
+        "modules/shared/record-types.ts"
       ],
       "note": "Sync f8bbb720: typed declarations, schemas (zod) or instanceof in place of upstream's casts, texts name K-Note; the behaviour is upstream's."
     },
@@ -104755,18 +104750,16 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"])",
-        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):is(:hover, :focus-visible, [data-highlighted])",
-        "@media (hover: hover) and (pointer: fine) › .text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):hover",
-        ".text-menu-reactions .active",
-        ".text-menu-format .text-menu-react-button",
-        ".text-menu-sub .text-menu-reactions"
-      ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Sync f8bbb720: K-Note's text menu keeps its rows (reactions above, marks, turn into); upstream's one-row layout with the reactions behind an icon is not taken over."
+      "note": "Sync f8bbb720: K-Note's text menu keeps its rows (reactions above, marks, turn into); upstream's one-row layout with the reactions behind an icon is not taken over.",
+      "selectors": [
+        ".text-menu-reactions :is(button",
+        ".text-menu-reactions .active",
+        ".text-menu-format .text-menu-react-button",
+        ".text-menu-sub .text-menu-reactions"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -104793,14 +104786,14 @@
     },
     {
       "from": "app/desktop-chrome.css",
-      "names": [
-        "html[data-desktop-titlebar=\"overlay\"]:not([data-desktop-fullscreen]) .meeting-block.meeting-expanded",
-        "html[data-desktop-titlebar=\"inset\"]:not([data-desktop-fullscreen]) .meeting-block.meeting-expanded"
-      ],
       "to": [
         "app/desktop-chrome.css"
       ],
-      "note": "Sync f8bbb720: full-window views are found by [data-window-view] and their bars by [data-window-bar], not by class lists."
+      "note": "Sync f8bbb720: full-window views are found by [data-window-view] and their bars by [data-window-bar], not by class lists.",
+      "selectors": [
+        "html[data-desktop-titlebar=\"overlay\"]:not([data-desktop-fullscreen]) .meeting-block.meeting-expanded",
+        "html[data-desktop-titlebar=\"inset\"]:not([data-desktop-fullscreen]) .meeting-block.meeting-expanded"
+      ]
     },
     {
       "from": "app/desktop-chrome.css",
@@ -104832,26 +104825,25 @@
     },
     {
       "from": "app/ui-theme.css",
-      "names": [
-        "[data-ui-tree=\"quiet\"] .sidebar .nav-section-title > .space-toggle",
-        "[data-ui-tree=\"quiet\"] .sidebar .space-toggle .space-name",
-        "[data-ui-tree=\"quiet\"] .sidebar .space-toggle .space-caret",
-        "@media (hover: hover) and (not (any-pointer: coarse)) › [data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)) > button.tree-toggle",
-        "@media (hover: hover) and (not (any-pointer: coarse)) › [data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)):is(:hover, :focus-visible) > button.tree-toggle",
-        "@media (hover: hover) and (not (any-pointer: coarse)) › [data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)):is(:hover, :focus-visible) > button.tree-toggle ~ .page-nav-title > :first-child",
-        ".document-header.no-icon:not(.icon-inline) .page-header-actions",
-        "[data-ui-default-icon=\"hidden\"] .sk-head .sk-icon-box",
-        "[data-ui-starters=\"bottom\"] article:has(> .page-starters):has(.document-editor .is-editor-empty)",
-        "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .editor-wrapper:not(.embedded) :is(.document-writing-surface, .editor-content-holder, .block-editor-surface, :has(> .document-editor)):has(.document-editor .is-editor-empty), [data-ui-starters=\"bottom\"] article:has(> .page-starters) .editor-wrapper:not(.embedded):has(.document-editor .is-editor-empty)",
-        "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .document-editor:has(.is-editor-empty)",
-        "@media (max-width: 767.98px) › [data-ui-starters=\"bottom\"] .page-layout.with-comments:has(> article > .page-starters):has(.document-editor .is-editor-empty)",
-        "@media (max-width: 767.98px) › [data-ui-starters=\"bottom\"] .page-layout.with-comments > article:has(> .page-starters):has(.document-editor .is-editor-empty)",
-        "@media (max-width: 767.98px) › [data-ui-starters=\"bottom\"] .page-layout > article.page-content:has(> .page-starters):has(.document-editor .is-editor-empty)"
-      ],
       "to": [
         "app/ui-theme.css"
       ],
-      "note": "Sync f8bbb720: upstream's theme switches quietTree, defaultPageIcon and pageStartersPlace are not taken over: K-Note's tree, icons and starters are fixed (the owner's decision)."
+      "note": "Sync f8bbb720: upstream's theme switches quietTree, defaultPageIcon and pageStartersPlace are not taken over: K-Note's tree, icons and starters are fixed (the owner's decision).",
+      "selectors": [
+        "[data-ui-tree=\"quiet\"] .sidebar .nav-section-title > .space-toggle",
+        "[data-ui-tree=\"quiet\"] .sidebar .space-toggle .space-name",
+        "[data-ui-tree=\"quiet\"] .sidebar .space-toggle .space-caret",
+        "[data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)) > button.tree-toggle",
+        "[data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)):is(:hover",
+        ".document-header.no-icon:not(.icon-inline) .page-header-actions",
+        "[data-ui-default-icon=\"hidden\"] .sk-head .sk-icon-box",
+        "[data-ui-starters=\"bottom\"] article:has(> .page-starters):has(.document-editor .is-editor-empty)",
+        "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .editor-wrapper:not(.embedded) :is(.document-writing-surface",
+        "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .document-editor:has(.is-editor-empty)",
+        "[data-ui-starters=\"bottom\"] .page-layout.with-comments:has(> article > .page-starters):has(.document-editor .is-editor-empty)",
+        "[data-ui-starters=\"bottom\"] .page-layout.with-comments > article:has(> .page-starters):has(.document-editor .is-editor-empty)",
+        "[data-ui-starters=\"bottom\"] .page-layout > article.page-content:has(> .page-starters):has(.document-editor .is-editor-empty)"
+      ]
     },
     {
       "from": "app/mobile-ux.css",
@@ -105827,32 +105819,25 @@
     },
     {
       "from": "app/flowlets.css",
-      "names": [
-        ".flowlet-bare > .plugin-block-body"
-      ],
       "to": [
         "app/flowlets.css"
       ],
       "note": "Sync cbe065cc: the fork frames a Flowlet's body only on pages and in previews, so a card needs no reset of it.",
       "selectors": [
-        ".flowlet-bare .flowlet-unbound"
+        ".flowlet-bare > .plugin-block-body"
       ]
     },
     {
       "from": "app/globals.css",
-      "names": [
-        ".sidebar-tab-name",
-        ".sidebar-tabs[data-labels=\"all\"] .sidebar-tab > .sidebar-tab-name, .sidebar-tabs:not([data-labels=\"icons\"]) .sidebar-tab.active > .sidebar-tab-name",
-        ".sidebar-tabs[data-labels=\"all\"] > .sidebar-tab",
-        "@media (hover: hover) › .sidebar-tabs[data-labels=\"all\"] .sidebar-tab:focus-visible::after, .sidebar-tabs:not([data-labels=\"icons\"]) .sidebar-tab.active:focus-visible::after"
-      ],
       "to": [
         "app/globals.css"
       ],
       "note": "Sync cbe065cc: modules/app-shell/ui/sidebar-tabs.tsx: K-Note's tabs show their names at their own width (data-icons-only hides them); the strip around them only groups (display: contents).",
       "selectors": [
-        ".sidebar-tab-strip",
-        ".sidebar-tabs"
+        ".sidebar-tab-name",
+        ".sidebar-tabs[data-labels=\"all\"] .sidebar-tab > .sidebar-tab-name",
+        ".sidebar-tabs[data-labels=\"all\"] > .sidebar-tab",
+        ".sidebar-tabs[data-labels=\"all\"] .sidebar-tab:focus-visible::after"
       ]
     },
     {
@@ -105901,20 +105886,19 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        ".row-detail .record-time .record-time-add",
-        ".row-detail .record-time .record-time-add.with-person",
-        ".record-time-add > *",
-        "@container record-time (max-width: 600px) › .row-detail .record-time .record-time-add, .row-detail .record-time .record-time-add.with-person",
-        "@container record-time (max-width: 600px) › .record-time-add.with-person > input:nth-of-type(3)",
-        "@container record-time (max-width: 600px) › .record-time-entries li",
-        "@container record-time (max-width: 600px) › .record-time-entries li > span.muted",
-        "@container record-time (max-width: 600px) › .record-time-entries li > span.muted:empty"
-      ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Sync cbe065cc: Tailwind: the form with the person, its narrow columns and the narrow entries are utilities in modules/timetracking/ui/record-time.tsx; .record-time stays the container."
+      "note": "Sync cbe065cc: Tailwind: the form with the person, its narrow columns and the narrow entries are utilities in modules/timetracking/ui/record-time.tsx; .record-time stays the container.",
+      "selectors": [
+        ".row-detail .record-time .record-time-add",
+        ".row-detail .record-time .record-time-add.with-person",
+        ".record-time-add > *",
+        ".record-time-add.with-person > input:nth-of-type(3)",
+        ".record-time-entries li",
+        ".record-time-entries li > span.muted",
+        ".record-time-entries li > span.muted:empty"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -105929,26 +105913,26 @@
     },
     {
       "from": "app/mobile-ux.css",
-      "names": [
-        "@media (pointer: coarse) and (min-width: 768px) › :where(.sidebar-tabs > .sidebar-tab)::after",
-        "@media (max-width: 767.98px) › .sidebar[data-drawer-compact] .sidebar-tab-strip:not(:has(> .sidebar-filter-toggle))",
-        "@media (max-width: 767.98px) › .sidebar[data-drawer-compact] .sidebar-tabs",
-        "@media (max-width: 767.98px) › .sidebar[data-drawer-compact] .sidebar-tabs[data-labels=\"all\"] > .sidebar-tab"
-      ],
       "to": [
         "app/mobile-ux.css"
       ],
-      "note": "Sync cbe065cc: the touch areas are on the fork's .sidebar-tab-list; the tabs are as wide as their names, so no place is kept for a missing filter button."
+      "note": "Sync cbe065cc: the touch areas are on the fork's .sidebar-tab-list; the tabs are as wide as their names, so no place is kept for a missing filter button.",
+      "selectors": [
+        ":where(.sidebar-tabs > .sidebar-tab)::after",
+        ".sidebar[data-drawer-compact] .sidebar-tab-strip:not(:has(> .sidebar-filter-toggle))",
+        ".sidebar[data-drawer-compact] .sidebar-tabs",
+        ".sidebar[data-drawer-compact] .sidebar-tabs[data-labels=\"all\"] > .sidebar-tab"
+      ]
     },
     {
       "from": "app/whiteboard-board.css",
-      "names": [
-        "@media (prefers-reduced-motion: no-preference) › .wb-mind-glide path"
-      ],
       "to": [
         "app/whiteboard-board.css"
       ],
-      "note": "Sync cbe065cc: the movement also stops with K-Note's own setting (data-motion)."
+      "note": "Sync cbe065cc: the movement also stops with K-Note's own setting (data-motion).",
+      "selectors": [
+        ".wb-mind-glide path"
+      ]
     },
     {
       "from": "tests/all-calendars.test.ts",
@@ -106183,27 +106167,29 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules. The other subjects are turned round the same way: the neighbour that shows the state is asked with :has(+ …) (outline link, checkbox with an explanation, notebook radios, the meeting languages' code, a heading's close button, a dragged card's .card-bottom), a file block's or PDF's fallback link is a:not(.model-card) or a link not after .pdf-thumb, the over-limit board column asks its header, a sidebar row without sub-pages has span.tree-toggle, an empty state's text has the class .settings-empty-text (modules/ui/ui/form-primitives.tsx). body and html body in front of the notebook rules keep their old specificity. No tag and no type attribute as the only name of a subject: Chromium then restyles every such element. A filter condition with a moving date aligns its grid to the top and only the trash button and the zone options to the end; the search above a list to choose from is input[placeholder].",
+      "selectors": [
         ".row-property:has(> * > .date-input) > span:first-child",
         ".journal-memory:not(:has(img)) span",
         ".document-editor li:has(> div > .task-meta) > div > :first-child",
         ".document-editor li:has(> div > .task-meta > .task-people) > div > :first-child",
         ".document-editor li:has(> div > .task-meta > .task-people:not([data-count=\"1\"])) > div > :first-child",
         ".document-editor li:has(> div > .task-meta > .task-people):not(:has(> div > .task-meta > .task-due)) > div > :first-child",
-        "@media (min-width: 768px) › html.keyboard-docked .app-shell.keyboard-open .main > :has(~ .split-row), html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)",
+        "html.keyboard-docked .app-shell.keyboard-open .main > :has(~ .split-row)",
         ".setting-text:has(> .level-dot) > :not(.level-dot)",
         ".settings-detail-head > div:has(> h1 + .level-dot) > p",
         ".checkbox-label:has(> span > small) > input",
         ".document-outline li:has(> .document-outline-link) > button:first-child",
-        "@media (max-width: 700px) › .settings-empty:has(> :last-child:not(div, span)) > div",
-        "@container main (max-width: 700px) › .settings-empty:has(> :last-child:not(div, span)) > div",
+        ".settings-empty:has(> :last-child:not(div",
         ".modal-heading:has(.modal-heading-actions) > .icon-button",
-        "@media (max-width: 600px) › .modal-heading:has(.modal-heading-actions) > .icon-button",
-        ".pdf-block:not(:has(canvas, .pdf-card)) > a",
-        ".model-card, .model-block:not(:has(.model-card)) > a",
+        ".pdf-block:not(:has(canvas",
+        ".model-card",
         ".model-block:not(:has(.model-card)) > a::before",
-        ".model-block:is([data-title$=\".dxf\" i], [data-title$=\".dwg\" i]):not(:has(.model-card)) > a::before",
-        ".model-card:hover, .model-block:not(:has(.model-card)) > a:hover",
+        ".model-block:is([data-title$=\".dxf\" i]",
+        ".model-card:hover",
         ".html-block:not(:has(.model-card)) > a",
         ".html-block:not(:has(.model-card)) > a::before",
         ".html-block:not(:has(.model-card)) > a:hover",
@@ -106213,7 +106199,7 @@
         ".sheet-block:not(:has(.model-card)) > a:hover",
         ".office-block:not(:has(.model-card)) > a",
         ".office-block:not(:has(.model-card)) > a::before",
-        ".office-block:is([data-title$=\".pptx\" i], [data-title$=\".odp\" i], [data-title$=\".ppt\" i]):not(:has(.model-card)) > a::before",
+        ".office-block:is([data-title$=\".pptx\" i]",
         ".office-block:not(:has(.model-card)) > a:hover",
         ".board-column:has(.wip-count.over) > header",
         ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > legend",
@@ -106224,13 +106210,9 @@
         ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:focus-visible)",
         ".meeting-languages label:has(.meeting-languages-code) input[type=\"checkbox\"]",
         ".advanced-filter-condition:has(.moving-date) > label",
-        ":has(> .linked-source-list, > .transfer-targets) > input",
-        ".record-card-wrap.has-row-timer .card-bottom, .record-card:has(> .row-timer-copy) .card-bottom"
-      ],
-      "to": [
-        "app/globals.css"
-      ],
-      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). Same elements, same declarations, asked the other way round: the bars above the pane are every other child of .main and .split-primary, a task's line asks its next sibling for .task-meta, the date's name is span.row-property-name, a journal memory without a picture has its text first, the settings' texts follow their .level-dot. Port an upstream change of the declarations into those rules. The other subjects are turned round the same way: the neighbour that shows the state is asked with :has(+ …) (outline link, checkbox with an explanation, notebook radios, the meeting languages' code, a heading's close button, a dragged card's .card-bottom), a file block's or PDF's fallback link is a:not(.model-card) or a link not after .pdf-thumb, the over-limit board column asks its header, a sidebar row without sub-pages has span.tree-toggle, an empty state's text has the class .settings-empty-text (modules/ui/ui/form-primitives.tsx). body and html body in front of the notebook rules keep their old specificity. No tag and no type attribute as the only name of a subject: Chromium then restyles every such element. A filter condition with a moving date aligns its grid to the top and only the trash button and the zone options to the end; the search above a list to choose from is input[placeholder]."
+        ":has(> .linked-source-list",
+        ".record-card-wrap.has-row-timer .card-bottom"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -106244,24 +106226,24 @@
     },
     {
       "from": "app/block-display.css",
-      "names": [
-        ":is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"] .model-card, :is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"]:not(:has(.model-card)) > a",
-        ".pdf-block[data-display=\"full\"]:has(.pdf-inline) > a"
-      ],
       "to": [
         "app/block-display.css"
       ],
-      "note": "Performance: as in app/globals.css, no subject without a class behind :has(). The link in a static file block is a:not(.model-card); the link of a PDF at full width follows the filled .pdf-inline-host (modules/pdf/ui/pdf-viewer.tsx)."
+      "note": "Performance: as in app/globals.css, no subject without a class behind :has(). The link in a static file block is a:not(.model-card); the link of a PDF at full width follows the filled .pdf-inline-host (modules/pdf/ui/pdf-viewer.tsx).",
+      "selectors": [
+        ":is(.model-block",
+        ".pdf-block[data-display=\"full\"]:has(.pdf-inline) > a"
+      ]
     },
     {
       "from": "app/database-phone.css",
-      "names": [
-        ".modal.modal-sheet:is(.phone-action-sheet, .phone-quick-add, .phone-tool-sheet, .phone-quick-field-sheet, .meeting-popover-sheet:has(.phone-date)) .modal-heading h2"
-      ],
       "to": [
         "app/database-phone.css"
       ],
-      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). The title rule names .modal-sheet.meeting-popover-sheet without :has(.phone-date), at the old specificity: its titles have this size anyway (modules/ui/ui/facade.css)."
+      "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). The title rule names .modal-sheet.meeting-popover-sheet without :has(.phone-date), at the old specificity: its titles have this size anyway (modules/ui/ui/facade.css).",
+      "selectors": [
+        ".modal.modal-sheet:is(.phone-action-sheet"
+      ]
     },
     {
       "from": "tests/stylesheet.test.ts",
@@ -109271,29 +109253,28 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        ".record-list-item > button:not(.row-order-handle):not(.row-timer), .public-list .record-list-item",
-        ".record-list-item > button:has(> .record-list-properties:empty), .public-list .record-list-item:has(> .record-list-properties:empty)",
-        ".record-list-sized .record-list-item > button:not(.row-order-handle):not(.row-timer)",
-        "@media (max-width: 600px) › .record-list .record-list-item > button:not(.row-order-handle):not(.row-timer), .public-list .record-list-item",
-        "@container main (max-width: 600px) › .record-list .record-list-item > button:not(.row-order-handle):not(.row-timer), .public-list .record-list-item"
-      ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Sync fd6f308e: the same rules with the fork's .record-list-body among the selectors (a row's parts are in one element there)."
+      "note": "Sync fd6f308e: the same rules with the fork's .record-list-body among the selectors (a row's parts are in one element there).",
+      "selectors": [
+        ".record-list-item > button:not(.row-order-handle):not(.row-timer)",
+        ".record-list-item > button:has(> .record-list-properties:empty)",
+        ".record-list-sized .record-list-item > button:not(.row-order-handle):not(.row-timer)",
+        ".record-list .record-list-item > button:not(.row-order-handle):not(.row-timer)"
+      ]
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "html",
-        ".data-table-scroll, .table-hscroll, .board",
-        ":where(.modal, .modal *)"
-      ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Sync fd6f308e: K-Note has no scrollbar colours or widths of its own, so upstream's translucent thumb and its exceptions (#1835) have nothing to change."
+      "note": "Sync fd6f308e: K-Note has no scrollbar colours or widths of its own, so upstream's translucent thumb and its exceptions (#1835) have nothing to change.",
+      "selectors": [
+        "html",
+        ".data-table-scroll",
+        ":where(.modal"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -109310,14 +109291,14 @@
     },
     {
       "from": "app/new-page-dialog.css",
-      "names": [
-        ".np-group",
-        ".np-types.np-office"
-      ],
       "to": [
         "app/new-page-dialog.css"
       ],
-      "note": "Tailwind: utilities on the office kinds of modules/documents/ui/new-page-dialog.tsx."
+      "note": "Tailwind: utilities on the office kinds of modules/documents/ui/new-page-dialog.tsx.",
+      "selectors": [
+        ".np-group",
+        ".np-types.np-office"
+      ]
     },
     {
       "from": "app/api/[...path]/handler.ts",
@@ -109818,18 +109799,18 @@
     },
     {
       "from": "app/onboarding-migrate.css",
-      "names": [
+      "to": [
+        "app/onboarding-migrate.css"
+      ],
+      "note": "Tailwind: a theme's tile, its radio and the hint below are utilities in modules/onboarding/ui/onboarding.tsx (listed as @source inline in modules/ui/ui/tailwind.css). (Sync fd6f308e)",
+      "selectors": [
         ".onboarding-theme-list label",
         ".onboarding-theme-list label:hover",
         ".onboarding-theme-list label[data-active]",
         ".onboarding-theme-list label:focus-within:has(:focus-visible)",
         ".onboarding-theme-list input",
         ".onboarding-themes .muted"
-      ],
-      "to": [
-        "app/onboarding-migrate.css"
-      ],
-      "note": "Tailwind: a theme's tile, its radio and the hint below are utilities in modules/onboarding/ui/onboarding.tsx (listed as @source inline in modules/ui/ui/tailwind.css). (Sync fd6f308e)"
+      ]
     },
     {
       "from": "app/confirm-dialog.css",
@@ -109844,14 +109825,14 @@
     },
     {
       "from": "app/confirm-dialog.css",
-      "names": [
-        ".confirm-prompt-choices legend",
-        "@media (max-width: 767.98px) › .confirm-prompt-choices label:first-child:nth-last-child(4), .confirm-prompt-choices label:first-child:nth-last-child(4) ~ label"
-      ],
       "to": [
         "app/confirm-dialog.css"
       ],
-      "note": "Tailwind: the legend and the two rows of four choices on a phone (max-phone:*:basis-2/5) are utilities in modules/ui/ui/confirm-dialog.tsx (listed as @source inline in modules/ui/ui/tailwind.css). (Sync fd6f308e)"
+      "note": "Tailwind: the legend and the two rows of four choices on a phone (max-phone:*:basis-2/5) are utilities in modules/ui/ui/confirm-dialog.tsx (listed as @source inline in modules/ui/ui/tailwind.css). (Sync fd6f308e)",
+      "selectors": [
+        ".confirm-prompt-choices legend",
+        ".confirm-prompt-choices label:first-child:nth-last-child(4)"
+      ]
     },
     {
       "from": "modules/issues/issue-sync.ts",
@@ -117911,7 +117892,7 @@
         "linkedInProperties"
       ],
       "to": [
-        "modules/documents/discovery-lists-server.ts"
+        "modules/database-model/discovery-filter.ts"
       ],
       "note": "Type stored discovery preferences as JSON. Validate database fields and cell maps before looking for linked records."
     },
@@ -117947,6 +117928,7 @@
         "linkableRecords"
       ],
       "to": [
+        "modules/database-model/page-link-values.ts",
         "modules/documents/page-property-links.ts"
       ],
       "note": "Give page and row projections the required fields with neutral defaults. Return only the permitted title cells and parse stored cell maps before checking visibility."
@@ -118048,12 +118030,12 @@
       "note": "Use K-Note subspace card and visibility note utilities."
     },
     {
-      "from": "modules/documents/ui/linked-sub-pages.tsx",
+      "from": "modules/document-model/ui/linked-sub-pages.tsx",
       "names": [
         "SubPageFold"
       ],
       "to": [
-        "modules/documents/ui/linked-sub-pages.tsx"
+        "modules/document-model/ui/linked-sub-pages.tsx"
       ],
       "note": "Preserve the related-pages toggle and heading utilities on collapsible linked records."
     },
@@ -118620,48 +118602,58 @@
     },
     {
       "from": "app/block-display.css",
+      "selectors": [
+        ".pdf-stack-page",
+        ".pdf-stack-page[data-drawn]"
+      ],
+      "to": [
+        "app/block-display.css"
+      ],
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
+    },
+    {
+      "from": "app/block-display.css",
       "to": [
         "app/block-display.css"
       ],
       "note": "Match the static fallback link after a filled inline PDF host for either display mode. Use the fork’s PDF shadow and white page colour. During printing suppress an empty canvas beside the prepared page image.",
-      "names": [
-        ".pdf-block:is([data-display=\"full\"], [data-display=\"pages\"]):has(.pdf-inline) > a",
-        ".pdf-stack-page",
-        ".pdf-stack-page[data-drawn]"
+      "selectors": [
+        ".pdf-block:is([data-display=\"full\"]"
       ]
     },
     {
       "from": "app/columns-block.css",
+      "selectors": [
+        ".editor-columns",
+        ".editor-column",
+        ".editor-columns:has(> .editor-column ~ .editor-column ~ .editor-column ~ .editor-column)",
+        ".editor-columns:has(> .editor-columns-row > .editor-column ~ .editor-column ~ .editor-column ~ .editor-column)",
+        ".editor-column .editor-columns"
+      ],
       "to": [
         "app/columns-block.css"
       ],
-      "note": "Retain the wider K-Note gutter for ordinary layouts and the editable focus outline. Four-column and nested layouts use the narrower gutter to keep all columns at normal page width.",
-      "names": [
-        ".editor-columns",
-        ".editor-column",
-        ".editor-columns:has(> .editor-column ~ .editor-column ~ .editor-column ~ .editor-column), .editor-columns:has(> .editor-columns-row > .editor-column ~ .editor-column ~ .editor-column ~ .editor-column)",
-        ".editor-column .editor-columns"
-      ]
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/tabs-block.css",
+      "selectors": [
+        ".tabs-tab"
+      ],
       "to": [
         "app/tabs-block.css"
       ],
-      "note": "Use the configurable control radius on tabs. Tab actions use BlockMenu in TabsTools.",
-      "names": [
-        ".tabs-tab"
-      ]
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/page-properties.css",
+      "selectors": [
+        ".tag-mention"
+      ],
       "to": [
         "app/page-properties.css"
       ],
-      "note": "Use the K-Note control radius for inline tags.",
-      "names": [
-        ".tag-mention"
-      ]
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/page-blocks.css",
@@ -118669,57 +118661,63 @@
         "app/page-blocks.css"
       ],
       "note": "Apply the hover underline to both page links and the fork’s table of contents jump buttons on devices with hover.",
-      "names": [
-        "@media (hover: hover) › .page-list a:hover"
+      "selectors": [
+        ".page-list a:hover"
       ]
     },
     {
       "from": "app/database-phone.css",
-      "names": [
-        ".phone-tool-bar",
-        ".phone-tool-row",
-        ".phone-tool-pinned"
+      "selectors": [
+        ".phone-tool-bar"
       ],
       "to": [
-        "app/database-phone.css",
-        "modules/screens/ui/database-phone.tsx"
+        "app/database-phone.css"
       ],
-      "note": "Use the K-Note action gap and utility classes for a scrolling flex row beside the pinned database menu."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
+    },
+    {
+      "from": "app/database-phone.css",
+      "to": [
+        "app/database-phone.css"
+      ],
+      "note": "Partial conversion in modules/screens/ui/database-phone.tsx. Use the K-Note action gap and utility classes for a scrolling flex row beside the pinned database menu.",
+      "selectors": [
+        ".phone-tool-row",
+        ".phone-tool-pinned"
+      ]
     },
     {
       "from": "modules/mail/ui/mail.css",
-      "names": [
-        ".mail-suggestions li[aria-selected=\"true\"]",
-        "@media (hover: hover) › .mail-suggestions li:hover"
-      ],
       "to": [
         "modules/mail/ui/mail.css"
       ],
-      "note": "The fork's suggestion list uses div elements with option roles, including hover feedback only when hover is supported."
+      "note": "The fork's suggestion list uses div elements with option roles, including hover feedback only when hover is supported.",
+      "selectors": [
+        ".mail-suggestions li[aria-selected=\"true\"]",
+        ".mail-suggestions li:hover"
+      ]
     },
     {
       "from": "app/mobile-ux.css",
-      "names": [
-        "@media (pointer: coarse) › .icon-colors",
-        "@media (pointer: coarse) › .icon-color"
-      ],
       "to": [
-        "modules/ui/ui/icon-library-picker.tsx"
-      ],
-      "note": "Use 32px swatches and 12px spacing on coarse pointers, with the hit area supplied by the global sheet."
-    },
-    {
-      "from": "app/mobile-ux.css",
-      "names": [
-        "@media (pointer: coarse) › .color-swatches",
-        "@media (pointer: coarse) › .toolbar-more .color-swatches"
-      ],
-      "to": [
-        "modules/documents/ui/format-menus.tsx",
-        "modules/documents/ui/text-menu.tsx",
         "app/mobile-ux.css"
       ],
-      "note": "Apply the touch grid to both palette components and allow five 44px swatches across the text menu."
+      "note": "Partial conversion in modules/ui/ui/icon-library-picker.tsx. Use 32px swatches and 12px spacing on coarse pointers, with the hit area supplied by the global sheet.",
+      "selectors": [
+        ".icon-colors",
+        ".icon-color"
+      ]
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "to": [
+        "app/mobile-ux.css"
+      ],
+      "note": "Partial conversion in modules/documents/ui/format-menus.tsx, modules/documents/ui/text-menu.tsx. Apply the touch grid to both palette components and allow five 44px swatches across the text menu.",
+      "selectors": [
+        ".color-swatches",
+        ".toolbar-more .color-swatches"
+      ]
     },
     {
       "from": "app/mobile-ux.css",
@@ -118764,13 +118762,13 @@
     },
     {
       "from": "app/mobile-ux.css",
-      "names": [
-        "@media (pointer: coarse) › .journal-month-picker"
-      ],
       "to": [
-        "modules/journal/ui/journal-nav.tsx"
+        "app/mobile-ux.css"
       ],
-      "note": "Size the journal picker with a coarse-pointer width utility constrained by the viewport."
+      "note": "Partial conversion in modules/journal/ui/journal-nav.tsx. Size the journal picker with a coarse-pointer width utility constrained by the viewport.",
+      "selectors": [
+        ".journal-month-picker"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -118802,7 +118800,7 @@
         "captureParent"
       ],
       "to": [
-        "modules/capture/library-capture.ts"
+        "modules/document-model/library-capture.ts"
       ],
       "note": "Capture through the registered command runner to avoid importing the API from a feature."
     },
@@ -118896,16 +118894,6 @@
         "modules/files/ui/clip-recorder.tsx"
       ],
       "note": "Use the fork’s recorder lifecycle and media types."
-    },
-    {
-      "from": "modules/viewers/ui/local-file-viewer.tsx",
-      "names": [
-        "useLocalFileViewer"
-      ],
-      "to": [
-        "modules/viewers/ui/local-file-viewer.tsx"
-      ],
-      "note": "Host the viewer below its callers and keep preview actions in the viewer layer."
     },
     {
       "from": "modules/forms/ui/form-flow.tsx",
@@ -119276,14 +119264,23 @@
     },
     {
       "from": "app/admin-users.css",
-      "names": [
-        "@container main (max-width: 767.98px) › .ux-table .admin-who strong",
-        ".ux-drawer-who .presence:not(.presence-active) > i"
+      "selectors": [
+        ".ux-table .admin-who strong"
       ],
       "to": [
-        "modules/settings/ui/admin/users.tsx"
+        "app/admin-users.css"
       ],
-      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
+    },
+    {
+      "from": "app/admin-users.css",
+      "to": [
+        "app/admin-users.css"
+      ],
+      "note": "Partial conversion in modules/settings/ui/admin/users.tsx. K-Note uses the component’s utilities for these interaction states and dimensions.",
+      "selectors": [
+        ".ux-drawer-who .presence:not(.presence-active) > i"
+      ]
     },
     {
       "from": "app/comment-margin.css",
@@ -119301,23 +119298,23 @@
     },
     {
       "from": "app/comment-margin.css",
-      "names": [
-        "@media (hover: hover) › .comment-preview:hover"
+      "selectors": [
+        ".comment-preview:hover"
       ],
       "to": [
         "app/comment-margin.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/consent-embed.css",
-      "names": [
-        "@media (hover: hover) › .nextcloud-embed-close:hover"
-      ],
       "to": [
         "app/consent-embed.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors.",
+      "selectors": [
+        ".nextcloud-embed-close:hover"
+      ]
     },
     {
       "from": "app/contacts.css",
@@ -119335,61 +119332,72 @@
     },
     {
       "from": "app/flowlets.css",
-      "names": [
-        "@media (hover: hover) › .flowlet-files li:hover"
-      ],
       "to": [
         "app/flowlets.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors.",
+      "selectors": [
+        ".flowlet-files li:hover"
+      ]
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@media (hover: hover) › .recent-card:hover",
+      "selectors": [
         ".home-page-row",
-        ".subpages > button, .subpage-group-list > button",
-        ".subpages > button > svg:last-child, .subpage-group-list > button > svg:last-child",
-        ".record-subpages .record-subpage, .linked-subpage",
-        "@media (hover: hover) › .column-calculation:hover",
-        "@media (hover: hover) › .record-card:hover",
-        "@media (pointer: coarse) › .timeline-link-handle::after",
-        "@media (hover: hover) › .document-editor[contenteditable=\"true\"] time.date-chip:hover",
-        "@media (hover: hover) › .record-card:hover, .recent-card:hover",
-        "@media (hover: hover) › .wb-timer button:hover",
-        "@media (hover: hover) › .board-column > .record-card-wrap .record-card:hover",
-        "@media (hover: hover) › .journal-today:not(:disabled):hover",
-        "@media (hover: hover) › .suggestion-actions button:first-child:hover",
-        "@media (hover: hover) › .suggestion-actions button:last-child:hover",
-        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):is(:focus-visible, [data-highlighted])",
-        "@media (hover: hover) › .pdf-card:hover, .pdf-block:has(> canvas):hover",
-        "@media (hover: hover) › .model-card:hover, .model-block:not(:has(.model-card)) > a:hover",
-        "@media (hover: hover) › .html-block:not(:has(.model-card)) > a:hover",
-        "@media (hover: hover) › .sheet-block:not(:has(.model-card)) > a:hover",
-        "@media (hover: hover) › .office-block:not(:has(.model-card)) > a:hover",
-        "@media (hover: hover) › .ink-selection-bar button:hover",
-        "@media (pointer: coarse) › .ink-selection-bar button:not(:where(.ink-menu *))",
-        "@media (pointer: coarse) › .ink-selection-bar .ink-selection-style",
-        "@media (hover: hover) › .ink-toolbar .ink-preset:hover:not(:disabled)",
-        "@media (hover: hover) › .toast .toast-action:hover",
-        "html.keyboard-docked .app-shell.keyboard-open .main > .topbar",
-        "html.keyboard-docked .app-shell.keyboard-open .main:has(.comments-panel) > .topbar",
-        "html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat-thread)",
-        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open :is(.chat-main, .chat-thread) > .chat-header",
-        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)",
-        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within",
+        ".record-subpages .record-subpage",
+        ".linked-subpage",
+        ".record-card:hover",
+        ".document-editor[contenteditable=\"true\"] time.date-chip:hover",
+        ".wb-timer button:hover",
+        ".journal-today:not(:disabled):hover",
+        ".suggestion-actions button:first-child:hover",
+        ".suggestion-actions button:last-child:hover",
+        ".pdf-card:hover",
+        ".pdf-block:has(> canvas):hover",
+        ".ink-selection-bar button:hover",
+        ".ink-toolbar .ink-preset:hover:not(:disabled)",
+        ".toast .toast-action:hover",
         ".notebook-menu button",
         ".notebook-peers li button",
         ".notebook-presentation",
         ".notebook-presentation-bar button.active",
-        "@media (hover: hover) › [data-theme=\"dark\"] .toast:not(.toast-error) .toast-action:hover",
-        "@media (hover: hover) › .merge-candidate:hover",
-        "@media (hover: hover) › .breadcrumb a.breadcrumb-workspace:hover"
+        "[data-theme=\"dark\"] .toast:not(.toast-error) .toast-action:hover"
       ],
       "to": [
         "app/globals.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors.",
+      "selectors": [
+        ".recent-card:hover",
+        ".subpages > button",
+        ".subpages > button > svg:last-child",
+        ".column-calculation:hover",
+        ".timeline-link-handle::after",
+        ".record-card:hover",
+        ".board-column > .record-card-wrap .record-card:hover",
+        ".text-menu-reactions :is(button",
+        ".model-card:hover",
+        ".html-block:not(:has(.model-card)) > a:hover",
+        ".sheet-block:not(:has(.model-card)) > a:hover",
+        ".office-block:not(:has(.model-card)) > a:hover",
+        ".ink-selection-bar button:not(:where(.ink-menu *))",
+        ".ink-selection-bar .ink-selection-style",
+        "html.keyboard-docked .app-shell.keyboard-open .main > .topbar",
+        "html.keyboard-docked .app-shell.keyboard-open .main:has(.comments-panel) > .topbar",
+        "html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main",
+        "html.keyboard-docked .app-shell.keyboard-open :is(.chat-main",
+        "html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)",
+        "html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within",
+        ".merge-candidate:hover",
+        ".breadcrumb a.breadcrumb-workspace:hover"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -119507,13 +119515,13 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@media (min-width: 900px) › .public-feed.two-columns"
-      ],
       "to": [
-        "modules/publishing/ui/public-page.tsx"
+        "app/globals.css"
       ],
-      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+      "note": "Partial conversion in modules/publishing/ui/public-page.tsx. K-Note uses the component’s utilities for these interaction states and dimensions.",
+      "selectors": [
+        ".public-feed.two-columns"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -119698,51 +119706,60 @@
     },
     {
       "from": "app/new-page-dialog.css",
-      "names": [
-        "@media (hover: hover) › .np-type:hover"
+      "selectors": [
+        ".np-type:hover"
       ],
       "to": [
         "app/new-page-dialog.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/notebook-panels.css",
-      "names": [
+      "selectors": [
         ".ink-toolbar .ink-segmented button.active",
         "[data-theme=\"dark\"] .ink-toolbar .ink-segmented button.active"
       ],
       "to": [
         "app/notebook-panels.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/notebook-text-style.css",
-      "names": [
+      "selectors": [
         ".ink-selection-bar.has-text > .ink-text-bar",
         ".ink-selection-bar .ink-text-toggle.active"
       ],
       "to": [
         "app/notebook-text-style.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/onboarding-migrate.css",
-      "names": [
-        "@media (hover: hover) › .onboarding-theme-list label:hover"
-      ],
       "to": [
         "app/onboarding-migrate.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors.",
+      "selectors": [
+        ".onboarding-theme-list label:hover"
+      ]
+    },
+    {
+      "from": "app/study.css",
+      "selectors": [
+        "body:has(.dropdown.study-over) .dropdown.page-menu-sub"
+      ],
+      "to": [
+        "app/study.css"
+      ],
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/study.css",
       "names": [
-        "@media (hover: hover) › .study-rate:hover",
-        "body:has(.dropdown.study-over) .dropdown.page-menu-sub"
+        "@media (hover: hover) › .study-rate:hover"
       ],
       "to": [
         "modules/study/ui/focus-core.tsx",
@@ -119787,14 +119804,14 @@
     },
     {
       "from": "app/timeline.css",
-      "names": [
+      "selectors": [
         ".timeline-unlink",
         ".timeline-unlink:focus-visible"
       ],
       "to": [
         "app/timeline.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "app/whiteboard-board.css",
@@ -119821,14 +119838,23 @@
     },
     {
       "from": "app/whiteboard-board.css",
-      "names": [
-        "@media (hover: hover) › .wb-cell-play:hover",
-        "@media (hover: hover) › .wb-mind-control:hover .wb-mind-touch"
+      "selectors": [
+        ".wb-cell-play:hover"
       ],
       "to": [
         "app/whiteboard-board.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
+    },
+    {
+      "from": "app/whiteboard-board.css",
+      "to": [
+        "app/whiteboard-board.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors.",
+      "selectors": [
+        ".wb-mind-control:hover .wb-mind-touch"
+      ]
     },
     {
       "from": "app/whiteboard-diagrams.css",
@@ -119886,13 +119912,13 @@
     },
     {
       "from": "app/whiteboard-diagrams.css",
-      "names": [
-        "@media (hover: hover) › .wb-timeline.editable .wb-timeline-bar:hover .wb-timeline-grip"
+      "selectors": [
+        ".wb-timeline.editable .wb-timeline-bar:hover .wb-timeline-grip"
       ],
       "to": [
         "app/whiteboard-diagrams.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "modules/calls/ui/call-button.css",
@@ -119908,8 +119934,17 @@
     },
     {
       "from": "modules/chat/ui/chat.css",
+      "selectors": [
+        ".ui-section-header .chat-nav-count"
+      ],
+      "to": [
+        "modules/chat/ui/chat.css"
+      ],
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
+    },
+    {
+      "from": "modules/chat/ui/chat.css",
       "names": [
-        ".ui-section-header .chat-nav-count",
         ".chat-nav-row.chat-nav-add:focus-visible",
         ".chat-message:focus-within",
         "html[data-modality=\"keyboard\"] .chat-message:focus-visible",
@@ -119987,13 +120022,23 @@
     },
     {
       "from": "modules/ui/ui/option-colors.css",
-      "names": [
-        "@media (pointer: coarse) › .option-color-button"
-      ],
       "to": [
         "modules/ui/ui/option-colors.css"
       ],
-      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors.",
+      "selectors": [
+        ".option-color-button"
+      ]
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "selectors": [
+        ".wf-card .react-flow__handle:hover"
+      ],
+      "to": [
+        "modules/workflows/ui/workflow.css"
+      ],
+      "note": "The fork keeps these selectors in this stylesheet with its own layout and tokens."
     },
     {
       "from": "modules/workflows/ui/workflow.css",
@@ -120005,7 +120050,6 @@
         ".wf-canvas .wf-edge-remove",
         "@media (pointer: coarse) › .wf-edge-add::after",
         "@media (pointer: coarse) › .wf-canvas .wf-edge-remove",
-        "@media (hover: hover) › .wf-card .react-flow__handle:hover",
         ".many-ports .wf-port",
         ".many-ports:has(.wf-port-tap)",
         ".many-ports .wf-port:has(.wf-port-tap)",
@@ -120042,13 +120086,13 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@media (hover: hover) › .relation-create:hover"
-      ],
       "to": [
-        "modules/databases/ui/cell-input.tsx"
+        "app/globals.css"
       ],
-      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+      "note": "Partial conversion in modules/databases/ui/cell-input.tsx. Tailwind: follow the converted control’s layout and interaction states in this component.",
+      "selectors": [
+        ".relation-create:hover"
+      ]
     },
     {
       "from": "app/globals.css",
@@ -120144,13 +120188,13 @@
     },
     {
       "from": "modules/ui/ui/option-colors.css",
-      "names": [
-        "@media (pointer: coarse) › .option-color-button"
-      ],
       "to": [
-        "modules/databases/ui/option-color-list.tsx"
+        "modules/ui/ui/option-colors.css"
       ],
-      "note": "The option color button sets its minimum height with a coarse-pointer utility."
+      "note": "Partial conversion in modules/databases/ui/option-color-list.tsx. The option color button sets its minimum height with a coarse-pointer utility.",
+      "selectors": [
+        ".option-color-button"
+      ]
     },
     {
       "from": "modules/office/ui/office-sheet.css",
@@ -120170,36 +120214,35 @@
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@media (pointer: coarse) › .timeline-link-handle::after"
-      ],
       "to": [
-        "modules/databases/ui/database-timeline.tsx"
+        "app/globals.css"
       ],
-      "note": "Expand the timeline link handle outward with fixed-spacing pseudo-element utilities."
+      "note": "Partial conversion in modules/databases/ui/database-timeline.tsx. Expand the timeline link handle outward with fixed-spacing pseudo-element utilities.",
+      "selectors": [
+        ".timeline-link-handle::after"
+      ]
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@media (pointer: coarse) › .ink-selection-bar button:not(:where(.ink-menu *))",
-        "@media (pointer: coarse) › .ink-selection-bar .ink-selection-style"
-      ],
       "to": [
-        "modules/notebooks/ui/ink/ink-layer.tsx"
+        "app/globals.css"
       ],
-      "note": "Size selection controls on the shared ink layer and exclude nested menu choices."
+      "note": "Partial conversion in modules/notebooks/ui/ink/ink-layer.tsx. Size selection controls on the shared ink layer and exclude nested menu choices.",
+      "selectors": [
+        ".ink-selection-bar button:not(:where(.ink-menu *))",
+        ".ink-selection-bar .ink-selection-style"
+      ]
     },
     {
       "from": "app/globals.css",
-      "names": [
-        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch, .wb-own-color-button), .fp-select)",
-        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)",
-        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)::after"
-      ],
       "to": [
-        "modules/whiteboards/ui/whiteboard.tsx"
+        "app/globals.css"
       ],
-      "note": "Use the dock variant for touch-sized tools, swatch spacing and hit areas in the scrolling style bar."
+      "note": "Partial conversion in modules/whiteboards/ui/whiteboard.tsx. Use the dock variant for touch-sized tools, swatch spacing and hit areas in the scrolling style bar.",
+      "selectors": [
+        ".whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch",
+        ".whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch"
+      ]
     },
     {
       "from": "modules/workflows/ui/workflow.css",
@@ -120265,6 +120308,28 @@
         "modules/workflows/ui/workflow-view.tsx"
       ],
       "note": "Remove the outline on the main region when focus moves there programmatically."
+    },
+    {
+      "from": "modules/chat/chat-drafts.ts",
+      "names": [
+        "parse"
+      ],
+      "to": [
+        "modules/shared/chat-draft-read.ts"
+      ],
+      "note": "The offline settings and chat share parseChatDraft so both use the same validity and expiry checks."
+    },
+    {
+      "from": "modules/editor-kit/ui/local-file-viewer.tsx",
+      "names": [
+        "PdfViewerDialog",
+        "useLocalFileViewer"
+      ],
+      "to": [
+        "modules/editor-kit/ui/local-file-viewer.tsx",
+        "modules/app-shell/ui/host-registration.ts"
+      ],
+      "note": "The local viewer sits alongside the image viewer in editor-kit. The shell registers its lazy PDF dialog as a slot so mail and encrypted folders keep the viewer inside their own lock and cleanup lifecycle."
     }
   ]
 }

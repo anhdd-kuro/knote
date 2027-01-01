@@ -30,3 +30,4 @@ export const parseMeetingJoinHash = (hash: string) => MEETING_JOIN_HASH.exec(has
 export const ALL_DAY_REMIND = { morning: -9 * 60, evening: 6 * 60 } as const;
 
 export type MeetingProblem = "title" | "start" | "duration" | "slots" | "until";
+export const ALL_DAY_REMIND_CHOICES = [0, ALL_DAY_REMIND.morning, ALL_DAY_REMIND.evening] as const;

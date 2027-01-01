@@ -5,15 +5,19 @@
 // server (annotations, versions, flashcards) is not offered for it. Part of
 // the tree of whoever shows it, so it closes with the mail or folder and
 // when they lock. The app's own host (PdfViewerHost) takes no such address.
-import { lazy, Suspense, useCallback, useEffect, useRef, type MouseEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { AttachmentView } from "@/modules/ui/mail-app/attachment-view";
 import { ImagesViewer } from "@/modules/editor-kit/ui/image-viewer";
-import { loadView } from "@/modules/ui/ui/load-view";
+import { slot } from "@/modules/ui/host-slots";
 import { useViewerEntry } from "@/modules/ui/ui/use-viewer-entry";
 import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
 import { ViewerLoading } from "@/modules/ui/ui/viewer-state";
 
-const PdfViewerDialog = lazy(() => loadView(() => import("@/modules/pdf/ui/pdf-viewer-dialog"), { viewer: true }));
+// Resolve the shell's lazy dialog only when a local PDF is shown.
+function PdfViewerDialog(props: { src: string; title: string; onClose: () => void }) {
+  const [Dialog] = useState(() => slot("PdfViewerDialog"));
+  return <Dialog {...props} />;
+}
 
 type Shown = { kind: AttachmentView["kind"]; mime: string; src: string; name: string; from: Element | null; release: () => void };
 

@@ -3,10 +3,10 @@ import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { all, one } from "@/modules/platform/db";
 import { pageRole, requirePage } from "@/modules/workspaces/permissions";
 import { cellText } from "@/modules/shared/cell-text";
-import { textBacklinks } from "@/modules/document-model/text-backlinks";
+import { textBacklinks, type DiscoveryFilter } from "@/modules/document-model/text-backlinks";
 import { journalLocked, requireUnlocked } from "@/modules/page-locks/page-locks";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
-import { discoveryFilter, type DiscoveryFilter } from "@/modules/documents/discovery-lists-server";
+import { discoveryFilter } from "@/modules/database-model/discovery-filter";
 
 export type Backlink = {
   pageId: string;

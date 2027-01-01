@@ -21,7 +21,7 @@ import { transformFilterGroup } from "@/modules/database-model/database-filters"
 import { ruleFields, settingFields } from "./database-settings";
 import { databaseSettings, storeSettings } from "@/modules/databases/database-settings-store";
 import { withoutHiddenPoints, type Automation, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
-import { PDF_TEMPLATE_LIMITS } from "@/modules/import-export/pdf-templates";
+import { PDF_TEMPLATE_LIMITS } from "@/modules/shared/pdf-template-limits";
 import { fittingStudySettings } from "@/modules/shared/study-schema";
 import { vocabularyColorField } from "@/modules/document-model/vocabulary";
 import type { Field, Filter, Row, View } from "@/modules/shared/types";

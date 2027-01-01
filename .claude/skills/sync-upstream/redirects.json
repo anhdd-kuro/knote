@@ -1030,7 +1030,8 @@
         "MEETING_LIMITS",
         "DEFAULT_REMIND",
         "ALL_DAY_REMIND",
-        "MeetingProblem"
+        "MeetingProblem",
+        "ALL_DAY_REMIND_CHOICES"
       ]
     },
     {
@@ -2528,11 +2529,7 @@
       "from": "modules/documents/page-tree.ts",
       "to": "modules/workspaces/duplicate-pages.ts",
       "names": [
-        "duplicatePages",
-        "CopyPlan",
-        "CopyPlans",
-        "copyPlans",
-        "plannedId"
+        "duplicatePages"
       ],
       "importers": [
         "modules/workspaces/workspace-lifecycle.ts"
@@ -5187,7 +5184,6 @@
       "from": "modules/settings-kit/settings-sections.ts",
       "to": "modules/settings-kit/section-types.ts",
       "names": [
-        "SettingsArea",
         "Text",
         "SettingsEntry",
         "SectionMeta"
@@ -5585,7 +5581,6 @@
       "from": "modules/app-shell/ui/workspace-app.tsx",
       "to": "modules/app-shell/ui/background-tasks.ts",
       "names": [
-        "runWorkspaceAction",
         "backgroundFailure",
         "preloadFailed",
         "refreshFailed",
@@ -6709,10 +6704,13 @@
       "names": [
         "chapterBook",
         "overviewLevel",
-        "Placed"
+        "Placed",
+        "capturesAsPage",
+        "captureParent"
       ],
       "importers": [
-        "modules/document-model/readable-pages.ts"
+        "modules/document-model/readable-pages.ts",
+        "modules/mobile/mobile-widget-actions.ts"
       ]
     },
     {
@@ -6749,7 +6747,8 @@
         "DiscoveryFilter"
       ],
       "importers": [
-        "modules/document-model/text-backlinks.ts"
+        "modules/document-model/text-backlinks.ts",
+        "modules/databases/relation-backlinks.ts"
       ]
     },
     {
@@ -6821,6 +6820,156 @@
       "names": [
         "Item"
       ]
+    },
+    {
+      "from": "modules/shared/page-properties.ts",
+      "to": "modules/shared/page-tag-colors.ts",
+      "names": [
+        "PAGE_TAG_COLORS",
+        "PageTagColor"
+      ]
+    },
+    {
+      "from": "modules/marketplace/marketplace-config.ts",
+      "to": "modules/instance/marketplace-config.ts",
+      "names": [
+        "marketplaceOrigin",
+        "marketplaceConfig",
+        "requireMarketplace",
+        "DEFAULT_MARKETPLACE_URL",
+        "MARKETPLACE_SINCE"
+      ],
+      "importers": [
+        "modules/flowlets/flowlet-updates.ts"
+      ]
+    },
+    {
+      "from": "modules/tasks/my-task-properties.ts",
+      "to": "modules/document-model/page-meta-read.ts",
+      "names": [
+        "tagColors"
+      ],
+      "importers": [
+        "modules/flowlets/flowlets.ts"
+      ]
+    },
+    {
+      "from": "modules/chat/chat-drafts.ts",
+      "to": "modules/shared/chat-draft-read.ts",
+      "names": [
+        "anyChatDrafts",
+        "DRAFT_DAYS",
+        "DAY",
+        "composerRef",
+        "keptDraft",
+        "Kept"
+      ],
+      "importers": [
+        "modules/offline/ui/offline-settings.tsx"
+      ]
+    },
+    {
+      "from": "modules/documents/page-tree.ts",
+      "to": "modules/workspaces/duplicate-pages.ts",
+      "names": [
+        "CopyPlan",
+        "CopyPlans",
+        "copyPlans",
+        "plannedId"
+      ],
+      "importers": [
+        "modules/workspaces/workspace-lifecycle.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/page-property-links.ts",
+      "to": "modules/database-model/page-link-values.ts",
+      "names": [
+        "asFields",
+        "pseudoPage",
+        "PageValues",
+        "pageLinks",
+        "titleField",
+        "recordTitle",
+        "titleOnly"
+      ],
+      "importers": [
+        "modules/databases/page-to-record-values.ts",
+        "modules/journal/journal-day-properties.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/discovery-lists-server.ts",
+      "to": "modules/database-model/discovery-filter.ts",
+      "names": [
+        "stored",
+        "userDiscoveryLists",
+        "linkedInProperties",
+        "parsed",
+        "discoveryFilter"
+      ],
+      "importers": [
+        "modules/databases/relation-backlinks.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/linked-sub-pages.ts",
+      "to": "modules/document-model/linked-sub-pages.ts",
+      "names": [
+        "Relation",
+        "Target",
+        "LinkedSubPageGroup",
+        "linkedSubPageGroups",
+        "SUBPAGE_FOLDS_KEY",
+        "MAX_SUBPAGE_FOLDS",
+        "parseSubPageFolds",
+        "withSubPageFold"
+      ],
+      "importers": [
+        "modules/databases/ui/record-sub-pages.tsx",
+        "modules/document-model/ui/linked-sub-pages.tsx",
+        "modules/documents/ui/page-chrome.tsx",
+        "modules/documents/ui/page-linked-sub-pages.tsx"
+      ]
+    },
+    {
+      "from": "modules/import-export/pdf-templates.ts",
+      "to": "modules/shared/pdf-template-limits.ts",
+      "names": [
+        "PDF_TEMPLATE_LIMITS"
+      ],
+      "importers": [
+        "modules/databases/database-copy.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/ui/save-status-badge.tsx",
+      "to": "modules/document-model/save-status.ts",
+      "names": [
+        "SaveStatusStore"
+      ],
+      "importers": [
+        "modules/offline/ui/offline-status.tsx"
+      ]
+    },
+    {
+      "from": "modules/settings-kit/settings-sections.ts",
+      "to": "modules/settings-kit/section-types.ts",
+      "names": [
+        "SettingsArea"
+      ],
+      "importers": [
+        "modules/settings-kit/settings-level.ts"
+      ],
+      "implementation": "modules/shared/settings-level-types.ts"
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "to": "modules/app-shell/ui/background-tasks.ts",
+      "names": [
+        "runWorkspaceAction"
+      ],
+      "implementation": "modules/app-shell/ui/workspace-action.ts"
     }
   ],
   "packages": [

@@ -40,7 +40,7 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useLocalFileViewer } from "@/modules/viewers/ui/local-file-viewer";
+import { useLocalFileViewer } from "@/modules/editor-kit/ui/local-file-viewer";
 import { layerHost } from "@/modules/ui/ui/layer-host";
 import { downloadBlob } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";

@@ -14,6 +14,8 @@ import { useSoftKeyboard } from "@/modules/app-shell/ui/mobile-tab-bar";
 import { undoFor } from "@/modules/app-shell/undo";
 import type { Transfer } from "@/modules/folders/folder-client";
 
+// Mail and encrypted folders show local PDFs without passing their bytes to the workspace viewer host.
+const PdfViewerDialog = lazy(() => loadView(() => import("@/modules/pdf/ui/pdf-viewer-dialog"), { viewer: true }));
 // The docked side panel (#392) loads with its first record.
 const SidePanel = lazy(() => loadView(() => import("@/modules/settings-kit/ui/side-panel")));
 // The chat of a conversation's call (modules/chat/ui/call-conversation-chat.tsx),
@@ -44,6 +46,7 @@ declare module "@/modules/ui/host-slots" {
     databaseView: typeof import("@/modules/screens/ui/database-view");
   }
   interface Slots {
+    PdfViewerDialog: typeof PdfViewerDialog;
     SidePanel: typeof SidePanel;
     // The editor's: whether the on-screen keyboard is open (the hook itself).
     useSoftKeyboard: typeof useSoftKeyboard;
@@ -72,4 +75,4 @@ registerHosts({
   databaseView: () => import("@/modules/screens/ui/database-view"),
 });
 
-registerSlots({ SidePanel, useSoftKeyboard, undoFor, ConversationCallChat, SendDisplay, PeoplePicker, SameNamesDialog, CalendarChanged, HostChange, CollectDialog, transferFiles });
+registerSlots({ PdfViewerDialog, SidePanel, useSoftKeyboard, undoFor, ConversationCallChat, SendDisplay, PeoplePicker, SameNamesDialog, CalendarChanged, HostChange, CollectDialog, transferFiles });

@@ -87,7 +87,7 @@ export function JournalHeatmap({
           </button>
         </div>
       )}
-      <div ref={grid} className="journal-heatmap" role="group" aria-label={`${t("Heatmap", "Heatmap")}: ${label}`} onKeyDown={move}>
+      <div ref={grid} className="journal-heatmap relative display-grid grid-flow-col grid-rows-week gap-fixed-3 overflow-x-auto" role="group" aria-label={`${t("Heatmap", "Heatmap")}: ${label}`} onKeyDown={move}>
         {cells.map(({ date, state }) => {
           const day = state === "in" ? byDate.get(date) : undefined;
           const name = nameOf(date);

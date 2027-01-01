@@ -47,7 +47,7 @@ export type Field = {
   options?: string[];
   // Colour per option (#242, modules/database-model/option-colors.ts); options without one
   // keep the look they had before.
-  optionColors?: Record<string, import("@/modules/shared/page-properties").PageTagColor>;
+  optionColors?: Record<string, import("./page-tag-colors").PageTagColor>;
   formula?: string;
   relationPage?: string;
   // "relation": "Filter beim Auswählen" (#1709, modules/database-model/relation-default-filter.ts)

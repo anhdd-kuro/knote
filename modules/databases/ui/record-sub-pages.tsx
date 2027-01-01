@@ -12,10 +12,10 @@ import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import type { RecordSubPagesPlace } from "@/modules/database-model/record-layout";
 import type { Field, Page, Row } from "@/modules/shared/types";
 import { listedSubPages } from "@/modules/ui/linked-pages";
-import { linkedSubPageGroups } from "@/modules/documents/linked-sub-pages";
+import { linkedSubPageGroups } from "@/modules/document-model/linked-sub-pages";
 import { documentKey, useDocumentLinks, useSubpageList } from "@/modules/ui/page-layout-prefs-client";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { LinkedSubPages, SubPageFold } from "@/modules/documents/ui/linked-sub-pages";
+import { LinkedSubPages, SubPageFold } from "@/modules/document-model/ui/linked-sub-pages";
 import { subPageCreator } from "@/modules/ui/ui/sub-page-create";
 import { PageIcon } from "@/modules/ui/ui/ui";
 

@@ -85,7 +85,7 @@ function RecoveryKeyStep({ recoveryKey, warning, text, button, busy, error, onSt
       <code className="e2ee-recovery" data-testid="recovery-key">
         {recoveryKey}
       </code>
-      <div className="e2ee-actions">
+      <div className="e2ee-actions flex flex-wrap gap-fixed-8">
         <button type="button" className="button" onClick={() => download("flowplan-recovery-key.txt", recoverySheet(recoveryKey, t))}>
           <DownloadSimple size={16} /> {t("Herunterladen", "Download")}
         </button>

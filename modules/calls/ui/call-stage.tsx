@@ -99,7 +99,7 @@ function tileActions(small: boolean, shown: boolean): string {
   );
 }
 const TILE_ACTION = cn(
-  "call-tile-action relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))] inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-control border-0 border-none bg-call-action p-0 text-white",
+  "call-tile-action relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))] inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-control border-0 border-none bg-call-action p-0 text-white",
   "not-aria-pressed:hover:bg-call-action-hover aria-pressed:[background:var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
 );
 // A person's tile: its frame's shape, the ring only while the person speaks.

@@ -13,7 +13,7 @@ import { calmOffline } from "@/modules/offline/calm-offline";
 import { offlineMessage } from "@/modules/i18n/save-status";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import type { SaveStatusStore } from "@/modules/documents/ui/save-status-badge";
+import type { SaveStatusStore } from "@/modules/document-model/save-status";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // `onBack`: online again after the icon showed (modules/app-shell/back-online.ts).

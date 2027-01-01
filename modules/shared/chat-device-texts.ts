@@ -44,3 +44,10 @@ export const forgetChatDrafts = (userId?: string, store = deviceStore()) => {
   dropStored(store, unsent);
   for (const forget of inTab) forget(unsent);
 };
+
+// The outbox's messages of this tab, handed over when it loads: until then the
+// tab holds none.
+export let unsentTab: ReadonlyMap<string, readonly unknown[]> = new Map();
+export const shareUnsentTab = (tab: ReadonlyMap<string, readonly unknown[]>) => {
+  unsentTab = tab;
+};

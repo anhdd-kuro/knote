@@ -55,7 +55,7 @@ import { flowletOrigin } from "./flowlet-signature";
 import { FLOWLET_SDK_CSS, FLOWLET_SDK_JS } from "./flowlet-sdk";
 import { columnTint, type OptionColor } from "@/modules/shared/option-colors";
 import { isTagField } from "@/modules/shared/tag-field";
-import { tagColors } from "@/modules/tasks/my-task-properties";
+import { tagColors } from "@/modules/document-model/page-meta-read";
 import {
   COMPATIBLE_FIELDS,
   DEFAULT_PAGE_ROWS,

@@ -27,7 +27,7 @@ import { doneRule, isDone, writableDueField, type DatabaseSettings } from "@/mod
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { undoRecordCompletion } from "@/modules/database-model/completion-undo";
 import { cleanHtml, escaped, htmlJson, htmlState } from "@/modules/document-model/document-server";
-import { captureParent, capturesAsPage } from "@/modules/capture/library-capture";
+import { captureParent, capturesAsPage } from "@/modules/document-model/library-capture";
 import { captureDraft } from "@/modules/tasks/task-draft-due";
 import { rewriteDocument, rewriteSchema } from "@/modules/document-model/document-rewrite";
 import { appendBlocks, appendTask as appendTaskItem, taskItemJson } from "@/modules/tasks/task-append";

@@ -17,7 +17,6 @@
 // Times: modules/shared/time.ts; iCalendar: modules/calls/ics.ts. The
 // organiser in the calendar file is the instance's sender address with the
 // organiser's name – people's own addresses never go to someone else.
-import { ALL_DAY_REMIND, ALL_DAY_REMIND_CHOICES } from "@/modules/scheduling/meeting-wizard";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, notExists, sql } from "drizzle-orm";
@@ -56,7 +55,7 @@ import { buildIcs, type IcsAttendee } from "./ics";
 import { meetingBookings, type BookingInfo } from "./meeting-bookings";
 import { isOccurrence, localToMs, msToLocal, nextOccurrence, occurrenceStarts, runningAt, seriesEndMs, validLocal, validZone, type MeetingTime, occurrenceEnd } from "@/modules/shared/time";
 import { signToken } from "./tokens";
-import { DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN, meetingHash, type Vote } from "@/modules/shared/meeting-rules";
+import { ALL_DAY_REMIND, ALL_DAY_REMIND_CHOICES, DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN, meetingHash, type Vote } from "@/modules/shared/meeting-rules";
 import { TEXTS, attendeesOf, fullMember, meetingAccess, meetingRow, requireMeeting, ruleOf, timeOf } from "./meeting-read";
 import type { AttendeeRow, MeetingRow, Response } from "./meeting-read";
 import { whenText, whenParams, organizerName, esc, createMinutes, ensureOccurrencePage } from "./meeting-minutes";
@@ -321,7 +320,7 @@ async function insertAttendees(meetingId: string, people: { id: string; name: st
 const wholeDay = (t: MeetingTime): MeetingTime => (t.all_day ? { ...t, start_local: `${t.start_local.slice(0, 10)}T00:00`, duration_min: MAX_DURATION_MIN, all_day: 1 } : { ...t, all_day: 0 });
 // The reminder as it is kept: a whole day has its own times of day (another
 // value, e.g. an older app's ten minutes, means none), a time never those.
-const reminder = (allDay: boolean, wanted: number) => (allDay ? ((ALL_DAY_REMIND_CHOICES as readonly number[]).includes(wanted) ? wanted : 0) : Math.max(0, wanted));
+const reminder = (allDay: boolean, wanted: number) => (allDay ? (ALL_DAY_REMIND_CHOICES.some((choice) => choice === wanted) ? wanted : 0) : Math.max(0, wanted));
 const startsAndEnds = (t: MeetingTime) => ({ starts_at: localToMs(t.start_local, t.time_zone), ends_at: seriesEndMs(t) });
 
 export async function createMeeting(user: Identity, input: Parameters<typeof createInput.parse>[0], now = Date.now(), booking?: BookingMeeting) {

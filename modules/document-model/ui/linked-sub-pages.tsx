@@ -1,5 +1,5 @@
 "use client";
-// Linked records among the sub-pages (#2013, modules/documents/linked-sub-pages.ts): one
+// Linked records among the sub-pages (#2013, modules/document-model/linked-sub-pages.ts): one
 // group per relation with "Bei den Unterseiten zeigen", below the sub-pages
 // of a record (modules/databases/ui/record-sub-pages.tsx) or a page
 // (modules/documents/ui/page-chrome.tsx). Each group folds, and so do the sub-pages
@@ -8,7 +8,7 @@ import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowUpRight, CaretRight } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { PageIcon } from "@/modules/ui/ui/ui";
-import { parseSubPageFolds, SUBPAGE_FOLDS_KEY, withSubPageFold, type LinkedSubPageGroup } from "@/modules/documents/linked-sub-pages";
+import { parseSubPageFolds, SUBPAGE_FOLDS_KEY, withSubPageFold, type LinkedSubPageGroup } from "@/modules/document-model/linked-sub-pages";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { shownPageIcon } from "@/modules/shared/page-kind-icon";
 

@@ -127,7 +127,7 @@ function NodeCardView({ data, selected }: NodeProps<CardNode>) {
             style={{ top: data.onPortTap ? `calc(50% + ${i - (data.ports.length - 1) / 2} * var(--control-touch))` : `${((i + 1) / (data.ports.length + 1)) * 100}%` }}
           >
             {data.onPortTap ? (
-              <button type="button" className={cn(PORT_LABEL, "nodrag pointer-events-auto min-h-7 min-w-(--control-touch) cursor-pointer rounded-control border border-border px-2 py-0.5 after:absolute after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))_0]", data.pending === p.id && "border-primary bg-blue-light")} aria-pressed={data.pending === p.id} onClick={(e) => (e.stopPropagation(), data.onPortTap!(p.id))}>
+              <button type="button" className={cn(PORT_LABEL, "nodrag pointer-events-auto min-h-7 min-w-(--control-touch) cursor-pointer rounded-control border border-border px-2 py-0.5 after:absolute after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))_0]", data.pending === p.id && "border-primary bg-blue-light")} aria-pressed={data.pending === p.id} onClick={(e) => (e.stopPropagation(), data.onPortTap!(p.id))}>
                 {p.label}
               </button>
             ) : data.ports.length > 1 || p.id !== "out" ? (

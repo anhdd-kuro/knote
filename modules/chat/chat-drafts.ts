@@ -5,38 +5,21 @@
 // key there and calls forgetConversationDrafts. Edits of a sent message and
 // attachments are not kept. Removed when sent or emptied, on signing out and
 // with the offline copy (modules/shared/chat-device-texts.ts).
-import { z } from "zod";
+import { parseChatDraft as parse } from "@/modules/shared/chat-draft-read";
 import type { ComposerRef } from "./chat-client";
-import { deviceStore as here, DRAFT_PREFIX as PREFIX, UNSENT_PREFIX, dropStored as drop, storedKeys as keys, type DeviceStore as Store } from "@/modules/shared/chat-device-texts";
+import { deviceStore as here, DRAFT_PREFIX as PREFIX, dropStored as drop, storedKeys as keys, type DeviceStore as Store } from "@/modules/shared/chat-device-texts";
 import { unsentKey } from "./chat-outbox";
 
 export { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
-import { unsentTab } from "./chat-unsent-flag";
+export { anyChatDrafts, DRAFT_DAYS } from "@/modules/shared/chat-draft-read";
 
-export const DRAFT_DAYS = 30;
 export const DRAFTS_PER_ACCOUNT = 50;
 export const DRAFT_MAX_CHARS = 20_000;
-const DAY = 86_400_000;
 
 export type ChatDraft = { text: string; refs: ComposerRef[] };
 
 const conversation = (userId: string, channelId: string) => `${PREFIX}${userId}:${channelId}`;
 export const chatDraftKey = (userId: string, channelId: string, threadId?: string) => conversation(userId, channelId) + (threadId ? `:${threadId}` : "");
-
-const composerRef = z.object({ label: z.string(), token: z.string() });
-const keptDraft = z.object({ text: z.string().min(1), at: z.number(), refs: z.array(z.unknown()).catch([]) });
-type Kept = ChatDraft & { at: number };
-function parse(raw: string | null, now: number): Kept | null {
-  if (!raw) return null;
-  try {
-    const { data } = keptDraft.safeParse(JSON.parse(raw));
-    if (!data || now - data.at > DRAFT_DAYS * DAY || data.at - now > DAY) return null;
-    const refs = data.refs.flatMap((r) => composerRef.safeParse(r).data ?? []);
-    return { text: data.text, refs, at: data.at };
-  } catch {
-    return null;
-  }
-}
 
 export const draftText = (raw: string | null) => parse(raw, Date.now())?.text ?? null;
 
@@ -84,12 +67,3 @@ export const forgetConversationDrafts = (userId: string, channelId: string, stor
   const unsent = unsentKey(userId, channelId);
   drop(store, unsent, (key) => key === unsent);
 };
-// Whether forgetChatDrafts() would lose something, of anyone on this device.
-export function anyChatDrafts(store = here(), now = Date.now()) {
-  if ([...unsentTab.values()].some((list) => list.length)) return true;
-  try {
-    return !!store && (keys(store, UNSENT_PREFIX).length > 0 || keys(store, PREFIX).some((key) => parse(store.getItem(key), now)));
-  } catch {
-    return false;
-  }
-}

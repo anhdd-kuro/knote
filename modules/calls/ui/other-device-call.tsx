@@ -97,7 +97,7 @@ export function OtherDeviceCall({ workspaceId, self }: { workspaceId: string; se
       </button>
       <button
         type="button"
-        className="inline-grid size-6 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))] flex-none cursor-pointer place-items-center rounded-[0.375rem] [border:0] bg-transparent p-0 text-muted-foreground hover:bg-hover"
+        className="inline-grid size-6 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))] flex-none cursor-pointer place-items-center rounded-[0.375rem] [border:0] bg-transparent p-0 text-muted-foreground hover:bg-hover"
         aria-label={t("Hinweis ausblenden", "Hide notice")}
         title={t("Hinweis ausblenden", "Hide notice")}
         onClick={() => {

@@ -2961,7 +2961,7 @@
     },
     "tests/archive-large.test.ts": {
       "upstream": "7b886e2025f5ade3c6d5f4e497fbdafaf396dc64",
-      "fork": "fc77ccefe977d140752357d2ff5c14e7953bbe55"
+      "fork": "a603a17f955cc5bcde569c823161e22766636a1c"
     },
     "tests/archive-limits.test.ts": {
       "upstream": "65db53316ab81bd0fa618a7a528dd50223cfa58e",

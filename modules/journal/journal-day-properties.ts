@@ -5,7 +5,7 @@ import { all } from "@/modules/platform/db";
 import { lockedPageIds } from "@/modules/workspaces/page-locks";
 import { callShareRole, workspaceRoles } from "@/modules/workspaces/permissions";
 import { listableProperties } from "@/modules/document-model/journal-options";
-import { pageLinks } from "@/modules/documents/page-property-links";
+import { pageLinks } from "@/modules/database-model/page-link-values";
 import { isEmptyValue, isInfoProperty, isLinkProperty } from "@/modules/shared/page-properties";
 import type { Identity, Page } from "@/modules/shared/types";
 

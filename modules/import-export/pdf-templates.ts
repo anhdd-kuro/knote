@@ -19,9 +19,10 @@ import { refuseReadToken } from "@/modules/auth/auth";
 import { HttpError } from "@/modules/platform/http-error";
 import { memberRole, pageRole, requirePage } from "@/modules/workspaces/permissions";
 import { ct } from "@/modules/platform/content-locale";
+import { PDF_TEMPLATE_LIMITS } from "@/modules/shared/pdf-template-limits";
 import type { Identity, Page } from "@/modules/shared/types";
 
-export const PDF_TEMPLATE_LIMITS = { name: 80, source: 200_000, perWorkspace: 50 };
+export { PDF_TEMPLATE_LIMITS } from "@/modules/shared/pdf-template-limits";
 // "" none, "workspace" the workspace's logo, or a file of Flowplan.
 export const logoSchema = z.union([z.literal(""), z.literal("workspace"), z.string().regex(/^\/api\/files\/[0-9a-f-]{36}$/i)]);
 export type PdfTemplate = {

@@ -13,7 +13,7 @@ import { z } from "zod";
 // own properties; the record gets the matched values only.
 import { taskRulesChanged } from "@/modules/databases/row-live";
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
-import { pageLinks } from "@/modules/documents/page-property-links";
+import { pageLinks } from "@/modules/database-model/page-link-values";
 import { Fragment, Node as PMNode } from "@tiptap/pm/model";
 import { all, one, run } from "@/modules/platform/db";
 import { requirePage } from "@/modules/workspaces/permissions";

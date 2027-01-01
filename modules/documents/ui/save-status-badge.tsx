@@ -10,15 +10,11 @@
 // a store of its own and only this badge follows it.
 import { useState, useSyncExternalStore } from "react";
 import { CloudArrowUp, CloudCheck, CloudWarning } from "@phosphor-icons/react";
-import { saveStatusOf } from "@/modules/document-model/save-status";
+import { saveStatusOf, type SaveStatusStore } from "@/modules/document-model/save-status";
 import { useStatusLabel } from "@/modules/i18n/ui/i18n";
 import { CrossFade } from "@/modules/ui/ui/motion";
 
-export type SaveStatusStore = {
-  get: () => string;
-  set: (value: string) => void;
-  subscribe: (listener: () => void) => () => void;
-};
+export type { SaveStatusStore } from "@/modules/document-model/save-status";
 
 export function createSaveStatusStore(initial: string): SaveStatusStore {
   let value = initial;

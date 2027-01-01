@@ -35,7 +35,7 @@ import { isFormattedText, toPlain } from "@/modules/shared/inline-markdown";
 import { isEmptyValue } from "@/modules/database-model/empty-value";
 import { optionColor, type OptionColor } from "@/modules/database-model/option-colors";
 import { isTagField } from "@/modules/shared/tag-field";
-import { contextTags } from "@/modules/document-model/page-meta-read";
+export { tagColors } from "@/modules/document-model/page-meta-read";
 import { viewHiddenFields } from "@/modules/databases/view-toolbar";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { doneRule, dueField, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
@@ -218,18 +218,6 @@ export function rawValues(
     }
   }
   return out;
-}
-
-// The colours of the workspace's tags for tag properties (#79), once per space.
-export function tagColors(workspaceId: string) {
-  const cache = new Map<string, Map<string, OptionColor>>();
-  return async (spaceId: string | null) => {
-    const key = spaceId || "";
-    if (!cache.has(key))
-      cache.set(key, new Map((await contextTags(workspaceId, spaceId)).map((tag) => [tag.name.toLowerCase(), tag.color])));
-    const colors = cache.get(key)!;
-    return (name: string) => colors.get(name.toLowerCase()) ?? "gray";
-  };
 }
 
 // People and related records of all records at once: names from one query

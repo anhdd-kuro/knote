@@ -215,7 +215,7 @@ export function CoverLibrary({
                     onError={() => setPreviews((prior) => ({ ...prior, [photo.id]: { failed: true, tries: prior[photo.id]?.tries ?? 0 } }))}
                   />
                 )}
-                <span className="cover-library-author">{byline}</span>
+                <span className="cover-library-author absolute left-[0] right-[0] bottom-[0] p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-6)] [background:theme(--color-cover-credit)] text-cover-white [font-size:var(--text-sm)] text-left whitespace-nowrap overflow-hidden text-ellipsis">{byline}</span>
               </button>
             </li>
           );

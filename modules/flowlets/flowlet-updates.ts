@@ -20,7 +20,7 @@ import { buildInfo } from "@/modules/platform/build-info";
 import { flowletOrigin } from "./flowlet-signature";
 import { canCreateFlowlets, flowletsOn, requireCreator } from "./flowlets";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
-import { marketplaceConfig, requireMarketplace } from "@/modules/marketplace/marketplace-config";
+import { marketplaceConfig, requireMarketplace } from "@/modules/instance/marketplace-config";
 import { requireMember } from "@/modules/workspaces/permissions";
 import { compareVersions } from "@/modules/admin/update-check";
 import { requireModuleIn } from "@/modules/feature-modules/workspace-modules";

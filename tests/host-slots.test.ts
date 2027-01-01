@@ -39,7 +39,7 @@ function loaders(tag: string) {
 }
 const slots = () => {
   const unused = () => assert.fail("The registry must only forward the slots");
-  return { SidePanel: lazy(async () => ({ default: unused })), useSoftKeyboard: unused, undoFor: unused, PeoplePicker: lazy(async () => ({ default: unused })), ConversationCallChat: lazy(async () => ({ default: unused })), SendDisplay: lazy(async () => ({ default: unused })), SameNamesDialog: lazy(async () => ({ default: unused })), CalendarChanged: lazy(async () => ({ default: unused })), HostChange: lazy(async () => ({ default: unused })), CollectDialog: lazy(async () => ({ default: unused })), transferFiles: unused };
+  return { PdfViewerDialog: lazy(async () => ({ default: unused })), SidePanel: lazy(async () => ({ default: unused })), useSoftKeyboard: unused, undoFor: unused, PeoplePicker: lazy(async () => ({ default: unused })), ConversationCallChat: lazy(async () => ({ default: unused })), SendDisplay: lazy(async () => ({ default: unused })), SameNamesDialog: lazy(async () => ({ default: unused })), CalendarChanged: lazy(async () => ({ default: unused })), HostChange: lazy(async () => ({ default: unused })), CollectDialog: lazy(async () => ({ default: unused })), transferFiles: unused };
 };
 
 test("hosts: without a registration loadHost throws at once with the error that names the registration file", () => {
@@ -79,6 +79,7 @@ test("hosts: loadHost returns the promise of the registered loader, which runs o
   const second = loadHost("editor");
   assert.deepEqual(calls, { editor: 2, databaseView: 1 });
   assert.equal(slot("SidePanel"), panelSlots.SidePanel);
+  assert.equal(slot("PdfViewerDialog"), panelSlots.PdfViewerDialog);
   await Promise.all([first, view, second]);
 });
 

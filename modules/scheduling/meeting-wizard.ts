@@ -1,6 +1,6 @@
 import type { Recurrence } from "@/modules/shared/recurrence";
-import { ALL_DAY_REMIND, type MeetingProblem, DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN } from "@/modules/shared/meeting-rules";
-export { ALL_DAY_REMIND, type MeetingProblem } from "@/modules/shared/meeting-rules";
+import { type MeetingProblem, DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN } from "@/modules/shared/meeting-rules";
+export { ALL_DAY_REMIND, ALL_DAY_REMIND_CHOICES, type MeetingProblem } from "@/modules/shared/meeting-rules";
 
 // "Meeting planen" as steps (modules/scheduling/ui/meeting-wizard.tsx): what
 // the wizard holds before anything is made, its defaults, what is still
@@ -46,7 +46,6 @@ export type MeetingDraft = {
 
 export const DEFAULT_DURATION = 30;
 export const REMIND_CHOICES = [0, 5, 10, 15, 30, 60] as const;
-export const ALL_DAY_REMIND_CHOICES = [0, ALL_DAY_REMIND.morning, ALL_DAY_REMIND.evening] as const;
 const DEFAULT_PROPOSALS = 3;
 const DAY_MIN = 24 * 60;
 

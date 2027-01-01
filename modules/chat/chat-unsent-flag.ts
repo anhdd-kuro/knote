@@ -4,12 +4,8 @@
 // not load the chat for it.
 import { UNSENT_PREFIX } from "@/modules/shared/chat-device-texts";
 
-// The outbox's messages of this tab, handed over when it loads: until then the
-// tab holds none.
-export let unsentTab: ReadonlyMap<string, readonly unknown[]> = new Map();
-export const shareUnsentTab = (tab: ReadonlyMap<string, readonly unknown[]>) => {
-  unsentTab = tab;
-};
+import { unsentTab } from "@/modules/shared/chat-device-texts";
+export { unsentTab, shareUnsentTab } from "@/modules/shared/chat-device-texts";
 
 export function chatUnsentFlag(userId: string, store?: Pick<Storage, "length" | "key"> | null) {
   const prefix = `${UNSENT_PREFIX}${userId}:`;

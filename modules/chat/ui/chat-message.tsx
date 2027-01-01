@@ -242,8 +242,8 @@ export function ChatMessageItem({
         <div ref={tools} className="absolute -top-3.5 right-4 hidden gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-raised chat-narrow:right-2 not-any-pointer-coarse:hover-hover:message-hover:flex message-focus:flex has-[[data-state=open]]:flex" role="toolbar" aria-label={t("Aktionen der Nachricht", "Message actions")}>
           {mayPost && (
             <ReactionPicker
-              className="chat-react"
-              pickerClassName="chat-reaction-picker"
+              className="chat-react relative"
+              pickerClassName="chat-reaction-picker top-full right-0 bottom-auto left-auto z-2"
               label={t("Reagieren", "React")}
               title={t("Reagieren", "React")}
               reactions={m.reactions}

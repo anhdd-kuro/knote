@@ -60,7 +60,7 @@ export function ReactionPicker<Result>({
   onToggle,
   label,
   title,
-  className = "reaction-add relative inline-flex",
+  className,
   pickerClassName = "",
 }: {
   reactions: readonly Pick<Reaction, "emoji" | "mine">[];
@@ -89,7 +89,7 @@ export function ReactionPicker<Result>({
   return (
     <span
       ref={wrap}
-      className={className}
+      className={className === undefined ? "reaction-add relative inline-flex" : className}
       // Left by keyboard: closed as well.
       onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
       // data-layer: inside a record's dialog, Escape closes the picker

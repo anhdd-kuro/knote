@@ -32,7 +32,7 @@ import { cn } from "@/modules/ui/cn";
 import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { promptText } from "@/modules/ui/ui/confirm-dialog";
-import { useLocalFileViewer } from "@/modules/viewers/ui/local-file-viewer";
+import { useLocalFileViewer } from "@/modules/editor-kit/ui/local-file-viewer";
 import { SecretPreview, SecretVersionsDialog, type Preview } from "./encrypted-folder-dialogs";
 import { loadPictures, loadSecretFolder, pictureOf, readSecretFile, renameSecretFile, saveBlob, uploadSecretVersion, zipSecretFolder, type SecretListing } from "./encrypted-files";
 import { FileThumb } from "@/modules/files/ui/file-thumb";

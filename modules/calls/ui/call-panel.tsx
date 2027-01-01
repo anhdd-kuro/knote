@@ -125,7 +125,7 @@ const SPLIT_ARROW = cn(
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary @max-xs/call-controls:hidden pointer-coarse:hidden",
 );
 // The session's notice floats above the bar: it never pushes the bar.
-const NOTICE = cn("absolute right-0 bottom-[calc(100%+0.5rem)] left-0 z-3 flex items-start gap-1.5 rounded-md border border-danger-border bg-call-notice pointer-coarse:[&_.icon-button]:relative pointer-coarse:[&_.icon-button]:after:absolute pointer-coarse:[&_.icon-button]:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))] py-2 pr-1.5 pl-2.5 text-sm text-danger shadow-raised");
+const NOTICE = cn("absolute right-0 bottom-[calc(100%+0.5rem)] left-0 z-3 flex items-start gap-1.5 rounded-md border border-danger-border bg-call-notice pointer-coarse:[&_.icon-button]:relative pointer-coarse:[&_.icon-button]:after:absolute pointer-coarse:[&_.icon-button]:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))] py-2 pr-1.5 pl-2.5 text-sm text-danger shadow-raised");
 // The small bar.
 const BAR = cn(
   "call-bar position-fixed right-4 bottom-[calc(1rem+var(--safe-bottom,0rem))] z-(--z-toast) flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-control border border-border bg-popover py-2 pr-2.5 pl-3.5 text-foreground shadow-raised",

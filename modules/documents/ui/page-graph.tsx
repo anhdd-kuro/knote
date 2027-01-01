@@ -319,7 +319,7 @@ function WorkspaceGraph({
           />
         </label>
         <GraphOptions places={graph?.places ?? null} chosen={chosen} onChoose={choose} settings={settings} onChange={change} />
-        <span className="graph-count">
+        <span className="graph-count ml-auto [font-size:var(--text-md)] text-muted-foreground">
           {counted(t, "pages", pageCount)} ·{" "}
           {recordCount > 0 && <>{counted(t, "records", recordCount)} ·{" "}</>}
           {dayCount > 0 && <>{counted(t, "journalDays", dayCount)} ·{" "}</>}

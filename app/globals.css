@@ -335,7 +335,6 @@ html[data-modality="keyboard"] :is(
     .meeting-option:is(.active, :focus-visible),
     .chat-suggest li.active,
     .tag-picker-list li.active,
-    .viewer3d-menu button:focus-visible,
     .wb-rack-table tbody tr:focus-visible,
     .sheet-border[data-highlighted],
     .os-shape[data-highlighted]

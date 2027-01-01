@@ -23,14 +23,8 @@
 }
 /* As wide as the journal is long: a square never grows past 14 px. */
 .journal-heatmap {
-  position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(7, auto);
   grid-auto-columns: minmax(8px, 14px);
-  gap: 3px;
   padding: 3px 3px var(--space-2);
-  overflow-x: auto;
   scrollbar-width: thin;
 }
 .journal-heatmap > * {

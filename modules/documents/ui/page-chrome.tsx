@@ -32,8 +32,8 @@ import { useDiscoveryPanels } from "@/modules/document-model/discovery-panels-pr
 import { saveDiscoveryFold, useDiscoveryFolds } from "@/modules/document-model/discovery-folds-client";
 import { documentKey, useDocumentLinks, useSubpageList } from "@/modules/ui/page-layout-prefs-client";
 import { listedSubPages } from "@/modules/ui/linked-pages";
-import { linkedSubPageGroups } from "@/modules/documents/linked-sub-pages";
-import { SubPageFold } from "./linked-sub-pages";
+import { linkedSubPageGroups } from "@/modules/document-model/linked-sub-pages";
+import { SubPageFold } from "@/modules/document-model/ui/linked-sub-pages";
 import { iconPixels, imageFileId, type PageImage } from "@/modules/ui/page-appearance";
 import { coverCredit } from "@/modules/ui/cover-credit";
 import { usePageIconPref } from "@/modules/documents/page-icon-pref-client";

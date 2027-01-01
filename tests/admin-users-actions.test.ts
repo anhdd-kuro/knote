@@ -5,20 +5,18 @@ import type { AdminProps } from "../modules/settings/ui/admin-context";
 
 const users = ["Ada", "Bea"].map((name) => ({ id: name, name, email: name + "@example.test", created_at: "2026-01-01 10:00:00" }));
 const reads: string[] = [];
-const activity = Promise.withResolvers<() => boolean>();
-const release = Promise.withResolvers<void>();
+let holdActivity: ((signal: { aborted: boolean }) => Promise<void>) | undefined;
 const win = new Window({
   url: "https://flowplan.test/",
   settings: { fetch: { interceptor: {
     async beforeAsyncRequest({ request, window }) {
       const route = new URL(request.url).pathname;
-      reads.push(route);
       if (route === "/api/admin/activity") {
-        activity.resolve(() => request.signal.aborted);
-        await release.promise;
+        await holdActivity?.(request.signal);
         return window.Response.json({ users: [], now: Date.now() });
       }
       assert.equal(route, "/api/admin");
+      reads.push(route);
       return window.Response.json({
         users, sessions: 0, workspaces: [], localLogin: true, localAccounts: { Ada: { verified: true, passkeys: 0, admin: false } },
         settings: { settingsLevelDefault: "normal", updateNotesDefault: "all" },
@@ -230,10 +228,17 @@ test("a late account link after sign-out is discarded without another admin requ
 });
 
 test("leaving the section cancels a pending activity refresh", { timeout: 10000 }, async (t) => {
+  const activity = Promise.withResolvers<() => boolean>();
+  const release = Promise.withResolvers<void>();
+  holdActivity = (signal) => {
+    activity.resolve(() => signal.aborted);
+    return release.promise;
+  };
   const errors = await mount(t, async () => assert.fail("Unexpected action"));
   const aborted = await activity.promise;
   assert.equal(aborted(), false);
   t.after(async () => {
+    holdActivity = undefined;
     release.resolve();
     assert.equal(aborted(), true);
     assert.deepEqual(errors, []);
