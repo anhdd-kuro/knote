@@ -565,8 +565,7 @@ async function openRequiredWhen(page: Page, ctx: SceneContext) {
   // Phones: as a table, whose heads open the settings.
   if (ctx.phone) await page.addInitScript(() => localStorage.setItem("flowplan-phone-table", '["*"]'));
   await ctx.open(`#page=${db}`);
-  await page.locator(".data-table th").getByRole("button", { name: "Quantity" }).click();
-  await waitDialog(page, "Edit property");
+  await editProperty(page, "Quantity");
 }
 // An order whose customer is chosen from a database with a status and a
 // country (#1694); one linked customer is not active.
@@ -2275,14 +2274,14 @@ async function sidebarTools(page: Page) {
 
 // An entry of the page's ⋯ menu. The dropdown keeps many of them in its
 // submenus ("Appearance & layout", "More"): its search field lists them flat.
-// The phone's sheet keeps the appearance entries behind "Appearance …";
-// what is rarer is behind "More" (tests/browser/page-top-bar.ts).
-const APPEARANCE = ["Change icon", "Change cover", "Full width", "Number captions", "Change font"];
+// The phone sheet puts display options under "Appearance & layout …"
+// and the icon and cover pickers under "More …".
+const APPEARANCE = ["Reading mode", "Small text", "Full width", "Number captions"];
 async function openPageAction(page: Page, item: string, role: "menuitem" | "menuitemcheckbox" = "menuitem") {
   await button(page, "Page actions").click();
   const entry = menu(page).getByRole(role, { name: item, exact: true });
   const search = page.getByRole("searchbox", { name: "Search actions", exact: true });
-  const level = menu(page).getByRole("menuitem", { name: APPEARANCE.includes(item) ? "Appearance …" : "More …", exact: true });
+  const level = menu(page).getByRole("menuitem", { name: APPEARANCE.includes(item) ? "Appearance & layout …" : "More …", exact: true });
   await entry.or(search).or(level).first().waitFor();
   if (await search.isVisible()) await search.fill(item);
   else if (!(await entry.count()) && (await level.count())) await level.click();
@@ -3022,7 +3021,7 @@ const pages: Scene[] = [
       const list = page.locator(".chat-main .chat-messages");
       await list.getByText("Step 40:").waitFor();
       await list.evaluate((el) => el.scrollTo(0, 0));
-      await page.locator(".chat-latest-button").waitFor();
+      await page.locator(".chat-main").getByRole("button", { name: /^(To the latest message|\d+ new messages?)$/ }).waitFor();
     },
   },
   {
@@ -3956,7 +3955,7 @@ const pages: Scene[] = [
       await dialog.getByLabel("Title", { exact: true }).fill("Team day");
       await dialog.getByRole("button", { name: "Continue setting up" }).click();
       for (let i = 0; i < 2; i++) await dialog.getByRole("button", { name: "Next", exact: true }).click();
-      await dialog.getByLabel("Reminder", { exact: true }).selectOption("360");
+      await dialog.getByLabel(/^Reminder/).selectOption("360");
     },
   },
   // A tab while its data still loads: placeholder rows in the list's shape
@@ -4930,6 +4929,16 @@ const pages: Scene[] = [
     await editor(page).waitFor();
   } },
 ];
+
+async function newPageProperty(page: Page) {
+  const trigger = button(page.getByRole("region", { name: "Tags and properties" }), "Property");
+  const offersExisting = (await trigger.getAttribute("aria-haspopup")) === "menu";
+  await trigger.click();
+  if (offersExisting) await menu(page).getByRole("menuitem", { name: "New property …", exact: true }).click();
+  const form = dialog(page, "New property");
+  await form.waitFor();
+  return form;
+}
 
 const editorScenes: Scene[] = [
   {
@@ -6228,7 +6237,7 @@ const editorScenes: Scene[] = [
     steps: async (page) => {
       await button(page, "Page actions").click();
       await openMore(page);
-      await menu(page).getByRole("menuitem", { name: "Version history", exact: true }).waitFor();
+      await menu(page).getByRole("menuitem", { name: "Export", exact: true }).waitFor();
     },
   },
   {
@@ -6290,9 +6299,7 @@ const editorScenes: Scene[] = [
     covers: ["modules/documents/ui/page-properties.tsx", "modules/documents/ui/page-property-links.tsx"],
     steps: async (page, ctx) => {
       await ctx.open(`#page=${await pageWithRecords(ctx)}`);
-      await button(page, "Property").first().click();
-      await menu(page).getByRole("menuitem", { name: "New property …", exact: true }).click();
-      const form = page.getByRole("dialog", { name: "New property", exact: true });
+      const form = await newPageProperty(page);
       await form.getByRole("radio", { name: "Rollup", exact: true }).click();
       await form.getByLabel("Rollup calculation").scrollIntoViewIfNeeded();
     },
@@ -6305,8 +6312,7 @@ const editorScenes: Scene[] = [
     covers: ["modules/documents/ui/page-properties.tsx", "app/page-properties.css"],
     steps: async (page, ctx) => {
       await editorWith(page, ctx, RICH_HTML);
-      await button(page, "Property").first().click();
-      await page.getByRole("dialog", { name: "New property", exact: true }).waitFor();
+      await newPageProperty(page);
       await ctx.settle();
     },
   },
@@ -6672,7 +6678,7 @@ const databaseScenes: Scene[] = [
       const builder = dialog(page, "Build survey");
       await builder.getByRole("tab", { name: "Preview" }).click();
       await builder.getByRole("button", { name: "Start", exact: true }).click();
-      await builder.locator(".survey-scale").first().waitFor();
+      await builder.locator("[data-survey-scale]").first().waitFor();
     },
   },
   // The form designer: "Formatting and pictures" of a long text question
@@ -6991,7 +6997,7 @@ const databaseScenes: Scene[] = [
       if (ctx.phone) {
         await page.locator(".mobile-tab-bar").getByRole("button", { name: "New record", exact: true }).tap();
         await page.getByRole("button", { name: /^Template/ }).tap();
-      } else await page.getByRole("button", { name: "New from a template", exact: true }).first().click();
+      } else await button(page, "Templates for new records").first().click();
       await page.getByText("This view's default", { exact: true }).waitFor();
     },
   },
@@ -7025,7 +7031,8 @@ const databaseScenes: Scene[] = [
       await add(invoices, { title: "Invoice 12", project: [website.id] });
       await add(invoices, { title: "Invoice 13", project: [brand.id] });
       await ctx.open(`#page=${invoices}`);
-      await page.locator("main").getByRole("button", { name: /^Filter/ }).first().click();
+      if (ctx.phone) await page.locator("main").getByRole("button", { name: /^Filter/ }).first().click();
+      else await page.getByRole("group", { name: "Active filters" }).getByRole("button", { name: /^Customer/ }).click();
       await page.getByRole("checkbox", { name: "Harbour Coffee" }).waitFor();
     },
   },
@@ -7321,8 +7328,7 @@ const databaseScenes: Scene[] = [
     steps: async (page, ctx) => {
       const { orders } = await recordWithLinkedSubPages(ctx);
       await ctx.open(`#page=${orders}`);
-      await page.locator(".data-table th").getByRole("button", { name: "Customer" }).click();
-      await waitDialog(page, "Edit property");
+      await editProperty(page, "Customer");
       await page.getByRole("checkbox", { name: /^Show with the sub-pages/ }).scrollIntoViewIfNeeded();
     },
   },
@@ -7459,7 +7465,7 @@ const databaseScenes: Scene[] = [
       if (ctx.phone) await page.locator(".phone-action-sheet").getByRole("button", { name: "More …", exact: true }).click();
       else {
         await openMore(page);
-        await page.getByRole("menuitemcheckbox", { name: "Adjust layout" }).waitFor();
+        await menu(page).getByRole("menuitem", { name: "QR code", exact: true }).waitFor();
       }
     },
   },
@@ -9877,7 +9883,7 @@ const dialogScenes: Scene[] = [
         },
       );
       await ctx.open("#home");
-      await page.keyboard.press("ControlOrMeta+k");
+      await button(page.locator(".sidebar-search-nav"), /^Search\b/).click();
       await page.getByLabel("Search or command").fill(">Open tab set: Design");
       await page.getByRole("option", { name: "Open tab set: Design" }).waitFor();
       await page.getByLabel("Search or command").press("Enter");
@@ -10918,7 +10924,7 @@ const dialogScenes: Scene[] = [
     path: (c) => `#page=${c.ids.workflowId}`,
     covers: ["modules/workflows/ui/workflow-view.tsx"],
     steps: async (page) => {
-      await button(page.locator(".wf-actions"), "More").click();
+      await button(page.locator(".workflow-page"), "More").click();
       await page.getByRole("menuitem", { name: "Workflow settings" }).waitFor();
     },
   },
@@ -10930,7 +10936,7 @@ const dialogScenes: Scene[] = [
     path: (c) => `#page=${c.ids.workflowId}`,
     covers: ["modules/workflows/ui/dialogs.tsx"],
     steps: async (page) => {
-      await button(page.locator(".wf-actions"), "More").click();
+      await button(page.locator(".workflow-page"), "More").click();
       await page.getByRole("menuitem", { name: "Workflow settings" }).click();
       await waitDialog(page, "Workflow settings");
     },

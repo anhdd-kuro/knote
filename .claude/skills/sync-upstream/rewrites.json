@@ -73145,7 +73145,7 @@
       "to": [
         "scripts/gallery/scenes.ts"
       ],
-      "note": "Keep property setup sequential and tolerate existing properties. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Sync 2778fd2c: Strict lint: typed answers and JsonMembers instead of casts; the mail roots set with Object.assign. Sync 2fbe7c77: the fork's openPageAction (search field) also opens the phone sheet's Appearance … / More … level; admin-home waits for the fork's heading; upstream's new scenes kept."
+      "note": "Keep property setup sequential and tolerate existing properties. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Sync 2778fd2c: Strict lint: typed answers and JsonMembers instead of casts; the mail roots set with Object.assign. Sync 2fbe7c77: the fork's openPageAction (search field) also opens the phone sheet's Appearance … / More … level; admin-home waits for the fork's heading; upstream's new scenes kept. Find the survey scale by its data attribute. Use the desktop template trigger and active rollup filter, and open relation settings via the column menu. Open records through table rows and wait for QR code in both More menus. Scope the More button to the workflow page in both workflow scenes. Find the survey scale by its data attribute. Use the desktop template trigger and active rollup filter, and open relation settings via the column menu. Wait for QR code in the open record’s desktop More menu. Open the tab-set search from the desktop sidebar and scope the workflow More button to the workflow page."
     },
     {
       "from": "scripts/gallery/scenes.ts",
@@ -73155,7 +73155,7 @@
       "to": [
         "scripts/gallery/scenes.ts"
       ],
-      "note": "Continue seeding editor tags after individual failures."
+      "note": "Continue seeding editor tags after individual failures. Wait for Export in the second page menu level, and follow the property trigger's aria-haspopup to create a property through the chooser or directly."
     },
     {
       "from": "scripts/gallery/scenes.ts",
@@ -73165,7 +73165,7 @@
       "to": [
         "scripts/gallery/scenes.ts"
       ],
-      "note": "Continue the scheduling scene if the guest link cannot be enabled."
+      "note": "Continue the scheduling scene if the guest link cannot be enabled. Locate the chat button by its accessible name and allow the reminder label to include the selected option."
     },
     {
       "from": "scripts/gallery/scenes.ts",
@@ -98490,7 +98490,7 @@
       "to": [
         "scripts/gallery/scenes.ts"
       ],
-      "note": "The scenes reach their surfaces through K-Note's menus. Helpers: pageAction searches the page menu (\"Search actions\") instead of opening upstream's submenus; sidebarTab adds Chat or Mail with \"+\" (the default tabs are Home and Meetings); sidebarTool uses \"More\" and \"Help & feedback\"; viewSettings opens the docked view settings panel, exportMenu the Export submenu, editProperty the column menu; spaceAction a space's \"…\" menu; readingMode the page menu's switch. A new upstream scene that uses upstream's own path takes these helpers. record-date-cell-calendar is dropped: a date cell opens with its calendar, record-date-cell shows it."
+      "note": "The scenes reach their surfaces through K-Note's menus. Helpers: pageAction searches the page menu (\"Search actions\") instead of opening upstream's submenus; sidebarTab adds Chat or Mail with \"+\" (the default tabs are Home and Meetings); sidebarTool uses \"More\" and \"Help & feedback\"; viewSettings opens the docked view settings panel, exportMenu the Export submenu, editProperty the column menu; spaceAction a space's \"…\" menu; readingMode the page menu's switch. A new upstream scene that uses upstream's own path takes these helpers. record-date-cell-calendar is dropped: a date cell opens with its calendar, record-date-cell shows it. Keep the sheet's presentation settings separate from the Change icon and Change cover actions in More."
     },
     {
       "from": "app/globals.css",
@@ -122424,6 +122424,36 @@
         "html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)"
       ],
       "note": "Apply the moved keyboard top bar to both phones and tablets, excluding the offline update pill. Keep the fork’s split-pane selectors and reserve enough space for the first editor line."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "pdfPagesBlock"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Validate the PDF fixture URL before rendering the display variants."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "openPageAction"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Open the phone sheet's Appearance & layout level by its actual name."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "openRequiredWhen"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Use the column menu's Edit property action before opening the required conditions."
     }
   ]
 }
