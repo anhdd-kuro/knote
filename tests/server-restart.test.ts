@@ -122,7 +122,9 @@ function hangingWorker(extra: Record<string, string> = {}) {
     return asked;
   };
   const from = (body: string, init: ResponseInit = {}) => {
-    const response = new Response(body, { ...init, headers: { "X-Flowplan-Build": "b1", ...(init.headers as object) } });
+    const headers = new Headers(init.headers);
+    if (!headers.has("X-Flowplan-Build")) headers.set("X-Flowplan-Build", "b1");
+    const response = new Response(body, { ...init, headers });
     return Object.defineProperty(response, "type", { value: "basic" });
   };
   const settle = async () => {

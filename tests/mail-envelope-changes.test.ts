@@ -40,10 +40,12 @@ test("a server announcing the flags of a whole folder does not pile up", () => {
   assert.equal(isUnread(withChanges([mail(3000)], log, 0)[0]), false);
 });
 
+const exclusiveWith = <Client>(client: Client) => <Result>(_account: string, work: (client: Client) => Promise<Result>) => work(client);
+
 // The runtime with one folder in its cache and none of these messages in a list.
 async function offList(envelopes: ListedEnvelope[]) {
   const { MailRuntime } = await import("../modules/mail/ui/runtime");
-  const runtime = new MailRuntime({ relay: "/x", ai: false, oauth: {}, connections: 4, dailyMb: 0 } as never, "me");
+  const runtime = new MailRuntime({ relay: "/x", ai: false, oauth: { microsoft: null }, share: false, serial: false, icons: false, fetch: null, connections: 4, dailyMb: 0 }, "me");
   const material = await crypto.subtle.importKey("raw", new Uint8Array(32), "HKDF", false, ["deriveKey"]);
   const cache = await MailCache.open({ keys: await deriveCacheKeys(material, new Uint8Array(16)), accountId: "one", backend: new MemoryBackend() });
   await cache.putEnvelopes("INBOX", envelopes);
@@ -53,7 +55,7 @@ async function offList(envelopes: ListedEnvelope[]) {
     return null;
   };
   Object.assign(runtime, {
-    exclusive: (_account: string, work: (client: unknown) => Promise<unknown>) => work({ store: answer, move: answer, expunge: answer }),
+    exclusive: exclusiveWith({ store: answer, move: answer, expunge: answer }),
     ensureSelected: async () => undefined,
     cacheFor: async () => cache,
     openList: async () => undefined,
@@ -94,7 +96,7 @@ test("what the server refused is as before", async () => {
 test("a mail in the inbox and in \"All inboxes\" is one mail when it moves", async () => {
   const { runtime } = await offList([mail(1)]);
   const list = { envelopes: [mail(1), mail(2)], loading: false, error: null, more: false };
-  (runtime as unknown as { set(patch: object): void }).set({ lists: { "one\u0000INBOX": list, all: list }, unread: { "one\u0000INBOX": 2 } });
+  runtime["set"]({ lists: { "one\u0000INBOX": list, all: list }, unread: { "one\u0000INBOX": 2 } });
   await runtime.move("one", "INBOX", [1], "Archive");
   assert.equal(runtime.getSnapshot().unread["one\u0000INBOX"], 1);
 });
@@ -102,7 +104,7 @@ test("a mail in the inbox and in \"All inboxes\" is one mail when it moves", asy
 test("reading lowers the folder's unread count, marking as unread raises it, a refusal leaves it", async () => {
   const { runtime, server } = await offList([mail(1), mail(2), mail(3, { flags: ["\\Seen"] })]);
   const list = { envelopes: [mail(1), mail(2), mail(3, { flags: ["\\Seen"] })], loading: false, error: null, more: false };
-  (runtime as unknown as { set(patch: object): void }).set({ lists: { "one\u0000INBOX": list, all: list }, unread: { "one\u0000INBOX": 2 } });
+  runtime["set"]({ lists: { "one\u0000INBOX": list, all: list }, unread: { "one\u0000INBOX": 2 } });
   const unread = () => runtime.getSnapshot().unread["one\u0000INBOX"];
   await runtime.setFlag("one", "INBOX", [1, 3], "\\Seen", true);
   assert.equal(unread(), 1, "only one of the two was unread");
@@ -122,8 +124,7 @@ test("a draft saved before the account's folders are known asks for them first",
   const asked: string[] = [];
   let lists = true;
   Object.assign(runtime, {
-    exclusive: (_account: string, work: (client: unknown) => Promise<unknown>) =>
-      work({
+    exclusive: exclusiveWith({
         list: async () => {
           asked.push("LIST");
           if (!lists) throw new Error("refused");
@@ -135,7 +136,7 @@ test("a draft saved before the account's folders are known asks for them first",
         },
       }),
   });
-  const message = { from: { address: "a@x.test" }, to: [{ address: "b@x.test" }], subject: "Hi", text: "Text" } as never;
+  const message = { from: { address: "a@x.test" }, to: [{ address: "b@x.test" }], subject: "Hi", text: "Text" };
   lists = false;
   await assert.rejects(runtime.saveDraft("one", message, null), /refused/, "not taken for saved");
   lists = true;

@@ -336,7 +336,7 @@ test("the pictures of a preview do not read the document again: known by their t
   };
   const original = readFileSync(path);
   // A failed read is not kept.
-  change((bytes) => void bytes.fill(0));
+  change((bytes) => { bytes.fill(0); });
   await refused(image("ppt/media/chart.png"), 422);
   change(() => {});
   // Asked for at once, without the preview before.
@@ -355,7 +355,7 @@ test("the pictures of a preview do not read the document again: known by their t
   await refused(image("ppt/media/unused.png"), 404);
   t.mock.timers.reset();
   // The same tag needs no look into the file.
-  change((bytes) => void bytes.fill(0));
+  change((bytes) => { bytes.fill(0); });
   const same = await image("ppt/media/chart.png", tag);
   assert.deepEqual([same.status, same.headers.get("etag"), same.headers.get("cache-control")], [304, tag, "private, no-cache"]);
   // A new version has other tags, and its own pictures.

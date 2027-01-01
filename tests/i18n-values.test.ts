@@ -94,11 +94,11 @@ test("the patterns a text is held against leave none out", async () => {
     if (catalog[english]) return catalog[english];
     let guess: string | undefined;
     for (const p of all) {
-      const values = p.regex.exec(english)?.groups as Record<string, string> | undefined;
+      const values = p.regex.exec(english)?.groups;
       if (!values) continue;
       for (const g of p.german) {
         if (put(g.text, values) === de) return put(p.translation, values);
-        const other = g.regex.exec(de)?.groups as Record<string, string> | undefined;
+        const other = g.regex.exec(de)?.groups;
         if (other && put(p.text, other) === english) return put(p.translation, other);
       }
       if (!p.strict) return guess ?? put(p.translation, values);
@@ -118,18 +118,14 @@ test("a new text is held against a few patterns, and the last 5,000 texts are ke
   await ensureCatalog("fr");
   const say = translate("fr");
   const seite = (i: number) => assert.equal(say(`Summe von Seite ${i}`, `Sum of Seite ${i}`), `Somme de Seite ${i}`);
-  const exec = RegExp.prototype.exec;
-  let held = 0;
-  RegExp.prototype.exec = function (text) {
-    held++;
-    return exec.call(this, text);
-  };
-  t.after(() => (RegExp.prototype.exec = exec));
+  const first = t.mock.method(RegExp.prototype, "exec");
   seite(0);
+  const held = first.mock.callCount();
+  first.mock.restore();
   assert.ok(held > 0 && held < patterns.length / 10, `${held} of ${patterns.length} patterns`);
   // More texts than are kept: the oldest one goes, not all of them.
   for (let i = 0; i < 12_000; i++) seite(i);
-  held = 0;
+  const cached = t.mock.method(RegExp.prototype, "exec");
   for (let i = 7_100; i < 12_000; i++) seite(i);
-  assert.equal(held, 0);
+  assert.equal(cached.mock.callCount(), 0);
 });

@@ -162,13 +162,13 @@ test("a query reads the records its answer links to, not every database relation
   // A filter on a rollup: every record compared, over B, C and D, and A's
   // own for its relation to itself; E stays unread.
   const filtered = await statementsOf(() =>
-    queryDatabaseRows(owner, root, fieldsA, { filters: [{ field: "bEstimate", op: "gt", value: "1" }], sorts: [{ field: "bDeep", direction: "desc" }] } as never),
+    queryDatabaseRows(owner, root, fieldsA, { filters: [{ field: "bEstimate", op: "gt", value: "1" }], sorts: [{ field: "bDeep", direction: "desc" }] }),
   );
   assert.deepEqual(await Promise.all(filtered.result.rows.map(async (r) => r.cells)), await Promise.all(own.filter((r) => r.id === as[0]).map(expected)));
   assert.equal(wholeReads(filtered.statements), 5, "A, and A, B, C, D for the computed values");
   // Sorted by the names of linked records, found by the name of one (a
   // word no id contains: the ids of linked records are searched too).
-  const sorted = await queryDatabaseRows(owner, root, fieldsA, { filters: [], sorts: [{ field: "toB", direction: "desc" }] } as never);
+  const sorted = await queryDatabaseRows(owner, root, fieldsA, { filters: [], sorts: [{ field: "toB", direction: "desc" }] });
   assert.deepEqual(sorted.rows.map((r) => r.id), [as[1], as[0]]);
   assert.deepEqual((await queryDatabaseRows(owner, root, fieldsA, noRules, { query: "third" })).rows.map((r) => r.id), [as[1]]);
 });
@@ -176,7 +176,7 @@ test("a query reads the records its answer links to, not every database relation
 test("a single record over MCP reads the records it links to", async () => {
   await run("INSERT INTO row_documents(row_id,state,html,generation) VALUES(?,?,?,?)", as[0], Buffer.from([0, 0]), "<p>Hallo</p>", "1");
   const get = () =>
-    handleMcpMessage({ ...owner, apiScope: "read" } as Identity, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_record", arguments: { databaseId: A, recordId: as[0] } } });
+    handleMcpMessage({ ...owner, apiScope: "read" }, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_record", arguments: { databaseId: A, recordId: as[0] } } });
   const { result, statements } = await statementsOf(get);
   const reply = z.object({ result: z.object({ content: z.array(z.object({ text: z.string() })) }) }).parse(result);
   const record = z.object({ properties: z.record(z.string(), z.json()) }).parse(JSON.parse(reply.result.content[0].text));
@@ -192,7 +192,7 @@ test("related records are read without their text; every other column stays", as
   const root = (await one<Page>("SELECT * FROM pages WHERE id=?", A))!;
   const own = await rows(A);
   for (const read of [relatedData, relatedForView, readableRecords, (user: Identity, page: Page) => relatedForRows(user, page, fieldsA, own)]) {
-    const { statements } = await statementsOf(async () => void (await read(owner, root)));
+    const { statements } = await statementsOf(async () => { await read(owner, root); });
     const records = statements.filter((q) => /FROM rows WHERE (?:page_id=|id IN )|CROSS JOIN rows ON rows\.id=/.test(q));
     assert.ok(records.length);
     assert.deepEqual(records.filter((q) => /\*|content/.test(q)), []);
@@ -204,7 +204,7 @@ test("a calendar reads the databases its event texts name", async () => {
   const own = await rows(A);
   const text = async (description: string[]) => {
     const { result, statements } = await statementsOf(async () => {
-      const decor = (await eventDecor(owner, root, fieldsA, { id: "v", name: "v", type: "calendar", ...noRules, eventText: { title: [], description, style: "brackets" } } as never, "UTC"))!;
+      const decor = (await eventDecor(owner, root, fieldsA, { id: "v", name: "v", type: "calendar", ...noRules, eventText: { title: [], description, style: "brackets" } }, "UTC"))!;
       return decor.lines(own.find((r) => r.id === as[0])!);
     });
     return { lines: result, reads: wholeReads(statements) };

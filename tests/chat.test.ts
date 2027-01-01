@@ -1,3 +1,4 @@
+import { keysOf } from "./helpers/keys-of";
 // Chat (#951, modules/chat/chat.ts): the feature switch (off until a workspace's
 // owners switch it on), channels per space with the space's rights,
 // "Allgemein" in every space, private channels, direct conversations,
@@ -37,7 +38,8 @@ const { withReadMemo } = await import("../modules/platform/read-memo");
 const live = { ...(await import("../modules/workspaces/workspace-live")), ...(await import("../modules/app-shell/watch-workspace")) };
 const { startRuntimeMetrics } = await import("../modules/platform/runtime-metrics");
 startRuntimeMetrics();
-const statements = () => (globalThis as { flowplanRuntimeMetrics?: { sqlCount: number } }).flowplanRuntimeMetrics?.sqlCount ?? 0;
+const metrics: typeof globalThis & { flowplanRuntimeMetrics?: { sqlCount: number } } = globalThis;
+const statements = () => metrics.flowplanRuntimeMetrics?.sqlCount ?? 0;
 
 async function account(name: string, admin = false): Promise<Identity> {
   const uid = id();
@@ -661,7 +663,7 @@ test("many people asked at once: each the answer they get on their own", async (
     assert.deepEqual(await chat.readableChats(people[1], place, ids), []);
   });
   const mayRead = async (name: keyof typeof channels) => (await chat.readers((await one<import("../modules/chat/chat-access").ChatChannel>("SELECT * FROM chat_channels WHERE id=?", channels[name]))!)).filter((p) => p !== olga.id).sort();
-  for (const name of Object.keys(channels) as (keyof typeof channels)[])
+  for (const name of keysOf(channels))
     assert.deepEqual(await mayRead(name), people.filter((p, i) => i !== 1 && alone.get(p.id)!.includes(channels[name])).map((p) => p.id).sort(), name);
   assert.equal((await chat.readers((await one<import("../modules/chat/chat-access").ChatChannel>("SELECT * FROM chat_channels WHERE id=?", channels.open))!, 5)).length, 5, "at most as many as asked for");
 });
@@ -711,19 +713,16 @@ test("someone writes: asked once for the round, not for every tab", async (t) =>
   const heard = new Map<string, string[]>();
   const stops = people.flatMap((p) =>
     // Two browsers each.
-    [1, 2].map(() => live.watchWorkspace(p, place, (event) => void (event.includes('"typing"') && heard.set(p.id, [...(heard.get(p.id) ?? []), JSON.parse(event.slice(6)).chat])))),
+    [1, 2].map(() => live.watchWorkspace(p, place, (event) => {
+      if (event.includes('"typing"')) heard.set(p.id, [...(heard.get(p.id) ?? []), JSON.parse(event.slice(6)).chat]);
+    })),
   );
   // An API token of someone who reads it, and a workspace it is not about.
   let token = 0,
     elsewhere = 0;
-  stops.push(live.watchWorkspace({ ...people[0], apiScope: "read" } as Identity, place, (event) => void (event.includes('"typing"') && token++)));
-  stops.push(live.watchWorkspace(ed, wid, (event) => void (event.includes('"typing"') && elsewhere++)));
-  const settle = async () => {
-    for (let i = 0; i < 20; i++) {
-      await new Promise((r) => setTimeout(r, 5));
-      await live.tick();
-    }
-  };
+  stops.push(live.watchWorkspace({ ...people[0], apiScope: "read" }, place, (event) => { if (event.includes('"typing"')) token++; }));
+  stops.push(live.watchWorkspace(ed, wid, (event) => { if (event.includes('"typing"')) elsewhere++; }));
+  const settle = () => t.waitFor(async () => assert.ok(await live.tick()), { interval: 5 });
   await settle();
   const before = statements();
   live.typingChanged([

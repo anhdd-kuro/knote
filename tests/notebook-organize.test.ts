@@ -1,3 +1,4 @@
+import type { JsonMembers } from "../modules/shared/json-value";
 // Organising notebooks (modules/notebooks/notebook-organize.ts, modules/notebooks/notebook-organize-model.ts):
 // titles, bookmarks, links, the table of contents, several sheets at once,
 // the notebook's trash, copying and moving sheets into another notebook
@@ -389,10 +390,10 @@ test("the laser trail: newer segments heavier, old ones and jumps left out", asy
 test("every change is newer than the last one, also within the same millisecond (modules/notebooks/notebook-structure.ts)", async () => {
   const { pid, ids } = await threeSheets("Neuer");
   const other = await create("Ziel");
-  const loaded = async () => ((await pageData(owner, pid)) as { notebook: { updatedAt: number } }).notebook.updatedAt;
+  const loaded = async () => z.object({ notebook: z.object({ updatedAt: z.number() }) }).parse(await pageData(owner, pid)).notebook.updatedAt;
   const stamps = [await loaded()];
-  const step = async (data: Record<string, unknown>) => {
-    stamps.push(((await command(owner, { pageId: pid, ...data })) as { updatedAt: number }).updatedAt);
+  const step = async (data: JsonMembers) => {
+    stamps.push(z.object({ updatedAt: z.number() }).parse(await command(owner, { pageId: pid, ...data })).updatedAt);
     assert.equal(await loaded(), stamps.at(-1), "the page's data says the same");
   };
   await step({ action: "notebook.sheet.meta", sheetIds: [ids[0]], bookmark: true });

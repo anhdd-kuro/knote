@@ -131,7 +131,7 @@ test("a command that shares a page checks the new rights within itself", async (
 test("the settings of the instance and the AI are read once per request, anew after a write", async () => {
   await saveInstanceSettings({ name: "Vorher" });
   await withReadMemo(async () => {
-    const reads = async (fn: () => Promise<unknown>) => (await statementsOf(fn)).statements.filter((s) => /FROM (instance_settings|ai_instance|ai_user_settings|workspaces w LEFT JOIN)/.test(s)).length;
+    const reads = async <T>(fn: () => Promise<T>) => (await statementsOf(fn)).statements.filter((s) => /\bfrom\s+"?(?:instance_settings|ai_instance|ai_user_settings|workspaces"?\s+(?:w\s+)?left join)\b/i.test(s)).length;
     const ask = async () => {
       const [name, modules] = [(await instanceSettings()).name, (await storedWorkspaceModules(wid)).off];
       await instanceAiSettings();
@@ -155,7 +155,7 @@ test("the settings of the instance and the AI are read once per request, anew af
 
 test("the bootstrap reads no settings twice", async () => {
   const { statements } = await statementsOf(() => withReadMemo(() => bootstrap(owner, wid)));
-  for (const table of ["instance_settings", "ai_instance", "ai_user_settings"]) assert.ok(statements.filter((s) => s.includes(` FROM ${table}`)).length <= 1, table);
+  for (const table of ["instance_settings", "ai_instance", "ai_user_settings"]) assert.ok(statements.filter((s) => s.toLowerCase().replaceAll('"', "").includes(` from ${table}`)).length <= 1, table);
 });
 
 test("a lookup still running when something is written is not remembered", async () => {

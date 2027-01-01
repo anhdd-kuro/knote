@@ -633,7 +633,7 @@ test("the settings name what is chosen", async () => {
 test("the security overview counts app passwords per person and revokes them", async () => {
   const { securityAction, securityOverview } = await import("../modules/auth/security-admin");
   const paula = await person("Paula"),
-    admin = { ...(await person("Admin")), isAdmin: true } as Person;
+    admin: Person = { ...(await person("Admin")), isAdmin: true };
   await run("INSERT INTO members VALUES(?,?,?)", wid, paula.id, "editor");
   const first = await drive(paula),
     second = await drive(paula, "read"),

@@ -12,7 +12,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Y from "yjs";
-import type { Identity } from "../modules/shared/types";
+import type { Identity, Page } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-worker-pool-"));
 process.env.APP_URL = "https://flowplan.example.test";
@@ -29,7 +29,8 @@ const { nativePdfSource } = await import("../modules/import-export/export-native
 const { exportJira } = await import("../modules/import-export/export-jira");
 const { exportConfluence } = await import("../modules/import-export/export-confluence");
 const { exportMarkdown } = await import("../modules/import-export/markdown-export");
-const { exportArchive } = await import("../modules/import-export/archive");
+await import("../modules/import-export/archive");
+const { pool: currentPool } = await import("../modules/platform/worker-pool-state");
 const { parseImportOffThread } = await import("../modules/import-export/importers/parse-transfer");
 const { importFileData } = await import("../modules/import-export/importers/types");
 const { HttpError } = await import("../modules/platform/http-error");
@@ -281,12 +282,12 @@ test("the queue is bounded, a job over its time ends its thread, a write runs on
   // does: what the thread says goes to the job as it came, and only the
   // job's own module makes an HttpError of it (else the route answers 500).
   const refused = job({ sleep: 30, http: [400, "Nur als ZIP."] });
-  const { slots } = (globalThis as unknown as { flowplanWorkerPool: { slots: Set<{ job: { reject: (error: unknown) => void } | null }> } }).flowplanWorkerPool;
+  const { slots } = currentPool();
   const given = [...slots].find((slot) => slot.job)!.job!;
   const reject = given.reject;
   let said: unknown;
   given.reject = (error) => reject((said = error));
-  await assert.rejects(refused, (e: unknown) => e instanceof HttpError && e.status === 400);
+  await assert.rejects(refused, (e) => e instanceof HttpError && e.status === 400);
   assert.deepEqual(said, { kind: "http", status: 400, message: "Nur als ZIP." });
   await assert.rejects(job({ exit: true }), (e) => e instanceof Error && !(e instanceof HttpError));
   assert.equal(reply.parse(await job({ echo: "danach" })).echo, "danach");
@@ -443,9 +444,9 @@ test("MCP query_database gives in a worker thread what it gives on the request t
   }
   assert.ok((await queryDatabase(owner, { databaseId: table, viewId: "big" })).total > 0);
   // The previews a search there had to make are kept for the next one.
-  const record = ((await command(owner, { action: "row.create", pageId: table, cells: { title: "Walze" } })) as { id: string }).id;
+  const record = createdResult(await command(owner, { action: "row.create", pageId: table, cells: { title: "Walze" } })).id;
   await run("INSERT INTO row_documents(row_id,state,html,generation) VALUES(?,?,?,?)", record, htmlState("<p>Lagerspiel</p>"), "<p>Lagerspiel</p>", "1");
-  assert.equal(((await inWorker(() => query(owner, { databaseId: table, query: "Lagerspiel" }))) as { total: number }).total, 1);
+  assert.equal(z.object({ total: z.number() }).parse(await inWorker(() => query(owner, { databaseId: table, query: "Lagerspiel" }))).total, 1);
   await previewsKept();
   assert.ok(await one("SELECT 1 FROM row_previews p WHERE row_id=? AND NOT EXISTS(SELECT 1 FROM row_preview_dirty m WHERE m.row_id=p.row_id)", record));
   // No access: the same error from the worker.
@@ -476,16 +477,17 @@ test("the page graph and unlinked mentions give in a worker thread what they giv
   const inJournal = await page("Notiz", "document", journal);
   const own = id();
   await run("INSERT INTO spaces(id,workspace_id,name,visibility,owner_id) VALUES(?,?,?,?,?)", own, wid, "Eigenes", "private", owner.id);
-  const hidden = ((await command(owner, { action: "page.create", workspaceId: wid, spaceId: own, title: "Privat", kind: "document" })) as { id: string }).id;
+  const hidden = createdResult(await command(owner, { action: "page.create", workspaceId: wid, spaceId: own, title: "Privat", kind: "document" })).id;
   for (const pageId of [open, inJournal, guarded, hidden]) await write(pageId, text);
-  const record = ((await command(owner, { action: "row.create", pageId: table, cells: { title: "Presse" } })) as { id: string }).id;
+  const record = createdResult(await command(owner, { action: "row.create", pageId: table, cells: { title: "Presse" } })).id;
   await run("INSERT INTO row_documents(row_id,state,html,generation) VALUES(?,?,?,?)", record, htmlState(text), text, "1");
   await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,?)", wid, stranger.id, "editor");
-  const session = { ...owner, unlockKey: sessionUnlockKey("eine-sitzung") } as Identity;
+  const session: Identity = { ...owner, unlockKey: sessionUnlockKey("eine-sitzung") };
   await command(session, { action: "protection.set", spaceId: space, password: "geheim-123" });
   await command(session, { action: "protection.page", pageId: guarded, protected: true });
   await command(owner, { action: "journal.lock", pageId: journal, pin: "471108" });
-  const row = (await one("SELECT * FROM pages WHERE id=?", target)) as never;
+  const row = await one<Page>("SELECT * FROM pages WHERE id=?", target);
+  assert.ok(row);
   const mentions = (person: Identity) => pool.offThread("page.mentions", [person, row], () => unlinkedMentions(person, row), { ifFree: true });
   const graph = (person: Identity, options: Parameters<typeof pageGraph>[2]) => pool.offThread("page.graph", [person, wid, options], () => pageGraph(person, wid, options), { ifFree: true });
   await exportJira(owner, { pageId: child });
@@ -521,7 +523,11 @@ test("the order of a view compared by computed cells comes from a worker thread,
     views: [...schema.views, { id: "twice", name: "Doppelt", type: "table", filters: [], sorts: [{ field: "twice", direction: "desc" }] }],
   });
   await exportJira(owner, { pageId: child });
-  const window = async (offset: number) => (await windowRows(owner, table, { view: "twice", offset, limit: 3 })) as unknown as { total: number; rows: { id: string }[] };
+  const window = async (offset: number) => {
+    const result = await windowRows(owner, table, { view: "twice", offset, limit: 3 });
+    assert.ok("rows" in result);
+    return result;
+  };
   const here = [await inThread(() => window(0)), await inThread(() => window(3))];
   assert.ok(here[1].rows.length);
   assert.deepEqual(await inWorker(() => window(0)), here[0]);
@@ -570,14 +576,14 @@ test("one account's jobs are capped; others, the instance and aborted requests",
   const left = mine({ hang: true }, { owner: stranger.id, signal: closed.signal });
   const next = mine({ echo: "der nächste" }, { owner: stranger.id });
   closed.abort();
-  await assert.rejects(left, (e: unknown) => e instanceof HttpError && e.status === 499);
-  assert.equal(((await next) as { echo: string }).echo, "der nächste");
+  await assert.rejects(left, (e) => e instanceof HttpError && e.status === 499);
+  assert.equal(z.object({ echo: z.string() }).parse(await next).echo, "der nächste");
   assert.equal(pool.workerPoolState().started, threads + 1);
   // Other work is never cut: it finishes, only nobody waits for it.
   const kept = new AbortController();
   const reading = pool.offThread<unknown>("import.parse", [{ sleep: 50, echo: "gelesen" }], async () => "here", { owner: stranger.id, signal: kept.signal });
   kept.abort();
-  assert.equal(((await reading) as { echo: string }).echo, "gelesen");
+  assert.equal(z.object({ echo: z.string() }).parse(await reading).echo, "gelesen");
 
   // The real exports and imports pass their owner: a flood of one person's
   // Word exports gets 429 while another person's export and the queue stay usable.

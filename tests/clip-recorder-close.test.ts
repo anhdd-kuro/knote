@@ -83,15 +83,16 @@ Object.defineProperty(globalThis.navigator, "mediaDevices", { value: { getUserMe
 const React = await import("react");
 const { act, createElement: h } = React;
 const { createRoot } = await import("react-dom/client");
+const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
 const { ClipRecorder } = await import("../modules/files/ui/clip-recorder");
 
-const wait = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+const wait = () => act(async () => { await new Promise((done) => setTimeout(done, 20)); });
 async function recorder() {
   asked.length = recorders.length = 0;
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const show = (open: boolean) => act(async () => root.render(h(ClipRecorder, { open, onClose: () => {}, onUse: () => {} })));
+  const show = (open: boolean) => act(async () => root.render(h(LocaleProvider, { locale: "de", children: h(ClipRecorder, { open, onClose: () => {}, onUse: () => {} }) })));
   const press = (name: string) =>
     act(async () => {
       const button = [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === name);

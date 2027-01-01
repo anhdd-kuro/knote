@@ -44,10 +44,12 @@ async function mount(element: React.ReactElement) {
   document.body.append(host);
   const root = createRoot(host);
   root.render(element);
-  await until(() => !!(host.querySelector(".ProseMirror") as unknown as { editor?: Editor } | null)?.editor);
+  const mounted = () => host.querySelector<HTMLElement & { editor?: Editor }>(".ProseMirror");
+  await until(() => !!mounted()?.editor);
   await drawn();
-  const field = host.querySelector<HTMLElement>(".ProseMirror")!;
-  return { host, field, editor: (field as unknown as { editor: Editor }).editor, root };
+  const field = mounted();
+  assert.ok(field?.editor);
+  return { host, field, editor: field.editor, root };
 }
 const type = (editor: Editor, text: string) => editor.view.dispatch(editor.state.tr.insertText(text));
 
@@ -140,20 +142,23 @@ test("a cell saved on leaving keeps what was typed when another value came meanw
 });
 
 test("the message field of a workflow names its hint, and its error once there is one", async () => {
-  const picker = { graph: { nodes: [], edges: [] }, node: null, ws: { fields: new Map(), pages: [], members: [], spaces: [] } } as never;
+  const { emptyGraph } = await import("../modules/workflows/graph");
+  const picker = { graph: emptyGraph(), nodeId: "", values: new Map(), ws: { fields: new Map(), pages: [], members: [], spaces: [] } };
   function Panel() {
     const [value, setValue] = useState("Hallo");
     return h(NotifyMessageInput, { value, onChange: setValue, label: "Nachricht", picker, members: [] });
   }
   const view = await mount(h(Panel));
   const described = () => document.getElementById(view.field.getAttribute("aria-describedby")!)!;
-  assert.match(described().className, /wf-notify-hint/);
+  assert.match(described().id, /-hint$/);
+  assert.ok(described().textContent?.trim());
   assert.equal(view.field.hasAttribute("aria-invalid"), false);
   view.editor.commands.setTextSelection(6);
   type(view.editor, " {{Gibt es nicht}}");
-  await until(() => !!view.host.querySelector(".wf-field-error"));
+  await until(() => !!view.host.querySelector('[role="alert"]'));
   await drawn();
-  assert.match(described().className, /wf-field-error/);
+  assert.match(described().id, /-error$/);
+  assert.equal(described(), view.host.querySelector('[role="alert"]'));
   assert.equal(described().getAttribute("role"), "alert");
   assert.equal(view.field.getAttribute("aria-invalid"), "true");
   view.root.unmount();

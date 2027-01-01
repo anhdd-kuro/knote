@@ -1,3 +1,4 @@
+import type { JsonMembers } from "../modules/shared/json-value";
 // The arithmetic of the official Flowlet "Custom calendar"
 // (official-flowlets/custom-calendar/calendar.js): day numbers to dates and
 // back, the rows of a month and dates as text.
@@ -9,33 +10,47 @@ import { runInThisContext } from "node:vm";
 type Fields = { year: number; month: number; day: number };
 type Calendar = { week: string[]; months: { name: string; days: number; offset: number }[]; length: number; first: number };
 type Range = { id: string; start: number; end: number };
+type FormatPiece = { p: string; s?: string; a?: string };
+type CalendarInput = {
+  week?: string[];
+  months?: { n: string; d: number }[];
+  start?: number;
+  first?: number | string;
+  era?: string;
+  before?: string;
+  format?: FormatPiece[];
+  years?: string | ({ y: number | string; n: string; e?: number } | null)[];
+  eras?: { k: number; n: string; from: number | string; to: number | string }[];
+  zero?: number;
+};
 type Module = {
-  problem(raw: unknown): [string, number?] | null;
-  make(raw: unknown): Calendar | null;
-  read(value: unknown): number | null;
+  problem(raw: CalendarInput | undefined): [string, number?] | null;
+  make(raw: CalendarInput | undefined): Calendar | null;
+  read(value: number | string | null): number | null;
   toDate(c: Calendar, n: number): Fields & { weekday: number; week: number };
-  toNumber(c: Calendar, date: Fields): number | null;
+  toNumber(c: Calendar, date: Fields | { year: ""; month: number; day: number }): number | null;
   addMonths(c: Calendar, at: { year: number; month: number }, by: number): { year: number; month: number };
   rows(c: Calendar, at: { year: number; month: number }): (number | null)[][];
   byWeek(c: Calendar): boolean;
-  dayAt(c: Calendar, at: { year: number; month: number; weekday: number; week: number }, near?: boolean): number | null;
+  dayAt(c: Calendar, at: { year: number | ""; month: number; weekday: number; week: number }, near?: boolean): number | null;
   numeral(n: number, style: string): string;
   shown(c: Calendar, year: number): { number: number; era: string; key?: number; name: string };
   yearOf(c: Calendar, number: number, key?: number): number | null;
-  anchor(raw: unknown, key: number): { zero: number; first: number } | null;
+  anchor(raw: CalendarInput | undefined, key: number): { zero: number; first: number } | null;
   heading(c: Calendar, at: { year: number; month?: number }): string;
   format(c: Calendar, n: number): string;
   period(c: Calendar, start: number, end: number): string;
   parts(c: Calendar, n: number): { year: number; era: string; month: number; dayOfMonth: number; week: number; weekday: number };
-  resolve(c: Calendar, values: Record<string, unknown>, linked: string[]): { start: number | null; wrong?: boolean };
+  resolve(c: Calendar, values: JsonMembers, linked: string[]): { start: number | null; wrong?: boolean };
   shifts(a: Calendar, b: Calendar, n: number, m?: number): boolean;
   lanes(events: Range[], from: number, to: number): (Range & { lane: number })[];
 };
 runInThisContext(readFileSync(new URL("../official-flowlets/custom-calendar/calendar.js", import.meta.url), "utf8"));
-const C = (globalThis as unknown as { calendar: Module }).calendar;
+declare global { var calendar: Module; }
+const C = globalThis.calendar;
 
 const names = (n: number, text: string) => Array.from({ length: n }, (_, i) => `${text}${i + 1}`);
-const raw = (week: number, days: number[], more: object = {}) => ({ week: names(week, "W"), start: 0, months: days.map((d, i) => ({ n: `M${i + 1}`, d })), first: 1, era: "", before: "", format: [{ p: "day" }], ...more });
+const raw = (week: number, days: number[], more: CalendarInput = {}) => ({ week: names(week, "W"), start: 0, months: days.map((d, i) => ({ n: `M${i + 1}`, d })), first: 1, era: "", before: "", format: [{ p: "day" }], ...more });
 const tendays = C.make(
   raw(10, Array(15).fill(40), {
     months: names(15, "M").map((n, i) => ({ n: i ? n : "Tethmarifrin", d: 40 })),
@@ -85,7 +100,7 @@ test("dates the calendar does not have are none", () => {
   assert.equal(C.toNumber(uneven, { year: 1492, month: 4, day: 1 }), null);
   assert.equal(C.toNumber(uneven, { year: 1492, month: 0, day: 0 }), null);
   assert.equal(C.toNumber(uneven, { year: 1.5, month: 0, day: 1 }), null);
-  assert.equal(C.toNumber(uneven, { year: "" as unknown as number, month: 0, day: 1 }), null);
+  assert.equal(C.toNumber(uneven, { year: "", month: 0, day: 1 }), null);
   assert.deepEqual([3, 3.9, -0.5, "3", null, NaN, Infinity, 2e9].map(C.read), [3, 3, -1, null, null, null, null, null]);
 });
 
@@ -126,14 +141,14 @@ test("dates as text: pieces, numerals, the text between them", () => {
 });
 
 test("names of years: in the date, and nothing left over without one", () => {
-  const named = (format: object[]) => C.make(raw(10, [40], { first: 2708, years: [{ y: 2709, n: " Year of Screams " }], format }))!;
+  const named = (format: FormatPiece[]) => C.make(raw(10, [40], { first: 2708, years: [{ y: 2709, n: " Year of Screams " }], format }))!;
   const end = named([{ p: "month", a: ", " }, { p: "year", a: " the " }, { p: "yearName", a: "!" }]);
   assert.equal(C.format(end, 40), "M1, 2709 the Year of Screams!");
   assert.equal(C.format(end, 0), "M1, 2708");
   const middle = named([{ p: "month", a: ", " }, { p: "yearName", a: ", " }, { p: "year" }]);
   assert.deepEqual([C.format(middle, 40), C.format(middle, 0)], ["M1, Year of Screams, 2709", "M1, 2708"]);
   assert.equal(C.format(named([{ p: "yearName" }]), 0), "");
-  const wrong = (years: unknown) => C.problem(raw(7, [30], { years }));
+  const wrong = (years: CalendarInput["years"]) => C.problem(raw(7, [30], { years }));
   assert.equal(wrong([]), null);
   assert.deepEqual([wrong("x"), wrong([{ y: "", n: "A" }]), wrong([{ y: 1, n: " " }]), wrong([{ y: 1, n: "A" }, { y: 1, n: "B" }]), wrong([null])], [["broken"], ["namedYear", 0], ["yearName", 0], ["yearTwice", 1], ["namedYear", 0]]);
 });
@@ -154,7 +169,7 @@ test("a date by weekday and week: every day has one, the others do not exist", (
   assert.equal(C.dayAt(uneven, { ...holiday, weekday: (holiday.weekday + 1) % 7, week: 4 }, true), 1);
   assert.equal(C.dayAt(tendays, { year: 1, month: 0, weekday: 0, week: 5 }), null);
   assert.equal(C.dayAt(tendays, { year: 1, month: 0, weekday: 0, week: 5 }, true), 31);
-  assert.equal(C.dayAt(tendays, { year: "" as unknown as number, month: 0, weekday: 0, week: 1 }, true), null);
+  assert.equal(C.dayAt(tendays, { year: "", month: 0, weekday: 0, week: 1 }, true), null);
 });
 
 test("what an unusable calendar is missing", () => {
@@ -189,7 +204,7 @@ const eras = [
   { k: 3, n: "T.L.E.", from: 1, to: 2506 },
   { k: 4, n: "A.A.", from: 1042, to: "" },
 ];
-const history = (more: object = {}) => raw(10, [40, 40], { eras, zero: 4, format: [{ p: "month", a: ", " }, { p: "year", a: " " }, { p: "era" }], ...more });
+const history = (more: CalendarInput = {}) => raw(10, [40, 40], { eras, zero: 4, format: [{ p: "month", a: ", " }, { p: "year", a: " " }, { p: "era" }], ...more });
 
 test("eras: every one counts its own years, also backwards, one after the other", () => {
   const c = C.make(history())!;
@@ -229,7 +244,7 @@ test("eras: names of years belong to one of them, and what is missing is told", 
   const c = C.make(history({ years: [{ y: 851, n: "Pantheon", e: 3 }, { y: 2764, n: "Elemental" }] }))!;
   const name = (number: number, key: number) => C.shown(c, C.yearOf(c, number, key)!).name;
   assert.deepEqual([name(851, 3), name(851, 2), name(2764, 4)], ["Pantheon", "", "Elemental"]);
-  const wrong = (list: unknown, more: object = {}) => C.problem(history({ eras: list, ...more }));
+  const wrong = (list: CalendarInput["eras"], more: CalendarInput = {}) => C.problem(history({ eras: list, ...more }));
   assert.equal(wrong(eras), null);
   assert.deepEqual(wrong([]), ["broken"]);
   assert.deepEqual(wrong(eras, { zero: 9 }), ["broken"]);
@@ -241,7 +256,7 @@ test("eras: names of years belong to one of them, and what is missing is told", 
 });
 
 test("a heading is written like a date, without the day", () => {
-  const head = (format: object[], year = 2764, more: object = {}) => {
+  const head = (format: FormatPiece[], year = 2764, more: CalendarInput = {}) => {
     const c = C.make(raw(10, [40], { before: "on ", years: [{ y: 2764, n: "Year of the Elemental" }], format, ...more }))!;
     return [C.heading(c, { year, month: 0 }), C.heading(c, { year })];
   };

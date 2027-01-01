@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import * as Y from "yjs";
 import { mkdtempSync } from "node:fs";
@@ -23,9 +23,10 @@ import {
 import { detectLanguage } from "../modules/documents/code-detect";
 import { markdownHtml, markdownToHtml } from "../modules/document-model/markdown-import";
 import { htmlToMarkdown } from "../modules/document-model/markdown";
-import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import { EditorState, type Plugin } from "@tiptap/pm/state";
 import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
-import type { EditorView } from "@tiptap/pm/view";
+import { EditorView } from "@tiptap/pm/view";
+import { Window } from "happy-dom";
 import { documentSchema } from "../modules/document-model/document-schema";
 import { codeHighlightKey, codeHighlightPlugin, movedTokens } from "../modules/documents/code-highlight-plugin";
 import { codeLinesKey, codeLinesPlugin } from "../modules/documents/code-lines-plugin";
@@ -145,20 +146,26 @@ test("editor decorations: plain text while a grammar loads, highlighted after, n
   assert.equal(JSON.stringify(state.doc.toJSON()).includes("tok-"), false);
 });
 
-// An editor view reduced to what a plugin sees of it.
-function openEditor(doc: PMNode, plugin: Plugin) {
-  const view = {
-    state: EditorState.create({ doc, plugins: [plugin] }),
-    composing: false,
-    isDestroyed: false,
-    dispatch(tr: Transaction) {
-      const before = view.state;
-      view.state = view.state.apply(tr);
-      handle?.update?.(view as unknown as EditorView, before);
-    },
+function editorWindow(t: TestContext) {
+  const tab = new Window();
+  const keys = ["window", "document", "MutationObserver"] as const;
+  const previous = keys.map((key) => Object.getOwnPropertyDescriptor(globalThis, key));
+  for (const key of keys) Object.defineProperty(globalThis, key, { configurable: true, value: tab[key] });
+  const views: EditorView[] = [];
+  t.after(() => {
+    for (const view of views) view.destroy();
+    keys.forEach((key, i) => {
+      const old = previous[i];
+      if (old) Object.defineProperty(globalThis, key, old);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+    return tab.happyDOM.close();
+  });
+  return (doc: PMNode, plugin: Plugin) => {
+    const view = new EditorView(null, { state: EditorState.create({ doc, plugins: [plugin] }) });
+    views.push(view);
+    return view;
   };
-  const handle = plugin.spec.view?.(view as unknown as EditorView);
-  return view;
 }
 const { nodes, text } = ((schema) => ({ nodes: schema.nodes, text: (value: string) => schema.text(value) }))(documentSchema());
 const codeDoc = (...children: PMNode[]) => nodes.doc.create(null, children);
@@ -189,6 +196,7 @@ test("colours move along with the text around a change", () => {
 });
 
 test("typing in a long code block does not wait for its colours: they follow after a short rest", async (t) => {
+  const openEditor = editorWindow(t);
   await loadLanguage("go");
   const plugin = codeHighlightPlugin();
   // Every reading of the block takes `cost` milliseconds.
@@ -222,11 +230,11 @@ test("typing in a long code block does not wait for its colours: they follow aft
   t.mock.timers.tick(1000);
   assert.equal(passes(), 2, "nothing left to renew");
   // Never while an input method composes.
-  view.composing = true;
+  Object.defineProperty(view, "composing", { value: true, configurable: true });
   view.dispatch(view.state.tr.insertText("e", 1));
   t.mock.timers.tick(1000);
   assert.equal(passes(), 2);
-  view.composing = false;
+  Reflect.deleteProperty(view, "composing");
   t.mock.timers.tick(150);
   assert.equal(passes(), 3);
   // Another language is a choice, not typing: shown at once.
@@ -245,6 +253,7 @@ test("typing in a long code block does not wait for its colours: they follow aft
 });
 
 test("what somebody else writes keeps the colours and the line numbers of the code", async (t) => {
+  const openEditor = editorWindow(t);
   await loadLanguage("go");
   const code = goBlock("package main\nfunc main() {}\n");
   const colours = openEditor(codeDoc(code, line("x")), codeHighlightPlugin());

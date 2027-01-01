@@ -61,7 +61,10 @@ test("a search refreshes a large backlog in part and the drain finishes it", asy
   // its time, with a turn of the event loop between the batches; the rest
   // follows in the background.
   let turns = 0;
-  const turn = () => void (turns++, (next = setImmediate(turn)));
+  const turn = () => {
+    turns++;
+    next = setImmediate(turn);
+  };
   let next = setImmediate(turn);
   await searchWorkspace(owner, wid, "Lieferung");
   clearImmediate(next);
@@ -88,16 +91,16 @@ test("an edited record keeps one entry with the new text", async () => {
 // Damaged JSON of a faulty restore: the batch with it failed again and again,
 // and with it every search of the instance.
 test("a record that cannot be indexed is left out and named once, the others go on", async () => {
-  const add = async (title: string) => ((await command(owner, { action: "row.create", pageId: db, cells: { title } })) as { id: string }).id;
+  const add = async (title: string) => createdResult(await command(owner, { action: "row.create", pageId: db, cells: { title } })).id;
   const broken = await add("Kaputtmacher");
   await refreshSearchIndex();
   assert.equal(await entries(broken), 1);
   const before = await add("Vorläufer"),
-    page = ((await command(owner, { action: "page.create", workspaceId: wid, spaceId: space.id, title: "Nachzügler", kind: "document" })) as { id: string }).id;
+    page = createdResult(await command(owner, { action: "page.create", workspaceId: wid, spaceId: space.id, title: "Nachzügler", kind: "document" })).id;
   await run("UPDATE rows SET cells='{broken' WHERE id=?", broken);
   const errors: string[] = [];
   const log = console.error;
-  console.error = (...args: unknown[]) => void errors.push(String(args[0]));
+  console.error = (...args: unknown[]) => { errors.push(String(args[0])); };
   try {
     assert.equal((await searchWorkspace(owner, wid, "Vorläufer"))[0]?.rowId, before);
     assert.equal((await searchWorkspace(owner, wid, "Nachzügler"))[0]?.id, page);
@@ -114,7 +117,7 @@ test("a record that cannot be indexed is left out and named once, the others go 
 });
 
 test("when the index cannot be written the search answers from what it has and keeps the marks", async () => {
-  const row = ((await command(owner, { action: "row.create", pageId: db, cells: { title: "Wartender" } })) as { id: string }).id;
+  const row = createdResult(await command(owner, { action: "row.create", pageId: db, cells: { title: "Wartender" } })).id;
   // As a full disk or a lost connection would: every entry fails.
   await run("ALTER TABLE ai_embed_dirty RENAME TO ai_embed_dirty_away");
   await run("INSERT INTO search_dirty VALUES(?,'') ON CONFLICT DO NOTHING", db);
@@ -133,7 +136,7 @@ test("when the index cannot be written the search answers from what it has and k
 });
 
 test("a database that gives no connection for a moment takes no entry out of the index", async () => {
-  const row = ((await command(owner, { action: "row.create", pageId: db, cells: { title: "Beständiger" } })) as { id: string }).id;
+  const row = createdResult(await command(owner, { action: "row.create", pageId: db, cells: { title: "Beständiger" } })).id;
   await refreshSearchIndex();
   await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "Beständiger", note: "Nachtrag" }), row);
   // The batch and the entry by itself find none, what follows does.

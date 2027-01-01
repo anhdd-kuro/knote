@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StatementSync } from "node:sqlite";
+import { statementsOf } from "./helpers/statement-log";
 import { sqliteOnly } from "./helpers/backend";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-related-"));
@@ -109,17 +109,7 @@ test("shared links come from the links table: pages and records, what was just w
 });
 
 test("no text of the workspace is searched for links", { skip: sqliteOnly }, async () => {
-  const statements: string[] = [];
-  const execute = StatementSync.prototype.all;
-  StatementSync.prototype.all = function (this: StatementSync, ...args: Parameters<typeof execute>) {
-    statements.push(this.sourceSQL);
-    return execute.apply(this, args);
-  } as typeof execute;
-  try {
-    await relatedPages(ben, open);
-  } finally {
-    StatementSync.prototype.all = execute;
-  }
+  const { statements } = await statementsOf(() => relatedPages(ben, open));
   assert.ok(statements.some((s) => s.includes("text_links")), "the statements are seen");
   assert.deepEqual(statements.filter((s) => /html LIKE/i.test(s)), []);
 });

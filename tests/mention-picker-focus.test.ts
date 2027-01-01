@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver"]) g[key] = (win as unknown as Record<string, unknown>)[key];
+const g = globalThis;
+const names = ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver"] as const;
 Object.assign(g, {
+  ...Object.fromEntries(names.map((key) => [key, win[key]])),
   window: win,
   getComputedStyle: win.getComputedStyle.bind(win),
   requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
@@ -23,8 +24,8 @@ Object.assign(g, {
 });
 const PAGE = "1b7c6a4e-1d2f-4a3b-9c8d-7e6f5a4b3c2d",
   ROW = "2b7c6a4e-1d2f-4a3b-9c8d-7e6f5a4b3c2d";
-globalThis.fetch = (async () =>
-  new Response(JSON.stringify({ rows: [], properties: [{ id: "town", property: "Hauptsiedlung", type: "text", record: "Szene", text: "Crestvale" }] }), { headers: { "Content-Type": "application/json" } })) as typeof fetch;
+globalThis.fetch = async () =>
+  new Response(JSON.stringify({ rows: [], properties: [{ id: "town", property: "Hauptsiedlung", type: "text", record: "Szene", text: "Crestvale" }] }), { headers: { "Content-Type": "application/json" } });
 
 const React = await import("react");
 const { act, createElement: h } = React;
@@ -47,15 +48,15 @@ function Record() {
   });
 }
 
-test("@ in a record: the search has the focus, and typing finds the record's own properties", async () => {
+test("@ in a record: the search has the focus, and typing finds the record's own properties", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(h(Record)));
   const text = document.querySelector("textarea")!;
   await act(async () => text.focus());
-  await act(async () => void text.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true })));
-  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  await act(async () => { text.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true })); });
+  await t.waitFor(() => assert.ok(document.activeElement?.matches("input[role=combobox]")));
   const search = document.querySelector<HTMLInputElement>("input[role=combobox]")!;
   assert.ok(search);
   assert.equal(document.activeElement?.getAttribute("aria-label"), search.getAttribute("aria-label"));
@@ -63,7 +64,7 @@ test("@ in a record: the search has the focus, and typing finds the record's own
     Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value")!.set!.call(search, "haupt");
     search.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await act(async () => new Promise((done) => setTimeout(done, 50)));
+  await t.waitFor(() => assert.ok(document.querySelector(".reference-property")?.textContent?.includes("Crestvale")));
   // With its value; not the property the server does not show this person.
   assert.deepEqual([...document.querySelectorAll(".reference-property")].map((b) => b.textContent), ["HauptsiedlungCrestvale"]);
   await act(async () => root.unmount());

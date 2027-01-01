@@ -2,6 +2,8 @@
 // live value (modules/editor-kit/record-value-input.ts), a record template keeps "this
 // record" and every record made from it gets its own, copies follow
 // (modules/document-model/record-value-node.ts moveRecordValues).
+import type { RowTemplate } from "../modules/databases/row-documents";
+import { createdResult } from "./helpers/created-result";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -10,14 +12,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Window } from "happy-dom";
 import * as Y from "yjs";
-import type { Field, Identity } from "../modules/shared/types";
+import { z } from "zod";
+import type { Field, Identity, Page, Row } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-own-values-"));
 process.env.APP_URL = "https://flowplan.example.test";
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent"])
-  if (!(key in g)) g[key] = key === "window" ? win : (win as unknown as Record<string, unknown>)[key];
-if (!("requestAnimationFrame" in g)) g.requestAnimationFrame = (f: () => void) => setTimeout(f, 0);
+for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent"] as const) {
+  if (!(key in globalThis)) Object.assign(globalThis, { [key]: key === "window" ? win : win[key] });
+}
+Object.assign(globalThis, { Event: win.Event, ClipboardEvent: win.ClipboardEvent });
+if (!("requestAnimationFrame" in globalThis)) Object.assign(globalThis, { requestAnimationFrame: (f: () => void) => setTimeout(f, 0) });
 after(async () => {
   await win.happyDOM.close();
 });
@@ -57,11 +61,11 @@ async function editorOf(html: string, options: { draft?: boolean; suggesting?: b
   const { yUndoPluginKey } = await import("@tiptap/y-tiptap");
   const doc = options.doc ?? new Y.Doc();
   if (!options.doc) Y.applyUpdate(doc, htmlState(html));
-  const element = win.document.createElement("div");
-  win.document.body.appendChild(element);
+  const element = document.createElement("div");
+  document.body.appendChild(element);
   const record = options.draft ? null : { pageId: PAGE, rowId: ROW, fields: FIELDS.filter(suitableProperty) };
   const editor = new Editor({
-    element: element as unknown as HTMLElement,
+    element,
     extensions: [
       ...documentExtensions,
       BlockIds,
@@ -141,21 +145,19 @@ test("what stays as written: unknown and built-in names, files, code, formulas, 
   draft.editor.destroy();
   // Pasted and loaded text is not typed.
   const pasted = await editorOf("<p>{{Name}}</p>");
-  pasted.editor.view.pasteText("{{Name}}", { clipboardData: null } as unknown as ClipboardEvent);
+  pasted.editor.view.pasteText("{{Name}}", new ClipboardEvent("paste"));
   assert.equal(pasted.text(), "{{Name}}{{Name}}");
   pasted.editor.destroy();
 });
 
-test("typed in an IME composition (Android) it converts once that is over", async () => {
+test("typed in an IME composition (Android) it converts once that is over", async (t) => {
   const e = await editorOf("<p></p>");
-  const state = (e.editor.view as unknown as { input: { composing: boolean } }).input;
-  state.composing = true;
+  Object.defineProperty(e.editor.view, "composing", { value: true, configurable: true });
   e.input("{{Name}}");
   assert.equal(e.text(), "{{Name}}");
-  state.composing = false;
-  e.editor.view.dom.dispatchEvent(new win.Event("compositionend") as unknown as Event);
-  await new Promise((done) => setTimeout(done, 20));
-  assert.equal(e.text(), "[title]");
+  Reflect.deleteProperty(e.editor.view, "composing");
+  e.editor.view.dom.dispatchEvent(new Event("compositionend"));
+  await t.waitFor(() => assert.equal(e.text(), "[title]"));
   e.editor.destroy();
 });
 
@@ -164,8 +166,8 @@ test("two people at once: one element, made by the one who types; as a suggestio
   const copy = new Y.Doc();
   Y.applyUpdate(copy, Y.encodeStateAsUpdate(a.doc));
   const b = await editorOf("", { doc: copy });
-  a.doc.on("update", (update: Uint8Array, origin: unknown) => origin !== "peer" && Y.applyUpdate(copy, update, "peer"));
-  copy.on("update", (update: Uint8Array, origin: unknown) => origin !== "peer" && Y.applyUpdate(a.doc, update, "peer"));
+  a.doc.on("update", (update, origin) => { if (origin !== "peer") Y.applyUpdate(copy, update, "peer"); });
+  copy.on("update", (update, origin) => { if (origin !== "peer") Y.applyUpdate(a.doc, update, "peer"); });
   a.type("{{Name}}");
   assert.equal(a.text(), "Start[title]");
   assert.equal(b.text(), "Start[title]");
@@ -202,11 +204,12 @@ const owner = await person("Olga"),
 const wid = await createWorkspace(owner.id, "Team");
 await run("INSERT INTO members VALUES(?,?,?)", wid, member.id, "editor");
 const team = (await bootstrap(owner, wid)).spaces[0].id;
-const act = async (input: Record<string, unknown>, as: Identity = owner) => (await command(as, input)) as Record<string, string>;
+const createdRows = z.object({ ids: z.array(z.string()) });
+const act = async <Input extends { action: string }>(input: Input, as: Identity = owner) => command(as, input);
 const newDatabase = async (title: string, fields: Field[]) => {
-  const pageId = (await act({ action: "page.create", workspaceId: wid, spaceId: team, title, kind: "database" })).id;
+  const pageId = createdResult(await act({ action: "page.create", workspaceId: wid, spaceId: team, title, kind: "database" })).id;
   const d = await database(pageId);
-  await act({ action: "database.update", pageId, version: d.version, fields, views: d.views } as never);
+  await act({ action: "database.update", pageId, version: d.version, fields, views: d.views });
   return pageId;
 };
 const fields: Field[] = [
@@ -217,7 +220,7 @@ const fields: Field[] = [
   { id: "secret", name: "Secret", type: "text", access: { read: "owners", write: "owners" } },
 ];
 const db = await newDatabase("Orte", fields);
-const row = async (cells: Record<string, unknown>, extra: Record<string, unknown> = {}, as = owner) => (await act({ action: "row.create", pageId: db, cells, templateId: null, ...extra }, as)).id;
+const row = async (cells: Row["cells"], extra: { templateId?: string; rawTemplate?: boolean } = {}, as = owner) => createdResult(await act({ action: "row.create", pageId: db, cells, templateId: null, ...extra }, as)).id;
 const html = async (rowId: string) => (await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", rowId))?.html ?? "";
 const version = async (rowId: string) => Number((await one<{ version: number }>("SELECT version FROM rows WHERE id=?", rowId))!.version);
 const refs = async (rowId: string) => recordValuesIn(await html(rowId)).map((r) => [r.pageId, r.rowId, r.fieldId]);
@@ -227,7 +230,7 @@ const shown = async (rowId: string, as: Identity = owner) => [...(await recordVa
 const other = await row({ title: "Andere", town: "Fern" });
 const origin = await row({ title: "Ursprung", town: "Alt" });
 await replaceRowDocument(origin, `<p>${value(origin)} {{Main Settlement}} ${value(other)}</p>`, owner.id);
-const template = (await act({ action: "row.template.save", pageId: db, rowId: origin, name: "Ort" })).id ?? (await one<{ id: string }>("SELECT id FROM row_templates WHERE page_id=?", db))!.id;
+const template = z.object({ id: z.string().optional() }).parse(await act({ action: "row.template.save", pageId: db, rowId: origin, name: "Ort" })).id ?? (await one<{ id: string }>("SELECT id FROM row_templates WHERE page_id=?", db))!.id;
 const templateHtml = async () => (await one<{ html: string }>("SELECT html FROM row_templates WHERE id=?", template))!.html;
 
 test("a template keeps “this record”, not the record it was made from", async () => {
@@ -267,8 +270,9 @@ test("applied to an existing record, by hand and by the shared step of automatio
   await act({ action: "row.template.apply", pageId: db, rowId: written, templateId: template, mode: "append" });
   assert.ok((await refs(written)).every((r) => r[1] === written || r[1] === other));
   const { fillNewRecord } = await import("../modules/databases/record-template-apply");
-  const page = (await one("SELECT * FROM pages WHERE id=?", db)) as never,
-    stored = (await one("SELECT * FROM row_templates WHERE id=?", template)) as never;
+  const page = await one<Page>("SELECT * FROM pages WHERE id=?", db),
+    stored = await one<RowTemplate>("SELECT * FROM row_templates WHERE id=?", template);
+  assert.ok(page && stored);
   assert.equal(recordValuesIn(await fillNewRecord({ page, rowId: there, template: stored, actor: null }))[0].rowId, there);
 });
 
@@ -287,7 +291,7 @@ test("a duplicated record shows its own values, also of those duplicated along",
   const a = await row({ title: "A", town: "Astadt" }),
     b = await row({ title: "B", town: "Bstadt" });
   await replaceRowDocument(a, `<p>${value(a)} ${value(b)} ${value(other)}</p>`, owner.id);
-  const { ids } = (await act({ action: "rows.bulk", pageId: db, operation: "duplicate", rows: [{ id: a, version: await version(a) }, { id: b, version: await version(b) }] })) as unknown as { ids: string[] };
+  const { ids } = createdRows.parse(await act({ action: "rows.bulk", pageId: db, operation: "duplicate", rows: [{ id: a, version: await version(a) }, { id: b, version: await version(b) }] }));
   assert.deepEqual((await refs(ids[0])).map((r) => r[1]), [ids[0], ids[1], other]);
   assert.deepEqual((await refs(a)).map((r) => r[1]), [a, b, other]);
 });
@@ -295,14 +299,14 @@ test("a duplicated record shows its own values, also of those duplicated along",
 test("the next of a repeating record and an occurrence taken out of a series", async () => {
   const task = await row({ title: "Woche", town: "Hof", due: "2026-03-02", done: false });
   await replaceRowDocument(task, `<p>${value(task)}</p>`, owner.id);
-  await act({ action: "row.repeat", pageId: db, rowId: task, version: await version(task), repeat: { freq: "weekly", interval: 1, field: "due" } } as never);
+  await act({ action: "row.repeat", pageId: db, rowId: task, version: await version(task), repeat: { freq: "weekly", interval: 1, field: "due" } });
   await act({ action: "row.update", pageId: db, rowId: task, version: await version(task), cells: { done: true } });
   const next = (await one<{ id: string }>("SELECT id FROM rows WHERE page_id=? AND id<>? AND cells LIKE '%Woche%'", db, task))!.id;
   assert.deepEqual(await refs(next), [[db, next, "town"]]);
   await run("UPDATE rows SET recurrence=? WHERE id=?", JSON.stringify({ freq: "weekly", interval: 1 }), other);
   await act({ action: "row.update", pageId: db, rowId: other, version: await version(other), cells: { due: "2026-03-02" } });
   await replaceRowDocument(other, `<p>${value(other)}</p>`, owner.id);
-  await act({ action: "row.detachOccurrence", pageId: db, rowId: other, version: await version(other), date: "2026-03-09", startField: "due" } as never);
+  await act({ action: "row.detachOccurrence", pageId: db, rowId: other, version: await version(other), date: "2026-03-09", startField: "due" });
   const taken = (await one<{ id: string }>("SELECT id FROM rows WHERE page_id=? AND id<>? AND cells LIKE '%Andere%'", db, other))!.id;
   assert.deepEqual(await refs(taken), [[db, taken, "town"]]);
 });
@@ -311,7 +315,7 @@ test("copied or moved into another database: the property there", async () => {
   const target = await newDatabase("Ziel", [{ id: "title", name: "Name", type: "text" }, { id: "place", name: "Main Settlement", type: "text" }]);
   const from = await row({ title: "Wandert", town: "Bergen" });
   await replaceRowDocument(from, `<p>${value(from)} ${value(from, "due")}</p>`, owner.id);
-  const copied = ((await act({ action: "rows.transfer", pageId: db, rowIds: [from], targetPageId: target, mode: "copy", addMissing: false })) as unknown as { ids: string[] }).ids[0];
+  const copied = createdRows.parse(await act({ action: "rows.transfer", pageId: db, rowIds: [from], targetPageId: target, mode: "copy", addMissing: false })).ids[0];
   // The target has no such date: the original's.
   assert.deepEqual(await refs(copied), [[target, copied, "place"], [db, from, "due"]]);
   await act({ action: "rows.transfer", pageId: db, rowIds: [from], targetPageId: target, mode: "move" });
@@ -320,21 +324,21 @@ test("copied or moved into another database: the property there", async () => {
 });
 
 test("a copied database: its template makes records of the copy", async () => {
-  const copy = (await act({ action: "page.duplicate", pageId: db })).id;
+  const copy = createdResult(await act({ action: "page.duplicate", pageId: db })).id;
   const copied = (await one<{ id: string }>("SELECT id FROM row_templates WHERE page_id=? AND name='Ort'", copy))!.id;
-  const made = (await act({ action: "row.create", pageId: copy, cells: { title: "Kopie", town: "Zwei" }, templateId: copied })).id;
+  const made = createdResult(await act({ action: "row.create", pageId: copy, cells: { title: "Kopie", town: "Zwei" }, templateId: copied })).id;
   assert.deepEqual((await refs(made))[0], [copy, made, "town"]);
   assert.equal((await shown(made))[0], "Zwei");
 });
 
 test("a record's own values are no links to its database", async () => {
   const alone = await newDatabase("Allein", [{ id: "title", name: "Name", type: "text" }]);
-  const self = (await act({ action: "row.create", pageId: alone, cells: { title: "Ich" } })).id;
+  const self = createdResult(await act({ action: "row.create", pageId: alone, cells: { title: "Ich" } })).id;
   await replaceRowDocument(self, `<p>${value(self, "title", alone)}</p>`, owner.id);
   const page = { id: alone, workspace_id: wid };
   assert.deepEqual(await textBacklinks(owner, page), []);
   assert.deepEqual(await textBacklinks(owner, page, undefined, 100, { scan: true }), []);
-  const second = (await act({ action: "row.create", pageId: alone, cells: { title: "Du" } })).id;
+  const second = createdResult(await act({ action: "row.create", pageId: alone, cells: { title: "Du" } })).id;
   await replaceRowDocument(second, `<p>${value(self, "title", alone)}</p>`, owner.id);
   assert.deepEqual((await textBacklinks(owner, page)).map((l) => l.rowId), [second]);
 });

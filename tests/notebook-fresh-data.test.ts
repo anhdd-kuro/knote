@@ -1,3 +1,5 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { z } from "zod";
 // An open notebook gets its page's data again and again: a moment after it
 // opened from its kept copy, and whenever somebody else – or the same
 // person's iPad – changed it. The view takes over sheets, paper, contents
@@ -5,18 +7,18 @@
 // (modules/notebooks/notebook-structure.ts, modules/notebooks/ui/notebook-view.tsx).
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { act, mount, pass, win } from "./helpers/react-page";
+import { act, mount, pass } from "./helpers/react-page";
 import { createElement as h } from "react";
 import type { NotebookPayload, NotebookSheetData } from "../modules/notebooks/notebook";
 
 // The server: commands wait until the test answers them.
-type Call = { url: string; body: Record<string, unknown> | null; answer: (value: unknown, status?: number) => void };
+type Call = { url: string; body: JsonMembers | null; answer: (value: NotebookPayload | { error: string }, status?: number) => void };
 const calls: Call[] = [];
-globalThis.fetch = ((url: string, init?: RequestInit) => {
-  const body = init?.body ? JSON.parse(String(init.body)) : null;
+globalThis.fetch = (url, init) => {
+  const body = init?.body ? z.record(z.string(), z.json()).parse(JSON.parse(String(init.body))) : null;
   if (!body) return Promise.resolve(Response.json({}));
   return new Promise<Response>((done) => calls.push({ url: String(url), body, answer: (value, status = 200) => done(Response.json(value, { status })) }));
-}) as typeof fetch;
+};
 
 const { default: NotebookView } = await import("../modules/notebooks/ui/notebook-view");
 const { notebookStructure, sheetAfterGone } = await import("../modules/notebooks/notebook-structure");
@@ -35,7 +37,7 @@ async function open(t: TestContext, first: NotebookPayload) {
   t.after(end);
   const errors: string[] = [];
   const show = async (data: NotebookPayload) => {
-    await draw(h(NotebookView, { pageId: "11111111-1111-4111-8111-111111111111", userId: "u", title: "Heft", notebook: data, editable: true, onError: (message: string) => void errors.push(message) }));
+    await draw(h(NotebookView, { pageId: "11111111-1111-4111-8111-111111111111", userId: "u", title: "Heft", notebook: data, editable: true, onError: (message: string) => { errors.push(message); } }));
     await pass();
   };
   await show(first);
@@ -48,7 +50,7 @@ async function open(t: TestContext, first: NotebookPayload) {
     command: (action: string) => calls.find((c) => c.body?.action === action),
   };
 }
-const said = (updatedAt: number, sheets: NotebookSheetData[], more: Record<string, unknown> = {}) => ({ ...notebook(updatedAt, sheets), ...more });
+const said = (updatedAt: number, sheets: NotebookSheetData[], more: { created?: string[] } = {}) => ({ ...notebook(updatedAt, sheets), ...more });
 
 test("sheets added, deleted and renamed elsewhere show in the open notebook, with their ink", async (t) => {
   const view = await open(t, notebook(1, [sheet("a", written("a")), sheet("b")]));
@@ -81,7 +83,7 @@ test("a new order the server refuses is put back", async (t) => {
   const view = await open(t, notebook(1, [sheet("a"), sheet("b")]));
   await act(async () => {
     const thumb = document.querySelector<HTMLElement>(".notebook-thumb-open")!;
-    thumb.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }) as unknown as Event);
+    thumb.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));
   });
   assert.deepEqual(view.sheets(), ["b", "a"], "at once on the screen");
   await act(async () => view.command("notebook.sheet.move")!.answer({ error: "Die Blätter haben sich inzwischen geändert." }, 409));

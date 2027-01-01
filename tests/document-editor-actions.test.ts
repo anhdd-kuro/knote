@@ -9,6 +9,7 @@ import { AllSelection, NodeSelection, type Selection } from "@tiptap/pm/state";
 import { pendingCommentMoves } from "../modules/comments/inline-comment-plugin";
 import { takeRide } from "../modules/editor-kit/cursor-ride";
 import { FolderNotUploadable } from "../modules/files/dropped-files";
+import { DOCUMENT_FORMAT, FORMAT_HEADER, formatHeaders } from "../modules/shared/document-format";
 import { describeError, kindForStatus } from "../modules/shared/error-kinds";
 import { ApiError, isTransient } from "../modules/ui/ui/ui";
 import { UnreadableFile } from "../modules/ui/unreadable-file";
@@ -43,6 +44,7 @@ function documentSession() {
     useNotSaved: () => ({ clear: () => {}, show: (_what: string, detail: string) => errors.push(detail) }), onStatus: (label: string) => statuses.push(label),
     navigator: { onLine: true }, sessionEnded: () => false, hasPendingUploads: () => false,
     notes, writer: { current: { mark: () => notes.push("mark"), clear: () => notes.push("clear") } }, stored: { current: null }, notKept: { current: false },
+    formatHeaders, bindings: { draft: () => null },
     accountHeaders: (id: string) => ({ "X-Flowplan-Account": id }),
     userId: "user", pageId: "page", rowId: "row", generation: "v1", liveId: "client", editable: true, editor: {},
     ready: { current: true }, dirty: { current: true }, created: { current: true }, sendAll: { current: true },
@@ -85,6 +87,7 @@ test("leaving starts the full save before cleanup and keeps edits and comment mo
     assert.equal(requests.length, 1);
     assert.equal(requests[0].keepalive, true);
     assert.equal(requests[0].headers["X-Flowplan-Account"], "user");
+    assert.equal(requests[0].headers[FORMAT_HEADER], String(DOCUMENT_FORMAT));
     const body = JSON.parse(requests[0].body);
     assert.equal(body.action, "row.document.sync");
     assert.equal("html" in body, false);

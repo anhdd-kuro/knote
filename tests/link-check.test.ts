@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { createdResult } from "./helpers/created-result";
 import { tcpAddress } from "./helpers/tcp-address";
-import { parsedJson, type JsonValue } from "../modules/shared/json-value";
+import type { JsonMembers, JsonValue } from "../modules/shared/json-value";
 import type { Field, Identity } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-link-check-"));
 
@@ -124,7 +124,7 @@ const check = (path: string) => checkLink(path.startsWith("/") ? base + path : p
 async function person(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name.toLowerCase()}@example.test`);
-  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const ana = await person("Ana"),
   ben = await person("Ben"),
@@ -143,11 +143,11 @@ const fields: Field[] = [
   { id: "secret", name: "Intern", type: "url", access: { read: { groups: [group] } } },
   { id: "state", name: "Status", type: "select", options: ["reachable"] },
 ];
-const pageId = ((await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Lesezeichen", kind: "database" })) as { id: string }).id;
+const pageId = (createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: "Lesezeichen", kind: "database" }))).id;
 const d = await database(pageId);
 await command(ana, { action: "database.update", pageId, version: d.version, views: d.views, fields });
-const record = async (cells: Record<string, unknown>) => ((await command(ana, { action: "row.create", pageId, cells })) as { id: string }).id;
-const cellsOf = async (rowId: string) => JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))!.cells) as Record<string, unknown>;
+const record = async (cells: JsonMembers) => (createdResult(await command(ana, { action: "row.create", pageId, cells }))).id;
+const cellsOf = async (rowId: string) => z.record(z.string(), z.json()).parse(JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rowId))!.cells));
 const refused = (promise: Promise<unknown>, status: number) => assert.rejects(promise, (e: Error & { status?: number }) => e.status === status);
 
 test("reachable, also where HEAD is refused; the body is never read", async () => {

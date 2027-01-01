@@ -1,3 +1,6 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
+import { z } from "zod";
 // Issue #2011: what "Verlinkt von", "Nicht verlinkte Erwähnungen" and
 // "Verwandte Seiten" leave out, how they group the rest, and the first two as
 // blocks in the text (modules/shared/discovery-lists.ts, modules/documents/discovery-lists-*.ts, modules/documents/page-blocks-server.ts).
@@ -18,6 +21,7 @@ const { relatedPages } = await import("../modules/documents/related-pages");
 const { pageList, expandPageBlocks } = await import("../modules/documents/page-blocks-server");
 const { recentAttribute, recentConfig } = await import("../modules/document-model/page-blocks");
 const { linkedPages } = await import("../modules/ui/linked-pages");
+const { withContentLocale } = await import("../modules/platform/content-locale");
 const { htmlToMarkdown } = await import("../modules/document-model/markdown");
 const { markdownToRawHtml } = await import("../modules/document-model/markdown-html");
 const { sharedContent } = await import("../modules/publishing/shared-content");
@@ -28,18 +32,18 @@ type Lists = import("../modules/shared/discovery-lists").DiscoveryLists;
 const person = async (name: string) => {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name.toLowerCase()}@example.test`);
-  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 };
 const anna = await person("Anna"),
   ben = await person("Ben");
 const wid = await createWorkspace(anna.id, "Welt");
 await run("INSERT INTO members VALUES(?,?,?)", wid, ben.id, "editor");
-const act = async (user: Identity, body: Record<string, unknown>) => (await command(user, body)) as { id: string };
+const act = async <Input extends { action: string }>(user: Identity, body: Input) => command(user, body);
 const home = (await bootstrap(anna, wid)).spaces[0].id;
-const spaceOf = async (name: string, hidden = false) => (await act(anna, { action: "space.create", workspaceId: wid, name, private: hidden })).id;
+const spaceOf = async (name: string, hidden = false) => createdResult(await act(anna, { action: "space.create", workspaceId: wid, name, private: hidden })).id;
 const lore = await spaceOf("Geschichte"),
   secret = await spaceOf("Annas Geheimnisse", true);
-const page = async (title: string, spaceId: string, kind = "document") => (await act(anna, { action: "page.create", workspaceId: wid, spaceId, title, kind })).id;
+const page = async (title: string, spaceId: string, kind = "document") => createdResult(await act(anna, { action: "page.create", workspaceId: wid, spaceId, title, kind })).id;
 const pageRow = async (pid: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
 const write = async (pid: string, html: string) =>
   await act(anna, { action: "document.sync", pageId: pid, generation: (await one<{ generation: string }>("SELECT generation FROM documents WHERE page_id=?", pid))!.generation, update: Buffer.from(htmlState(html)).toString("base64") });
@@ -54,7 +58,7 @@ const schema = async (pid: string, fields: unknown[]) => {
 };
 await schema(cities, [{ id: "title", name: "Name", type: "text" }, { id: "events", name: "Ereignisse", type: "relation", relationPage: events }]);
 await schema(events, [{ id: "title", name: "Name", type: "text" }, { id: "place", name: "Ort", type: "relation", relationPage: cities }]);
-const row = async (pid: string, cells: Record<string, unknown>) => (await act(anna, { action: "row.create", pageId: pid, cells })).id;
+const row = async (pid: string, cells: JsonMembers) => createdResult(await act(anna, { action: "row.create", pageId: pid, cells })).id;
 const fire = await row(events, { title: "Großer Brand" }),
   flood = await row(events, { title: "Flut" });
 const city = await row(cities, { title: "Crestvale", events: [fire] });
@@ -147,7 +151,7 @@ test("spaces left out: gone from all three lists, counts included", async () => 
   const target = await page("Leuchtturm", home);
   await write(travel, `<p>${link} <a href="/#page=${target}">Leuchtturm</a></p>`);
   await write(chronicle, `<p>${link} <a href="/#page=${target}">Leuchtturm</a></p>`);
-  const below = async () => ((await pageData(ben, target)) as { backlinks: { title: string }[] }).backlinks.map((l) => l.title).sort();
+  const below = async () => z.object({ backlinks: z.array(z.object({ title: z.string() })) }).parse(await pageData(ben, target)).backlinks.map((l) => l.title).sort();
   assert.deepEqual(await below(), ["Chronik", "Reise"]);
   await choose(ben, { spaces: [lore] });
   assert.deepEqual(await below(), ["Reise"]);
@@ -184,7 +188,7 @@ test("the blocks: the lists below the page, for each reader", async () => {
 test("the blocks survive the editor and Markdown, and an older editor keeps them", () => {
   assert.equal(recentConfig('{"list":"backlinks"}').list, "backlinks");
   assert.equal(recentConfig('{"list":"wild"}').list, undefined);
-  assert.equal(recentAttribute({ list: "mentions" } as never), '{"list":"mentions"}');
+  assert.equal(recentAttribute({ list: "mentions" }), '{"list":"mentions"}');
   for (const list of ["backlinks", "mentions"]) {
     assert.match(block(list), /data-recent-pages="\{&quot;list&quot;:&quot;\w+&quot;\}"/);
     assert.equal(cleanHtml(markdownToRawHtml(`::${list}`, undefined, { directive: () => null })).trim(), block(list));
@@ -192,7 +196,7 @@ test("the blocks survive the editor and Markdown, and an older editor keeps them
     assert.equal(newerLayouts(block(list)), newerLayouts('<div data-recent-pages="{}"></div>'));
     assert.deepEqual([...linkedPages(block(list)).lists], [list]);
   }
-  assert.match(htmlToMarkdown(block("mentions"), {} as never), /Unlinked mentions|Nicht verlinkte Erwähnungen/);
+  assert.match(withContentLocale("de", () => htmlToMarkdown(block("mentions"), { url: () => null, linked: () => null })), /Unlinked mentions|Nicht verlinkte Erwähnungen/);
 });
 
 test("exports hold the exporter's list; public pages nothing of it", async () => {
@@ -206,7 +210,7 @@ test("exports hold the exporter's list; public pages nothing of it", async () =>
   const host = await page("Öffentlich", home);
   await write(host, `<p>Los</p>${block("backlinks")}${block("mentions")}`);
   await write(named, `<p>Öffentlich ist gut. <a href="/#page=${host}">Öffentlich</a></p>`);
-  const { token } = (await act(anna, { action: "share.create", pageId: host, role: "viewer", name: "Gäste" })) as unknown as { token: string };
+  const { token } = z.object({ token: z.string() }).parse(await command(anna, { action: "share.create", pageId: host, role: "viewer", name: "Gäste" }));
   const shared = JSON.stringify(await sharedContent(token, host));
   assert.match(shared, /Los/);
   assert.doesNotMatch(shared, /Notiz/);

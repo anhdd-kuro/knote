@@ -36,9 +36,9 @@ test("an editor from before it keeps the block and its choice, also when it writ
   const before = documentExtensions.map((extension) =>
     extension.name !== "media"
       ? extension
-      : (extension as typeof Media).extend({
+      : Media.extend({
           addAttributes() {
-            const known = (value: unknown) => (value === "full" ? "full" : "compact");
+            const known = (value: string | null) => (value === "full" ? "full" : "compact");
             return { ...this.parent?.(), display: { default: "compact", parseHTML: (el: HTMLElement) => known(el.getAttribute("data-display")) } };
           },
         }),

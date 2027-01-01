@@ -162,6 +162,31 @@ test("a failed checklist addition keeps its text for retry and IME Enter never s
   assert.deepEqual(saved, Array(2).fill([{ text: "東京", done: false }]));
 });
 
+test("a checkbox click keeps an addition still saving on blur", async (t) => {
+  const { show, edit, input, close, errors } = editor(t, { id: "c", name: "List", type: "checklist" });
+  const request = Promise.withResolvers<boolean>();
+  const saved: unknown[] = [];
+  const first = { text: "first", done: false };
+  const second = { text: "second", done: false };
+  await show([first], (value) => {
+    saved.push(value);
+    return saved.length === 1 ? request.promise : Promise.resolve(true);
+  });
+  const add = input(".cell-check-add");
+  await edit(" second ", add);
+  await act(async () => {
+    add.blur();
+    input('input[type="checkbox"]').click();
+  });
+  assert.equal(add.readOnly, true);
+  await act(async () => request.resolve(true));
+  assert.equal(add.readOnly, false);
+  assert.equal(add.value, "");
+  await close();
+  assert.deepEqual(saved, [[first, second], [{ ...first, done: true }, second]]);
+  assert.deepEqual(errors, []);
+});
+
 function relationEditor(t: TestContext) {
   const { show, host, errors, key } = editor(t, { id: "r", name: "Related", type: "relation", relationPage: "p" });
   const rows: Row[] = ["A", "B", "C"].map((id, position) => ({

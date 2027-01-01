@@ -1,6 +1,8 @@
 // The outgoing queues (modules/instance/queue-runs.ts): a call while a queue is worked
 // off is not lost, one receiver that does not answer holds up nobody else,
 // each receiver's messages keep their order, and nothing goes out twice.
+import { tcpAddress } from "./helpers/tcp-address";
+import { z } from "zod";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
@@ -39,7 +41,7 @@ async function receiver(answer: number | null) {
     open++;
     req.on("data", (c) => (body += c));
     req.on("end", () => {
-      const { data } = JSON.parse(body) as { data: { title?: string; cells?: { title?: string } } };
+      const { data } = z.object({ data: z.object({ title: z.string().optional(), cells: z.object({ title: z.string().optional() }).optional() }) }).parse(JSON.parse(body));
       got.push({ title: data.cells?.title ?? data.title ?? "", at: Date.now() });
       if (answer !== null)
         setTimeout(() => {
@@ -53,7 +55,7 @@ async function receiver(answer: number | null) {
     server.close();
     server.closeAllConnections();
   });
-  return { got, server, open: () => open, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/hook` };
+  return { got, server, open: () => open, url: `http://127.0.0.1:${tcpAddress(server.address()).port}/hook` };
 }
 async function workspace(name: string) {
   const wid = await createWorkspace(ana.id, name);
@@ -76,7 +78,8 @@ test("runQueue: one run at a time, a call during it looks once more", async () =
   };
   const first = runQueue("test-again", round);
   const second = runQueue("test-again", round);
-  void runQueue("test-again", round);
+  const third = runQueue("test-again", round);
+  assert.equal(third, first);
   assert.equal(second, first, "the caller waits for the run under way");
   release();
   await until("second round", () => rounds === 2);
@@ -102,7 +105,7 @@ test("runQueue: goes on while more is due, ends a run that takes too long, survi
     calls++;
     throw new Error("round");
   });
-  await runQueue("test-error", async () => void calls++);
+  await runQueue("test-error", async () => { calls++; });
   assert.equal(calls, 2);
 });
 
@@ -131,7 +134,7 @@ test("lanes: at most `atOnce` receivers, each only once at a time, in turn", asy
   await until("all sent", () => [...left.values()].every((n) => n === 0));
   assert.equal(most, 2);
   assert.equal(order.length, 8);
-  assert.ok(order.indexOf("d") < 5, `the others have their turn before a's backlog is done: ${order}`);
+  assert.ok(order.indexOf("d") < 5, `the others have their turn before a's backlog is done: ${order.join(', ')}`);
 });
 
 test("lanes: a receiver left alone is asked again by itself once the pause is over", async () => {
@@ -183,7 +186,7 @@ test("a receiver that never answers does not hold up the webhooks of others", as
 
 test("a receiver that restarts gets what waited in the order it happened", async () => {
   const target = await receiver(0);
-  const { port } = target.server.address() as { port: number };
+  const { port } = tcpAddress(target.server.address());
   await new Promise((done) => target.server.close(done));
   const ws = await workspace("Restart");
   const hook = await createWebhook(ana, { workspaceId: ws.wid, url: target.url, events: ["page.created"] });

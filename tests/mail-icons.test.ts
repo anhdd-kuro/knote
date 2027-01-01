@@ -1,3 +1,4 @@
+import { z } from "zod";
 // Website icons beside mail (#1903, modules/mail/mail-icons.ts, POST /api/mail/icons):
 // the domains come from strangers' mail, so what is asked at all, that no
 // private address ever is – by name, by redirect, by an icon's address –,
@@ -274,24 +275,30 @@ test("switched off for the instance: no website is asked, nothing is kept, the p
   assert.deepEqual([calls, await stored(jana.id)], [1, 1]);
   // Two on their way while it is switched off: the one being asked is not
   // kept, the one waiting behind it (the same domain) asks nothing.
-  let answer = () => {};
-  const first = icons.mailIcons(jana.id, ["example.org"], { fetch: () => (calls++, new Promise((resolve) => (answer = () => resolve(ICON)))) });
-  while (calls < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+  const started = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<typeof ICON>();
+  const first = icons.mailIcons(jana.id, ["example.org"], { fetch: () => {
+    calls++;
+    started.resolve();
+    return answer.promise;
+  } });
+  await started.promise;
   const second = icons.mailIcons(kim.id, ["example.org"], deps);
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Wait for the cache read queued by the second request.
+  assert.equal(await stored(kim.id), 0);
   await saveInstanceSettings({ mailClient: true, mailClientIcons: false });
   assert.equal(await stored(jana.id), 0, "the kept ones are gone");
-  answer();
+  answer.resolve(ICON);
   await first;
   assert.deepEqual((await second).icons, { "example.org": null });
   assert.deepEqual([calls, await stored(jana.id), await stored(kim.id)], [2, 0, 0]);
 
   const request = () =>
-    handler.POST(new Request(`${ORIGIN}/api/mail/icons`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, cookie: jana.cookie }, body: JSON.stringify({ domains: ["example.net"] }) }));
+    handler.POST(new Request(`${ORIGIN}/api/mail/icons`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN, "accept-language": "en", cookie: jana.cookie }, body: JSON.stringify({ domains: ["example.net"] }) }));
   const names = asked.length;
   const refused = await request();
   assert.equal(refused.status, 403);
-  assert.match(((await refused.json()) as { error: string }).error, /instance/i);
+  assert.match(z.object({ error: z.string() }).parse(await refused.json()).error, /instance/i);
   assert.equal(asked.length, names, "not even a name was looked up");
 
   await saveInstanceSettings({ mailClient: false, mailClientIcons: true });

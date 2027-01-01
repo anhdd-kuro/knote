@@ -1,3 +1,5 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { z } from "zod";
 // Four columns and columns in columns next to an editor of before them
 // (#1955, modules/shared/document-format.ts): what a window that stayed open across the
 // update would do to them, and that the server never lets it.
@@ -47,7 +49,7 @@ const docOf = (html: string) => {
 const older = documentExtensions.map((extension) =>
   extension.name !== "columns"
     ? extension
-    : (extension as typeof Columns).extend({
+    : Columns.extend({
         content: "column{2,3}",
         addProseMirrorPlugins: () => [
           new Plugin({
@@ -58,7 +60,7 @@ const older = documentExtensions.map((extension) =>
                 const $pos = state.doc.resolve(pos);
                 if (node.type.name !== "columns" || $pos.parent.type.name !== "column") return;
                 const blocks: (typeof node)[] = [];
-                node.forEach((column) => column.forEach((block) => void blocks.push(block)));
+                node.forEach((column) => column.forEach((block) => { blocks.push(block); }));
                 tr.replaceWith(pos, pos + node.nodeSize, blocks);
               });
               return tr.docChanged ? tr : null;
@@ -71,7 +73,7 @@ const olderEditorOn = (doc: Y.Doc) => new Editor({ extensions: [...older, Collab
 // The layout inserted by someone else, on the document `doc` holds.
 function insertedElsewhere(doc: Y.Doc, html: string) {
   const theirs = open(copyOf(doc));
-  const their = (theirs.extensionManager.extensions.find((e) => e.name === "collaboration")!.options as { document: Y.Doc }).document;
+  const their = z.object({ document: z.instanceof(Y.Doc) }).parse(theirs.extensionManager.extensions.find((e) => e.name === "collaboration")!.options).document;
   theirs.commands.insertContentAt(theirs.state.doc.firstChild!.nodeSize, html);
   const update = Y.encodeStateAsUpdate(their);
   theirs.destroy();
@@ -82,7 +84,7 @@ test("why: an older editor deletes four columns the moment it receives them, and
   const doc = docOf("<p>Vor</p><p>Nach</p>");
   const editor = olderEditorOn(doc);
   let sent = 0;
-  doc.on("update", (_: Uint8Array, origin: unknown) => void (origin !== "remote" && sent++));
+  doc.on("update", (_, origin) => { if (origin !== "remote") sent++; });
   Y.applyUpdate(doc, insertedElsewhere(doc, FOUR), "remote");
   // Nobody typed anything there: the layout and its text are gone for everyone.
   assert.ok(sent > 0);
@@ -93,7 +95,7 @@ test("why: an older editor deletes four columns the moment it receives them, and
   Y.applyUpdate(second, insertedElsewhere(second, NESTED), "remote");
   assert.equal(format.newerLayouts(stateHtml(second)), 1);
   let at = -1;
-  other.state.doc.descendants((n, pos) => void (n.isText && n.text === "B" && (at = pos)));
+  other.state.doc.descendants((n, pos) => { if (n.isText && n.text === "B") at = pos; });
   other.view.dispatch(other.state.tr.insertText("!", at));
   assert.equal(format.newerLayouts(stateHtml(second)), 0);
   assert.match(plain(stateHtml(second)), /<p>A<\/p><p>x<\/p><p>y<\/p>/);
@@ -130,14 +132,18 @@ test("two people who change the number of columns at the same time lose no text"
     const received = editor.state.doc.textContent;
     // This person's next change there puts the layout in order.
     let at = -1;
-    editor.state.doc.descendants((n, pos) => void (n.isText && n.text === "C" && (at = pos)));
+    editor.state.doc.descendants((n, pos) => { if (n.isText && n.text === "C") at = pos; });
     editor.view.dispatch(editor.state.tr.insertText("!", at));
     const count = editor.state.doc.child(1).type.name === "columns" ? editor.state.doc.child(1).childCount : 0;
     const text = editor.state.doc.textContent;
     editor.destroy();
     return { received, text, count };
   };
-  const layout = (doc: Y.Doc) => doc.getXmlFragment("default").get(1) as Y.XmlElement;
+  const layout = (doc: Y.Doc) => {
+    const element = doc.getXmlFragment("default").get(1);
+    assert.ok(element instanceof Y.XmlElement);
+    return element;
+  };
   const add = (text: string) => (doc: Y.Doc) => {
     const column = new Y.XmlElement("column"),
       paragraph = new Y.XmlElement("paragraph");
@@ -169,7 +175,7 @@ test("newerLayouts: only what older editors do not know", () => {
 
 const uid = id();
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Ana", "ana@example.test");
-const ana = { id: uid, name: "Ana", email: "ana@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } as unknown as Identity;
+const ana: Identity = { id: uid, name: "Ana", email: "ana@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
 const wid = await createWorkspace(uid, "WS");
 const space = (await bootstrap(ana, wid)).spaces[0].id;
 const stored = async (page: string) => (await one<{ state: Uint8Array; html: string; generation: string }>("SELECT state,html,generation FROM documents WHERE page_id=?", page))!;
@@ -178,7 +184,7 @@ const documentWith = async (html: string) => {
   await run("UPDATE documents SET state=?,html=? WHERE page_id=?", htmlState(html), html, page);
   return page;
 };
-const refused = (run: () => unknown) =>
+const refused = <T>(run: () => Promise<T>) =>
   assert.rejects(async () => run(), (e: { status?: number; message: string }) => e.status === 409 && /Bitte lade die Seite neu/.test(e.message) && /reload the page/.test(localizedMessage(e.message, "en")));
 
 test("the server gives an older editor neither the text nor an answer with it, and stores nothing of it", async () => {
@@ -204,23 +210,28 @@ test("the server gives an older editor neither the text nor an answer with it, a
   const page = await documentWith(cols("<p>A</p>", "<p>B</p>"));
   const { generation, state } = await stored(page);
   await command(ana, { action: "document.sync", pageId: page, generation, update: b64(new Uint8Array(state)), olderEditor: true });
-  assert.ok((await pageData(ana, page)) as unknown);
+  assert.ok(await pageData(ana, page));
 });
 
-test("the live channel: an older window hears of the change without its text, others get it", async () => {
+test("the live channel: an older window hears of the change without its text, others get it", async (t) => {
   const page = await documentWith("<p>Vor</p>");
   const { generation, state } = await stored(page);
-  const heard = { older: [] as string[], current: [] as string[] };
+  type Heard = { older: string[]; current: string[] };
+  const heard: Heard = { older: [], current: [] };
   const key = documentKey(page, null, generation);
   const stops = [watchDocument(key, crypto.randomUUID(), (e) => heard.older.push(e), undefined, true), watchDocument(key, crypto.randomUUID(), (e) => heard.current.push(e))];
   const save = async (html: string) => {
     const doc = new Y.Doc();
     Y.applyUpdate(doc, new Uint8Array(state));
     await command(ana, { action: "document.sync", pageId: page, generation, update: b64(insertedElsewhere(doc, html)), client: crypto.randomUUID() });
-    await new Promise((done) => setTimeout(done, 20));
+    await t.waitFor(() => {
+      assert.ok(types([...heard.older]).length);
+      assert.ok(types([...heard.current]).length);
+    });
   };
-  const types = (events: string[]) => events.splice(0).filter((e) => e.startsWith("data:")).map((e) => (JSON.parse(e.slice(5)) as { type: string }).type).filter((t) => t !== "ready");
-  types(heard.older), types(heard.current);
+  const types = (events: string[]) => events.splice(0).filter((e) => e.startsWith("data:")).map((e) => z.object({ type: z.string().optional() }).parse(JSON.parse(e.slice(5))).type).filter((t) => t !== "ready");
+  types(heard.older);
+  types(heard.current);
   await save("<p>Text</p>");
   assert.deepEqual([types(heard.older), types(heard.current)], [["update"], ["update"]]);
   await save(FOUR);
@@ -230,9 +241,9 @@ test("the live channel: an older window hears of the change without its text, ot
 
 test("a share link: an older guest window's text is saved, the layout stays with the others", async () => {
   const page = await documentWith("<p>Vor</p>");
-  const { token } = (await command(ana, { action: "share.create", pageId: page, role: "editor", name: "Gäste" })) as { token: string };
+  const { token } = z.object({ token: z.string() }).parse(await command(ana, { action: "share.create", pageId: page, role: "editor", name: "Gäste" }));
   const guest = new Y.Doc();
-  const live = async (more: Record<string, unknown> = {}) => (await mutateSharedContent(token, { action: "live", pageId: page, vector: b64(Y.encodeStateVector(guest)), ...more })) as { pgen: string; update: string };
+  const live = async (more: JsonMembers = {}) => z.object({ pgen: z.string(), update: z.string() }).parse(await mutateSharedContent(token, { action: "live", pageId: page, vector: b64(Y.encodeStateVector(guest)), ...more }));
   const first = await live();
   Y.applyUpdate(guest, Buffer.from(first.update, "base64"));
   // A member adds four columns; the guest's older window writes.
@@ -263,7 +274,7 @@ test("what an older window kept on the device never takes a layout away: it beco
   Y.applyUpdate(clean, insertedElsewhere(clean, "<p>Neu</p>"));
   const merged = mergeUnsent(Y.encodeStateAsUpdate(doc), Y.encodeStateAsUpdate(clean));
   assert.equal(merged.outcome, "merged");
-  assert.match((merged as { html: string }).html, /Neu/);
+  assert.match(z.object({ html: z.string() }).parse(merged).html, /Neu/);
 });
 
 test("the text on the device lies under a name older editors do not open", () => {

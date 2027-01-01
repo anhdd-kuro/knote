@@ -40,12 +40,17 @@ test("the item: with its view only when it has one, `src` the original", () => {
 
 test("“Open original”: of files decrypted here only raster pictures, never an SVG or an unknown type", () => {
   const blob = "blob:https://flowplan.test/1";
-  for (const mime of ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]) assert.equal(opensOriginal(imageItem({ src: blob, alt: "a", mime }) as { src: string }), true, mime);
+  const image = (input: Parameters<typeof imageItem>[0]) => {
+    const item = imageItem(input);
+    assert.equal(item.kind, "image");
+    return item;
+  };
+  for (const mime of ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]) assert.equal(opensOriginal(image({ src: blob, alt: "a", mime })), true, mime);
   for (const mime of ["image/svg+xml", "IMAGE/SVG+XML; charset=utf-8", "text/html", "application/pdf", "application/octet-stream", "", undefined])
-    assert.equal(opensOriginal(imageItem({ src: blob, alt: "a.png", mime }) as { src: string }), false, String(mime));
+    assert.equal(opensOriginal(image({ src: blob, alt: "a.png", mime })), false, String(mime));
   assert.equal(opensOriginal({ src: "BLOB:https://flowplan.test/1", mime: "image/svg+xml" }), false);
   // The server's own files keep it: they come with its headers.
-  assert.equal(opensOriginal(imageItem({ src: "/api/files/a", alt: "a.svg" }) as { src: string }), true);
+  assert.equal(opensOriginal(image({ src: "/api/files/a", alt: "a.svg" })), true);
 });
 
 test("the shown size: turned by a quarter, width and height change places; a crop is its part", () => {

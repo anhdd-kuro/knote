@@ -136,7 +136,7 @@ test("the chat's presence carries the end; a status set by hand wins", async () 
 });
 
 // Records written straight to the table, as an import leaves them.
-async function bulk(pageId: string, records: Record<string, unknown>[], recurrence = "") {
+async function bulk(pageId: string, records: Cells[], recurrence = "") {
   for (let i = 0; i < records.length; i += 200) {
     const some = records.slice(i, i + 200);
     await run(
@@ -168,14 +168,17 @@ test("the days read from the database leave out no time that touches the asked o
     "2027-06-08T23:59:59.999Z", "2027-06-09T00:00Z", "2027-06-09T13:30+14:00", "2027-06-08T12:30-12:00", "2027-06-10T12:00+12:45", "2027-06-09T23:59Z",
     "2027-06-10T00:00Z", "2027-06-10T13:59+14:00", "2027-06-09T11:59-12:00", "2027-06-09T10:00", "2027-06-09", "2027-05-01T08:00Z", "2027-08-01T08:00Z", "2027-05-01", "",
   ];
-  const records = times.flatMap((start) => times.map((end) => ({ start, end, people: [anna.id] }))).concat(times.map((start) => ({ start, people: [anna.id] }) as never));
+  const records: Cells[] = [
+    ...times.flatMap((start) => times.map((end) => ({ start, end, people: [anna.id] }))),
+    ...times.map((start) => ({ start, people: [anna.id] })),
+  ];
   await bulk(pageId, records);
   await bulk(pageId, [{ start: "2027-04-07T09:00Z", end: "2027-04-07T10:00Z", people: [anna.id] }], "weekly");
   for (const [from, to] of [[Date.UTC(2027, 5, 9), Date.UTC(2027, 5, 10)], [Date.UTC(2027, 5, 9, 11, 45), Date.UTC(2027, 5, 9, 12, 15)], [Date.UTC(2027, 5, 10), Date.UTC(2027, 5, 14)]]) {
     const touching = (await all<{ cells: string }>("SELECT cells FROM rows WHERE page_id=?", pageId))
       .map((r) => calendarRange({ cells: JSON.parse(r.cells) }, fields, views[0], "UTC"))
       .filter((r) => r?.timed && r.endMs > from && r.startMs < to)
-      .map((r) => [Math.max(r!.startMs, from), Math.min(r!.endMs, to)] as [number, number]);
+      .map<[number, number]>((r) => [Math.max(r!.startMs, from), Math.min(r!.endMs, to)]);
     assert.ok(touching.length);
     const { mergeBlocks } = await import("../modules/scheduling/freebusy");
     assert.deepEqual((await busyOfPeople([anna.id], wid, from, to)).get(anna.id)!.busy, mergeBlocks(touching, from, to));
@@ -219,12 +222,14 @@ test("requests for the status at the same time read the calendars once; a failed
   await transaction(async () => assert.equal((await calendarStatuses(wid, [ben.id], now)).size, 1));
   // Nor does it wait for one that began outside, which could wait for the transaction.
   forget();
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  const held = registerBusySource(async () => (inTransaction() || (await gate), new Map()));
+  const gate = Promise.withResolvers<void>();
+  const held = registerBusySource(async () => {
+    if (!inTransaction()) await gate.promise;
+    return new Map();
+  });
   const outside = calendarStatuses(wid, [ben.id], now);
   await transaction(async () => assert.equal((await calendarStatuses(wid, [ben.id], now)).size, 1));
-  release();
+  gate.resolve();
   assert.equal((await outside).size, 1);
   held();
   forgetCalendarStatus();

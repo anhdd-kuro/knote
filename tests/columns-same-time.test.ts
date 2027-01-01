@@ -33,14 +33,18 @@ test("two people who change the number of columns at the same time lose no text"
     const received = editor.state.doc.textContent;
     // This person's next change there puts the layout in order.
     let at = -1;
-    editor.state.doc.descendants((n, pos) => void (n.isText && n.text === "C" && (at = pos)));
+    editor.state.doc.descendants((n, pos) => { if (n.isText && n.text === "C") at = pos; });
     editor.view.dispatch(editor.state.tr.insertText("!", at));
     const count = editor.state.doc.child(1).type.name === "columns" ? editor.state.doc.child(1).childCount : 0;
     const text = editor.state.doc.textContent;
     editor.destroy();
     return { received, text, count };
   };
-  const layout = (doc: Y.Doc) => doc.getXmlFragment("default").get(1) as Y.XmlElement;
+  const layout = (doc: Y.Doc) => {
+    const element = doc.getXmlFragment("default").get(1);
+    assert.ok(element instanceof Y.XmlElement);
+    return element;
+  };
   const add = (text: string) => (doc: Y.Doc) => {
     const column = new Y.XmlElement("column"),
       paragraph = new Y.XmlElement("paragraph");

@@ -55,8 +55,8 @@ test("on SQLite a worker thread copies the database, complete and over what a ki
   assert.ok(!existsSync(`${file}-journal`));
   const copy = new DatabaseSync(file, { readOnly: true });
   try {
-    assert.equal((copy.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
-    assert.equal((copy.prepare("SELECT name FROM users WHERE id=?").get(uid) as { name: string }).name, "Grace");
+    assert.equal(copy.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
+    assert.equal(copy.prepare("SELECT name FROM users WHERE id=?").get(uid)?.name, "Grace");
   } finally {
     copy.close();
   }

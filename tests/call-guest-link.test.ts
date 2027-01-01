@@ -1,3 +1,4 @@
+import { z } from "zod";
 // A guest link for a running call (#974, modules/calls/call-guest-link.ts):
 // only the call's moderators make one, only with guest links switched on,
 // the same waiting room and rules as a meeting's guests, recording consent
@@ -245,7 +246,7 @@ test("only the server's own no sends a guest away, a restart or a full network d
     return sentAway(
       await ask("/api/meet/guest/wait").then(
         () => assert.fail("no error"),
-        (e: unknown) => e,
+        (e: Error) => e,
       ),
     );
   };
@@ -274,11 +275,11 @@ test("a tab that comes back asks the server itself: only its call, and a token o
   const { POST: meet } = await import("../app/api/meet/[...path]/handler");
   const session = id();
   await run("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)", createHash("sha256").update(session).digest("hex"), ben.id, "[]", Date.now() + 3600_000);
-  const send = async (post: (req: Request, context: { params: Promise<{ path: string[] }> }) => Promise<Response>, area: string, path: string, body: object) => {
+  const send = async (post: (req: Request, context: { params: Promise<{ path: string[] }> }) => Promise<Response>, area: string, path: string, body: Record<string, string>) => {
     const answer = await post(new Request(`https://flowplan.example.test/api/${area}/${path}`, { method: "POST", headers: { origin: "https://flowplan.example.test", "content-type": "application/json", cookie: `flowplan_session=${session}` }, body: JSON.stringify(body) }), {
       params: Promise.resolve({ path: path.split("/") }),
     });
-    return { status: answer.status, body: (await answer.json()) as { error?: string; kind?: string; call?: { id: string } } };
+    return { status: answer.status, body: z.looseObject({ error: z.string().optional(), kind: z.string().optional(), call: z.looseObject({ id: z.string() }).optional() }).parse(await answer.json()) };
   };
   const page = await newPage("Back again");
   const mc = id(),

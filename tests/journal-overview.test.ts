@@ -1,8 +1,11 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
 // The journal's own page (#2015): the range of the heatmap, the days by year
 // and month, the settings, and what each reader gets of the page properties
 // chosen for the list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -81,7 +84,7 @@ test("days by year and month, newest or oldest first; the first months are unfol
 const person = async (name: string): Promise<Identity> => {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name.toLowerCase()}@example.test`);
-  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 };
 const owner = await person("Olga"),
   editor = await person("Emil"),
@@ -90,8 +93,8 @@ const wid = await createWorkspace(owner.id, "Tagebuch");
 await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
 await run("INSERT INTO members VALUES(?,?,?)", wid, viewer.id, "viewer");
 const space = (await bootstrap(owner, wid)).spaces[0].id;
-const act = async (b: Record<string, unknown>, who = owner) => (await command(who, { workspaceId: wid, ...b })) as { id: string } & Record<string, unknown>;
-const journalId = (await act({ action: "page.create", spaceId: space, title: "Tagebuch", kind: "journal" })).id;
+const act = async <Input extends { action: string }>(b: Input, who = owner) => command(who, { workspaceId: wid, ...b });
+const journalId = createdResult(await act({ action: "page.create", spaceId: space, title: "Tagebuch", kind: "journal" })).id;
 const journal = async () => (await one<Page>("SELECT * FROM pages WHERE id=?", journalId))!;
 const roll = async (date: string) => {
   const dayId = (await rollJournal(owner, await journal(), date, date)).dayId;
@@ -100,13 +103,14 @@ const roll = async (date: string) => {
 };
 const first = await roll("2026-10-26"),
   second = await roll("2026-10-27");
-type Day = { id: string; excerpt: string; properties?: Record<string, unknown> };
-const daysFor = async (who = owner) => ((await pageData(who, journalId)) as unknown as { journal?: { days: Day[] } }).journal?.days;
+const dayData = z.looseObject({ id: z.string(), properties: z.record(z.string(), z.unknown()).optional() });
+const journalData = z.object({ journal: z.object({ days: z.array(dayData) }).optional() });
+const daysFor = async (who = owner) => journalData.parse(await pageData(who, journalId)).journal?.days;
 const dayFor = async (dayId: string, who = owner) => (await daysFor(who))!.find((d) => d.id === dayId)!;
-const property = async (input: Record<string, unknown>) => (await act({ action: "property.save", ...input })).id;
+const property = async (input: JsonMembers) => createdResult(await act({ action: "property.save", ...input })).id;
 
-const people = (await act({ action: "page.create", spaceId: space, title: "Personen", kind: "database" })).id;
-const record = async (title: string) => (await act({ action: "row.create", pageId: people, cells: { title } })).id;
+const people = createdResult(await act({ action: "page.create", spaceId: space, title: "Personen", kind: "database" })).id;
+const record = async (title: string) => createdResult(await act({ action: "row.create", pageId: people, cells: { title } })).id;
 const ada = await record("Ada"),
   secret = await record("Geheim");
 await run("UPDATE rows SET access='private',created_by=? WHERE id=?", owner.id, secret);
@@ -126,7 +130,7 @@ test("the overview's settings: everything on by default, checked, only for who m
   const next = (await journalSettings(journalId)).options;
   assert.deepEqual([next.showStreak, next.showTrends, next.showCounts, next.listMood, next.listExcerpt, next.dayOverview], [false, false, true, false, true, true]);
   // The day page learns whether it shows the squares.
-  assert.equal(((await pageData(owner, first)) as unknown as { journalDay: { options: { dayOverview: boolean } } }).journalDay.options.dayOverview, true);
+  assert.equal(z.object({ journalDay: z.object({ options: z.object({ dayOverview: z.boolean() }) }) }).parse(await pageData(owner, first)).journalDay.options.dayOverview, true);
   await assert.rejects(act({ action: "journal.settings", pageId: journalId, options: { showStreak: "yes" } }));
   await assert.rejects(act({ action: "journal.settings", pageId: journalId, options: { listProperties: "all" } }));
   await assert.rejects(act({ action: "journal.settings", pageId: journalId, options: { listTrackers: ["A B"] } }));
@@ -169,7 +173,7 @@ test("the properties of a day follow its lock and the PIN of its journal", async
   assert.ok(await inPinJournal(await journal()));
   assert.equal((await dayFor(first)).properties![weather], "Regen", "unlocked for whoever set it");
   const locked = await pageData(editor, journalId);
-  assert.ok((locked as { locked?: unknown }).locked);
-  assert.equal((locked as { journal?: unknown }).journal, undefined);
+  assert.ok("locked" in locked && locked.locked);
+  assert.equal("journal" in locked ? locked.journal : undefined, undefined);
   assert.ok(!JSON.stringify(locked).includes("Regen"));
 });

@@ -82,7 +82,7 @@ test("a selection that begins inside a numbered list keeps its numbers", () => {
 test("selected cells: a line per row, tabs between them", () => {
   const { editor } = editorOf("<table><tbody><tr><td><p>A</p></td><td><p>B</p></td></tr><tr><td><p>1</p></td><td><p>2</p></td></tr></tbody></table>");
   const cells: number[] = [];
-  editor.state.doc.descendants((node, pos) => void (node.type.name === "tableCell" && cells.push(pos)));
+  editor.state.doc.descendants((node, pos) => { if (node.type.name === "tableCell") cells.push(pos); });
   const text = (a: number, b: number) => {
     editor.view.dispatch(editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[a], cells[b])));
     return editor.view.serializeForClipboard(editor.state.selection.content()).text;

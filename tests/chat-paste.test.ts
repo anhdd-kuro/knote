@@ -110,7 +110,7 @@ test("lists copied from Word become lists with their levels", () => {
     `<p class=MsoListParagraph style='margin-left:18pt;mso-list:l0 level${level} lfo1'><span style='mso-list:Ignore'>${marker}<span>&nbsp;&nbsp;</span></span>${text}</p>`;
   const window = new Window();
   const before = globalThis.DOMParser;
-  globalThis.DOMParser = window.DOMParser as unknown as typeof DOMParser;
+  Object.assign(globalThis, { DOMParser: window.DOMParser });
   try {
     const plain = (html: string) => listsFromWordHtml(html).replace(/\s+/g, " ").trim();
     assert.equal(

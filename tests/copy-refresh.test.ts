@@ -6,8 +6,9 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const said: unknown[] = [];
-const worker = Object.assign(new EventTarget(), { controller: { postMessage: (data: unknown) => said.push(data) } });
+type WorkerRequest = { type: string };
+const said: WorkerRequest[] = [];
+const worker = Object.assign(new EventTarget(), { controller: { postMessage: (data: WorkerRequest) => said.push(data) } });
 class Stream {
   static last: Stream;
   onmessage: ((e: { data: string }) => void) | null = null;
@@ -19,24 +20,26 @@ class Stream {
 }
 Object.assign(globalThis, { window: win, document: win.document, HTMLElement: win.HTMLElement, Element: win.Element, Node: win.Node, Event: win.Event, CustomEvent: win.CustomEvent, EventSource: Stream });
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "", serviceWorker: worker }, configurable: true });
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { useWorkspaceSignals } = await import("../modules/ui/ui/use-workspace-signals");
 
-test("the server answers: the tree and the open page are loaded again, once", async () => {
-  const asked: unknown[] = [];
+test("the server answers: the tree and the open page are loaded again, once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  Object.assign(win, { setTimeout, clearTimeout });
+  const asked: { boot?: boolean; page?: boolean }[] = [];
   const openPage = { current: "p" };
-  const refresh = async (only: unknown) => void asked.push(only);
+  const refresh: Parameters<typeof useWorkspaceSignals>[3] = async (only) => { asked.push(only); };
   function App() {
     useWorkspaceSignals("u", "w", openPage, refresh);
     return null;
   }
-  const root = createRoot(win.document.body.appendChild(win.document.createElement("div")) as unknown as HTMLElement);
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
   await React.act(async () => root.render(React.createElement(App)));
   assert.deepEqual(said, [{ type: "flowplan-start" }]);
-  const wait = () => new Promise((resolve) => setTimeout(resolve, 1300));
+  const wait = () => React.act(async () => { t.mock.timers.tick(1300); });
   const answered = () => worker.dispatchEvent(new MessageEvent("message", { data: { type: "flowplan-answered" } }));
   // The start of the stream alone loads nothing: the page comes from the server.
   await React.act(async () => Stream.last.onmessage?.({ data: '{"type":"ready"}' }));

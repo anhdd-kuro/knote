@@ -325,10 +325,10 @@ test("exports: the current results as a static list or table, per reader", async
 test("a workspace full of other tasks hides none the block asks for: the limit counts what fits", async () => {
   // 1,100 open records in an older database and 20,480 tasks in one text.
   const big = await page("Altdaten", team, "database");
-  const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", tasksDb))!.fields) as { id: string }[];
+  const fields = (await schemaOf(tasksDb)).fields;
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify(fields), big);
   await run("UPDATE pages SET created_at='2000-01-01 00:00:00' WHERE id=?", big);
-  const add = (cells: Record<string, unknown>, position: number) =>
+  const add = (cells: Row["cells"], position: number) =>
     run("INSERT INTO rows(id,page_id,cells,position,created_by,content) VALUES(?,?,?,?,?,?)", id(), big, JSON.stringify(cells), position, anna.id, "<p>Text</p>");
   await transaction(async () => {
     for (let i = 0; i < 1100; i++) await add({ title: `Alt ${i}`, status: i % 2 ? "Done" : "Open", who: vera.id, due: day(5), prio: "Low" }, i);
@@ -387,7 +387,7 @@ test("a checkbox named like a cell's own key: a ticked entry of a checklist does
   const steps = [{ text: "Einladen", done: true }, { text: "Schreiben", done: false }];
   for (const [title, cells] of Object.entries({ Angefangen: { done: false }, Unberührt: {}, Fertig: { done: true } }))
     await act({ action: "row.create", pageId: list, cells: { title, steps, due: day(1), ...cells } });
-  const found = async (filter: Record<string, unknown>) => texts((await tasks({ assignee: "any", sources: "databases", scope: "page", scopeId: list, ...filter })).tasks).sort();
+  const found = async (filter: Partial<QueryTaskFilter>) => texts((await tasks({ assignee: "any", sources: "databases", scope: "page", scopeId: list, ...filter })).tasks).sort();
   assert.deepEqual(await found({ status: "open" }), ["Angefangen", "Unberührt"]);
   assert.deepEqual(await found({ status: "done" }), ["Fertig"]);
   // A last day no calendar has, or with none after it: compared as before.

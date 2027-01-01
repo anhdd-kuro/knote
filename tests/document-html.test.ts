@@ -1,3 +1,4 @@
+import { z } from "zod";
 // The HTML of a document as the server writes it with every save: without a
 // DOM, and for the blocks that changed only (modules/shared/html-writer.ts, stateHtml()).
 import { test } from "node:test";
@@ -12,14 +13,21 @@ import { cleanHtml, htmlState, jsonHtml, stateHtml } from "../modules/document-m
 import { htmlWriter } from "../modules/shared/html-writer";
 
 const schema = documentSchema();
-const window = new Window();
+function firstText(body: Y.XmlFragment, index: number) {
+  const block = body.get(index);
+  assert.ok(block instanceof Y.XmlElement);
+  const text = block.get(0);
+  assert.ok(text instanceof Y.XmlText);
+  return text;
+}
+const tab = new Window();
 // The same through a DOM, as an editor or a browser would write it.
-function throughDom(json: Record<string, unknown>) {
-  const wrap = window.document.createElement("div");
+function throughDom(json: { type: string; content: ReturnType<PMNode["toJSON"]>[] }) {
+  const wrap = document.createElement("div");
   DOMSerializer.fromSchema(schema).serializeFragment(
     PMNode.fromJSON(schema, json).content,
-    { document: window.document as unknown as Document },
-    wrap as unknown as HTMLElement,
+    { document },
+    wrap,
   );
   return wrap.innerHTML;
 }
@@ -27,19 +35,19 @@ const outcome = (write: () => string) => {
   try {
     return write();
   } catch (error) {
-    return `refused: ${(error as Error).message}`;
+    return `refused: ${error instanceof Error ? error.message : String(error)}`;
   }
 };
 
 // Values an attribute may hold, among them what has to be escaped and styles
 // a DOM writes in its own way.
-const VALUES: unknown[] = [undefined, null, "", `a & <b> "c" 'd'\u00a0\n&amp;`, "red", "#FF0000", "color:RED;background : url(x)", "center", 3, "3", true, false, [120], ["u1"], { icon: "star", rows: [1] }, '{"a":"<b>"}', "https://example.org/?a=1&b=2", "/api/files/x", "2026-01-31", "left; position: fixed"];
+const VALUES = [undefined, null, "", `a & <b> "c" 'd'\u00a0\n&amp;`, "red", "#FF0000", "color:RED;background : url(x)", "center", 3, "3", true, false, [120], ["u1"], { icon: "star", rows: [1] }, '{"a":"<b>"}', "https://example.org/?a=1&b=2", "/api/files/x", "2026-01-31", "left; position: fixed"];
 // Those of the type's attributes that may hold the value.
-const attrsOf = (type: NodeType | Mark["type"], value: unknown): Attrs =>
+const attrsOf = (type: NodeType | Mark["type"], value: (typeof VALUES)[number]): Attrs =>
   Object.fromEntries(
-    Object.keys((type.spec.attrs as object) || {})
-      .map((name) => [name, value])
-      .filter(([name]) => value !== undefined && !outcome(() => String(type.create({ [name as string]: value }))).startsWith("refused")),
+    Object.keys(type.spec.attrs || {})
+      .map((name): [string, typeof value] => [name, value])
+      .filter(([name]) => value !== undefined && !outcome(() => String(type.create({ [name]: value }))).startsWith("refused")),
   );
 const filled = (type: NodeType, attrs: Attrs): PMNode => {
   const text = schema.text('Text & <i> "q"\u00a0 ü 🎉');
@@ -48,7 +56,14 @@ const filled = (type: NodeType, attrs: Attrs): PMNode => {
   return type.createAndFill(attrs, type.validContent(Fragment.from(schema.nodes.paragraph.create(null, text))) ? schema.nodes.paragraph.create(null, text) : null) ?? type.create(attrs);
 };
 
-test("every block, every inline element and every mark is written as a DOM writes it", () => {
+test("every block, every inline element and every mark is written as a DOM writes it", (t) => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { value: tab.document, configurable: true });
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, "document", prior);
+    else Reflect.deleteProperty(globalThis, "document");
+    return tab.happyDOM.close();
+  });
   let written = 0;
   const compare = (node: PMNode, what: string) => {
     const json = { type: "doc", content: [node.toJSON()] };
@@ -64,7 +79,7 @@ test("every block, every inline element and every mark is written as a DOM write
     for (const value of VALUES) if (compare(filled(type, attrsOf(type, value)), `${type.name} ${JSON.stringify(value)}`)) shown++;
     assert.ok(shown, `${type.name} was written at least once`);
     // One attribute at a time: some hide the others.
-    for (const name of Object.keys((type.spec.attrs as object) || {}))
+    for (const name of Object.keys(type.spec.attrs || {}))
       for (const value of VALUES.slice(1)) if (name in attrsOf(type, value)) compare(filled(type, { [name]: value }), `${type.name}.${name} ${JSON.stringify(value)}`);
   }
   for (const type of Object.values(schema.marks))
@@ -96,9 +111,10 @@ test("a save writes the changed blocks and gives the HTML of the whole document"
   const parse = JSON.stringify;
   const save = (key = "page::1") => {
     parsed.length = 0;
-    const spy = t.mock.method(PMNode, "fromJSON", function (this: unknown, s: never, json: never) {
+    const spy = t.mock.method(PMNode, "fromJSON", (...args: Parameters<typeof PMNode.fromJSON>) => {
+      const [, json] = args;
       parsed.push(parse(json));
-      return Reflect.apply(original, PMNode, [s, json]) as PMNode;
+      return original(...args);
     });
     try {
       return stateHtml(doc, key);
@@ -114,10 +130,10 @@ test("a save writes the changed blocks and gives the HTML of the whole document"
   save();
   assert.equal(documents(), 0, "nothing changed");
   // A letter: one block.
-  ((body.get(10) as Y.XmlElement).get(0) as Y.XmlText).insert(2, "x & <b>");
+  firstText(body, 10).insert(2, "x & <b>");
   assert.equal(save(), whole(doc));
   assert.match(save(), /x &amp; &lt;b&gt;/);
-  ((body.get(10) as Y.XmlElement).get(0) as Y.XmlText).insert(2, "y");
+  firstText(body, 10).insert(2, "y");
   save();
   assert.equal(documents(), 1);
   // Deleted, moved and added blocks, and the one that stands twice.
@@ -157,7 +173,7 @@ test("the state writes the HTML that goes through the sanitizer as one", () => {
 test("a document nested deeper than the limit is saved as its text as a whole, save after save", () => {
   const doc = opened("<p>vor</p><p>nach</p>");
   const body = doc.getXmlFragment("default");
-  const edge = (body.get(0) as Y.XmlElement).get(0) as Y.XmlText;
+  const edge = firstText(body, 0);
   // Two elements per level (modules/shared/html-nesting.ts MAX_HTML_DEPTH).
   let into: Y.XmlFragment = body;
   for (let i = 0; i < 1010; i++) {
@@ -177,16 +193,21 @@ test("a document nested deeper than the limit is saved as its text as a whole, s
 });
 
 test("the writer takes any depth", () => {
-  const { document, root } = htmlWriter((css) => css);
-  let into = root as unknown as HTMLElement;
-  for (let i = 0; i < 20_000; i++) into = into.appendChild(document.createElement("div"));
+  const { document } = htmlWriter((css) => css);
+  const root = document.createElement("div");
+  let into = root;
+  for (let i = 0; i < 20_000; i++) {
+    const child = document.createElement("div");
+    assert.equal(into.appendChild(child), child);
+    into = child;
+  }
   into.appendChild(document.createTextNode("a & b"));
   assert.equal(root.innerHTML, `${"<div>".repeat(20_000)}a &amp; b${"</div>".repeat(20_000)}`);
 });
 
 test("what is kept of a save is its blocks, not the text they were cut out of", () => {
   setFlagsFromString("--expose-gc");
-  const collect = runInNewContext("gc") as () => void;
+  const collect = z.function().parse(runInNewContext("gc"));
   const used = () => (collect(), process.memoryUsage().heapUsed);
   const long = "Wort ".repeat(300);
   const doc = opened("");

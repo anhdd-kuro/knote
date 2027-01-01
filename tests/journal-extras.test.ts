@@ -141,8 +141,8 @@ test("words are counted as those of the plain text", () => {
 });
 
 test("the excerpts of all days read a linked page once, with the title it has now", async () => {
-  const j = ((await command(user, { action: "page.create", workspaceId: wid, spaceId: space, title: "Viele Tage", kind: "journal" })) as { id: string }).id;
-  const target = ((await command(user, { action: "page.create", workspaceId: wid, spaceId: space, title: "Altes Ziel" })) as { id: string }).id;
+  const j = (createdResult(await command(user, { action: "page.create", workspaceId: wid, spaceId: space, title: "Viele Tage", kind: "journal" }))).id;
+  const target = (createdResult(await command(user, { action: "page.create", workspaceId: wid, spaceId: space, title: "Altes Ziel" }))).id;
   const add = async (n: number, html: string) => {
     const pageId = id(),
       date = `2025-03-${String(n).padStart(2, "0")}`;

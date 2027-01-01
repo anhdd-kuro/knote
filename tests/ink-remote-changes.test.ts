@@ -67,7 +67,7 @@ test("a sheet deleted elsewhere while its save is on the way is not saved again"
     editor.change("a", () => [stroke("mine")]);
   });
   let done!: Promise<boolean>;
-  await act(async () => void (done = sync.flush()));
+  await act(async () => { done = sync.flush(); });
   assert.equal(saves, 1);
   await act(async () => {
     sync.forget("a");
@@ -77,7 +77,7 @@ test("a sheet deleted elsewhere while its save is on the way is not saved again"
     answer();
     await done;
   });
-  await act(async () => void (await sync.flush()));
+  await act(async () => { await sync.flush(); });
   assert.equal(saves, 1);
   assert.equal(sync.has("a"), false);
   assert.equal(sync.status, "saved");

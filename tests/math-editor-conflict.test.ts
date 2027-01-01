@@ -7,33 +7,35 @@ import assert from "node:assert/strict";
 import { closeWindow, editorOf, type TestEditor } from "./helpers/document-editor";
 import type { MathTarget } from "../modules/math/ui/math-editor";
 
-const g = globalThis as Record<string, unknown>;
-const win = g.window as Window & typeof globalThis;
-for (const key of ["location", "sessionStorage", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "NodeFilter", "MouseEvent", "FocusEvent"]) g[key] ??= (win as unknown as Record<string, unknown>)[key];
+document.documentElement.lang = "de";
+const g: typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } = globalThis;
+const win = g.window;
+for (const key of ["location", "sessionStorage", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "NodeFilter", "MouseEvent", "FocusEvent"] as const) if (g[key] == null) Object.assign(g, { [key]: win[key] });
 g.matchMedia = win.matchMedia.bind(win);
 g.IS_REACT_ACT_ENVIRONMENT = true;
 after(() => closeWindow());
 
 const { act, createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
 const { MathEditorDialog } = await import("../modules/math/ui/math-editor");
 
 const HTML = '<p>Eins <span data-math="a"></span> zwei <span data-math="b"></span></p>';
 const formulas = (editor: TestEditor) => {
   const out: { pos: number; expression: string }[] = [];
-  editor.state.doc.descendants((node, pos) => void (/^math/.test(node.type.name) && out.push({ pos, expression: node.attrs.expression })));
+  editor.state.doc.descendants((node, pos) => { if (node.type.name.startsWith("math")) out.push({ pos, expression: node.attrs.expression }); });
   return out;
 };
 // As the formula's node view asks: its place now, none once it is gone.
 const target = (editor: TestEditor, expression: string) => ({ type: "mathInline" as const, expression, getPos: () => formulas(editor).find((f) => f.expression === expression)?.pos });
-const wait = (ms = 0) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+const wait = (ms = 0) => act(async () => { await new Promise((done) => setTimeout(done, ms)); });
 
 async function opened(editor: TestEditor, expression: string, first: MathTarget = target(editor, expression)) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   let closed = 0;
-  const show = (at: MathTarget) => act(async () => root.render(h(MathEditorDialog, { editor: editor as never, target: at, onClose: () => void closed++ })));
+  const show = (at: MathTarget) => act(async () => root.render(h(LocaleProvider, { locale: "de", children: h(MathEditorDialog, { editor, target: at, onClose: () => { closed++; } }) })));
   await show(first);
   const field = () => host.querySelector("textarea")!;
   return {

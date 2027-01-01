@@ -435,7 +435,7 @@ test("other requests get their turn while a restore converts its pages", async (
   const spaceId = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", from))!.id;
   const count = 30;
   for (let i = 0; i < count; i++) {
-    const made = (await command(owner, { action: "page.create", workspaceId: from, spaceId, title: `Page ${i}` })) as { id: string };
+    const made = createdResult(await command(owner, { action: "page.create", workspaceId: from, spaceId, title: `Page ${i}` }));
     const html = `<p>Text ${i}</p>`;
     await run("UPDATE documents SET html=?,state=? WHERE page_id=?", html, htmlState(html), made.id);
     await run("INSERT INTO snapshots(id,page_id,state,html,title,created_by,created_at,kind) VALUES(?,?,?,?,?,?,?,'manual')", id(), made.id, htmlState(`<p>Earlier ${i}</p>`), `<p>Earlier ${i}</p>`, `Page ${i}`, owner.id, "2026-01-02 03:04:05");

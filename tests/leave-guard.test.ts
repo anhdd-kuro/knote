@@ -18,7 +18,7 @@ Object.assign(globalThis, {
   location: { get href() { return entries[index].url; }, get hash() { return hash(); } },
   history: {
     state: null,
-    replaceState: (_: unknown, __: string, url: string) => void (entries[index] = { ...entries[index], url }),
+    replaceState: (_: null, __: string, url: string) => { entries[index] = { ...entries[index], url }; },
     go: (by: number) => {
       index += by;
       changed();
@@ -41,7 +41,7 @@ const { holdPlace, leaveFreely, leavesUnsaved, mayLeave } = await import("../mod
 // The workspace's own listener, there long before something is unsaved. An
 // event of the window reaches its listeners in the order they were added,
 // here as in the browsers.
-win.addEventListener("hashchange", () => void heard.push(hash()));
+win.addEventListener("hashchange", () => { heard.push(hash()); });
 const hold = (exact?: boolean) => holdPlace({ ask, exact });
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 

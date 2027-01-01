@@ -18,7 +18,7 @@ test("which keys and input events undo and redo", () => {
 
 // #1987: after an undo by key the browser gets its step once the keys rest,
 // only while there is something to redo, and never while an IME composes.
-test("the menu's redo after an undo by key: when it is prepared", async () => {
+test("the menu's redo after an undo by key: when it is prepared", async (t) => {
   const { Window } = await import("happy-dom");
   const window = new Window();
   const { Schema } = await import("@tiptap/pm/model");
@@ -28,30 +28,41 @@ test("the menu's redo after an undo by key: when it is prepared", async () => {
   let state = EditorState.create({ schema, plugins: [history()] });
   state = state.apply(state.tr.insertText("a"));
   const asked: string[] = [];
+  Object.assign(globalThis, { document: window.document, window, MutationObserver: window.MutationObserver });
+  const { EditorView } = await import("@tiptap/pm/view");
+  const view = new EditorView(document.body, { state });
+  t.after(() => view.destroy());
+  view.dom.tabIndex = 0;
+  view.dom.focus();
+  let composing = false;
+  Object.defineProperty(view, "composing", { get: () => composing });
   const doc = window.document;
-  const dom = doc.createElement("div");
-  dom.setAttribute("contenteditable", "true");
-  dom.tabIndex = 0;
-  doc.body.append(dom);
-  dom.focus();
-  // The first thing keepNativeRedo() looks at.
-  Object.defineProperty(doc, "defaultView", { get: () => (asked.push("prepared"), null) });
-  const view = { get state() { return state; }, dom, composing: false, editable: true, isDestroyed: false } as unknown as Parameters<typeof keepNativeRedoAfterKeys>[0] & { composing: boolean };
-  const rest = () => new Promise((done) => setTimeout(done, REDO_AFTER_KEYS_MS + 50));
+  const original = Object.getOwnPropertyDescriptor(doc, "defaultView");
+  Object.defineProperty(doc, "defaultView", { configurable: true, get: () => {
+    asked.push("prepared");
+    return null;
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(doc, "defaultView", original);
+    else Reflect.deleteProperty(doc, "defaultView");
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const rest = () => t.mock.timers.tick(REDO_AFTER_KEYS_MS);
   assert.equal(editorCanRedo(view), false);
   keepNativeRedoAfterKeys(view);
-  await rest();
+  rest();
   assert.deepEqual(asked, [], "nothing to redo");
-  undo(state, (tr) => (state = state.apply(tr)));
+  undo(state, (tr) => view.updateState(state.apply(tr)));
+  asked.length = 0;
   assert.equal(editorCanRedo(view), true);
-  (view as { composing: boolean }).composing = true;
+  composing = true;
   keepNativeRedoAfterKeys(view);
-  await rest();
+  rest();
   assert.deepEqual(asked, [], "an IME composes");
-  (view as { composing: boolean }).composing = false;
+  composing = false;
   keepNativeRedoAfterKeys(view);
   keepNativeRedoAfterKeys(view);
   assert.deepEqual(asked, [], "not in the keystroke");
-  await rest();
+  rest();
   assert.deepEqual(asked, ["prepared"], "once");
 });

@@ -3,6 +3,7 @@ import { test, after } from "node:test";
 import type { AiInstanceSettings } from "../modules/ai/settings";
 import { z } from "zod";
 import assert from "node:assert/strict";
+import { scheduler } from "node:timers/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -338,7 +339,7 @@ test("values side by side: four at once, two of one person, never two of one rec
       running.add(job);
       assert.ok([...running].filter((j) => j.user_id === job.user_id).length <= 2);
       most = Math.max(most, running.size);
-      await new Promise((ready) => setTimeout(ready, 2));
+      await scheduler.yield();
       running.delete(job);
       done.push(job);
     });
@@ -359,7 +360,8 @@ test("values side by side: four at once, two of one person, never two of one rec
     inTurn([...of("a", 5), ...of("b", 5)], () => false, async (job) => {
       running++;
       started++;
-      await new Promise((ready) => setTimeout(ready, job.row_id === "a0" ? 1 : 10));
+      if (job.row_id === "a0") await Promise.resolve();
+      else await scheduler.yield();
       running--;
       if (job.row_id === "a0") throw new Error("database gone");
     }),

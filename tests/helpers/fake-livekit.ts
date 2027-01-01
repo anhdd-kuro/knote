@@ -7,7 +7,7 @@ export const ConnectionQuality = { Excellent: "excellent", Good: "good", Poor: "
 export const VideoQuality = { LOW: 0, MEDIUM: 1, HIGH: 2 } as const;
 export const Track = { Source: { Microphone: "microphone", Camera: "camera", ScreenShare: "screen_share", ScreenShareAudio: "screen_share_audio" }, Kind: { Audio: "audio", Video: "video" } } as const;
 export class LocalVideoTrack {}
-export const RoomEvent = new Proxy({} as Record<string, string>, { get: (_, name) => String(name) });
+export const RoomEvent = new Proxy<Record<string, string>>({}, { get: (_, name) => String(name) });
 export class Room {
   static all: Room[] = [];
   // The media server is away: no connection comes about.

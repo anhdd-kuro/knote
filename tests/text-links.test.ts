@@ -152,7 +152,10 @@ test("a request reads what was just edited and leaves a large backlog to the bac
   assert.ok(left > 0 && left <= 1450, `${left} left`);
   // Whoever starts the background while it runs joins it; others get their turn.
   let turns = 0;
-  const turn = () => void (turns++, (next = setImmediate(turn)));
+  const turn = () => {
+    turns++;
+    next = setImmediate(turn);
+  };
   let next = setImmediate(turn);
   await Promise.all([keepTextLinks(), keepTextLinks(), refreshTextLinks()]);
   clearImmediate(next);

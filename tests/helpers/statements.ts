@@ -6,11 +6,11 @@ export async function statementsOf<T>(fn: () => Promise<T>): Promise<{ result: T
   const db = database();
   const { all, one, run } = db;
   const statements: string[] = [];
-  const noted = (call: (sql: string, ...params: Param[]) => unknown) =>
-    ((sql: string, ...params: Param[]) => {
+  const noted = <Result>(call: (sql: string, ...params: Param[]) => Promise<Result>) =>
+    (sql: string, ...params: Param[]) => {
       statements.push(sql);
       return call.call(db, sql, ...params);
-    }) as never;
+    };
   Object.assign(db, { all: noted(all), one: noted(one), run: noted(run) });
   try {
     return { result: await fn(), statements };

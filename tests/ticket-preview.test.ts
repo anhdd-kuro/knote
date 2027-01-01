@@ -1,6 +1,7 @@
 // The preview of the numbers an import takes over (modules/databases/ui/ticket-numbers.tsx,
 // useTicketPreview): always of the column chosen now, also when two columns
 // begin with the same values.
+import { z } from "zod";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
@@ -16,12 +17,12 @@ const { useTicketPreview } = await import("../modules/databases/ui/ticket-number
 
 test("a column that begins like the one before gets its own preview, the same one is asked for once", async () => {
   let asked = 0;
-  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+  globalThis.fetch = async (_url, init) => {
     asked++;
-    const { numbers } = JSON.parse(String(init.body)) as { numbers: string[] };
+    const { numbers } = z.object({ numbers: z.array(z.string()) }).parse(JSON.parse(String(init?.body)));
     const taken = numbers.filter(Boolean).length;
     return Response.json({ next: 1, highest: 0, preview: { taken, invalid: numbers.length - taken, duplicates: 0, highest: 0, prefix: null } });
-  }) as typeof fetch;
+  };
   let taken: number | undefined;
   const View = ({ numbers }: { numbers: string[] }) => {
     const answer = useTicketPreview("page", { numbers });
@@ -31,7 +32,6 @@ test("a column that begins like the one before gets its own preview, the same on
   const root = createRoot(document.createElement("div"));
   const show = async (numbers: string[]) => {
     await act(async () => root.render(createElement(View, { numbers })));
-    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
   };
   // Both empty in their first 60 rows.
   const empty = Array<string>(60).fill("");

@@ -26,7 +26,7 @@ async function user(name: string, zone?: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name.toLowerCase()}@example.com`);
   if (zone) await setDeviceZone(uid, zone);
-  return { id: uid, name, email: `${name.toLowerCase()}@example.com`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name.toLowerCase()}@example.com`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const anna = await user("Anna", "Europe/Berlin"),
   ben = await user("Ben", "America/Los_Angeles"),
@@ -36,13 +36,23 @@ const wid = await createWorkspace(anna.id, "Team");
 for (const p of [ben, cleo]) await run("INSERT INTO members VALUES(?,?,?)", wid, p.id, "editor");
 await command(anna, { action: "workspace.modules", workspaceId: wid, turnOn: ["scheduling"] });
 
-const plan = async (body: Record<string, unknown>) =>
-  (await meetings.createMeeting(anna, { workspaceId: wid, title: "Team day", start: "2031-03-12T00:00", timeZone: "Europe/Berlin", duration: 1440, allDay: true, remindMin: morning, members: [], ...body }, NOW)) as string | { id: string };
-const planned = async (body: Record<string, unknown>) => {
-  const made = await plan(body);
-  return typeof made === "string" ? made : made.id;
+type MeetingChanges = {
+  title?: string;
+  members?: string[];
+  remindMin?: number;
+  timeZone?: string;
+  start?: string;
+  allDay?: boolean;
+  duration?: number;
+  rule?: { freq: string; interval: number; count: number };
 };
-const change = (meetingId: string, body: Record<string, unknown>) => meetings.updateMeeting(anna, { meetingId, ...body }, NOW);
+const plan = async (body: MeetingChanges) =>
+  await meetings.createMeeting(anna, { workspaceId: wid, title: "Team day", start: "2031-03-12T00:00", timeZone: "Europe/Berlin", duration: 1440, allDay: true, remindMin: morning, members: [], ...body }, NOW);
+const planned = async (body: MeetingChanges) => {
+  const made = await plan(body);
+  return made.id;
+};
+const change = (meetingId: string, body: MeetingChanges) => meetings.updateMeeting(anna, { meetingId, ...body }, NOW);
 // Who is reminded in the round at `iso`; the notes are gone afterwards.
 async function round(iso: string) {
   await run("DELETE FROM notifications");
@@ -50,7 +60,7 @@ async function round(iso: string) {
   const names = (await all<{ name: string }>("SELECT u.name FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.subtype='meeting_reminder' ORDER BY u.name")).map((r) => r.name);
   return names;
 }
-const clear = async () => void (await run("DELETE FROM sched_meetings"));
+const clear = async () => { await run("DELETE FROM sched_meetings"); };
 
 test("the morning of the day at 9:00 and the evening before at 18:00, also when the clocks change", () => {
   // Berlin, 30 March 2031: 2:00 becomes 3:00; 26 October 2031: 3:00 becomes 2:00.

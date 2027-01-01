@@ -1,3 +1,4 @@
+import { z } from "zod";
 // Mail checked by the server (#1981, modules/mail/mail-fetch.ts, /api/mail/fetch)
 // against a local IMAP server over real TLS (tests/helpers/fake-mail-server.ts):
 // who may switch it on, that the sign-in never comes out, when it goes, the
@@ -29,7 +30,7 @@ const HOST = "mail.example.org";
 const skip = hasOpenssl ? false : "needs openssl";
 const server = hasOpenssl ? await FakeMailServer.start({ host: HOST, user: "anna@example.org", password: "imap-secret-1" }) : null!;
 after(() => server?.close());
-const reach = (extra: object = {}) =>
+const reach = (extra: Parameters<typeof setMailRelayTestOptions>[0] = {}) =>
   setMailRelayTestOptions({ allowLoopback: true, ports: [server.imapPort], ca: server.caPem, lookup: async (host) => (host === HOST ? ["127.0.0.1"] : host === "inside.example.org" ? ["10.0.0.7"] : Promise.reject(new Error("ENOTFOUND"))), ...extra });
 if (server) reach();
 await saveInstanceSettings({ mailClient: true });
@@ -43,13 +44,21 @@ async function person(name: string) {
   return { id: uid, workspace: await createWorkspace(uid, name), cookie: `flowplan_session=${token}` };
 }
 type Person = Awaited<ReturnType<typeof person>>;
-type Answer = { error?: string; accounts: { accountId: string; state: string; unread: number; checkedAt: number; attachments: boolean; note: string | null; folder: { id: string; title: string } | null }[] };
-async function post(who: Person | null, body: object, headers: Record<string, string> = {}) {
-  const response = await handler.POST(new Request(`${ORIGIN}/api/mail/fetch`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "accept-language": "en", ...(who ? { cookie: who.cookie } : {}), ...headers }, body: JSON.stringify(body) }));
-  return { status: response.status, body: (await response.json()) as Answer };
+const answer = z.looseObject({
+  error: z.string().optional(),
+  accounts: z.array(z.looseObject({
+    accountId: z.string(), state: z.string(), unread: z.number(), checkedAt: z.number().nullable(),
+    attachments: z.boolean(), note: z.string().nullable(), folder: z.looseObject({ id: z.string(), title: z.string() }).nullable(),
+  })),
+});
+async function post(who: Person | null, body: Record<string, string | number | boolean>, headers: Record<string, string> = {}) {
+  const response = await handler.POST(new Request(`${ORIGIN}/api/mail/fetch`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "accept-language": "en", ...(!!(who) && { cookie: who.cookie }), ...headers }, body: JSON.stringify(body) }));
+  const payload = await response.json();
+  const result = response.ok ? answer.parse(payload) : answer.partial({ accounts: true }).parse(payload);
+  return { status: response.status, body: result };
 }
 const signIn = { accountId: "acc1", host: HOST, user: "anna@example.org", password: "imap-secret-1" };
-const row = async (who: Person) => await one<Record<string, unknown>>("SELECT * FROM mail_fetch WHERE user_id=?", who.id);
+const row = async (who: Person) => await one<{ unread: number; next_at: number; state: string; failures: number; note: string | null; folder_id: string | null }>("SELECT * FROM mail_fetch WHERE user_id=?", who.id);
 let clock = Date.now();
 // The next check, `minutes` later than the last.
 const later = (minutes = 6) => fetcher.mailFetchRound((clock += minutes * 60_000));
@@ -97,7 +106,7 @@ test("switched on: only by the person's session, checked first, sealed, never an
   assert.equal(await row(anna), undefined, "nothing kept of a refused sign-in");
   const on = await post(anna, { action: "on", ...signIn });
   assert.equal(on.status, 200, on.body.error);
-  assert.deepEqual(on.body.accounts.map((a) => [a.accountId, a.state, a.unread, a.attachments]), [["acc1", "ok", 2, false]]);
+  assert.deepEqual(on.body.accounts!.map((a) => [a.accountId, a.state, a.unread, a.attachments]), [["acc1", "ok", 2, false]]);
   const stored = JSON.stringify(await row(anna));
   for (const secret of ["imap-secret-1", "anna@example.org", HOST]) {
     assert.ok(!stored.includes(secret), `${secret} is sealed`);
@@ -111,7 +120,7 @@ test("switched on: only by the person's session, checked first, sealed, never an
   await post(ben, { action: "off", accountId: "acc1" });
   assert.ok(await row(anna), "another person's switch reaches only their own");
   // The bootstrap carries the count for the locked Mail tab.
-  assert.deepEqual((await mailClientBoot({ id: anna.id } as never))!.fetch!.map((f) => [f.accountId, f.unread]), [["acc1", 2]]);
+  assert.deepEqual((await mailClientBoot({ id: anna.id }))!.fetch!.map((f) => [f.accountId, f.unread]), [["acc1", 2]]);
   await post(anna, { action: "off", accountId: "acc1" });
   assert.equal(await row(anna), undefined);
 });
@@ -157,17 +166,17 @@ test("the checks: every five minutes, less often while it fails, paused by a ref
   await later(21);
   assert.deepEqual([(await row(anna))!.state, (await row(anna))!.failures], ["ok", 0]);
   // The password was changed at the provider.
-  (server as { password: string }).password = "imap-secret-2";
+  server.changePassword("imap-secret-2");
   await later();
   assert.equal((await row(anna))!.state, "auth");
   assert.equal(await later(60 * 24), 0, "paused");
-  assert.deepEqual((await mailClientBoot({ id: anna.id } as never))!.fetch, [], "and no longer counted");
-  assert.equal((await post(anna, { action: "renew", ...signIn })).body.accounts[0].state, "auth", "the old one still does not work");
-  assert.equal((await post(anna, { action: "renew", ...signIn, password: "imap-secret-2" })).body.accounts[0].state, "ok");
-  (server as { password: string }).password = "imap-secret-1";
+  assert.deepEqual((await mailClientBoot({ id: anna.id }))!.fetch, [], "and no longer counted");
+  assert.equal((await post(anna, { action: "renew", ...signIn })).body.accounts![0].state, "auth", "the old one still does not work");
+  assert.equal((await post(anna, { action: "renew", ...signIn, password: "imap-secret-2" })).body.accounts![0].state, "ok");
+  server.changePassword("imap-secret-1");
   // Renewing never switches on.
   await post(anna, { action: "off", accountId: "acc1" });
-  assert.deepEqual((await post(anna, { action: "renew", ...signIn })).body.accounts, []);
+  assert.deepEqual((await post(anna, { action: "renew", ...signIn })).body.accounts!, []);
 });
 
 test("attachments: from then on, once, into a private folder, without the pictures of the text", { skip }, async () => {
@@ -179,7 +188,7 @@ test("attachments: from then on, once, into a private folder, without the pictur
   assert.equal((await post(anna, { action: "attachments", accountId: "acc1", on: true, workspaceId: ben.workspace })).status, 403, "not into a workspace of others");
   const on = await post(anna, { action: "attachments", accountId: "acc1", on: true, workspaceId: anna.workspace });
   assert.equal(on.status, 200, on.body.error);
-  const folder = on.body.accounts[0].folder!;
+  const folder = on.body.accounts![0].folder!;
   assert.equal(folder.title, "Mail attachments");
   const space = await one<{ visibility: string; owner_id: string }>("SELECT s.visibility,s.owner_id FROM spaces s JOIN pages p ON p.space_id=s.id WHERE p.id=?", folder.id);
   assert.deepEqual([space!.visibility, space!.owner_id], ["private", anna.id]);
@@ -214,7 +223,7 @@ test("attachments: from then on, once, into a private folder, without the pictur
 test("attachments: limits of uploads hold; a full storage waits and goes on; a shared folder gets nothing more", { skip }, async () => {
   const anna = await person("Anna");
   await post(anna, { action: "on", ...signIn });
-  const folder = (await post(anna, { action: "attachments", accountId: "acc1", on: true, workspaceId: anna.workspace })).body.accounts[0].folder!;
+  const folder = (await post(anna, { action: "attachments", accountId: "acc1", on: true, workspaceId: anna.workspace })).body.accounts![0].folder!;
   clock = Date.now();
   await saveInstanceSettings({ maxUploadMb: 1 });
   server.deliver("INBOX", mail("big", ["big.bin", randomBytes(1_600_000)], ["small.txt", "small"]));
@@ -273,7 +282,7 @@ test("the sign-in goes with the vault, a disabled account and the operator's swi
   assert.equal((await row(eva))!.state, "auth");
   process.env.FLOWPLAN_MAIL_FETCH = "off";
   try {
-    assert.equal((await mailClientBoot({ id: dora.id } as never))!.fetch, null);
+    assert.equal((await mailClientBoot({ id: dora.id }))!.fetch, null);
     const refused = await post(eva, { action: "on", ...signIn });
     assert.deepEqual([refused.status, refused.body.error], [403, "Checking mail on the server is switched off on this instance."]);
     await fetcher.mailFetchRound(Date.now());

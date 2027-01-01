@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -149,6 +150,7 @@ test("a later e-mail delivered to the same address resolves earlier failures to 
 test("a long queue: account links and invitations first, a few at once, one address after the other, each once", async () => {
   const order: string[] = [];
   const open = new Map<string, number>();
+  const firstGroup = Promise.withResolvers<void>();
   let atOnce = 0,
     most = 0;
   mail.setMailSender(async (m) => {
@@ -159,7 +161,9 @@ test("a long queue: account links and invitations first, a few at once, one addr
     order.push(`${to} ${m.subject}`);
     // What is queued while the others are on their way does not wait for them all.
     if (order.length === 10) await mail.queueLinkMail({ to: "reset@example.org", subject: "Reset", title: "Reset", lines: [], label: "Go", url: "https://flowplan.example.test/x" });
-    await new Promise((done) => setTimeout(done, 5));
+    if (order.length === 3) firstGroup.resolve();
+    await firstGroup.promise;
+    await setImmediate();
     atOnce--;
     open.set(to, 0);
   });
@@ -184,7 +188,7 @@ test("two runs at the same time send nothing twice", async () => {
   const got: string[] = [];
   mail.setMailSender(async (m) => {
     got.push(m.subject);
-    await new Promise((done) => setTimeout(done, 1));
+    await setImmediate();
   });
   for (let i = 0; i < 30; i++) await mail.queueMail(`p${i}@example.org`, `Mail ${i}`, "x", "x");
   await Promise.all([mail.flushMailQueue(), mail.flushMailQueue()]);
@@ -222,9 +226,9 @@ test("a run that fails in between ends only once nothing is on its way any more"
     calls++;
     open++;
     try {
-      // What the queue cannot even write down as an error.
-      if (calls === 1) throw { get message() { throw new Error("queue broken"); } };
-      await new Promise((done) => setTimeout(done, 30));
+      // Message extraction tolerates throwing getters. Fail the check for a server outage instead.
+      if (calls === 1) throw { get code() { throw new Error("queue broken"); } };
+      await setImmediate();
     } finally {
       open--;
     }

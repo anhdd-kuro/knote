@@ -23,7 +23,7 @@ const DAY = 86_400_000;
 async function person(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const owner = await person("fu-owner"),
   second = await person("fu-second"),
@@ -47,15 +47,15 @@ async function install(wid: string, slug: string, version: number, name = slug, 
 // The Marketplace's public list.
 let list: { slug: string; version: unknown; minVersion?: string }[] | null = [];
 const asked: { url: string; init: RequestInit }[] = [];
-const market = (async (url: string, init: RequestInit) => {
+const market: typeof fetch = async (url, init = {}) => {
   asked.push({ url: String(url), init });
   if (!list) return new Response("down", { status: 503 });
   const p = new URL(String(url)).searchParams;
   const offset = Number(p.get("offset")),
     limit = Number(p.get("limit"));
   return Response.json({ templates: list.slice(offset, offset + limit), total: list.length });
-}) as unknown as typeof fetch;
-const refused = (fn: () => Promise<unknown>, status: number) => assert.rejects(fn, (e: { status?: number }) => e.status === status);
+};
+const refused = <T>(fn: () => Promise<T>, status: number) => assert.rejects(fn, (e: { status?: number }) => e.status === status);
 
 beforeEach(async () => {
   await run("DELETE FROM instance_state WHERE key='flowletCatalog' OR key LIKE 'flowletUpdates:%'");
@@ -132,8 +132,8 @@ test("who may ask and who may switch it on", async () => {
   await refused(() => checkFlowletUpdates(editor, { workspaceId: wid }, market, T0), 403);
   await refused(() => setFlowletUpdatesDaily(editor, { workspaceId: wid, daily: true }), 403);
   await refused(() => flowletUpdatesAction(editor, { workspaceId: wid, daily: true }), 403);
-  await refused(() => flowletUpdatesAction({ ...owner, demo: true } as Identity, { workspaceId: wid, daily: true }), 403);
-  await refused(() => checkFlowletUpdates({ ...owner, apiScope: "read" } as Identity, { workspaceId: wid }, market, T0), 403);
+  await refused(() => flowletUpdatesAction({ ...owner, demo: true }, { workspaceId: wid, daily: true }), 403);
+  await refused(() => checkFlowletUpdates({ ...owner, apiScope: "read" }, { workspaceId: wid }, market, T0), 403);
   await saveInstanceSettings({ flowlets: false });
   await refused(() => checkFlowletUpdates(owner, { workspaceId: wid }, market, T0), 403);
   assert.equal(await flowletUpdates(owner, wid), null);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -17,7 +17,6 @@ const { identityFromToken } = await import("../modules/auth/auth");
 const { command } = await import("../modules/api/api");
 const templates = await import("../modules/notifications/notification-templates");
 const { createWebhook, updateWebhook, listWebhooks, flushWebhooks, processDigests, testWebhook } = await import("../modules/notifications/webhooks");
-const { runtime } = await import("../modules/notifications/webhook-emit");
 const { receiveSlackEvent, verifySlackSignature, slackToPlain } = await import("../modules/api/slack-replies");
 const { localClock } = await import("../modules/notifications/notification-events");
 const { enterContentLocale } = await import("../modules/platform/content-locale");
@@ -203,19 +202,18 @@ await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 server.unref();
 const base = `http://127.0.0.1:${tcpAddress(server.address()).port}`;
 process.env.FLOWPLAN_WEBHOOK_ALLOW_PRIVATE = "true";
-async function settle() {
-  const deadline = Promise.withResolvers<never>();
-  const timer = setTimeout(() => deadline.reject(new Error("Webhook dispatch did not finish")), 10_050);
-  try {
-    while (runtime.flowplanHookRun) await Promise.race([runtime.flowplanHookRun, deadline.promise]);
-  } finally {
-    clearTimeout(timer);
-  }
+async function settle(t: TestContext) {
+  // A delivery is claimed before the HTTP response arrives. Advancing the
+  // queue clock during that interval would let a second worker claim it.
+  await t.waitFor(async () => {
+    const pending = await all("SELECT id FROM webhook_deliveries WHERE delivered_at IS NULL");
+    assert.deepEqual(pending, []);
+  }, { timeout: 10_050 });
 }
 const lastBody = async (hookId: string) =>
   JSON.parse((await one<{ body: string }>("SELECT body FROM webhook_deliveries WHERE webhook_id=? ORDER BY seq DESC LIMIT 1", hookId))!.body);
 
-test("chat webhooks render at delivery; record done, comments and the test message", async () => {
+test("chat webhooks render at delivery; record done, comments and the test message", async (t) => {
   const slack = await createWebhook(ana, {
     workspaceId: wid,
     url: `${base}/slack`,
@@ -227,7 +225,7 @@ test("chat webhooks render at delivery; record done, comments and the test messa
   const row = createdResult(await command(ana, { action: "row.create", pageId: db, cells: { title: "Angebot", status: "In Arbeit" } })).id;
   const version = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", row))!.version;
   await command(ana, { action: "row.update", pageId: db, rowId: row, version, cells: { status: "Erledigt" } });
-  await settle();
+  await settle(t);
   await flushWebhooks(Date.now() + 3600_000);
   const slackPosts = received.filter((r) => r.url === "/slack").map((r) => JSON.parse(r.body));
   const headers = slackPosts.map((p) => p.blocks[0].text.text);
@@ -238,7 +236,7 @@ test("chat webhooks render at delivery; record done, comments and the test messa
   assert.deepEqual(changed.blocks[2].fields, [{ type: "mrkdwn", text: "*Status*\nErledigt" }]);
 
   await command(ana, { action: "comment.create", pageId: db, rowId: row, body: "Bitte *heute* prüfen" });
-  await settle();
+  await settle(t);
   const comment = JSON.parse(received.filter((r) => r.url === "/slack").at(-1)!.body);
   // The comment's own * stay literal (Slack shows them as typed).
   assert.equal(comment.blocks[1].text.text, "Ana sagt: Bitte *heute* prüfen");
@@ -257,7 +255,7 @@ test("chat webhooks render at delivery; record done, comments and the test messa
   assert.match(test.embeds[0].description, /^K-Note ist verbunden: \[Team\]\(https:\/\/flowplan\.example\.test\)$/);
 });
 
-test("JSON webhooks keep the signed envelope; Matrix uses the client API with a sealed token", async () => {
+test("JSON webhooks keep the signed envelope; Matrix uses the client API with a sealed token", async (t) => {
   const json = await createWebhook(ana, { workspaceId: wid, url: `${base}/json`, events: ["row.done"] });
   const matrix = await createWebhook(ana, {
     workspaceId: wid,
@@ -275,7 +273,7 @@ test("JSON webhooks keep the signed envelope; Matrix uses the client API with a 
   const version = (await one<{ version: number }>("SELECT version FROM rows WHERE id=?", row))!.version;
   await command(ana, { action: "row.update", pageId: db, rowId: row, version, cells: { status: "In Arbeit" } });
   await command(ana, { action: "row.update", pageId: db, rowId: row, version: version + 1, cells: { status: "Erledigt" } });
-  await settle();
+  await settle(t);
   await flushWebhooks(Date.now() + 3600_000);
   const put = received.find((r) => r.method === "PUT")!;
   assert.match(put.url, /^\/_matrix\/client\/v3\/rooms\/!abc%3Aexample\.org\/send\/m\.room\.message\/[0-9a-f-]+$/);

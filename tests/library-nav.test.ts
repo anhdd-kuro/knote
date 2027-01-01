@@ -1,8 +1,12 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
 // The library block (#1980): a shelf or a book as navigation inside a page –
 // its stored form, what each reader gets, the exports' lists of links, what
 // public links show, copies, and older editors.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { withContentLocale } from "../modules/platform/content-locale";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,22 +26,22 @@ const format = await import("../modules/shared/document-format");
 const person = async (name: string) => {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name.toLowerCase()}@example.test`);
-  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name.toLowerCase()}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 };
 const anna = await person("Anna"),
   ben = await person("Ben");
 const wid = await createWorkspace(anna.id, "Wiki");
 await run("INSERT INTO members VALUES(?,?,?)", wid, ben.id, "editor");
-const act = async (user: Identity, body: Record<string, unknown>) => (await command(user, body)) as { id: string };
+const act = async <Input extends { action: string }>(user: Identity, body: Input) => command(user, body);
 const home = (await bootstrap(anna, wid)).spaces[0].id;
 const shelfOf = async (name: string, visibility: "team" | "private") => {
-  const space = (await act(anna, { action: "space.create", workspaceId: wid, name, private: visibility === "private" })).id;
+  const space = createdResult(await act(anna, { action: "space.create", workspaceId: wid, name, private: visibility === "private" })).id;
   await run("UPDATE spaces SET library=1 WHERE id=?", space);
   return space;
 };
 const team = await shelfOf("Handbücher", "team"),
   own = await shelfOf("Annas Regal", "private");
-const page = async (title: string, spaceId: string, parentId?: string) => (await act(anna, { action: "page.create", workspaceId: wid, spaceId, title, kind: "document", ...(parentId ? { parentId } : {}) })).id;
+const page = async (title: string, spaceId: string, parentId?: string) => createdResult(await act(anna, { action: "page.create", workspaceId: wid, spaceId, title, kind: "document", ...(!!(parentId) && { parentId }) })).id;
 const book = await page("Betrieb", team);
 const chapter = await page("Einrichten", team, book);
 const first = await page("Server", team, chapter);
@@ -51,8 +55,8 @@ const secret = await page("Geheimbuch", own);
 await page("Geheimkapitel", own, secret);
 const outside = await page("Start", home);
 
-const nav = async (user: Identity, host: string, config: Record<string, unknown>) => (await pageList(user, { page: host, kind: "library", config: JSON.stringify(config) })).library!;
-const block = (config: Record<string, unknown>) => cleanHtml(`<div data-library-nav='${JSON.stringify(config)}'></div>`);
+const nav = async (user: Identity, host: string, config: JsonMembers) => (await pageList(user, { page: host, kind: "library", config: JSON.stringify(config) })).library!;
+const block = (config: JsonMembers) => cleanHtml(`<div data-library-nav='${JSON.stringify(config)}'></div>`);
 const pageRow = async (pid: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
 const write = async (pid: string, html: string) => await run("UPDATE documents SET html=?,state=? WHERE page_id=?", html, htmlState(html), pid);
 
@@ -110,7 +114,7 @@ test("exports and Markdown: a list of links; round trips keep the block", async 
     html,
     `<ul><li><p><a href="/#page=${chapter}">Einrichten</a></p><ul><li><p><a href="/#page=${first}">Server</a></p></li></ul></li><li><p><a href="/#page=${second}">Nutzen</a></p></li></ul>`,
   );
-  assert.match(htmlToMarkdown(block({ book }), {} as never), /Buch oder Regal|Book or shelf/);
+  assert.match(withContentLocale("de", () => htmlToMarkdown(block({ book }), { url: (url) => url, linked: () => null })), /Buch oder Regal|Book or shelf/);
   const directive = `::library{book=${book} view=covers}`;
   const read = markdownToRawHtml(directive, undefined, { directive: () => null });
   assert.equal(cleanHtml(read).trim(), block({ book, view: "covers" }));
@@ -129,8 +133,8 @@ test("a public link shows the pages it serves and nothing else", async () => {
   assert.equal(publishedLibraryBlocks(block({ shelf: team }), chapter, pages.filter((p) => p.id !== book)), "");
   // Through a real link.
   await write(book, `<p>Los</p>${block({ book })}${block({ book: secret })}${block({ shelf: own })}`);
-  const { token } = (await act(anna, { action: "share.create", pageId: book, role: "viewer", name: "Gäste" })) as unknown as { token: string };
-  const html = (await sharedContent(token, book)).html as string;
+  const { token } = z.object({ token: z.string() }).parse(await act(anna, { action: "share.create", pageId: book, role: "viewer", name: "Gäste" }));
+  const html = z.string().parse((await sharedContent(token, book)).html);
   assert.match(html, /Los/);
   assert.doesNotMatch(html, /Einrichten|Geheim|Annas|Betrieb/);
   for (const hidden of [secret, own]) assert.ok(!html.includes(hidden));
@@ -143,7 +147,7 @@ test("copies point to the copied book or shelf", async () => {
   const configOf = (html: string) => libraryNavConfig(/data-library-nav="([^"]*)"/.exec(html)![1].replaceAll("&quot;", '"'));
   const htmlOf = async (title: string, spaceId: string) => (await one<{ html: string }>("SELECT d.html FROM documents d JOIN pages p ON p.id=d.page_id WHERE p.title=? AND p.space_id=? ORDER BY p.created_at DESC", title, spaceId))!.html;
   const { version } = (await one<{ version: number }>("SELECT version FROM spaces WHERE id=?", team))!;
-  const copy = await act(anna, { action: "space.duplicate", spaceId: team, version, name: "Kopie", visibility: "team" });
+  const copy = createdResult(await act(anna, { action: "space.duplicate", spaceId: team, version, name: "Kopie", visibility: "team" }));
   const copied = (await one<{ id: string }>("SELECT id FROM pages WHERE space_id=? AND title='Betrieb'", copy.id))!.id;
   assert.deepEqual(configOf(await htmlOf("Einrichten", copy.id)), { book: copied, view: "list" });
   assert.deepEqual(configOf(await htmlOf("Nutzen", copy.id)), { shelf: copy.id, view: "list" });

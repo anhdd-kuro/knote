@@ -1,7 +1,7 @@
 const until = async (check: () => boolean | Promise<boolean>, label: string) => {
-  for (let i = 0; i < 300; i++) {
+  for (const deadline = Date.now() + 6000; Date.now() < deadline; ) {
     if (await check()) return;
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setImmediate(r));
   }
   assert.fail(`timed out: ${label}`);
 };
@@ -263,6 +263,8 @@ test("a workspace archive refuses a plain object in place of an encrypted one, i
   const wid = await createWorkspace(uid, "Archiv");
   const spaceId = String((await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", wid))!.id);
   const filled = { id: await createPage(wid, spaceId, uid, "Dateien"), workspace_id: wid };
+  // The archive worker handles workspaces over 1 MiB.
+  await run("INSERT INTO documents(page_id,html) VALUES(?,?) ON CONFLICT(page_id) DO UPDATE SET html=excluded.html", filled.id, "<p>" + "x".repeat(1024 * 1024) + "</p>");
   const fid = id();
   await storeUpload(user, filled, { id: fid, name: "c.txt", mime: "text/plain", content: Buffer.from("versiegelt") });
   const sealed = s3.objects.get(object(fid))!;

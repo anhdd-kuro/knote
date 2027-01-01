@@ -6,7 +6,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { Window } from "happy-dom";
-import type { CallSession, SessionView } from "../modules/calls/ui/call-session";
 
 registerHooks({
   resolve: (specifier, context, next) =>
@@ -48,9 +47,9 @@ const lines = (from: number, to: number) => Array.from({ length: to - from + 1 }
 
 test("the call's own chat, full: a new line scrolls into view and counts as read, also after the tab was away", async () => {
   let read = 0;
-  const session = { readChat: () => void read++ } as unknown as CallSession;
+  const session = { readChat: () => { read++; }, say: async () => { assert.fail("read-only chat"); } };
   const root = createRoot(document.createElement("div"));
-  const show = (from: number, to: number, active: boolean) => act(async () => root.render(h(Chat, { view: { chat: lines(from, to), speaker: false } as unknown as SessionView, session, active })));
+  const show = (from: number, to: number, active: boolean) => act(async () => root.render(h(Chat, { view: { chat: lines(from, to), speaker: false }, session, active })));
   await show(1, 200, true);
   assert.deepEqual([shown, read], ["AdaZeile 200", 1]);
   await show(2, 201, true);
@@ -63,12 +62,18 @@ test("the call's own chat, full: a new line scrolls into view and counts as read
   await act(async () => root.unmount());
 });
 
-test("a conversation's chat in the call, full: a new message scrolls into view", async () => {
+test("a conversation's chat in the call, full: a new message scrolls into view", async (t) => {
   let last = 40;
-  globalThis.fetch = (async () =>
-    Response.json({ channel: { mayPost: false }, refs: { users: {}, pages: {} }, messages: lines(last - 39, last).map((l) => ({ id: l.id, text: l.text, author: { id: "p", name: l.name }, attachments: [], deleted: false })) })) as typeof fetch;
+  globalThis.fetch = async () =>
+    Response.json({ channel: { mayPost: false }, refs: { users: {}, pages: {} }, messages: lines(last - 39, last).map((l) => ({ id: l.id, text: l.text, author: { id: "p", name: l.name }, attachments: [], deleted: false })) });
   const root = createRoot(document.createElement("div"));
-  const settle = (work: () => unknown) => act(async () => (await work(), void (await new Promise((done) => setTimeout(done, 30)))));
+  const settle = async (work: () => void) => {
+    await act(async () => { work(); });
+    await t.waitFor(async () => {
+      await act(async () => {});
+      assert.equal(shown, `AdaZeile ${last}`);
+    });
+  };
   await settle(() => root.render(h(ConversationCallChat, { channelId: "c", self: { id: "me", name: "Ich" }, mayWrite: false })));
   assert.equal(shown, "AdaZeile 40");
   last = 41;

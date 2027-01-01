@@ -1,3 +1,4 @@
+import type { JsonMembers } from "../modules/shared/json-value";
 // A drawing block whose id belongs to another record's drawing (a record made
 // from a template with one, #812): it takes an id of its own once it can be
 // written on – also when the record was opened for reading first. Under the
@@ -11,8 +12,8 @@ const pageId = "33333333-3333-4333-8333-333333333333",
   rowId = "44444444-4444-4444-8444-444444444444";
 const ink = (id: string) => ({ format: "flowplan-ink", version: 1, unit: "pt", pages: { [id]: [{ id: "s1", type: "pen", color: "#1f1f1f", width: 2, points: [10, 10, 0.5, 90, 40, 0.5] }] } });
 const saves: string[] = [];
-globalThis.fetch = (async (url: string, init?: RequestInit) => {
-  const at = new URL(String(url), "https://flowplan.test");
+globalThis.fetch = async (input, init) => {
+  const at = new URL(String(input), "https://flowplan.test");
   const surface = at.searchParams.get("surface");
   if (!surface) return Response.json({ versions: {} });
   if (init?.body) {
@@ -20,8 +21,8 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
     return surface === "fremd" ? Response.json({ error: "Diese Zeichnung gehört zu einem anderen Eintrag." }, { status: 409 }) : Response.json({ version: 1, conflict: null });
   }
   const taken = surface === "fremd";
-  return Response.json({ doc: ink(surface), version: 0, canEdit: true, copied: true, ...(taken ? { taken } : {}) });
-}) as typeof fetch;
+  return Response.json({ doc: ink(surface), version: 0, canEdit: true, copied: true, taken: taken || undefined });
+};
 const { default: DrawBlockEditor } = await import("../modules/notebooks/ui/ink/draw-block-editor");
 
 // The document's editor as far as the block asks it: whether one may write.
@@ -30,8 +31,8 @@ function documentEditor(editable: boolean) {
   return {
     isEditable: editable,
     isDestroyed: false,
-    on: (_: string, told: () => void) => void listeners.add(told),
-    off: (_: string, told: () => void) => void listeners.delete(told),
+    on: (_: string, told: () => void) => { listeners.add(told); },
+    off: (_: string, told: () => void) => { listeners.delete(told); },
     switchTo(next: boolean) {
       this.isEditable = next;
       listeners.forEach((told) => told());
@@ -45,8 +46,8 @@ for (const reading of [true, false])
     const { host, draw, end } = mount();
     t.after(end);
     const editor = documentEditor(!reading);
-    const attrs: Record<string, unknown> = { id: "fremd", page: "", from: "", height: 300, paper: "blank" };
-    const changes: Record<string, unknown>[] = [];
+    const attrs = { id: "fremd", page: "", from: "", height: 300, paper: "blank" };
+    const changes: JsonMembers[] = [];
     const show = () =>
       draw(
         h(DrawBlockEditor, {
@@ -54,7 +55,7 @@ for (const reading of [true, false])
           editor,
           extension: { options: { pageId, rowId, enabled: true } },
           getPos: () => 0,
-          updateAttributes: (change: Record<string, unknown>) => {
+          updateAttributes: (change: JsonMembers) => {
             changes.push(change);
             Object.assign(attrs, change);
           },

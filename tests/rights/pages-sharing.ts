@@ -1,6 +1,6 @@
 // Passing pages on: people, links, the web, collecting files; and what a
 // workspace's pages have in common: templates, tags, collections, sources.
-import { EDITORS, EVERYONE, MEMBERS, type Area, type Case } from "./matrix";
+import { EDITORS, MEMBERS, type Area, type Case } from "./matrix";
 import { templateVersion } from "./pages-content";
 import { made as create, editor, elsewhere, open, owner, people, workspace, type Content } from "./world";
 import type { Identity } from "../../modules/shared/types";

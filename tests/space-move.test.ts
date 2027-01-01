@@ -2,6 +2,8 @@
 // and what "space.moveCheck" says beforehand: only places the move accepts,
 // and exactly the people whose access really changes. What someone may not
 // see (who has access to a space, a space above) is not named.
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -18,9 +20,23 @@ const { pageRole } = await import("../modules/workspaces/permissions");
 async function user(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}-${uid}@example.test`);
-  return { id: uid, name, email: `${name}-${uid}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}-${uid}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
-const act = async (who: Identity, input: Record<string, unknown>): Promise<any> => await command(who, input);
+const act = async <Input extends { action: string }>(who: Identity, input: Input) => command(who, input);
+const people = z.looseObject({ total: z.number(), names: z.array(z.string()) });
+const moveCheck: z.ZodType<SpaceMoveCheck> = z.looseObject({
+  top: z.boolean(),
+  spaces: z.array(z.looseObject({ id: z.string(), name: z.string(), path: z.array(z.string()) })),
+  move: z.looseObject({
+    access: z.enum(["own", "parent", "team"]),
+    change: z.looseObject({ gains: people, loses: people, writes: people, reads: people }).nullable(),
+    ai: z.enum(["opens", "closes"]).nullable(),
+    git: z.looseObject({ name: z.string().nullable() }).nullable(),
+    emergency: z.boolean(),
+    account: z.boolean(),
+    back: z.boolean(),
+  }).nullable(),
+});
 const space = async (sid: string) => (await one<Space>("SELECT * FROM spaces WHERE id=?", sid))!;
 async function rejects(promise: Promise<unknown>, status: number) {
   await assert.rejects(promise, (e: { status?: number }) => e.status === status);
@@ -34,14 +50,14 @@ async function fixture() {
   const wid = await createWorkspace(olga.id, "Acme", false, false);
   for (const [who, role] of [[emil, "editor"], [ada, "editor"], [ben, "editor"], [vera, "viewer"], [gus, "viewer"]] as const) await run("INSERT INTO members VALUES(?,?,?)", wid, who.id, role);
   await run("INSERT INTO workspace_guests(workspace_id,user_id) VALUES(?,?)", wid, gus.id);
-  const newSpace = async (who: Identity, name: string, more: Record<string, unknown> = {}) => (await act(who, { action: "space.create", workspaceId: wid, name, ...more })).id as string;
+  const newSpace = async (who: Identity, name: string, more: { private?: boolean; parentId?: string } = {}) => createdResult(await act(who, { action: "space.create", workspaceId: wid, name, ...more })).id;
   const team = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", wid))!.id;
   const board = await newSpace(olga, "Board", { private: true });
   await act(olga, { action: "grant.set", resourceId: board, userId: emil.id, role: "editor" });
   await act(olga, { action: "grant.set", resourceId: board, userId: vera.id, role: "viewer" });
   const shelf = await newSpace(emil, "Shelf");
   await act(olga, { action: "grant.set", resourceId: shelf, userId: gus.id, role: "viewer" });
-  const book = (await act(emil, { action: "page.create", workspaceId: wid, spaceId: shelf, title: "Book" })).id as string;
+  const book = createdResult(await act(emil, { action: "page.create", workspaceId: wid, spaceId: shelf, title: "Book" })).id;
   const everyone = { Ada: ada, Ben: ben, Emil: emil, Gus: gus, Olga: olga, Vera: vera };
   // Each person's role in the book, through the real check.
   const roles = async () => {
@@ -50,7 +66,7 @@ async function fixture() {
   };
   const move = (who: Identity, spaceId: string, parentId: string | null) => act(who, { action: "space.move", workspaceId: wid, spaceId, parentId });
   const check = async (who: Identity, spaceId: string, parentId?: string | null, more = {}) =>
-    (await act(who, { action: "space.moveCheck", spaceId, ...(parentId === undefined ? {} : { parentId }), ...more })) as SpaceMoveCheck;
+    moveCheck.parse(await act(who, { action: "space.moveCheck", spaceId, ...(!(parentId === undefined) && ({ parentId })), ...more }));
   return { olga, emil, ada, ben, vera, gus, wid, team, board, shelf, book, newSpace, roles, move, check };
 }
 const none = { total: 0, names: [] };

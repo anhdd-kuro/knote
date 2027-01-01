@@ -96,7 +96,7 @@ test("a new status property: open, closed and the repository's status labels", (
 
 /* ---------- A mapping not saved yet, after the properties changed ---------- */
 
-const field = (id: string, type: Field["type"]) => ({ id, name: id, type }) as Field;
+const field = (id: string, type: Field["type"]) : Field => ({ id, name: id, type });
 
 test("properties added since the page was opened are suggested", () => {
   const before = suggestedMapping([field("title", "text")]);

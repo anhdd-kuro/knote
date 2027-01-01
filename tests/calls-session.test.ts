@@ -1,3 +1,4 @@
+import { z } from "zod";
 // A call of this tab from its first click to its end (modules/calls/ui/
 // call-session.ts), with the browser and the server played by the test: a
 // microphone, camera or screen that starts after the call is over never
@@ -10,7 +11,8 @@ import { registerHooks } from "node:module";
 // The media server's client is the test's (tests/helpers/fake-livekit.ts).
 const fakeLiveKit = new URL("./helpers/fake-livekit.ts", import.meta.url).href;
 registerHooks({ resolve: (name, from, next) => (name === "livekit-client" ? { url: fakeLiveKit, shortCircuit: true } : next(name, from)) });
-type Json = Record<string, unknown>;
+const object = z.record(z.string(), z.json());
+type Json = z.infer<typeof object>;
 const ME = "00000000-0000-4000-8000-000000000001",
   EVA = "00000000-0000-4000-8000-000000000002",
   CALL = "00000000-0000-4000-8000-0000000000c1";
@@ -33,6 +35,7 @@ class Track extends EventTarget {
     this.readyState = "ended";
     this.dispatchEvent(new Event("ended"));
   }
+  declare getCapabilities?: () => { backgroundBlur: boolean[] };
   async applyConstraints() {}
 }
 class Stream {
@@ -133,7 +136,8 @@ const callOf = (people: Json[]) => ({ id: CALL, context: "page:p", startedAt: 1,
 const joinedAs = (more: Json = {}) => ({ right: "speak", call: server.call, me: { speaker: true, moderator: false, id: ME, name: "Mara", device: ME, added: false }, ice: { iceServers: [], turn: false }, media: { kind: "mesh" }, ...more });
 // `stream`: what the event stream answers (0: nobody there, 200, 4xx, 502);
 // `hold`: paths whose answer waits.
-let server: { call: ReturnType<typeof callOf> | null; stream: number; answer: Record<string, (body: Json) => Response | Promise<Response>>; hold: Map<string, () => void> };
+type TestServer = { call: ReturnType<typeof callOf> | null; stream: number; answer: Record<string, (body: Json) => Response | Promise<Response>>; hold: Map<string, () => void> };
+let server: TestServer;
 let requests: { path: string; body: Json }[] = [];
 const sent = (path: string) => requests.filter((r) => r.path === path).map((r) => r.body);
 const html = (status = 502) => new Response("<html>Bad Gateway</html>", { status, headers: { "Content-Type": "text/html" } });
@@ -141,7 +145,7 @@ const no = (status: number, more: Json = {}) => Response.json({ error: "nein", .
 async function serve(input: string, init?: { body?: string }): Promise<Response> {
   const url = new URL(input, "https://flowplan.test"),
     path = url.pathname.split("/").at(-1)!;
-  const body = init?.body ? (JSON.parse(init.body) as Json) : {};
+  const body = init?.body ? object.parse(JSON.parse(init.body)) : {};
   requests.push({ path, body });
   if (server.hold.has(path)) await new Promise<void>((resolve) => server.hold.set(path, resolve));
   if (server.answer[path]) return await server.answer[path](body);
@@ -161,7 +165,7 @@ Object.defineProperty(globalThis, "navigator", { configurable: true, value: { me
 Object.assign(globalThis, {
   window: Object.assign(globalThis, {}),
   document: Object.assign(new EventTarget(), { visibilityState: "visible", querySelector: () => null, documentElement: { lang: "de" }, cookie: "" }),
-  localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
+  localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } },
   location: new URL("https://flowplan.test/"),
   addEventListener: page.addEventListener.bind(page),
   removeEventListener: page.removeEventListener.bind(page),
@@ -173,7 +177,7 @@ Object.assign(globalThis, {
 });
 const { startCallSession } = await import("../modules/calls/ui/call-session");
 const { closeCall, joinCall, activeCall } = await import("../modules/calls/ui/call-store");
-const { Room } = (await import(fakeLiveKit)) as typeof import("./helpers/fake-livekit");
+const { Room }: typeof import("./helpers/fake-livekit") = await import(fakeLiveKit);
 
 // Everything that is ready runs (never the clock: `tick` moves it).
 async function settle() {
@@ -360,7 +364,7 @@ test("audio only chosen while the camera or the screen starts: neither comes on"
   // The camera is there already, its picture still being prepared.
   const plain = Track.prototype.applyConstraints;
   let prepared = () => {};
-  (Track.prototype as unknown as { getCapabilities?: () => Json }).getCapabilities = () => ({ backgroundBlur: [true, false] });
+  Track.prototype.getCapabilities = () => ({ backgroundBlur: [true, false] });
   Track.prototype.applyConstraints = () => new Promise<void>((resolve) => (prepared = resolve));
   const starting = session.toggleCam();
   await settle();
@@ -371,7 +375,7 @@ test("audio only chosen while the camera or the screen starts: neither comes on"
   assert.deepEqual(running(), []);
   assert.equal(view().cam, false);
   Track.prototype.applyConstraints = plain;
-  delete (Track.prototype as unknown as { getCapabilities?: () => Json }).getCapabilities;
+  delete Track.prototype.getCapabilities;
   await session.leave();
 });
 
@@ -395,7 +399,7 @@ test("closed while it still joins, nobody stays in the call", async () => {
 });
 
 test("a page put away takes itself out and switches everything off", async () => {
-  const { session, view } = await inCall({ mic: true, cam: true });
+  const { view } = await inCall({ mic: true, cam: true });
   assert.equal(running().length, 2);
   page.dispatchEvent(new Event("pagehide"));
   assert.deepEqual(beacons, ["/api/calls/leave"]);
@@ -403,7 +407,6 @@ test("a page put away takes itself out and switches everything off", async () =>
   assert.equal(view().status, "ended");
   assert.equal(Source.last.readyState, Source.CLOSED);
   assert.ok(Connection.all.every((c) => c.closed));
-  void session;
 });
 
 test("an unplugged microphone: the default one takes over, said once, and never goes round in circles", async () => {
@@ -427,7 +430,7 @@ test("an unplugged microphone: the default one takes over, said once, and never 
   assert.deepEqual(running(), []);
   assert.equal(view().mic, false);
   assert.equal(session.notice()?.text, "device:mic-gone");
-  assert.equal((sent("media").at(-1)!.media as Json).mic, false);
+  assert.equal(object.parse(sent("media").at(-1)!.media).mic, false);
   await session.toggleMic();
   assert.equal(view().mic, true);
   // None left.
@@ -450,7 +453,7 @@ test("an unplugged camera goes off and says so; no other camera switches itself 
   assert.equal(view().cam, false);
   assert.equal(view().preview, null);
   assert.equal(session.notice()?.text, "device:cam-gone");
-  assert.equal((sent("media").at(-1)!.media as Json).cam, false);
+  assert.equal(object.parse(sent("media").at(-1)!.media).cam, false);
   // Switched off by hand is no loss.
   await session.toggleCam();
   await session.toggleCam();
@@ -547,7 +550,7 @@ test("a server that does not come back ends the call, with everything off", asyn
 });
 
 test("taken out while it was away, the tab comes back once by itself, with the same microphone", async () => {
-  const { session, view } = await inCall({ mic: true, cam: false });
+  const { view } = await inCall({ mic: true, cam: false });
   const tracks = running(),
     connections = Connection.all.length;
   await restart();
@@ -570,7 +573,7 @@ test("taken out while it was away, the tab comes back once by itself, with the s
   assert.equal(asked, 1, "the microphone was not opened again");
   assert.ok(Connection.all.length > connections, "connected anew: the others dropped this tab");
   assert.ok(Connection.all.slice(0, connections).every((c) => c.closed));
-  assert.equal((sent("media").at(-1)!.media as Json).mic, true, "the server forgot it");
+  assert.equal(object.parse(sent("media").at(-1)!.media).mic, true, "the server forgot it");
   // Out again right away: that is an answer.
   server.answer.stream = () => no(409);
   Source.last.fail(true);
@@ -578,7 +581,6 @@ test("taken out while it was away, the tab comes back once by itself, with the s
   assert.equal(view().status, "ended");
   assert.equal(sent("join").length, 2);
   assert.deepEqual(running(), []);
-  void session;
 });
 
 test("who moved the call to another device, or whose call is over, does not come back", async () => {
@@ -621,13 +623,13 @@ test("muted while the server is away: it hears so once it is back", async () => 
   assert.equal(session.notice(), null);
   assert.equal(sent("media").length, before);
   // Three share already by then: it stops here too, and says why.
-  server.answer.media = (body) => ((body.media as Json).screen ? no(409) : Response.json({ ok: true }));
+  server.answer.media = (body) => (object.parse(body.media).screen ? no(409) : Response.json({ ok: true }));
   server.stream = 200;
   await tick(10_000);
   assert.equal(view().screen, false);
   assert.deepEqual(running(), []);
   assert.ok(session.notice()?.text);
-  assert.deepEqual([(sent("media").at(-1)!.media as Json).mic, (sent("media").at(-1)!.media as Json).screen], [false, false]);
+  assert.deepEqual([object.parse(sent("media").at(-1)!.media).mic, object.parse(sent("media").at(-1)!.media).screen], [false, false]);
   // A single failed request, the stream never noticed: told again.
   server.answer.media = () => html(502);
   await session.toggleMic();
@@ -774,7 +776,7 @@ test("switched on while the media server's client reconnects by itself: sent onc
   room.stumble();
   const mute = session.toggleMic();
   await settle();
-  assert.equal((sent("media").at(-1)!.media as Json).mic, false);
+  assert.equal(object.parse(sent("media").at(-1)!.media).mic, false);
   room.recover();
   Room.publish();
   await Promise.all([cam, mute]);
@@ -816,7 +818,7 @@ test("each device is sent once, however slow the media server takes it", async (
 test("a new connection to the media server knows whose cameras the screen shows", async () => {
   viaMediaServer();
   const asks: [boolean, number | null][] = [];
-  const camera = { kind: "video", source: "camera", setSubscribed: (on: boolean) => void asks.push([on, null]), setVideoQuality: (q: number) => void (asks.at(-1)![1] = q) };
+  const camera = { kind: "video", source: "camera", setSubscribed: (on: boolean) => { asks.push([on, null]); }, setVideoQuality: (q: number) => { asks.at(-1)![1] = q; } };
   Room.others.set(EVA, { identity: EVA, trackPublications: new Map([["cam", camera]]), getTrackPublication: () => undefined });
   const { session } = await inCall();
   session.setVisible([EVA], EVA);
@@ -941,7 +943,7 @@ test("both away for a minute: sound comes back shortly after the server", async 
 test("an added device takes over while the media server is away: one connection, as the main device", async () => {
   viaMediaServer();
   const join = server.answer.join;
-  server.answer.join = async (body) => Response.json({ ...((await (await join(body)).json()) as Json), me: { speaker: true, moderator: false, id: ME, name: "Mara", device: "added-1", added: true } });
+  server.answer.join = async (body) => Response.json({ ...object.parse(await (await join(body)).json()), me: { speaker: true, moderator: false, id: ME, name: "Mara", device: "added-1", added: true } });
   const { session, view } = await inCall();
   assert.equal(view().added, true);
   Room.away = true;

@@ -1,4 +1,5 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { onPostgres } from "./helpers/backend";
 import assert from "node:assert/strict";
 import {
@@ -44,9 +45,8 @@ await all("SELECT 1 FROM users");
 
 const uploads = join(dir, "uploads");
 const copies = () => readdirSync(join(dir, "tmp")).filter((n) => n.startsWith("instance-"));
-async function goneCopies() {
-  for (let i = 0; i < 200 && copies().length; i++) await new Promise((r) => setTimeout(r, 10));
-  assert.deepEqual(copies(), []);
+async function goneCopies(t: TestContext) {
+  await t.waitFor(() => assert.deepEqual(copies(), []), { interval: 10, timeout: 2000 });
 }
 async function methods(path: string) {
   const zip = await new Promise<import("yauzl").ZipFile>((resolve, reject) => openZip(path, (e, z) => (e ? reject(e) : resolve(z))));
@@ -87,7 +87,7 @@ test("a file deleted while the backup is downloaded is left out; one that is onl
 });
 
 test("a cancelled download removes its copy of the database, encrypted as well", async (t) => {
-  t.after(() => void delete process.env.FLOWPLAN_ENCRYPTION_KEY);
+  t.after(() => { delete process.env.FLOWPLAN_ENCRYPTION_KEY; });
   process.env.FLOWPLAN_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   const logged = t.mock.method(console, "error", () => {});
   // As a request that ends does it (downloadBody), and as Next cancels a body.
@@ -99,12 +99,12 @@ test("a cancelled download removes its copy of the database, encrypted as well",
       assert.equal(copies().length, 1);
       await once(stream, "readable");
       stream.destroy(reason);
-      await goneCopies();
+      await goneCopies(t);
     }
   assert.equal(logged.mock.callCount(), 0, "not reported as a failure");
 });
 
-test("a request that is gone before its download begins leaves no copy, no open file and no running job", async () => {
+test("a request that is gone before its download begins leaves no copy, no open file and no running job", async (t) => {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "gone", `${uid}@example.test`);
   const wid = await createWorkspace(uid, "Abgebrochen");
@@ -133,14 +133,11 @@ test("a request that is gone before its download begins leaves no copy, no open 
         assert.equal(value.status, 200);
         ended.abort();
       }
-      await goneCopies();
-      let jobs: unknown[] = [];
-      for (let i = 0; i < 200; i++) {
-        jobs = await all("SELECT 1 FROM background_jobs WHERE status='running'");
-        if (!jobs.length) break;
-        await new Promise((r) => setTimeout(r, 10));
-      }
-      assert.deepEqual(jobs, [], path);
+      await goneCopies(t);
+      await t.waitFor(async () => {
+        const jobs = await all("SELECT 1 FROM background_jobs WHERE status='running'");
+        assert.deepEqual(jobs, [], path);
+      }, { interval: 10, timeout: 2000 });
     }
   await run("DELETE FROM files WHERE id=?", film);
   rmSync(join(uploads, film));
@@ -156,7 +153,7 @@ test("a ZIP is begun by its reader: until then nothing is open and nothing fails
     },
   };
   const zip = zipOf([part]);
-  await new Promise((r) => setTimeout(r, 30));
+  await setImmediate();
   assert.equal(opened, 0);
   await assert.rejects(pipeline(zip, createWriteStream(join(dir, "none.zip"))), /missing/);
   assert.equal(opened, 1);

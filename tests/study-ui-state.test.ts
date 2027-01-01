@@ -40,12 +40,13 @@ const styles = registerHooks({
     return url.endsWith(".css") ? { shortCircuit: true, format: "module", source: "" } : next(url, context);
   },
 });
-const { act, createElement: h } = await import("react");
+const { act, createElement: h, Fragment } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { FocusSession } = await import("../modules/study/ui/focus-core");
 const { default: DatabaseStudy } = await import("../modules/study/ui/database-study");
 const { defaultScheduler, notifyManager } = await import("@tanstack/react-query");
 const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
+const { ConfirmHost } = await import("../modules/ui/ui/confirm-dialog");
 const { QueryBoundary } = await import("../modules/ui/ui/query-boundary");
 styles.deregister();
 
@@ -106,7 +107,7 @@ function readyDeck(): Ready {
   };
 }
 
-test("a stale study overview cannot replace a filtered deck, and reopening preferences discards edits", async (t) => {
+test("a stale study overview cannot replace a filtered deck, and only confirmed discards reset preferences", async (t) => {
   const { root, click } = mount(t);
   notifyManager.setScheduler(queueMicrotask);
   t.after(() => notifyManager.setScheduler(defaultScheduler));
@@ -120,7 +121,7 @@ test("a stale study overview cannot replace a filtered deck, and reopening prefe
     const database: Database = { page_id: page.id, fields, views: [view], version: 1, settings: { study: suggestStudySettings(fields) } };
     const children = h(LocaleProvider, {
       locale: "en",
-      children: h(DatabaseStudy, { page, database, view, rows: [], editable: true, act: async () => true }),
+      children: h(Fragment, null, h(ConfirmHost), h(DatabaseStudy, { page, database, view, rows: [], editable: true, act: async () => true })),
     });
     await act(async () => root.render(h(QueryBoundary, { accountId: "member", children })));
     const request = requests.shift();
@@ -151,5 +152,9 @@ test("a stale study overview cannot replace a filtered deck, and reopening prefe
   });
   assert.equal(limit.value, "33");
   await click('.modal button[aria-label="Close"]');
+  await click('[data-confirm-dialog] button[type="button"]');
+  assert.equal(document.querySelector<HTMLInputElement>('.modal input[type="number"]')?.value, "33");
+  await click('.modal button[aria-label="Close"]');
+  await click('[data-confirm-dialog] button[type="submit"]');
   assert.equal((await openPreferences()).value, "12");
 });

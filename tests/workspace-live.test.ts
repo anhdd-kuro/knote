@@ -158,7 +158,7 @@ test("the tree: text being written says so at once, then every half a minute; a 
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const rounds = async () => {
     for (let ran = 0; ran < 3; ) {
-      await new Promise((r) => setTimeout(r, 5));
+      await setImmediate();
       if (await tick()) ran++;
     }
   };
@@ -199,16 +199,16 @@ test("every column of a page but the time of its last change moves the tree", as
   const version = async () => (await one<{ version: number }>("SELECT version FROM cache_versions WHERE name=?", `tree:${wid}`))?.version;
   // K-Note compares the old and new values. An UPDATE writing the same
   // value therefore says nothing about whether a column is watched.
-  const changes: Record<string, string | number> = {
+  const changes = new Map<string, string | number>(Object.entries({
     workspace_id: other, space_id: privateSpace, parent_id: tasks, created_by: owner.id,
     position: 1, locked: 1, full_width: 1, cover_position: 25, synced: 1, review_every_days: 1,
     caption_numbers: 1, seq: -1, full_width_below: 1,
-  };
+  }));
   for (const column of await tableColumns("pages")) {
     const page = id();
     await run("INSERT INTO pages(id,workspace_id,space_id,title) VALUES(?,?,?,?)", page, wid, team, "Spalten");
     const before = await version();
-    const value = changes[column] ?? id();
+    const value = changes.get(column) ?? id();
     await run(`UPDATE pages SET ${column}=? WHERE id=?`, value, page);
     assert.equal((await version()) !== before, column !== "updated_at", column);
     await run("DELETE FROM pages WHERE id=?", column === "id" ? value : page);

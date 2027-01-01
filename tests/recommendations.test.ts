@@ -251,7 +251,7 @@ test("disk growth counts Flowplan's own data, not the disk's free space", () => 
 test("every text of a recommendation is translated in every language", async () => {
   const base = input();
   const setup = base.setup;
-  const route = (name: string) => ({ route: name, requests: 1234, p95: 7000 }) as unknown as RecommendationInput["routes"][number];
+  const route = (route: string): RecommendationInput["routes"][number] => ({ route, requests: 1234, errors: 0, totalMs: 1234000, avgMs: 1000, p95: 7000 });
   const busy = days((i) => (i >= 4 ? { activePeak: 90, p95: 1500, cpuPeak: 0.85, memPeak: 0.9 } : { activePeak: 10, p95: 200 }));
   const cases: Partial<RecommendationInput>[] = [
     { days: busy },

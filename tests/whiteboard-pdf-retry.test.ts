@@ -1,22 +1,24 @@
 // A PDF on the board whose file could not be loaded once (a dropped
 // connection, the server restarting): the next zoom step tries again and
 // shows the page (modules/whiteboards/ui/pdf-board-page.tsx).
+import type { WhiteboardItem } from "../modules/whiteboards/whiteboard-model";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mount, pass, until } from "./helpers/react-page";
 import { createElement as h } from "react";
 
 const asked: string[] = [];
-globalThis.fetch = (async (url: string) => {
+globalThis.fetch = async (url) => {
   asked.push(String(url));
   return new Response("", { status: 503 });
-}) as typeof fetch;
+};
+const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
 const { PdfBoardPage } = await import("../modules/whiteboards/ui/pdf-board-page");
 const { BoardContext } = await import("../modules/whiteboards/ui/board-context");
 const { primePdf } = await import("../modules/ui/ui/pdf-loader");
 
 const src = "/api/files/22222222-2222-4222-8222-222222222222";
-const item = { id: "p", type: "embed", x: 0, y: 0, w: 400, h: 600, z: 1, text: "Handbuch.pdf" };
+const item: WhiteboardItem = { id: "p", type: "embed", x: 0, y: 0, w: 400, h: 600, z: 1, text: "Handbuch.pdf" };
 const pdf = {
   numPages: 3,
   getPage: async () => ({
@@ -28,7 +30,10 @@ const pdf = {
 test("a PDF that failed to load shows once it loads again, sharp for the zoom", async (t) => {
   const { host, draw, end } = mount();
   t.after(end);
-  const at = (zoom: number) => draw(h(BoardContext.Provider, { value: { zoom, editable: true } as never }, h(PdfBoardPage, { item: item as never, src, interactive: true })));
+  const at = (zoom: number) => draw(h(LocaleProvider, {
+    locale: "de",
+    children: h(BoardContext.Provider, { value: { zoom, editable: true } as never }, h(PdfBoardPage, { item, src, interactive: true })),
+  }));
   const loads = () => asked.filter((url) => url === src).length;
   await at(1);
   await until(() => assert.match(host.textContent!, /PDF nicht verfügbar/));

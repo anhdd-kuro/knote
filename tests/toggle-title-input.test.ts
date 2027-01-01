@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser"]) {
-  if (!(key in g)) g[key] = key === "window" ? win : (win as unknown as Record<string, unknown>)[key];
+for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent"] as const) {
+  if (!(key in globalThis)) Object.assign(globalThis, { [key]: key === "window" ? win : win[key] });
 }
-if (!("requestAnimationFrame" in g)) g.requestAnimationFrame = (f: () => void) => setTimeout(f, 0);
+Object.assign(globalThis, { Event: win.Event, InputEvent: win.InputEvent });
+if (!("requestAnimationFrame" in globalThis)) Object.assign(globalThis, { requestAnimationFrame: (f: () => void) => setTimeout(f, 0) });
 after(async () => {
   await win.happyDOM.close();
 });
@@ -19,10 +19,10 @@ async function toggleEditor(title: string) {
   const { UndoRedo } = await import("@tiptap/extensions");
   const { documentExtensions } = await import("../modules/document-model/document-schema");
   const { NativeUndo } = await import("../modules/document-model/native-undo");
-  const element = win.document.createElement("div");
-  win.document.body.appendChild(element);
+  const element = document.createElement("div");
+  document.body.appendChild(element);
   const editor = new Editor({
-    element: element as unknown as HTMLElement,
+    element,
     extensions: [...documentExtensions, UndoRedo, NativeUndo],
     content: `<p>Eins</p><details><summary>${title}</summary><div><p>Innen</p></div></details>`,
   });
@@ -30,8 +30,8 @@ async function toggleEditor(title: string) {
   return { editor, field };
 }
 const beforeInput = (field: HTMLElement, inputType: string, data: string | null = null) => {
-  const event = new win.InputEvent("beforeinput", { inputType, data, bubbles: true, cancelable: true } as never);
-  field.dispatchEvent(event as unknown as Event);
+  const event = new InputEvent("beforeinput", { inputType, data, bubbles: true, cancelable: true });
+  field.dispatchEvent(event);
   return event.defaultPrevented;
 };
 
@@ -60,7 +60,7 @@ test("the toolbar's undo and redo in a title keep the caret there (iPhone: it we
   assert.equal(undoInTitle(editor.view, "undo"), false, "the focus is not in a title");
   field.focus();
   field.textContent = "Mein Titel ab";
-  field.dispatchEvent(new win.InputEvent("input", { inputType: "insertText" }) as unknown as Event);
+  field.dispatchEvent(new InputEvent("input", { inputType: "insertText" }));
   const title = () => editor.state.doc.child(1).attrs.title;
   assert.equal(title(), "Mein Titel ab");
   for (const [step, text] of [["undo", "Mein Titel"], ["redo", "Mein Titel ab"]] as const) {
@@ -72,7 +72,7 @@ test("the toolbar's undo and redo in a title keep the caret there (iPhone: it we
   editor.destroy();
 });
 
-const input = (field: HTMLElement, init: object) => field.dispatchEvent(new win.InputEvent("input", { bubbles: true, ...init } as never) as unknown as Event);
+const input = (field: HTMLElement, init: InputEventInit) => field.dispatchEvent(new InputEvent("input", { bubbles: true, ...init }));
 
 test("a word still being composed is in the document already (Android: lost when the app was closed)", async () => {
   const { editor, field } = await toggleEditor("Mein");
@@ -89,8 +89,8 @@ test("a line break that could not be prevented is taken out again and leads into
   for (const [inputType, broken] of [["insertLineBreak", "Mein Titel\n"], ["insertCompositionText", "Mein Titel\n"], ["insertParagraph", "Mein Titel\n\n"]]) {
     const { editor, field } = await toggleEditor("Mein Titel");
     field.focus();
-    const event = new win.InputEvent("beforeinput", { inputType, bubbles: true, cancelable: false } as never);
-    field.dispatchEvent(event as unknown as Event);
+    const event = new InputEvent("beforeinput", { inputType, bubbles: true, cancelable: false });
+    field.dispatchEvent(event);
     assert.equal(document.activeElement, field, "nothing yet");
     field.textContent = broken;
     input(field, { inputType, isComposing: true });
@@ -105,7 +105,7 @@ test("a line break that could not be prevented is taken out again and leads into
 test("redo from a menu of the toolbar goes back into the title", async () => {
   const { undoInTitle } = await import("../modules/document-model/toggle-view");
   const { editor, field } = await toggleEditor("Mein Titel");
-  const menu = win.document.createElement("button") as unknown as HTMLElement;
+  const menu = document.createElement("button");
   document.body.appendChild(menu);
   field.focus();
   field.textContent = "Mein Titel ab";
@@ -116,9 +116,9 @@ test("redo from a menu of the toolbar goes back into the title", async () => {
   assert.equal(field.textContent, "Mein Titel ab");
   assert.equal(document.activeElement, field);
   // The text had the focus since: its own history again.
-  editor.view.dom.dispatchEvent(new win.Event("focusin", { bubbles: true }) as unknown as Event);
+  editor.view.dom.dispatchEvent(new Event("focusin", { bubbles: true }));
   menu.focus();
-  editor.view.dom.dispatchEvent(new win.Event("focusin", { bubbles: true }) as unknown as Event);
+  editor.view.dom.dispatchEvent(new Event("focusin", { bubbles: true }));
   assert.equal(undoInTitle(editor.view, "undo"), false);
   menu.remove();
   editor.destroy();

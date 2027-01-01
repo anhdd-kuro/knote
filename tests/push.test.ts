@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { nowText } from "../modules/platform/db-driver/dialect";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -259,7 +260,7 @@ test("a round takes a call's ring first and says when more is due", async () => 
   await run("INSERT INTO notifications(id,user_id,body) VALUES(?,?,?)", id(), user.id, "News");
   await run("INSERT INTO notifications(id,user_id,body,subtype) VALUES(?,?,?,'call_ring')", id(), user.id, "Ring");
   const sent: { endpoint: string; call: boolean }[] = [];
-  const send = async (s: { endpoint: string }, payload: string) => void sent.push({ endpoint: s.endpoint, call: JSON.parse(payload).type === "call" });
+  const send = async (s: { endpoint: string }, payload: string) => { sent.push({ endpoint: s.endpoint, call: JSON.parse(payload).type === "call" }); };
   assert.equal(await flushPushQueue(send), true);
   assert.equal(sent.length, 50);
   assert.ok(sent.every((s) => s.call), "nobody's phone rings only after the news reached everyone");
@@ -277,22 +278,25 @@ test("one dispatch reaches every device; a notification stored during it goes ou
     await run("INSERT INTO push_subscriptions(id,user_id,session_token,endpoint,p256dh,auth) VALUES(?,?,?,?,'','')", id(), user.id, token, `expo:ExponentPushToken[${i}]`);
   const sent: string[] = [];
   const network = globalThis.fetch;
-  let late: Promise<unknown> | undefined;
-  globalThis.fetch = (async (url: string, init: { body: string }) => {
+  let late: Promise<void> | undefined;
+  let followUp: ReturnType<typeof dispatchPush> | undefined;
+  globalThis.fetch = async (url, init) => {
     assert.match(String(url), /^https:\/\/exp\.host\//);
-    const message = JSON.parse(init.body) as { to: string; data: { notificationId: string } };
+    assert.ok(init?.body);
+    const message = z.looseObject({ to: z.string(), data: z.looseObject({ notificationId: z.string() }) }).parse(JSON.parse(String(init.body)));
     sent.push(`${message.to} ${message.data.notificationId}`);
     if (sent.length === 1)
       late = (async () => {
         await run("INSERT INTO notifications(id,user_id,body) VALUES(?,?,?)", "late", user.id, "Late");
-        void dispatchPush();
+        followUp = dispatchPush();
       })();
     await late;
     return new Response(JSON.stringify({ data: { status: "ok" } }), { status: 200 });
-  }) as unknown as typeof fetch;
+  };
   try {
     await run("INSERT INTO notifications(id,user_id,body) VALUES(?,?,?)", id(), user.id, "First");
     await dispatchPush();
+    await followUp;
   } finally {
     globalThis.fetch = network;
   }

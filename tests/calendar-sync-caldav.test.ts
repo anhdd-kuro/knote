@@ -1,3 +1,5 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { z } from "zod";
 // Calendar sync with CalDAV servers (#460, modules/calendar/calendar-sync.ts and
 // modules/calendar/caldav-client.ts) against the local mock in tests/caldav-server.test-utils.ts:
 // connecting with discovery, sync-collection and ctag/etag, If-Match /
@@ -586,7 +588,7 @@ test("a description edited in the calendar app leaves the formatted document; Fl
 });
 
 // A calendar, a database with `records` and the sync between them.
-async function pair(name: string, records: Record<string, unknown>[]) {
+async function pair(name: string, records: JsonMembers[]) {
   mock.options = { syncCollection: true, omitEtagOnPut: false, expiredBefore: 0 };
   const cal = `c${randomBytes(4).toString("hex")}`;
   mock.addCalendar(cal, { name });
@@ -594,7 +596,7 @@ async function pair(name: string, records: Record<string, unknown>[]) {
   const pageId = await calendarDatabase(name);
   const rows: string[] = [];
   for (const cells of records) rows.push((await act({ action: "row.create", pageId, cells })).id);
-  const map = async (over: Record<string, unknown> = {}) => (await act({ action: "calendarSync.map", connectionId: cid, pageId, viewId: "cal", calendarId: mock.calendarUrl(cal), calendarName: name, ...over })).id as string;
+  const map = async (over: JsonMembers = {}) => createdResult(await act({ action: "calendarSync.map", connectionId: cid, pageId, viewId: "cal", calendarId: mock.calendarUrl(cal), calendarName: name, ...over })).id;
   const events = () => [...mock.calendars.get(cal)!.events.values()].map((e) => /SUMMARY:([^\r]*)/.exec(e.ics)![1]).sort();
   const titles = async () => (await all<{ cells: string }>("SELECT cells FROM rows WHERE page_id=?", pageId)).map((r) => JSON.parse(r.cells).title).sort();
   const writes = () => mock.requests.filter((r) => ["PUT", "DELETE"].includes(r.method)).length;
@@ -673,7 +675,9 @@ test("a run that loses its turn writes nothing more to the calendar", async () =
   // The sync ended while it runs: it stops, and reports no error.
   const t = await pair("Beendet", some(4));
   const ended = await t.map();
-  mock.options.beforeWrite = async () => void (await run("DELETE FROM calendar_sync_mappings WHERE id=?", ended));
+  mock.options.beforeWrite = async () => {
+    await run("DELETE FROM calendar_sync_mappings WHERE id=?", ended);
+  };
   mock.requests.length = 0;
   await sync.syncCalendarMapping(ended);
   assert.equal(t.writes(), 1);
@@ -685,10 +689,14 @@ test("a view the sync moves to while it runs is due at once", async () => {
   const mapping = await s.map();
   const d = await database(s.pageId);
   await act({ action: "database.update", pageId: s.pageId, version: d.version, fields: d.fields, views: [...d.views, { ...d.views[0], id: "second", name: "Zweite" }] });
-  let moved: Promise<unknown> | null = null;
-  mock.options.beforeWrite = () => void (moved ??= s.map({ viewId: "second", move: true }));
+  type MappingMove = { pending?: ReturnType<typeof s.map> };
+  const move: MappingMove = {};
+  mock.options.beforeWrite = () => {
+    move.pending ??= s.map({ viewId: "second", move: true });
+  };
   await sync.syncCalendarMapping(mapping);
-  assert.equal(await moved, mapping);
+  assert.ok(move.pending);
+  assert.equal(await move.pending, mapping);
   const row = (await one<{ view_id: string; next_at: number; last_sync_at: number }>("SELECT view_id,next_at,last_sync_at FROM calendar_sync_mappings WHERE id=?", mapping))!;
   assert.deepEqual([row.view_id, Number(row.next_at)], ["second", 0]);
   assert.ok(row.last_sync_at);
@@ -757,7 +765,7 @@ test("a database two people sync: what the one's cut-off run left is linked agai
   mock.addCalendar(cal, { name: "Zweite" });
   await sync.connectCalDav(second, { url: mock.origin, username, password });
   const cid = (await one<{ id: string }>("SELECT id FROM calendar_connections WHERE user_id=?", second.id))!.id;
-  const map = async (calendar: string) => (await act({ action: "calendarSync.map", connectionId: cid, pageId: s.pageId, viewId: "cal", calendarId: mock.calendarUrl(calendar) }, second)).id as string;
+  const map = async (calendar: string) => createdResult(await act({ action: "calendarSync.map", connectionId: cid, pageId: s.pageId, viewId: "cal", calendarId: mock.calendarUrl(calendar) }, second)).id;
   const theirs = await map(cal);
   await sync.syncCalendarMapping(theirs);
   assert.equal(mock.calendars.get(cal)!.events.size, 3);
@@ -849,7 +857,7 @@ test("an event sent again after an error of the server is still one event", asyn
   await act({ action: "calendarSync.unmap", id: mapping });
 });
 
-const refusedRows = async (mapping: string) => (JSON.parse((await one<{ sync_token: string }>("SELECT sync_token FROM calendar_sync_mappings WHERE id=?", mapping))!.sync_token).refused || []) as string[];
+const refusedRows = async (mapping: string) => z.array(z.string()).parse(JSON.parse((await one<{ sync_token: string }>("SELECT sync_token FROM calendar_sync_mappings WHERE id=?", mapping))!.sync_token).refused || []);
 const stateOf = async (pageId: string) => {
   const m = (await sync.calendarSyncStatus(owner, pageId)).mappings[0];
   return [m.lastError, m.failures];
@@ -899,7 +907,7 @@ test("a first sync goes on past several refused events in a row", async () => {
     return 400;
   };
   const tasks: (() => Promise<void>)[] = [];
-  await sync.startOwnSync(owner, { id: mapping }, (task) => void tasks.push(task));
+  await sync.startOwnSync(owner, { id: mapping }, (task) => { tasks.push(task); });
   await tasks[0]();
   assert.equal(s.events().length, 13);
   assert.equal((await refusedRows(mapping)).length, 7);
@@ -953,7 +961,7 @@ test("the first sync is started and followed: all of it, counted from the start,
   mock.putEvent(s.cal, "two.ics", ics(["BEGIN:VEVENT", "UID:two", `DTSTART;VALUE=DATE:${compact(soon(21))}`, "SUMMARY:Von dort 2", "END:VEVENT"]));
   const mapping = await s.map();
   const tasks: (() => Promise<void>)[] = [];
-  const schedule = (task: () => Promise<void>) => void tasks.push(task);
+  const schedule = (task: () => Promise<void>) => { tasks.push(task); };
   mock.requests.length = 0;
   const before = await sync.startOwnSync(owner, { id: mapping }, schedule);
   // Answered before the calendar was asked for anything; pressed again, it stays one run.

@@ -4,16 +4,20 @@ import { database } from "../../modules/platform/db-driver";
 
 export async function statementsOf<T>(fn: () => Promise<T>): Promise<{ value: T; statements: string[] }> {
   const db = database();
-  const { one, all, run } = db;
+  const { one, all, run, values } = db;
   const statements: string[] = [];
   Object.assign(db, {
-    one: ((sql, ...params) => (statements.push(sql), one(sql, ...params))) as typeof db.one,
-    all: ((sql, ...params) => (statements.push(sql), all(sql, ...params))) as typeof db.all,
-    run: ((sql, ...params) => (statements.push(sql), run(sql, ...params))) as typeof db.run,
+    one: (...args: Parameters<typeof one>) => (statements.push(args[0]), one(...args)),
+    all: (...args: Parameters<typeof all>) => (statements.push(args[0]), all(...args)),
+    values: (...args: Parameters<typeof values>) => {
+      statements.push(args[0]);
+      return values.call(db, ...args);
+    },
+    run: (...args: Parameters<typeof run>) => (statements.push(args[0]), run(...args)),
   });
   try {
     return { value: await fn(), statements };
   } finally {
-    Object.assign(db, { one, all, run });
+    Object.assign(db, { one, all, run, values });
   }
 }

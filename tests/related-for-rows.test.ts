@@ -14,7 +14,7 @@ process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-related-for
 const { id, run, one, all, database: connection } = await import("../modules/platform/db");
 const { bootstrap, command, rows } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { relatedData, relatedForRows } = await import("../modules/database-model/related-data");
+const { relatedData, relatedForRows, RECORD_COLUMNS } = await import("../modules/database-model/related-data");
 const { computedCells } = await import("../modules/database-model/database");
 const { visibleFields } = await import("../modules/database-model/visible-fields");
 const { queryDatabaseRows } = await import("../modules/databases/database-query");
@@ -263,11 +263,12 @@ test("a database of 150,000 records is read whole without an overflow", async ()
   const large = await database("Large", fields);
   await record(large, { title: "First" });
   const root = await pageOf(large);
-  const [first] = await all<Row & { cells: string }>("SELECT * FROM rows WHERE page_id=?", large);
+  const records = `SELECT ${RECORD_COLUMNS} FROM rows WHERE page_id=?`;
+  const [first] = await all<Omit<Row, "cells" | "content"> & { cells: string }>(records, large);
   const db = connection();
   const original = db.all.bind(db);
   const many = Array.from({ length: 150_000 }, (_, i) => ({ ...first, id: `large-${i}`, position: i }));
-  const spy = mock.method(db, "all", async (sql: string, ...params: Params) => (/^SELECT \* FROM rows WHERE page_id=\?$/.test(sql) && params[0] === large ? many : await original(sql, ...params)));
+  const spy = mock.method(db, "all", async (sql: string, ...params: Params) => (sql === records && params[0] === large ? many : await original(sql, ...params)));
   try {
     const { related } = await relatedForRows(ana, root, fields, [{ ...first, cells: {} }]);
     assert.equal(related[large].length, 150_000);

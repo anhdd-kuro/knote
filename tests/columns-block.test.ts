@@ -1,3 +1,4 @@
+import { DecorationSet } from "@tiptap/pm/view";
 // The columns block (modules/document-model/columns-block.ts): schema and stored HTML with the
 // columns' widths, the sanitizer, the layout kept valid after changes (columns
 // in columns one level deep, two to four, a paragraph in every column), removing an
@@ -257,7 +258,8 @@ test("the caret's layouts carry the class for their dividing lines, others and t
   const s = stateOf(`${cols(col(`<p>A</p>${xy}`), col("<p>B</p>"))}<p>C</p>`);
   const at = (text: string) => {
     const state = EditorState.create({ schema, doc: s.doc, selection: TextSelection.create(s.doc, textPos(s.doc, text)), plugins: [columnsCaretPlugin()] });
-    const set = state.plugins[0].props.decorations!.call(state.plugins[0], state) as { find(): { from: number }[] } | null;
+    const set = state.plugins[0].props.decorations!.call(state.plugins[0], state);
+    assert.ok(set == null || set instanceof DecorationSet);
     return (set?.find() ?? []).map((d) => state.doc.nodeAt(d.from)!.childCount + ":" + state.doc.nodeAt(d.from)!.textContent).sort();
   };
   assert.deepEqual(at("x"), ["2:AxyB", "2:xy"]);

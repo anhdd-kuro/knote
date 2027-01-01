@@ -195,7 +195,7 @@ test("an editor with the schema from before loses only the look of the tab it wr
     if (node.isText && node.text === "Erster") at = pos + node.nodeSize;
   });
   const state = EditorState.create({ schema: before, doc: old.doc });
-  updateYFragment(shared, fragment, state.apply(state.tr.insertText(" Text", at)).doc, old.meta as never);
+  updateYFragment(shared, fragment, state.apply(state.tr.insertText(" Text", at)).doc, old.meta);
   const after = looks(stateHtml(shared));
   assert.deepEqual(after[0], { title: "Eins", icon: null, color: null });
   assert.deepEqual(after.slice(1), LOOKS.slice(1));
@@ -210,7 +210,7 @@ test("opening a document from before changes nothing", () => {
   assert.doesNotMatch(fragment.toString(), /icon=|color=/);
   const state = Buffer.from(Y.encodeStateAsUpdate(shared));
   const open = initProseMirrorDoc(fragment, schema);
-  updateYFragment(shared, fragment, open.doc, open.meta as never);
+  updateYFragment(shared, fragment, open.doc, open.meta);
   assert.deepEqual(Buffer.from(Y.encodeStateAsUpdate(shared)), state);
 });
 

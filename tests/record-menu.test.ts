@@ -2,11 +2,12 @@
 // click, a phone's card and the open record give the same entries in the same
 // order and words; a place only leaves some out. The first level stays short,
 // and what moves the record to the trash comes last.
+import { translatorFor } from "../modules/i18n/i18n-labels";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recordMenu, type RecordMenuActions, type RecordMenuModel } from "../modules/screens/ui/record-menu";
 
-const t = ((de: string) => de) as Parameters<typeof recordMenu>[0];
+const t = translatorFor("de");
 const run = () => {};
 const panel = { on: false, run };
 const everywhere: RecordMenuActions = { duplicate: run, duplicateBelow: run, remind: run, move: run, copy: run, qr: run, applyTemplate: run, toPage: run, unschedule: run, remove: run };

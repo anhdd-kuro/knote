@@ -306,7 +306,7 @@ test("a late mention list cannot replace the current page's links", async (t) =>
 test("a graph request that finishes after a workspace change cannot report an old refusal", async (t) => {
   const { render, props, errors } = mount(t);
   const slow = Promise.withResolvers<BrowserResponse>();
-  replies.push(() => slow.promise, async () => win.Response.json({ nodes: [], edges: [] }));
+  replies.push(() => slow.promise, async () => win.Response.json({ nodes: [], edges: [], places: { spaces: [], databases: [] }, omitted: { linked: 0, below: 0, alone: 0, lines: false } }));
   const graph = (workspaceId: string) => h(PageGraph, { workspaceId, onError: props.onError, onOpen() {} });
   await render(graph("first"));
   await render(graph("second"));

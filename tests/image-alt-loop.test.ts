@@ -22,7 +22,7 @@ for (const [key, value] of Object.entries({ fetch: win.fetch.bind(win) })) Objec
 after(async () => {
   await win.happyDOM.close();
 });
-async function open(html: string, resize: boolean, use?: (editor: import("@tiptap/core").Editor, element: InstanceType<typeof win.HTMLElement>) => void) {
+async function open(html: string, resize: boolean, use?: (editor: import("@tiptap/core").Editor, element: HTMLElement) => void) {
   const { Editor } = await import("@tiptap/core");
   const Collaboration = (await import("@tiptap/extension-collaboration")).default;
   const Y = await import("yjs");
@@ -60,7 +60,7 @@ async function open(html: string, resize: boolean, use?: (editor: import("@tipta
   });
   const settled = changes;
   await new Promise((done) => setTimeout(done, 300));
-  if (!editor.isDestroyed) use?.(editor, element as never);
+  if (!editor.isDestroyed) use?.(editor, element);
   const result = { extra: changes - settled, json: editor.isDestroyed ? null : editor.getJSON(), element };
   if (!editor.isDestroyed) editor.destroy();
   element.remove();

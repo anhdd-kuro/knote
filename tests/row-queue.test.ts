@@ -227,19 +227,19 @@ test("changes without an answer are known, also those waiting behind another, ea
 test("a command on several records waits for their changes and carries the versions those led to", async () => {
   const changes = createRowChanges();
   const server = new Map([["a", 1], ["b", 1], ["c", 7]]);
-  const sent: Record<string, unknown>[] = [];
-  const send = async (body: Record<string, unknown>) => {
+  const sent: QueueBody[] = [];
+  const send = async (body: QueueBody) => {
     sent.push(body);
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     if (body.action === "rows.bulk") {
-      const rows = body.rows as { id: string; version: number }[];
+      const rows = z.array(z.object({ id: z.string(), version: z.number() })).parse(body.rows);
       if (rows.some((r) => server.get(r.id) !== r.version)) throw new Error("Mindestens ein ausgewählter Eintrag wurde geändert.");
       for (const r of rows) server.set(r.id, r.version + 1);
       return { count: rows.length };
     }
-    const id = body.rowId as string;
+    const id = z.string().parse(body.rowId);
     if (body.version !== server.get(id)) throw new Error("Datensatz wurde geändert.");
-    server.set(id, (body.version as number) + 1);
+    server.set(id, z.number().parse(body.version) + 1);
     return { ok: true, rowVersion: server.get(id) };
   };
   const tick = (rowId: string, done: boolean) => changes.run({ action: "row.update", rowId, version: 1, cells: { done } }, () => 1, send);
@@ -258,7 +258,7 @@ test("a command on several records waits for their changes and carries the versi
 test("a record someone else changed still refuses a command on several records", async () => {
   const changes = createRowChanges();
   const sent: unknown[] = [];
-  const send = async (body: Record<string, unknown>) => {
+  const send = async (body: QueueBody) => {
     sent.push(body.rows);
     throw new Error("Mindestens ein ausgewählter Eintrag wurde geändert.");
   };
@@ -271,7 +271,7 @@ test("a record someone else changed still refuses a command on several records",
 test("records whose creation was refused are not part of a command on several", async () => {
   const changes = createRowChanges();
   const sent: unknown[] = [];
-  const send = async (body: Record<string, unknown>) => {
+  const send = async (body: QueueBody) => {
     if (body.action === "row.create") throw new Error("Keine Berechtigung");
     sent.push(body.rows);
     return { count: 1 };

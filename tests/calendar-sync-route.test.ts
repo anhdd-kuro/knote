@@ -1,3 +1,4 @@
+import { createdResult } from "./helpers/created-result";
 // Wrong input to /api/calendar-sync/* is the sender's mistake: 400, not a
 // server error (#1641).
 import { test } from "node:test";
@@ -25,11 +26,12 @@ const uid = id();
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "Ada", "ada@example.test");
 const { token } = await createSession(uid, [], undefined, {}, new Headers());
 async function call(method: "GET" | "POST", path: string, body?: string) {
-  const req = new Request(`${APP}/api/calendar-sync/${path}`, { method, headers: { cookie: `${cookieName}=${token}`, origin: APP, "content-type": "application/json" }, body });
+  const req = new Request(`${APP}/api/calendar-sync/${path}`, { method, headers: { cookie: `${cookieName}=${token}`, origin: APP, "content-type": "application/json" }, ...(method === "POST" && { body }) });
   const params = Promise.resolve({ path: path.split("?")[0].split("/") });
-  const { value, settled } = await inRequestScope(req, () => route[method](req as never, { params }));
+  const { value, settled } = await inRequestScope(req, () => route[method](req, { params }));
   after = settled;
-  return value as Response;
+  assert.ok(value instanceof Response);
+  return value;
 }
 // What the last request left to do after its answer.
 let after: Promise<unknown> = Promise.resolve();
@@ -55,7 +57,7 @@ test("connecting asks for what the account is for (#1666)", async () => {
 test("a sync is answered at once and runs on by itself; the status tells how it ended", async () => {
   const ada = { id: uid, name: "Ada", email: "ada@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
   const wid = await createWorkspace(uid, "Sync");
-  const pageId = ((await command(ada, { action: "page.create", workspaceId: wid, spaceId: (await bootstrap(ada, wid)).spaces[0].id, kind: "database", title: "Termine" })) as { id: string }).id;
+  const pageId = (createdResult(await command(ada, { action: "page.create", workspaceId: wid, spaceId: (await bootstrap(ada, wid)).spaces[0].id, kind: "database", title: "Termine" }))).id;
   await command(ada, {
     action: "database.update",
     pageId,
@@ -76,7 +78,7 @@ test("a sync is answered at once and runs on by itself; the status tells how it 
     Date.now() + 3_600_000,
     Date.now(),
   );
-  const mapping = ((await command(ada, { action: "calendarSync.map", connectionId: cid, pageId, viewId: "cal", calendarId: "primary", calendarName: "Arbeit" })) as { id: string }).id;
+  const mapping = (createdResult(await command(ada, { action: "calendarSync.map", connectionId: cid, pageId, viewId: "cal", calendarId: "primary", calendarName: "Arbeit" }))).id;
   const state = async () => (await (await call("GET", `status?page=${pageId}`)).json()).mappings[0];
   const start = async () => await (await call("POST", "run", JSON.stringify({ id: mapping }))).json();
 
@@ -93,7 +95,8 @@ test("a sync is answered at once and runs on by itself; the status tells how it 
     release();
     await running;
     const done = await state();
-    assert.deepEqual([done.syncing, done.failures, done.lastError, typeof done.lastSyncAt], [null, 0, null, "number"]);
+    assert.deepEqual([done.syncing, done.failures, done.lastError], [null, 0, null]);
+    assert.ok(Number.isFinite(done.lastSyncAt));
     // "Jetzt synchronisieren" with a calendar that refuses.
     status = 400;
     assert.deepEqual(await start(), { lastSyncAt: done.lastSyncAt, failures: 0 });

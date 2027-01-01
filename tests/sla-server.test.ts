@@ -181,15 +181,16 @@ test("a record missed straight away is not first announced as at risk", async ()
 
 test("the round opens a transaction only for records where something changes, and lets requests in between", async () => {
   const ids: string[] = [];
-  for (let i = 0; i < 12; i++) ids.push((await act({ action: "row.create", pageId, cells: { title: `Quiet ${i}`, status: "Open", prio: "High" } })).id as string);
+  for (let i = 0; i < 12; i++) ids.push(await createdId({ action: "row.create", pageId, cells: { title: `Quiet ${i}`, status: "Open", prio: "High" } }));
   await processSla();
   const driver = databaseDriver();
   const plain = driver.tx;
   let opened = 0;
-  driver.tx = (async (...args: Parameters<typeof plain>) => {
+  const transact = plain.bind(driver);
+  driver.tx = async (fn, options) => {
     if (!driver.inTransaction()) opened++;
-    return await plain.apply(driver, args);
-  }) as typeof plain;
+    return await transact(fn, options);
+  };
   const versions = async () => (await all<{ version: number }>("SELECT version FROM rows WHERE page_id=? ORDER BY id", pageId)).map((r) => r.version);
   try {
     const before = await versions();

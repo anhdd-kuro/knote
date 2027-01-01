@@ -66,11 +66,11 @@ test("block reactions live in the document and survive saving", () => {
 });
 
 test("the reactions of all comments of a page come with one query, each person's own marked", async () => {
-  const database = ((await command(anna, { action: "page.create", workspaceId: wid, spaceId: space, title: "Tickets", kind: "database" })) as { id: string }).id;
+  const database = createdResult(await command(anna, { action: "page.create", workspaceId: wid, spaceId: space, title: "Tickets", kind: "database" })).id;
   const loaded = async (who: Identity) => {
     const { value, statements } = await statementsOf(() => pageData(who, database));
     return {
-      comments: (value as { comments: { id: string; reactions: { emoji: string; count: number; mine: boolean; names: string[] }[] }[] }).comments,
+      comments: z.object({ comments: z.array(z.object({ id: z.string(), reactions: z.array(z.looseObject({ emoji: z.string(), count: z.number(), mine: z.boolean(), names: z.array(z.string()) })) })) }).parse(value).comments,
       reads: statements.filter((s) => /comment_reactions/.test(s)).length,
     };
   };

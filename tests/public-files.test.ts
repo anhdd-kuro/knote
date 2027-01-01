@@ -1,3 +1,5 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
 // Which files a link or a publication serves (modules/publishing/publication.ts
 // publicFile, modules/whiteboards/shown-files.ts), over every place a page can show one: the
 // same answer for a single request and for a page asking for all its
@@ -26,8 +28,8 @@ await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, 
 const owner: Identity = { id: uid, name: "Olga", email: "olga@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
 const wid = await createWorkspace(owner.id, "Galerie");
 const space = (await bootstrap(owner, wid)).spaces[0].id;
-const act = async (action: string, body: Record<string, unknown>): Promise<any> => await command(owner, { action, ...body });
-const page = async (kind: string) => (await act("page.create", { workspaceId: wid, spaceId: space, title: kind, kind })).id as string;
+const act = (action: string, body: JsonMembers) => command(owner, { action, ...body });
+const page = async (kind: string) => createdResult(await act("page.create", { workspaceId: wid, spaceId: space, title: kind, kind })).id;
 async function file(pageId: string) {
   const fid = id();
   await run("INSERT INTO files(id,page_id,name,mime,size,created_by) VALUES(?,?,?,?,?,?)", fid, pageId, "Bild.png", "image/png", 10, owner.id);
@@ -41,7 +43,7 @@ const publish = async (pageId: string) => {
 };
 const write = async (pageId: string, html: string) =>
   await run("INSERT INTO documents(page_id,html) VALUES(?,?) ON CONFLICT(page_id) DO UPDATE SET html=excluded.html", pageId, html);
-async function record(pageId: string, options: { cells?: Record<string, unknown>; icon?: string; cover?: string; html?: string; access?: string } = {}) {
+async function record(pageId: string, options: { cells?: JsonMembers; icon?: string; cover?: string; html?: string; access?: string } = {}) {
   const rid = id();
   await run(
     "INSERT INTO rows(id,page_id,cells,position,icon,cover,access) VALUES(?,?,?,?,?,?,?)",
@@ -175,7 +177,7 @@ test("the password is asked for every picture, also when the page is remembered"
   });
 });
 
-test("a gallery reads each record's text at most once, a cover none at all", { skip: sqliteOnly }, async () => {
+test("a gallery reads each record's text at most once, a cover none at all", { skip: sqliteOnly }, async (t) => {
   const db = await page("database");
   const covers: string[] = [];
   for (let i = 0; i < 60; i++) {
@@ -183,27 +185,26 @@ test("a gallery reads each record's text at most once, a cover none at all", { s
     await record(db, { cover: url(covers[i]), html: `<p>Ein langer Text</p>` });
   }
   const token = await publish(db);
-  const statements: string[] = [];
-  const kept = { all: StatementSync.prototype.all, get: StatementSync.prototype.get };
-  for (const name of ["all", "get"] as const)
-    StatementSync.prototype[name] = function (this: StatementSync, ...args: never[]) {
-      statements.push(this.sourceSQL);
-      return (kept[name] as (...a: never[]) => never).apply(this, args);
-    } as never;
-  try {
-    assert.ok(await serves(token, covers[7]));
-    assert.ok(statements.length > 3, "the statements are seen");
-    assert.deepEqual(statements.filter((s) => s.includes("row_documents")), [], "a cover is found without the texts");
-    statements.length = 0;
-    await withReadMemo(async () => {
-      for (const fid of covers) assert.ok(await serves(token, fid));
+  const queries = [t.mock.method(StatementSync.prototype, "all"), t.mock.method(StatementSync.prototype, "get")];
+  const takeStatements = () => queries.flatMap(({ mock }) => {
+    const statements = mock.calls.map((call) => {
+      assert.ok(call.this instanceof StatementSync);
+      return call.this.sourceSQL;
     });
-    assert.ok(statements.filter((s) => s.includes("row_documents")).length <= 1, "the texts are read once for all pictures");
-    assert.ok(statements.length < covers.length * 7, `${statements.length} statements for ${covers.length} pictures`);
-    statements.length = 0;
-    await withReadMemo(() => sharedContent(token, db));
-    assert.ok(statements.filter((s) => s.includes("row_documents")).length <= 1);
-  } finally {
-    Object.assign(StatementSync.prototype, kept);
-  }
+    mock.resetCalls();
+    return statements;
+  });
+  assert.ok(await serves(token, covers[7]));
+  let statements = takeStatements();
+  assert.ok(statements.length > 3, "the statements are seen");
+  assert.deepEqual(statements.filter((s) => s.includes("row_documents")), [], "a cover is found without the texts");
+  await withReadMemo(async () => {
+    for (const fid of covers) assert.ok(await serves(token, fid));
+  });
+  statements = takeStatements();
+  assert.ok(statements.filter((s) => s.includes("row_documents")).length <= 1, "the texts are read once for all pictures");
+  assert.ok(statements.length < covers.length * 7, `${statements.length} statements for ${covers.length} pictures`);
+  await withReadMemo(() => sharedContent(token, db));
+  statements = takeStatements();
+  assert.ok(statements.filter((s) => s.includes("row_documents")).length <= 1);
 });

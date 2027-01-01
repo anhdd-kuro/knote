@@ -164,7 +164,7 @@ test("the import fails while the question is open: a late yes does not stop the 
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((b) => b.textContent?.trim() === text);
   const signals: AbortSignal[] = [];
-  let fail = (_: Error) => {};
+  let fail: (reason: Error) => void = () => assert.fail("import did not start");
   await act(async () =>
     mappingRoot.render(
       React.createElement(ImportMapping, {

@@ -11,14 +11,14 @@ registerHooks({
   load: (url, context, next) => (/\.css(\?|$)/.test(url) ? { format: "module", source: "export default {}", shortCircuit: true } : next(url, context)),
 });
 export const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "SVGElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMParser"])
-  g[key] = (win as unknown as Record<string, unknown>)[key];
+win.document.documentElement.lang = "de";
+for (const key of ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "SVGElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMParser"] as const)
+  Object.assign(globalThis, { [key]: win[key] });
 
 // Sizes do not change by themselves here: a test says so with resized().
 const watching = new Set<() => void>();
 export const resized = () => act(async () => watching.forEach((told) => told()));
-Object.assign(g, {
+Object.assign(globalThis, {
   window: win,
   getComputedStyle: win.getComputedStyle.bind(win),
   matchMedia: win.matchMedia.bind(win),
@@ -53,7 +53,12 @@ export { act };
 // Lets timers, answers and what they draw happen, step by step: what one
 // step sets is drawn (and its effects run) before the next.
 export async function pass(ms = 20) {
-  for (const until = Date.now() + ms; Date.now() < until; ) await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  const end = performance.now() + ms;
+  do {
+    await act(async () => {
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    });
+  } while (performance.now() < end);
 }
 // Waits until `check` no longer throws (a slow machine takes longer).
 export async function until(check: () => void, ms = 10_000) {

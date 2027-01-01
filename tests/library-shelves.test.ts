@@ -201,14 +201,14 @@ test("the overview: own and shared shelves with what the person may read", async
 test("shelves in sub-spaces: overview, one shelf, search and reading, only for who may see them (#2014)", async () => {
   const f = await fixture();
   const at = { workspaceId: f.wid };
-  const parent = (await act(f.owner, { action: "space.create", ...at, name: "Bibliotheken" })).id as string;
+  const parent = createdResult(await act(f.owner, { action: "space.create", ...at, name: "Bibliotheken" })).id;
   const shelf = async (name: string, isPrivate: boolean, library = true) => {
-    const sid = (await act(f.owner, { action: "space.create", ...at, name, private: isPrivate, parentId: parent })).id as string;
+    const sid = createdResult(await act(f.owner, { action: "space.create", ...at, name, private: isPrivate, parentId: parent })).id;
     if (library) await act(f.owner, { action: "space.update", spaceId: sid, name, private: isPrivate, library: true });
     return sid;
   };
   const create = async (spaceId: string, title: string, parentId?: string) =>
-    (await act(f.owner, { action: "page.create", ...at, spaceId, title, kind: "document", ...(parentId ? { parentId } : {}) })).id as string;
+    createdResult(await act(f.owner, { action: "page.create", ...at, spaceId, title, kind: "document", ...(!!(parentId) && { parentId }) })).id;
   const open = await shelf("Regal Reisen", false);
   const own = await shelf("Regal Personal", true);
   const folder = await shelf("Regal Ablage", false, false);

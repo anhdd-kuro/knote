@@ -587,11 +587,11 @@ test("records of two databases linked to the same target at the same moment both
 test("a commit that changed no linked record reads none of the pairs, one that did only its own", async () => {
   await fixture();
   const { source, a, target, b, inverse } = await fixture();
-  const unrelated = await statementsOf(() => transaction(async () => void (await run("UPDATE users SET name='Owner' WHERE id=?", owner.id)), owner));
+  const unrelated = await statementsOf(() => transaction(async () => { await run("UPDATE users SET name='Owner' WHERE id=?", owner.id); }, owner));
   assert.ok(unrelated.statements.some((s) => s.includes("relation_schema_changes")), "the commit looks for changes");
   assert.deepEqual(unrelated.statements.filter(readsPairs), []);
   // One change of a linked record: one look at its pairs, however many there are.
-  const linked = await statementsOf(() => transaction(async () => void (await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "A", links: [] }), a)), owner));
+  const linked = await statementsOf(() => transaction(async () => { await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "A", links: [] }), a); }, owner));
   assert.equal(linked.statements.filter((s) => s.includes("FROM two_way_relations")).length, 1);
   assert.deepEqual((await record(target, b)).cells[inverse], []);
   await checkGraph([source, target]);
@@ -614,7 +614,7 @@ test("a property changed on either side by any write disconnects its pair, also 
   const { source, target, a, b, inverse } = await fixture();
   await drop(target, inverse);
   assert.equal((await relationPairs(source)).length, 1);
-  await transaction(async () => void (await run("UPDATE users SET name='Owner' WHERE id=?", owner.id)), owner);
+  await transaction(async () => { await run("UPDATE users SET name='Owner' WHERE id=?", owner.id); }, owner);
   assert.deepEqual(await relationPairs(source), []);
   assert.deepEqual((await record(source, a)).cells.links, [b]);
   await cleanQueue();

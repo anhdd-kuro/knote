@@ -2,7 +2,7 @@
 // entry in the sidebar): the newest messages are loaded, and in view
 // (modules/chat/ui/chat-conversation.tsx). happy-dom has no layout, so every
 // message is 40 px high here, in a list of 400 px.
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { Window } from "happy-dom";
@@ -35,7 +35,7 @@ Object.assign(globalThis, {
 });
 const HEIGHT = 400,
   LINE = 40;
-const proto = win.HTMLElement.prototype as unknown as HTMLElement;
+const proto = HTMLElement.prototype;
 const lines = (box: Element) => [...box.querySelectorAll("[data-chat-message]")];
 const isList = (el: Element) => el.classList.contains("chat-messages");
 const tops = new WeakMap<Element, number>();
@@ -52,12 +52,18 @@ proto.getBoundingClientRect = function (this: HTMLElement) {
   const box = this.closest<HTMLElement>(".chat-messages");
   const top = !box || box === this ? 0 : lines(box).indexOf(this) * LINE - box.scrollTop;
   const height = !box || box === this ? HEIGHT : LINE;
-  return { top, height, bottom: top + height } as DOMRect;
+  return new win.DOMRect(0, top, 0, height);
 };
 
 const { act, createElement: h } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChatConversation } = await import("../modules/chat/ui/chat-conversation");
+
+async function renderUntil(t: TestContext, shown: () => boolean) {
+  for (let elapsed = 0; !shown() && elapsed < 10_000; elapsed += 5) {
+    await act(async () => { t.mock.timers.tick(5); });
+  }
+}
 
 const CHANNEL = "33333333-3333-4333-8333-333333333333";
 const uuid = (n: number) => `44444444-4444-4444-8444-${String(n).padStart(12, "0")}`;
@@ -68,11 +74,13 @@ const stored = Array.from({ length: 200 }, (_, i) => ({
 const channel = { id: CHANNEL, kind: "channel", general: true, name: "", lastSeq: 200, unread: 0, mentions: 0, notify: "all", encrypted: false, mayPost: false, rules: {} };
 // How long the newer messages are on their way.
 let newerTakes = 30;
-globalThis.fetch = (async (url: string) => {
+globalThis.fetch = async (input) => {
+  const url = String(input);
   const { pathname, searchParams: q } = new URL(url, "https://flowplan.test");
   // On its way: what is there meanwhile is drawn.
   await new Promise((done) => setTimeout(done, q.has("after") ? newerTakes : 30));
-  void document.querySelector(".chat-messages")?.scrollTop;
+  const list = document.querySelector<HTMLElement>(".chat-messages");
+  if (list) tops.set(list, list.scrollTop);
   if (pathname === "/api/chat/thread") return Response.json({ parent: stored.find((m) => m.id === q.get("message")), replies: [], refs: { users: {}, pages: {} } });
   if (pathname !== "/api/chat/messages") return Response.json({ scheduled: [], channels: [], direct: [] });
   const limit = Number(q.get("limit")),
@@ -84,15 +92,16 @@ globalThis.fetch = (async (url: string) => {
   }
   const all = stored.filter((m) => m.seq < Number(q.get("before") ?? Infinity));
   return Response.json({ channel, messages: all.slice(-limit), refs, hasOlder: all.length > limit });
-}) as typeof fetch;
+};
 
-const ctx = { workspaceId: "w", me: { id: "me", name: "Ada" }, members: [], spaces: [], writableSpaces: null, pages: [], onOpenPage() {}, navigate() {} } as ChatContext;
+const ctx: ChatContext = { workspaceId: "w", me: { id: "me", name: "Ada" }, members: [], spaces: [], writableSpaces: null, pages: [], onOpenPage() {}, navigate() {} };
 
 // In a high window both ends of the part around the link are near: the older
 // and the newer messages are fetched at once and drawn together.
 // Whichever is drawn first, and however late it is drawn.
 for (const takes of [30, 5, 70])
-  test(`a linked message far back stays in view when older messages come and newer ones after ${takes} ms`, async () => {
+  test(`a linked message far back stays in view when older messages come and newer ones after ${takes} ms`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     newerTakes = takes;
     Object.assign(globalThis, {
       IntersectionObserver: class {
@@ -109,7 +118,7 @@ for (const takes of [30, 5, 70])
       await act(async () => root.render(h(ChatConversation, { ctx, channelId: CHANNEL, messageId: uuid(60), pane: false, onBack: null })));
       const box = host.querySelector<HTMLElement>(".chat-messages")!;
       const seqs = () => lines(box).map((el) => Number(el.getAttribute("data-chat-message")!.slice(-12)));
-      for (const end = Date.now() + 10_000; seqs().length < 200 && Date.now() < end; ) await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+      await renderUntil(t, () => seqs().length >= 200);
       assert.deepEqual(seqs(), stored.map((m) => m.seq));
       const { top, bottom } = lines(box)[59].getBoundingClientRect();
       assert.ok(top >= 0 && bottom <= HEIGHT, `message 60 at ${top}`);
@@ -120,7 +129,8 @@ for (const takes of [30, 5, 70])
     }
   });
 
-test("the conversation itself, opened from a linked message far back, shows its newest messages", async () => {
+test("the conversation itself, opened from a linked message far back, shows its newest messages", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -130,8 +140,8 @@ test("the conversation itself, opened from a linked message far back, shows its 
   };
   const open = async (messageId: string | null, wanted: string) => {
     await act(async () => root.render(h(ChatConversation, { ctx, channelId: CHANNEL, messageId, pane: false, onBack: null })));
-    for (const end = Date.now() + 10_000; !inView().includes(wanted) && Date.now() < end; ) await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
-    assert.ok(inView().includes(wanted), `in view: ${inView().map((id) => Number(id!.slice(-12)))}`);
+    await renderUntil(t, () => inView().includes(wanted));
+    assert.ok(inView().includes(wanted), `in view: ${inView().map((id) => Number(id!.slice(-12))).join(",")}`);
   };
   try {
     await open(uuid(60), uuid(60));

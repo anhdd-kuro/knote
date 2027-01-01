@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["window", "document", "localStorage", "CustomEvent", "Event"]) g[key] = key === "window" ? win : (win as unknown as Record<string, unknown>)[key];
+win.document.documentElement.lang = "de";
+const g = globalThis;
+for (const key of ["window", "document", "localStorage", "CustomEvent", "Event"] as const) Object.assign(g, { [key]: key === "window" ? win : win[key] });
 // The auto-lock's timer must not keep the test running.
 const every = globalThis.setInterval;
-g.setInterval = (...args: Parameters<typeof every>) => every(...args).unref();
+Object.assign(g, { setInterval: (...args: Parameters<typeof every>) => every(...args).unref() });
 
 test("unlock loads the key pair itself", async () => {
   const { createIdentity } = await import("../modules/auth/e2ee");
@@ -18,12 +19,12 @@ test("unlock loads the key pair itself", async () => {
   const created = await createIdentity("ein sehr langer satz");
   let asked = 0;
   let stored: object | null = { ...created.identity, version: 1 };
-  g.fetch = async (url: unknown) => {
+  g.fetch = async (url: Parameters<typeof fetch>[0]) => {
     if (String(url).endsWith("/api/e2ee/identity")) asked++;
     return Response.json({ identity: stored });
   };
   store.e2eeUser("anna");
-  await assert.rejects(store.unlock("falsch"), /Passphrase/);
+  await assert.rejects(store.unlock("falsch"), /passphrase/i);
   await store.unlock("ein sehr langer satz");
   assert.equal(asked, 1);
   // Another person on this device without keys: nothing of Anna's is used.

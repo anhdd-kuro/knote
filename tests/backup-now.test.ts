@@ -15,10 +15,11 @@ delete process.env.FLOWPLAN_ENCRYPTION_KEY;
 const { runScheduledBackup } = await import("../modules/admin/scheduled-backup");
 const { backupNow } = await import("../modules/settings/ui/admin/backup-now");
 
-const t = ((de: string) => de) as unknown as Parameters<typeof backupNow>[0];
-const answering = async <T>(answer: unknown, work: () => Promise<T>) => {
+const { translatorFor } = await import("../modules/i18n/i18n-labels");
+const t = translatorFor("de");
+const answering = async <T>(answer: { error: string | null; sftp?: { error: string | null } | null }, work: () => Promise<T>) => {
   const before = globalThis.fetch;
-  globalThis.fetch = (async () => Response.json(answer)) as typeof fetch;
+  globalThis.fetch = async () => Response.json(answer);
   try {
     return await work();
   } finally {

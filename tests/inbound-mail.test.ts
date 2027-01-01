@@ -476,13 +476,13 @@ async function fakeImap(messages: Map<number, Buffer>, sizes = new Map<number, n
         const [tag, ...rest] = line.split(" ");
         const cmd = rest.join(" ");
         commands.push(cmd.split(" ").slice(0, 2).join(" "));
-        if (/^LOGIN/.test(cmd)) socket.write(cmd === 'LOGIN "inbox" "pa\\"ss"' ? `${tag} OK logged in\r\n` : `${tag} NO bad\r\n`);
-        else if (/^SELECT/.test(cmd)) socket.write(`* ${messages.size} EXISTS\r\n${tag} OK [READ-WRITE] selected\r\n`);
-        else if (/^UID SEARCH UNSEEN/.test(cmd)) socket.write(`* SEARCH ${[...messages.keys()].filter((u) => !seen.includes(u)).join(" ")}\r\n${tag} OK done\r\n`);
+        if (cmd.startsWith("LOGIN")) socket.write(cmd === 'LOGIN "inbox" "pa\\"ss"' ? `${tag} OK logged in\r\n` : `${tag} NO bad\r\n`);
+        else if (cmd.startsWith("SELECT")) socket.write(`* ${messages.size} EXISTS\r\n${tag} OK [READ-WRITE] selected\r\n`);
+        else if (cmd.startsWith("UID SEARCH UNSEEN")) socket.write(`* SEARCH ${[...messages.keys()].filter((u) => !seen.includes(u)).join(" ")}\r\n${tag} OK done\r\n`);
         else if (/^UID FETCH [\d,]+ \(UID RFC822\.SIZE\)$/.test(cmd)) {
           const uids = cmd.split(" ")[2].split(",").map(Number);
           socket.write(uids.map((u, i) => `* ${i + 1} FETCH (UID ${u} RFC822.SIZE ${sizes.get(u) ?? messages.get(u)!.length})\r\n`).join("") + `${tag} OK fetched\r\n`);
-        } else if (/^UID FETCH/.test(cmd)) {
+        } else if (cmd.startsWith("UID FETCH")) {
           const uid = Number(cmd.split(" ")[2]);
           fetched.push(uid);
           const data = messages.get(uid)!;
@@ -546,7 +546,7 @@ test("a message above the limit is marked as seen without being downloaded", asy
   }
 });
 
-test("IMAP: a message arrives whole however its bytes are cut up, copied once and not with every packet", async () => {
+test("IMAP: a message arrives whole however its bytes are cut up, copied once and not with every packet", async (t) => {
   const body = randomBytes(300_000);
   const answer = Buffer.concat([
     Buffer.from(`* 1 FETCH (UID 7 BODY[] {${body.length}}\r\n`),
@@ -554,22 +554,17 @@ test("IMAP: a message arrives whole however its bytes are cut up, copied once an
     Buffer.from(")\r\n* 2 FETCH (UID 8 BODY[] {0}\r\n)\r\nF1 OK fetched\r\n"),
   ]);
   const { ImapClient } = await import("../modules/capture/imap");
-  const concat = Buffer.concat;
   for (const step of [1, 7, 1000, answer.length]) {
     const client = new ImapClient({ host: "", port: 0, user: "", password: "" });
-    const inner = client as unknown as { receive(chunk: Buffer): void; queue: { text: string; literals: Buffer[] }[] };
-    let copied = 0;
-    Buffer.concat = ((list: Uint8Array[], total?: number) => {
-      const joined = concat(list, total);
-      copied += joined.length;
-      return joined;
-    }) as typeof Buffer.concat;
-    try {
-      for (let at = 0; at < answer.length; at += step) inner.receive(answer.subarray(at, at + step));
-    } finally {
-      Buffer.concat = concat;
-    }
-    const [first, second, done] = inner.queue;
+    const concat = t.mock.method(Buffer, "concat");
+    for (let at = 0; at < answer.length; at += step) client["receive"](answer.subarray(at, at + step));
+    concat.mock.restore();
+    const copied = concat.mock.calls.reduce((bytes, call) => {
+      assert.ok(Buffer.isBuffer(call.result));
+      return bytes + call.result.length;
+    }, 0);
+    const [first, second, done] = client["queue"];
+    assert.ok(!(first instanceof Error) && !(second instanceof Error) && !(done instanceof Error));
     assert.equal(first.text, "* 1 FETCH (UID 7 BODY[] {0})");
     assert.ok(first.literals[0].equals(body), `cut into ${step}`);
     assert.equal(second.literals[0].length, 0);
@@ -585,7 +580,7 @@ test("IMAP: a server that never answers the TLS handshake does not hold the mail
     socket.on("error", () => {});
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  const port = (server.address() as { port: number }).port;
+  const { port } = tcpAddress(server.address());
   let limit: ReturnType<typeof setTimeout> | undefined;
   try {
     const poll = inbound.pollInboundMailbox({ host: "127.0.0.1", port, user: "inbox", password: "x", tls: true, timeoutMs: 200 });
@@ -609,7 +604,7 @@ test("IMAP: a server that closes the connection in the middle ends the poll", as
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  const port = (server.address() as { port: number }).port;
+  const { port } = tcpAddress(server.address());
   let limit: ReturnType<typeof setTimeout> | undefined;
   try {
     const poll = inbound.pollInboundMailbox({ host: "127.0.0.1", port, user: "inbox", password: "x", tls: false, timeoutMs: 200 });

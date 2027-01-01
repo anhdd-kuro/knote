@@ -485,7 +485,7 @@ test("the sync worker pauses while the instance is read-only for a move", async 
   await run("DELETE FROM calendar_sync_mappings WHERE id=?", mapping);
 });
 
-test("the round takes every due calendar, several accounts at once, the calendars of one account one after another", async () => {
+test("the round takes every due calendar, several accounts at once, the calendars of one account one after another", async (t) => {
   await run("UPDATE calendar_sync_mappings SET next_at=?", Date.now() + 3_600_000);
   const pages = [await calendarDatabase("Round A"), await calendarDatabase("Round B")];
   const google = fakeGoogle();
@@ -527,7 +527,7 @@ test("the round takes every due calendar, several accounts at once, the calendar
     refreshing.add(account);
     most = Math.max(most, refreshing.size);
     // The first ones wait for each other: how many come together.
-    for (let i = 0; i < 100 && most < 5; i++) await new Promise((done) => setTimeout(done, 5));
+    await t.waitFor(() => assert.ok(most >= 5), { interval: 5, timeout: 500 });
     refreshing.delete(account);
   };
   try {

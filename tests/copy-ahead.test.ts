@@ -1,3 +1,5 @@
+import { createdResult } from "./helpers/created-result";
+import { z } from "zod";
 // Copies of pages and spaces are made ready before the command's
 // transaction (modules/api/copy-ahead.ts): the transaction takes the converted
 // documents and the copied files, copies the state of a document that points
@@ -11,7 +13,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Y from "yjs";
-import type { Identity } from "../modules/shared/types";
+import type { Identity, Page } from "../modules/shared/types";
 const data = mkdtempSync(join(tmpdir(), "flowplan-copy-ahead-"));
 process.env.FLOWPLAN_DATA_DIR = data;
 process.env.FLOWPLAN_WORKERS = "0";
@@ -32,7 +34,7 @@ const leftovers = () => (existsSync(incoming) ? readdirSync(incoming) : []);
 async function person(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as unknown as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const ana = await person("ana"),
   ben = await person("ben");
@@ -40,12 +42,16 @@ const wid = await createWorkspace(ana.id, "Kopien");
 await run("INSERT INTO members VALUES(?,?,?)", wid, ben.id, "viewer");
 const start = (await bootstrap(ana, wid)).spaces[0].id;
 const newSpace = async (name: string, parentId?: string) => {
-  const sid = ((await command(ana, { action: "space.create", workspaceId: wid, name })) as { id: string }).id;
+  const sid = (createdResult(await command(ana, { action: "space.create", workspaceId: wid, name }))).id;
   if (parentId) await run("UPDATE spaces SET parent_id=? WHERE id=?", parentId, sid);
   return sid;
 };
-const page = async (spaceId: string, title: string, kind = "document", parentId?: string) =>
-  ((await command(ana, { action: "page.create", workspaceId: wid, spaceId, title, kind, ...(parentId ? { parentId } : {}) })) as { id: string }).id;
+const page = async (spaceId: string, title: string, kind = "document", parentId?: string) => {
+  type CreatePage = { action: "page.create"; workspaceId: string; spaceId: string; title: string; kind: string; parentId?: string };
+  const input: CreatePage = { action: "page.create", workspaceId: wid, spaceId, title, kind };
+  if (parentId) input.parentId = parentId;
+  return (createdResult(await command(ana, input))).id;
+};
 const write = async (pid: string, html: string) => {
   const stored = storedDocument(html);
   await run("UPDATE documents SET html=?,state=? WHERE page_id=?", stored.html, stored.state, pid);
@@ -95,12 +101,12 @@ const subOf = async (spaceId: string) => (await one<{ id: string }>("SELECT id F
 test("the transaction takes what was made ahead: documents, record texts, files", async () => {
   const e = await example();
   let plans!: Plans;
-  const { id: copy, pages } = (await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
+  const { id: copy, pages } = z.object({ id: z.string(), pages: z.number() }).parse(await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
     plans = copyPlans.getStore()!;
     // Everything that takes long is there before the transaction starts.
     assert.equal(leftovers().length, 1);
     return await transaction(async () => await duplicateSpace(ana, e.input), ana);
-  })) as { id: string; pages: number };
+  }));
   assert.equal(pages, 5);
   const [plain, target, linking, table] = await Promise.all(["Ohne Verweise", "Ziel", "Mit Verweisen", "Tabelle"].map((t) => copyOf(copy, t)));
   // Nothing to rewrite: the same state, not converted at all.
@@ -127,7 +133,7 @@ test("the transaction takes what was made ahead: documents, record texts, files"
 
 test("what changes in between is copied as it is then", async () => {
   const e = await example();
-  const { id: copy } = (await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
+  const { id: copy } = createdResult(await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
     await write(e.linking, `<p>Neu: <a href="#page=${e.target}">Ziel</a></p>`);
     await write(e.plain, "<p>Auch neu.</p>");
     const late = await page(e.sid, "Später");
@@ -138,7 +144,7 @@ test("what changes in between is copied as it is then", async () => {
     writeFileSync(join(uploads, key), "NEW PICTURE");
     await run("UPDATE files SET content_key=? WHERE id=?", key, e.picture);
     return await transaction(async () => await duplicateSpace(ana, e.input), ana);
-  })) as { id: string };
+  }));
   const [target, linking, late, table] = await Promise.all(["Ziel", "Mit Verweisen", "Später", "Tabelle"].map((t) => copyOf(copy, t)));
   assert.match((await document(linking)).html, new RegExp(`Neu: <a [^>]*#page=${target}`));
   assert.equal((await document(await copyOf(copy, "Ohne Verweise"))).html, "<p>Auch neu.</p>");
@@ -152,11 +158,11 @@ test("what changes in between is copied as it is then", async () => {
 
 test("a page that goes in between is not named by the copies, although their texts did not change", async () => {
   const e = await example();
-  const { id: copy } = (await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
+  const { id: copy } = createdResult(await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
     assert.ok(copyPlans.getStore()!.trees.get(e.sid)!.texts.size);
     await run("UPDATE pages SET deleted_at=? WHERE id=?", "2026-01-01 00:00:00", e.target);
     return await transaction(async () => await duplicateSpace(ana, e.input), ana);
-  })) as { id: string };
+  }));
   const linking = await copyOf(copy, "Mit Verweisen"),
     table = await copyOf(copy, "Tabelle");
   assert.match((await document(linking)).html, new RegExp(`#page=${e.target}`));
@@ -178,8 +184,8 @@ test("a page with what is below it, and a selection, through the commands", asyn
     assert.match((await document(below)).html, new RegExp(`/api/files/${shown}`));
     assert.equal(readFileSync(join(uploads, shown), "utf8"), "CHILD");
   };
-  await check(((await command(ana, { action: "page.duplicate", pageId: root })) as { id: string }).id);
-  const { created } = (await command(ana, { action: "pages.bulk", workspaceId: wid, operation: "duplicate", pageIds: [root, child, other] })) as { created: string[] };
+  await check((createdResult(await command(ana, { action: "page.duplicate", pageId: root }))).id);
+  const { created } = z.object({ created: z.array(z.string()) }).parse(await command(ana, { action: "pages.bulk", workspaceId: wid, operation: "duplicate", pageIds: [root, child, other] }));
   assert.equal(created.length, 2);
   await check(created[0]);
   // Not copied along: the link of the second page stays.
@@ -196,7 +202,7 @@ test("a refusal and a rollback leave nothing behind", async () => {
     assert.equal(readdirSync(uploads).length, files);
     assert.equal(Number((await one<{ n: number }>("SELECT count(*) n FROM pages"))!.n), pages);
   };
-  const status = (code: number) => (error: unknown) => error instanceof HttpError && error.status === code;
+  const status = (code: number) => (error: Error) => error instanceof HttpError && error.status === code;
   await assert.rejects(command(ana, { ...e.input, version: e.input.version + 1 }), status(409));
   await unchanged();
   // Ben only reads: nothing is made ready for him either.
@@ -207,8 +213,8 @@ test("a refusal and a rollback leave nothing behind", async () => {
     withCopiesAhead(ana, "page.duplicate", { pageId: e.linking }, async () => {
       assert.equal(leftovers().length, 1);
       return await transaction(async () => {
-        const source = (await all("SELECT * FROM pages WHERE id=?", e.linking))[0];
-        await duplicatePageTree(ana, source as never);
+        const source = (await all<Page>("SELECT * FROM pages WHERE id=?", e.linking))[0];
+        await duplicatePageTree(ana, source);
         throw new Error("over");
       }, ana);
     }),
@@ -227,10 +233,10 @@ test("a file that could not be copied ahead is copied by the command", async () 
   syncBuiltinESMExports();
   let made: { id: string };
   try {
-    made = (await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
+    made = createdResult(await withCopiesAhead(ana, "space.duplicate", e.input, async () => {
       plans = copyPlans.getStore()!;
       return await transaction(async () => await duplicateSpace(ana, e.input), ana);
-    })) as { id: string };
+    }));
   } finally {
     fsPromises.copyFile = copyFile;
     syncBuiltinESMExports();

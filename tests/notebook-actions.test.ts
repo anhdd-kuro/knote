@@ -38,7 +38,7 @@ const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { default: NotebookView } = await import("../modules/notebooks/ui/notebook-view");
 const sheets = ["one", "two"].map((id, position) => ({ id, position, paper: {}, background: null, ink: emptyInk(), version: 0 }));
-const notebook = { paper: DEFAULT_PAPER, sheets, canEdit: true };
+const notebook = { paper: DEFAULT_PAPER, sheets, canEdit: true, updatedAt: 1 };
 const info = { canEdit: true, room: null, recordings: [], chunkBytes: 4096 };
 
 async function mount(t: TestContext, respond: (url: string, init: RequestInit) => Promise<Response>) {
@@ -98,10 +98,10 @@ test("a refused restore keeps Undo available until the sheet is restored", async
     const command = JSON.parse(String(init.body));
     commands.push(command.action);
     if (command.action === "notebook.sheet.delete")
-      return Response.json({ ...notebook, sheets: [sheets[1]], trashed: ["trash"] });
+      return Response.json({ ...notebook, updatedAt: 2, sheets: [sheets[1]], trashed: ["trash"] });
     assert.deepEqual(command.trashIds, ["trash"]);
     if (commands.length === 2) throw new Error("Restore failed");
-    return Response.json({ ...notebook, created: ["one"] });
+    return Response.json({ ...notebook, updatedAt: 3, created: ["one"] });
   });
   await click(".notebook-thumb-more > button");
   await click(".notebook-thumb-more .danger");

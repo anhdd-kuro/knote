@@ -36,13 +36,13 @@ const binLast = (items: ContextMenuItem[], name: string) => {
   assert.equal(items.filter((item) => item !== "separator" && !item.items && item.danger).length, 1, name);
 };
 
-const files: Record<string, FileActions> = {
+const files = {
   folder: { open: run, office: { mode: "edit", run }, download: run, copyLink: run, rename: run, move: run, newVersion: run, versions: run, copyTo: run, insert: run, email: { address: "a@example.com", run }, trash: run },
   "a PDF in a folder": { open: run, panel: run, download: run, copyLink: run, rename: run, move: run, newVersion: run, versions: run, copyTo: run, insert: run, trash: run },
   "read-only folder": { open: run, panel: run, download: run, copyLink: run, copyTo: run, insert: run },
   "media library": { open: run, download: run, copyLink: run, rename: run, move: run, newVersion: run, versions: run, copyTo: run, asDatabase: run, asRecord: run, insert: run, place: { kind: "folder", title: "Verträge", run }, trash: run },
   "encrypted folder": { open: run, download: run, rename: run, move: run, newVersion: run, versions: run, copyTo: run, trash: run },
-};
+} satisfies Record<string, FileActions>;
 
 test("a file has one menu in every place", () => {
   const whole = fileMenu(de, { ...Object.assign({}, ...Object.values(files)), panel: run });
@@ -53,7 +53,7 @@ test("a file has one menu in every place", () => {
     within(menu, whole, name);
     // Never a PDF and an office file at once.
     assert.ok(labels(menu).length <= 8, name);
-    if (can.trash) binLast(menu, name);
+    if ("trash" in can) binLast(menu, name);
   }
   // Several chosen ones; a single rarer entry needs no level of its own.
   const many = fileMenu(de, { many: 3, download: { run, disabled: true }, move: run, copyTo: run, trash: run });
@@ -64,10 +64,10 @@ test("a file has one menu in every place", () => {
 
 const folders: FolderEntry[] = [{ path: "Archive", name: "Archive", use: "archive", depth: 0, selectable: true }];
 const move = { folders, run };
-const mails: Record<string, MailMenuActions> = {
+const mails = {
   row: { open: run, reply: run, unread: { run }, move, archive: run, snooze: run, link: run, replyAll: run, forward: run, flag: { on: false, run }, eml: run, remove: { final: false, run } },
   reader: { unread: { run }, move, snooze: run, link: run, eml: run },
-};
+} satisfies Record<string, MailMenuActions>;
 
 test("a mail has one menu in the list and in the reader", () => {
   const menu = mailMenu(de, mails.row);
@@ -86,7 +86,7 @@ test("a mail has one menu in the list and in the reader", () => {
 });
 
 test("deleting a mail says whether it is for good, in the same words everywhere", () => {
-  const mail = (folder: string, account = "one") => ({ uid: 1, account, folder }) as ListedEnvelope;
+  const mail = (folder: string, account = "one"): ListedEnvelope => ({ uid: 1, account, folder, subject: "Letter", from: [], to: [], date: 1, flags: [] });
   const trash: FolderEntry = { path: "Trash", name: "Trash", use: "trash", depth: 0, selectable: true };
   const known = { one: [...folders, trash], none: folders };
   assert.equal(finalRemoval([mail("INBOX")], known), false);
@@ -100,8 +100,8 @@ test("deleting a mail says whether it is for good, in the same words everywhere"
 });
 
 test("no place writes entries of its own", () => {
-  const source = (file: string) => readFileSync(join(import.meta.dirname, "../components", file), "utf8");
-  for (const file of ["folder-view.tsx", "media-library.tsx", "encrypted-folder.tsx"]) {
+  const source = (file: string) => readFileSync(join(import.meta.dirname, "../modules", file), "utf8");
+  for (const file of ["folders/ui/folder-view.tsx", "files/ui/media-library.tsx", "encrypted-folders/ui/encrypted-folder.tsx"]) {
     const code = source(file);
     const start = code.indexOf("function menuItems(");
     assert.ok(start > 0, file);
@@ -109,9 +109,9 @@ test("no place writes entries of its own", () => {
     assert.match(body, /return fileMenu\(t, /, file);
     assert.doesNotMatch(body, /label:/, file);
   }
-  assert.match(source("mail/mail-view.tsx"), /<MailRowMenu\b/);
-  assert.match(source("mail/mail-reader.tsx"), /<MailRowMenu\s+reader\b/);
-  for (const file of ["mail/mail-view.tsx", "mail/mail-reader.tsx", "mail/mail-select-bar.tsx"]) {
+  assert.match(source("mail/ui/mail-view.tsx"), /<MailRowMenu\b/);
+  assert.match(source("mail/ui/mail-reader.tsx"), /<MailRowMenu\s+reader\b/);
+  for (const file of ["mail/ui/mail-view.tsx", "mail/ui/mail-reader.tsx", "mail/ui/mail-select-bar.tsx"]) {
     assert.match(source(file), /removeText\(t, /, file);
     assert.doesNotMatch(source(file), /t\("(Löschen|Endgültig löschen|In den Papierkorb)/, file);
   }

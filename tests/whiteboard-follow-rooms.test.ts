@@ -4,21 +4,10 @@
 // does not move then (modules/whiteboards/ui/whiteboard.tsx).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { publishActiveCall } from "../modules/ui/active-call";
 import * as Y from "yjs";
 import { act, mount, until } from "./helpers/react-page";
 import { createElement as h } from "react";
-
-// The call this tab is in, as the board reads it (modules/calls/ui/call-store.ts).
-const call = { active: null as unknown, listeners: new Set<() => void>() };
-Object.assign(globalThis, { callOfThisTab: call });
-const store = `const call = globalThis.callOfThisTab;
-export const activeCall = () => call.active;
-export const serverActiveCall = () => null;
-export const subscribeActiveCall = (told) => (call.listeners.add(told), () => void call.listeners.delete(told));`;
-registerHooks({
-  resolve: (name, context, next) => (name.endsWith("/calls/call-store") ? { url: `data:text/javascript,${encodeURIComponent(store)}`, shortCircuit: true } : next(name, context)),
-});
 
 const pageId = "55555555-5555-4555-8555-555555555555";
 const board = new Y.Doc();
@@ -29,23 +18,23 @@ board.getMap("meta").set("presenter", { userId: "mara", name: "Mara", since: 1 }
 const state = Buffer.from(Y.encodeStateAsUpdate(board)).toString("base64");
 let view = { x: 0, y: 0, w: 800, h: 600 },
   asked = 0;
-globalThis.fetch = (async (url: string, init?: RequestInit) => {
+globalThis.fetch = async (url, init) => {
   if (String(url).endsWith("/cursors") && ++asked) return Response.json([{ userId: "mara", name: "Mara", x: 0, y: 0, view }]);
   if (init?.body && JSON.parse(String(init.body)).action === "whiteboard.sync") return Response.json({ state, presence: [] });
   return Response.json({});
-}) as typeof fetch;
+};
 const { default: Whiteboard } = await import("../modules/whiteboards/ui/whiteboard");
 
 const rooms = (open: boolean) =>
   act(async () => {
     const snapshot = { status: "joined", room: open ? 1 : 0, self: { id: "ben", name: "Ben" }, call: { people: [], breakout: open ? { board: { pageId, frames: ["room1"] } } : null } };
-    call.active = { session: { subscribe: () => () => {}, snapshot: () => snapshot } };
-    call.listeners.forEach((told) => told());
+    publishActiveCall({ session: { subscribe: () => () => {}, snapshot: () => snapshot } });
   });
 
 test("the rooms close: back to the presenter, who stood still meanwhile", async (t) => {
   const { host, draw, end } = mount();
   t.after(end);
+  t.after(() => publishActiveCall(null));
   const props = { PageCardDocument: () => null, pageId, state, generation: "g", editable: true, pages: [], userId: "ben", userName: "Ben", onReload() {}, onError() {}, onOpenPage() {} };
   await draw(h(Whiteboard, props));
   // Where the board is: "scale(1) translate(0 0)".

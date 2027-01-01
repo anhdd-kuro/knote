@@ -233,7 +233,7 @@ async function asking(token: string, pid: string) {
   const pull = async () => {
     const result = await canvas.syncSharedBoard(token, { pageId: pid, generation: first.generation, vector: b64(Y.encodeStateVector(doc)) });
     Y.applyUpdate(doc, Buffer.from(result.state, "base64"));
-    return doc.getMap("items").toJSON() as Record<string, Record<string, unknown>>;
+    return z.record(z.string(), z.record(z.string(), z.json())).parse(doc.getMap("items").toJSON());
   };
   return { pull };
 }
@@ -267,7 +267,9 @@ test("guests who only ask save nothing: a change is brought into the link's copy
   // Decoded by another process, the elements come in another order: still
   // the same copy.
   await reset();
-  (globalThis as { flowplanDecodedBoards?: Map<string, unknown> }).flowplanDecodedBoards!.clear();
+  const store: typeof globalThis & { flowplanDecodedBoards?: Map<string, unknown> } = globalThis;
+  assert.ok(store.flowplanDecodedBoards instanceof Map);
+  store.flowplanDecodedBoards.clear();
   for (const g of guests) assert.equal((await g.pull()).a.text, "Vom Gast");
   assert.equal(await saved(), false);
   // Used for a long time without a change: not forgotten.

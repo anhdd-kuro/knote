@@ -433,7 +433,7 @@ test("a pinned view offers its first records, a pinned record is found outside t
   const { result, statements } = await statementsOf(() => quickEntries(anna.user));
   const of = (pin: string) => result.filter((q) => q.pinId === pin).map((q) => q.record);
   assert.deepEqual(pins.map(of), [rows.slice(2, 10).map((_, i) => `E${i + 2}`), ["E0"], ["E11"]]);
-  assert.deepEqual(statements.filter((q) => /^SELECT \* FROM rows WHERE page_id=\? ORDER BY/.test(q)), []);
+  assert.deepEqual(statements.filter((q) => q.startsWith("SELECT * FROM rows WHERE page_id=? ORDER BY")), []);
   const set = async (pinId: string, rowId: string) => (await outcomes(annaAuth, [{ clientId: `v-${randomUUID()}`, type: "quick.set", pinId, rowId, value: 3 }]))[0].status ?? 200;
   assert.deepEqual([await set(pins[0], rows[9]), await set(pins[0], rows[10]), await set(pins[1], rows[0]), await set(pins[1], rows[1])], [200, 403, 200, 403]);
   for (const pin of pins) await call("pins", { method: "DELETE", cookie: anna.cookie, query: `id=${pin}` });

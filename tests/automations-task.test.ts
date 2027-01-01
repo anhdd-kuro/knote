@@ -1,3 +1,4 @@
+import { z } from "zod";
 // "Aufgabe erstellen" of the database rules (#380, modules/workflows/automation-task.ts):
 // a task in the record's document or a record in a task database, with
 // placeholders, people, relative due dates, select values and a relation
@@ -262,7 +263,7 @@ test("a background rule that fails costs neither the other databases nor its rec
   await rules([{ id: "h-task", name: "Remind", trigger: overdue, actions: [task({ target: "database", database: tasks, text: "Remind {{Title}}" })] }], editor, healthy);
   for (const pageId of [broken, healthy]) for (const title of ["one", "two"]) await act({ action: "row.create", pageId, cells: { title, due: "2020-01-01" } });
   await run("UPDATE users SET disabled=1 WHERE id=?", gone.id);
-  const made = async () => (await taskRows()).map((r) => r.cells.name as string).filter((n) => /^(Chase|Remind) /.test(n)).sort();
+  const made = async () => (await taskRows()).map((r) => z.string().parse(r.cells.name)).filter((n) => /^(Chase|Remind) /.test(n)).sort();
   const told = async (userId: string, body: string) => (await all("SELECT 1 FROM notifications WHERE user_id=? AND kind='automation' AND body LIKE ?", userId, body)).length;
   assert.equal(await processOverdueAutomations(), 2);
   assert.deepEqual(await made(), ["Remind one", "Remind two"]);

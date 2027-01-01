@@ -151,7 +151,7 @@ test("who saw a page is read for everybody at once, and names exactly those who 
   const below = id();
   await run("INSERT INTO spaces(id,workspace_id,name,visibility,parent_id) VALUES(?,?,?,?,?)", below, wid, "Darunter", "team", closed);
   const make = async (spaceId: string, parentId?: string) =>
-    ((await command(boss, { action: "page.create", workspaceId: wid, spaceId, title: "Seite", ...(parentId ? { parentId } : {}) })) as { id: string }).id;
+    (createdResult(await command(boss, { action: "page.create", workspaceId: wid, spaceId, title: "Seite", ...(!!(parentId) && { parentId }) }))).id;
   const open = await make(team);
   const parent = await make(closed);
   const hidden = await make(closed, parent);

@@ -30,7 +30,7 @@ Object.assign(globalThis, {
 });
 const TICKETS = "11111111-1111-4111-8111-111111111111",
   TODOS = "22222222-2222-4222-8222-222222222222";
-globalThis.fetch = (async () =>
+globalThis.fetch = async () =>
   Response.json({
     page: { id: TODOS, kind: "database" },
     role: "editor",
@@ -42,15 +42,16 @@ globalThis.fetch = (async () =>
         { id: "ticket", name: "Ticket", type: "relation", relationPage: TICKETS },
       ],
     },
-  })) as typeof fetch;
+  });
 const { act, createElement: h, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
 const { TaskActionFields, taskAction } = await import("../modules/workflows/ui/automation-task");
 
-const wait = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+const flush = () => act(async () => { await new Promise<void>((done) => setImmediate(done)); });
 async function rule(first: Partial<TaskAction>) {
-  const view = { action: { ...taskAction([], false, (de) => de), target: "database", ...first } as TaskAction };
+  type RuleState = { action: TaskAction };
+  const view: RuleState = { action: { ...taskAction([], false, (de) => de), target: "database", ...first } };
   const Rule = () => {
     const [action, setAction] = useState(view.action);
     view.action = action;
@@ -60,19 +61,19 @@ async function rule(first: Partial<TaskAction>) {
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(h(LocaleProvider, { locale: "de", children: h(Rule) })));
-  await wait();
+  await flush();
   const choose = async (name: string, value: string) => {
     const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;
     await act(async () => {
       select.value = value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await wait();
+    await flush();
   };
   return { view, host, choose, close: () => act(async () => root.unmount()) };
 }
 
-test("a database just chosen gets its person, due date and link back; not linking is kept", async () => {
+test("a database just chosen gets its person, due date and link back; not linking is kept", async (t) => {
   const r = await rule({});
   await r.choose("Datenbank der Aufgabe", TODOS);
   assert.deepEqual([r.view.action.personField, r.view.action.dueField, r.view.action.relation], ["who", "due", "ticket"]);
@@ -81,10 +82,20 @@ test("a database just chosen gets its person, due date and link back; not linkin
   // Somebody changes the task database while the rule is open.
   let asked = 0;
   const answer = globalThis.fetch;
-  globalThis.fetch = (async (...args: Parameters<typeof fetch>) => (asked++, answer(...args))) as typeof fetch;
-  await act(async () => void window.dispatchEvent(new CustomEvent("flowplan:workspace-changed", { detail: [TODOS] })));
-  for (const end = Date.now() + 10_000; !asked && Date.now() < end; ) await wait(100);
-  await wait();
+  globalThis.fetch = async (...args: Parameters<typeof fetch>) => (asked++, answer(...args));
+  const schedule = win.setTimeout;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  Object.assign(win, { setTimeout });
+  try {
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("flowplan:workspace-changed", { detail: [TODOS] }));
+      t.mock.timers.tick(0);
+    });
+    await flush();
+  } finally {
+    win.setTimeout = schedule;
+    t.mock.timers.reset();
+  }
   globalThis.fetch = answer;
   assert.ok(asked, "its properties were read again");
   assert.equal(r.view.action.relation, "");

@@ -22,6 +22,7 @@ const BUILD_FILE = "/_next/static/chunks/editor.js";
 // The app's side of the bridge: refuses what is larger than one answer may
 // be, as flowplan-app src/offline/policy.ts does.
 class FakeBridge implements AppOfflineBridge {
+  declare sizes?: AppOfflineBridge["sizes"];
   version = 1;
   copy = false;
   unreachable = false;
@@ -365,7 +366,7 @@ test("the app: a refresh without news reads nothing back, one with news reads ea
     await refresh();
     assert.deepEqual(content(), []);
     // The sizes come from the app where it knows them.
-    (bridge as AppOfflineBridge).sizes = async (cache) => [...(bridge.caches.get(cache) || [])].map(([key, entry]) => [key, (entry.body.length / 4) * 3 - (entry.body.match(/=*$/)?.[0].length ?? 0)]);
+    bridge.sizes = async (cache) => [...(bridge.caches.get(cache) || [])].map(([key, entry]) => [key, (entry.body.length / 4) * 3 - (entry.body.match(/=*$/)?.[0].length ?? 0)]);
     const bytes = (await copy.marker()).bytes;
     server.changed = [id(2)];
     const counted = await refresh();

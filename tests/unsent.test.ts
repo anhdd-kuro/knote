@@ -239,7 +239,7 @@ test("„Jetzt senden“ during a round of what is due comes after it, not inste
     log.push(force ? "all" : "due");
     await new Promise<void>((done) => ends.push(done));
   });
-  const step = () => new Promise((r) => setTimeout(r, 5));
+  const step = () => new Promise<void>((resolve) => setImmediate(resolve));
   const due = send("u");
   await step();
   const pressed = send("u", true);
@@ -258,8 +258,9 @@ test("„Jetzt senden“ during a round of what is due comes after it, not inste
   const failing = oneRound(async () => Promise.reject(new Error("no")));
   await failing("u", true);
   await failing("u");
-  void send("u");
+  const next = send("u");
   await step();
   assert.deepEqual(log, ["due", "all", "due"]);
   ends[2]();
+  await next;
 });

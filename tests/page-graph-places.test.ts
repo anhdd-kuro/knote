@@ -1,3 +1,6 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
+import { z } from "zod";
 // The graph of chosen places and of relations (#1956, modules/documents/page-graph.ts):
 // what shows, what someone without the rights gets to know, and the limits.
 import { test } from "node:test";
@@ -21,7 +24,7 @@ const api = await import("../app/api/[...path]/handler");
 async function person(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const olga = await person("olga"),
   vera = await person("vera"),
@@ -30,16 +33,16 @@ const wid = await createWorkspace(olga.id, "Welt");
 await run("INSERT INTO members VALUES(?,?,?)", wid, vera.id, "viewer");
 await run("INSERT INTO members VALUES(?,?,?)", wid, gast.id, "viewer");
 await run("INSERT INTO workspace_guests(workspace_id,user_id) VALUES(?,?)", wid, gast.id);
-const act = async (b: Record<string, unknown>, who = olga) => (await command(who, { workspaceId: wid, ...b })) as { id: string };
+const act = async <Input extends { action: string }>(b: Input, who = olga) => command(who, { workspaceId: wid, ...b });
 const home = (await bootstrap(olga, wid)).spaces[0].id;
-const world = (await act({ action: "space.create", name: "Spielwelt" })).id;
-const cities = (await act({ action: "space.create", name: "Städte", parentId: world })).id;
-const vault = (await act({ action: "space.create", name: "Geheimbereich", private: true })).id;
-const create = async (title: string, spaceId: string, kind = "document", parentId?: string) => (await act({ action: "page.create", spaceId, title, kind, ...(parentId ? { parentId } : {}) })).id;
+const world = createdResult(await act({ action: "space.create", name: "Spielwelt" })).id;
+const cities = createdResult(await act({ action: "space.create", name: "Städte", parentId: world })).id;
+const vault = createdResult(await act({ action: "space.create", name: "Geheimbereich", private: true })).id;
+const create = async (title: string, spaceId: string, kind = "document", parentId?: string) => createdResult(await act({ action: "page.create", spaceId, title, kind, ...(!!(parentId) && { parentId }) })).id;
 const write = async (pageId: string, html: string) => await run("UPDATE documents SET html=?,state=? WHERE page_id=?", html, htmlState(html), pageId);
 const link = (pageId: string, rowId?: string) => `<p><a href="/#page=${pageId}${rowId ? `&amp;row=${rowId}` : ""}">Link</a></p>`;
 const fields = async (pageId: string, list: unknown[]) => await act({ action: "database.update", pageId, version: (await database(pageId)).version, fields: list, views: (await database(pageId)).views });
-const row = async (pageId: string, cells: Record<string, unknown>) => (await act({ action: "row.create", pageId, cells })).id;
+const row = async (pageId: string, cells: JsonMembers) => createdResult(await act({ action: "row.create", pageId, cells })).id;
 
 const map = await create("Landkarte", world);
 const town = await create("Hafenstadt", cities);
@@ -71,7 +74,7 @@ await write(map, link(town));
 
 type Graph = Awaited<ReturnType<typeof pageGraph>>;
 const ids = (g: Graph) => new Set(g.nodes.map((n) => n.id));
-const has = (g: Graph, a: string, b: string, kind: string) => g.edges.some((e) => e.kind === kind && ((e.from === a && e.to === b) || (e.from === b && e.to === a)));
+const has = (g: { edges: { kind: string; from: string; to: string }[] }, a: string, b: string, kind: string) => g.edges.some((e) => e.kind === kind && ((e.from === a && e.to === b) || (e.from === b && e.to === a)));
 // Whatever the answer says, in any field.
 const says = (g: Graph, ...secrets: string[]) => secrets.filter((s) => JSON.stringify(g).includes(s));
 
@@ -171,11 +174,13 @@ test("the address checks what it is given", async () => {
   const { token } = await createSession(olga.id, [], undefined, {}, new Headers());
   const get = async (query: string) => {
     const request = new Request(`http://127.0.0.1:3000/api/graph?workspace=${wid}&${query}`, { headers: { cookie: `${cookieName}=${token}` } });
-    return (await inRequestScope(request, () => api.GET(request, { params: Promise.resolve({ path: ["graph"] }) }))).value as Response;
+    const { value } = await inRequestScope(request, () => api.GET(request, { params: Promise.resolve({ path: ["graph"] }) }));
+    assert.ok(value instanceof Response);
+    return value;
   };
   const good = await get(`databases=${npcs},${npcs}&relations=1&linked=1`);
   assert.equal(good.status, 200);
-  assert.ok(has((await good.json()) as Graph, mira, harbour, "relation"));
+  assert.ok(has(z.object({ edges: z.array(z.object({ kind: z.string(), from: z.string(), to: z.string() })) }).parse(await good.json()), mira, harbour, "relation"));
   for (const bad of ["spaces=x", `databases=${npcs},'`, `spaces=${Array.from({ length: 51 }, () => id()).join(",")}`]) assert.equal((await get(bad)).status, 400, bad);
 });
 
@@ -228,7 +233,7 @@ test("trash, archive, locked and protected pages are no place and have no dots",
 test("10,000 records with relations: limits hold, the best connected stay", async () => {
   const ws = await createWorkspace(olga.id, "Groß");
   const sp = (await bootstrap(olga, ws)).spaces[0].id;
-  const make = async (title: string) => ((await command(olga, { action: "page.create", workspaceId: ws, spaceId: sp, title, kind: "database" })) as { id: string }).id;
+  const make = async (title: string) => (createdResult(await command(olga, { action: "page.create", workspaceId: ws, spaceId: sp, title, kind: "database" }))).id;
   const people = await make("Figuren"),
     towns = await make("Städte");
   await command(olga, {

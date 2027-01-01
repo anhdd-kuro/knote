@@ -4,6 +4,7 @@
 // (a Monday in 2031), mail goes to a local sender.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { scheduler } from "node:timers/promises";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +38,11 @@ async function mails(to?: string) {
   await flushMailQueue(Date.now() + 1000);
   // A booking sends its mails in the background as well: one that run has
   // claimed is not in `sent` yet (as in scheduling.test.ts).
-  for (let i = 0; i < 200 && (await one("SELECT id FROM mail_queue WHERE sent_at IS NULL LIMIT 1")); i++) await new Promise((done) => setTimeout(done, 10));
+  const deadline = performance.now() + 2000;
+  while (await one("SELECT id FROM mail_queue WHERE sent_at IS NULL LIMIT 1")) {
+    assert.ok(performance.now() < deadline, "waiting for the booking mail queue to drain");
+    await scheduler.yield();
+  }
   const out = sent.splice(0);
   return to ? out.filter((m) => m.to === to) : out;
 }

@@ -1,6 +1,7 @@
 // Flashcards, the domain (docs/specs/flashcards.md §14.1 study.test.ts):
 // the card index, the queue with its limits, ratings and undo, personal
 // settings and who may do what. Runs on SQLite and PostgreSQL (test:db).
+import { z } from "zod";
 import type { StudySettings } from "../modules/shared/study-schema";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -427,7 +428,8 @@ test("the card index is built in parts that keep their marks when they fail; nob
   assert.equal(await marks(), 1200);
   // Two devices open the deck at the same time: both see all of it.
   const [one_, other] = await Promise.all([studyQueue(owner, { pageId, zone, limit: 1 }), studyQueue(reader, { pageId, zone, limit: 1 })]);
-  assert.deepEqual([(one_ as any).total, (other as any).total], [2400, 2400]);
+  const queue = z.object({ total: z.number() });
+  assert.deepEqual([queue.parse(one_).total, queue.parse(other).total], [2400, 2400]);
   assert.equal(await marks(), 0);
 
   // A record whose cells are damaged keeps only itself from the index.
@@ -477,7 +479,7 @@ test("another mapping while the deck is read again counts for all of its records
   assert.deepEqual(await marked(), []);
 });
 
-test("reading a whole deck again does not end a save of several of its records", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer at a time" }, async () => {
+test("reading a whole deck again does not end a save of several of its records", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer at a time" }, async (t) => {
   const pageId = await deck("Gleichzeitig");
   const first = await card(pageId, "eins", "one"),
     last = await card(pageId, "zwei", "two");
@@ -488,7 +490,9 @@ test("reading a whole deck again does not end a save of several of its records",
   const save = transaction(async () => {
     await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "zwei", back: "TWO" }), last);
     started();
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await t.waitFor(async () => {
+      assert.ok(await one("SELECT 1 AS waiting FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
+    }, { interval: 10, timeout: 5000 });
     await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "eins", back: "ONE" }), first);
   });
   await begun;

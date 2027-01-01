@@ -520,8 +520,8 @@ test("the first change of one record after a pause keeps a version, as an edit d
 test("moving a card reads the grouped property of the records, not all of them nor the related databases", async () => {
   const { page, ids: [a, b, c, d] } = await fixture();
   const target = await makePage("Customers");
-  const customer = (await act({ action: "row.create", pageId: target, cells: { title: "Zeta" } })).id as string,
-    first = (await act({ action: "row.create", pageId: target, cells: { title: "Alpha" } })).id as string;
+  const customer = createdResult(await act({ action: "row.create", pageId: target, cells: { title: "Zeta" } })).id,
+    first = createdResult(await act({ action: "row.create", pageId: target, cells: { title: "Alpha" } })).id;
   const db = await database(page);
   await schema(
     page,

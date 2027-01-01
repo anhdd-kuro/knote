@@ -1,6 +1,6 @@
 // The app's PDF viewer takes only files of this instance. A PDF decrypted in
 // the browser (an encrypted folder, a mail) has a blob: address, which it
-// ignores: those open through modules/viewers/ui/local-file-viewer.tsx. The encrypted
+// ignores: those open through modules/editor-kit/ui/local-file-viewer.tsx. The encrypted
 // folder handed its PDFs to this viewer, so a click on one did nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,6 +10,7 @@ import { Window } from "happy-dom";
 const win = new Window({ url: "https://flowplan.test/" });
 Object.assign(globalThis, {
   window: win,
+  IS_REACT_ACT_ENVIRONMENT: true,
   document: win.document,
   location: win.location,
   localStorage: win.localStorage,
@@ -25,7 +26,6 @@ Object.assign(globalThis, {
   // Nothing is really loaded here.
   fetch: () => new Promise(() => {}),
 });
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const React = await import("react");
 const { act } = React;

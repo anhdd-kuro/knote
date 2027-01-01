@@ -27,25 +27,25 @@ Object.assign(globalThis, {
   requestAnimationFrame: (fn: () => void) => setTimeout(fn, 0),
   cancelAnimationFrame: (handle: number) => clearTimeout(handle),
 });
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { DatabaseWorkflow } = await import("../modules/databases/ui/database-workflow");
 
-const fields = [
+const fields: Field[] = [
   { id: "title", name: "Name", type: "text" },
   { id: "status", name: "Status", type: "select", options: ["Offen", "Geprüft", "Erledigt"] },
-] as Field[];
+];
 
-async function mounted(save: (patch: Record<string, unknown>) => Promise<boolean>) {
+async function mounted(save: Parameters<typeof DatabaseWorkflow>[0]["save"]) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const dirty: boolean[] = [];
   const show = (settings: DatabaseSettings) =>
-    act(async () => root.render(React.createElement(DatabaseWorkflow, { fields, settings, editable: true, save, onDirty: (d) => void dirty.push(d) })));
+    act(async () => root.render(React.createElement(DatabaseWorkflow, { fields, settings, editable: true, save, onDirty: (d) => { dirty.push(d); } })));
   const box = (label: string) => [...host.querySelectorAll("label")].find((l) => l.textContent?.trim() === label)!.querySelector("input")!;
   return { host, show, box, dirty, conflict: () => !!host.querySelector("[role=alert]"), end: () => act(async () => root.unmount()) };
 }
@@ -70,15 +70,15 @@ test("changed elsewhere: an untouched form follows, a changed one keeps its draf
 });
 
 test("one's own save, stored differently by the server, is no conflict", async () => {
-  let answer = (_: boolean) => {};
-  const form = await mounted(() => new Promise<boolean>((resolve) => (answer = resolve)));
+  const answer = Promise.withResolvers<boolean>();
+  const form = await mounted(() => answer.promise);
   await form.show({ done: { field: "status", values: ["Erledigt"] } });
   await act(async () => form.box("Offen").click());
   await act(async () => form.host.querySelector("form")!.requestSubmit());
   // The new settings arrive before the answer; the dialog then closes.
   await form.show({ done: { field: "status", values: ["Offen", "Erledigt"] } });
   assert.equal(form.conflict(), false);
-  await act(async () => answer(true));
+  await act(async () => answer.resolve(true));
   assert.equal(form.conflict(), false);
   assert.equal(form.dirty.at(-1), false);
   await form.end();

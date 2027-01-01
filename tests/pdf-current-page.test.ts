@@ -1,18 +1,30 @@
 // The counter of the PDF viewer and side panel: the page read in the middle
 // of a file, the last one at its end (it cannot reach the top of the window),
 // and the page asked for after a jump.
+import { Window } from "happy-dom";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { currentPageOf, jumpedTo } from "../modules/pdf/pdf-current-page";
+
+const win = new Window();
+Object.assign(globalThis, { document: win.document, Event: win.Event });
 
 // `count` pages of `height` with 16 px between them, 20 px above, 40 below.
 function viewer(count: number, height: number, clientHeight: number) {
   const pages = Array.from({ length: count }, (_, i) => ({ dataset: { page: String(i + 1) }, offsetTop: 20 + i * (height + 16), offsetHeight: height }));
   const scrollHeight = Math.max(clientHeight, 20 + count * (height + 16) - 16 + 40);
   let events = 0;
-  const scroller = { scrollTop: 0, clientHeight, scrollHeight, querySelectorAll: () => pages, dispatchEvent: () => (events++, true) };
-  const to = (top: number) => (scroller.scrollTop = Math.max(0, Math.min(top, scrollHeight - clientHeight)));
-  const el = scroller as unknown as HTMLElement;
+  const el = document.createElement("div");
+  Object.defineProperties(el, { clientHeight: { value: clientHeight }, scrollHeight: { value: scrollHeight } });
+  for (const page of pages) {
+    const item = document.createElement("div");
+    item.className = "pdf-page-wrap";
+    item.dataset.page = page.dataset.page;
+    Object.defineProperties(item, { offsetTop: { value: page.offsetTop }, offsetHeight: { value: page.offsetHeight } });
+    el.appendChild(item);
+  }
+  el.addEventListener("scroll", () => { events++; });
+  const to = (top: number) => (el.scrollTop = Math.max(0, Math.min(top, scrollHeight - clientHeight)));
   return { to, page: () => currentPageOf(el), jump: (n: number) => (to(pages[n - 1].offsetTop - 12), jumpedTo(el, n)), events: () => events };
 }
 

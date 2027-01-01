@@ -3,12 +3,15 @@
 // when the editor was made, stayed as it was.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "HTMLDetailsElement", "HTMLButtonElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "matchMedia", "CustomEvent", "Event", "ResizeObserver", "IntersectionObserver"])
-  if (!(key in g)) g[key] = key === "window" ? win : (win as unknown as Record<string, unknown>)[key];
+// Use the source locale so the labels stay stable while other catalogs load.
+win.document.documentElement.lang = "de";
+const g = globalThis;
+for (const key of ["window", "document", "navigator", "Node", "HTMLElement", "HTMLDetailsElement", "HTMLButtonElement", "Element", "getComputedStyle", "MutationObserver", "DOMParser", "KeyboardEvent", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "matchMedia", "CustomEvent", "Event", "ResizeObserver", "IntersectionObserver"] as const)
+  if (!(key in g)) Object.assign(g, { [key]: key === "window" ? win : win[key] });
 after(async () => {
   await win.happyDOM.close();
 });
@@ -28,19 +31,19 @@ async function open(html: string, editable: boolean) {
   const own = [...mathNodeViews(() => {}), mermaidNodeView(() => {}), Footnote.configure({ edit: () => {} }), DateChip.configure({ onOpen: () => {} }), TaskDue.configure({ person: () => null })];
   const doc = new Y.Doc();
   Y.applyUpdate(doc, htmlState(html));
-  const element = win.document.createElement("div");
-  win.document.body.appendChild(element);
+  const element = document.createElement("div");
+  document.body.appendChild(element);
   const editor = new Editor({
-    element: element as unknown as HTMLElement,
+    element,
     editable,
     extensions: [...documentExtensions.filter((e) => !own.some((o) => o.name === e.name)), ...own, Collaboration.configure({ document: doc })],
   });
   await new Promise((done) => setTimeout(done, 50));
   return { editor, element };
 }
-const plugins = (editor: import("@tiptap/core").Editor) => editor.state.plugins.map((p) => (p as unknown as { key: string }).key.replace(/\$\d*$/, ""));
+const plugins = (editor: import("@tiptap/core").Editor) => editor.state.plugins.map((p) => z.object({ key: z.string() }).parse(p).key.replace(/\$\d*$/, ""));
 
-const CONTENT: Record<string, string> = {
+const CONTENT = {
   table: "<table><tbody><tr><th><p>A</p></th><th><p>B</p></th></tr><tr><td><p>1</p></td><td><p>2</p></td></tr></tbody></table>",
   formula: '<p>Text <span data-math="x^2"></span></p><div data-math="y"></div>',
   mermaid: '<div data-mermaid="graph TD; A-->B"></div>',

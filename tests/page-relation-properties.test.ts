@@ -1,12 +1,16 @@
+import type { JsonMembers } from "../modules/shared/json-value";
+import { createdResult } from "./helpers/created-result";
 // Relations and rollups as page properties (#1972): what they take, what
 // each reader sees of them, and how they come along in templates, copies,
 // scopes, exports, archives, Markdown and the tools of AI assistants.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
+import { withContentLocale } from "../modules/platform/content-locale";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Field, Identity, Row } from "../modules/shared/types";
+import type { Identity, Page } from "../modules/shared/types";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-page-relations-"));
 const { one, all, run, id } = await import("../modules/platform/db");
 const { createWorkspace } = await import("../modules/workspaces/seed");
@@ -20,23 +24,26 @@ const { setPageProperties, frontmatterPlan } = await import("../modules/mcp/mcp-
 const { cellLabel } = await import("../modules/database-model/cell-label");
 const { asFields } = await import("../modules/documents/page-property-links");
 
-async function account(name: string) {
+async function account(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const owner = await account("Olga"),
   editor = await account("Emil");
 const wid = await createWorkspace(owner.id, "Agentur");
 await run("INSERT INTO members VALUES(?,?,?)", wid, editor.id, "editor");
 const team = (await bootstrap(owner, wid)).spaces[0].id;
-type Result = { id: string } & Record<string, unknown>;
-const act = async (input: Record<string, unknown>, as = owner) => (await command(as, { workspaceId: wid, ...input })) as Result;
-const page = async (title: string, spaceId = team, kind = "document") => (await act({ action: "page.create", spaceId, title, kind })).id;
-type Meta = { tags: string[]; values: Record<string, unknown>; related?: Record<string, Row[]>; relatedSchemas?: Record<string, Field[]> };
-const meta = async (pageId: string, as = owner) => ((await pageData(as, pageId)) as { properties: Meta }).properties;
-const property = async (input: Record<string, unknown>) => (await act({ action: "property.save", ...input })).id;
-const record = async (pageId: string, cells: Record<string, unknown>) => (await act({ action: "row.create", pageId, cells })).id;
+const namedRows = z.array(z.object({ cells: z.object({ title: z.string() }) }));
+const act = async <Input extends { action: string }>(input: Input, as = owner) => command(as, { workspaceId: wid, ...input });
+const page = async (title: string, spaceId = team, kind = "document") => createdResult(await act({ action: "page.create", spaceId, title, kind })).id;
+const meta = async (pageId: string, as = owner) => {
+  const data = await pageData(as, pageId);
+  assert.ok("properties" in data && data.properties);
+  return data.properties;
+};
+const property = async (input: JsonMembers) => createdResult(await act({ action: "property.save", ...input })).id;
+const record = async (pageId: string, cells: JsonMembers) => createdResult(await act({ action: "row.create", pageId, cells })).id;
 
 const customers = await page("Kunden", team, "database");
 {
@@ -89,7 +96,7 @@ test("a page takes one or several records; rollups follow, for each reader", asy
   assert.deepEqual(theirs.related![customers].map((r) => r.cells.title), ["Acme"]);
   assert.ok(!JSON.stringify(theirs).includes("Geheim"));
   const defs = asFields(await workspaceProperties(wid));
-  const label = (m: Meta, key: string) => cellLabel(defs.find((f) => f.id === key)!, m.values[key], { fields: defs, related: m.related, schemas: m.relatedSchemas, t: (de) => de });
+  const label = (m: Awaited<ReturnType<typeof meta>>, key: string) => cellLabel(defs.find((f) => f.id === key)!, m.values[key], { fields: defs, related: m.related, schemas: m.relatedSchemas, t: (de) => de });
   assert.equal(label(theirs, kunde), "Acme, Nicht verfügbar");
   assert.equal(label(theirs, orte), "Bonn");
   // The other person adds one: the link they cannot see stays, a new one to
@@ -109,7 +116,7 @@ test("a page takes one or several records; rollups follow, for each reader", asy
 });
 
 test("the picker offers the readable records of a readable database", async () => {
-  const target = async (as: Identity) => (await act({ action: "property.target", databaseId: customers }, as)) as unknown as { rows: Row[]; fields: Field[] };
+  const target = async (as: Identity) => z.object({ rows: namedRows, fields: z.array(z.object({ id: z.string() })) }).parse(await act({ action: "property.target", databaseId: customers }, as));
   assert.deepEqual((await target(owner)).rows.map((r) => r.cells.title), ["Acme", "Zeta", "Geheim"]);
   assert.deepEqual((await target(editor)).rows.map((r) => r.cells.title), ["Acme", "Zeta"]);
   assert.deepEqual((await target(editor)).fields.map((f) => f.id), ["title", "umsatz", "ort"]);
@@ -117,7 +124,7 @@ test("the picker offers the readable records of a readable database", async () =
 });
 
 test("a database in a private space: neutral for who cannot open it", async () => {
-  const hidden = (await act({ action: "space.create", name: "Chef", private: true })).id;
+  const hidden = createdResult(await act({ action: "space.create", name: "Chef", private: true })).id;
   await run("UPDATE spaces SET visibility='private' WHERE id=?", hidden);
   const deals = await page("Deals", hidden, "database");
   const deal = await record(deals, { title: "Fusion" });
@@ -151,7 +158,7 @@ test("search, collections and query blocks filter by what the reader sees", asyn
   assert.deepEqual(await hits("Orte:bonn", editor), [angebot]);
   // No name of a record in the page's own index entry.
   assert.equal((await hits("Geheim", editor)).length, 0);
-  const query = async (q: string, as = owner) => (await evaluateQuery(as, wid, q, { types: ["document"], values: ["Kunde", "Kundenumsatz"] })).items;
+  const query = async (q: string, as = owner) => (await withContentLocale("de", () => evaluateQuery(as, wid, q, { types: ["document"], values: ["Kunde", "Kundenumsatz"] }))).items;
   assert.deepEqual((await query("Kunde:Acme")).map((i) => [i.pageId, i.shown!.Kunde, i.values!.Kundenumsatz]), [[angebot, "Acme, Geheim", "1100"]]);
   assert.deepEqual((await query("Kunde:Acme", editor)).map((i) => [i.shown!.Kunde, i.values!.Kundenumsatz]), [["Acme, Nicht verfügbar", "100"]]);
   assert.deepEqual(await query("Kunde:Geheim", editor), []);
@@ -163,7 +170,7 @@ test("Markdown: titles out, titles and ids in, hidden links stay", async () => {
   assert.deepEqual(await metaFrontmatter(angebot, () => undefined, owner), { Kunde: ["Acme", "Geheim"], Kundenumsatz: 1100, Orte: "Bonn, Köln" });
   // What an AI or an emergency contact gets names none.
   assert.deepEqual(await metaFrontmatter(angebot, () => undefined), {});
-  const row = (await one("SELECT * FROM pages WHERE id=?", angebot)) as never;
+  const row = (await one<Page>("SELECT * FROM pages WHERE id=?", angebot))!;
   await syncMetaFromFrontmatter(editor, row, { Kunde: ["zeta"] });
   assert.deepEqual((await meta(angebot)).values[kunde], [zeta, secret]);
   await syncMetaFromFrontmatter(owner, row, { Kunde: ["Acme", "Geheim"] });
@@ -171,7 +178,7 @@ test("Markdown: titles out, titles and ids in, hidden links stay", async () => {
 });
 
 test("AI assistants name records by title or id", async () => {
-  const set = async (value: unknown, as = owner) => (await setPageProperties(as, { pageId: leer, properties: { Kunde: value } })) as { properties: Record<string, unknown>; availableProperties: Record<string, unknown>[] };
+  const set = async (value: string[], as = owner) => await setPageProperties(as, { pageId: leer, properties: { Kunde: value } });
   const answer = await set(["zeta", acme]);
   assert.deepEqual(answer.properties, { Kunde: ["Zeta", "Acme"], Kundenumsatz: 150, Orte: "Bonn, Ulm" });
   assert.deepEqual(answer.availableProperties.find((p) => p.name === "Kunde"), { name: "Kunde", type: "relation", database: customers });
@@ -182,31 +189,31 @@ test("AI assistants name records by title or id", async () => {
   await act({ action: "page.properties", pageId: leer, values: { Kunde: null } });
   await assert.rejects(set(["Zeta"]), /several records/);
   await run("DELETE FROM rows WHERE id=?", twin);
-  const target = (await one("SELECT * FROM pages WHERE id=?", leer)) as never;
+  const target = (await one<Page>("SELECT * FROM pages WHERE id=?", leer))!;
   const plan = await frontmatterPlan(editor, target, "---\nKunde: [Acme, Geheim]\nKundenumsatz: 5\n---\nText");
   assert.deepEqual(plan.values, { [kunde]: [acme] });
   assert.match(plan.notes.join(" "), /no record with this title: Geheim/);
 });
 
 test("templates bring relations and rollups; the dialog names the records", async () => {
-  const template = (await act({ action: "template.save", pageId: angebot, name: "Angebot", private: false })).id;
-  const fields = async (as: Identity) => ((await act({ action: "template.properties", templateId: template, spaceId: team }, as)) as unknown as { properties: { name: string; value: unknown; relationPage?: string; related?: Record<string, Row[]> }[] }).properties;
+  const template = createdResult(await act({ action: "template.save", pageId: angebot, name: "Angebot", private: false })).id;
+  const fields = async (as: Identity) => z.object({ properties: z.array(z.object({ name: z.string(), relationPage: z.string().optional(), related: z.record(z.string(), namedRows).optional() })) }).parse(await act({ action: "template.properties", templateId: template, spaceId: team }, as)).properties;
   const own = await fields(editor);
   assert.deepEqual(own.map((p) => p.name), ["Kunde"]);
   assert.deepEqual([own[0].relationPage, own[0].related![customers].map((r) => r.cells.title)], [customers, ["Acme"]]);
-  const made = (await act({ action: "page.create", spaceId: team, templateId: template, properties: { [kunde]: [zeta] } }, editor)).id;
+  const made = createdResult(await act({ action: "page.create", spaceId: team, templateId: template, properties: { [kunde]: [zeta] } }, editor)).id;
   assert.equal((await meta(made)).values[summe], 50);
-  const plain = (await act({ action: "page.create", spaceId: team, templateId: template }, editor)).id;
+  const plain = createdResult(await act({ action: "page.create", spaceId: team, templateId: template }, editor)).id;
   assert.deepEqual((await meta(plain)).values[kunde], [acme, secret]);
 });
 
 test("copies and moves between spaces keep the link; the copied relation brings its rollups", async () => {
-  const [a, b] = [(await act({ action: "space.create", name: "A" })).id, (await act({ action: "space.create", name: "B" })).id];
+  const [a, b] = [createdResult(await act({ action: "space.create", name: "A" })).id, createdResult(await act({ action: "space.create", name: "B" })).id];
   const partner = await property({ name: "Partner", type: "relation", relationPage: customers, spaceId: a });
   await property({ name: "Partnerzahl", type: "rollup", relationField: partner, aggregate: "count", spaceId: a });
   const source = await page("Projekt", a);
   await act({ action: "page.properties", pageId: source, values: { Partner: [acme], Kunde: [zeta] } });
-  const copy = (await act({ action: "page.duplicate", pageId: source })).id;
+  const copy = createdResult(await act({ action: "page.duplicate", pageId: source })).id;
   assert.deepEqual([(await meta(copy)).values[partner], (await meta(copy)).values[kunde]], [[acme], [zeta]]);
   await act({ action: "page.move", pageId: source, spaceId: b, meta: "copy" });
   const there = (await workspaceProperties(wid)).filter((d) => d.spaceId === b);
@@ -214,15 +221,15 @@ test("copies and moves between spaces keep the link; the copied relation brings 
   const moved = await meta(source);
   assert.equal(moved.values[there.find((d) => d.type === "rollup")!.id], 1);
   // A template of A used in B creates neither twice.
-  const template = (await act({ action: "template.save", pageId: copy, name: "Projekt", private: false, spaceId: a })).id;
-  const used = (await act({ action: "page.create", spaceId: b, templateId: template, meta: "auto" })).id;
+  const template = createdResult(await act({ action: "template.save", pageId: copy, name: "Projekt", private: false, spaceId: a })).id;
+  const used = createdResult(await act({ action: "page.create", spaceId: b, templateId: template, meta: "auto" })).id;
   assert.deepEqual((await meta(used)).values[there.find((d) => d.type === "relation")!.id], [acme]);
   assert.equal((await workspaceProperties(wid)).filter((d) => d.spaceId === b).length, 2);
 });
 
 test("a workspace archive restores relations to the restored records", async () => {
   const other = await createWorkspace(owner.id, "Neu");
-  await importArchive(owner, other, Buffer.from((await exportArchive(owner, wid)) as Uint8Array));
+  await importArchive(owner, other, Buffer.from(await exportArchive(owner, wid)));
   const defs = await workspaceProperties(other);
   const relation = defs.find((d) => d.name === "Kunde")!;
   const database = (await one<{ id: string }>("SELECT id FROM pages WHERE workspace_id=? AND title='Kunden' AND kind='database'", other))!.id;

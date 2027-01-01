@@ -330,24 +330,46 @@ test("records of related databases come again only when they changed", async () 
   const setFields = async (pid: string, fields: unknown[]) => await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify(fields), pid);
   const dealFields = [{ id: "title", name: "Name", type: "text" }, { id: "customer", name: "Kunde", type: "relation", relationPage: customers }, { id: "archive", name: "Archiv", type: "relation", relationPage: other }];
   await setFields(deals, dealFields);
-  const deal = ((await command(owner, { action: "row.create", pageId: deals, cells: { title: "Eins", customer: [acme] } })) as { id: string }).id;
+  const deal = createdResult(await command(owner, { action: "row.create", pageId: deals, cells: { title: "Eins", customer: [acme] } })).id;
 
   type Related = Answer & { related: Record<string, Row[]>; relatedTags?: Record<string, string> };
+  const relatedRecords = z.record(z.string(), z.array(z.looseObject(slimRecord.shape)));
+  const linkedPage = z.looseObject({
+    page: z.looseObject({ id: z.string() }),
+    role: z.string(),
+    related: relatedRecords,
+    relatedTags: z.record(z.string(), z.string()).optional(),
+  });
+  // Keep the actual JSON (including any unexpected fields) for the disclosure checks.
+  type LinkedPage = z.infer<typeof linkedPage>;
+  function assertPage(value: LinkedPage): asserts value is LinkedPage & Related {
+    response.parse(value);
+  }
+  function sent(answer: Related) {
+    const value = linkedPage.parse(JSON.parse(JSON.stringify(answer)));
+    assertPage(value);
+    return value;
+  }
   // A refresh as the app and the route do it: from the request's address.
   const ask = async (who: Identity, before: Related | null) => {
     const params = new URL(pageRequest(deals, before), "https://flowplan.test").searchParams;
     const since = params.get("rowsSince") ?? undefined,
       relatedSince = params.get("relatedSince")?.split(",");
     const { result, statements } = await statementsOf(() => pageData(who, deals, { presence: false, rows: "window", rowsSince: since, relatedSince }));
-    const answer = result as unknown as Related;
+    assert.ok("database" in result && result.database && result.role && result.related);
+    const answer: Related = { ...result, role: result.role, related: result.related };
     return {
-      answer: JSON.parse(JSON.stringify(answer)) as Related,
+      answer: sent(answer),
       kind: rowsKind(result),
       read: statements.filter((s) => /^SELECT id,page_id,cells.* FROM rows WHERE page_id=\?/.test(s)).length,
-      state: withPageRows(JSON.parse(JSON.stringify(answer)) as Related, before),
+      state: withPageRows(sent(answer), before),
     };
   };
-  const whole = async (who: Identity) => JSON.parse(JSON.stringify((await pageData(who, deals, { presence: false }) as unknown as Related).related));
+  const whole = async (who: Identity) => {
+    const data = await pageData(who, deals, { presence: false });
+    assert.ok("database" in data && data.database && data.related);
+    return JSON.parse(JSON.stringify(data.related));
+  };
   const plain = (state: Related) => JSON.parse(JSON.stringify(state.related));
 
   const first = await ask(mia, null);
@@ -395,9 +417,10 @@ test("records of related databases come again only when they changed", async () 
 
   // Someone else's tags say nothing about what this person has.
   const owners = await ask(owner, null);
-  const foreign = await ask(mia, { ...owners.state, rowsCursor: undefined } as Related);
+  const foreign = await ask(mia, { ...owners.state, rowsCursor: undefined });
   assert.deepEqual(foreign.answer.related[customers].map((r) => r.id), [acme]);
-  const borrowed = (await pageData(mia, deals, { presence: false, rows: "window", relatedSince: Object.values(owners.state.relatedTags!) })) as unknown as Related;
+  const borrowed = await pageData(mia, deals, { presence: false, rows: "window", relatedSince: Object.values(owners.state.relatedTags!) });
+  assert.ok("database" in borrowed && borrowed.database && borrowed.related);
   assert.deepEqual(borrowed.related[customers].map((r) => r.id), [acme]);
 
   // The address reaches it through the route.
@@ -407,9 +430,9 @@ test("records of related databases come again only when they changed", async () 
   await run("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)", createHash("sha256").update(token).digest("hex"), mia.id, "[]", Date.now() + 3600_000);
   const url = pageRequest(deals, seventh.state);
   const req = new Request(`https://flowplan.example.test${url}`, { headers: { cookie: `${cookieName}=${token}` } });
-  const { value: response } = await inRequestScope(req, async () => await GET(req as never, { params: Promise.resolve({ path: ["pages", deals] }) } as never));
-  assert.equal(response.status, 200);
-  assert.deepEqual(Object.keys(((await response.json()) as Related).related), [deals]);
+  const { value: reply } = await inRequestScope(req, async () => await GET(req, { params: Promise.resolve({ path: ["pages", deals] }) }));
+  assert.equal(reply.status, 200);
+  assert.deepEqual(Object.keys(z.object({ related: relatedRecords }).parse(await reply.json()).related), [deals]);
 
   // All own records again, without the related ones: not a whole page, so
   // no copy for offline use is made of it.
@@ -417,7 +440,8 @@ test("records of related databases come again only when they changed", async () 
   assert.ok("rows" in again);
   assert.equal(rowsKind(again), "delta");
   // A tab that no longer has them asks for them with the next request.
-  const lost = withPageRows(JSON.parse(JSON.stringify(again)) as Related, null);
+  assert.ok("database" in again && again.database && again.role && again.related);
+  const lost = withPageRows(sent({ ...again, role: again.role, related: again.related }), null);
   assert.deepEqual([lost.related[customers], lost.relatedTags], [undefined, {}]);
   assert.ok(!pageRequest(deals, lost).includes("relatedSince"));
 });

@@ -307,7 +307,7 @@ test("after a restart nobody is put out before they could come back; who was gon
   Date.now = () => clock() + 3600_000;
   try {
     const copy = `${new URL("../modules/calls/store.ts", import.meta.url).href}?copy`;
-    const later = (await import(copy)) as typeof store;
+    const later: typeof store = await import(copy);
     assert.notEqual(later, store);
     assert.equal(later.staleBefore(started + 3600_000), started + 3600_000 - store.STALE_MS);
   } finally {
@@ -344,7 +344,7 @@ test("an opened event stream first says how the call is now", async () => {
   const callId = (await store.joinCall(mara, context, mc)).call.id;
   await store.joinCall(ben, context, bc);
   const heard: { type: string; call?: { people: unknown[] } }[] = [];
-  const read = (chunk: string) => void heard.push(JSON.parse(chunk.replace(/^data: /, "")));
+  const read = (chunk: string) => { heard.push(JSON.parse(chunk.replace(/^data: /, ""))); };
   const stop = store.followCall(callId, mara.id, mc, read);
   await store.callViewOf(callId);
   for (let i = 0; i < 200 && heard.length < 2; i++) await new Promise((done) => setImmediate(done));

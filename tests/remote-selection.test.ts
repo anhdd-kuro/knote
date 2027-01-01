@@ -169,7 +169,7 @@ test("a click ProseMirror has not heard of yet counts when a caret is only drawn
     // ⌘K is a key in the text too. With the quick search closed again right
     // away, the focus comes from the app: no click either.
     away = true;
-    b.view.dom.dispatchEvent(new win.Event("blur") as unknown as Event);
+    b.view.dom.dispatchEvent(new Event("blur"));
     away = false;
     b.view.dispatch(b.state.tr.setMeta("drawn", true));
     assert.equal(b.state.selection.from, 1);

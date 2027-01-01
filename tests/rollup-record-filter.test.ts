@@ -2,6 +2,7 @@
 // the records that appear in it to choose from, only those the person may
 // read, the same result in the browser, on the server and for a window of a
 // large database, and conditions typed as text as before.
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -24,20 +25,20 @@ const en = (_de: string, text: string) => text;
 async function person(name: string) {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as unknown as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const ana = await person("ana"), ben = await person("ben");
 const wid = await createWorkspace(ana.id, "World");
 await run("INSERT INTO members(workspace_id,user_id,role) VALUES(?,?,'editor')", wid, ben.id);
 const space = (await bootstrap(ana, wid)).spaces[0].id;
-const title = { id: "title", name: "Name", type: "text" } as Field;
+const title: Field = { id: "title", name: "Name", type: "text" };
 const make = async (name: string, more: Partial<Field>[]) => {
-  const pid = ((await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: name, kind: "database" })) as { id: string }).id;
+  const pid = createdResult(await command(ana, { action: "page.create", workspaceId: wid, spaceId: space, title: name, kind: "database" })).id;
   await run("UPDATE databases SET fields=? WHERE page_id=?", JSON.stringify([title, ...more]), pid);
   await run("DELETE FROM rows WHERE page_id=?", pid);
   return pid;
 };
-const add = async (pageId: string, cells: Record<string, unknown>) => ((await command(ana, { action: "row.create", pageId, cells })) as { id: string }).id;
+const add = async (pageId: string, cells: Row["cells"]) => createdResult(await command(ana, { action: "row.create", pageId, cells })).id;
 const pageOf = async (pid: string) => (await one<Page>("SELECT * FROM pages WHERE id=?", pid))!;
 
 const continents = await make("Continents", []);
@@ -67,7 +68,7 @@ await command(ana, { action: "row.access", pageId: continents, rowId: secret, ac
 async function open(user: Identity, pid: string) {
   const page = await pageOf(pid), { fields } = await database(pid);
   const { related, relatedSchemas } = await relatedForView(user, page);
-  const list = await visibleRows(user, page, (await rows(pid)) as Row[]) as Row[];
+  const list = await visibleRows(user, page, await rows(pid));
   return { page, fields, list, ctx: { fields, related, schemas: relatedSchemas }, of: (f: string) => fields.find((x) => x.id === f)! };
 }
 const titles = (list: Pick<Row, "cells">[]) => list.map((r) => r.cells.title);
@@ -102,7 +103,7 @@ test("such a rollup takes a relation's conditions, others stay as they were", as
 });
 
 test("browser, server and window agree", async () => {
-  const cases: [Partial<Filter>, string[]][] = [
+  const cases: [Omit<Filter, "field">, string[]][] = [
     [{ op: "eq", value: verdania }, [crestvale, dusk]],
     [{ op: "neq", value: verdania }, [lonely]],
     [{ op: "any_of", value: "", values: [secret] }, [dusk]],
@@ -113,22 +114,22 @@ test("browser, server and window agree", async () => {
   ];
   const { page, fields, list, ctx } = await open(ana, settlements);
   for (const [rule, expected] of cases) {
-    const view = { id: "v", name: "V", type: "table", sorts: [], filters: [{ field: "land", ...rule }] } as unknown as View;
+    const view: View = { id: "v", name: "V", type: "table", sorts: [], filters: [{ field: "land", ...rule }] };
     assert.deepEqual(queryRows(list, fields, view, "", ctx.related, ctx.schemas).map((r) => r.id), expected, rule.op);
     const server = await queryDatabaseRows(ana, page, fields, view, { limit: 2 });
     assert.equal(server.total, expected.length, rule.op);
     assert.deepEqual(server.rows.map((r) => r.id), expected.slice(0, 2), rule.op);
   }
-  const typed = { id: "v", name: "V", type: "table", sorts: [], filters: [{ field: "names", op: "contains", value: "spoke" }] } as unknown as View;
+  const typed: View = { id: "v", name: "V", type: "table", sorts: [], filters: [{ field: "names", op: "contains", value: "spoke" }] };
   assert.deepEqual(queryRows(list, fields, typed, "", ctx.related, ctx.schemas).map((r) => r.id), [crestvale]);
 });
 
 test("a condition names its records, a copy follows them", async () => {
   const { fields, ctx } = await open(ana, settlements);
   const chip = (rule: Filter) => ({ index: 0, field: rule.field, condition: { kind: "condition" as const, ...rule } });
-  const one = { field: "land", op: "eq", value: verdania } as Filter, many = { field: "region", op: "any_of", value: "", values: [spokelands, shade] } as Filter;
+  const one: Filter = { field: "land", op: "eq", value: verdania }, many: Filter = { field: "region", op: "any_of", value: "", values: [spokelands, shade] };
   assert.equal(filterChipText(chip(one), fields, en, [], recordNames("land", ctx, en)), "Continent: Verdania");
   assert.equal(filterSentence(chip(many), fields, en, [], recordNames("region", ctx, en)), "Region is any of The Spokelands, Shade");
-  const [copy] = remapViewReferences([{ id: "v", name: "V", type: "table", sorts: [], filters: [one] } as unknown as View], fields, new Map([[verdania, unused]]));
+  const [copy] = remapViewReferences([{ id: "v", name: "V", type: "table", sorts: [], filters: [one] }], fields, new Map([[verdania, unused]]));
   assert.equal(copy.filters[0].value, unused);
 });

@@ -1,3 +1,4 @@
+import { flowletManifestSchema } from "../modules/shared/flowlet-manifest";
 // The Flowlet editor (#1318, modules/flowlets/flowlet-drafts.ts, modules/ai/flowlet-builder.ts):
 //   - a draft belongs to its author: nobody else lists, reads, serves,
 //     activates, approves, deletes or publishes it;
@@ -372,7 +373,7 @@ test("the preview's records: a bound database, read only, with the author's own 
 });
 
 test("the colours of a select's values come with the records, only of values the answer names (#2076)", async () => {
-  const id = ((await command(creator, { action: "page.create", workspaceId: wid, spaceId: space, title: "Ereignisse", kind: "database" })) as { id: string }).id;
+  const id = (createdResult(await command(creator, { action: "page.create", workspaceId: wid, spaceId: space, title: "Ereignisse", kind: "database" }))).id;
   const { version } = (await one<{ version: number }>("SELECT version FROM databases WHERE page_id=?", id))!;
   await command(creator, {
     action: "database.update",
@@ -382,8 +383,13 @@ test("the colours of a select's values come with the records, only of values the
     views: [{ id: "all", name: "Alle", type: "table", filters: [], sorts: [] }],
   });
   for (const [title, kind] of [["A", "Gerücht"], ["B", "Fest"], ["C", ""]]) await command(creator, { action: "row.create", pageId: id, cells: { title, kind } });
-  const manifest = { dataSources: { events: { name: "Ereignisse", properties: { title: { name: "Name", type: "text" }, kind: { name: "Art", type: "select" } } } } };
-  const bound = await flowlets.boundSource(creator, { workspace_id: wid } as never, manifest as never, "events", { database: id, properties: { title: "title", kind: "kind" } });
+  const manifest = flowletManifestSchema.parse({
+    manifestVersion: 2, name: "Ereignisse", version: "1.0.0", grants: ["records.read"],
+    blocks: [{ type: "events", label: "Ereignisse", dataSources: ["events"] }],
+    dataSources: { events: { name: "Ereignisse", properties: { title: { name: "Name", type: "text" }, kind: { name: "Art", type: "select" } } } },
+  });
+  const plugin = { id: "events", workspace_id: wid, kind: "flowlet", active_version: null, enabled: 1, blocked: 0, created_by: creator.id };
+  const bound = await flowlets.boundSource(creator, plugin, manifest, "events", { database: id, properties: { title: "title", kind: "kind" } });
   assert.deepEqual((await flowlets.queryRecords(creator, bound, {})).colors, { kind: { Gerücht: "purple", Fest: "pink" } });
   assert.deepEqual((await flowlets.queryRecords(creator, bound, { filter: { join: "and", rules: [{ property: "kind", op: "eq", value: "Fest" }] } })).colors, { kind: { Fest: "pink" } });
 });

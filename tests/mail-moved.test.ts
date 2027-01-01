@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { copiedTo } from "../modules/mail/mail-app/moved";
 
-const code = (...args: string[]) => ({ name: "COPYUID", args }) as unknown as Parameters<typeof copiedTo>[0];
+const code = (...args: string[]) => ({ name: "COPYUID", args });
 
 test("copiedTo reads the target's UIDs, lists and ranges", () => {
   assert.deepEqual(copiedTo(code("38505", "304,319:320", "3956:3958")), { uids: [3956, 3957, 3958], uidValidity: 38505 });

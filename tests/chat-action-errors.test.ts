@@ -98,7 +98,7 @@ test("failed cross-posts stay retryable in both views and retry sends the same m
     send: (text: string, files: ChatMessage["attachments"], thread: string, alsoChannel: boolean) => Promise<boolean>;
     actions: { retry: (message: ChatMessage) => void };
   } = runInNewContext(code + "\n({ send, actions })", {
-    ...state, crypto, PENDING_SEQ, encrypted: false, thread: "parent", atEnd: { current: false }, setNewSince: () => null,
+    ...state, crypto, PENDING_SEQ, encrypted: false, thread: "parent", setAtEnd: () => null, setNewLine: () => null,
     conv: { put: (messages: ChatMessage[]) => posts.push(...messages) },
     keepsDrafts: true, unsentOf: () => [], dropUnsent: () => null,
     inOrder: <T>(_channel: string, task: () => Promise<T>) => task(),

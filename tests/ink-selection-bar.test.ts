@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { act, mount, resized, win } from "./helpers/react-page";
 import { createElement as h } from "react";
 
-globalThis.fetch = (async () => Response.json({})) as typeof fetch;
+globalThis.fetch = async () => Response.json({});
 const { InkLayer } = await import("../modules/notebooks/ui/ink/ink-layer");
 const { useInkEditor } = await import("../modules/notebooks/ui/ink/use-ink-editor");
 const { emptyInk, withPage } = await import("../modules/shared/ink/model");

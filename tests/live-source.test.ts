@@ -13,7 +13,7 @@ function browser(random = 0.5) {
   const state = { held: false };
   const env: LiveSourceEnv = {
     open: (url) => {
-      const s: Fake = { url, readyState: 0, closed: false, onopen: null, onmessage: null, onerror: null, close: () => void ((s.closed = true), (s.readyState = 2)) };
+      const s: Fake = { url, readyState: 0, closed: false, onopen: null, onmessage: null, onerror: null, close: () => { s.closed = true; s.readyState = 2; } };
       sources.push(s);
       return s;
     },
@@ -120,8 +120,8 @@ test("a refusal ends the polling that stands in for the channel, a busy server d
 });
 
 test("documents, boards, notebooks and shared pages use it", () => {
-  for (const file of ["editor.tsx", "encrypted-editor.tsx", "shared-live.ts", "whiteboard/whiteboard.tsx", "notebook/use-notebook-live.ts"]) {
-    const code = readFileSync(`components/${file}`, "utf8");
+  for (const file of ["screens/ui/editor.tsx", "screens/ui/encrypted-editor.tsx", "publishing/ui/shared-live.ts", "whiteboards/ui/whiteboard.tsx", "notebooks/ui/use-notebook-live.ts"]) {
+    const code = readFileSync(`modules/${file}`, "utf8");
     assert.ok(code.includes("new LiveSource("), file);
     assert.ok(!code.includes("new EventSource("), file);
   }

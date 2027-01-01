@@ -11,7 +11,7 @@ const root = join(import.meta.dirname, "..");
 
 test("no two constants share the name of a window event", () => {
   const seen = new Map<string, string[]>();
-  for (const dir of ["components", "lib"])
+  for (const dir of ["modules", "src", "app"])
     for (const file of readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })) {
       if (!/\.tsx?$/.test(file)) continue;
       const source = readFileSync(join(root, dir, file), "utf8");

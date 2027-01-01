@@ -28,7 +28,8 @@ const { requirePageSharer } = await import("../modules/workspaces/permissions");
 const { withReadMemo } = await import("../modules/platform/read-memo");
 const { startRuntimeMetrics } = await import("../modules/platform/runtime-metrics");
 startRuntimeMetrics();
-const statements = () => (globalThis as { flowplanRuntimeMetrics?: { sqlCount: number } }).flowplanRuntimeMetrics?.sqlCount ?? 0;
+const metrics: typeof globalThis & { flowplanRuntimeMetrics?: { sqlCount: number } } = globalThis;
+const statements = () => metrics.flowplanRuntimeMetrics?.sqlCount ?? 0;
 
 async function user(name: string): Promise<Identity> {
   const uid = id();

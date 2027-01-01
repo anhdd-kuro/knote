@@ -1,3 +1,4 @@
+import { tcpAddress } from "./helpers/tcp-address";
 // The mail relay (modules/mail/mail-relay.ts, docs/specs/mail.md "Relay"): an HTTP
 // server with the relay's upgrade handler, Node's own WebSocket client and a
 // local TCP echo server standing in for a mail server (reached through the
@@ -227,7 +228,7 @@ test("limits: connections at once and bytes a day", async () => {
 // A client that writes its own frames: a browser never sends these.
 const frameOf = (first: number, payload = Buffer.alloc(0)) => Buffer.concat([Buffer.from([first, 0x80 | payload.length, 0, 0, 0, 0]), payload]);
 async function rawClient(cookie: string) {
-  const { port } = app.address() as AddressInfo;
+  const { port } = tcpAddress(app.address());
   const socket = connect(port, "127.0.0.1");
   socket.on("error", () => {});
   const headers = ["GET /api/mail/relay HTTP/1.1", "Host: flowplan.example.test", `Origin: ${ORIGIN}`, `Cookie: ${cookie}`, "Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Version: 13", `Sec-WebSocket-Key: ${randomBytes(16).toString("base64")}`];
@@ -255,7 +256,7 @@ test("a first message in endless empty pieces, or one that is too long, is refus
   }
 });
 
-test("pings: answered, but not collected for a client that does not read", async () => {
+test("pings: answered, but not collected for a client that does not read", async (t) => {
   const { socket, server } = await rawClient(anna.cookie);
   socket.pause();
   const ping = frameOf(0x89, Buffer.alloc(125, 1));
@@ -264,11 +265,10 @@ test("pings: answered, but not collected for a client that does not read", async
   for (let i = 0; i < blocks; i++) socket.write(block);
   // Until the server takes no more (or, before the fix, has taken it all).
   let most = 0;
-  for (let before = -1; before !== server.bytesRead; ) {
-    before = server.bytesRead;
-    await new Promise((r) => setTimeout(r, 200));
+  await t.waitFor(() => {
     most = Math.max(most, server.writableLength);
-  }
+    assert.ok((server.isPaused() && server.writableNeedDrain) || server.bytesRead >= blocks * block.length);
+  }, { interval: 10, timeout: 5000 });
   assert.ok(most < 1024 * 1024, `${most} bytes of answers wait in the server`);
   // Once it reads, it gets every answer, and the relay goes on.
   let bytes = 0;
@@ -351,7 +351,7 @@ test("frames in tiny pieces: read the same, without keeping the memory of every 
   // is still reachable. Not by process.memoryUsage(): V8 frees such memory on
   // a thread of its own, after the collection, and counts it until then.
   setFlagsFromString("--expose-gc");
-  const gc = runInNewContext("gc") as () => void;
+  const gc = z.function().parse(runInNewContext("gc"));
   const reader = new relay.FrameReader();
   const reads: WeakRef<ArrayBuffer>[] = [];
   reader.push(Buffer.from([0x82, 0xfe, 0xff, 0xff]));

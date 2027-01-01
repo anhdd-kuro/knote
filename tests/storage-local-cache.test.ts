@@ -1,10 +1,3 @@
-const until = async (check: () => boolean | Promise<boolean>, label: string) => {
-  for (let i = 0; i < 500; i++) {
-    if (await check()) return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  assert.fail(`timed out: ${label}`);
-};
 // S3_LOCAL_CACHE (#389, modules/platform/storage.ts): with S3 on, the uploads folder is a
 // bounded cache – the least recently used files confirmed in the bucket
 // leave it, every reader fetches them back on demand, the background
@@ -297,7 +290,7 @@ test("whole-instance copies read evicted files from the bucket, without caching 
   assert.deepEqual(readdirSync(uploads).filter((name) => !storage.validKey(name)), [], "no temporary files left");
 });
 
-test("a workspace archive holds the files that leave the cache while it is downloaded", async () => {
+test("a workspace archive holds the files that leave the cache while it is downloaded", async (t) => {
   const wid = await createWorkspace(uid, "Archive");
   const spaceId = String((await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", wid))!.id);
   const filled = { id: await createPage(wid, spaceId, uid, "Dateien"), workspace_id: wid };
@@ -307,14 +300,19 @@ test("a workspace archive holds the files that leave the cache while it is downl
       content = randomBytes(2_000_000);
     contents.set(fid, content);
     await storeUpload(user, filled, { id: fid, name, mime: "application/octet-stream", content });
-    await until(async () => !!(await one("SELECT 1 FROM storage_sealed WHERE key=?", fid)), `${name} uploaded`);
+    await t.waitFor(async () => assert.ok(await one("SELECT 1 FROM storage_sealed WHERE key=?", fid), `${name} uploaded`), { interval: 20, timeout: 10_000 });
   }
   const { exportArchiveStream, readZip } = await import("../modules/import-export/archive");
   const stream = await exportArchiveStream(user, wid);
-  // The first file is open already, the others wait for the reader.
+  // The archive reads and hashes the files before streaming them. Flush those
+  // access times before simulating a later cache eviction.
+  storage.flushUseStamps();
   for (const key of contents.keys()) await evictOnly(key);
   const chunks: Buffer[] = [];
-  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  for await (const chunk of stream) {
+    assert.ok(Buffer.isBuffer(chunk));
+    chunks.push(chunk);
+  }
   const entries = await readZip(Buffer.concat(chunks));
   for (const [key, content] of contents) assert.ok(entries.get(`files/${key}`)!.equals(content));
 });

@@ -258,7 +258,7 @@ test("opening with unread messages: the \"Neu\" line is in the picture, and only
 });
 
 test("while reading further up, the messages of others below are counted", () => {
-  const message = (seq: number, author: string, more: Partial<ChatMessage> = {}) => ({ id: String(seq), seq, author: { id: author, name: author }, deleted: false, threadId: null, alsoChannel: false, ...more }) as ChatMessage;
+  const message = (seq: number, author: string, more: Partial<ChatMessage> = {}): ChatMessage => ({ channelId: "test", text: null, cipher: null, replyCount: 0, lastReplyAt: null, createdAt: seq, editedAt: null, reactions: [], attachments: [], links: [], mayEdit: false, mayDelete: false, id: String(seq), seq, author: { id: author, name: author }, deleted: false, threadId: null, alsoChannel: false, ...more });
   const list = [message(1, "du"), message(2, "du"), message(3, "ich"), message(4, "du", { deleted: true }), message(5, "du", { threadId: "1" }), message(6, "du", { threadId: "1", alsoChannel: true }), message(PENDING_SEQ + 1, "ich", { pending: true })];
   assert.equal(countSince(list, 1, "ich"), 2);
   assert.equal(countSince(list, 6, "ich"), 0);

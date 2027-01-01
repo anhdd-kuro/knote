@@ -351,19 +351,19 @@ test("↵ in an empty line of a toggle never takes the toggle or its title away"
     const done = enterInEmptyLine(state, (tr) => (state = state.apply(tr)));
     return { done, state };
   };
-  const shape = (doc: PMNode) => doc.children.map((n) => (n.type.name === "toggle" ? `${n.attrs.title}(${n.childCount})` : n.textContent));
+  const blockTitles = (doc: PMNode) => doc.children.map((n) => (n.type.name === "toggle" ? `${n.attrs.title}(${n.childCount})` : n.textContent));
   // Its only line: a line after the toggle, the caret in it.
   const only = run(schema.nodes.doc.create(null, [toggle(p()), p("danach")]), 0);
   assert.ok(only.done);
-  assert.deepEqual(shape(only.state.doc), ["Wichtiger Titel(1)", "", "danach"]);
+  assert.deepEqual(blockTitles(only.state.doc), ["Wichtiger Titel(1)", "", "danach"]);
   assert.equal(only.state.selection.$from.index(0), 1);
   // An empty line there already: no second one.
   const next = run(schema.nodes.doc.create(null, [toggle(p()), p()]), 0);
-  assert.deepEqual(shape(next.state.doc), ["Wichtiger Titel(1)", ""]);
+  assert.deepEqual(blockTitles(next.state.doc), ["Wichtiger Titel(1)", ""]);
   assert.equal(next.state.selection.$from.index(0), 1);
   // Between others: one more line, not two toggles.
   const between = run(schema.nodes.doc.create(null, [toggle(p("a"), p(), p("b"))]), 1);
-  assert.deepEqual(shape(between.state.doc), ["Wichtiger Titel(4)"]);
+  assert.deepEqual(blockTitles(between.state.doc), ["Wichtiger Titel(4)"]);
   // The last of several leaves the toggle, as before; text is left alone.
   assert.equal(run(schema.nodes.doc.create(null, [toggle(p("a"), p())]), 1).done, false);
   assert.equal(run(schema.nodes.doc.create(null, [toggle(p("a"))]), 0).done, false);

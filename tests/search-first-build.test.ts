@@ -12,7 +12,7 @@ const { searchWorkspace } = await import("../modules/search/search-index");
 
 const uid = id();
 await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, "First", "first@example.test");
-const owner = { id: uid, name: "First", email: "first@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+const owner: Identity = { id: uid, name: "First", email: "first@example.test", groups: [], isAdmin: false, disabled: 0, created_at: "" };
 const wid = await createWorkspace(owner.id, "Index");
 const space = (await bootstrap(owner, wid)).spaces[0];
 await command(owner, { action: "page.create", workspaceId: wid, spaceId: space.id, title: "Zwetschgenkuchen" });

@@ -110,9 +110,14 @@ test("a change signals the others on the board, not the writer", async () => {
 
 // ---- The decoded board in memory (modules/whiteboards/decoded-boards.ts) ----
 
-const decoded = () => (globalThis as { flowplanDecodedBoards?: Map<string, { doc: Y.Doc }> }).flowplanDecodedBoards!.get(pageId)?.doc;
+const cache = () => {
+  const store: typeof globalThis & { flowplanDecodedBoards?: Map<string, unknown> } = globalThis;
+  assert.ok(store.flowplanDecodedBoards instanceof Map);
+  return store.flowplanDecodedBoards;
+};
+const decoded = () => z.object({ doc: z.instanceof(Y.Doc) }).optional().parse(cache().get(pageId))?.doc;
 const pull = async (c: Awaited<ReturnType<typeof client>>) => {
-  const result = (await command(owner, { action: "whiteboard.sync", pageId, generation: (await one<{ generation: string }>("SELECT generation FROM whiteboards WHERE page_id=?", pageId))!.generation, vector: b64(Y.encodeStateVector(c.doc)) })) as { state: string };
+  const result = z.object({ state: z.string() }).parse(await command(owner, { action: "whiteboard.sync", pageId, generation: (await one<{ generation: string }>("SELECT generation FROM whiteboards WHERE page_id=?", pageId))!.generation, vector: b64(Y.encodeStateVector(c.doc)) }));
   Y.applyUpdate(c.doc, Buffer.from(result.state, "base64"), "remote");
 };
 const same = (a: Y.Doc, b: Y.Doc) => assert.deepEqual(a.getMap("items").toJSON(), b.getMap("items").toJSON());
@@ -153,7 +158,7 @@ test("written by another process or a restored version: what is in the database 
   await run("UPDATE whiteboards SET state=? WHERE page_id=?", stored.state, pageId);
   const fresh = await client();
   const late = new Y.Doc();
-  const answer = (await command(owner, { action: "whiteboard.sync", pageId, generation: (await one<{ generation: string }>("SELECT generation FROM whiteboards WHERE page_id=?", pageId))!.generation })) as { state: string };
+  const answer = z.object({ state: z.string() }).parse(await command(owner, { action: "whiteboard.sync", pageId, generation: (await one<{ generation: string }>("SELECT generation FROM whiteboards WHERE page_id=?", pageId))!.generation }));
   Y.applyUpdate(late, Buffer.from(answer.state, "base64"));
   same(late, fresh.doc);
   assert.equal(late.getMap("items").has("elsewhere"), false);
@@ -199,7 +204,7 @@ test("a change that is refused or rolled back reaches nobody", async () => {
 });
 
 test("only so many decoded boards are kept, each for exactly its bytes", () => {
-  const kept = (globalThis as { flowplanDecodedBoards?: Map<string, unknown> }).flowplanDecodedBoards!;
+  const kept = cache();
   const state = (text: string) => {
     const doc = new Y.Doc();
     doc.getMap("items").set("a", new Y.Map([["text", text]]));

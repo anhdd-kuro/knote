@@ -271,10 +271,21 @@ test("a target that asks twice gets two whole copies, one after the other; the l
 test("a token revoked while the database is copied leaves no copy behind", async (t) => {
   t.mock.method(console, "error", () => {});
   const { token } = await move.prepareMove(owner);
-  const asked = [call("GET", "manifest", token), call("GET", "manifest", token)];
-  // Both are past the token's check, one of them waits for the other.
-  await new Promise((r) => setTimeout(r, 50));
-  await move.revokeMove(owner);
+  // Hold the snapshot queue until both requests have passed the token check.
+  const queue: typeof globalThis & { flowplanMoveSnapshot?: Promise<unknown> } = globalThis;
+  const gate = Promise.withResolvers<void>();
+  queue.flowplanMoveSnapshot = gate.promise;
+  const asked: ReturnType<typeof call>[] = [];
+  try {
+    for (let i = 0; i < 2; i++) {
+      const before = queue.flowplanMoveSnapshot;
+      asked.push(call("GET", "manifest", token));
+      await t.waitFor(() => assert.notEqual(queue.flowplanMoveSnapshot, before));
+    }
+    await move.revokeMove(owner);
+  } finally {
+    gate.resolve();
+  }
   for (const answer of await Promise.all(asked)) assert.notEqual(answer.status, 200);
   assert.deepEqual(readdirSync(join(dir, "tmp")).filter((n) => n.startsWith("move-snapshot-")), []);
 });

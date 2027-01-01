@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { Param } from "../modules/platform/db-driver";
 import { nowText } from "../modules/platform/db-driver/dialect";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -256,7 +258,7 @@ test("a favourite record carries its own icon to the sidebar (#198)", async () =
 const readsPayload = (sql: string) => /^\s*SELECT\b.*\bpayload\b.*\bFROM row_trash\b/s.test(sql);
 
 test("the list of deleted records, its counts and emptying go without the records' contents", async () => {
-  await act({ action: "trash.empty", workspaceId: wid } as never);
+  await act({ action: "trash.empty", workspaceId: wid });
   const page = await db("Vertraulich");
   const editor = await account("trash-editor"),
     guest = await account("trash-guest"),
@@ -268,7 +270,7 @@ test("the list of deleted records, its counts and emptying go without the record
   const make = async (title: string, access: string, grants: Record<string, string>[] = []) => {
     const rid = createdResult(await act({ action: "row.create", pageId: page, cells: { title } })).id;
     await replaceRowDocument(rid, `<p>${title}</p>`, owner.id);
-    if (access !== "inherit") await act({ action: "row.access", pageId: page, rowId: rid, access, grants } as never);
+    if (access !== "inherit") await act({ action: "row.access", pageId: page, rowId: rid, access, grants });
     await act({ action: "row.delete", pageId: page, rowId: rid });
     return rid;
   };
@@ -301,10 +303,10 @@ test("the list of deleted records, its counts and emptying go without the record
   heads = true;
   await seen();
   const emptied = await statementsOf(() => command(editor, { action: "trash.empty", workspaceId: wid }));
-  assert.equal((emptied.result as { records: number }).records, 1);
+  assert.equal(z.object({ records: z.number() }).parse(emptied.result).records, 1);
   assert.deepEqual(emptied.statements.filter(readsPayload), []);
   assert.deepEqual(await titles(owner), ["Nur lesen", "Privat"]);
-  await act({ action: "trash.empty", workspaceId: wid } as never);
+  await act({ action: "trash.empty", workspaceId: wid });
   assert.deepEqual(await titles(owner), []);
 });
 
@@ -333,11 +335,12 @@ test("emptying the trash deletes all of its records, not the newest 500", async 
   await run("DELETE FROM row_trash_heads WHERE id=?", row);
   const driver = openDatabase(),
     read = driver.one;
-  driver.one = (async (sql: string, ...params: never[]) => {
-    const found = await read.call(driver, sql, ...params);
+  const query = read.bind(driver);
+  driver.one = async <T>(sql: string, ...params: Param[]) => {
+    const found = await query<T>(sql, ...params);
     if (sql.startsWith("SELECT payload FROM row_trash ")) await run("INSERT INTO row_trash_heads(id,head) VALUES(?,?)", row, newer);
     return found;
-  }) as never;
+  };
   try {
     await keepMissingTrashHeads();
   } finally {
@@ -345,7 +348,7 @@ test("emptying the trash deletes all of its records, not the newest 500", async 
   }
   assert.equal(await head(), newer);
   const { result, statements } = await statementsOf(() => command(owner, { action: "trash.empty", workspaceId: wid }));
-  assert.equal((result as { records: number }).records, 701);
-  assert.equal(statements.filter((s) => s.startsWith("DELETE FROM page_ink ")).length, 1);
+  assert.equal(z.object({ records: z.number() }).parse(result).records, 701);
+  assert.equal(statements.filter((s) => /^delete from "?page_ink"? /i.test(s)).length, 1);
   assert.equal(Number((await one<{ n: number }>("SELECT COUNT(*) n FROM row_trash WHERE workspace_id=?", wid))!.n), 0);
 });

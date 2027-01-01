@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createdResult } from "./helpers/created-result";
 // Quick capture into a library (#2071): a book or chapter shows its own text
 // only as its description, so a capture there becomes a page.
 import { test } from "node:test";
@@ -23,7 +25,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 async function account(name: string) {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email,email_verified) VALUES(?,?,?,?,1)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as unknown as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } satisfies Identity;
 }
 const O = await account("owner"),
   shared = await account("shared"),
@@ -31,15 +33,15 @@ const O = await account("owner"),
 const wid = await createWorkspace(O.id, "Books");
 const plainSpace = (await bootstrap(O, wid)).spaces[0].id;
 await run("INSERT INTO members VALUES(?,?,?)", wid, shared.id, "editor");
-const shelf = ((await command(O, { action: "space.create", workspaceId: wid, name: "Shelf", private: true })) as { id: string }).id;
+const shelf = (createdResult(await command(O, { action: "space.create", workspaceId: wid, name: "Shelf", private: true }))).id;
 await run("UPDATE spaces SET library=1 WHERE id=?", shelf);
 const make = async (title: string, parentId?: string, spaceId = shelf) =>
-  ((await command(O, { action: "page.create", workspaceId: wid, spaceId, title, kind: "document", ...(parentId ? { parentId } : {}) })) as { id: string }).id;
+  (createdResult(await command(O, { action: "page.create", workspaceId: wid, spaceId, title, kind: "document", ...(!!(parentId) && { parentId }) }))).id;
 const html = async (pageId: string) => (await one<{ html: string }>("SELECT html FROM documents WHERE page_id=?", pageId))!.html;
 const page = async (pageId: string) => (await one<{ title: string; parent_id: string | null; deleted_at: string | null }>("SELECT title,parent_id,deleted_at FROM pages WHERE id=?", pageId))!;
 const below = async (pageId: string) => await all<{ id: string; title: string }>("SELECT id,title FROM pages WHERE parent_id=? AND deleted_at IS NULL ORDER BY position", pageId);
 const save = async (user: Identity, targetId: string, text: string, more = {}) =>
-  (await en(() => D.desktopCaptureSave(user, { targetId, text, today: TODAY, parse: true, ...more }))) as { kind: string; pageId: string; url: string; target: string; undo: Record<string, unknown> };
+  z.looseObject({ pageId: z.string(), url: z.string(), target: z.string(), undo: z.record(z.string(), z.json()).optional() }).parse(await en(() => D.desktopCaptureSave(user, { targetId, text, today: TODAY, parse: true, ...more })));
 
 test("into a book: a page in its chapter Inbox, made once", async () => {
   const book = await make("Cooking");
@@ -81,10 +83,10 @@ test("a task into a book is a task on its page", async () => {
   const book = await make("House");
   const made = await save(O, book, "Paint the door", { task: true });
   assert.match(await html(made.pageId), /data-type="taskItem"/);
-  const widget = (await en(() => widgetAction(O, { action: "capture.task", targetId: book, title: "Fix the lamp" }))) as { pageId: string };
+  const widget = z.looseObject({ pageId: z.string() }).parse(await en(() => widgetAction(O, { action: "capture.task", targetId: book, title: "Fix the lamp" })));
   assert.equal((await page(widget.pageId)).title, "Fix the lamp");
   assert.match(await html(widget.pageId), /Fix the lamp/);
-  const parsed = (await en(() => widgetAction(O, { action: "capture.task", targetId: book, title: "Call Eva tomorrow", parse: true, today: TODAY, locale: "en" }))) as { pageId: string; url: string };
+  const parsed = z.looseObject({ pageId: z.string(), url: z.string() }).parse(await en(() => widgetAction(O, { action: "capture.task", targetId: book, title: "Call Eva tomorrow", parse: true, today: TODAY, locale: "en" })));
   assert.equal((await page(parsed.pageId)).title, "Call Eva");
   assert.match(parsed.url, new RegExp(parsed.pageId));
   assert.equal((await below(book)).length, 1);
@@ -92,7 +94,7 @@ test("a task into a book is a task on its page", async () => {
 
 test("shares of the phone go into the chapter as well", async () => {
   const book = await make("Garden");
-  const saved = (await en(() => M.saveCapture(O, { targetId: book, text: "Roses\n\nCut in March" }))) as { pageId: string };
+  const saved = z.looseObject({ pageId: z.string() }).parse(await en(() => M.saveCapture(O, { targetId: book, text: "Roses\n\nCut in March" })));
   const [chapter] = await below(book);
   assert.equal((await page(saved.pageId)).parent_id, chapter.id);
 });

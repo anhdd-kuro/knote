@@ -94,7 +94,7 @@ test("a change while a preview is made is not lost", async () => {
   await check("after");
 });
 
-test("who keeps the same previews at the same time waits its turn", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer at a time" }, async () => {
+test("who keeps the same previews at the same time waits its turn", { skip: !onPostgres && "PostgreSQL only: SQLite has one writer at a time" }, async (t) => {
   // In the table the other way round than by their keys.
   const [first, last] = [id(), id()].sort();
   for (const rid of [last, first]) {
@@ -109,7 +109,9 @@ test("who keeps the same previews at the same time waits its turn", { skip: !onP
   const other = transaction(async () => {
     await run("UPDATE row_previews SET format=0 WHERE row_id=?", first);
     started();
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await t.waitFor(async () => {
+      assert.ok(await one("SELECT 1 AS waiting FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
+    }, { interval: 10, timeout: 5000 });
     await run("UPDATE row_previews SET format=0 WHERE row_id=?", last);
   });
   await begun;
@@ -124,7 +126,10 @@ test("many previews at once: others get their turn, and all of them are kept", a
     for (let i = 0; i < 400; i++) await record("", `<p>Nr. ${i}</p>${filler}`);
   });
   let turns = 0;
-  const turn = () => void (turns++, (next = setImmediate(turn)));
+  const turn = () => {
+    turns++;
+    next = setImmediate(turn);
+  };
   let next = setImmediate(turn);
   await check("after the import");
   clearImmediate(next);

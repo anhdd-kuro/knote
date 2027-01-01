@@ -112,13 +112,13 @@ test("a late history page and refresh cannot enter a different room", async (t) 
   const view = mount(t, (id) => useConversation(id, null, "me"));
   await view.render("a");
   await answer(0, page("a", 5));
-  const older = view.read().loadOlder();
+  assert.equal(view.read().loadOlder(), true);
   const refresh = view.read().catchUp();
   await view.render("b");
   await answer(3, page("b", 10));
   await answer(2, page("a", 6));
   await answer(1, { ...page("a", 4), messages: [message("old", 4)] });
-  await Promise.all([older, refresh]);
+  await refresh;
   assert.equal(view.read().channel?.id, "b");
   assert.deepEqual(view.read().messages.map((m) => m.id), ["b"]);
 });

@@ -4,7 +4,7 @@ import { alongElement, drawnBounds, keepOpposite, turnedBox, turnedHandle, turne
 import { clampResize } from "../modules/whiteboards/whiteboard-tools";
 import type { WhiteboardItem } from "../modules/whiteboards/whiteboard-model";
 
-const item = (props: Partial<WhiteboardItem>) => ({ id: "a", type: "shape", x: 0, y: 0, w: 10, h: 10, z: 0, ...props }) as WhiteboardItem;
+const item = (props: Partial<WhiteboardItem>): WhiteboardItem => ({ id: "a", type: "shape", x: 0, y: 0, w: 10, h: 10, z: 0, ...props });
 const round = (b: { x: number; y: number; w: number; h: number } | null) => b && [b.x, b.y, b.w, b.h].map((v) => Math.round(v) + 0);
 
 test("the frame around turned elements is the one they are drawn in (#1988)", () => {

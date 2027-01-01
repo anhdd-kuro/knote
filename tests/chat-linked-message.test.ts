@@ -26,7 +26,8 @@ async function open(count: number, around: number | null, unread = 0) {
   };
   for (let i = 0; i < count; i++) add();
   // GET /api/chat/messages as modules/chat/chat.ts channelMessages answers it.
-  globalThis.fetch = (async (url: string) => {
+  globalThis.fetch = async (input) => {
+    const url = String(input);
     const q = new URL(url, "https://flowplan.test").searchParams;
     const limit = Number(q.get("limit"));
     const after = q.get("after");
@@ -38,15 +39,21 @@ async function open(count: number, around: number | null, unread = 0) {
       refs: { users: {}, pages: {} },
       ...(after !== null ? { hasNewer: all.length > limit } : { hasOlder: all.length > limit }),
     });
-  }) as typeof fetch;
-  const view = { now: null as unknown as ReturnType<typeof useConversation> };
+  };
+  let current: ReturnType<typeof useConversation> | undefined;
+  const view = {
+    get now() {
+      assert.ok(current);
+      return current;
+    },
+  };
   const View = () => {
-    view.now = useConversation(CHANNEL, around, "me");
+    current = useConversation(CHANNEL, around, "me");
     return null;
   };
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(View)));
-  const settle = (work: () => unknown = () => {}) =>
+  const settle = (work: () => void | boolean | Promise<void> = () => {}) =>
     act(async () => {
       await work();
       await new Promise((done) => setTimeout(done, 20));
@@ -79,14 +86,15 @@ test("the messages after a linked one far back come page by page up to the newes
 test("a message that comes in while the last page is on its way is not lost", async () => {
   const c = await open(100, 60);
   const answer = globalThis.fetch;
-  globalThis.fetch = (async (url: string) => {
+  globalThis.fetch = async (input) => {
+    const url = String(input);
     const r = await answer(url);
     if (String(url).includes("after=")) {
       c.add();
       window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: [CHANNEL] }));
     }
     return r;
-  }) as typeof fetch;
+  };
   await c.settle(() => c.view.now.loadNewer());
   assert.equal(c.view.now.hasNewer, false);
   assert.deepEqual(c.seqs(), c.run(35, 101));
@@ -97,7 +105,11 @@ test("a message written from further back goes on to the newest ones, with nothi
   const c = await open(200, 60);
   const mine = c.add("mine");
   await c.settle(async () => {
-    c.view.now.put([mine as never]);
+    c.view.now.put([{
+      ...mine, channelId: CHANNEL, author: null, cipher: null, threadId: null, alsoChannel: false,
+      replyCount: 0, lastReplyAt: null, createdAt: mine.seq, editedAt: null, deleted: false,
+      reactions: [], attachments: [], links: [], mayEdit: true, mayDelete: true,
+    }]);
     assert.equal(await c.view.now.toLatest(), true);
   });
   assert.equal(c.view.now.hasNewer, false);

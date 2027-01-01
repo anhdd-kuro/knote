@@ -47,7 +47,7 @@ const withNotification = async (_: Content, me: { id: string }) => { mine = awai
 
 // Tab sets (#1961): Home and a page, as the tab bar sends them.
 const tabsOf = (page: string) => ({ v: 1, focused: 0, frames: [{ active: 0, tabs: ["home", `page=${page}`].map((place) => ({ stack: [place], index: 0 })) }] });
-const withTabSet = (whose?: { id: string }) => async (_: unknown, me: { id: string }) => {
+const withTabSet = (whose?: { id: string }) => async (_: Content, me: { id: string }) => {
   mine = id();
   await run("INSERT INTO tab_sets(id,user_id,workspace_id,name,layout,created_at,updated_at) VALUES(?,?,?,'SECRET set',?,1,1)", mine, (whose ?? me).id, workspace, JSON.stringify(tabsOf(id())));
 };

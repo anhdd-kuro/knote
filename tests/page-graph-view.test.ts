@@ -11,6 +11,7 @@ registerHooks({ load: (url, context, next) => (url.endsWith(".css") ? { format: 
 const win = new Window({ url: "https://flowplan.test/" });
 Object.assign(globalThis, {
   window: win,
+  IS_REACT_ACT_ENVIRONMENT: true,
   document: win.document,
   location: win.location,
   localStorage: win.localStorage,
@@ -38,7 +39,6 @@ Object.assign(globalThis, {
     disconnect() {}
   },
 });
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
@@ -67,7 +67,7 @@ class FakeWorker {
     this.ended = true;
   }
 }
-const withWorker = (value: unknown) => Object.assign(globalThis, { Worker: value });
+const withWorker = (value: typeof FakeWorker | undefined) => Object.assign(globalThis, { Worker: value });
 
 const page = (i: number) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, title: `Seite ${i}`, icon: "", kind: "document", links: i < 3 ? 2 : 0 });
 const link = (a: number, b: number, kind = "link") => ({ from: page(a).id, to: page(b).id, kind });
@@ -102,59 +102,60 @@ test("few dots, a worker that fails or none at all: the page lays the graph out 
   FakeWorker.all = [];
   withWorker(FakeWorker);
   let answers = 0;
-  layOutInWorker(graph(20), (positions) => void (answers++, assert.equal(positions.size, 20)));
+  layOutInWorker(graph(20), (positions) => { answers++; assert.equal(positions.size, 20); });
   assert.equal(FakeWorker.all.length, 0);
   assert.equal(answers, 1);
-  layOutInWorker(graph(300), (positions) => void (answers++, assert.equal(positions.size, 300)));
+  layOutInWorker(graph(300), (positions) => { answers++; assert.equal(positions.size, 300); });
   FakeWorker.all[0].onerror!();
   FakeWorker.all[0].answer();
   assert.equal(answers, 2);
   withWorker(undefined);
-  layOutInWorker(graph(300), () => void answers++);
+  layOutInWorker(graph(300), () => { answers++; });
   assert.equal(answers, 3);
 });
 
-test("the picture before stays until the next is laid out; hovering marks what is concerned", async () => {
+test("the picture before stays until the next is laid out; hovering marks what is concerned", async (t) => {
   FakeWorker.all = [];
   withWorker(FakeWorker);
   let count = 400;
   Object.assign(globalThis, { fetch: async () => new Response(JSON.stringify(graph(count)), { headers: { "Content-Type": "application/json" } }) });
-  const wait = (ms = 20) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   const draw = (workspaceId: string) => act(async () => root.render(React.createElement(PageGraph, { workspaceId, onOpen: () => {}, onError: () => {} })));
   const dots = () => host.querySelectorAll("[data-node]").length;
   await draw("a");
-  await wait();
+  await t.waitFor(() => assert.ok(FakeWorker.all[0]?.job));
   assert.equal(host.querySelector(".graph-canvas"), null, "the loading state until the first picture");
   await act(async () => FakeWorker.all[0].answer());
   assert.equal(dots(), 400);
 
   // Another choice: the old dots stay, no loading state.
   count = 350;
-  await draw("b");
-  await wait();
+  const relations = host.querySelector<HTMLInputElement>(".graph-option input");
+  assert.ok(relations);
+  await act(async () => relations.click());
+  await t.waitFor(() => assert.ok(FakeWorker.all[1]?.job));
   assert.equal(FakeWorker.all.length, 2);
   assert.equal(dots(), 400);
   await act(async () => FakeWorker.all[1].answer());
   assert.equal(dots(), 350);
 
   const dot = (i: number) => host.querySelector(`[data-node="${page(i).id}"]`)!;
-  const lit = () => [...host.querySelectorAll("[data-lit]")].map((el) => (el.getAttribute("data-node") ? `dot ${Number(el.getAttribute("data-node")!.slice(-12))}` : el.getAttribute("class"))).sort();
+  const lit = () => [...host.querySelectorAll("[data-lit]")].map((el) => (el.getAttribute("data-node") ? `dot ${Number(el.getAttribute("data-node")!.slice(-12))}` : [...el.classList].filter((name) => !name.startsWith("[")).join(" "))).sort();
   assert.deepEqual(lit(), []);
   // Which elements change while the pointer goes over a dot.
   const changed = new Set<unknown>();
-  const watch = new win.MutationObserver((list) => list.forEach((m) => changed.add(m.target)));
-  watch.observe(host.querySelector(".graph-canvas") as never, { subtree: true, attributes: true, childList: true, characterData: true });
-  const over = (i: number, type: string) => act(async () => void dot(i).dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: null })));
+  const watch = new MutationObserver((list) => list.forEach((m) => changed.add(m.target)));
+  watch.observe(host.querySelector(".graph-canvas")!, { subtree: true, attributes: true, childList: true, characterData: true });
+  const over = (i: number, type: string) => act(async () => { dot(i).dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: null })); });
   await over(1, "pointerover");
   assert.deepEqual(lit(), ["dot 0", "dot 1", "dot 2", "graph-edge link", "graph-edge link"]);
   assert.ok(host.querySelector(".graph-canvas")!.hasAttribute("data-focus"));
   await over(1, "pointerout");
   assert.deepEqual(lit(), []);
   assert.ok(!host.querySelector(".graph-canvas")!.hasAttribute("data-focus"));
-  await wait();
+  await t.waitFor(() => assert.equal(changed.size, 6));
   watch.disconnect();
   assert.equal(changed.size, 6, "the three dots, their two lines and the canvas");
   await act(async () => root.unmount());
