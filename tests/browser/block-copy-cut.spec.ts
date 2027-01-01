@@ -163,7 +163,8 @@ test("touch: the selection bar copies, its ⋯ menu copies and cuts (#263)", asy
   await expect(toast(page, "2 Blöcke kopiert")).toBeVisible();
   expect((await clipboard(page)).text).toContain("Alpha");
   // ⋯ → Ausschneiden: both go. The confirmation lies over the sheet's end.
-  await expect(toast(page, "2 Blöcke kopiert")).toHaveCount(0);
+  // The standard toast itself lasts five seconds, the default assertion timeout.
+  await expect(toast(page, "2 Blöcke kopiert")).toHaveCount(0, { timeout: 10_000 });
   await bar.getByRole("button", { name: "Weitere Aktionen" }).tap();
   await blockMenuLevel(page);
   await page.getByRole("menuitem", { name: "Ausschneiden", exact: true }).tap();

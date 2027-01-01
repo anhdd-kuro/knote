@@ -264,7 +264,7 @@ test("joining by a link after renaming oneself uses the new name", async ({ page
 
     await org.evaluate((meeting) => (location.hash = `meeting/${meeting}?join=1`), id);
     const check = org.locator(".side-panel-call").getByRole("region", { name: "Gerätetest" });
-    await expect(check.locator(".dc-initials")).toHaveText("ZQ", { timeout: 15_000 });
+    await expect(check.getByText("ZQ", { exact: true })).toBeVisible({ timeout: 15_000 });
   } finally {
     await orgContext.close();
   }

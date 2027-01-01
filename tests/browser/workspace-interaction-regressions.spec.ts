@@ -126,7 +126,7 @@ test("Escape returns focus to Expand image after closing the image viewer", asyn
   await expect(expand).toBeFocused()
 })
 
-test("Escape from a focused CSV filter dismisses the viewer", async ({ page }) => {
+test("Escape clears the CSV filter before dismissing the viewer", async ({ page }) => {
   await openDocument(page, { name: "cities.csv", mimeType: "text/csv", buffer: Buffer.from("City,Value\nKyoto,1\nNara,2\n") },
     url => `<div data-sheet-file="true" data-title="cities.csv" class="sheet-block"><a href="${url}">cities.csv</a></div>`)
   await page.getByRole("button", { name: /^cities\.csv .*Open preview$/ }).click()
@@ -134,6 +134,10 @@ test("Escape from a focused CSV filter dismisses the viewer", async ({ page }) =
   const input = viewer.getByRole("searchbox", { name: "Filter rows" })
   await input.fill("Nara")
   await expect(viewer.locator(".sheet-grid tbody tr:not(.sheet-spacer)")).toHaveCount(1)
+  await expect(input).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(input).toHaveValue("")
+  await expect(viewer.locator(".sheet-grid tbody tr:not(.sheet-spacer)")).toHaveCount(2)
   await expect(input).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(viewer).toBeHidden()

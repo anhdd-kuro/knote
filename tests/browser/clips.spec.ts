@@ -101,7 +101,8 @@ test("/Clip on a page inserts a clip block that stays one after reloading", asyn
   // The upload fails: the recorder is back with the clip, for another try.
   await page.route("**/api/upload", (route) => route.fulfill({ status: 500, json: { error: "Kein Platz" } }), { times: 1 });
   await dialog.getByRole("button", { name: "Einfügen" }).click();
-  await expect(page.getByText("Kein Platz")).toBeVisible();
+  await expect(page.getByText("Upload fehlgeschlagen.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Kein Platz")).toHaveCount(0);
   await expect(dialog.getByLabel("Vorschau des Clips")).toBeVisible();
   await dialog.getByRole("button", { name: "Einfügen" }).click();
   const block = editor.locator(".clip-block");
