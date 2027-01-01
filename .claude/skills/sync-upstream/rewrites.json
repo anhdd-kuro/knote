@@ -75731,7 +75731,7 @@
       "to": [
         "tests/ai-database.test.ts"
       ],
-      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful token.create results and keep the original object. Check raw stored cells and catalogue words, compare exact truncated text and test the summary prefix without coercion. Use separate event-loop turns to test concurrent AI jobs and ensure an early failure stops new work."
+      "note": "Japanese default (3c60a0169): the test pins German (enterContentLocale(\"de\"), users.locale 'de' or <html lang=\"de\">), the language of upstream's expected texts. Use createdResult to verify a string id on page.create, row.create results while keeping each original object. Use tokenResult to check for a string token in successful token.create results and keep the original object. Check raw stored cells and catalogue words, compare exact truncated text and test the summary prefix without coercion. Use separate event-loop turns to test concurrent AI jobs and ensure an early failure stops new work. Advance the test clock past the latest committed trigger timestamp before processing dirty records. PostgreSQL in a VM can be ahead of the host running the test."
     },
     {
       "from": "tests/ai-digest.test.ts",

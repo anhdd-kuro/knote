@@ -79,8 +79,13 @@ const context = { names: () => "", relationTitles: () => [], content: () => "Inh
 // due at the `now` it is given; the queue must then run at that time, not at
 // its own Date.now(), which can still be the millisecond before.
 let clock = 0;
-const later = () => (clock = Math.max(Date.now(), clock) + 1);
-const settle = async () => await processAutoDirty(0, later());
+const settle = async () => {
+  // The trigger uses the database clock, which can run ahead of the test
+  // process when PostgreSQL lives in a VM. Include every committed mark.
+  const mark = await one<{ latest: number | null }>("SELECT MAX(changed_at) AS latest FROM ai_auto_dirty");
+  clock = Math.max(Date.now(), clock, Number(mark?.latest ?? 0)) + 1;
+  return processAutoDirty(0, clock);
+};
 const work = () => processAiCellJobs(50, Math.max(Date.now(), clock));
 
 // ---- Templates and constraints ----
