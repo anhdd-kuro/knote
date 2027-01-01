@@ -10609,7 +10609,7 @@
     },
     "tests/settings-draft.test.ts": {
       "upstream": "19ec308144c32a9d3cedaf06a462e340871e2750",
-      "fork": "c15092ce9a6319355ebad31fa6190139711dcb63"
+      "fork": "67dca85a2935e75546bae953d3ecf3cfacb8407c"
     },
     "tests/settings-file.test.ts": {
       "upstream": "1bb4e6a47ff5c2078c6d4f7d19183221e628664b",

@@ -111184,7 +111184,7 @@
       "to": [
         "modules/vocabulary/ui/database-vocabulary.tsx"
       ],
-      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e)"
+      "note": "Strict lint: typed declarations, instanceof, zod for stored data and maps instead of casts and records. Same behaviour. (Sync fd6f308e) Save vocabulary choices in order and keep a newer selection visible while earlier reloads arrive."
     },
     {
       "from": "modules/vocabulary/ui/vocabulary-add.tsx",
@@ -121818,7 +121818,7 @@
       "to": [
         "tests/settings-draft.test.ts"
       ],
-      "note": "Install the React test environment flag and resolve the delayed settings save explicitly. Use typed fields and the workflow form save signature for the draft tests."
+      "note": "Install the React test environment flag and resolve the delayed settings save explicitly. Use typed fields and the workflow form save signature for the draft tests. Cover a vocabulary space selection that changes again before an earlier save reloads the database."
     },
     {
       "from": "tests/shared-menus.test.ts",

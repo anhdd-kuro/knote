@@ -83,3 +83,42 @@ test("one's own save, stored differently by the server, is no conflict", async (
   assert.equal(form.dirty.at(-1), false);
   await form.end();
 });
+
+test("a vocabulary keeps the latest space selection while an earlier save reloads", async (t) => {
+  const { DatabaseVocabulary } = await import("../modules/vocabulary/ui/database-vocabulary");
+  const { DatabaseLabelsContext } = await import("../modules/database-model/ui/database-picker");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const first = Promise.withResolvers<boolean>();
+  const second = Promise.withResolvers<boolean>();
+  const sent: (string[] | undefined)[] = [];
+  const save: Parameters<typeof DatabaseVocabulary>[0]["save"] = ({ vocabulary }) => {
+    sent.push(vocabulary?.spaces);
+    return sent.length === 1 ? first.promise : second.promise;
+  };
+  const value = { spaces: [{ id: "a", name: "Team" }, { id: "b", name: "Sales" }], pages: [] };
+  const show = (spaces: string[]) => act(async () => {
+    root.render(React.createElement(DatabaseLabelsContext.Provider, { value },
+      React.createElement(DatabaseVocabulary, { spaceId: "a", fields, vocabulary: { style: "dotted", spaces }, editable: true, save })));
+  });
+  const boxes = () => [...host.querySelectorAll<HTMLInputElement>('[role="group"] input[type="checkbox"]')];
+  const checked = () => boxes().map((box) => box.checked);
+  await show(["a"]);
+  assert.deepEqual(checked(), [true, false]);
+  await act(async () => boxes()[1].click());
+  await show(["a"]);
+  assert.deepEqual(checked(), [true, true]);
+  await act(async () => boxes()[0].click());
+  assert.deepEqual(sent, [["a", "b"]]);
+  await show(["a", "b"]);
+  await act(async () => first.resolve(true));
+  assert.deepEqual(sent, [["a", "b"], ["b"]]);
+  assert.deepEqual(checked(), [false, true]);
+  await show(["b"]);
+  await act(async () => second.resolve(true));
+  assert.deepEqual(checked(), [false, true]);
+});

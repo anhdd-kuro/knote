@@ -3,7 +3,7 @@
 // switch that marks its records' titles and aliases in the workspace, and
 // how the marks look; and in which spaces they show (#1879). Everything is
 // saved right away.
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { aliasField } from "@/modules/shared/aliases";
 import { mentionColorCandidates } from "@/modules/document-model/mention-colors";
 import { OPTION_COLORS } from "@/modules/shared/option-colors";
@@ -35,18 +35,28 @@ export function DatabaseVocabulary({
   save: (patch: { vocabulary: VocabularySettings | null }) => Promise<boolean>;
 }) {
   const t = useT();
-  // What was chosen until the database comes back with it.
-  const [draft, setDraft] = useState<{ base: ShownVocabularySettings | undefined; next: ShownVocabularySettings | null } | null>(null);
-  const now = draft && draft.base === vocabulary ? (draft.next ?? undefined) : vocabulary;
-  const change = async (next: ShownVocabularySettings | null) => {
-    setDraft({ base: vocabulary, next });
+  // A reload for the previous choice can arrive while the next one is
+  // being saved. Keep showing the latest selection until its own reload.
+  const [draft, setDraft] = useState<{ next: ShownVocabularySettings | null } | null>(null);
+  const now = draft ? (draft.next ?? undefined) : vocabulary;
+  const pending = useRef(Promise.resolve());
+  const change = (next: ShownVocabularySettings | null) => {
+    const edit = { next };
+    setDraft(edit);
     let sent: VocabularySettings | null = null;
     if (next) {
       const { otherSpaces: _told, ...settings } = next;
       sent = settings;
     }
-    if (await save({ vocabulary: sent })) refreshVocabulary().catch(reportError);
-    else setDraft(null);
+    const write = async () => {
+      try {
+        if (await save({ vocabulary: sent })) refreshVocabulary().catch(reportError);
+      } finally {
+        setDraft((current) => current === edit ? null : current);
+      }
+    };
+    pending.current = pending.current.then(write, write);
+    return pending.current;
   };
   const styles = {
     background: t("Hintergrund", "Background"),
