@@ -50676,7 +50676,7 @@
       "to": [
         "modules/publishing/ui/shared-live.ts"
       ],
-      "note": "Retain unsent Yjs edits, reject stale responses and require a successful sync before acknowledging saves. Pause sync on generation change and isolate the replacement client. Keep a stable client ID, use the latest committed version callback, infer Yjs update parameters and preserve fallback polling without EventSource. useSharedLive defines flush directly and leaves optional caching to the React Compiler."
+      "note": "Retain unsent Yjs edits, reject stale responses and require a successful sync before acknowledging saves. Pause sync on generation change and isolate the replacement client. Keep a stable client ID, use the latest committed version callback, infer Yjs update parameters and preserve fallback polling without EventSource. useSharedLive defines flush directly and leaves optional caching to the React Compiler. Send the current document format for live shared edits."
     },
     {
       "from": "modules/ui/ui/charts.tsx",
@@ -51063,7 +51063,7 @@
       "to": [
         "modules/offline/ui/offline.ts"
       ],
-      "note": "Report failed registration, previous refresh and cache cleanup while retaining existing fallbacks. Type bootstrap, change, asset, lock and periodic sync contracts. Check cached and queued IDs without coercion and retain owner checks, lock sequencing and storage keys."
+      "note": "Report failed registration, previous refresh and cache cleanup while retaining existing fallbacks. Type bootstrap, change, asset, lock and periodic sync contracts. Check cached and queued IDs without coercion and retain owner checks, lock sequencing and storage keys. Read cached facts once per page and mark unreadable pages for retry."
     },
     {
       "from": "modules/offline/ui/offline.ts",

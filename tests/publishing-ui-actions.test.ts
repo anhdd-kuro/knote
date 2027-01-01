@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DOCUMENT_FORMAT } from "../modules/shared/document-format";
 import { registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { Window, type Response as BrowserResponse } from "happy-dom";
@@ -577,5 +578,5 @@ test("a projection reset pauses title saves until the guest explicitly loads fre
   await click("Discard drafts and load latest");
   assert.equal(field('[aria-label="Page title"]').value, "Latest");
   assert.equal(button("Save changes").disabled, false);
-  assert.deepEqual(JSON.parse(requests.at(-1)!.body), { action: "live", pageId: "page" });
+  assert.deepEqual(JSON.parse(requests.at(-1)!.body), { action: "live", pageId: "page", format: DOCUMENT_FORMAT });
 });

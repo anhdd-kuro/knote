@@ -113,9 +113,11 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
   const restoreSave = (root: HTMLElement | null) => {
     section.current = root;
     if (!root) return;
-    const { shareSaved, ...state } = history.state ?? {};
-    if (!shareSaved) return;
+    let shareSaved;
     try {
+      if (!history.state?.shareSaved) return;
+      const { shareSaved: saved, ...state } = history.state;
+      shareSaved = saved;
       history.replaceState(state, "");
     } catch {
       return;
@@ -268,7 +270,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
     const signal = begin();
     if (!signal) return;
     try {
-      await live.flush().catch(() => {});
+      await live.flush().catch(() => console.warn("Shared document flush failed"));
       const left = title !== titleInField(data.title) || !!Object.keys(cellsChanged()).length;
       if (live.unsent() ? !(await confirmDiscard()) : left && !(await confirmDiscard(t("Änderungen an Titel und Eigenschaften verwerfen? Der Inhalt ist schon gespeichert.", "Discard the changes to the title and the properties? The content is already saved."))))
         return;
@@ -416,7 +418,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
             <button
               className="button"
               disabled={busy}
-              onClick={live.resetRequired ? startEdit : () => (data.canEditContent ? void close() : setEditing(false))}
+              onClick={live.resetRequired ? startEdit : () => (data.canEditContent ? close().catch(() => console.warn("Shared editor close failed")) : setEditing(false))}
             >
               {live.resetRequired
                 ? t("Entwürfe verwerfen und neu laden", "Discard drafts and load latest")

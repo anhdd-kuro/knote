@@ -1,7 +1,7 @@
 "use client";
+import { DOCUMENT_FORMAT } from "@/modules/shared/document-format";
 import { ApiError } from "@/modules/ui/ui/ui";
 import { checkShareResponse, publishingError } from "./publishing-action";
-import { DOCUMENT_FORMAT } from "@/modules/shared/document-format";
 import { registerSave, takeRide, type Ride } from "@/modules/editor-kit/cursor-ride";
 import { guestPresenceKey, PRESENCE_EVENT } from "@/modules/editor-kit/live-state";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -100,6 +100,7 @@ export function useSharedLive({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: "live",
+            format: DOCUMENT_FORMAT,
             pageId,
             rowId,
             pgen: pgen.current || undefined,

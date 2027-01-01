@@ -6,6 +6,7 @@
 // While the app is open the copy follows the workspace (refreshOffline):
 // only pages and records that changed are fetched again, pages that are
 // gone or no longer readable are dropped together with their files.
+import { formatHeaders } from "@/modules/shared/document-format";
 import { z } from "zod";
 import {
   APP_FILES,
@@ -25,7 +26,6 @@ import {
   withFailed,
   type OfflineFailed,
 } from "@/modules/offline/offline-plan";
-import { formatHeaders } from "@/modules/shared/document-format";
 import { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
 import type { OfflineChanges } from "@/modules/offline/offline-changes";
 import {
@@ -77,7 +77,7 @@ export function warnRefreshFailure(cause: unknown) {
 const noCopy = (response: Response) => response.headers.get(NO_COPY_HEADER) === "1";
 // Every request of a refresh: past the copy, to the network (offline-kind.ts OFFLINE_HEADER).
 const refreshFetch = (url: string, init: RequestInit = {}) =>
-  fetch(url, { ...init, credentials: "same-origin", headers: { [OFFLINE_HEADER]: "1" } });
+  fetch(url, { ...init, credentials: "same-origin", headers: { ...formatHeaders, [OFFLINE_HEADER]: "1" } });
 
 // In the iPhone and iPad app the page answers from the app's copy itself.
 installAppOffline();
@@ -317,7 +317,7 @@ async function entryBytes(response: Response | undefined) {
   return (await response.blob()).size;
 }
 // null: the store cannot say without reading the entries.
-const knownSizes = async (cache: OfflineCache) => (await cache.sizes?.().catch(() => null)) ?? null;
+const knownSizes = async (cache: OfflineCache) => (await cache.sizes?.().catch(() => { console.warn("Offline cache sizes unavailable"); return null; })) ?? null;
 async function cacheBytes(cache: OfflineCache) {
   const known = await knownSizes(cache);
   let total = 0;
@@ -778,7 +778,9 @@ async function refreshNow({
     for (const key of keys.filter(isPageKey)) {
       const id = pageOfKey(key)!;
       try {
-        rows[id] = pageRows(await (await data.match(key))?.json());
+        const { rows: recorded } = await factsOf(key);
+        if (recorded === null) throw new SyntaxError("Invalid offline page");
+        rows[id] = recorded;
       } catch (error) {
         // Its changed records are not planned now: with the page in the list
         // the next run fetches it and them again (recoveredRows).
