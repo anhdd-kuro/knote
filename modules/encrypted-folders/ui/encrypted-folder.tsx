@@ -281,13 +281,13 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
       ...(many
         ? { many: many.length }
         : {
-            open: { run: () => void open(file), disabled },
+            open: { run: () => { open(file).catch(reportError); }, disabled },
             versions: { run: () => setVersions(file), disabled },
-            ...(canEdit && { rename: { run: () => void rename(file), disabled }, newVersion: { run: () => pickVersion(file), disabled } }),
+            ...(canEdit && { rename: { run: () => { rename(file).catch(reportError); }, disabled }, newVersion: { run: () => pickVersion(file), disabled } }),
           }),
-      download: { run: () => void download(them), disabled },
+      download: { run: () => { download(them).catch(reportError); }, disabled },
       copyTo: { run: () => setTarget({ mode: "copy", files: them }), disabled },
-      ...(canEdit && { move: () => setTarget({ mode: "move", files: them }), trash: { run: () => void trash(them), disabled: busy } }),
+      ...(canEdit && { move: () => setTarget({ mode: "move", files: them }), trash: { run: () => { trash(them).catch(reportError); }, disabled: busy } }),
     });
   }
 

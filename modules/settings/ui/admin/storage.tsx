@@ -14,7 +14,7 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { api, ApiError } from "@/modules/ui/ui/ui";
+import { ApiError } from "@/modules/ui/ui/ui";
 import { DangerZone, SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { confirmOf, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { StorageCounts, StorageUsage, bytes, useStorageOverview } from "@/modules/admin/ui/admin-storage";

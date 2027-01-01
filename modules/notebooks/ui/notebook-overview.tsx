@@ -15,7 +15,7 @@
 import { haptic } from "@/modules/ui/haptics";
 import { useCallback, useRef, useState, useMemo } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
-import { useEventListener, useWindowListener } from "@/modules/ui/ui/browser-effects";
+import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import {
   ArrowsDownUp,
   BookmarkSimple,

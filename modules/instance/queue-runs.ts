@@ -14,10 +14,10 @@ import { workersPaused } from "./instance-read-only";
 // nothing to send for would run in one chain and never give the loop back.
 const yieldLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const holder = globalThis as {
+const holder: typeof globalThis & {
   flowplanQueueRuns?: Map<string, Run>;
   flowplanQueueLanes?: Map<string, Lanes>;
-};
+} = globalThis;
 
 /* ---------- Rounds ---------- */
 
@@ -52,7 +52,7 @@ async function rounds(name: string, run: Run, round: () => Promise<boolean | voi
   // From here to the end nothing is awaited: a call either was seen above
   // or starts a new run.
   run.current = null;
-  if (run.again && !dutiesStopped()) setTimeout(() => void runQueue(name, round), 0).unref?.();
+  if (run.again && !dutiesStopped()) setTimeout(() => { runQueue(name, round).catch((error) => console.error("Queue retry failed", error)); }, 0).unref?.();
 }
 
 /* ---------- Lanes: one per receiver ---------- */
@@ -87,7 +87,7 @@ export function wakeLanes(queue: LaneQueue) {
   if (lanes.active >= queue.atOnce) lanes.again = true;
   else {
     lanes.active++;
-    void lane(queue, lanes);
+    lane(queue, lanes).catch((error) => console.error("Queue lane failed", error));
   }
 }
 async function lane(queue: LaneQueue, lanes: Lanes) {

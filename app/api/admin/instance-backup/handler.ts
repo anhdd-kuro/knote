@@ -1,4 +1,3 @@
-import { webReadable } from "@/modules/platform/web-readable";
 import { errorText } from "@/modules/platform/error-message";
 import { serverError } from "@/modules/platform/request-context";
 import { createWriteStream, mkdirSync, rmSync } from "node:fs";

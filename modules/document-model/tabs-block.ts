@@ -92,7 +92,7 @@ export const Tab = Node.create<TabIconOptions>({
     return [
       "section",
       mergeAttributes(HTMLAttributes, { "data-tab": "true", class: "editor-tab" }),
-      ["h4", { class: "editor-tab-title", ...(color ? { "data-block-color": color } : {}), ...(icon ? { "data-tab-icon": icon } : {}) }, tabTitle(node.attrs.title)],
+      ["h4", { class: "editor-tab-title", ...(!!color && { "data-block-color": color }), ...(!!icon && { "data-tab-icon": icon }) }, tabTitle(node.attrs.title)],
       ["div", { "data-tab-body": "true", class: "editor-tab-body" }, 0],
     ];
   },

@@ -373,7 +373,7 @@ async function emitSlaEvent(ctx: Ctx, rowId: string, clock: SlaClock, target: Sl
 // nobody was told about (`told`: "<record> <key>").
 function slaDue(ctx: Ctx, raw: ClockRow & { cells: string }, told: ReadonlySet<string>, now: number) {
   const clock = clockOf(raw);
-  const cells = JSON.parse(raw.cells) as Cells;
+  const cells = storedCells.parse(raw.cells);
   const { state, status } = cellState(ctx, clock, cells, now);
   const field = slaField(ctx.fields);
   if (field && (cells[field.id] ?? null) !== state) return true;

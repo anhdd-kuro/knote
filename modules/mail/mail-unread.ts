@@ -4,7 +4,9 @@
 // inboxes; the shell only reads it here, so the badge needs none of the
 // client's code. While locked it is the server's last count of the accounts
 // a person lets the server check (#1981, modules/mail/mail-fetch.ts), else zero.
-import { useEffect, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { useSubscription } from "@/modules/ui/ui/effects";
+import { useSyncExternalStore } from "react";
 import type { MailFetchCount } from "./mail-client-config";
 
 // null: locked, or unlocked and not counted yet.
@@ -39,33 +41,37 @@ export function rememberMailUnread(accountId: string, unread: number, now = Date
 }
 
 const REFRESH = 5 * 60_000;
+const countsResponse = z.object({
+  accounts: z.array(z.object({ accountId: z.string(), unread: z.number(), checkedAt: z.number(), state: z.string() })),
+});
 // Keeps the server's counts current in the shell while mail is locked.
 export function useServerMailUnread(counts: MailFetchCount[] | null) {
-  useEffect(() => {
+  useSubscription(() => {
     setServerMailUnread(counts ?? []);
-  }, [counts]);
-  const offered = counts !== null;
-  useEffect(() => {
-    if (!offered) return;
+    if (!counts) return () => {};
+    const controller = new AbortController();
     let asked = Date.now();
     const refresh = async () => {
       if (live !== null || !server.size || document.visibilityState !== "visible" || Date.now() - asked < REFRESH - 1000) return;
       asked = Date.now();
       try {
-        const response = await fetch("/api/mail/fetch", { cache: "no-store", credentials: "same-origin" });
-        if (response.ok) setServerMailUnread(((await response.json()) as { accounts: (MailFetchCount & { state: string })[] }).accounts.filter((a) => a.state !== "auth"));
+        const response = await fetch("/api/mail/fetch", { cache: "no-store", credentials: "same-origin", signal: controller.signal });
+        if (!response.ok) return;
+        const answer = countsResponse.parse(await response.json());
+        if (!controller.signal.aborted) setServerMailUnread(answer.accounts.filter((a) => a.state !== "auth"));
       } catch {
         // Offline: the last count stays.
       }
     };
-    const timer = setInterval(() => void refresh(), REFRESH);
-    const seen = () => void refresh();
+    const seen = () => { refresh().catch(() => console.warn("Unread mail count unavailable")); };
+    const timer = setInterval(seen, REFRESH);
     document.addEventListener("visibilitychange", seen);
     return () => {
+      controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", seen);
     };
-  }, [offered]);
+  }, [counts]);
 }
 
 const subscribe = (listener: () => void) => {

@@ -125,7 +125,7 @@ function signal(message: Signal) {
 // `newer`: whether the document now holds blocks older editors do not know
 // (modules/shared/document-format.ts); left out, they are treated as if it did.
 export function publishDocumentUpdate(key: string, update: string, from?: string, newer?: boolean) {
-  signal({ k: "update", key, update, from, ...(newer === undefined ? {} : { newer }) });
+  signal({ k: "update", key, update, from, ...(newer !== undefined && { newer }) });
 }
 
 // An encrypted document update was appended (modules/auth/e2ee-server.ts): the

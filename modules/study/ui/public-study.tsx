@@ -7,10 +7,9 @@
 // A signed-in member of the workspace gets "In Flowplan lernen" instead of
 // a state in the browser: the session of this view in the app (#340).
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { loadView } from "@/modules/ui/ui/load-view";
-import { useRef } from "react";
 import { ArrowsClockwise, Cards, GraduationCap } from "@phosphor-icons/react";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";

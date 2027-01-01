@@ -4,8 +4,9 @@
 // What it lists comes from GET /api/page-list for whoever reads the page
 // (modules/documents/page-blocks-server.ts libraryNav); the page being read and the way to
 // it are marked. Loaded only on pages with such a block.
-import { useMemo, useState } from "react";
-import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { useCallback, useMemo, useState } from "react";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { documentError } from "./document-action";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
@@ -17,12 +18,11 @@ import type { LibraryNav, LibraryNavBook, PageListResult } from "@/modules/docum
 
 const bookHref = (spaceId: string, book: LibraryNavBook) => (opensAsOverview(book.page, 0) ? `#${libraryHash(spaceId, book.page.id)}` : pageLocationHash({ pageId: book.page.id }));
 
-export default function LibraryNavView({ nav, config, clock, editable, onTitle }: { nav: LibraryNav; config: string; clock: number; editable: boolean; onTitle: (title: string) => void }) {
+export default function LibraryNavView({ nav, config, clock, editable }: { nav: LibraryNav; config: string; clock: number; editable: boolean }) {
   const t = useT();
   const { found, path } = nav;
   const chosen = libraryNavConfig(config);
   const title = found ? untitled(t, found.title) : "";
-  useLayoutSync(() => onTitle(title), [title, onTitle]);
   if (!found)
     return (
       <p className="page-list-empty">
@@ -84,24 +84,26 @@ export function LibraryNavSettings({ pageId, config, onChange }: { pageId: strin
   const c = libraryNavConfig(config);
   const [shelves, setShelves] = useState<Shelves | null>(null);
   const [error, setError] = useState("");
-  useSubscription(() => {
-    let gone = false;
-    (async () => {
-      const list = await api<PageListResult>(`/api/page-list?${new URLSearchParams({ page: pageId, kind: "library", config: "{}" })}`);
-      const { personal, shared } = await api<{ personal: Shelves; shared: Shelves }>(`/api/library?${new URLSearchParams({ workspace: list.library?.workspaceId ?? "" })}`);
-      if (!gone) setShelves([...personal, ...shared]);
-    })().catch((e: Error) => !gone && setError(e.message));
-    return () => {
-      gone = true;
-    };
+  const load = useCallback(async (signal: AbortSignal) => {
+    const list = await api<PageListResult>(`/api/page-list?${new URLSearchParams({ page: pageId, kind: "library", config: "{}" })}`, undefined, {}, signal);
+    const { personal, shared } = await api<{ personal: Shelves; shared: Shelves }>(`/api/library?${new URLSearchParams({ workspace: list.library?.workspaceId ?? "" })}`, undefined, {}, signal);
+    return [...personal, ...shared];
   }, [pageId]);
+  useAbortableTask(load, {
+    onStart: () => {
+      setShelves(null);
+      setError("");
+    },
+    onSuccess: setShelves,
+    onError: (cause) => setError(documentError(cause)),
+  });
   const value = c.book ? `book:${c.book}` : c.shelf ? `shelf:${c.shelf}` : "";
   const known = useMemo(() => new Set((shelves ?? []).flatMap((s) => [`shelf:${s.id}`, ...s.books.map((b) => `book:${b.id}`)])), [shelves]);
   if (error) return <p className="page-list-empty">{error}</p>;
   if (!shelves) return <div className="page-list-loading" aria-busy="true" />;
   const choose = (next: string) => {
     const [kind, id] = next.split(":");
-    onChange(libraryNavAttribute({ view: c.view, ...(id ? { [kind]: id } : {}) }));
+    onChange(libraryNavAttribute({ view: c.view, ...(!!id && { [kind]: id }) }));
   };
   return (
     <div className="page-list-settings">

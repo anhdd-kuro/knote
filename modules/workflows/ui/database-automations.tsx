@@ -249,7 +249,7 @@ export function DatabaseAutomations({ fields, settings, members, editable, save,
                     onClick={async () => {
                       const name = rule.name || t("Regel", "Rule");
                       if (await confirmDanger(t(`Regel „${name}“ löschen? Sie läuft dann nicht mehr und lässt sich nicht wiederherstellen.`, `Delete the rule “${name}”? It no longer runs and cannot be restored.`), t("Löschen", "Delete")))
-                        void store(rules.filter((r) => r.id !== rule.id));
+                        store(rules.filter((r) => r.id !== rule.id)).catch(reportError);
                     }}
                   >
                     <Trash />

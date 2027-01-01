@@ -231,7 +231,7 @@ export async function discoveryEntries(user: Identity, host: Page, rowId: string
   if (rowId) await requireRow(user, host.id, rowId);
   if (list === "mentions") return (await unlinkedMentions(user, host, rowId)).map((m) => ({ ...m, kind: m.rowId ? "record" : "document" }));
   if (!rowId) return await textBacklinks(user, host, undefined, undefined, { filter: await discoveryFilter(user, host) });
-  return (await recordBacklinks(user, host.id, rowId)).map(({ pageId, ...link }) => ({ ...link, id: pageId, icon: link.icon ?? "", kind: link.kind ?? "record", ...(link.rowId ? {} : { pageTitle: undefined }) }));
+  return (await recordBacklinks(user, host.id, rowId)).map(({ pageId, ...link }) => ({ ...link, id: pageId, icon: link.icon ?? "", kind: link.kind ?? "record", ...(!link.rowId && { pageTitle: undefined }) }));
 }
 
 // GET /api/page-list: the list of a block on the page `page` (read rights).

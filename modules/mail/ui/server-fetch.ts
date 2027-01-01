@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { MailClientBoot } from "@/modules/shared/types";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import type { MailAccount } from "@/modules/mail/mail-app/accounts";
-import type { MailFetchStatus } from "@/modules/mail/mail-fetch";
+import type { MailFetchInput, MailFetchStatus } from "@/modules/mail/mail-fetch";
 import { setServerMailUnread } from "@/modules/mail/mail-unread";
 type FetchRuntime = {
   boot: Pick<MailClientBoot, "fetch">;
@@ -37,13 +37,14 @@ const fetchAnswer = z.object({
     folder: z.object({ id: z.string(), title: z.string() }).nullable(),
   })).optional(),
 });
-async function request(body?: object, signal?: AbortSignal): Promise<MailFetchStatus[]> {
+async function request(body?: MailFetchInput, signal?: AbortSignal): Promise<MailFetchStatus[]> {
   const response = await fetch("/api/mail/fetch", {
     method: body ? "POST" : "GET",
     cache: "no-store",
     signal,
     credentials: "same-origin",
-    ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   });
   const answer = fetchAnswer.parse(await response.json().catch(() => ({})));
   if (!response.ok || !answer.accounts) throw new Error(answer.error || "");
@@ -61,7 +62,7 @@ export async function setServerFetch(account: MailAccount, on: boolean) {
   const signIn = signInOf(account);
   await request(on && signIn ? { action: "on", ...signIn } : { action: "off", accountId: account.id });
 }
-export const setServerAttachments = (account: MailAccount, on: boolean, workspaceId: string) => request({ action: "attachments", accountId: account.id, on, ...(on ? { workspaceId } : {}) });
+export const setServerAttachments = (account: MailAccount, on: boolean, workspaceId: string) => request({ action: "attachments", accountId: account.id, on, workspaceId: on ? workspaceId : undefined });
 // The account was removed or shared.
 export async function forgetServerFetch(accountId: string) {
   if (status && !status.some((a) => a.accountId === accountId)) return;

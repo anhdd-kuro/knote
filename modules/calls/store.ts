@@ -427,7 +427,9 @@ export function followCall(callId: string, userId: string, clientId: string, sen
       if (call && !told) send(`data: ${JSON.stringify({ type: "state", call })}\n\n`);
     })
     // Closed meanwhile; otherwise the next change brings the state.
-    .catch(() => {});
+    .catch(() => {
+      if (!told) console.warn("Call initial state unavailable");
+    });
   return () => {
     told = true;
     unwatch();

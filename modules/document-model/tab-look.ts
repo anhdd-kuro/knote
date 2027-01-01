@@ -4,6 +4,7 @@
 // editor's nine by its name (modules/document-model/block-colors.ts), so the theme decides
 // the shade. Stored on the tab's title:
 //   <h4 class="editor-tab-title" data-tab-icon="🚀" data-block-color="blue">
+import { z } from "zod";
 import { BLOCK_COLOR_NAMES, type BlockColorName } from "./block-colors";
 import { calloutIcon } from "./callout-types";
 import { libraryIconValue, parseLibraryIcon } from "@/modules/ui/icon-library";
@@ -12,24 +13,24 @@ import { textColorById } from "@/modules/shared/text-colors";
 export type TabLook = { icon?: string | null; color?: BlockColorName | null };
 
 // A single emoji or symbol sign, or a symbol of the library; else null.
-export function tabIcon(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+export function tabIcon(value: string | undefined | null): string | null {
+  if (!value || !z.string().safeParse(value).success) return null;
   if (value.startsWith("icon:")) return parseLibraryIcon(value) ? value : null;
   return calloutIcon(value);
 }
 // A text colour's name; backgrounds and anything else are none.
-export const tabColor = (value: unknown): BlockColorName | null =>
+export const tabColor = (value: string | undefined | null): BlockColorName | null =>
   BLOCK_COLOR_NAMES.find((name) => name === value) ?? null;
 
 // For exports as text and files: the emoji in front of the title. Symbols
 // of the library are pictures of K-Note's own and stay out.
-export function tabEmoji(value: unknown): string {
+export function tabEmoji(value: string | undefined | null): string {
   const icon = tabIcon(value);
   return icon && !icon.startsWith("icon:") ? icon : "";
 }
-export const withTabEmoji = (title: string, icon: unknown) => [tabEmoji(icon), title].filter(Boolean).join(" ");
+export const withTabEmoji = (title: string, icon: string | undefined | null) => [tabEmoji(icon), title].filter(Boolean).join(" ");
 // The colour as "#rrggbb", as text colours are exported.
-export const tabColorHex = (value: unknown): string | null => {
+export const tabColorHex = (value: string | undefined | null): string | null => {
   const color = tabColor(value);
   return (color && textColorById(color)) || null;
 };
@@ -65,5 +66,5 @@ export function readTabComment(line: string, title: string): { title: string; ic
     const [name, hex] = wanted.split(":");
     icon = tabIcon(libraryIconValue(name, hex));
   }
-  return { title, ...(icon ? { icon } : {}), ...(color ? { color } : {}) };
+  return { title, ...(!!icon && { icon }), ...(!!color && { color }) };
 }

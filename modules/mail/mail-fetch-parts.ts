@@ -21,12 +21,13 @@ function wanted(part: BodyPart, parent: string, related: boolean): boolean {
   return !!filenameOf(part);
 }
 
-const NAMES: Record<string, string> = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "text/plain": "txt", "text/html": "html", "text/calendar": "ics", "text/csv": "csv", "application/zip": "zip" };
+const NAMES = new Map(Object.entries({ "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "text/plain": "txt", "text/html": "html", "text/calendar": "ics", "text/csv": "csv", "application/zip": "zip" }));
 function nameOf(part: BodyPart): string {
   const name = filenameOf(part)?.trim();
   if (part.type === "message/rfc822") return `${(name || "Mail").replace(/\.eml$/i, "")}.eml`;
   if (name) return name;
-  return NAMES[part.type] ? `Mail.${NAMES[part.type]}` : "Mail";
+  const extension = NAMES.get(part.type);
+  return extension ? `Mail.${extension}` : "Mail";
 }
 
 export function savedParts(root: BodyPart): SavedPart[] {

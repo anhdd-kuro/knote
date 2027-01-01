@@ -5,7 +5,7 @@
 // mounted once in the root layout and loads the viewer (pdf-viewer-dialog.tsx)
 // when a PDF is opened. PdfThumbnail draws the first page; PdfInline is a
 // PDF block at full width (#1000): one page at a time with paging.
-import { Suspense, lazy, useEffectEvent, useRef, useState, useCallback } from "react";
+import { Suspense, lazy, useEffectEvent, useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { createRoot, type Root } from "react-dom/client";
 import { loadView } from "@/modules/ui/ui/load-view";

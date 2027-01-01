@@ -57,12 +57,12 @@ export function JournalOverviewPanel({
     <SettingsSection title={t("Übersicht", "Overview")} hint={t("Was die Seite des Journals zeigt. „Heute“ und die Tage stehen immer da.", "What the journal's page shows. “Today” and the days are always there.")}>
       <SettingsGroup labelled title={t("Über den Tagen", "Above the days")}>
         {parts.map(([part, label, hint]) => (
-          <SettingsToggle key={part} role="switch" label={label} hint={hint} checked={shows(options, part)} onChange={(on) => onChange({ [part]: on })} />
+          <SettingsToggle key={part} role="switch" aria-checked={shows(options, part)} label={label} hint={hint} checked={shows(options, part)} onChange={(on) => onChange({ [part]: on })} />
         ))}
       </SettingsGroup>
       <SettingsGroup labelled title={t("Jeder Tag in der Liste", "Each day in the list")}>
         {list.map(([part, label]) => (
-          <SettingsToggle key={part} role="switch" label={label} checked={shows(options, part)} onChange={(on) => onChange({ [part]: on })} />
+          <SettingsToggle key={part} role="switch" aria-checked={shows(options, part)} label={label} checked={shows(options, part)} onChange={(on) => onChange({ [part]: on })} />
         ))}
       </SettingsGroup>
       <SettingsGroup labelled title={t("Dazu in der Liste", "Also in the list")}>

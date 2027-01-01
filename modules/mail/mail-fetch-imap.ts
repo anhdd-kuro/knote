@@ -32,7 +32,7 @@ const COMMAND = 120_000;
 function secure(link: MailServerConnection): Promise<TLSSocket> {
   link.socket.on("error", () => {});
   return new Promise((done, failed) => {
-    const socket = connect({ socket: link.socket, host: link.host, ...tlsIdentity(link.host, undefined), minVersion: "TLSv1.3", ...(link.ca ? { ca: link.ca } : {}) });
+    const socket = connect({ socket: link.socket, host: link.host, ...tlsIdentity(link.host, undefined), minVersion: "TLSv1.3", ca: link.ca || undefined });
     const timer = setTimeout(() => socket.destroy(new Error("timeout")), HANDSHAKE);
     socket.once("secureConnect", () => {
       clearTimeout(timer);
@@ -50,11 +50,12 @@ function secure(link: MailServerConnection): Promise<TLSSocket> {
 
 function streamOf(socket: TLSSocket, count: (bytes: number) => boolean): ByteStream {
   socket.on("error", () => {});
-  const chunks = socket[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  const chunks = socket[Symbol.asyncIterator]();
   return {
     async read() {
       const next = await chunks.next();
       if (next.done) return null;
+      if (!Buffer.isBuffer(next.value)) throw new MailFetchError("network");
       if (!count(next.value.length)) throw new MailFetchError("busy");
       return next.value;
     },
@@ -62,7 +63,7 @@ function streamOf(socket: TLSSocket, count: (bytes: number) => boolean): ByteStr
       count(bytes.length);
       await new Promise<void>((done, failed) => socket.write(bytes, (error) => (error ? failed(error) : done())));
     },
-    close: () => void socket.destroy(),
+    close: () => { socket.destroy(); },
   };
 }
 
@@ -70,9 +71,10 @@ function streamOf(socket: TLSSocket, count: (bytes: number) => boolean): ByteStr
 // except those `work` throws of its own (not of the connection).
 export async function withMailbox<T>(userId: string, policy: MailClientPolicy, signIn: MailSignIn, deadline: number, work: (client: ImapClient) => Promise<T>): Promise<T> {
   const link = await openMailServer(userId, policy, signIn.host, IMAP_PORT);
-  if (typeof link === "string") {
-    if (link === "limit_bytes" || link === "limit_connections") throw new MailFetchError("busy");
-    throw new MailFetchError(link === "connect_failed" || link === "connect_timeout" || link === "dns_failed" ? "network" : "host");
+  if ("error" in link) {
+    const { error } = link;
+    if (error === "limit_bytes" || error === "limit_connections") throw new MailFetchError("busy");
+    throw new MailFetchError(error === "connect_failed" || error === "connect_timeout" || error === "dns_failed" ? "network" : "host");
   }
   let over = false;
   const timer = setTimeout(() => link.release(), deadline);

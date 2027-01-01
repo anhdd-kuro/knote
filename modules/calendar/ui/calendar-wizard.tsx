@@ -24,7 +24,6 @@
 // left without finishing. Saving the view's sync is calendarSync.map, then
 // a first run on the server: the last view shows how far it is and may be
 // closed.
-import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -388,7 +387,7 @@ export function CalendarWizard({
     }
     setBusy(false);
     showToast({ text: t("Kalender verbunden.", "Calendar connected.") });
-    setDone(<FirstSync id={saved.id} before={before} failed={failed} onDone={() => void close()} />);
+    setDone(<FirstSync id={saved.id} before={before} failed={failed} onDone={() => close()} />);
   };
 
   const calendarName = draft.icalName.trim() || testedNow(tested, draft)?.name || "";
@@ -970,23 +969,27 @@ function FirstSync({ id, before, failed, onDone }: { id: string; before: SyncBef
   const t = useT();
   const [status, setStatus] = useState<CalendarSyncStatus | null>(null);
   const [end, setEnd] = useState<{ failed: boolean; error: string } | null>(before ? null : { failed: true, error: failed });
-  const load = useCallback(
-    () =>
-      api<CalendarSyncStatus>("/api/calendar-sync/status")
-        .then((s) => (setStatus(s), s))
-        .catch(() => null),
-    [],
-  );
+  const warned = useRef(false);
+  const load = useCallback(async () => {
+    try {
+      const status = await api<CalendarSyncStatus>("/api/calendar-sync/status");
+      warned.current = false;
+      setStatus(status);
+      return status;
+    } catch (error) {
+      if (!warned.current) reportError(error, { background: true });
+      warned.current = true;
+      return null;
+    }
+  }, []);
   const follow = useSyncFollow(status, load);
-  useSubscription(() => {
-    let stopped = false;
-    if (before) follow(id, before).then((r) => {
-      if (!stopped && r) setEnd({ failed: r.end === "failed", error: r.error ? serverMessage(r.error) : "" });
-    }).catch(reportError);
-    return () => {
-      stopped = true;
-    };
-  }, [before, follow, id]);
+  const track = useCallback(async () => before ? follow(id, before) : null, [before, follow, id]);
+  useAbortableTask(track, {
+    onSuccess: (r) => {
+      if (r) setEnd({ failed: r.end === "failed", error: r.error ? serverMessage(r.error) : "" });
+    },
+    onError: reportError,
+  });
   if (!end)
     return (
       <DoneView onDone={onDone} progress={<SyncProgress syncing={status?.mappings.find((m) => m.id === id)?.syncing} />}>

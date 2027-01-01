@@ -15,7 +15,7 @@ import type { AdminBanner, Banner } from "@/modules/admin/instance-banners";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmAsk, confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
-import { api } from "@/modules/ui/ui/ui";
+import { api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
@@ -189,7 +189,7 @@ export function BannersSection() {
           {!draft.id && (
             <div className="setting-row wide admin-banner-presets">
               {presets.map((p) => (
-                <button key={p.label} type="button" className="chip" onClick={() => void start(p.draft)}>
+                <button key={p.label} type="button" className="chip" onClick={() => start(p.draft).catch(reportError)}>
                   {p.label}
                 </button>
               ))}

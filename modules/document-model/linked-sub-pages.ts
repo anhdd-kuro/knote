@@ -1,3 +1,4 @@
+import type { Row } from "@/modules/shared/record-types";
 import { cellText } from "@/modules/shared/cell-text";
 import type { LinkedPages } from "@/modules/ui/linked-pages";
 import type { SubpageListPref } from "@/modules/shared/page-layout-prefs";
@@ -9,12 +10,12 @@ import type { SubpageListPref } from "@/modules/shared/page-layout-prefs";
 // client-safe; `related` holds what the reader may read, so a record that is
 // not in it is neither listed nor counted.
 export type Relation = { id: string; name: string; type: string; relationPage?: string; parent?: boolean; showWithSubPages?: boolean };
-type Target = { id: string; icon?: string; cells: Record<string, unknown> };
+type Target = { id: string; icon?: string; cells: Row["cells"] };
 export type LinkedSubPageGroup = { id: string; name: string; pageId: string; records: { id: string; icon: string; title: string }[] };
 
 export function linkedSubPageGroups(
   properties: readonly Relation[],
-  values: Record<string, unknown>,
+  values: Row["cells"],
   related: Record<string, readonly Target[]>,
   // "Unterseiten-Liste" (#1283) counts for them as for sub-pages.
   pref: SubpageListPref,

@@ -4,14 +4,15 @@
 // them as a relation cell does, the picker of databases
 // (modules/databases/ui/cell-input.tsx) in a dialog, a rollup's result, and what the
 // dialog of a definition asks for (which database, which calculation).
-import { useContext, useState } from "react";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useCallback, useContext, useState } from "react";
+import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { PencilSimple } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { CellInput } from "@/modules/databases/ui/cell-input";
 import { DatabaseLabelsContext, DatabaseOptions, useDatabaseGroups } from "@/modules/database-model/ui/database-picker";
 import { LoadState } from "@/modules/ui/ui/load-state";
-import { RelatedRecord, useRelatedRecord } from "@/modules/databases/ui/related-record";
+import { RelatedRecord, useRelatedRecord, type DatabaseViewProps } from "@/modules/databases/ui/related-record";
 import { RollupValue } from "@/modules/databases/ui/rollup-value";
 import { Select } from "@/modules/ui/ui/select";
 import { Modal, PageIcon, api } from "@/modules/ui/ui/ui";
@@ -26,30 +27,28 @@ import type { Field, Page, Row, User } from "@/modules/shared/types";
 
 // What the linked record's own dialog needs of the app around the page.
 // Without it a chip goes to the record in its database.
-export type RecordHost = { userId: string; pages: Page[]; ai?: AiStatus; onChanged: () => Promise<unknown>; onError: (message: string) => void };
+export type RecordHost = { userId: string; pages: Page[]; ai?: AiStatus; onChanged: DatabaseViewProps["onRefresh"]; onError: (message: string) => void };
 
 type Target = { fields: Field[]; rows: Row[] };
 // The records and properties of a relation's database, as the person reads them.
 function useTarget(workspaceId: string, databaseId: string | undefined) {
   const [state, setState] = useState<{ id?: string; target?: Target; error?: unknown }>({}),
     [attempt, setAttempt] = useState(0);
-  useSubscription(() => {
-    if (!databaseId) return () => {};
-    let live = true;
-    setState({ id: databaseId });
-    api<Target>("/api/command", { action: "property.target", workspaceId, databaseId }).then(
-      (target) => live && setState({ id: databaseId, target }),
-      (error) => live && setState({ id: databaseId, error }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [workspaceId, databaseId, attempt]);
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (!databaseId) return;
+    return api<Target>("/api/command", { action: "property.target", workspaceId, databaseId }, {}, signal);
+  }, [workspaceId, databaseId]);
+  useAbortableTask(load, {
+    reload: attempt,
+    onStart: () => setState({ id: databaseId }),
+    onSuccess: (target) => setState({ id: databaseId, target }),
+    onError: (error) => setState({ id: databaseId, error }),
+  });
   const now = state.id === databaseId ? state : {};
   return { target: now.target, error: now.error, retry: () => setAttempt((n) => n + 1) };
 }
 
-const ids = (value: unknown) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
+const ids = (value: PageMeta["values"][string]) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
 
 export function LinkedValue({
   def,
@@ -64,13 +63,13 @@ export function LinkedValue({
 }: {
   def: PagePropertyDef;
   defs: PagePropertyDef[];
-  value: unknown;
+  value: PageMeta["values"][string];
   meta: PageMeta;
   members: Pick<User, "id" | "name">[];
   editable: boolean;
   workspaceId: string;
   records?: RecordHost;
-  onChange: (value: JsonValue | undefined) => Promise<unknown>;
+  onChange: (value: JsonValue | undefined) => Promise<CommandAnswer>;
 }) {
   const t = useT();
   const [choosing, setChoosing] = useState(false);
@@ -154,8 +153,8 @@ export function RecordChoice({
   workspaceId: string;
   name: string;
   databaseId: string;
-  value: unknown;
-  onChange: (value: JsonValue | undefined) => unknown;
+  value: PageMeta["values"][string];
+  onChange: (value: JsonValue | undefined) => void | Promise<CommandAnswer>;
   draft?: boolean;
 }) {
   const { target, error, retry } = useTarget(workspaceId, databaseId);
@@ -173,7 +172,7 @@ export function RecordChoice({
       members={[]}
       related={{ [databaseId]: target.rows }}
       commit={draft ? "change" : undefined}
-      onChange={async (next) => { await onChange(ids(next).length ? ids(next) : null); }}
+      onChange={(next) => onChange(ids(next).length ? ids(next) : null)}
     />
   );
 }
@@ -249,7 +248,7 @@ export function LinkSettings({
           aria-label={t("Rollup-Eigenschaft", "Rollup property")}
           value={config.rollupField ?? ""}
           disabled={!relation}
-          onChange={(e) => onConfig({ relationField: config.relationField, ...(e.target.value ? { rollupField: e.target.value } : {}), aggregate: "count" })}
+          onChange={(e) => onConfig({ relationField: config.relationField, ...(!!e.target.value && { rollupField: e.target.value }), aggregate: "count" })}
         >
           <option value="">{t("Nur verknüpfte Einträge zählen", "Only linked records count")}</option>
           {fields.map((f) => (

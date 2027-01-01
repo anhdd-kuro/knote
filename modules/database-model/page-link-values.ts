@@ -7,13 +7,14 @@
 // A value is a list of record ids, as in a database. A record the reader may
 // not read – or one of a database behind a password they have not entered –
 // comes without a name, and rollups leave it out.
+import { z } from "zod";
 import { cellLabel, listedDatabase, ROLLUP_ERROR_TEXT } from "./cell-label";
 import { ct } from "@/modules/platform/content-locale";
 import { computedCells } from "./database";
 import { cellText } from "@/modules/shared/cell-text";
 import { toPlain } from "@/modules/shared/inline-markdown";
 import { relatedForRows } from "./related-data";
-import { isLinkProperty, type PagePropertyDef } from "@/modules/shared/page-properties";
+import { isLinkProperty, type PagePropertyDef, type PortableProperty } from "@/modules/shared/page-properties";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 import { linkedIds } from "@/modules/document-model/page-relation";
 
@@ -26,9 +27,11 @@ export const pseudoPage = (workspaceId: string): Page => ({
   kind: "document", position: 0, deleted_at: null, created_by: "", updated_at: "", locked: 0,
   public_token: null, full_width: 0, font: "",
 });
+const rollupText = z.string();
+const rollupNumber = z.number();
 const emptyRecord = { position: 0, created_by: "", updated_by: "", created_at: "", updated_at: "", version: 0 };
 
-type PageValues = { id: string; values: Record<string, unknown> };
+type PageValues = { id: string; values: Row["cells"] };
 // The relations and rollups among `defs` for some pages, as `user` reads
 // them. `null` where there are none: pages without them cost no query.
 export async function pageLinks(user: Identity, workspaceId: string, defs: readonly PagePropertyDef[], pages: readonly PageValues[], members: readonly { id: string; name: string }[] = []) {
@@ -40,7 +43,7 @@ export async function pageLinks(user: Identity, workspaceId: string, defs: reado
   const names: Field[] = links.filter((d) => d.type === "relation").map((d) => ({ id: `names:${d.id}`, name: "", type: "rollup", relationField: d.id, aggregate: "count" }));
   const { related, relatedSchemas } = await relatedForRows(user, pseudoPage(workspaceId), [...fields, ...names], rows);
   const rollups = new Set(links.filter((d) => d.type === "rollup").map((d) => d.id));
-  const results = new Map<string, Record<string, unknown>>();
+  const results = new Map<string, Row["cells"]>();
   if (rollups.size)
     for (const row of rows) {
       const cells = computedCells(row, fields, related, relatedSchemas, undefined, rollups);
@@ -55,7 +58,7 @@ export async function pageLinks(user: Identity, workspaceId: string, defs: reado
     // The rollups' results of a page (error codes included, modules/database-model/cell-label.ts).
     rollups: (pageId: string) => results.get(pageId) ?? {},
     // The names of the records of a relation the reader may read.
-    titles: (d: PagePropertyDef, value: unknown): string[] =>
+    titles: (d: PagePropertyDef, value: PortableProperty["value"]): string[] =>
       linkedIds(value).flatMap((id) => {
         const row = byDatabase.get(d.relationPage ?? "")?.get(id);
         return row ? [recordTitle(row, relatedSchemas[d.relationPage!])] : [];
@@ -69,19 +72,21 @@ export async function pageLinks(user: Identity, workspaceId: string, defs: reado
     // A rollup as text; "" where it has no result.
     text: (d: PagePropertyDef, pageId: string): string => {
       const value = results.get(pageId)?.[d.id];
-      return typeof value === "string" && Object.hasOwn(ROLLUP_ERROR_TEXT, value) ? "" : cellLabel(def(d.id)!, value, ctx);
+      const text = rollupText.safeParse(value).data;
+      return text && Object.hasOwn(ROLLUP_ERROR_TEXT, text) ? "" : cellLabel(def(d.id)!, value, ctx);
     },
     // A rollup's result to compare with (modules/shared/page-properties.ts
     // matchesPropertyFilter): numbers and dates as such, the rest as text.
     filterValue(d: PagePropertyDef, pageId: string): number | string {
       const value = results.get(pageId)?.[d.id];
-      if (typeof value === "number") return value;
+      const number = rollupNumber.safeParse(value);
+      if (number.success) return number.data;
       const label = this.text(d, pageId);
-      return label && typeof value === "string" ? value : label;
+      return label ? (rollupText.safeParse(value).data ?? label) : label;
     },
     // What the browser needs of it for `values`: the records it names, with
     // icon and title only, and the properties they are written with.
-    forClient(values: Record<string, unknown>) {
+    forClient(values: Row["cells"]) {
       const shown = new Map<string, Set<string>>();
       const props = new Map<string, Set<string>>();
       const need = (databaseId: string | undefined, fieldId: string | undefined) => {

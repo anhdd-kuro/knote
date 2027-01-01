@@ -33,7 +33,7 @@ export function ServerFetchSection({ accounts, workspaceId }: { accounts: MailAc
   const [error, setError] = useState("");
   const offered = accounts.filter(fetchable);
   if (!offered.length) return null;
-  const run = async (account: MailAccount, work: () => Promise<unknown>) => {
+  const run = async (account: MailAccount, work: () => Promise<void | MailFetchStatus[]>) => {
     setBusy(account.id);
     setError("");
     try {

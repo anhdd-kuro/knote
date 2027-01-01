@@ -1,5 +1,4 @@
 "use client";
-import { useEffect } from "react";
 import { boardItem, boardMessage } from "../whiteboard-item-schema";
 import { ZOOM_DOCK, ZOOM_PRESENT, ZOOM_RESET, ZOOM_SEPARATOR, ZOOM_STATUS } from "./zoom-styles";
 import { ARRANGE_ANCHOR, ARRANGE_MENU, ARRANGE_ROW } from "./arrange-styles";
@@ -1019,8 +1018,8 @@ export default function Whiteboard({
   }, [editing]);
   // A device turned while writing: the board moves so the open field stays
   // above the on-screen keyboard. One's own panning is left alone.
-  useEffect(() => {
-    if (!editing) return;
+  useSubscription(() => {
+    if (!editing) return () => {};
     let width = window.innerWidth;
     let timers: ReturnType<typeof setTimeout>[] = [];
     const reveal = () => {
@@ -1866,7 +1865,6 @@ export default function Whiteboard({
   }, [breakoutFrame, frameReady]);
   const presenterCursor = presenter ? presence.find((p) => p.user_id === presenter.userId) : undefined;
   const followPresenterView = useEffectEvent((target: NonNullable<Presence["view"]>, rect: DOMRect | undefined, stop: () => void) => {
-    if (frameReady) return;
     const w = rect?.width || 800,
       h = rect?.height || 600;
     const zoom = Math.max(0.1, Math.min(4, Math.min(w / target.w, h / target.h)));
@@ -1879,7 +1877,7 @@ export default function Whiteboard({
   });
   useLayoutSync(() => {
     const { x, y, w, h } = { x: presenterCursor?.view?.x, y: presenterCursor?.view?.y, w: presenterCursor?.view?.w, h: presenterCursor?.view?.h };
-    if (x === undefined || y === undefined || w === undefined || h === undefined || amPresenter || !following) return;
+    if (x === undefined || y === undefined || w === undefined || h === undefined || amPresenter || !following || frameReady) return;
     followPresenterView({ x, y, w, h }, svg.current?.getBoundingClientRect(), stopCamera.current);
   }, [presenterCursor?.view?.x, presenterCursor?.view?.y, presenterCursor?.view?.w, presenterCursor?.view?.h, following, amPresenter, frameReady]);
   // Database records on the board stay current.
@@ -1996,13 +1994,14 @@ export default function Whiteboard({
   // The whole thread, with what others wrote: it can be brought back. A
   // guest's page shows no toast, so there it asks.
   async function removeComment(id: string) {
-    const was = itemsMap.get(id)?.toJSON();
+    const original = itemsMap.get(id);
+    const was = original && storedItem(original, id);
     const written = !!was?.messages?.length;
     if (guest && written && !(await confirmDanger(t("Kommentar mit allen Antworten löschen?", "Delete the comment with all its replies?"), t("Löschen", "Delete")))) return;
     undo.stopCapturing();
     change(() => itemsMap.delete(id));
     setCommentOpen(null);
-    if (was && written && !guest) mind.removedToast(1, [{ ...was, id } as WhiteboardItem], t("Kommentar gelöscht", "Comment deleted"));
+    if (was && written && !guest) mind.removedToast(1, [was], t("Kommentar gelöscht", "Comment deleted"));
   }
   // Over every element: votes inside collapsed frames count too (#892).
   const myVotes = allItems.filter((i) => i.votes?.[userId]).length;
@@ -5024,7 +5023,7 @@ export default function Whiteboard({
   useLayoutSync(() => {
     if (moderationOpen) container.current?.querySelector<HTMLButtonElement>(".wb-moderation > button")?.focus({ preventScroll: true });
   }, [moderationOpen]);
-  useEffect(() => {
+  useLayoutSync(() => {
     if (actionsOpen) container.current?.querySelector<HTMLButtonElement>(".wb-actions button:not(:disabled)")?.focus({ preventScroll: true });
   }, [actionsOpen]);
   // Frame by frame through the board without presenting (bottom bar).
@@ -5575,7 +5574,7 @@ export default function Whiteboard({
                 edit: (messageId, text, content) => editMessage(item.id, messageId, text, content),
                 removeMessage: (messageId) => deleteMessage(item.id, messageId),
                 resolve: () => change(() => setProps(item.id, { resolved: !item.resolved })),
-                remove: () => void removeComment(item.id),
+                remove: () => { removeComment(item.id).catch(reportError); },
                 setColor: (color) => change(() => setProps(item.id, { commentColor: color })),
                 close: closeComment,
                 flush: flushBoard,

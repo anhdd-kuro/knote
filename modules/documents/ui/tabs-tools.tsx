@@ -4,7 +4,7 @@
 // sheet. The strip's "⋯" asks for it with an event on the editor's element;
 // each change is one step of the undo history.
 import { useRef, useState } from "react";
-import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { useSubscription } from "@/modules/ui/ui/effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { flushSync } from "react-dom";
 import { ArrowLeft, ArrowRight, Palette, PencilSimple, Smiley, Trash } from "@phosphor-icons/react";
@@ -20,6 +20,7 @@ import { tabColor, tabIcon, type TabLook } from "@/modules/document-model/tab-lo
 import { TAB_MENU_EVENT, type TabMenu } from "@/modules/document-model/tabs-view";
 const IconChoice = dynamic(() => loadView(() => import("@/modules/ui/ui/icon-choice").then((m) => ({ default: m.IconChoice }))), { ssr: false });
 
+type TabViews = { main: BlockMenuView; color?: BlockMenuView };
 type Open = { menu: TabMenu; tab: OpenedNode | null; anchor: DOMRect };
 
 export function TabsTools({ editor }: { editor: Editor }) {
@@ -28,7 +29,6 @@ export function TabsTools({ editor }: { editor: Editor }) {
   // The icon dialog's tab.
   const [picking, setPicking] = useState<Open | null>(null);
   const shown = useRef<Open | null>(null);
-  useLayoutSync(() => { shown.current = open; }, [open]);
   const close = () => {
     shown.current?.menu.closed();
     shown.current = null;
@@ -49,7 +49,9 @@ export function TabsTools({ editor }: { editor: Editor }) {
         shown.current = null;
         setOpen(null);
       };
-      setOpen({ menu, tab: openedNode(editor.state, { getPos: menu.tabPos }), anchor: menu.button.getBoundingClientRect() });
+      const next = { menu, tab: openedNode(editor.state, { getPos: menu.tabPos }), anchor: menu.button.getBoundingClientRect() };
+      shown.current = next;
+      setOpen(next);
     };
     dom.addEventListener(TAB_MENU_EVENT, onMenu);
     return () => dom.removeEventListener(TAB_MENU_EVENT, onMenu);
@@ -60,8 +62,8 @@ export function TabsTools({ editor }: { editor: Editor }) {
     if (editor.isDestroyed) return null;
     const { doc } = editor.state;
     const pos = nodeTargetPosition(editor.state, { getPos: from.menu.tabPos }, from.tab);
-    const node = typeof pos === "number" ? doc.nodeAt(pos) : null;
-    if (typeof pos !== "number" || node?.type.name !== "tab") return null;
+    const node = pos !== undefined ? doc.nodeAt(pos) : null;
+    if (pos === undefined || node?.type.name !== "tab") return null;
     const $pos = doc.resolve(pos);
     return { node, index: $pos.index(), count: $pos.parent.childCount, block: $pos.before() };
   };
@@ -77,7 +79,7 @@ export function TabsTools({ editor }: { editor: Editor }) {
     from.menu.focus(tab.index);
   };
 
-  function views(from: Open): Record<string, BlockMenuView> {
+  function views(from: Open): TabViews {
     const tab = find(from);
     if (!tab) return { main: { title: t("Tab-Aktionen", "Tab actions"), items: [] } };
     const { index, count } = tab;

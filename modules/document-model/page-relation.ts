@@ -1,23 +1,25 @@
+import { z } from "zod";
 import { all, one } from "@/modules/platform/db";
 import { db } from "@/modules/platform/db-driver";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireUnlocked } from "@/modules/workspaces/page-lock-check";
 import { requirePage, type AccessRow } from "@/modules/workspaces/permissions";
 import { visibleRows } from "@/modules/record-access/row-access";
-import type { PagePropertyDef } from "@/modules/shared/page-properties";
+import type { PagePropertyDef, PageMeta, PortableProperty } from "@/modules/shared/page-properties";
 import type { Identity, Page } from "@/modules/shared/types";
 
 export const MAX_LINKED_RECORDS = 500;
-export const linkedIds = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+const id = z.string();
+export const linkedIds = (value: PortableProperty["value"]): string[] => (Array.isArray(value) ? value.filter((v): v is string => id.safeParse(v).success) : []);
 
 // ---- Setting a relation ----
 
 // Whose rights a value is checked with, and what the page has already: a
 // link the person cannot see stays when they add another one.
 export type LinkWriter = { user: Identity; previous?: unknown };
-export async function parseRelation(def: PagePropertyDef, value: unknown, workspaceId: string, writer?: LinkWriter): Promise<string[] | null> {
+export async function parseRelation(def: PagePropertyDef, value: PageMeta["values"][string], workspaceId: string, writer?: LinkWriter): Promise<string[] | null> {
   const list = Array.isArray(value) ? value : [value];
-  if (list.length > MAX_LINKED_RECORDS || !list.every((v): v is string => typeof v === "string")) throw new HttpError(400, `${def.name}: Ungültiger Wert.`);
+  if (list.length > MAX_LINKED_RECORDS || !list.every((v): v is string => id.safeParse(v).success)) throw new HttpError(400, `${def.name}: Ungültiger Wert.`);
   const ids = [...new Set(list)];
   if (!ids.length) return null;
   const kept = new Set(linkedIds(writer?.previous));

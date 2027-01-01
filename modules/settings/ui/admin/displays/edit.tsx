@@ -44,7 +44,7 @@ export function DisplayEditor({ display, view, endpoint, post, onClose }: { disp
   const shownGeneral = general ?? generalOf(display);
   const shownContent = content ?? contentOf(display);
   const dirty = !!general || !!content;
-  const differs = (draft: object | null, stored: object) => !!draft && JSON.stringify(draft) !== JSON.stringify(stored);
+  const differs = <T extends General | Content>(draft: T | null, stored: T) => !!draft && JSON.stringify(draft) !== JSON.stringify(stored);
   const save = () =>
     run(async () => {
       if (general) {

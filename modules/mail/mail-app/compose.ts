@@ -31,7 +31,7 @@ export function composeBody(kind: "new" | "reply" | "forward", account: Signatur
 // One's own text and what stands below it: the signature, a quote with its
 // "… wrote:" line or a forwarded mail.
 const BELOW = /^(?:-- ?$|-{8} .+ -{8}$|>|.*[:：][ \t]*\n>)/m;
-export function ownText(body: string): { own: string; rest: string } {
+export function ownText(body: string) {
   const at = body.search(BELOW);
   const own = (at < 0 ? body : body.slice(0, at)).trimEnd();
   return { own, rest: body.slice(own.length) };

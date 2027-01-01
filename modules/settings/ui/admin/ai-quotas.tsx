@@ -13,7 +13,7 @@ import { useId, useState } from "react";
 import { Info, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
-import { api } from "@/modules/ui/ui/ui";
+import { api, reportError } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
@@ -291,7 +291,7 @@ function QuotaSettings({ view, save, status }: { view: AdminQuotaView; save: (pa
 // limits come from elsewhere (no quota rule) until one is entered.
 type LimitRow = QuotaRule & { inherit?: boolean };
 type RulePatch = { model?: string | null; choice?: boolean; defaultModel?: ModelDefault; quota?: Pick<QuotaRule, "exempt" | "limits" | "after" | "afterLimits"> | null };
-function QuotaLimitsTable({ view, save, saveRule }: { view: AdminQuotaView; save: (patch: { rules: QuotaRule[] }) => Promise<unknown>; saveRule: (scope: string, target: string, patch: RulePatch) => Promise<unknown> }) {
+function QuotaLimitsTable({ view, save, saveRule }: { view: AdminQuotaView; save: (patch: { rules: QuotaRule[] }) => Promise<boolean | undefined>; saveRule: (scope: string, target: string, patch: RulePatch) => Promise<boolean | undefined> }) {
   const t = useT();
   const rules = view.rules;
   const unit = view.settings.unit;
@@ -333,12 +333,14 @@ function QuotaLimitsTable({ view, save, saveRule }: { view: AdminQuotaView; save
   // A row as it is now, put back on its own: the other rows may have changed since.
   const undoable = (r: LimitRow, message: string) => {
     const model = modelOf(r);
-    showUndo(message, () =>
-      saveRule(r.scope, r.target, {
-        ...(r.inherit ? {} : { quota: { exempt: r.exempt, limits: r.limits, after: r.after ?? null, afterLimits: r.after ? (r.afterLimits ?? null) : null } }),
-        ...(model ? { model: model.model, choice: !!model.choice, ...(model.defaultModel ? { defaultModel: model.defaultModel } : {}) } : {}),
-      }),
-    );
+    const patch: RulePatch = {};
+    if (!r.inherit) patch.quota = { exempt: r.exempt, limits: r.limits, after: r.after ?? null, afterLimits: r.after ? (r.afterLimits ?? null) : null };
+    if (model) {
+      patch.model = model.model;
+      patch.choice = !!model.choice;
+      if (model.defaultModel) patch.defaultModel = model.defaultModel;
+    }
+    showUndo(message, () => saveRule(r.scope, r.target, patch));
   };
   const exempt = async (r: LimitRow, on: boolean) => {
     if ((await change(r, { exempt: on, limits: on ? {} : r.limits })) && on && hasNumbers(r)) undoable(r, t(`${name(r)} ist ausgenommen, die Grenzen sind entfernt.`, `${name(r)} is exempt, the limits are removed.`));
@@ -350,11 +352,11 @@ function QuotaLimitsTable({ view, save, saveRule }: { view: AdminQuotaView; save
     const limits: QuotaLimits = { ...rule.limits };
     if (v === null) delete limits[period];
     else limits[period] = v;
-    change(rule, { limits });
+    change(rule, { limits }).catch(reportError);
   };
   const add = (scope: QuotaRule["scope"], target: string) => {
     if (!target || rows.some((r) => key(r) === `${scope}|${target}`)) return;
-    commit([...rows, { scope, target, exempt: false, limits: {} }]);
+    commit([...rows, { scope, target, exempt: false, limits: {} }]).catch(reportError);
   };
   const free = new Set(rows.map(key));
   const groupId = useId(),
@@ -429,7 +431,7 @@ function QuotaLimitsTable({ view, save, saveRule }: { view: AdminQuotaView; save
               header: t("Ausgenommen", "Exempt"),
               render: (r) =>
                 r.scope === "instance" || r.scope === "default" ? null : (
-                  <input type="checkbox" checked={r.exempt} aria-label={t(`${name(r)} ausnehmen`, `Exempt ${name(r)}`)} onChange={(e) => void exempt(r, e.target.checked)} />
+                  <input type="checkbox" checked={r.exempt} aria-label={t(`${name(r)} ausnehmen`, `Exempt ${name(r)}`)} onChange={(e) => exempt(r, e.target.checked).catch(reportError)} />
                 ),
             },
             {
@@ -437,7 +439,7 @@ function QuotaLimitsTable({ view, save, saveRule }: { view: AdminQuotaView; save
               header: "",
               render: (r) =>
                 r.scope === "instance" || r.scope === "default" ? null : (
-                  <button type="button" className="icon-button" aria-label={t(`Grenze für ${name(r)} entfernen`, `Remove the limit for ${name(r)}`)} onClick={() => void remove(r)}>
+                  <button type="button" className="icon-button" aria-label={t(`Grenze für ${name(r)} entfernen`, `Remove the limit for ${name(r)}`)} onClick={() => remove(r).catch(reportError)}>
                     <Trash size={16} />
                   </button>
                 ),

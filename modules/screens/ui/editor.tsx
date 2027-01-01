@@ -2115,7 +2115,7 @@ function TiptapSession({
       }
     }
     finish();
-  }, [doc, commentMoves, editor, editable, pageId, rowId, userId, generation, liveId, applyRemote, onStatus, onError, failureText, notSaved, ensureCreated, t]);
+  }, [doc, commentMoves, editor, editable, pageId, rowId, userId, generation, liveId, applyRemote, onStatus, onError, failureText, notSaved, ensureCreated, bindings, t]);
   useImperativeHandle(saveAgain, () => () => runAction(sync()), [runAction, sync]);
   // "In Datenbank umwandeln" (#118): the table around the cursor becomes a
   // database below this document (the server creates it with its records);

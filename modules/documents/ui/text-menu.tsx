@@ -90,7 +90,7 @@ import {
   ListChecks,
 } from "@phosphor-icons/react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { ColourItems, FormatMenuContent } from "./format-menus";
+import { FormatMenuContent } from "./format-menus";
 import { menuItems } from "@/modules/ui/ui/menu-keys";
 import { nextMenuIndex } from "@/modules/ui/menu-keys";
 import { takeEscape } from "@/modules/ui/ui/layer-host";

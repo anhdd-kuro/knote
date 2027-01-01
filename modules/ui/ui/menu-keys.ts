@@ -83,7 +83,7 @@ export function useMenuKeys<T extends HTMLElement = HTMLElement>({
       return;
     }
     // From an entry only: a field inside the menu keeps its Tab.
-    if (event.key === "Tab" && (event.target as Element).closest(ITEMS)) {
+    if (event.key === "Tab" && event.target instanceof Element && event.target.closest(ITEMS)) {
       event.stopPropagation();
       trigger.current?.focus({ preventScroll: true });
       close();

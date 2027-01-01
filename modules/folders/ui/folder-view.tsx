@@ -336,18 +336,18 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
         : {
             ...readableFile(file, t),
             open: () => element.querySelector<HTMLElement>(".folder-file-link")?.click(),
-            office: mode ? { mode, run: () => void openOfficePage(file.id) } : undefined,
+            office: mode ? { mode, run: () => { openOfficePage(file.id); } } : undefined,
             insert: () => setInsert(file),
             ...(canEdit && {
               rename: () => setRenaming(file.id),
               newVersion: () => uploadFileVersion(file),
               versions: () => openFileVersions(file),
-              email: sender ? { address: sender, run: () => void (location.href = `mailto:${encodeURIComponent(sender)}`) } : undefined,
+              email: sender ? { address: sender, run: () => { location.href = `mailto:${encodeURIComponent(sender)}`; } } : undefined,
             }),
           }),
       download: { run: () => download(them), disabled: them.length > FILES_BULK_MAX },
       copyTo: () => setTarget({ mode: "copy", files: them }),
-      ...(canEdit && { move: () => setTarget({ mode: "move", files: them }), trash: { run: () => void trash(them), disabled: busy } }),
+      ...(canEdit && { move: () => setTarget({ mode: "move", files: them }), trash: { run: () => { trash(them).catch(reportError); }, disabled: busy } }),
     });
   }
 

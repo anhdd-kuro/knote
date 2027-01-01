@@ -1,6 +1,6 @@
 "use client";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { useEffect, useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -326,14 +326,14 @@ export function MathEditorDialog({
     });
   }
   const [conflict, setConflict] = useState("");
-  useEffect(() => {
-    if (wanted === target || !editor) return;
+  if (wanted !== target && editor && !editor.isDestroyed) {
     const clicked = openedNode(editor.state, wanted);
-    // Told by its Yjs element: another formula may stand at its old place by now.
-    if (!clicked || (opened?.element ? clicked.element !== opened.element : nodeTargetPosition(editor.state, target, opened) !== wanted.getPos?.())) return;
-    setTarget(wanted);
-    setConflict("");
-  }, [wanted, target, editor, opened]);
+    // Only retarget this formula. Another one can occupy its old position.
+    if (clicked && (opened?.element ? clicked.element === opened.element : nodeTargetPosition(editor.state, target, opened) === wanted.getPos?.())) {
+      setTarget(wanted);
+      setConflict("");
+    }
+  }
   const inline = target.type === "mathInline";
   // The shortcut shown on the primary button.
   const submitKeys = inline ? "Enter" : "Mod+Enter";

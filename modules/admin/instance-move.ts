@@ -247,10 +247,12 @@ export function snapshotPath(id: string) {
 // One at a time: the one made last is the one that stays, and a target that
 // asked again (its first request was cut off) must not lose the copy it waits
 // for to the one it gave up on.
-const making = globalThis as unknown as { flowplanMoveSnapshot?: Promise<unknown> };
+declare global {
+  var flowplanMoveSnapshot: Promise<unknown> | undefined;
+}
 export async function createSnapshot() {
-  const mine = (making.flowplanMoveSnapshot ?? Promise.resolve()).then(snapshotNow);
-  making.flowplanMoveSnapshot = mine.catch(() => {});
+  const mine = (globalThis.flowplanMoveSnapshot ?? Promise.resolve()).then(snapshotNow);
+  globalThis.flowplanMoveSnapshot = mine.catch(() => console.warn("Instance snapshot failed"));
   return await mine;
 }
 async function snapshotNow() {

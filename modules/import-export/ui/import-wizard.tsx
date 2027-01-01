@@ -92,7 +92,7 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { packageFile } from "@/modules/shared/marketplace-handover";
 import { counted, importedLine } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { cancelImport, ImportBusy, ImportCancelled, importEnded, importErrorText, importFailed, importGoesOn, importLimitLine, importTooLargeText, importZipFile, refusal, sendImport, waitForJob, warningText, type ImportLimit, type JobState, type RunningJob } from "@/modules/files/ui/import-client";
+import { cancelImport, ImportBusy, ImportCancelled, importEnded, importErrorText, importFailed, importGoesOn, importLimitLine, importTooLargeText, importZipFile, sendImport, waitForJob, warningText, type ImportLimit, type JobState, type RunningJob } from "@/modules/files/ui/import-client";
 import { ImportRunning, ProgressLine, type Progress } from "./import-running";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
 import { Select } from "@/modules/ui/ui/select";
@@ -574,7 +574,7 @@ export function ImportWizard<Result, Refresh>({
     return waitForJob(id, (share, jobStep, state) => {
       setProgress({ phase: "work", share, step: jobStep });
       setJob((now) => ({ id, asked: !!now?.asked, ...state }));
-    }) as Promise<JobResult>;
+    });
   };
   const cancelJob = async (id: string) => {
     const asked = (value: boolean) => setJob((now) => now && { ...now, asked: value });
@@ -604,7 +604,7 @@ export function ImportWizard<Result, Refresh>({
         setProgress(kept ? { phase: "work", share: null } : { phase: "upload", share: 0 });
         // The server drops the kept upload after the import, also a failed one.
         upload.current.id = undefined;
-        const { job } = (await sendImport(query, kept ? null : file, (share) => setProgress(share >= 1 ? { phase: "work", share: null } : { phase: "upload", share }))) as { job: string };
+        const { job } = jobReply.parse(await sendImport(query, kept ? null : file, (share) => setProgress(share >= 1 ? { phase: "work", share: null } : { phase: "upload", share })));
         return finishJob(await follow(job), "source");
       }
       case "zip": {
@@ -737,13 +737,10 @@ export function ImportWizard<Result, Refresh>({
     } catch (error) {
       // Nothing was started: the one that runs, instead of an error.
       if (error instanceof ImportBusy && !left.current) return setBusy(error.running);
-      const partial = error instanceof ImportCancelled || error instanceof ImportBusy ? t("Es wurde nichts importiert.", "Nothing was imported.") : (error as { partial?: string }).partial;
+      const partial = error instanceof ImportCancelled || error instanceof ImportBusy ? t("Es wurde nichts importiert.", "Nothing was imported.") : z.object({ partial: z.string() }).safeParse(error).data?.partial;
       const failed = {
         text: importErrorText(t, error, importLimit),
-        partial:
-          error instanceof ImportCancelled
-            ? t("Es wurde nichts importiert.", "Nothing was imported.")
-            : route === "notion"
+        partial: partial ?? (route === "notion"
             ? t(
                 "Was K-Note aus Notion schon gelesen hat, bleibt 24 Stunden auf dem Server. Klicke noch einmal auf „Importieren“, dann geht es dort weiter.",
                 "What K-Note has already read from Notion stays on the server for 24 hours. Click “Import” again and it continues from there.",
@@ -753,7 +750,7 @@ export function ImportWizard<Result, Refresh>({
                 `Was bis zum Fehler erstellt wurde, bleibt im Bereich „${spaceName}“; der Rest wurde nicht importiert. Schau dort nach, bevor du es noch einmal versuchst.`,
                 `What was created before the error stays in the space “${spaceName}”; the rest was not imported. Have a look there before you try again.`,
               )
-            : t("Es wurde nichts importiert.", "Nothing was imported."),
+            : t("Es wurde nichts importiert.", "Nothing was imported.")),
       };
       if (left.current) (error instanceof ImportCancelled ? importEnded : importFailed)(`${failed.text} ${failed.partial}`);
       else setFailure(failed);
@@ -936,7 +933,7 @@ export function ImportWizard<Result, Refresh>({
             route === "files"
               ? { label: t("Abbrechen", "Cancel"), stopping: false, run: () => (stop.current = true) }
               : job && (job.cancellable || job.cancelling || job.asked)
-                ? { label: t("Import abbrechen", "Cancel import"), stopping: job.asked || !!job.cancelling, run: () => void cancelJob(job.id) }
+                ? { label: t("Import abbrechen", "Cancel import"), stopping: job.asked || !!job.cancelling, run: () => { cancelJob(job.id).catch(reportError); } }
                 : null
           }
           busy={busy && step === 4 ? <ImportRunning key={busy.job} running={busy} onEnded={() => setBusy((b) => b && { ...b, ended: true })} /> : null}

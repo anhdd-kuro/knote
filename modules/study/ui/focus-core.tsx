@@ -47,7 +47,7 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { clockOptions } from "@/modules/ui/clock";
-import { useEffect, useCallback, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
@@ -330,7 +330,11 @@ export function FocusSession({
     },
   });
   useDialogFocus(root);
-  useEffect(() => {
+  const finishSession = useEffectEvent(() => {
+    stopSpeaking();
+    onFinish?.();
+  });
+  useSubscription(() => {
     const visibility = () => {
       const now = performance.now();
       const state = timer.current;
@@ -341,7 +345,10 @@ export function FocusSession({
       }
     };
     document.addEventListener("visibilitychange", visibility);
-    return () => document.removeEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      finishSession();
+    };
   }, []);
   // Revealing checks a typed answer and keeps what it suggests.
   const showAnswer = useCallback((next: Shown) => {

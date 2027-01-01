@@ -390,7 +390,7 @@ async function round() {
       publish("workspace", {
         trees: [...new Set([...local.trees, ...local.contents])],
         ...(!!local.contents.size && { contents: [...local.contents] }),
-        ...(local.contents.size ? { edits: [...local.contents] } : {}),
+        ...(!!(local.contents.size) && { edits: [...local.contents] }),
         people: [...local.people],
         ...(!!local.profiles.size && { profiles: [...local.profiles] }),
         pages: [...local.pages],
@@ -530,7 +530,7 @@ async function deliver(changes: Changes) {
     for (const listener of listeners) await tell(listener);
   });
   // An API token has rights of its own: never the answers for its person.
-  for (const listener of [...state.listeners]) if (listener.user.apiScope) await withReadMemo(() => tell(listener));
+  for (const listener of Array.from(state.listeners)) if (listener.user.apiScope) await withReadMemo(() => tell(listener));
 }
 // The ids of `pages` the person may read: from the roles kept for the
 // workspace when they are current (modules/workspaces/permissions.ts), else page by page –

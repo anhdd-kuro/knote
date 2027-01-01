@@ -1,6 +1,5 @@
 import { memoized, primeMemo, withReadMemo } from "@/modules/platform/read-memo";
 import { writeGeneration } from "@/modules/platform/db-write-notes";
-import { primePeople } from "@/modules/workspaces/permissions";
 // Who may do what in the chat (#951, modules/chat/chat.ts), and the rows
 // every part of the chat reads (its limits: modules/chat/chat-client.ts
 // CHAT_LIMITS). No permission model of its own –
@@ -35,7 +34,7 @@ import { chatMessagesTable } from "@/modules/platform/db-schema/chat-messages";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { HttpError } from "@/modules/platform/http-error";
-import { isGuest, memberRole, spaceRole } from "@/modules/workspaces/permissions";
+import { isGuest, memberRole, primePeople, spaceRole } from "@/modules/workspaces/permissions";
 import { canManageSpace } from "@/modules/workspaces/space-manage";
 import { encryptedSpace } from "@/modules/auth/e2ee-server";
 import { pageShielded } from "@/modules/page-locks/page-locks";

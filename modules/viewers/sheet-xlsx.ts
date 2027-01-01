@@ -11,7 +11,6 @@
 // together share one budget. A sheet larger than its cap is read up to the
 // cap – enough for the rows the preview shows – and the answer says it is
 // cut; any other part over its cap refuses the preview.
-import { open as openZip, type ZipFile } from "yauzl";
 import { HttpError } from "@/modules/platform/http-error";
 import { builtinCode } from "@/modules/shared/cell-number";
 import { ct } from "@/modules/platform/content-locale";
@@ -210,7 +209,7 @@ export function sheetRows(xml: string, ctx: Context, limits: Pick<XlsxLimits, "r
     }
     width = Math.max(width, cells.length);
   }
-  return { rows, columns: width, truncated, ...(formats.length ? { formats, cellFormats } : {}) };
+  return { rows, columns: width, truncated, ...(!!(formats.length) && { formats, cellFormats }) };
 }
 
 /* ---------- The workbook ---------- */

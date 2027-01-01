@@ -824,7 +824,7 @@ export function JournalSettingsDialog({
         </SettingsSection>
       )}
 
-      {tab === "overview" && <JournalOverviewPanel options={options} trackers={current.trackers} properties={properties} busy={busy} onChange={(change) => void setOverview(change)} />}
+      {tab === "overview" && <JournalOverviewPanel options={options} trackers={current.trackers} properties={properties} busy={busy} onChange={setOverview} />}
 
       {tab === "days" && (
         <SettingsSection

@@ -21,7 +21,7 @@
 import { elementOf } from "@/modules/ui/dom-target";
 import { useMediaQuery } from "@/modules/ui/ui/use-media-query";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
-import { useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffectEvent, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import type { Editor } from "@tiptap/react";
 import { CellSelection, mergeCells, splitCell } from "@tiptap/pm/tables";
@@ -299,17 +299,16 @@ export function TableControls({
     run(selectLine(table.pos, kind, index), false);
     setMenu({ kind, tablePos: table.pos, index, anchor, handle: null });
   };
-  const openAtLive = useRef(openAt);
-  openAtLive.current = openAt;
+  const openAtLive = useEffectEvent(openAt);
   useSubscription(() => {
     const dom = editor.view.dom;
-    const asked = (event: Event) => openAtLive.current(event instanceof CustomEvent ? event.detail : "cells");
+    const asked = (event: Event) => openAtLive(event instanceof CustomEvent ? event.detail : "cells");
     const key = (event: KeyboardEvent) => {
       if (event.key !== "F10" || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const kind = menuOfCells(editor.state);
       if (!kind) return;
       event.preventDefault();
-      openAtLive.current(kind);
+      openAtLive(kind);
     };
     dom.addEventListener(TABLE_MENU_EVENT, asked);
     dom.addEventListener("keydown", key);
@@ -404,26 +403,6 @@ export function TableControls({
       ...BLOCK_COLOR_NAMES.map((name) => entry(`${name}-background`, true)),
     ];
   };
-  const tableItems = (tablePos: number): BlockMenuItem[] => {
-    const items: BlockMenuItem[] = [
-      {
-        icon: <TextAa />,
-        label: t("Beschriftung", "Caption"),
-        keywords: "caption beschriftung title titel",
-        // After the menu has handed the focus back to the editor.
-        run: () => { captionToEdit.current = tablePos; },
-      },
-    ];
-    if (convert)
-      items.push({
-        icon: <Database />,
-        label: t("In Datenbank umwandeln", "Convert to database"),
-        keywords: "database datenbank convert umwandeln",
-        disabled: convert.busy,
-        run: () => convert.run(),
-      });
-    return items;
-  };
   const views = (): Partial<TableMenuViews> => {
     if (!menu) return {};
     const table = tableAt(editor.state.doc, menu.tablePos);
@@ -469,7 +448,21 @@ export function TableControls({
         ? { icon: <Rows />, label: t("Kopfzeile", "Header row"), keywords: "header row kopfzeile überschrift", checked: headers.row, stay: true, run: () => run(toggleHeaderLine(tablePos, "row"), false) }
         : { icon: <Columns />, label: t("Kopfspalte", "Header column"), keywords: "header column kopfspalte", checked: headers.column, stay: true, run: () => run(toggleHeaderLine(tablePos, "column"), false) },
       "separator",
-      ...tableItems(tablePos),
+      {
+        icon: <TextAa />,
+        label: t("Beschriftung", "Caption"),
+        keywords: "caption beschriftung title titel",
+        run: () => { captionToEdit.current = tablePos; },
+      },
+      ...(convert
+        ? [{
+            icon: <Database />,
+            label: t("In Datenbank umwandeln", "Convert to database"),
+            keywords: "database datenbank convert umwandeln",
+            disabled: convert.busy,
+            run: () => convert.run(),
+          }]
+        : []),
       "separator",
       {
         icon: <Trash />,

@@ -14,7 +14,7 @@ import type { Deck } from "./model";
 const WIDE = 1920;
 const LONGEST_MS = 30_000;
 
-async function drawn<T>({ deck, emu, picture }: Source, use: (slides: { element: HTMLElement; number: number }[]) => Promise<T> | T): Promise<T> {
+async function drawn<T>({ deck, emu, picture }: Source, consume: (slides: { element: HTMLElement; number: number }[]) => Promise<T> | T): Promise<T> {
   const host = document.createElement("div");
   // Laid out, not seen.
   host.className = "pointer-events-none position-fixed top-0 -left-[1250rem]";
@@ -39,7 +39,7 @@ async function drawn<T>({ deck, emu, picture }: Source, use: (slides: { element:
       </LocaleProvider>,
     );
     await settled(host, slides.length);
-    return await use([...(copy = still(host)).children].filter((element) => element instanceof HTMLElement).map((element, i) => ({ element, number: numbers[i] })));
+    return await consume([...(copy = still(host)).children].filter((element) => element instanceof HTMLElement).map((element, i) => ({ element, number: numbers[i] })));
   } finally {
     root.unmount();
     host.remove();

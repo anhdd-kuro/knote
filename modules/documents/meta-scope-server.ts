@@ -623,7 +623,7 @@ export async function resolveTemplatePayload(payload: string, items: ForeignMeta
       }
       if (choice.action === "copy") {
         createProperties.add(foldName(name));
-        copies.push({ kind: "property", name, type: item.type, options: own?.options ?? [], ...(own?.relationPage ? { relationPage: own.relationPage } : {}), ...(own?.showWithSubPages ? { showWithSubPages: true } : {}) });
+        copies.push({ kind: "property", name, type: item.type, options: own?.options ?? [], ...(!!own?.relationPage && { relationPage: own.relationPage }), ...(!!own?.showWithSubPages && { showWithSubPages: true }) });
       }
       // The rollups over a relation read it under its new name (#1972).
       for (const rollup of rollups) {

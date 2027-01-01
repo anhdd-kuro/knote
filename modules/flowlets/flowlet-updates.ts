@@ -163,7 +163,7 @@ async function requireHere(user: Identity, workspaceId: string) {
   if (!(await flowletsOn())) throw new HttpError(403, "Flowlets sind auf dieser Instanz ausgeschaltet.");
   return await requireMarketplace();
 }
-export async function checkFlowletUpdates(user: Identity, input: unknown, fetcher: typeof fetch = fetch, now = Date.now()): Promise<FlowletUpdates> {
+export async function checkFlowletUpdates<T>(user: Identity, input: T, fetcher: typeof fetch = fetch, now = Date.now()): Promise<FlowletUpdates> {
   const { workspaceId } = target.parse(input);
   const { origin } = await requireHere(user, workspaceId);
   await requireCreator(user, workspaceId);
@@ -173,12 +173,12 @@ export async function checkFlowletUpdates(user: Identity, input: unknown, fetche
 }
 // POST /api/flowlets/updates: `daily` sets the switch, without it the
 // marketplace is asked.
-export async function flowletUpdatesAction(user: Identity, input: unknown) {
+export async function flowletUpdatesAction<T>(user: Identity, input: T) {
   const { workspaceId, daily } = target.extend({ daily: z.boolean().optional() }).parse(input);
   if (daily !== undefined) await setFlowletUpdatesDaily(user, { workspaceId, daily });
   return daily === undefined ? await checkFlowletUpdates(user, { workspaceId }) : await flowletUpdates(user, workspaceId);
 }
-export async function setFlowletUpdatesDaily(user: Identity, input: unknown): Promise<{ daily: boolean }> {
+export async function setFlowletUpdatesDaily<T>(user: Identity, input: T): Promise<{ daily: boolean }> {
   const { workspaceId, daily } = target.extend({ daily: z.boolean() }).parse(input);
   await requireHere(user, workspaceId);
   if (user.demo) throw new HttpError(403, "In der Demo nicht verfügbar. Registriere dich, um das zu nutzen.");
@@ -231,12 +231,14 @@ export async function runDailyFlowletUpdates(fetcher: typeof fetch = fetch, now 
   return { told };
 }
 
-const runtime = globalThis as unknown as { flowplanFlowletUpdatesTimer?: ReturnType<typeof setInterval> };
+declare global {
+  var flowplanFlowletUpdatesTimer: ReturnType<typeof setInterval> | undefined;
+}
 // Every hour, the leader's duty; the stored answer makes it once a day.
 export function startFlowletUpdatesWorker() {
-  if (runtime.flowplanFlowletUpdatesTimer) return;
-  const tick = () => void leaderDuty("flowlet-updates", () => runDailyFlowletUpdates().catch((error) => console.error("Looking for Flowlet updates failed", error)));
+  if (globalThis.flowplanFlowletUpdatesTimer) return;
+  const tick = () => { leaderDuty("flowlet-updates", () => runDailyFlowletUpdates().catch((error) => console.error("Looking for Flowlet updates failed", error))).catch((error) => console.error("Flowlet update scheduling failed", error)); };
   setTimeout(tick, 240_000).unref?.();
-  runtime.flowplanFlowletUpdatesTimer = setInterval(tick, 60 * 60_000);
-  runtime.flowplanFlowletUpdatesTimer.unref?.();
+  globalThis.flowplanFlowletUpdatesTimer = setInterval(tick, 60 * 60_000);
+  globalThis.flowplanFlowletUpdatesTimer.unref?.();
 }

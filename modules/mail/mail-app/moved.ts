@@ -6,7 +6,7 @@ import type { ResponseCode } from "@/modules/mail/imap-parser";
 export type MovedMail = { account: string; from: string; folder: string; uids: number[]; uidValidity: number | null; messageIds: string[] };
 
 // COPYUID <uidvalidity> <from set> <to set>
-export function copiedTo(code: ResponseCode | null): { uids: number[]; uidValidity: number | null } {
+export function copiedTo(code: ResponseCode | null): Pick<MovedMail, "uids" | "uidValidity"> {
   const [validity, , set] = code?.name === "COPYUID" ? code.args : [];
   if (!set || !/^\d+(:\d+)?(,\d+(:\d+)?)*$/.test(set)) return { uids: [], uidValidity: null };
   const uids: number[] = [];

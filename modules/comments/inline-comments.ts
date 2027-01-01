@@ -22,7 +22,7 @@ import {
   commentBodyFor,
 } from "@/modules/document-model/comment-extras";
 import { z } from "zod";
-import { and, asc, count, countDistinct, eq, getTableColumns, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { all, id, nowText } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { inlineThreadsTable } from "@/modules/platform/db-schema/inline-threads";
@@ -88,10 +88,6 @@ async function scope(user: Identity, pageId: string, rowId?: string) {
 async function requireAuthorOrEditor(user: Identity, page: Page, thread: { author_id: string | null }, refusal: string) {
   if (thread.author_id !== user.id && (await pageRole(user, page)) === "viewer") throw new HttpError(403, refusal);
 }
-type StoredThread = Omit<InlineThread, "anchor" | "messages" | "canResolve" | "color"> & {
-  anchor: string;
-  color: string | null;
-};
 type StoredMessage = Omit<InlineThread["messages"][number], "reactions" | "name"> & {
   thread_id: string;
   rich_body: string | null;
@@ -170,9 +166,7 @@ export async function inlineThreads(
       return {
         id: m.id,
         content: summaries && t.id !== detailId ? null : shown.content,
-        ...(summaries && t.id !== detailId && shown.content?.attrs?.attachments?.length
-          ? { attachmentCount: shown.content.attrs.attachments.length }
-          : {}),
+        ...(!!(summaries && t.id !== detailId && shown.content?.attrs?.attachments?.length) && { attachmentCount: shown.content.attrs.attachments.length }),
         author_id: m.author_id,
         name: m.name,
         body: shown.body.slice(0, summaries && t.id !== detailId ? 160 : 5000),

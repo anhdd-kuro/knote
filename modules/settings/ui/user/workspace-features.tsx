@@ -12,7 +12,7 @@ import { hiddenModulesOf, moduleShownIn, type FeatureModule } from "@/modules/in
 import { resolveLevels } from "@/modules/feature-modules/feature-levels";
 import { listDelta } from "@/modules/shared/list-delta";
 import { setWorkspaceModulesOff, useFeatureModules, useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
-import { api } from "@/modules/ui/ui/ui";
+import { api, reportError } from "@/modules/ui/ui/ui";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { putBack, Select } from "@/modules/ui/ui/select";
@@ -132,7 +132,7 @@ function RetentionSetting({ workspaceId }: { workspaceId: string }) {
         aria-label={t("Chatnachrichten aufbewahren", "Keep chat messages")}
         value={kept}
         disabled={!state.mayChange}
-        onChange={(e) => void change(e.target)}
+        onChange={(e) => change(e.target).catch(reportError)}
       >
         <option value="">{t("Unbegrenzt", "Unlimited")}</option>
         {choices

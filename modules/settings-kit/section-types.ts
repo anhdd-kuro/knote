@@ -1,7 +1,6 @@
-import type { SettingsLevel } from "@/modules/shared/settings-level-types";
+import { type SettingsLevel, type SettingsArea } from "@/modules/shared/settings-level-types";
 import type { DesktopSettingsSection } from "@/modules/ui/desktop-settings";
 
-import type { SettingsArea } from "@/modules/shared/settings-level-types";
 export type { SettingsArea };
 
 export type Text = { de: string; en: string };

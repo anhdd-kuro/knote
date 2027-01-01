@@ -45,7 +45,7 @@ import { state } from "./storage-state";
 import { errorMessage, errorText } from "./error-message";
 export { stopStorage } from "./storage-state";
 import { CONTENT_IN_USE, STORED_CONTENTS, all, one, run, sql } from "@/modules/platform/db";
-import { currentTx } from "@/modules/platform/db-driver/context";
+import { currentTx, readerThread } from "@/modules/platform/db-driver/context";
 import { orm } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
 import { storageQueueTable as queueT } from "@/modules/platform/db-schema/storage-queue";
@@ -53,7 +53,6 @@ import { storageSealedTable as sealedT } from "@/modules/platform/db-schema/stor
 import { currentKeyId, fileIsEncrypted, OVERHEAD, seal, sealer, unsealFile } from "@/modules/platform/encryption";
 import { DELETED_UPLOADS, deletedName } from "@/modules/platform/deleted-uploads";
 import { clusterMode } from "@/modules/platform/cluster/config";
-import { readerThread } from "./db-driver/context";
 import { channelName, listen } from "@/modules/platform/cluster/pg-session";
 import { onShutdownTask, SHUTDOWN_PHASE } from "@/modules/platform/cluster/runtime";
 
@@ -254,7 +253,7 @@ export async function setupStorage(d?: DatabaseSync) {
       })
       .catch((error) => console.error("Dateispeicher: LISTEN fehlgeschlagen, nur die Abfrage alle 15 s", errorMessage(error)));
   setImmediate(kickStorage);
-  setImmediate(() => void queueUnmirrored().catch((error) => console.error("Dateispeicher: fehlende Dateien nicht eingereiht", error)));
+  setImmediate(() => { queueUnmirrored().catch((error) => console.error("Dateispeicher: fehlende Dateien nicht eingereiht", error)); });
   // In cluster mode and with S3_LOCAL_CACHE(_MAX_AGE) the local folder is a cache of
   // the bucket: files come when a request needs them (ensureLocal), not all
   // at every start (that would refill what was evicted on purpose), and the
@@ -391,7 +390,7 @@ async function drain(s: StorageState) {
     s.working.set(job.key, work);
     if ((before || isLargePut(job)) && s.waitingLarge < LARGE_WAITING) {
       s.waitingLarge++;
-      void work
+      work
         .catch((error) => console.error("Dateispeicher: Abgleich fehlgeschlagen", error))
         .finally(() => {
           s.waitingLarge--;
@@ -416,18 +415,18 @@ async function mirrorJob(config: StorageConfig, job: StorageJob) {
   const finish = async () => await run("DELETE FROM storage_queue WHERE key=? AND op=? AND attempts=?", job.key, job.op, job.attempts);
   let here = false;
   try {
-    if (!validKey(job.key)) return void (await finish());
+    if (!validKey(job.key)) { await finish(); return; }
     if (job.op === "put") {
       // Cluster mode: stored through publishUpload(), so in the bucket
       // already with the current key – nothing left to do.
       if (clusterMode() && (await one<{ key_id: string }>("SELECT key_id FROM storage_sealed WHERE key=?", job.key))?.key_id === currentKeyId())
-        return void (await finish());
+        { await finish(); return; }
       const path = localPath(job.key);
       here = existsSync(path);
       // Removed again before it was uploaded.
       if (!here) {
         if (!(await one(CONTENT_IN_USE, job.key, job.key, job.key)))
-          return void (await finish());
+          { await finish(); return; }
         // Cluster mode: written on another instance, which uploads it
         // (it hears the NOTIFY); back to the queue soon, as a retry.
         throw new Error(clusterMode() ? "Datei liegt auf einer anderen Instanz." : "Lokale Datei fehlt noch.");
@@ -468,7 +467,7 @@ async function mirrorJob(config: StorageConfig, job: StorageJob) {
     const limit = month ? MONTH_ATTEMPTS : here ? Infinity : MAX_ATTEMPTS;
     if (job.attempts + 1 >= limit) {
       console.error(`Dateispeicher: ${job.op} ${job.key} aufgegeben`, error);
-      return void (await finish());
+      { await finish(); return; }
     }
     await run(
       "UPDATE storage_queue SET attempts=attempts+1,next_at=? WHERE key=? AND op=? AND attempts=?",
@@ -610,7 +609,7 @@ export async function putObject(
     return;
   }
   // The lease goes on while the file waits for its turn too.
-  const waiting = progress && setInterval(() => void progress().catch(() => {}), LEASE_MS / 3);
+  const waiting = progress && setInterval(() => { progress().catch(() => console.warn("Storage lease renewal failed")); }, LEASE_MS / 3);
   waiting?.unref?.();
   await withLargeSlot(async () => {
     clearInterval(waiting);

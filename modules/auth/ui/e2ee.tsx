@@ -185,7 +185,7 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
               onClose();
               onDone?.();
             } catch (err) {
-              setError((err as Error).message);
+              setError(err instanceof Error ? err.message : String(err));
             } finally {
               setBusy(false);
             }
@@ -637,11 +637,11 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             button={t("Schlüssel ersetzen", "Replace the key")}
             busy={busy}
             onStored={() =>
-              void act(async () => {
+              { act(async () => {
                 await prepared.commit(change);
                 setMessage(t("Der Wiederherstellungsschlüssel wurde ersetzt.", "The recovery key was replaced."));
                 close();
-              })
+              }).catch(reportError); }
             }
           />
         ) : (

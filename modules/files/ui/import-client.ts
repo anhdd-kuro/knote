@@ -46,7 +46,7 @@ export const refusal = (status: number, cause: unknown) => {
 // message says how it ended.
 export const importGoesOn = () => showToast({ text: tr("Der Import läuft im Hintergrund weiter.", "The import goes on in the background."), tone: "note" });
 export const importEnded = (text: string, pageId?: string) =>
-  showToast({ text, duration: 15_000, action: pageId ? { label: tr("Öffnen", "Open"), run: () => void (location.hash = `#page=${pageId}`) } : undefined });
+  showToast({ text, duration: 15_000, action: pageId ? { label: tr("Öffnen", "Open"), run: () => { location.hash = `#page=${pageId}`; } } : undefined });
 export const importFailed = (reason: string) => showToast({ text: tr("Import fehlgeschlagen.", "Import failed."), detail: reason, tone: "error", duration: 15_000 });
 
 // Warnings carry a count ("… (3×)"); the text before it is translated.

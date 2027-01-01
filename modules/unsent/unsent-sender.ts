@@ -74,7 +74,7 @@ export function oneRound(run: (userId: string, force: boolean) => Promise<void>)
       force,
       done: before
         .then(() => run(userId, force))
-        .catch(() => {})
+        .catch(() => console.warn("Unsent changes delivery failed"))
         .finally(() => {
           if (current === round) current = null;
         }),

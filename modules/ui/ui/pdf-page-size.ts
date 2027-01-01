@@ -1,8 +1,8 @@
 "use client";
 // Shared by the PDF viewer, the side panel (pdf-annotations.tsx) and the
 // stacked pages of a block (pdf-pages.tsx).
-import { useState } from "react";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useCallback, useState } from "react";
+import { useAbortableTask } from "./use-abortable-task";
 import type { PageSize } from "@/modules/shared/ink/coords";
 import type { PdfDocument } from "@/modules/ui/ui/pdf-render";
 
@@ -13,20 +13,16 @@ import type { PdfDocument } from "@/modules/ui/ui/pdf-render";
 // undefined while it is asked for, null when it could not be read.
 export function useFirstPageSize(doc: PdfDocument | null): PageSize | null | undefined {
   const [size, setSize] = useState<{ doc: PdfDocument; size: PageSize | null } | null>(null);
-  useSubscription(() => {
-    if (!doc) return () => {};
-    let alive = true;
-    doc
-      .getPage(1)
-      .then((page) => {
-        const { width, height } = page.getViewport({ scale: 1 });
-        if (alive) setSize({ doc, size: width > 0 && height > 0 ? { width, height } : null });
-      })
-      .catch(() => alive && setSize({ doc, size: null }));
-    return () => {
-      alive = false;
-    };
+  const firstPage = useCallback(async () => {
+    if (!doc) return null;
+    const page = await doc.getPage(1);
+    const { width, height } = page.getViewport({ scale: 1 });
+    return { doc, size: width > 0 && height > 0 ? { width, height } : null };
   }, [doc]);
+  useAbortableTask(firstPage, {
+    onSuccess: setSize,
+    onError: () => { if (doc) setSize({ doc, size: null }); },
+  });
   if (!doc) return null;
   return size && size.doc === doc ? size.size : undefined;
 }

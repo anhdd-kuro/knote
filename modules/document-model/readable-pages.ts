@@ -63,6 +63,6 @@ export async function captureTargetList(user: Identity) {
   // A chapter of a library says its book before the space (#2071).
   return await mapAsync(targets, async (p) => {
     const book = await chapterBook(p, (id) => titles.get(id));
-    return { ...listedPage(p), ...(book ? { space: clip(`${clip(book, 24)} · ${p.space_name}`, 40) } : {}) };
+    return { ...listedPage(p), ...(!!book && { space: clip(`${clip(book, 24)} · ${p.space_name}`, 40) }) };
   });
 }

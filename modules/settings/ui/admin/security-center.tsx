@@ -304,11 +304,9 @@ function Incidents({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
   };
   // Typing searches after a short pause; a filter chosen meanwhile takes the
   // text along, so the search that waited (with the filter before) ends.
-  const scheduleSearch = useEffectEvent((q: string) =>
-    q !== filter.q ? window.setTimeout(() => apply({ ...filter, q }), 250) : undefined,
-  );
+  const search = useEffectEvent((f: IncidentFilter, q: string) => apply({ ...f, q }));
   useSubscription(() => {
-    const timer = scheduleSearch(text);
+    const timer = text !== filter.q ? window.setTimeout(() => search(filter, text), 250) : undefined;
     return () => window.clearTimeout(timer);
   }, [text, filter]);
   const list = page ?? (isAll(filter) ? d.incidents : null);

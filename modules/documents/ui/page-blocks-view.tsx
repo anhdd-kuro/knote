@@ -10,7 +10,8 @@
 // Published pages and share links show no sub-pages or recent pages.
 import { z } from "zod";
 import { documentError, documentFailed } from "./document-action";
-import { useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { createRoot } from "react-dom/client";
@@ -98,18 +99,20 @@ function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | n
 }
 
 // The list of a sub-page or "recently updated" block, for this reader.
-function usePageList(pageId: string, kind: ListKind, config: string, rowId?: string) {
+function usePageList(pageId: string, kind: ListKind, config: string, rowId?: string, onTitle?: (title: string) => void) {
+  const t = useT();
   const [result, setResult] = useState<PageListResult | null>(null);
   const [error, setError] = useState("");
   const request = useRef(0);
   const saved = useDiscoveryListsSaved();
-  const url = pageId ? `/api/page-list?${new URLSearchParams({ page: pageId, kind, config, ...(rowId ? { row: rowId } : {}) })}` : null;
-  const load = useEffectEvent(async (endpoint = url) => {
-    if (!endpoint) return;
+  const url = pageId ? `/api/page-list?${new URLSearchParams({ page: pageId, kind, config, ...(!!rowId && { row: rowId }) })}` : null;
+  const load = useLiveRef(async (endpoint = url, revision = saved) => {
+    if (!endpoint || revision !== saved) return;
     const mine = ++request.current;
     try {
       const result = await api<PageListResult>(endpoint);
       if (mine !== request.current) return;
+      if (kind === "library") onTitle?.(result.library?.found ? result.library.found.title || t("Ohne Titel", "Untitled") : "");
       setResult(result);
       setError("");
     } catch (e) {
@@ -117,12 +120,12 @@ function usePageList(pageId: string, kind: ListKind, config: string, rowId?: str
     }
   });
   useSubscription(() => {
-    const timer = setTimeout(() => load(url).catch(documentFailed), 250);
+    const timer = setTimeout(() => load.current?.(url, saved).catch(documentFailed), 250);
     return () => {
       request.current++;
       clearTimeout(timer);
     };
-  }, [url, saved]);
+  }, [url, saved, load]);
   // The workspace's live signal: pages or the tree changed somewhere.
   useSubscription(() => {
     let timer: number | null = null,
@@ -133,7 +136,7 @@ function usePageList(pageId: string, kind: ListKind, config: string, rowId?: str
         timer = null;
         if (document.visibilityState === "hidden") return;
         last = Date.now();
-        load().catch(documentFailed);
+        load.current?.().catch(documentFailed);
       }, Math.max(LIVE_DELAY_MS, last + LIVE_GAP_MS - Date.now()));
     };
     window.addEventListener("flowplan:workspace-changed", changed);
@@ -141,8 +144,8 @@ function usePageList(pageId: string, kind: ListKind, config: string, rowId?: str
       window.removeEventListener("flowplan:workspace-changed", changed);
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, []);
-  return { result, error, reload: load };
+  }, [load]);
+  return { result, error, reload: () => load.current?.() };
 }
 
 function PageLink({ item, detail }: { item: PageListItem; detail?: string }) {
@@ -282,11 +285,11 @@ function EntryLink({ entry, detail }: { entry: DiscoveryBlockEntry; detail: stri
 function PageList({ kind, pageId, config, locale, editable, onTitle }: { kind: Exclude<ListKind, DiscoveryBlock>; pageId: string; config: string; locale: ReturnType<typeof useLocale>; editable: boolean; onTitle: (title: string) => void }) {
   const t = useT();
   const normalized = kind === "sub-pages" ? subPagesAttribute(config) : kind === "library" ? libraryNavAttribute(config) : recentAttribute(config);
-  const { result, error } = usePageList(pageId, kind, normalized);
+  const { result, error } = usePageList(pageId, kind, normalized, undefined, onTitle);
   const [clock] = useState(() => Date.now());
   if (error) return <p className="page-list-empty">{error}</p>;
   if (!result) return loading();
-  if (kind === "library") return result.library ? <LibraryNavView nav={result.library} config={normalized} clock={clock} editable={editable} onTitle={onTitle} /> : null;
+  if (kind === "library") return result.library ? <LibraryNavView nav={result.library} config={normalized} clock={clock} editable={editable} /> : null;
   const { items } = result;
   if (!items.length) return <p className="page-list-empty">{kind === "sub-pages" ? t("Keine Unterseiten", "No sub-pages") : t("Keine Seiten", "No pages")}</p>;
   return (

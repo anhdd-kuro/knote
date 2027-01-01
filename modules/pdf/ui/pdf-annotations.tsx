@@ -17,7 +17,7 @@ import { errorMessage } from "@/modules/platform/error-message";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useNearOnce } from "@/modules/ui/ui/observer-effects";
-import { api, ApiError, downloadBlob } from "@/modules/ui/ui/ui";
+import { reportError, api, ApiError, downloadBlob } from "@/modules/ui/ui/ui";
 import { InkLayer } from "@/modules/notebooks/ui/ink/ink-layer";
 import { InkToolbar } from "@/modules/notebooks/ui/ink/ink-toolbar";
 import { InkMenu } from "@/modules/notebooks/ui/ink/ink-menu";
@@ -403,7 +403,7 @@ export function AnnotatedDownload({ ann, doc, size = 18, className = "icon-butto
   if (!ann.annotated || !doc) return null;
   const label = t("Mit Anmerkungen herunterladen", "Download with annotations");
   return (
-    <button type="button" className={className} aria-label={label} title={label} disabled={ann.exporting} onClick={() => void ann.downloadAnnotated(doc)}>
+    <button type="button" className={className} aria-label={label} title={label} disabled={ann.exporting} onClick={() => { ann.downloadAnnotated(doc).catch(reportError); }}>
       <FileArrowDown size={size} />
     </button>
   );

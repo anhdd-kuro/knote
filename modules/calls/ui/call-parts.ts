@@ -48,8 +48,8 @@ export function control({ on = false, small = false, leave = false, toolbar = fa
     "relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[50%] border border-border text-foreground",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-(--disabled-opacity)",
     leave
-      ? "border-destructive [background:var(--danger-solid)] text-destructive-foreground enabled:hover:[background:var(--danger-solid-hover)]"
-      : "[background:var(--surface)] enabled:hover:[background:var(--hover)] aria-expanded:border-primary aria-expanded:[background:var(--hover)]",
+      ? "border-destructive [background:var(--danger-solid)] text-destructive-foreground hover:enabled:[background:var(--danger-solid-hover)]"
+      : "[background:var(--surface)] hover:enabled:[background:var(--hover)] aria-expanded:border-primary aria-expanded:[background:var(--hover)]",
     on && "border-primary text-primary",
     small && "h-8 w-8 text-sm pointer-coarse:size-(--control-touch)",
     toolbar && "pointer-coarse:min-w-(--control-touch)",
@@ -66,7 +66,7 @@ export const REACTION = cn(
 );
 // An item of a popover's menu; its check shows while it is on.
 export const MENU_ITEM = cn(
-  "flex w-full cursor-pointer items-center gap-2.5 rounded-control border-0 border-none [background:none] px-2.5 py-2 text-left font-call-sm text-foreground enabled:hover:[background:var(--hover)] disabled:cursor-default disabled:opacity-(--disabled-opacity)",
+  "flex w-full cursor-pointer items-center gap-2.5 rounded-control border-0 border-none [background:none] px-2.5 py-2 text-left font-call-sm text-foreground hover:enabled:[background:var(--hover)] disabled:cursor-default disabled:opacity-(--disabled-opacity)",
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
 );
 export const MENU_TEXT = cn("min-w-0 flex-1");

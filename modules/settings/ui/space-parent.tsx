@@ -99,7 +99,7 @@ export async function askSpaceMove(t: T, space: { id: string; name: string }, to
       change.loses.total > 0 && t(`Zugriff verlieren: ${people(t, change.loses)}`, `Lose access: ${people(t, change.loses)}`),
       change.writes.total > 0 && t(`Dürfen dann auch bearbeiten: ${people(t, change.writes)}`, `May then also edit: ${people(t, change.writes)}`),
       change.reads.total > 0 && t(`Dürfen dann nur noch lesen: ${people(t, change.reads)}`, `May then only read: ${people(t, change.reads)}`),
-    ].filter((line) => typeof line === "string");
+    ].filter((line) => line !== false);
     lines.push(list.length ? list.join("\n") : t("Am Zugriff ändert sich für niemanden etwas.", "Access changes for nobody."));
   }
   if (move.ai === "opens") lines.push(t("Danach darf die KI diesen Bereich lesen. Bisher sperrt ihn ein übergeordneter Bereich für KI.", "AI can then read this space. Until now it is closed to AI by a space above it."));

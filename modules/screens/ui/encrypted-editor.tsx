@@ -481,7 +481,7 @@ export default function EncryptedEditor({
     }
   };
 
-  const refresh = useEffectEvent((canCompact: boolean, reason?: "connect") => {
+  const refresh = (canCompact: boolean, reason?: "connect") => {
     if (reason === "connect" && !ready.current) status("loading");
     if (loading.current) return;
     const controller = new AbortController();
@@ -489,10 +489,11 @@ export default function EncryptedEditor({
     load(canCompact, controller.signal).finally(() => {
       if (loading.current === controller) loading.current = null;
     }).catch((error) => fail(authMessage(error)));
-  });
+  };
   useInterval(() => refresh(editable), 20_000);
+  const refreshOnSignal = useEffectEvent(refresh);
   useSubscription(() => {
-    loadAgain.current = () => refresh(editable, "connect");
+    loadAgain.current = () => refreshOnSignal(editable, "connect");
     loadAgain.current();
     let source: LiveSource | null = null;
     if (globalThis.EventSource) {
@@ -505,7 +506,7 @@ export default function EncryptedEditor({
         } catch {
           return;
         }
-        if (message?.type === "ready") refresh(editable);
+        if (message?.type === "ready") refreshOnSignal(editable);
         else if (message?.type === "revoked") {
           source?.close();
           source = null;
@@ -516,9 +517,9 @@ export default function EncryptedEditor({
               if (!source) return;
               Y.applyUpdate(doc, update, "remote");
               if (seq === complete.current + 1) complete.current = seq;
-              else refresh(editable);
+              else refreshOnSignal(editable);
             })
-            .catch(() => { if (source) refresh(editable); });
+            .catch(() => { if (source) refreshOnSignal(editable); });
         }
       };
     }

@@ -285,7 +285,8 @@ export async function removeFromWorkspace(userId: string, wid: string, spacesTo?
 }
 
 // The space to copy, when this person may.
-async function copyableSpace(user: Identity, input: { spaceId?: unknown; version?: unknown; name?: unknown; visibility?: unknown }) {
+type CopySpaceInput = { spaceId?: unknown; version?: unknown; name?: unknown; visibility?: unknown };
+async function copyableSpace(user: Identity, input: CopySpaceInput) {
   const space = await requireSpaceManager(
     user,
     z.string().uuid().parse(input.spaceId),
@@ -314,7 +315,7 @@ const copiedPages = async (space: Pick<Space, "id" | "workspace_id">) =>
   );
 // The pages of each space duplicateSpace() copies, ahead of its transaction
 // (modules/api/copy-ahead.ts); `copies`: the ids of the copied spaces so far.
-export async function* spacesToCopy(user: Identity, input: Record<string, unknown>, copies: Map<string, string>) {
+export async function* spacesToCopy(user: Identity, input: CopySpaceInput, copies: Map<string, string>) {
   const space = await copyableSpace(user, input);
   plannedId(copies, space.id);
   yield { space, pages: await copiedPages(space) };
@@ -324,7 +325,7 @@ export async function* spacesToCopy(user: Identity, input: Record<string, unknow
     yield { space: sub, pages: await copiedPages(sub) };
   }
 }
-export async function duplicateSpace(user: Identity, input: Record<string, unknown>) {
+export async function duplicateSpace(user: Identity, input: CopySpaceInput) {
   const space = await copyableSpace(user, input);
   const name = z.string().trim().min(1).max(500).parse(input.name);
   const visibility = z.enum(["team", "private"]).parse(input.visibility);

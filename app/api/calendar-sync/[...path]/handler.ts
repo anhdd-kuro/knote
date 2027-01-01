@@ -5,8 +5,7 @@
 // synchronisieren" and the test of a journal's iCal link
 // (modules/journal/journal-extras.ts testIcsCalendar). Changing mappings goes through
 // /api/command.
-import { after } from "@/modules/platform/http-context";
-import { cookies } from "@/modules/platform/http-context";
+import { after, cookies } from "@/modules/platform/http-context";
 import { httpRedirect } from "@/modules/platform/http-redirect";
 import { serverError } from "@/modules/platform/request-context";
 import { z } from "zod";

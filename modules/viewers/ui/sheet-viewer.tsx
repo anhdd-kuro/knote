@@ -6,7 +6,6 @@ import { lazy } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { SHEET } from "./viewer-kinds";
-import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
 
 const SheetViewerDialog = lazy(() => loadView(() => import("./sheet-viewer-dialog"), { viewer: true }));
 

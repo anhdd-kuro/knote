@@ -1,3 +1,4 @@
+import type { Row } from "@/modules/shared/record-types";
 import { pageTaggedEvent } from "@/modules/platform/workflow-page-hooks";
 // Tags and custom properties of pages (issue #70), server side: storage,
 // permissions, the commands, the search filter and the portable form that
@@ -680,7 +681,7 @@ export function convertValue<T>(from: PagePropertyDef, to: PagePropertyDef, valu
 
 // The values of some properties, by page.
 export async function valuesOf(propertyIds: string[]) {
-  const out = new Map<string, Record<string, unknown>>();
+  const out = new Map<string, Row["cells"]>();
   for (const v of await all<{ page_id: string; property_id: string; value: string }>(`SELECT page_id,property_id,value FROM page_property_values WHERE property_id IN ${d().jsonValues()}`, JSON.stringify(propertyIds)))
     out.set(v.page_id, { ...out.get(v.page_id), [v.property_id]: storedValue(v.value) });
   return out;
@@ -752,7 +753,7 @@ async function rollupsOver(relations: PagePropertyDef[]): Promise<PortableProper
   for (const row of relations.length ? await all<DefRow>("SELECT * FROM page_property_defs WHERE type='rollup' AND workspace_id=(SELECT workspace_id FROM page_property_defs WHERE id=?) ORDER BY position", relations[0].id) : []) {
     const def = asDef(row);
     const relation = relations.find((r) => r.id === def.relationField);
-    if (relation) out.push({ name: def.name, type: "rollup", relation: relation.name, rollupField: def.rollupField, aggregate: def.aggregate, ...(row.space_id ? { space: true } : {}) });
+    if (relation) out.push({ name: def.name, type: "rollup", relation: relation.name, rollupField: def.rollupField, aggregate: def.aggregate, ...(!!row.space_id && { space: true }) });
   }
   return out;
 }
@@ -768,7 +769,7 @@ export async function portableMeta(pageId: string): Promise<PortableMeta | undef
   )).map((v): PortableProperty => {
     const def = asDef(v);
     if (def.type === "relation") relations.push(def);
-    return { name: def.name, type: def.type, ...(!!def.options.length && { options: def.options }), ...(def.relationPage ? { relationPage: def.relationPage } : {}), ...(def.showWithSubPages ? { showWithSubPages: true } : {}), value: storedValue(v.value), ...(!!v.space_id && { space: true }) };
+    return { name: def.name, type: def.type, ...(!!def.options.length && { options: def.options }), ...(!!def.relationPage && { relationPage: def.relationPage }), ...(!!def.showWithSubPages && { showWithSubPages: true }), value: storedValue(v.value), ...(!!v.space_id && { space: true }) };
   });
   properties.push(...(await rollupsOver(relations)));
   return tags.length || properties.length ? { ...(!!tags.length && { tags }), ...(!!properties.length && { properties }) } : undefined;
@@ -819,7 +820,7 @@ export function movedLinks<P extends Pick<PortableProperty, "type" | "name" | "r
     }
     const value = before.flatMap((id) => rowOf(id) ?? []);
     lost?.(before.length - value.length);
-    return [{ ...p, relationPage, ...("value" in p ? { value } : {}) }];
+    return [{ ...p, relationPage, ...("value" in p && { value }) }];
   });
   return kept.filter((p) => p.type !== "rollup" || !gone.has(foldName(p.relation ?? "")));
 }
@@ -829,7 +830,7 @@ export function movedLinks<P extends Pick<PortableProperty, "type" | "name" | "r
 export async function broughtConfig(user: Identity | null, workspaceId: string, spaceId: string | null, property: Omit<PortableProperty, "value" | "options">): Promise<LinkConfig | null> {
   if (property.type === "relation") {
     const target = property.relationPage ? await one<Page>("SELECT * FROM pages WHERE id=? AND workspace_id=? AND kind='database'", property.relationPage, workspaceId) : undefined;
-    return target && (!user || (await pageRole(user, target))) ? { relationPage: target.id, ...(property.showWithSubPages ? { showWithSubPages: true } : {}) } : null;
+    return target && (!user || (await pageRole(user, target))) ? { relationPage: target.id, ...(!!property.showWithSubPages && { showWithSubPages: true }) } : null;
   }
   if (property.type !== "rollup") return {};
   const relation = (await contextProperties(workspaceId, spaceId)).find((d) => d.type === "relation" && foldName(d.name) === foldName(property.relation ?? ""));
@@ -1018,7 +1019,7 @@ export async function metaFrontmatter(pageId: string, people: (id: string) => st
     for (const def of found ? defs.filter((d) => linked.some((r) => r.id === (d.type === "rollup" ? d.relationField : d.id))) : []) {
       const key = ["tags", "tag", "aliases", "alias", "flowplan"].includes(foldName(def.name)) || def.name in out ? `${def.name} (${def.id})` : def.name;
       const result = def.type === "rollup" ? found!.filterValue(def, pageId) : found!.titles(def, values[def.id]);
-      if (!isEmptyValue(result)) out[key] = result as string | number | string[];
+      if (!isEmptyValue(result)) out[key] = result;
     }
   }
   return out;
@@ -1058,7 +1059,7 @@ export async function frontmatterMeta(
   data: Record<string, JsonValue | undefined>,
   workspaceId: string,
   people: (name: string) => string | undefined,
-  options: { createDefinitions?: boolean; spaceId?: string | null; hints?: PropertyHints; ownNames?: boolean; reader?: Identity; linked?: Record<string, unknown>; misses?: { property: string; record: string; several: boolean }[] } = {},
+  options: { createDefinitions?: boolean; spaceId?: string | null; hints?: PropertyHints; ownNames?: boolean; reader?: Identity; linked?: Row["cells"]; misses?: { property: string; record: string; several: boolean }[] } = {},
 ): Promise<{ meta: PortableMeta; consumed: string[] }> {
   const meta: PortableMeta = { tags: [], properties: [] },
     consumed: string[] = [];
@@ -1088,17 +1089,17 @@ export async function frontmatterMeta(
       consumed.push(key);
       continue;
     }
-    let value: unknown = raw;
+    let value: JsonValue | undefined = raw;
     const text = z.string().safeParse(raw);
     // Records by title or id, as `reader` finds them (#1972). A relation is
     // never created from a text: it would not know its database.
     if (type === "relation") {
-      const names = (Array.isArray(raw) ? raw : [raw]).filter((v) => typeof v === "string" || typeof v === "number").map(String);
+      const names = (Array.isArray(raw) ? raw : [raw]).filter((v) => tagItem.safeParse(v).success).map(String);
       if (!options.reader || !def) continue;
       const found = await recordsByName(options.reader, def, workspaceId, names, options.linked?.[def.id]);
       options.misses?.push(...[...found.unknown, ...found.several].map((record) => ({ property: def.name, record, several: found.several.includes(record) })));
       value = [...found.ids, ...found.hidden.filter((id) => !found.ids.includes(id))];
-    } else if (type === "person") value = typeof raw === "string" ? (people(raw) ?? null) : null;
+    } else if (type === "person") value = text.success ? (people(text.data) ?? null) : null;
     // A scalar on a property the vault uses as a list is one item, as
     // Obsidian shows it.
     else if (type === "multiselect") value = (Array.isArray(raw) ? raw : hint ? [raw] : String(raw).split(",")).map((v) => String(v).trim()).filter(Boolean);

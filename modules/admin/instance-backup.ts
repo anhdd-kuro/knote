@@ -63,7 +63,7 @@ export async function instanceBackupStream() {
       try {
         fd = openForZip(resolve(uploads, name));
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
       }
     if (fd !== null) return fd;
     // Deleted for good since the backup began: left out (the restore knows

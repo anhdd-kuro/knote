@@ -23,7 +23,7 @@ export const touchInput = () => globalThis.window !== undefined && !!window.matc
 // it (the picker does) and keeps the dialog open.
 export function searchHoldsEscape(event: KeyboardEvent | globalThis.KeyboardEvent) {
   const target = event.target;
-  if (target instanceof HTMLInputElement && target.closest(".move-target-search") && target.value) event.preventDefault();
+  if (target instanceof HTMLInputElement && target.closest("[data-search-holds-escape]") && target.value) event.preventDefault();
 }
 
 const ICONS = { space: FolderSimple, page: FileText, database: Table, record: Rows, journal: CalendarCheck, folder: Folder } as const;
@@ -172,7 +172,7 @@ export function MoveTargetPicker({
   const name = label ?? t("Ziel suchen", "Search destination");
   return (
     <div className="move-target-picker">
-      <div className="move-target-search flex items-center gap-fixed-8 p-[0_theme(--spacing-fixed-10)] [background:var(--surface)] text-muted-foreground">
+      <div data-search-holds-escape="" className="move-target-search flex items-center gap-fixed-8 p-[0_theme(--spacing-fixed-10)] [background:var(--surface)] text-muted-foreground">
         <MagnifyingGlass size={16} aria-hidden="true" />
         <input
           ref={inputRef}

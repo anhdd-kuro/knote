@@ -85,7 +85,7 @@ export function DatabaseVocabulary({
             disabled={!editable}
             onChange={(on) => {
               const { plural: _off, ...rest } = now;
-              void change(on ? { ...rest, plural: true } : rest);
+              change(on ? { ...rest, plural: true } : rest).catch(reportError);
             }}
           />
           <fieldset className="m-0 min-w-0 border-0 p-0" disabled={!editable}>

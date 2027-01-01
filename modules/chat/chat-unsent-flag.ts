@@ -2,9 +2,7 @@
 // in this tab, or kept on this device. Its own small module, because the
 // workspace asks it on every page ("Back online, everything sent.") and must
 // not load the chat for it.
-import { UNSENT_PREFIX } from "@/modules/shared/chat-device-texts";
-
-import { unsentTab } from "@/modules/shared/chat-device-texts";
+import { UNSENT_PREFIX, unsentTab } from "@/modules/shared/chat-device-texts";
 export { unsentTab, shareUnsentTab } from "@/modules/shared/chat-device-texts";
 
 export function chatUnsentFlag(userId: string, store?: Pick<Storage, "length" | "key"> | null) {

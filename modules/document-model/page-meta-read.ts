@@ -1,5 +1,5 @@
-import { isLinkProperty, linkConfig, type LinkConfig } from "./page-properties";
-import type { z } from "zod";
+import { z } from "zod";
+import { rollupAggregates } from "@/modules/shared/rollup-aggregates";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { and, asc, desc, eq, sql as q } from "drizzle-orm";
 import { all } from "@/modules/platform/db";
@@ -14,6 +14,9 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { snapshotsTable } from "@/modules/platform/db-schema/snapshots";
 import {
   PAGE_TAG_COLORS,
+  isLinkProperty,
+  linkConfig,
+  type LinkConfig,
   isEmptyValue,
   type PageInfo,
   type PageMeta,
@@ -56,13 +59,19 @@ export const asDef = (d: DefRow): PagePropertyDef => ({
     }
   })(),
   position: d.position,
-  ...(isLinkProperty(d.type) ? linkConfig({ ...storedLinkConfig(d.config), type: d.type }) : {}),
+  ...(isLinkProperty(d.type) && linkConfig({ ...storedLinkConfig(d.config), type: d.type })),
+});
+const storedLinks = z.object({
+  relationPage: z.string().optional(),
+  showWithSubPages: z.boolean().optional(),
+  relationField: z.string().optional(),
+  rollupField: z.string().optional(),
+  aggregate: z.enum(rollupAggregates).optional(),
 });
 export function storedLinkConfig(raw: string | null | undefined): LinkConfig {
   if (!raw) return {};
   try {
-    const config = JSON.parse(raw);
-    return config && typeof config === "object" ? config : {};
+    return storedLinks.parse(JSON.parse(raw));
   } catch {
     return {};
   }

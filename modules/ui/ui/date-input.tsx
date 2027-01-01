@@ -5,7 +5,7 @@ import { useLayoutSync } from "./effects";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "./select";
 import { DatePart } from "./date-part";
-import { useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CalendarBlank, Plus } from "@phosphor-icons/react";
 import { DatePickerPanel } from "./date-picker";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -67,17 +67,6 @@ export default function DateInput({
     changed = useRef(false),
     last = useRef(value);
   useLayoutSync(() => {
-    // Keep unsaved/invalid drafts during the regular background refresh.
-    if (value !== last.current) {
-      last.current = value;
-      setDraft(fieldValue(value, zone));
-      setTimed(isTimed(value));
-      setChoice("reject");
-      setError("");
-      changed.current = false;
-    }
-  }, [value, zone]);
-  useLayoutSync(() => {
     input.current?.setCustomValidity(error);
   }, [error]);
   // The draft in two parts: the day ("2026-10-25") and, with a time, the
@@ -138,19 +127,39 @@ export default function DateInput({
   // with no request at all. A draft that
   // cannot be read is not saved; a dropped edit (Escape) is ignored by the
   // popover.
-  const savePending = useEffectEvent(() => {
-    if (commit !== "blur" || !changed.current) return;
-    changed.current = false;
-    try {
-      const next = dateToSave(draftDateValue(draft, timed, choice, value, zone), value);
-      if (next !== null) Promise.resolve(onChange(next)).catch(() => console.warn("Date save failed on close"));
-    } catch {
-      // Unreadable: nothing to save.
+  // Ref cleanups run after layout cleanups, so keep the last committed
+  // draft available until the element detaches.
+  const savePending = useRef<() => void>(null);
+  useLayoutSync(() => {
+    // Keep unsaved/invalid drafts during the regular background refresh.
+    if (value !== last.current) {
+      last.current = value;
+      setDraft(fieldValue(value, zone));
+      setTimed(isTimed(value));
+      setChoice("reject");
+      setError("");
+      changed.current = false;
+      savePending.current = null;
+      return;
     }
-  });
+    if (commit !== "blur") {
+      savePending.current = null;
+      return;
+    }
+    savePending.current = () => {
+      if (!changed.current) return;
+      changed.current = false;
+      try {
+        const next = dateToSave(draftDateValue(draft, timed, choice, value, zone), value);
+        if (next !== null) Promise.resolve(onChange(next)).catch(() => console.warn("Date save failed on close"));
+      } catch {
+        // Unreadable: nothing to save.
+      }
+    };
+  }, [commit, draft, timed, choice, value, zone, onChange]);
   const [saveOnUnmount] = useState(() => (element: HTMLDivElement | null) => {
     if (!element) return;
-    return () => savePending();
+    return () => savePending.current?.();
   });
   // "Datum entfernen": saves "" at once. A pending draft is dropped, so the
   // blur that follows cannot bring the old date back. The time goes with
@@ -203,9 +212,9 @@ export default function DateInput({
   }
   return (
     <div
-      ref={saveOnUnmount}
       className="date-input"
       data-timed={timed || undefined}
+      ref={saveOnUnmount}
       // iOS shows an empty date field as a blank box; the stylesheet puts
       // this hint in it on touch screens (app/globals.css, .date-input).
       data-placeholder={draft || disabled ? undefined : t("Datum wählen", "Pick a date")}

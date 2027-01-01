@@ -12,6 +12,7 @@ import { finished } from "node:stream/promises";
 import { promisify } from "node:util";
 import { deflateRaw } from "node:zlib";
 import { ZipFile } from "yazl";
+import { webReadable } from "./web-readable";
 
 // `open`: a file descriptor, closed here; null leaves the entry out.
 export type ZipPart = { name: string; bytes: Buffer } | { name: string; open: () => number | null | Promise<number | null> };
@@ -19,9 +20,10 @@ export const openForZip = (path: string) => openSync(path, "r");
 
 export function zipOf(parts: Iterable<ZipPart>): Readable {
   const zip = new ZipFile();
-  const out = zip.outputStream as Readable;
+  const out = zip.outputStream;
+  if (!(out instanceof Readable)) throw new TypeError("Expected a readable ZIP stream");
   let current: Readable | null = null;
-  zip.once("error", (error) => out.destroy(error as Error));
+  zip.once("error", (error) => out.destroy(error instanceof Error ? error : new Error(String(error))));
   out.once("close", () => current?.destroy());
   const write = async () => {
     for (const part of parts) {
@@ -32,7 +34,7 @@ export function zipOf(parts: Iterable<ZipPart>): Readable {
       }
       const fd = await part.open();
       if (fd === null) continue;
-      let options: { size: number; mtime: Date; compress: boolean };
+      let options;
       try {
         const { size, mtime } = fstatSync(fd);
         options = { size, mtime, compress: await compressible(fd, size) };
@@ -41,7 +43,7 @@ export function zipOf(parts: Iterable<ZipPart>): Readable {
         throw error;
       }
       current = createReadStream("", { fd, start: 0, highWaterMark: 256 * 1024 });
-      if (out.destroyed) return void current.destroy();
+      if (out.destroyed) { current.destroy(); return; }
       zip.addReadStream(current, part.name, options);
       await finished(current);
     }
@@ -50,7 +52,7 @@ export function zipOf(parts: Iterable<ZipPart>): Readable {
   const take = out._read.bind(out);
   out._read = (size) => {
     out._read = take;
-    void write().catch((error) => out.destroy(error));
+    write().catch((error) => out.destroy(error));
     take(size);
   };
   return out;
@@ -60,13 +62,13 @@ export function zipOf(parts: Iterable<ZipPart>): Readable {
 // that is gone before the answer begins never reads its body, and nothing
 // else would end the stream then: the backup's copy of the database stayed.
 export function downloadBody(stream: Readable, signal: AbortSignal) {
-  const gone = () => void stream.destroy();
+  const gone = () => { stream.destroy(); };
   if (signal.aborted) gone();
   else {
     signal.addEventListener("abort", gone, { once: true });
     stream.once("close", () => signal.removeEventListener("abort", gone));
   }
-  return Readable.toWeb(stream) as ReadableStream;
+  return webReadable(stream);
 }
 
 // Photos, films, PDFs and Office files are compressed already: once more

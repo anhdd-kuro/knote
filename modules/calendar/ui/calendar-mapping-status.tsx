@@ -54,10 +54,10 @@ export function MappingStatus({ mapping: m }: { mapping: CalendarSyncMapping }) 
 export function SyncProgress({ syncing }: { syncing: CalendarSyncMapping["syncing"] }) {
   const t = useT();
   const { done, total } = syncing ?? {};
-  const counted = typeof done === "number" && !!total;
+  const counted = done != null && !!total;
   return (
-    <div className="import-sources-progress flex items-center gap-fixed-10 text-muted-foreground" role="status">
-      <progress max={1} value={counted ? done / total : undefined} aria-label={t("Synchronisieren …", "Syncing …")} />
+    <div className="mt-2.5 flex items-center gap-fixed-10 text-muted-foreground" role="status">
+      <progress className="max-w-70 flex-1 accent-primary" max={1} value={counted ? done / total : undefined} aria-label={t("Synchronisieren …", "Syncing …")} />
       <span>{counted ? t(`Synchronisieren … ${done} von ${total}`, `Syncing … ${done} of ${total}`) : t("Synchronisieren …", "Syncing …")}</span>
     </div>
   );

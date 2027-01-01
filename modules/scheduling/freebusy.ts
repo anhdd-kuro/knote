@@ -26,7 +26,6 @@ import { calendarSyncMappingsTable } from "@/modules/platform/db-schema/calendar
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
-import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { calendarRange } from "@/modules/database-model/database-calendar";
 import { scheduleFields } from "@/modules/database-model/database-timeline";

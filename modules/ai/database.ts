@@ -17,7 +17,7 @@ import { assertFieldsWritable, hiddenFieldsFor, stripCells } from "@/modules/rec
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { and, asc, count, eq, inArray, lte, sql } from "drizzle-orm";
-import { run, all, audit, one } from "@/modules/platform/db";
+import { all, audit, one } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { aiAutoDirtyTable } from "./db-schema/ai-auto-dirty";
 import { aiCellMetaTable } from "./db-schema/ai-cell-meta";
@@ -381,13 +381,14 @@ export async function inTurn<T extends { row_id: string; user_id: string }>(jobs
     }
     return own < CELLS_PER_PERSON;
   };
-  let failure: { error: unknown } | null = null;
+  type Outcome = { failure?: { error: unknown } };
+  const result: Outcome = {};
   const take = async (job: T) => {
     running.add(job);
     try {
       await work(job);
     } catch (error) {
-      failure ??= { error };
+      result.failure ??= { error };
     } finally {
       running.delete(job);
     }
@@ -395,14 +396,14 @@ export async function inTurn<T extends { row_id: string; user_id: string }>(jobs
   };
   const start = async () => {
     const started: Promise<void>[] = [];
-    for (let i = 0; !failure && i < waiting.length && running.size < CELLS_AT_ONCE; )
+    for (let i = 0; !result.failure && i < waiting.length && running.size < CELLS_AT_ONCE; )
       if (free(waiting[i])) started.push(take(waiting.splice(i, 1)[0]));
       else i++;
     await Promise.all(started);
   };
   await start();
   // Only once nothing runs any more: the next round takes the rest.
-  if (failure) throw (failure as { error: unknown }).error;
+  if (result.failure) throw result.failure.error;
 }
 
 type CellJob = { row_id: string; field_id: string; page_id: string; user_id: string; mode: AiCellMode; attempts: number };

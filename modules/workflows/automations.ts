@@ -243,7 +243,7 @@ async function failureRecipients(rule: Automation, page: Page): Promise<string[]
 export async function processOverdueAutomations() {
   const day = today();
   return await perDatabase("overdue", async (page, settings) => {
-    const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))!.fields) as Field[];
+    const fields = await storedFields(page.id);
     const rule = doneRule(fields, settings);
     let fired = 0;
     for (const a of settings.automations || []) {
@@ -251,7 +251,7 @@ export async function processOverdueAutomations() {
       const fieldId = a.trigger.field;
       let failure: { error: unknown } | null = null;
       for (const raw of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", page.id)) {
-        const cells = JSON.parse(raw.cells) as Cells;
+        const cells: Cells = JSON.parse(raw.cells);
         const due = cells[fieldId];
         if (!isWorkflowText(due) || due.slice(0, 10) >= day || isDone(rule, cells)) continue;
         const key = due.slice(0, 10);
@@ -310,7 +310,7 @@ export async function processScheduledAutomations(now = Date.now()) {
       }
       // "Aufgabe erstellen" into a task database (modules/workflows/automation-task.ts).
       if (a.actions.some((x) => x.type === "task")) {
-        const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))!.fields) as Field[];
+        const fields = await storedFields(page.id);
         try {
           created += await inSavepoint(async () => await runTaskActions({ rule: a, page, fields, rowId: null, actor: who, day: slot.date, zone: a.trigger.type === "schedule" ? a.trigger.timeZone : undefined }));
         } catch (error) {

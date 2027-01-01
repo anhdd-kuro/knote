@@ -342,7 +342,7 @@ export function PdfTemplateEditor({
               className="pdf-template-entry"
               aria-current={draft?.id === template.id || undefined}
               onClick={() =>
-                void show({
+                { show({
                   id: template.id,
                   name: template.name,
                   source: template.source,
@@ -350,7 +350,7 @@ export function PdfTemplateEditor({
                   isDefault: template.isDefault,
                   version: template.version,
                   databaseId: template.databaseId,
-                })
+                }).catch(reportError); }
               }
             >
               {template.isDefault && (
@@ -367,13 +367,13 @@ export function PdfTemplateEditor({
             type="button"
             className="text-button"
             onClick={() =>
-              void show({
+              { show({
                 name: t("Neue Vorlage", "New template"),
                 source: starter,
                 logo: "",
                 isDefault: !!databaseId && !list.length,
                 databaseId,
-              })
+              }).catch(reportError); }
             }
           >
             <Plus size={14} aria-hidden /> {t("Neue Vorlage", "New template")}
@@ -517,7 +517,7 @@ export function PdfTemplateEditor({
               <button
                 type="button"
                 className="button"
-                onClick={() => void leave(onClose)}
+                onClick={() => { leave(onClose).catch(reportError); }}
               >
                 {t("Schließen", "Close")}
               </button>

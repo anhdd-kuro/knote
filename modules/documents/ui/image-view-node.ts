@@ -46,7 +46,7 @@ export function viewedImageNodeViews(plain: NodeViewRenderer, viewed: NodeViewRe
 export function handlesWhileEditable(render: NodeViewRenderer): NodeViewRenderer {
   return (props) => {
     const view = render(props);
-    if (!props.editor.options.editable) (view as { handleEditorUpdate?: () => void }).handleEditorUpdate?.();
+    if (!props.editor.options.editable && "handleEditorUpdate" in view && view.handleEditorUpdate instanceof Function) view.handleEditorUpdate();
     return view;
   };
 }

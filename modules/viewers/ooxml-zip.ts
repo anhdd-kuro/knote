@@ -85,8 +85,8 @@ export function zipParts(
       });
       zip.readEntry();
     };
-    if (typeof source === "string") openZip(source, options, read);
-    else fromBuffer(source, options, read);
+    if (Buffer.isBuffer(source)) fromBuffer(source, options, read);
+    else openZip(source, options, read);
   });
 }
 

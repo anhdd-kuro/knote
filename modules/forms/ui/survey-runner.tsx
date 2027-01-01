@@ -441,14 +441,15 @@ function Answer({
     case "nps":
     case "scale": {
       const numbers = Array.from({ length: r.max! - r.min! + 1 }, (_, i) => r.min! + i);
-      const columns: CSSProperties & { "--scale-count": number; "--scale-half": number } = {
-        "--scale-count": numbers.length,
-        "--scale-half": numbers.length > 7 ? Math.ceil(numbers.length / 2) : numbers.length,
+      const count = numbers.length;
+      const columns: CSSProperties & { "--scale-columns": string; "--scale-touch-columns": string } = {
+        "--scale-columns": `repeat(${count}, minmax(0, 1fr))`,
+        "--scale-touch-columns": `repeat(${count > 7 ? Math.ceil(count / 2) : count}, minmax(0, 1fr))`,
       };
       return (
         <div className="max-w-155">
           <div
-            className="display-grid gap-1 grid-cols-[repeat(var(--scale-count),minmax(0,1fr))] pointer-coarse:at-sheet:grid-cols-[repeat(var(--scale-half),minmax(0,1fr))]"
+            className="display-grid gap-1 grid-cols-(--scale-columns) pointer-coarse:at-sheet:grid-cols-(--scale-touch-columns)"
             data-survey-scale={q.type}
             role="radiogroup"
             aria-label={label}

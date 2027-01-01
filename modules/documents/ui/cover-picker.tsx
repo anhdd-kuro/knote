@@ -98,7 +98,7 @@ function CoverForm({
   // failure. Without it the dialog offers no removal.
   removeImage?: (fileId: string) => Promise<CommandAnswer>;
   // Back from the trash (file.restore).
-  restoreImage?: (fileId: string) => Promise<unknown>;
+  restoreImage?: (fileId: string) => Promise<CommandAnswer>;
 }) {
   const t = useT();
   const active = useDocumentScope(page.id);
@@ -497,7 +497,7 @@ function CoverForm({
                             className="text-button danger cover-image-remove"
                             disabled={removing}
                             aria-label={t(`„${item.name}“ in den Papierkorb`, `Move to trash: “${item.name}”`)}
-                            onClick={() => void remove(item)}
+                            onClick={() => remove(item).catch(reportError)}
                           >
                             <Trash size={14} aria-hidden />
                             {t("In den Papierkorb", "Move to trash")}

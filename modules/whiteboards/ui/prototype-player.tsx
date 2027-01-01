@@ -3,7 +3,7 @@
 // full screen, and follows the click links of its elements (with hints
 // where one can click, back, restart and Esc). Links are set in the style
 // bar ("Bei Klick → …"); a small badge on the board shows them.
-import { useEffect, useEffectEvent, useRef, useState, useMemo } from "react";
+import { useEffectEvent, useRef, useState, useMemo } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { createPortal } from "react-dom";
 import { ArrowCounterClockwise, ArrowLeft, CursorClick, X } from "@phosphor-icons/react";
@@ -54,8 +54,8 @@ export function PrototypePlayer({
   const content = useMemo(() => (current ? frameContents(current, items).sort((a, b) => (a.z || 0) - (b.z || 0)) : []), [current, items]);
   const spots = useMemo(() => (current ? hotspots(current, items) : []), [current, items]);
   useDialogFocus(root);
-  useEffect(() => {
-    if (!hint) return;
+  useSubscription(() => {
+    if (!hint || !history.length) return () => {};
     const timer = setTimeout(() => setHint(false), 1400);
     return () => clearTimeout(timer);
   }, [hint, history]);

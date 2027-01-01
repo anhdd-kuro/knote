@@ -11,9 +11,8 @@ import { layerHost, takeEscape } from "@/modules/ui/ui/layer-host";
 import { FOCUSABLE } from "@/modules/ui/ui/dialog-focus";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
-import { linkTargetInfo } from "@/modules/editor-kit/ui/page-link-icons-store";
+import { knownPage, linkTargetInfo } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { foreignPageLink, parsePageLocation, pageLocationHash, inAppPageHash, inAppSettingsHash } from "@/modules/ui/page-location";
-import { knownPage } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { stepOf } from "@/modules/settings-kit/navigation-place";
 import { openFromCard, openModeOf, requestOpen, type OpenMode } from "@/modules/settings-kit/open-place";
 import type { ContactCardData } from "@/modules/database-model/database-data";
@@ -34,7 +33,7 @@ type Preview = {
 type Card =
   | { kind: "page"; rect: DOMRect; preview: Preview | null; error?: string }
   // A link to a record of a contacts database (issue #64).
-  | { kind: "contact"; rect: DOMRect; contact: ContactCardData }
+  | { kind: "contact"; host: HTMLElement; rect: DOMRect; contact: ContactCardData }
   | { kind: "person"; rect: DOMRect; name: string; email: string }
   // A link to an issue, pull request or merge request (#654).
   | { kind: "issue"; rect: DOMRect; result: IssuePreviewResult | null };
@@ -160,7 +159,7 @@ export function LinkPreview({
             }
           }
           if (contact) {
-            if (current.current === target) setCard({ kind: "contact", rect, contact });
+            if (current.current === target) setCard({ kind: "contact", host: layerHost(target), rect, contact });
             return;
           }
         }
@@ -371,7 +370,7 @@ export function LinkPreview({
     };
     // In the dialog of its link (a record): beside it the card could neither
     // be clicked nor take the focus.
-    const host = layerHost(current.current);
+    const host = card.host;
     const box = (
       <div ref={contactCard} className="link-preview contact-preview" role="dialog" aria-label={c.name} style={{ top, left }} onMouseLeave={close}>
         <div className="contact-preview-head flex items-center gap-fixed-10">

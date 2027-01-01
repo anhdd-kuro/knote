@@ -8,7 +8,7 @@
 // summary, task suggestions and reply drafts after the notice "Diese Mail
 // wird an den KI-Dienst der Instanz geschickt".
 import { useState } from "react";
-import { CheckSquare, Database, FileText, Sparkle, ListChecks, ArrowBendUpLeft, Info, EnvelopeSimple } from "@phosphor-icons/react";
+import { Sparkle, ListChecks, ArrowBendUpLeft, Info } from "@phosphor-icons/react";
 import type { ParsedMail } from "@/modules/mail/mime";
 import { aiMailText, mailAsMarkdown, taskTextOf } from "@/modules/mail/mail-app/content";
 import { mailCardDate, mailCardFor, mailCardHtml, mailExcerpt, type MailCardAttrs } from "@/modules/document-model/mail-card";

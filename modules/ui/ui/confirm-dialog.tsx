@@ -235,7 +235,7 @@ export function ConfirmHost() {
         if (question?.kind === "which") return details.cancel();
         cancelAfterEvent();
       }}>
-      <Dialog.Portal container={within}>
+      <Dialog.Portal container={within ?? undefined}>
         <Dialog.Backdrop className="modal-overlay confirm-overlay" forceRender data-state={question ? "open" : "closed"} />
         {/* A question: role="alertdialog"; a prompt: role="dialog". */}
         <Dialog.Popup

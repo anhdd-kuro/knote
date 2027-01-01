@@ -30,7 +30,7 @@ export default function PdfPages({ doc, width, name, onOpen, onDrawn }: { doc: P
   const [near, setNear] = useState<ReadonlySet<number>>(new Set());
   useSubscription(() => {
     const el = list.current;
-    if (!el || placeholder === undefined) return () => {};
+    if (!el || !count || placeholder === undefined) return () => {};
     const pages = [...el.querySelectorAll("[data-pdf-page]")];
     if (typeof IntersectionObserver === "undefined") {
       setNear(new Set(pages.map((_, i) => i + 1)));
@@ -182,10 +182,10 @@ function StackedPage({
     return () => {
       setDrawn(false);
       if (el) el.width = el.height = 0;
-      void doc.getPage(number).then((page) => page.cleanup(), () => {});
+      doc.getPage(number).then((page) => page.cleanup()).catch(() => console.warn("PDF page cleanup failed"));
     };
   }, [doc, number, near]);
-  const shape = size ?? placeholder;
+  const dimensions = size ?? placeholder;
   return (
     <button
       type="button"
@@ -195,7 +195,7 @@ function StackedPage({
       // One stop for the whole block with the keyboard: the button in its head.
       tabIndex={-1}
       aria-label={label}
-      style={shape ? { aspectRatio: `${shape.width} / ${shape.height}` } : undefined}
+      style={dimensions ? { aspectRatio: `${dimensions.width} / ${dimensions.height}` } : undefined}
       onClick={() => onOpen(number)}
     >
       <canvas ref={canvas} />

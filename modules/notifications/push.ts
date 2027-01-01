@@ -7,7 +7,7 @@ import { request as httpsRequest } from "node:https";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
-import { and, asc, count, eq, inArray, isNull, lt, lte, or, sql as q } from "drizzle-orm";
+import { and, asc, count, eq, isNull, lt, lte, sql as q } from "drizzle-orm";
 import { all, one, run, id, nowText, sql } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { inlineThreadsTable } from "@/modules/platform/db-schema/inline-threads";
@@ -17,7 +17,6 @@ import { pushDeliveriesTable } from "@/modules/platform/db-schema/push-deliverie
 import { pushSubscriptionsTable } from "@/modules/platform/db-schema/push-subscriptions";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { sessionsTable } from "@/modules/platform/db-schema/sessions";
-import { usersTable } from "@/modules/platform/db-schema/users";
 import { mobilePushRelayTable } from "./db-schema/mobile-push-relay";
 import { pushLiveQueueTable } from "./db-schema/push-live-queue";
 import { pushTestsTable } from "./db-schema/push-tests";
@@ -847,7 +846,7 @@ async function flushPushTests(send: Sender, sendExpo: ExpoSender, sendRelay: Rel
 export function dispatchPush() {
   // Chat apps (modules/notifications/messengers.ts) are queued by the same notifications:
   // sent right away too, not only by their worker's next round.
-  void import("./messengers").then((m) => m.dispatchMessengers()).catch(() => {});
+  import("./messengers").then((m) => m.dispatchMessengers()).catch(() => console.warn("Messenger dispatch failed"));
   return runQueue("push", () => flushPushQueue());
 }
 // Registered at load for the security detection rules, which call

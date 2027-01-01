@@ -30,7 +30,7 @@ export function ViewerLayer({ children }: { children: ReactNode }) {
   // Back to the opener before the viewer leaves the document: the dialog
   // around it takes the focus itself when it finds it gone.
   useLayoutSync(() => {
-    const opener = markFocus();
+    const opener = markFocus(layer.current);
     return () => returnFocus(opener, layer.current);
   }, []);
   if (!host) return null;

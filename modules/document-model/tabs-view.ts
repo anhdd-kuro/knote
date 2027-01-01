@@ -513,14 +513,14 @@ export function tabsNodeView({
   function openMenu() {
     const at = pos();
     if (opened) return closeMenu();
-    if (typeof at !== "number" || !editable()) return;
+    if (at === undefined || !editable()) return;
     const tab = tabsOf(view.state.doc, at)[active];
     if (!tab) return;
     const menu: TabMenu = {
       button: more,
       tabPos: () => {
         const block = pos();
-        return typeof block === "number" ? tabsOf(view.state.doc, block)[tab.index]?.pos : undefined;
+        return block !== undefined ? tabsOf(view.state.doc, block)[tab.index]?.pos : undefined;
       },
       rename: startRename,
       move,

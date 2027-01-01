@@ -6,7 +6,6 @@ import { lazy } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { OFFICE } from "./viewer-kinds";
-import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
 
 const OfficeViewerDialog = lazy(() => loadView(() => import("./office-viewer-dialog"), { viewer: true }));
 

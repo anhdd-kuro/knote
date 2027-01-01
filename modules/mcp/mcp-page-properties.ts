@@ -30,7 +30,7 @@ const available = (defs: PagePropertyDef[]) =>
     name: d.name,
     type: d.type,
     ...(!!d.options.length && { options: d.options }),
-    ...(d.type === "relation" && d.relationPage ? { database: d.relationPage } : {}),
+    ...(!!(d.type === "relation" && d.relationPage) && { database: d.relationPage }),
     ...(isComputedProperty(d.type) && { automatic: true }),
   }));
 const nameList = (defs: PagePropertyDef[]) => {
@@ -94,9 +94,9 @@ export async function setPageProperties(
     }
     const writer = def.type === "relation" ? { user, previous: await pageValue(page.id, def.id) } : undefined;
     if (writer && raw !== null) {
-      const names = Array.isArray(raw) ? raw : [raw];
-      if (names.some((n) => typeof n !== "string")) throw new HttpError(400, `${def.name}: a list of titles or record IDs. Nothing was changed.`);
-      const found = await recordsByName(user, def, page.workspace_id, (names as string[]).filter(Boolean), writer.previous);
+      const names = z.array(z.string()).safeParse(Array.isArray(raw) ? raw : [raw]);
+      if (!names.success) throw new HttpError(400, `${def.name}: a list of titles or record IDs. Nothing was changed.`);
+      const found = await recordsByName(user, def, page.workspace_id, names.data.filter(Boolean), writer.previous);
       if (found.unknown.length) throw new HttpError(400, `${def.name}: no record with this title or ID in the database: ${found.unknown.join(", ")}. Nothing was changed.`);
       if (found.several.length) throw new HttpError(400, `${def.name}: several records have this title, use the record ID: ${found.several.join(", ")}. Nothing was changed.`);
       value = [...new Set([...found.ids, ...found.hidden])];

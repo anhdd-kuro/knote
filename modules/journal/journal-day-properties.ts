@@ -1,6 +1,7 @@
 // The page properties a journal's list shows with each day (#2015): the ones
 // chosen in "Journal einrichten → Übersicht", for all days at once and as
 // one person may read them.
+import type { Row } from "@/modules/shared/record-types";
 import { all } from "@/modules/platform/db";
 import { lockedPageIds } from "@/modules/workspaces/page-locks";
 import { callShareRole, workspaceRoles } from "@/modules/workspaces/permissions";
@@ -15,8 +16,8 @@ type Journal = Pick<Page, "id" | "workspace_id" | "space_id">;
 // names of the records the person may read; records they may not read are
 // left out. A day the person cannot open (no role, protected and locked)
 // brings nothing.
-export async function journalDayProperties(user: Identity, journal: Journal, ids: readonly string[]): Promise<Map<string, Record<string, unknown>>> {
-  const out = new Map<string, Record<string, unknown>>();
+export async function journalDayProperties(user: Identity, journal: Journal, ids: readonly string[]): Promise<Map<string, Row["cells"]>> {
+  const out = new Map<string, Row["cells"]>();
   const defs = await listableProperties(journal, ids);
   if (!defs.length) return out;
   const locked = await lockedPageIds(user, journal.workspace_id);
@@ -31,7 +32,7 @@ export async function journalDayProperties(user: Identity, journal: Journal, ids
       : "SELECT id,NULL created_at,NULL updated_at,NULL created_by,NULL updated_by FROM pages WHERE parent_id=? AND journal_date IS NOT NULL AND deleted_at IS NULL",
     journal.id,
   );
-  const stored = new Map<string, Record<string, unknown>>();
+  const stored = new Map<string, Row["cells"]>();
   for (const v of await all<{ page_id: string; property_id: string; value: string }>(
     "SELECT v.page_id,v.property_id,v.value FROM page_property_values v JOIN pages p ON p.id=v.page_id WHERE p.parent_id=? AND p.journal_date IS NOT NULL AND p.deleted_at IS NULL",
     journal.id,
@@ -49,7 +50,7 @@ export async function journalDayProperties(user: Identity, journal: Journal, ids
     : [];
   const links = await pageLinks(user, journal.workspace_id, linked, open.map((d) => ({ id: d.id, values: stored.get(d.id) ?? {} })), members);
   for (const day of open) {
-    const values: Record<string, unknown> = {};
+    const values: Row["cells"] = {};
     for (const def of defs) {
       const value =
         def.type === "relation"
@@ -57,7 +58,7 @@ export async function journalDayProperties(user: Identity, journal: Journal, ids
           : def.type === "rollup"
             ? links!.text(def, day.id)
             : isInfoProperty(def.type)
-              ? day[def.type as "created_at"]
+              ? day[def.type]
               : stored.get(day.id)?.[def.id];
       if (!isEmptyValue(value)) values[def.id] = value;
     }

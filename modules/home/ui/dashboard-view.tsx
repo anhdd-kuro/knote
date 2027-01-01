@@ -5,7 +5,8 @@
 // only read.
 import { displayDate } from "@/modules/shared/display-date";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useEffect, useCallback, useRef, useState } from "react";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useCallback, useRef, useState } from "react";
 import { isNumber } from "@tiptap/core";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
@@ -156,12 +157,10 @@ export default function DashboardView({
     full: t("Volle Breite", "Full width"),
   } satisfies Record<TileSize, string>;
   // What is there by now, for the undo of an earlier change.
-  const latest = useRef(tiles);
-  useEffect(() => {
-    latest.current = tiles;
-  }, [tiles]);
+  const latest = useLiveRef(tiles);
   async function save(next: Tile[]) {
     const previous = latest.current;
+    if (!previous) return false;
     setTiles(next);
     setSaving(true);
     try {
@@ -181,7 +180,10 @@ export default function DashboardView({
   async function removeTile(tile: Tile) {
     const at = tiles.indexOf(tile);
     const name = tile.title || defaultTitle(tile, dashboard.data[tile.id], typeNames);
-    if (await save(tiles.filter((x) => x.id !== tile.id))) showUndo(t(`Kachel „${name}“ entfernt.`, `Tile “${name}” removed.`), () => save([...latest.current.slice(0, at), tile, ...latest.current.slice(at)]));
+    if (await save(tiles.filter((x) => x.id !== tile.id))) showUndo(t(`Kachel „${name}“ entfernt.`, `Tile “${name}” removed.`), () => {
+      const current = latest.current;
+      if (current) return save([...current.slice(0, at), tile, ...current.slice(at)]);
+    });
   }
   async function replaceTiles(next: Tile[]) {
     const previous = tiles;
@@ -491,7 +493,7 @@ function TileBody({
         <p className="dashboard-muted">{t("Noch kein Text.", "No text yet.")}</p>
       );
     case "number": {
-      const from = [data.source, data.view as string, data.field].filter(Boolean).join(" · ");
+      const from = [data.source, data.view, data.field].filter(Boolean).join(" · ");
       return (
         <div className="dashboard-number flex flex-col gap-fixed-6">
           {/* The records that were counted: the tile's view with its filters (#1826). */}

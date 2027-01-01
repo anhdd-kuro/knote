@@ -712,8 +712,8 @@ export default function RichTextEditor({
   // The options keep the first render's words (above): a new name, or an
   // error in place of the hint, goes to the element itself.
   useLayoutSync(() => {
-    const dom = editorRef.current?.view?.dom;
-    if (!dom) return;
+    const dom = editor?.view?.dom;
+    if (!dom || !wrap.current) return;
     for (const [name, text] of [["aria-label", label], ["data-placeholder", placeholder], ["aria-describedby", describedBy], ["aria-invalid", invalid ? "true" : ""]] as const)
       if (text) dom.setAttribute(name, text);
       else dom.removeAttribute(name);

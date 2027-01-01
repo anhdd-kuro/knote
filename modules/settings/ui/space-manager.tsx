@@ -16,7 +16,7 @@ import { errorMessage } from "@/modules/platform/error-message";
 import { spacePageModeOf, spacePageModeSchema, type SpacePageMode } from "@/modules/shared/page-mode";
 import { ownLibrary } from "@/modules/workspaces/workspace-navigation";
 import { counted } from "@/modules/i18n/counted";
-import { api } from "@/modules/ui/ui/ui";
+import { api, reportError } from "@/modules/ui/ui/ui";
 import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { useChanged } from "@/modules/ui/ui/use-changed";
 // "Wer hat Zugriff" (#816), for workspace owners: loaded with the dialog.
@@ -172,7 +172,7 @@ export function SpaceManager({
     } catch (error) {
       setError(errorMessage(error) ?? "");
       // Saved, but not moved: what is behind the dialog shows the former.
-      if (updated) void onDone();
+      if (updated) onDone().catch(reportError);
     } finally {
       setBusy(false);
     }

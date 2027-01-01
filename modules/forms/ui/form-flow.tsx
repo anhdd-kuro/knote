@@ -7,7 +7,7 @@ import { serverMessage } from "@/modules/i18n/server-message";
 // draft to continue later (form-draft.tsx). Also the parts surveys share:
 // the thank-you screen (placeholders, redirect), the page flow and the
 // buttons under a page.
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useRef, useState, useMemo } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { DraftControls, type Draft } from "./form-draft";
 import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
@@ -80,8 +80,8 @@ export function FormThanks({
   // "Hier bleiben": the timer is off, the address stays as a button.
   const [stopped, setStopped] = useState(false);
   const held = stay || stopped;
-  useEffect(() => {
-    if (!target || preview || held) return;
+  useSubscription(() => {
+    if (!target || preview || held) return () => {};
     const timer = setTimeout(() => location.assign(target), delay * 1000);
     return () => clearTimeout(timer);
   }, [target, delay, preview, held]);

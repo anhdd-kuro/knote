@@ -1,4 +1,4 @@
-import type { Role, Field } from "@/modules/shared/record-types";
+import type { Role, Field, Filter, FilterGroup } from "@/modules/shared/record-types";
 export type { Role, FieldType, Field, Row } from "@/modules/shared/record-types";
 import type { CommentNode } from "@/modules/shared/comment-content-types";
 import type { Locale } from "@/modules/i18n/i18n";
@@ -173,7 +173,6 @@ export type Page = {
   // only its creator reads it (modules/templates/template-drafts.ts).
   template_draft?: string | null;
 };
-import type { Filter, FilterGroup } from "./record-types";
 export type { Filter, FilterGroup, FilterNode } from "./record-types";
 export type View = {
   default?: boolean;

@@ -271,7 +271,8 @@ function say(de: Part[] | string, en: Part[] | string): [string, string] {
 
 type Rule = (x: RecommendationInput, t: Thresholds) => Recommendation | null;
 const make = (id: RecommendationId, level: Recommendation["level"], title: [string, string], reason: [string, string] | Sentence[], action: [string, string], link: [string, string], debug?: Recommendation["debug"]): Recommendation => {
-  const reasons = typeof reason[0] === "string" ? [reason as [string, string]] : (reason as Sentence[]);
+  const single = (value: [string, string] | Sentence[]): value is [string, string] => typeof value[0] === "string";
+  const reasons: Sentence[] = single(reason) ? [reason] : reason;
   return {
     id,
     group: RECOMMENDATION_GROUP[id],

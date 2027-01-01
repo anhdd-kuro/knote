@@ -136,7 +136,7 @@ export function blocksToTabs(trn: Transaction, from: number, to: number, fallbac
     if (!parts.length) parts.push({ title: "", content: [] });
     parts[parts.length - 1].content.push(block);
   }
-  const tabs = parts.slice(0, MAX_TABS).map((part, i) => newTab(schema, part.title || fallbackTitle(i + 1), part.content, { color: tabColor(part.color) }));
+  const tabs = parts.slice(0, MAX_TABS).map((part, i) => newTab(schema, part.title || fallbackTitle(i + 1), part.content, { color: tabColor(z.string().safeParse(part.color).data) }));
   // More tabs than allowed: the rest goes into the last one.
   for (const part of parts.slice(MAX_TABS)) {
     const last = tabs[tabs.length - 1];

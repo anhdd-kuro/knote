@@ -13,7 +13,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { ChatCircle, X, Plus } from "@phosphor-icons/react";
 import { parsePageLocation, pageLocationHash } from "@/modules/ui/page-location";
 import { leaveTo } from "@/modules/settings-kit/history-nav";
-import { api, Modal } from "@/modules/ui/ui/ui";
+import { reportError, api, Modal } from "@/modules/ui/ui/ui";
 import EmojiPicker from "@/modules/ui/ui/emoji-picker";
 import { commentDraftKey, readCommentDrafts, saveCommentDrafts } from "@/modules/comments/comment-drafts";
 import { flushOpenDocuments } from "@/modules/document-model/document-flush";
@@ -703,7 +703,7 @@ function DocumentComments({
         saveReply(shown.id, { ...next, id: crypto.randomUUID() });
       }}
       onReact={setReaction}
-      onDelete={(message) => void deleteMessage(message)}
+      onDelete={(message) => { deleteMessage(message).catch(reportError); }}
       passage={!!range(shown)}
       onGoToText={() => goToText(shown)}
       onBack={

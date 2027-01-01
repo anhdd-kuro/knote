@@ -55,11 +55,11 @@ export const isComputedProperty = (type: string) => type === "rollup" || isInfoP
 export type LinkConfig = { relationPage?: string; showWithSubPages?: boolean; relationField?: string; rollupField?: string; aggregate?: RollupAggregate };
 export const isLinkProperty = (type: string) => type === "relation" || type === "rollup";
 export function linkConfig(source: LinkConfig & { type: string }): LinkConfig {
-  if (source.type === "relation") return source.relationPage ? { relationPage: source.relationPage, ...(source.showWithSubPages ? { showWithSubPages: true } : {}) } : {};
+  if (source.type === "relation") return source.relationPage ? { relationPage: source.relationPage, ...(!!(source.showWithSubPages) && { showWithSubPages: true }) } : {};
   if (source.type !== "rollup") return {};
   return {
-    ...(source.relationField ? { relationField: source.relationField } : {}),
-    ...(source.rollupField ? { rollupField: source.rollupField } : {}),
+    ...(!!(source.relationField) && { relationField: source.relationField }),
+    ...(!!(source.rollupField) && { rollupField: source.rollupField }),
     aggregate: source.aggregate || "count",
   };
 }
@@ -342,7 +342,7 @@ export function matchesPropertyFilter(
     case "multiselect":
       return Array.isArray(value) && value.some((v) => fold(String(v)) === fold(filter.value));
     case "rollup": {
-      const as = typeof value === "number" ? "number" : /^\d{4}-\d{2}-\d{2}/.test(String(value)) ? "date" : null;
+      const as = z.number().safeParse(value).success ? "number" : /^\d{4}-\d{2}-\d{2}/.test(String(value)) ? "date" : null;
       if (as && matchesPropertyFilter({ type: as }, value, filter)) return true;
       return as === null && filter.op === "eq" && fold(String(value)).includes(fold(filter.value));
     }

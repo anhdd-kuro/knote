@@ -607,10 +607,9 @@ export function fromGoogle(item: GoogleEvent): RemoteEvent {
   }
   const description = item.description || "";
   const html = HTML_TAG.test(description);
-  const row = item.extendedProperties?.private?.flowplanRow;
-  return {
+  const row = z.string().safeParse(item.extendedProperties?.private?.flowplanRow).data;
+  const event: RemoteEvent = {
     ...base,
-    ...(typeof row === "string" ? { row } : {}),
     deleted: false,
     title: (item.summary || "").slice(0, 500),
     allDay,
@@ -624,6 +623,8 @@ export function fromGoogle(item: GoogleEvent): RemoteEvent {
       .map((a) => ({ email: String(a.email).toLowerCase(), name: a.displayName || "" }))
       .slice(0, 200),
   };
+  if (row !== undefined) event.row = row;
+  return event;
 }
 function toGoogle(event: EventContent, zone: string, rowId: string, link: string) {
   const time = (value: string, allDay: boolean): Record<string, string | null> =>
@@ -757,9 +758,8 @@ export function fromGraph(item: GraphEvent): RemoteEvent {
   const body = item.body?.content || "";
   const text = item.body?.contentType === "html" ? htmlToText(body) : body;
   const row = rowInFooter(text);
-  return {
+  const event: RemoteEvent = {
     ...base,
-    ...(row ? { row } : {}),
     deleted: false,
     title: (item.subject || "").slice(0, 500),
     allDay,
@@ -772,6 +772,8 @@ export function fromGraph(item: GraphEvent): RemoteEvent {
       .map((a) => ({ email: String(a.emailAddress!.address).toLowerCase(), name: a.emailAddress!.name || "" }))
       .slice(0, 200),
   };
+  if (row) event.row = row;
+  return event;
 }
 function toGraph(event: EventContent, link: string) {
   const time = (value: string) => ({ dateTime: event.allDay ? `${value}T00:00:00` : `${value.slice(0, 16)}:00`, timeZone: "UTC" });
@@ -1019,9 +1021,8 @@ function davEvents(url: string, ics: string, etag: string, zone: string): Remote
     if (o.cancelled) return goneEvent(id);
     // An occurrence of a series is not the one event a record was sent as.
     const row = o.rid ? undefined : (rowInFooter(o.description) ?? xRow);
-    return {
+    const event: RemoteEvent = {
       id,
-      ...(row ? { row } : {}),
       deleted: false,
       title: o.title,
       allDay: o.allDay,
@@ -1035,6 +1036,8 @@ function davEvents(url: string, ics: string, etag: string, zone: string): Remote
       show: o.show,
       etag,
     };
+    if (row) event.row = row;
+    return event;
   });
 }
 // Whether the original start of an occurrence id lies in the sync window:
@@ -1452,7 +1455,7 @@ export async function calendarSyncStatus(user: Identity, pageId?: string | null)
       // Records of the view the last run left out, by reason (#965).
       unsynced: unsyncedIn(m.sync_token),
       // A run is under way, on whichever process, and how far it is.
-      syncing: m.lease > Date.now() ? { done: null, total: null, ...(JSON.parse(m.progress || "{}") as { done?: number; total?: number }) } : null,
+      syncing: m.lease > Date.now() ? { done: null, total: null, ...z.object({ done: z.number().optional(), total: z.number().optional() }).parse(JSON.parse(m.progress || "{}")) } : null,
     })),
   };
 }
@@ -1546,10 +1549,16 @@ async function stillMine(turn: Turn) {
   if (turn.lost || Date.now() >= turn.until) throw new TurnLost();
   if (turn.total) await jobProgress(turn.done / turn.total);
 }
-const giveBack = async (turn: Turn) =>
-  void (await orm.update(calendarSyncMappingsTable).set({ lease: 0, run_id: null, progress: null }).where(ownedTurn(turn)).catch(() => {}));
+async function giveBack(turn: Turn) {
+  await orm.update(calendarSyncMappingsTable)
+    .set({ lease: 0, run_id: null, progress: null })
+    .where(ownedTurn(turn))
+    .catch((error) => captureJobError("calendar", error));
+}
 async function withTurn<T>(turn: Turn, work: () => Promise<T>): Promise<T> {
-  const timer = setInterval(() => void renewTurn(turn).catch(() => {}), RENEW_MS);
+  const timer = setInterval(() => {
+    renewTurn(turn).catch((error) => captureJobError("calendar", error));
+  }, RENEW_MS);
   timer.unref?.();
   try {
     return await work();
@@ -2156,15 +2165,13 @@ async function syncOnce(turn: Turn): Promise<SyncResult> {
     if (more && (result.pushed || result.removed)) result.more = true;
     const stuck = (stored?.refused || []).some((rowId) => refused.has(rowId));
     if (stuck) console.error(`Calendar sync: the calendar keeps refusing writes (mapping ${mapping.id})`);
+    const nextToken: StoredToken = { token: changes.token, since };
+    if (refused.size) nextToken.refused = [...refused].slice(0, 200);
+    if (Object.keys(result.unsynced).length) nextToken.unsynced = result.unsynced;
     // The rest, or another view the sync was moved to meanwhile, is due at once.
     await orm.update(calendarSyncMappingsTable)
       .set({
-        sync_token: JSON.stringify({
-          token: changes.token,
-          since,
-          ...(refused.size ? { refused: [...refused].slice(0, 200) } : {}),
-          ...(Object.keys(result.unsynced).length ? { unsynced: result.unsynced } : {}),
-        }),
+        sync_token: JSON.stringify(nextToken),
         last_sync_at: Date.now(),
         last_error: stopped && !result.pushed && !result.removed ? stopped.message : stuck ? REFUSED : null,
         failures: 0,
@@ -2174,7 +2181,7 @@ async function syncOnce(turn: Turn): Promise<SyncResult> {
     return result;
   } catch (error) {
     // Ended while it ran (its records can no longer be linked), or no longer its turn.
-    if (!(error instanceof HttpError) && !turn.lost) await renewTurn(turn).catch(() => {});
+    if (!(error instanceof HttpError) && !turn.lost) await renewTurn(turn).catch((failure) => captureJobError("calendar", failure));
     if (turn.lost || error instanceof TurnLost) return result;
     const message = error instanceof HttpError ? error.message : "Die Synchronisierung ist fehlgeschlagen.";
     if (!(error instanceof HttpError)) console.error("Calendar sync", error);
@@ -2207,8 +2214,13 @@ async function syncAll(turn: Turn): Promise<SyncResult> {
 // before, by which the end is known in the status (modules/calendar/calendar-sync-view.ts
 // → syncEnd). `schedule` as for launchJob (modules/platform/background-jobs.ts); the first
 // one is recorded as a job. While another run has the mapping, that one goes on.
-export async function startOwnSync(user: Identity, input: unknown, schedule: (task: () => Promise<void>) => void = (task) => void setImmediate(task)) {
-  const mid = z.object({ id: z.uuid() }).parse(input).id;
+const runInput = z.object({ id: z.uuid() });
+export async function startOwnSync(user: Identity, input: Parameters<typeof runInput.parse>[0], schedule: (task: () => Promise<void>) => void = (task) => {
+  setImmediate(() => {
+    task().catch((error) => captureJobError("calendar", error));
+  });
+}) {
+  const mid = runInput.parse(input).id;
   const [m] = await orm
     .select({
       calendar_name: calendarSyncMappingsTable.calendar_name,
@@ -2225,7 +2237,9 @@ export async function startOwnSync(user: Identity, input: unknown, schedule: (ta
   turn.started = true;
   const work = () => withTurn(turn, () => syncAll(turn));
   try {
-    if (m.last_sync_at) schedule(async () => void (await work().catch((error) => captureJobError("calendar", error))));
+    if (m.last_sync_at) schedule(async () => {
+      await work().catch((error) => captureJobError("calendar", error));
+    });
     else await launchJob(user, "calendar", m.calendar_name, work, schedule);
   } catch (error) {
     await giveBack(turn);
@@ -2262,7 +2276,7 @@ export async function syncDueCalendars(now = Date.now()) {
       }
       if (!due.length) break;
       await forEachLimited([...accounts.values()], ACCOUNTS_AT_ONCE, async (ids) => {
-        for (const mid of ids) if (!dutiesStopped()) await syncCalendarMapping(mid).catch(() => {});
+        for (const mid of ids) if (!dutiesStopped()) await syncCalendarMapping(mid).catch((error) => captureJobError("calendar", error));
       });
       if (dutiesStopped() || (await workersPaused())) break;
     }

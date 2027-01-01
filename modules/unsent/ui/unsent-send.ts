@@ -45,7 +45,7 @@ async function request(userId: string, url: string, body: z.core.$loose["in"] | 
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     cache: "no-store",
-    headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: userId, "X-Flowplan-Offline": "1", ...(known ? formatHeaders : {}), ...(!!key && { [IDEMPOTENCY_HEADER]: key }) },
+    headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: userId, "X-Flowplan-Offline": "1", ...(!!(known) && formatHeaders), ...(!!key && { [IDEMPOTENCY_HEADER]: key }) },
     ...(!!body && { body: JSON.stringify(body) }),
   });
   const data: AnswerBody | null = await response.json().catch(missed("Unsent changes got no readable answer"));
@@ -206,8 +206,8 @@ async function round(userId: string, force: boolean) {
 // Another window at it: what is due is its business, "Jetzt senden" waits for
 // it to finish.
 export const sendUnsentNow = oneRound(async (userId, force) => {
-  const locks = (navigator as { locks?: LockManager }).locks;
-  if (locks) await locks.request(`flowplan:unsent:${userId}`, { ifAvailable: !force }, async (lock) => void (lock && (await round(userId, force))));
+  const locks = navigator.locks;
+  if (locks) await locks.request(`flowplan:unsent:${userId}`, { ifAvailable: !force }, async (lock) => { if (lock) await round(userId, force); });
   else await round(userId, force);
 });
 

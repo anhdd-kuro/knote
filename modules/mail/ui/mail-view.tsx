@@ -438,15 +438,8 @@ function MailWorkspace({ place }: { place: MailPlace }) {
 
   // A discarded draft wanted back opens here, unless another mail is being written.
   const composing = useLiveRef(!!compose);
-  const shown = useRef(false);
-  useSubscription(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
   const reopenDraft = (draft: ComposeDraft) => {
-    if (!shown.current || composing.current) return false;
+    if (composing.current !== false) return false;
     setCompose(draft);
     return true;
   };
@@ -491,7 +484,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   // Sending: the undo toast, and the draft back on "Rückgängig" or failure –
   // offered while another one is being written, or on another page.
   useSubscription(() => {
-    const failed = (here: boolean) => (job: SendJob, error: unknown) => {
+    const failed = (here: boolean): SendFailed => (job, error) => {
       const text = mailErrorText(error, t, ctx.boot);
       const draft = sendDrafts.get(job);
       if (draft && (!here || composing.current)) return offerDraft({ draft, text, open: openDraft });
@@ -505,7 +498,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
         failed(false),
       );
     },
-    [runtime, t, ctx.boot, openDraft],
+    [runtime, t, ctx.boot, openDraft, composing],
   );
   // Notices of organising: sent later, back from snoozing, no answer.
   useSubscription(() => {
@@ -612,28 +605,31 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   // A message no row has (a link, an older one): its envelope alone. The open
   // one that leaves the rows (a search begins or ends, another device moved
   // it) stays as it was when it is still in its folder.
-  const showEnvelope = useEffectEvent(() => {
-    if (!selectedKey || !place.uid || !messageAccount || !known) return () => {};
+  const showEnvelope = useEffectEvent((source: MailRuntime, key: string, row: ListedEnvelope | null, missing: boolean) => {
+    if (!place.uid || !messageAccount) return () => {};
     const since = snapshot.changes.seq;
-    if (listed) {
-      setOpened({ key: selectedKey, envelope: listed, since });
+    if (row) {
+      setOpened({ key, envelope: row, since });
       return () => {};
     }
     let live = true;
     // Moved or deleted here: the cache may have it until the server has done it.
-    const left = !selected && !!last?.envelope;
-    const answer = (envelope: ListedEnvelope | null, error?: unknown) => {
+    const left = missing && !!last?.envelope;
+    const answer = (envelope: ListedEnvelope | null, error?: Error) => {
       // The one shown knows more than the cache (a flag on its way to the server).
-      if (!live || (selected && (envelope || error))) return;
-      setOpened(left ? { key: selectedKey, envelope: null, since } : { key: selectedKey, envelope, since, error });
+      if (!live || (!missing && (envelope || error))) return;
+      setOpened(left ? { key, envelope: null, since } : { key, envelope, since, error });
     };
-    runtime.envelope(messageAccount, unified ? INBOX : place.folder, place.uid).then(answer, (error) => answer(null, error));
+    source.envelope(messageAccount, unified ? INBOX : place.folder, place.uid).then(answer, (error) => answer(null, error));
     return () => {
       live = false;
     };
   });
   const missing = !selected;
-  useSubscription(() => showEnvelope(), [runtime, selectedKey, known, listed, missing]);
+  useSubscription(() => {
+    if (!selectedKey || !known) return () => {};
+    return showEnvelope(runtime, selectedKey, listed, missing);
+  }, [runtime, selectedKey, known, listed, missing]);
 
   const open = useCallback(
     (e: ListedEnvelope | null) => {
@@ -668,12 +664,17 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   };
   // "Rückgängig" brought a mail back as a new one of its folder: searched for again.
   const repeatSearch = useEffectEvent(() => {
-    if (snapshot.movedBack && results) runSearch(results.query);
+    if (results) runSearch(results.query);
   });
   useSubscription(() => {
-    repeatSearch();
-    return () => {};
-  }, [snapshot.movedBack]);
+    let lastMove = runtime.getSnapshot().movedBack;
+    return runtime.subscribe(() => {
+      const move = runtime.getSnapshot().movedBack;
+      if (move === lastMove) return;
+      lastMove = move;
+      repeatSearch();
+    });
+  }, [runtime]);
 
   const replyTo = (kind: ReplyKind, mail: ParsedMail, envelope: ListedEnvelope, aiText?: string) => {
     // A large message was opened without its attachments: forwarding takes the whole one.
@@ -742,7 +743,7 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   // Deletes the chosen rows, or the open mail: into the trash. What would go
   // for good – from the trash, or without one – is asked for first.
   const removing = useRef(false);
-  const moveFailed = (err: unknown) => ctx.notifyError(mailErrorText(err, t, ctx.boot));
+  const moveFailed = (err: Error) => ctx.notifyError(mailErrorText(err, t, ctx.boot));
   const removeMails = async () => {
     const messages = picked.length ? picked.flatMap((r) => r.messages) : selected ? [selected] : [];
     if (!messages.length || removing.current) return;
@@ -788,7 +789,11 @@ function MailWorkspace({ place }: { place: MailPlace }) {
   const menuChoice = rowMenu && picked.length > 1 && picked.includes(rowMenu.row) ? picked : undefined;
   // The bar ends the list: a message shown right now moves above it.
   const choosing = picked.length > 0;
-  useLayoutSync(() => { window.dispatchEvent(new Event("resize")); }, [choosing]);
+  useLayoutSync(() => {
+    if (!choosing) return;
+    window.dispatchEvent(new Event("resize"));
+    return () => { window.dispatchEvent(new Event("resize")); };
+  }, [choosing]);
   // The bar's button says what it does (once the folders are known).
   const pickedFinal = finalRemoval(picked.flatMap((r) => r.messages), snapshot.folders);
 

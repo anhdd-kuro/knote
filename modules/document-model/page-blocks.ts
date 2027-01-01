@@ -59,11 +59,12 @@ export const subPagesAttribute = (raw: z.input<typeof blockSettings>) => {
 export function recentConfig(raw: z.input<typeof blockSettings>): RecentConfig {
   const o = blockSettings.parse(raw);
   const limit = Number(o.limit);
+  const list = DISCOVERY_BLOCKS.find((v) => v === o.list);
   return {
     scope: pick(RECENT_SCOPES, o.scope, "space"),
     limit: pick(RECENT_LIMITS, limit, 10),
     journal: o.journal === true,
-    ...DISCOVERY_BLOCKS.some((v) => v === o.list) ? { list: DISCOVERY_BLOCKS.find((v) => v === o.list) } : {},
+    ...(!!list && { list }),
   };
 }
 export const recentAttribute = (raw: z.input<typeof blockSettings>) => {
@@ -76,15 +77,15 @@ export const recentAttribute = (raw: z.input<typeof blockSettings>) => {
 // the page itself is in. Displays: the contents as a list, or cards with covers.
 export const LIBRARY_VIEWS = ["list", "covers"] as const;
 export type LibraryNavConfig = { shelf?: string; book?: string; view: (typeof LIBRARY_VIEWS)[number] };
-const uuid = (value: unknown) => (typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value.toLowerCase() : "");
-export function libraryNavConfig(raw: unknown): LibraryNavConfig {
+const uuid = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i).toLowerCase().catch("");
+export function libraryNavConfig(raw: z.input<typeof blockSettings>): LibraryNavConfig {
   const o = blockSettings.parse(raw);
   const view = pick(LIBRARY_VIEWS, o.view, "list");
-  const book = uuid(o.book),
-    shelf = uuid(o.shelf);
+  const book = uuid.parse(o.book),
+    shelf = uuid.parse(o.shelf);
   return book ? { book, view } : shelf ? { shelf, view } : { view };
 }
-export const libraryNavAttribute = (raw: unknown) => JSON.stringify(libraryNavConfig(raw));
+export const libraryNavAttribute = (raw: z.input<typeof blockSettings>) => JSON.stringify(libraryNavConfig(raw));
 // In a copy or an import: the copied book or shelf; others stay as they are.
 export function remapLibraryNav(attrs: Record<string, string>, pages: ReadonlyMap<string, string>, spaces?: ReadonlyMap<string, string>) {
   if (!attrs["data-library-nav"]) return attrs;

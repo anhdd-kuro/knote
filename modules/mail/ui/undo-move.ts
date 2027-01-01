@@ -10,7 +10,7 @@ type T = (de: string, en: string) => string;
 
 // `work`: the moves just started; shown once they are done, so that a
 // failed one says so instead. Rejects when one of them failed.
-export async function moving(runtime: MailRuntime, work: Promise<MovedMail | null>[], t: T, onError: (error: unknown) => void) {
+export async function moving(runtime: MailRuntime, work: Promise<MovedMail | null>[], t: T, onError: (error: Error) => void) {
   const done = await Promise.allSettled(work);
   const moved = done.flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
   const failed = done.find((r) => r.status === "rejected");
@@ -26,7 +26,7 @@ export async function moving(runtime: MailRuntime, work: Promise<MovedMail | nul
       const back = await Promise.all(moved.map((m) => runtime.moveBack(m)));
       if (back.includes(false)) onError(new Error(t("Die Mail liegt nicht mehr dort, wohin sie verschoben wurde.", "The mail is no longer where it was moved to.")));
     } catch (error) {
-      onError(error);
+      onError(error instanceof Error ? error : new Error("Mail move failed"));
     }
   });
 }

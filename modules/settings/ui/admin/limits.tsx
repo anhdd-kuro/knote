@@ -6,6 +6,7 @@
 import { useRef } from "react";
 import { Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { reportError } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { ResponsiveTable, SaveState, useSaveState } from "@/modules/ui/ui/form-primitives";
@@ -218,10 +219,10 @@ function GroupLimits() {
   // first. So the rows as last saved are kept here until their reload is
   // in, and the saves go out one after another, in the order made.
   const pending = useRef(new Map<string, { limits: GroupLimits | null; n: number }>());
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queue = useRef<Promise<boolean | undefined>>(Promise.resolve(undefined));
   const view = data?.groupLimits;
   if (!view) return null;
-  const save = (target: string, limits: GroupLimits | null): Promise<unknown> => {
+  const save = (target: string, limits: GroupLimits | null): Promise<boolean | undefined> => {
     const n = (pending.current.get(target)?.n ?? 0) + 1;
     pending.current.set(target, { limits, n });
     return (queue.current = queue.current.then(() =>
@@ -254,7 +255,7 @@ function GroupLimits() {
   const set = (rule: GroupLimitRule, field: keyof UserLimits, value: number | boolean | null) => {
     const next: GroupLimits = { ...latest(rule), [field]: value };
     if (value === null) delete next[field];
-    save(rule.target, next);
+    save(rule.target, next).catch(reportError);
   };
   // "Zusätzlich (Add-on)": the storage is added on top instead of competing.
   const setMode = (rule: GroupLimitRule, mode: StorageMode) => {
@@ -262,7 +263,7 @@ function GroupLimits() {
     if (mode === "limit") delete next.storageMode;
     // 0 (unlimited) means nothing as an add-on.
     else if (next.storageMb === 0) delete next.storageMb;
-    save(rule.target, next);
+    save(rule.target, next).catch(reportError);
   };
   const members = (target: string) => view.groups.find((g) => g.id === target)?.members;
   return (

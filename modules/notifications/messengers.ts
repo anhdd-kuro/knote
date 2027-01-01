@@ -32,7 +32,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { z } from "zod";
-import { and, count as countRows, desc, eq, gt, gte, isNull, lt, lte, sql as q } from "drizzle-orm";
+import { and, count as countRows, desc, eq, gt, gte, isNull, lt, sql as q } from "drizzle-orm";
 import { all, audit, id, one, run, sql } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
@@ -332,7 +332,7 @@ function targetDetail(t: TargetRow, bot: Bot | null): string {
 }
 // What the form for changing a connection starts with (connectMessenger's
 // input without its secrets); a default server stays an empty field.
-function targetFields(t: TargetRow): Record<string, string> {
+function targetFields(t: TargetRow): MessengerTarget["fields"] {
   const c = parseConfig(t.config);
   const own = (url: string | undefined, standard: string) => (url && url !== standard ? url : "");
   switch (t.service) {
@@ -685,7 +685,7 @@ async function sentLastMinute(targetId: string, now: number) {
 // did not take it.
 async function handle(job: Job, bot: Bot | null, services: Record<MessengerService, boolean>, now: number): Promise<number | undefined> {
   const drop = async () => await orm.delete(dl).where(eq(dl.id, job.delivery_id));
-  if (!job.enabled || job.disabled_user || !services[job.service]) return void (await drop());
+  if (!job.enabled || job.disabled_user || !services[job.service]) { await drop(); return; }
   // Per target at most RATE_PER_MINUTE a minute: the rest waits, no attempt lost.
   if ((await sentLastMinute(job.id, now)) >= RATE_PER_MINUTE) {
     // Raw: GREATEST is the dialect's (MAX on SQLite).
@@ -697,13 +697,13 @@ async function handle(job: Job, bot: Bot | null, services: Record<MessengerServi
   let message: MessengerMessage;
   if (job.notification_id) {
     // Read in the app meanwhile, removed, or no longer accessible: not sent.
-    if (!job.n_exists || job.n_read_at) return void (await drop());
+    if (!job.n_exists || job.n_read_at) { await drop(); return; }
     // The whole page row goes to pageRole and isEncryptedPage: raw, so no column is left out.
     const page = job.n_page_id ? (await one<Page>("SELECT * FROM pages WHERE id=?", job.n_page_id)) : undefined;
     const recipient: Identity = { id: job.user_id, disabled: job.disabled_user ?? 0, groups: [], isAdmin: false, name: "", email: "", created_at: "" };
-    if (job.n_page_id && (!page || page.deleted_at || !(await pageRole(recipient, page)))) return void (await drop());
+    if (job.n_page_id && (!page || page.deleted_at || !(await pageRole(recipient, page)))) { await drop(); return; }
     if (job.n_row_id && !(await orm.select({ one: q`1` }).from(rowsTable).where(and(eq(rowsTable.id, job.n_row_id), eq(rowsTable.page_id, job.n_page_id!))).limit(1)).length)
-      return void (await drop());
+      { await drop(); return; }
     message = await notificationMessage(
       { body: job.n_body, kind: job.n_kind, subtype: job.n_subtype, params: job.n_params, page_id: job.n_page_id, row_id: job.n_row_id, thread_id: job.n_thread_id, link: job.n_link },
       locale,

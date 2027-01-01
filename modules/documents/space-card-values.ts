@@ -1,3 +1,4 @@
+import type { Row } from "@/modules/shared/record-types";
 import { z } from "zod";
 import { and, eq, inArray } from "drizzle-orm";
 import { HttpError } from "@/modules/platform/http-error";
@@ -61,7 +62,7 @@ export async function spaceCardValues(user: Identity, spaceId: string, named?: s
 }
 // Relations and rollups among them as text: the linked records' titles and
 // the results as this person reads them (#1972).
-async function linkTexts(user: Identity, space: Space, properties: string[], pageIds: string[], values: Record<string, Record<string, unknown>>) {
+async function linkTexts(user: Identity, space: Space, properties: string[], pageIds: string[], values: Record<string, Row["cells"]>) {
   const defs = await contextProperties(space.workspace_id, space.id);
   const wanted = defs.filter((d) => properties.includes(d.id) && isLinkProperty(d.type));
   if (!wanted.length) return;

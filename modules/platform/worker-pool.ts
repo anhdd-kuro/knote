@@ -258,7 +258,7 @@ function cut(p: Pool, slot: Slot, error: Error) {
   p.slots.delete(slot);
   if (slot.timer) clearTimeout(slot.timer);
   job?.reject(error);
-  void slot.worker.terminate().catch(() => {});
+  slot.worker.terminate().catch(() => console.warn("Worker termination failed"));
   pump(p);
 }
 // Work that only reads and leaves nothing behind: ended with its thread

@@ -210,7 +210,7 @@ export function listsFromWordHtml(html: string): string {
   const levelOf = (el: Element | null) => Number(/mso-list:\s*l\d+\s+level(\d+)/i.exec(el?.getAttribute("style") || "")?.[1] ?? 0);
   // The open lists, the outermost first.
   let open: { level: number; list: Element }[] = [];
-  for (const p of [...doc.querySelectorAll("p, h1, h2, h3, h4, h5, h6")]) {
+  for (const p of doc.querySelectorAll("p, h1, h2, h3, h4, h5, h6")) {
     const level = levelOf(p);
     const ignored = [...p.querySelectorAll("span")].find((span) => /mso-list:\s*Ignore/i.test(span.getAttribute("style") || ""));
     // Numbered headings stay headings; without a marker it is no item.

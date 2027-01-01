@@ -7,7 +7,7 @@
 type Section = { before: string; after: string; plain: boolean; digits: [number, number, number]; group: boolean; factor: number; exponent: number | null };
 
 // The formats a workbook names by number only (ECMA-376, 18.8.30).
-const BUILTIN: Record<number, string> = {
+const BUILTIN = new Map(Object.entries({
   1: "0",
   2: "0.00",
   3: "#,##0",
@@ -21,8 +21,8 @@ const BUILTIN: Record<number, string> = {
   40: "#,##0.00;-#,##0.00",
   48: "0.0E+0",
   49: "@",
-};
-export const builtinCode = (id: number) => BUILTIN[id] ?? "General";
+}));
+export const builtinCode = (id: number) => BUILTIN.get(String(id)) ?? "General";
 
 // A section's literal text and its digits; null: a code this does not read.
 function section(code: string): Section | null {

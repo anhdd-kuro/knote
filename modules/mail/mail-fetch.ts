@@ -99,7 +99,7 @@ const rowOf = (userId: string, account: string) => one<Row>("SELECT * FROM mail_
 // null: the instance's key is another one (a backup restored elsewhere).
 function openSignIn(row: Row): MailSignIn | null {
   try {
-    return JSON.parse(openSecret(row.signin, place(row.user_id, row.account_id))) as MailSignIn;
+    return z.object({ host: signIn.host, user: signIn.user, password: signIn.password }).parse(JSON.parse(openSecret(row.signin, place(row.user_id, row.account_id))));
   } catch {
     return null;
   }
@@ -121,13 +121,13 @@ export async function mailFetchStatus(userId: string): Promise<MailFetchStatus[]
   }));
 }
 
-const REFUSED: Record<MailFetchFailure, string> = {
+const REFUSED = {
   auth: "Der Mailserver hat die Anmeldung abgelehnt.",
   tls: "Das Zertifikat des Mailservers wurde abgelehnt.",
   host: "Der Flowplan-Server darf sich mit diesem Mailserver nicht verbinden.",
   network: "Der Mailserver ist vom Flowplan-Server aus nicht erreichbar.",
   busy: "Das Mail-Limit ist gerade ausgeschöpft. Bitte später erneut versuchen.",
-};
+} satisfies Record<MailFetchFailure, string>;
 
 export async function changeMailFetch(user: Identity, policy: MailClientPolicy, input: MailFetchInput, now = Date.now()): Promise<MailFetchStatus[]> {
   if (input.action === "off") await run("DELETE FROM mail_fetch WHERE user_id=? AND account_id=?", user.id, input.accountId);
@@ -190,7 +190,10 @@ async function handOver(user: Identity, policy: MailClientPolicy, input: Extract
 }
 
 async function switchAttachments(user: Identity, policy: MailClientPolicy, input: Extract<MailFetchInput, { action: "attachments" }>) {
-  if (!input.on) return void (await run("UPDATE mail_fetch SET attachments=0,note=NULL,uid_validity=NULL,last_uid=NULL WHERE user_id=? AND account_id=?", user.id, input.accountId));
+  if (!input.on) {
+    await run("UPDATE mail_fetch SET attachments=0,note=NULL,uid_validity=NULL,last_uid=NULL WHERE user_id=? AND account_id=?", user.id, input.accountId);
+    return;
+  }
   const row = await rowOf(user.id, input.accountId);
   if (!row) throw new HttpError(409, "Schalte zuerst den Mail-Abruf auf dem Server ein.");
   if (row.attachments) return;
@@ -354,15 +357,21 @@ async function identityOf(userId: string): Promise<Identity | null> {
   if (!account) return null;
   const groups = (await all<{ group_id: string }>("SELECT group_id FROM group_members WHERE user_id=?", userId)).map((g) => g.group_id);
   // Administrators have no storage limit (modules/admin/user-limits.ts), here as in the browser.
-  return { ...account, groups, isAdmin: (await adminUserIds()).includes(userId) } as Identity;
+  return { ...account, groups, isAdmin: (await adminUserIds()).includes(userId) };
 }
 
 async function check(row: Row, policy: MailClientPolicy, now: number) {
   const own = [row.user_id, row.account_id, row.signin] as const;
   const user = await identityOf(row.user_id);
-  if (!user) return void (await run("DELETE FROM mail_fetch WHERE user_id=?", row.user_id));
+  if (!user) {
+    await run("DELETE FROM mail_fetch WHERE user_id=?", row.user_id);
+    return;
+  }
   const signIn = openSignIn(row);
-  if (!signIn) return void (await run("UPDATE mail_fetch SET state='auth' WHERE user_id=? AND account_id=? AND signin=?", ...own));
+  if (!signIn) {
+    await run("UPDATE mail_fetch SET state='auth' WHERE user_id=? AND account_id=? AND signin=?", ...own);
+    return;
+  }
   const progress: Progress = { uid: null };
   try {
     await withMailbox(row.user_id, policy, signIn, DEADLINE, async (client) => {
@@ -382,7 +391,10 @@ async function check(row: Row, policy: MailClientPolicy, now: number) {
     // Only the kind of a failure of our own code, nothing of the mail.
     if (!(error instanceof MailFetchError)) console.error("[mail-fetch] check failed:", error instanceof Error ? error.name : "error");
     const state = error instanceof MailFetchError ? error.state : "network";
-    if (state === "busy") return void (await run("UPDATE mail_fetch SET next_at=? WHERE user_id=? AND account_id=? AND signin=?", now + CHECK_EVERY, ...own));
+    if (state === "busy") {
+      await run("UPDATE mail_fetch SET next_at=? WHERE user_id=? AND account_id=? AND signin=?", now + CHECK_EVERY, ...own);
+      return;
+    }
     const failures = Number(row.failures) + 1;
     const wait = Math.min(SLOWEST, CHECK_EVERY * 2 ** Math.min(failures, 10));
     await run("UPDATE mail_fetch SET state=?,failures=?,next_at=? WHERE user_id=? AND account_id=? AND signin=?", state, failures, now + wait, ...own);
@@ -418,7 +430,7 @@ export async function mailFetchRound(now = Date.now()) {
   return checked;
 }
 
-const holder = globalThis as unknown as { flowplanMailFetch?: { timer: ReturnType<typeof setInterval>; busy: boolean } };
+const holder: typeof globalThis & { flowplanMailFetch?: { timer: ReturnType<typeof setInterval>; busy: boolean } } = globalThis;
 export function startMailFetchWorker() {
   if (holder.flowplanMailFetch) return;
   const state = {
@@ -426,9 +438,9 @@ export function startMailFetchWorker() {
     timer: setInterval(() => {
       if (state.busy) return;
       state.busy = true;
-      void leaderDuty("mail-fetch", async () => ((await workersPaused()) ? 0 : await mailFetchRound()))
+      leaderDuty("mail-fetch", async () => ((await workersPaused()) ? 0 : await mailFetchRound()))
         .catch((error) => console.error("[mail-fetch] round failed:", error instanceof Error ? error.name : "error"))
-        .finally(() => (state.busy = false));
+        .finally(() => { state.busy = false; });
     }, MINUTE),
   };
   state.timer.unref?.();

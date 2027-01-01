@@ -104,13 +104,13 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
   const dialog = useViewerDialog((event) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.key !== "Escape") return;
     // Escape in a filled filter empties it first.
-    const field = event.target as HTMLInputElement | null;
-    if (field?.classList?.contains("sheet-viewer-search") && field.value) return;
+    const field = event.target;
+    if (field instanceof HTMLInputElement && field.classList.contains("sheet-viewer-search") && field.value) return;
     onClose();
   });
 
   const data = state.status === "ready" ? state.data : null;
-  const rows = data?.rows ?? [];
+  const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const columns = data?.columns ?? 0;
   const first = header && rows.length > 1 ? 1 : 0;
   // The rows shown, as indices into `rows`: filtered, then sorted.

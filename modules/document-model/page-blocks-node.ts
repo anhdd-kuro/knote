@@ -24,7 +24,10 @@ export const SubPagesBlock = atomBlock("subPages", "data-sub-pages", '{"depth":1
 export const RecentPagesBlock = atomBlock("recentPages", "data-recent-pages", '{"scope":"space","limit":10,"journal":false}');
 // "Verlinkt von" and "Nicht verlinkte Erwähnungen" (#2011): the block with
 // another list (modules/document-model/page-blocks.ts).
-export const discoveryBlockOf = (config: unknown) => (/"list":"(backlinks|mentions)"/.exec(String(config ?? ""))?.[1] ?? null) as "backlinks" | "mentions" | null;
+export function discoveryBlockOf(config: string | null | undefined): "backlinks" | "mentions" | null {
+  const list = /"list":"(backlinks|mentions)"/.exec(config ?? "")?.[1];
+  return list === "backlinks" || list === "mentions" ? list : null;
+}
 export const LibraryNavBlock = atomBlock("libraryNav", "data-library-nav", '{"view":"list"}');
 
 // A badge's colour (one of the option colours, modules/database-model/option-colors.ts) and text.

@@ -438,7 +438,7 @@ function sanitizedHtml(html: string, transform?: sanitize.Transformer) {
       h4: (tagName, attribs) => {
         const { "data-tab-icon": raw, ...rest } = attribs;
         const icon = tabIcon(raw);
-        return { tagName, attribs: { ...rest, ...(icon ? { "data-tab-icon": icon } : {}) } };
+        return { tagName, attribs: { ...rest, ...(!!icon && { "data-tab-icon": icon }) } };
       },
       // Only a single emoji or symbol stays a callout's symbol, only a
       // colour name of the palette its colour.
@@ -660,7 +660,9 @@ function htmlJsonPart(html: string): DocumentJson {
   }
 }
 // A style attribute's value as the DOM writes it. Few different ones occur.
-const writerRoot = z.custom<HTMLElement>((value) => !!value && typeof value === "object" && "nodeType" in value && value.nodeType === 1 && "appendChild" in value && typeof value.appendChild === "function");
+// DOMSerializer only needs these two factory methods from the document.
+const writerDocument = z.custom<Document>((value) => z.util.isObject(value) && value.createElement instanceof Function && value.createTextNode instanceof Function);
+const writerRoot = z.custom<HTMLElement>((value) => z.util.isObject(value) && "nodeType" in value && value.nodeType === 1 && "appendChild" in value && z.util.getParsedType(value.appendChild) === "function");
 const styles = new Map<string, string>();
 function domStyle(css: string) {
   let written = styles.get(css);
@@ -677,7 +679,7 @@ function domStyle(css: string) {
 export function jsonHtml(json: DocumentJson) {
   const { schema } = serverDom();
   const { document, root } = htmlWriter(domStyle);
-  DOMSerializer.fromSchema(schema).serializeFragment(PMNode.fromJSON(schema, json).content, { document }, writerRoot.parse(root));
+  DOMSerializer.fromSchema(schema).serializeFragment(PMNode.fromJSON(schema, json).content, { document: writerDocument.parse(document) }, writerRoot.parse(root));
   return root.innerHTML;
 }
 export function htmlState(html: string) {
@@ -845,7 +847,7 @@ function independentUpdate(doc: Y.Doc, update: Uint8Array) {
       !(s instanceof Y.Item && (ours(s.origin) || ours(s.rightOrigin) || ours(s.parent))),
   );
 }
-type BlockJson = Record<string, unknown>;
+type BlockJson = DocumentJson;
 // While people write, one document is saved again and again with one block
 // changed: the HTML of its blocks as of the last save, by their content. What
 // a block becomes depends on nothing but its content, so nothing here can be

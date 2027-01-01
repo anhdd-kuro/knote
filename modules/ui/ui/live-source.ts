@@ -9,6 +9,7 @@
 // a moment that doubles with every failure in a row, spread so that not
 // every tab comes at once. close() ends it: the page is left, or its rights
 // are ("revoked").
+import { z } from "zod";
 import { ApiError, heldBySession } from "./ui";
 
 type Source = {
@@ -24,6 +25,7 @@ export type LiveSourceEnv = {
   held: (url: string) => boolean;
   random: () => number;
 };
+const liveMessage = z.string();
 const browser: LiveSourceEnv = {
   open: (url) => {
     const stream = new EventSource(url);
@@ -36,7 +38,8 @@ const browser: LiveSourceEnv = {
     };
     stream.onopen = () => source.onopen?.();
     stream.onmessage = (event) => {
-      if (typeof event.data === "string") source.onmessage?.({ data: event.data });
+      const message = liveMessage.safeParse(event.data);
+      if (message.success) source.onmessage?.({ data: message.data });
     };
     stream.onerror = () => source.onerror?.();
     return source;
@@ -49,7 +52,7 @@ export const LONGEST_MS = 60_000;
 const CLOSED = 2;
 // The answer of a request that stands in for the channel says that this
 // person may not (or no longer) see it: asking on at that pace is no use.
-export const refusedAccess = (error: unknown) => error instanceof ApiError && [401, 403, 404, 410, 423].includes(error.status);
+export const refusedAccess = z.instanceof(ApiError).transform((error) => [401, 403, 404, 410, 423].includes(error.status)).catch(false).parse;
 
 export class LiveSource {
   onopen: (() => void) | null = null;

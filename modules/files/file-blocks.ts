@@ -33,7 +33,7 @@ const STORED = /^\/api\/files\/[a-f0-9-]+$/;
 export const FILE_CARD_KINDS = ["pdf", "model", "html", "sheet", "office"] as const;
 export type FileBlockDisplay = "full" | "compact" | "pages";
 export const isFileCardKind = (kind: FileBlockAttrs["kind"]) => FILE_CARD_KINDS.some((entry) => entry === kind);
-export const fileBlockDisplay = (value: FileBlockAttrs["display"], kind?: unknown): FileBlockDisplay => (value === "full" || (value === "pages" && kind === "pdf") ? value : "compact");
+export const fileBlockDisplay = (value: FileBlockAttrs["display"], kind?: FileBlockAttrs["kind"]): FileBlockDisplay => (value === "full" || (value === "pages" && kind === "pdf") ? value : "compact");
 
 export function fileBlock(file: { url: string; name: string; type: string; alt?: string }): FileBlock {
   const { url, name } = file;

@@ -46,7 +46,7 @@ import { hiddenModulesOf, type FeatureModule } from "@/modules/instance/feature-
 import { moduleLabels } from "@/modules/feature-modules/feature-block-texts";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
-import { ApiError, Avatar, Modal, showNotice } from "@/modules/ui/ui/ui";
+import { ApiError, Avatar, Modal, showNotice, reportError } from "@/modules/ui/ui/ui";
 import { Select, putBack } from "@/modules/ui/ui/select";
 import { useChanged } from "@/modules/ui/ui/use-changed";
 import { SettingsGroup, SettingsRow, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
@@ -474,7 +474,7 @@ export default function UsersSection() {
             <button type="button" className="button" disabled={bulk} onClick={async () => {
               const n = chosen.length;
               if (n === 1 || (await confirmAsk(t(`Sitzungen von ${n} Personen beenden? Alle müssen sich neu anmelden.`, `End the sessions of ${n} people? They all have to sign in again.`), t("Sitzungen beenden", "End sessions"))))
-                void runBulk((u) => ({ action: "admin.revoke", userId: u.id }));
+                await runBulk((u) => ({ action: "admin.revoke", userId: u.id }));
             }}>
               {t("Sitzungen beenden", "End sessions")}
             </button>
@@ -595,8 +595,8 @@ export default function UsersSection() {
           onClose={() => setOpen(null)}
           onMark={markable.has(person.id) ? () => setMarking([person]) : undefined}
           onCancelMark={() => cancelMark(person)}
-          onBlock={() => void block(person)}
-          onConfirm={() => void confirmEmail(person)}
+          onBlock={() => block(person).catch(reportError)}
+          onConfirm={() => confirmEmail(person).catch(reportError)}
         />
       )}
       {marking && (

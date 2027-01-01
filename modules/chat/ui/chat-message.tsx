@@ -5,7 +5,8 @@
 // react, reply in the thread, and the menu: edit, delete, as a task or page,
 // remind me later, pin, copy link.
 import { displayDateTime, displayTime } from "@/modules/shared/display-date";
-import { useEffect, useId, useRef, useState } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { useId, useRef, useState } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { ArrowBendUpLeft, BellRinging, CheckSquare, DotsThree, File as FileIcon, LinkSimple, Lock, PencilSimple, PhoneCall, PushPin, Trash, WebhooksLogo } from "@phosphor-icons/react";
@@ -77,7 +78,7 @@ export function ChatMessageItem({
   // After editing the focus stays with the message (its field is gone).
   const article = useRef<HTMLElement>(null);
   const wasEditing = useRef(false);
-  useEffect(() => {
+  useLayoutSync(() => {
     if (wasEditing.current && !editing && document.activeElement === document.body && usingKeyboard()) article.current?.focus({ preventScroll: true });
     wasEditing.current = !!editing;
   }, [editing]);

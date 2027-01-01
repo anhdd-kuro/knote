@@ -268,7 +268,7 @@ function PipContent({ view, session, lastSpeaker }: { view: SessionView; session
               aria-busy={isStarting(view, "mic") || undefined}
               onClick={() => session.toggleMic().catch(() => showError("unknown"))}
             >
-              {isStarting(view, "mic") ? <CircleNotch size={18} className="spin" aria-hidden /> : view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
+              {isStarting(view, "mic") ? <CircleNotch size={18} className="animate-call-spin" aria-hidden /> : view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
             </button>
             <button
               type="button"
@@ -280,7 +280,7 @@ function PipContent({ view, session, lastSpeaker }: { view: SessionView; session
               aria-busy={isStarting(view, "cam") || undefined}
               onClick={() => session.toggleCam().catch(() => showError("unknown"))}
             >
-              {isStarting(view, "cam") ? <CircleNotch size={18} className="spin" aria-hidden /> : view.cam ? <VideoCamera size={18} /> : <VideoCameraSlash size={18} />}
+              {isStarting(view, "cam") ? <CircleNotch size={18} className="animate-call-spin" aria-hidden /> : view.cam ? <VideoCamera size={18} /> : <VideoCameraSlash size={18} />}
             </button>
           </>
         )}

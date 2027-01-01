@@ -71,7 +71,7 @@ export function nextAllowed(wanted: Wanted, last: { boot: number; page: number }
 // A page opened from the offline copy hears from the service worker once the
 // server answers (public/sw.js): until then it shows the copy.
 function onServerAnswer(run: () => void) {
-  const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+  const worker = navigator.serviceWorker;
   const heard = (event: MessageEvent) => {
     if (event.data?.type === "flowplan-answered") run();
   };

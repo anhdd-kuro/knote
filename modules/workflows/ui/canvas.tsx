@@ -249,8 +249,8 @@ function Flow(props: CanvasProps) {
     else if (e.key === "Escape" && selected) {
       props.onSelect(null);
       // React Flow blurs the node a frame later: it keeps the focus and so the keys.
-      const el = document.activeElement as HTMLElement | null;
-      requestAnimationFrame(() => document.activeElement === document.body && el?.focus());
+      const el = document.activeElement;
+      requestAnimationFrame(() => document.activeElement === document.body && el instanceof HTMLElement && el.focus());
     } else return;
     e.preventDefault();
     e.stopPropagation();

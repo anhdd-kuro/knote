@@ -33,7 +33,7 @@ export async function storeFile(from: string, to: string, { keep = false, rename
     try {
       return rename(from, to);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code !== "EXDEV") throw error;
+      if (!hasCode(error) || error.code !== "EXDEV") throw error;
     }
   const part = `${to}.${process.pid}.part`;
   try {

@@ -366,7 +366,7 @@ async function mirrorUploads(session: SftpSession, folder: string, now: number, 
       } catch (error) {
         if (existsSync(source)) throw error;
         await goneForGood(name);
-        await sftpUnlink(session.sftp, part).catch(() => {});
+        await sftpUnlink(session.sftp, part).catch(() => console.warn("Could not remove incomplete SFTP backup"));
         return false;
       }
       try {

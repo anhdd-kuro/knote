@@ -12,14 +12,13 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { CLIP_AUDIO_BITS, CLIP_MAX_SECONDS, CLIP_VIDEO_BITS, clipBaseType, clipFileName, clipTime, compositeSize, pickClipType, pipRect, type ClipSource } from "@/modules/files/clip-media";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
-import { Modal } from "@/modules/ui/ui/ui";
+import { reportError, Modal } from "@/modules/ui/ui/ui";
 
 type Phase = "choose" | "starting" | "recording" | "done";
 // What one recording holds open. `over`: released, also while the browser still
 // asked for the camera – what it grants after that is switched off at once.
 type Live = { cancelled: boolean; streams: MediaStream[]; timer: number | null; draw: number | null; audio: AudioContext | null; over: boolean };
 const newLive = (): Live => ({ cancelled: false, streams: [], timer: null, draw: null, audio: null, over: false });
-const switchOff = (s: MediaStream) => s.getTracks().forEach((track) => track.stop());
 
 export type RecordedClip = { file: File; seconds: number; source: ClipSource };
 
@@ -235,7 +234,7 @@ export function ClipRecorder({ open, onClose, onUse, useLabel, aside = false }: 
               {clipTime(clip.seconds)} · {(clip.file.size / 1024 / 1024).toLocaleString(LOCALE_TAG, { maximumFractionDigits: 1 })} MB
             </small>
             <div className="modal-actions">
-              <button type="button" className="button" disabled={busy} onClick={() => void again()}>
+              <button type="button" className="button" disabled={busy} onClick={() => { again().catch(reportError); }}>
                 <ArrowCounterClockwise size={16} /> {t("Neu aufnehmen", "Record again")}
               </button>
               <button type="button" className="button primary" disabled={busy} onClick={() => use().catch(console.error)}>

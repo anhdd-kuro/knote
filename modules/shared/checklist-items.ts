@@ -4,7 +4,7 @@ export type ChecklistItem = { text: string; done: boolean };
 export const CHECKLIST_ITEMS_MAX = 100;
 export const CHECKLIST_TEXT_MAX = 500;
 
-export const checklistItems = (value: unknown): ChecklistItem[] => (Array.isArray(value) ? (value as ChecklistItem[]) : []);
+export const checklistItems = <T>(value: T): ChecklistItem[] => (Array.isArray(value) ? value : []);
 
 export const withItemAdded = (items: ChecklistItem[], text: string): ChecklistItem[] => (text.trim() ? [...items, { text: text.trim(), done: false }] : items);
 

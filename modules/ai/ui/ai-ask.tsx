@@ -35,7 +35,7 @@ import { ArrowClockwise, ArrowSquareOut, ArrowUp, CalendarCheck, CaretDown, Chat
 import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { PageIcon, showNotice } from "@/modules/ui/ui/ui";
-import { dismissToast, showUndo } from "@/modules/ui/ui/toast";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { AiActionsPanel, type AiActionsRequest } from "./ai-actions";
 import { AiMarkdown } from "./ai-markdown";

@@ -347,7 +347,7 @@ export function AiWriter({
     document.addEventListener("keydown", key);
     // With the focus in the text: before that dialog hears it.
     const untake = takeEscape((event) => {
-      if (event.target !== document.body && (editor.isDestroyed || !editor.view.dom.contains(event.target as Node))) return false;
+      if (event.target !== document.body && (editor.isDestroyed || !(event.target instanceof Node) || !editor.view.dom.contains(event.target))) return false;
       escape();
     });
     return () => {

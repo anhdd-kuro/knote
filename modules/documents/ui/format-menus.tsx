@@ -103,6 +103,7 @@ export function ColourItems({ editor, onText, onHighlight, onClear }: { editor: 
             key={color}
             role="menuitemradio"
             checked={!!editor?.isActive("textColor", { color })}
+            aria-checked={!!editor?.isActive("textColor", { color })}
             className="color-swatch"
             aria-label={t(`Textfarbe ${names[id]}`, `Text colour ${names[id]}`)}
             title={names[id]}
@@ -120,6 +121,7 @@ export function ColourItems({ editor, onText, onHighlight, onClear }: { editor: 
             key={color}
             role="menuitemradio"
             checked={!!editor?.isActive("highlight", { color })}
+            aria-checked={!!editor?.isActive("highlight", { color })}
             className="color-swatch"
             aria-label={t(`Hintergrund ${names[id]}`, `Background ${names[id]}`)}
             title={names[id]}

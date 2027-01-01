@@ -9,7 +9,8 @@
 // version.
 import "@/modules/workflows/ui/workflow.css";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { useEffect, useRef, useCallback, useState, type KeyboardEvent, type ReactNode, useMemo } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { useRef, useCallback, useState, type KeyboardEvent, type ReactNode, useMemo } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import {
   ArrowClockwise,
@@ -37,7 +38,7 @@ import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { PublishDialog, useMarketplace } from "@/modules/editor-kit/ui/marketplace";
 import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
-import { api } from "@/modules/ui/ui/ui";
+import { reportError, api } from "@/modules/ui/ui/ui";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { isConfigText } from "@/modules/workflows/node-schema";
@@ -461,12 +462,13 @@ function Editor(props: EditorProps) {
 
   const main = useRef<HTMLDivElement>(null);
   const refocus = useRef<{ node?: string } | null>(null);
-  useEffect(() => {
+  useLayoutSync(() => {
     if (!refocus.current) return;
+    if (refocus.current.node && !graph.nodes.some((node) => node.id === refocus.current?.node)) refocus.current = {};
     const id = refocus.current.node && CSS.escape(refocus.current.node);
     refocus.current = null;
     ((id && main.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"], [data-node="${id}"]`)) || main.current)?.focus();
-  });
+  }, [graph.nodes]);
   const deleteNode = (id: string) => {
     const order = orderedNodes(graph);
     const at = order.findIndex((n) => n.id === id);
@@ -613,8 +615,8 @@ function Editor(props: EditorProps) {
                 {state.active && changed !== 0 && (
                   <>
                     <Dropdown.Separator className="dropdown-separator" />
-                    <Dropdown.Item className="dropdown-item danger" onSelect={() => void discard()}>
-                      <Trash /> {t("Verwerfen", "Discard")}
+                    <Dropdown.Item className="dropdown-item" onSelect={() => { discard().catch(reportError); }}>
+                      <Trash className="text-danger" /> <span className="text-danger">{t("Verwerfen", "Discard")}</span>
                     </Dropdown.Item>
                   </>
                 )}

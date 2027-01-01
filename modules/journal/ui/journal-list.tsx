@@ -3,6 +3,7 @@
 // there are several, folding, a jump to a month or year and the order. Only
 // unfolded months are rendered, so a journal of many years stays fast. What
 // a day shows is set up in "Journal einrichten → Übersicht".
+import type { Row } from "@/modules/shared/record-types";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { CaretRight, MapPin } from "@phosphor-icons/react";
@@ -30,7 +31,7 @@ export type JournalDay = {
   words?: number;
   excerpt?: string;
   // The page properties the list shows (#2015), by id.
-  properties?: Record<string, unknown>;
+  properties?: Row["cells"];
 };
 
 const utc = (day: string) => new Date(`${day}T00:00:00Z`);
@@ -100,7 +101,7 @@ export function JournalList({
   const jumpTo = (key: string) => {
     if (!key) return;
     const month = key.length > 4 ? key : years.find((y) => y.key === key)?.months[0].key;
-    fold({ [key.slice(0, 4)]: true, ...(month ? { [month]: true } : {}) });
+    fold({ [key.slice(0, 4)]: true, ...(!!month && { [month]: true }) });
     setJump({ key, at: jump.at + 1 });
   };
   const heading = (key: string, label: string, count: number) => {
@@ -187,7 +188,7 @@ export function JournalList({
 }
 
 const trackerValue = (tracker: Tracker, value: number | boolean, t: (de: string, en: string) => string) =>
-  typeof value === "boolean"
+  value === true || value === false
     ? value
       ? t("Ja", "Yes")
       : ""
@@ -198,7 +199,7 @@ const trackerValue = (tracker: Tracker, value: number | boolean, t: (de: string,
         : `${value.toLocaleString(LOCALE_TAG)}${tracker.unit ? ` ${tracker.unit}` : ""}`;
 
 // Relations and rollups come as text (modules/journal/journal-day-properties.ts).
-function propertyValue(def: PagePropertyDef, value: unknown, members: ListMember[], t: (de: string, en: string) => string) {
+function propertyValue(def: PagePropertyDef, value: NonNullable<JournalDay["properties"]>[string], members: ListMember[], t: (de: string, en: string) => string) {
   if (def.type === "checkbox") return value ? t("Ja", "Yes") : "";
   if (def.type === "relation" || def.type === "rollup") return String(value);
   if (def.type === "date") return formatDateValueHere(String(value), browserZone());
@@ -226,7 +227,7 @@ function DayRow({
   const trackers = settings?.trackers ?? [];
   const mood = trackers.find((tracker) => tracker.kind === "mood");
   const feeling = mood && day.values?.[mood.id];
-  const face = shows(options, "listMood") && typeof feeling === "number" ? moodFaces[feeling - 1] : null;
+  const face = shows(options, "listMood") && feeling !== undefined && feeling !== true && feeling !== false ? moodFaces[feeling - 1] : null;
   const image = shows(options, "listPhoto") ? day.image : null;
   const shown: { id: string; name: string; value: ReactNode }[] = [];
   for (const id of options?.listTrackers ?? []) {

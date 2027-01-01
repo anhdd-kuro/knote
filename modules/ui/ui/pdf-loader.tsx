@@ -125,7 +125,7 @@ export function holdPdf(file: Blob) {
     setTimeout(() => {
       documents.delete(src);
       URL.revokeObjectURL(src);
-      doc.then((d) => d.loadingTask.destroy()).catch(() => undefined);
+      doc.then((d) => d.loadingTask.destroy()).catch(() => console.warn("Local PDF cleanup failed"));
     }, 1000);
   };
   return { src, release };

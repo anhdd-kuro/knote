@@ -124,14 +124,6 @@ function canonical(value: CanvasValue): CanvasValue {
   return value;
 }
 const same = (a: CanvasValue, b: CanvasValue) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
-function plainItems(doc: Y.Doc) {
-  const out = new Map<string, Props>();
-  doc.getMap<unknown>("items").forEach((value, key) => {
-    if (value instanceof Y.Map) out.set(key, value.toJSON());
-  });
-  return out;
-}
-
 type BoardContext = {
   token: string;
   page: Page;
@@ -450,7 +442,7 @@ async function currentCopy(token: string, page: Page, shared: Set<string>, b: Ex
   const items = propsFrom(page.id, board.state);
   if (stored.source_html !== shownAs(projectAll(items, await boardContext(token, page, shared, items)))) return null;
   await touchLive(key, stored);
-  return { state: b64(b.vector && b.generation ? missingFrom(key, stored.state, b.vector) : stored.state), generation: stored.pgen, presence: [] as never[] };
+  return { state: b64(b.vector && b.generation ? missingFrom(key, stored.state, b.vector) : stored.state), generation: stored.pgen, presence: [] };
 }
 // Loads (without `generation`) or synchronises a guest's board: the
 // projection's full state and its generation, like whiteboard.sync.

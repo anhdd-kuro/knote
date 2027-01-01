@@ -2311,7 +2311,7 @@ function migrate(d: DatabaseSync) {
   // modules/documents/page-property-links.ts): page_property_defs.config, the database a
   // relation points to or what a rollup reads. An older version would store
   // a list of records as text, hence the number.
-  if (!(d.prepare("PRAGMA table_info(page_property_defs)").all() as { name: string }[]).some((c) => c.name === "config"))
+  if (!pragmaColumnNames(d, "PRAGMA table_info(page_property_defs)").includes("config"))
     d.exec("ALTER TABLE page_property_defs ADD COLUMN config TEXT");
   // Schema 227, too – reminders of all-day meetings (#1994): users.device_zone,
   // the time zone a person's devices last reported, and sched_day_sent.
@@ -2344,7 +2344,7 @@ function migrate(d: DatabaseSync) {
 // for itself (ms; 0: none runs). progress: how far that run is, as JSON
 // {"done","total"}; NULL: not known yet.
 function migrateCalendarSyncRuns(d: DatabaseSync) {
-  const columns = (d.prepare("PRAGMA table_info(calendar_sync_mappings)").all() as { name: string }[]).map((c) => c.name);
+  const columns = pragmaColumnNames(d, "PRAGMA table_info(calendar_sync_mappings)");
   if (!columns.includes("lease")) d.exec("ALTER TABLE calendar_sync_mappings ADD COLUMN lease INTEGER NOT NULL DEFAULT 0");
   if (!columns.includes("run_id")) d.exec("ALTER TABLE calendar_sync_mappings ADD COLUMN run_id TEXT");
   if (!columns.includes("progress")) d.exec("ALTER TABLE calendar_sync_mappings ADD COLUMN progress TEXT");
@@ -2381,7 +2381,7 @@ function migrateTabSets(d: DatabaseSync) {
 // ("2026-12-10") – per person, as the moment differs, and by the day, so that
 // a trip to another zone does not remind twice.
 function migrateAllDayReminders(d: DatabaseSync) {
-  if (!(d.prepare("PRAGMA table_info(users)").all() as { name: string }[]).some((c) => c.name === "device_zone"))
+  if (!pragmaColumnNames(d, "PRAGMA table_info(users)").includes("device_zone"))
     d.exec("ALTER TABLE users ADD COLUMN device_zone TEXT");
   d.exec(`CREATE TABLE IF NOT EXISTS sched_day_sent(meeting_id TEXT NOT NULL REFERENCES sched_meetings(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,day TEXT NOT NULL,PRIMARY KEY(meeting_id,user_id,day));
     CREATE INDEX IF NOT EXISTS sched_day_sent_user ON sched_day_sent(user_id);`);
@@ -5942,7 +5942,7 @@ export const isUnstorableText = (cause: unknown) => {
 // Refused only for the moment (PostgreSQL): somebody held the row for longer
 // than lock_timeout, or two transactions waited for each other. The same
 // work goes through a little later.
-export const isLockFailure = (e: unknown) => /^(55P03|40P01|40001)$/.test(String((e as { code?: unknown } | null)?.code || ""));
+export const isLockFailure = <T>(e: T) => z.util.isObject(e) && /^(55P03|40P01|40001)$/.test(String(e.code || ""));
 const isUniqueViolation = (cause: unknown) => {
   if (!cause) return false;
   const error: { code?: unknown; message?: unknown } = Object(cause);

@@ -29,7 +29,7 @@
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { eq } from "drizzle-orm";
-import { one, audit } from "@/modules/platform/db";
+import { audit } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { usersTable } from "@/modules/platform/db-schema/users";

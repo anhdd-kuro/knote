@@ -77,7 +77,7 @@ const VIEW_STAGE = cn(
 // The others below the large one: as wide as the panel allows – two or
 // three to a row, more in smaller tiles.
 const VIEW_STRIP = cn(
-  "pointer-coarse:[&:not([data-count=1],[data-count=2],.call-full_*):has(.call-tile-action:nth-child(3))]:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] call-landscape:[.call-full_&]:has-[.call-tile-action:nth-child(3)]:w-35",
+  "pointer-coarse:[&:not([data-count=1],[data-count=2],.call-full_*):has([data-tile-action]:nth-child(3))]:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] call-landscape:[.call-full_&]:has-[[data-tile-action]:nth-child(3)]:w-35",
   "call-view-strip m-0 display-grid list-none grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2 p-0",
   "data-[count=1]:grid-cols-[repeat(2,minmax(0,1fr))] data-[count=2]:grid-cols-[repeat(2,minmax(0,1fr))] data-[count=3]:grid-cols-[repeat(3,minmax(0,1fr))]",
   "[.call-full_&]:flex-none [.call-full_&]:justify-center [.call-full_&]:data-[count]:grid-cols-[repeat(auto-fill,minmax(8.75rem,11.25rem))]",
@@ -99,7 +99,7 @@ function tileActions(small: boolean, shown: boolean): string {
   );
 }
 const TILE_ACTION = cn(
-  "call-tile-action relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))] inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-control border-0 border-none bg-call-action p-0 text-white",
+  "relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))] inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-control border-0 border-none bg-call-action p-0 text-white",
   "not-aria-pressed:hover:bg-call-action-hover aria-pressed:[background:var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
 );
 // A person's tile: its frame's shape, the ring only while the person speaks.
@@ -335,6 +335,7 @@ function TileFrame({
       <span className={tileActions(size === "small", pinned || spotlit)} role="group" aria-label={t(`Aktionen für ${label}`, `Actions for ${label}`)}>
         <button
           type="button"
+          data-tile-action=""
           className={cn(TILE_ACTION, size === "small" && "h-5.5 w-5.5")}
           aria-pressed={pinned}
           title={pinned ? t("Nicht mehr anheften", "Unpin") : t("Für dich anheften", "Pin for yourself")}
@@ -346,6 +347,7 @@ function TileFrame({
         {view.moderator && (
           <button
             type="button"
+            data-tile-action=""
             className={cn(TILE_ACTION, size === "small" && "h-5.5 w-5.5")}
             aria-pressed={spotlit}
             title={spotlit ? t("Hervorheben beenden", "End the spotlight") : t("Für alle hervorheben", "Spotlight for everyone")}
@@ -357,6 +359,7 @@ function TileFrame({
         )}
         <button
           type="button"
+          data-tile-action=""
           className={cn(TILE_ACTION, size === "small" && "h-5.5 w-5.5")}
           title={t("Vollbild (Doppelklick)", "Full screen (double-click)")}
           aria-label={t(`${label} im Vollbild`, `${label} in full screen`)}
@@ -625,6 +628,7 @@ export function ScreenView({
       {zoom.scale > 1 && (
         <button
           type="button"
+          data-tile-action=""
           className={cn(TILE_ACTION, "absolute bottom-1.5 left-1.5 z-2 [.call-frame.small_&]:h-5.5 [.call-frame.small_&]:w-5.5")}
           title={t("Zoom zurücksetzen", "Reset the zoom")}
           aria-label={t("Zoom zurücksetzen", "Reset the zoom")}

@@ -8,7 +8,7 @@ import { useLayoutSync } from "./effects";
 
 function useAttribute(el: Element | null | undefined, name: string, value: string | undefined) {
   useLayoutSync(() => {
-    if (!el || !value) return;
+    if (!el || !value || el.getRootNode({ composed: true }) !== document) return;
     const before = el.getAttribute(name);
     el.setAttribute(name, value);
     return () => {

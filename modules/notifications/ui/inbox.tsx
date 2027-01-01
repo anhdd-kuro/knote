@@ -42,7 +42,7 @@ import {
   Wrench,
   type Icon,
 } from "@phosphor-icons/react";
-import { api, Avatar, friendlyError } from "@/modules/ui/ui/ui";
+import { reportError, api, Avatar, friendlyError } from "@/modules/ui/ui/ui";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
@@ -262,7 +262,7 @@ export function Inbox(props: InboxProps) {
   // A whole group goes for good with one press: asked. A single one does not
   // ask, what it tells about is still there.
   const removeAll = async (list: Item[]) => {
-    if (await confirmDanger(t(`${list.length} Benachrichtigungen entfernen? Sie lassen sich nicht wiederherstellen.`, `Remove ${list.length} notifications? They can't be restored.`), t("Entfernen", "Remove"))) change(list, "delete");
+    if (await confirmDanger(t(`${list.length} Benachrichtigungen entfernen? Sie lassen sich nicht wiederherstellen.`, `Remove ${list.length} notifications? They can't be restored.`), t("Entfernen", "Remove"))) await change(list, "delete");
   };
   const open = (i: Item) => {
     if (i.unread) patchOlder(new Set([i.n.id]), "read");
@@ -539,7 +539,7 @@ export function Inbox(props: InboxProps) {
                 <Checks aria-hidden />
               </button>
             )}
-            <button type="button" className="icon-button" aria-label={t("Alle davon entfernen", "Remove all of these")} title={t("Alle davon entfernen", "Remove all of these")} onClick={() => void removeAll(list)}>
+            <button type="button" className="icon-button" aria-label={t("Alle davon entfernen", "Remove all of these")} title={t("Alle davon entfernen", "Remove all of these")} onClick={() => { removeAll(list).catch(reportError); }}>
               <Trash aria-hidden />
             </button>
           </span>
@@ -554,7 +554,7 @@ export function Inbox(props: InboxProps) {
                   <Checks aria-hidden /> {t("Alle davon als gelesen markieren", "Mark all of these as read")}
                 </Dropdown.Item>
               )}
-              <Dropdown.Item className="dropdown-item" onSelect={() => void removeAll(list)}>
+              <Dropdown.Item className="dropdown-item" onSelect={() => { removeAll(list).catch(reportError); }}>
                 <Trash aria-hidden /> {t("Alle davon entfernen", "Remove all of these")}
               </Dropdown.Item>
             </>

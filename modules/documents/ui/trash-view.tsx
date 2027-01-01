@@ -2,7 +2,7 @@
 // The trash (#123): spaces, pages, records and files (#164) with "Wiederherstellen" and
 // "Endgültig löschen", "Papierkorb leeren" for everything this person may
 // delete, and how long things stay (Administration → Aufbewahrung, modules/documents/trash.ts).
-import { useSubscription, useLayoutSync } from "@/modules/ui/ui/effects";
+import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { documentFailed, useDocumentScope } from "./document-action";
 import { useCallback, useEffectEvent, useRef, useState } from "react";
@@ -25,7 +25,7 @@ import { liveReload } from "@/modules/ui/live-reload";
 
 type Act = (b: Record<string, JsonValue | undefined>) => Promise<CommandAnswer>;
 // Runs what takes the pressed button's row away.
-type Leave = (button: HTMLElement, action: () => Promise<unknown>) => Promise<unknown>;
+type Leave = (button: HTMLElement, action: () => Promise<CommandAnswer>) => Promise<CommandAnswer>;
 type RowEntry = { id: string; title: string; pageId: string; pageTitle: string; deletedAt: string };
 type FileEntry = { id: string; name: string; mime: string; size: number; pageId: string; pageTitle: string; deletedAt: string; cipher?: string; spaceId?: string };
 type Summary = { pages: number; spaces: number; records: number; files?: number; days: number };
@@ -138,17 +138,19 @@ function WorkspaceTrash({
     return done;
   };
   // After every render: the lists below report their new count here.
-  useLayoutSync(() => {
+  const checkFocus = (node: HTMLDivElement | null) => {
+    root.current = node;
+    if (!node) return;
     const rows = leaving.current;
     if (!rows?.length || rows[0].isConnected) return;
     leaving.current = null;
     if (document.activeElement !== document.body) return;
     (rows.find((row) => row.isConnected)?.querySelector("button") ?? heading.current)?.focus();
-  }, [boot.pages, rowCount, fileCount]);
+  };
   const restored = (name: string, open?: { label: string; pageId: string }) =>
     showToast({
       text: t(`„${name}“ wiederhergestellt.`, `“${name}” restored.`),
-      ...(open ? { action: { label: open.label, run: () => onOpenPage(open.pageId) } } : {}),
+      ...(!!open && { action: { label: open.label, run: () => onOpenPage(open.pageId) } }),
     });
   // Trashed sub-pages that go with a page.
   const subpages = (page: Page) => {
@@ -203,7 +205,7 @@ function WorkspaceTrash({
     ].filter((label): label is string => !!label);
   const purgeCount = purging ? subpages(purging) : 0;
   return (
-    <div className="utility-content trash-view" ref={root}>
+    <div className="utility-content trash-view" ref={checkFocus}>
       <div className="utility-title">
         <Trash size={30} />
         <h1 ref={heading} tabIndex={-1}>

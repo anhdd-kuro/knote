@@ -14,7 +14,7 @@ type Kept = { state: Uint8Array; doc: Y.Doc; used: number; items?: ReadonlyMap<s
 const IDLE_MS = 60_000;
 // All boards together, as stored: decoded they take some twenty times that.
 const MAX_BYTES = 2_000_000;
-const store = globalThis as { flowplanDecodedBoards?: Map<string, Kept>; flowplanDecodedBoardsTimer?: ReturnType<typeof setInterval> };
+const store: typeof globalThis & { flowplanDecodedBoards?: Map<string, Kept>; flowplanDecodedBoardsTimer?: ReturnType<typeof setInterval> } = globalThis;
 // The one used last at the end.
 const kept = (store.flowplanDecodedBoards ??= new Map());
 

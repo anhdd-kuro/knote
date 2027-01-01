@@ -99,7 +99,9 @@ export async function livekitTransport(options: LiveKitOptions): Promise<CallTra
     .on(RoomEvent.ActiveSpeakersChanged, () => emit())
     .on(RoomEvent.ConnectionStateChanged, () => emit())
     // Its own new try succeeded: what was switched on or off meanwhile.
-    .on(RoomEvent.Reconnected, () => void sync())
+    .on(RoomEvent.Reconnected, () => {
+      sync().catch(() => console.warn("LiveKit track synchronization failed"));
+    })
     .on(RoomEvent.Disconnected, () => {
       emit();
       if (!closed && !moving) options.onLost?.();
@@ -260,7 +262,7 @@ export async function livekitTransport(options: LiveKitOptions): Promise<CallTra
         emit();
       };
       const next = moves.then(go);
-      moves = next.catch(() => {});
+      moves = next.catch(() => console.warn("LiveKit room move failed"));
       return next;
     },
     connected: () => room.state === "connected",

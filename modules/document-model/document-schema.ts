@@ -1270,7 +1270,7 @@ export const widthStyle = (width: z.input<typeof widthAttribute>) => {
 };
 // data-display on a file card shown at full width (#1000), "pages" on a PDF
 // with all its pages (#2001).
-const displayAttr = (attrs: Record<string, unknown>) => {
+const displayAttr = (attrs: { display?: unknown; kind?: unknown }) => {
   const display = fileBlockDisplay(attrs.display, attrs.kind);
   return display === "compact" ? {} : { "data-display": display };
 };

@@ -62,7 +62,8 @@ const PEOPLE = 10;
 const LISTED_MS = 5_000;
 const LISTED_TABLES = ["rows", "databases", "pages", "calendar_sync_mappings", "calendar_sync_items", "sched_meetings", "sched_attendees"];
 type Listed = { at: number; stamp: number; people: Promise<Map<string, PersonBusy>> };
-const listed = ((globalThis as { flowplanListedBusy?: Map<string, Listed> }).flowplanListedBusy ??= new Map());
+const hub: typeof globalThis & { flowplanListedBusy?: Map<string, Listed> } = globalThis;
+const listed = (hub.flowplanListedBusy ??= new Map());
 function listedBusy(hostIds: string[], workspaceId: string, from: number, to: number, except?: string) {
   if (inTransaction()) return busyOfPeople(hostIds, workspaceId, from, to, { except });
   const key = [workspaceId, from, to, except ?? "", ...hostIds].join(" ");

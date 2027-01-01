@@ -33,7 +33,6 @@ export type MeetingDialogContext = {
   calls?: boolean;
   recording?: boolean;
 };
-type T = (de: string, en: string) => string;
 // `allDay`: a whole day (#1901) shows the day only.
 type Time = Pick<MeetingDraft, "start" | "duration" | "zone"> & { allDay?: boolean };
 export type Repeat = Pick<MeetingDraft, "freq" | "interval" | "until" | "count">;

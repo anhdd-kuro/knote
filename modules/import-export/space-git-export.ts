@@ -353,7 +353,7 @@ export async function gitExportsTaking(space: Space): Promise<Space[]> {
   for (const above of await storedAncestors(space)) {
     const row = await one<Row>("SELECT * FROM space_git_exports WHERE space_id=? AND subspaces=1", above.id);
     if (!row || !(await exporter(row))) continue;
-    const owner = { id: row.user_id } as Identity;
+    const owner = { id: row.user_id };
     const reads = async () => {
       if (await spaceRole(owner, space)) return true;
       for (const below of await storedDescendants(space.id)) if (below.visibility === "private" && (await spaceRole(owner, below))) return true;

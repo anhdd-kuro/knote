@@ -13095,7 +13095,7 @@
       "to": [
         "modules/forms/ui/survey-builder.tsx"
       ],
-      "note": "The builder uses shared survey and form settings, clipboard feedback and a preview keyed by the survey. Keep the latest edited and saved revisions distinct, flush valid edits on close, and check saved field IDs before remapping questions and conditions. SurveyBuilder defines initial directly and leaves optional caching to the React Compiler."
+      "note": "The builder uses shared survey and form settings, clipboard feedback and a preview keyed by the survey. Keep the latest edited and saved revisions distinct, flush valid edits on close, and check saved field IDs before remapping questions and conditions. SurveyBuilder defines initial directly and leaves optional caching to the React Compiler. Keep undo available across saves and release the undo timer on unmount."
     },
     {
       "from": "modules/forms/ui/survey-builder.tsx",
@@ -14121,7 +14121,7 @@
       "to": [
         "modules/math/ui/math-editor.tsx"
       ],
-      "note": "Untangle math: a result shows with mathActionResult (math-action.ts) instead of a copy of its regex; MAX_MATH_LENGTH comes from modules/shared/latex-pattern.ts; a failed KaTeX load is logged by loadMath. mathError gets the editor's locale (useLocale)."
+      "note": "Untangle math: a result shows with mathActionResult (math-action.ts) instead of a copy of its regex; MAX_MATH_LENGTH comes from modules/shared/latex-pattern.ts; a failed KaTeX load is logged by loadMath. mathError gets the editor's locale (useLocale). Retarget a draft when the target changes while retaining collaborative ownership."
     },
     {
       "from": "modules/math/ui/function-plot-view.ts",
@@ -42014,7 +42014,7 @@
       "to": [
         "modules/study/ui/anki-import.tsx"
       ],
-      "note": "Each opening mounts a fresh import dialog and checks a supplied file once per file identity, even when React repeats the effect. Validate Anki job and result payloads, narrow mapping choices and check the initial file once when the picker mounts."
+      "note": "Each opening mounts a fresh import dialog and checks a supplied file once per file identity, even when React repeats the effect. Validate Anki job and result payloads, narrow mapping choices and check the initial file once when the picker mounts. Reset by remounting and read the initial package only once through the input ref."
     },
     {
       "from": "modules/study/ui/card-dialogs.tsx",
@@ -42085,7 +42085,7 @@
       "to": [
         "modules/study/ui/focus-core.tsx"
       ],
-      "note": "FocusSession ignores abandoned initial loads, uses current backend callbacks without restarting the session and captures the clock on card transitions for previews and elapsed time. Reveal handles announcements, layout handles focus, and review and side keys reset zoom and audio. Type session batches and review results. Scope initial loading, focus, speech and teardown to the session and narrow rating, flag and pointer inputs. FocusSession defines clock, outcomes directly and leaves optional caching to the React Compiler."
+      "note": "FocusSession ignores abandoned initial loads, uses current backend callbacks without restarting the session and captures the clock on card transitions for previews and elapsed time. Reveal handles announcements, layout handles focus, and review and side keys reset zoom and audio. Type session batches and review results. Scope initial loading, focus, speech and teardown to the session and narrow rating, flag and pointer inputs. FocusSession defines clock, outcomes directly and leaves optional caching to the React Compiler. Stop speech and finish the focus session on unmount while keeping dialog focus management."
     },
     {
       "from": "modules/study/ui/import.tsx",
@@ -47022,7 +47022,7 @@
       "to": [
         "modules/notebooks/ui/ink/draw-block-editor.tsx"
       ],
-      "note": "Cancel pending drawing focus on exit, restore ProseMirror focus immediately on Escape and leave focused controls undisturbed after a move. Guard DOM and Tiptap targets, cancel stale block loads, keep copied ink linked until saved, retain the menu owner and clean up focus, resize and drawing listeners while flushing edits on exit. DrawBlockEditor defines position, finish directly and leaves optional caching to the React Compiler."
+      "note": "Cancel pending drawing focus on exit, restore ProseMirror focus immediately on Escape and leave focused controls undisturbed after a move. Guard DOM and Tiptap targets, cancel stale block loads, keep copied ink linked until saved, retain the menu owner and clean up focus, resize and drawing listeners while flushing edits on exit. DrawBlockEditor defines position, finish directly and leaves optional caching to the React Compiler. Give a pasted drawing its own ID only while mounted and editable."
     },
     {
       "from": "modules/meetings/ui/meeting-block.tsx",
@@ -49302,7 +49302,7 @@
       "to": [
         "modules/documents/ui/page-blocks-view.tsx"
       ],
-      "note": "Invalidate old page lists during debounce and report safe errors."
+      "note": "Invalidate old page lists during debounce and report safe errors. Read the latest page-list request through a live ref for both subscriptions and manual reloads."
     },
     {
       "from": "modules/documents/ui/page-embed-node.tsx",
@@ -51552,7 +51552,7 @@
       "to": [
         "modules/screens/ui/encrypted-editor.tsx"
       ],
-      "note": "Serialize Yjs appends, retry key rotation, flush pending edits on lock or teardown, cancel stale reads and report snapshot failures separately without exposing server details."
+      "note": "Serialize Yjs appends, retry key rotation, flush pending edits on lock or teardown, cancel stale reads and report snapshot failures separately without exposing server details. The interval owns its callback. Reconnection and live updates call the effect event from the subscription."
     },
     {
       "from": "modules/ui/ui/use-phone.ts",
@@ -58231,7 +58231,7 @@
       "to": [
         "modules/workflows/ui/workflow-view.tsx"
       ],
-      "note": "Supply live graph, flush and selection to activation, reset the palette across breakpoints and abort obsolete validation. Editor defines showError, ws, local, issues, statuses, values, changed, diff, marks directly and leaves optional caching to the React Compiler."
+      "note": "Supply live graph, flush and selection to activation, reset the palette across breakpoints and abort obsolete validation. Editor defines showError, ws, local, issues, statuses, values, changed, diff, marks directly and leaves optional caching to the React Compiler. Restore focus via the layout hook and style the discard action with the danger token."
     },
     {
       "from": "modules/workflows/ui/workflow-view.tsx",
@@ -64550,7 +64550,7 @@
       "to": [
         "modules/notebooks/ui/ink/ink-selection-bar.tsx"
       ],
-      "note": "Measure layout before paint when geometry, selection count or text row changes and use typed swatches."
+      "note": "Measure layout before paint when geometry, selection count or text row changes and use typed swatches. Fall back to unscaled measurements until the drawing layer has an extent."
     },
     {
       "from": "modules/notebooks/ui/ink/ink-stores.ts",
@@ -65109,7 +65109,7 @@
       "to": [
         "modules/whiteboards/ui/prototype-player.tsx"
       ],
-      "note": "Focus and attach capture keys at mount, skip text inputs and restart the hint timeout on history changes. Narrow hotspot targets without renaming board geometry. PrototypePlayer defines frames, frameIds, map, content, spots directly and leaves optional caching to the React Compiler."
+      "note": "Focus and attach capture keys at mount, skip text inputs and restart the hint timeout on history changes. Narrow hotspot targets without renaming board geometry. PrototypePlayer defines frames, frameIds, map, content, spots directly and leaves optional caching to the React Compiler. Manage the hint timeout via a subscription and guard empty history."
     },
     {
       "from": "modules/whiteboards/ui/relation-graph.tsx",
@@ -70469,7 +70469,7 @@
       "to": [
         "modules/forms/ui/form-flow.tsx"
       ],
-      "note": "Focus validation errors before paint, cancel pending redirects on target changes, and keep hidden answers out of submitted row cells. FormThanks defines answer directly and leaves optional caching to the React Compiler."
+      "note": "Focus validation errors before paint, cancel pending redirects on target changes, and keep hidden answers out of submitted row cells. FormThanks defines answer directly and leaves optional caching to the React Compiler. Clear the redirect timer via the subscription cleanup."
     },
     {
       "from": "modules/forms/ui/form-logic-editor.tsx",
@@ -70531,7 +70531,7 @@
       "to": [
         "modules/forms/ui/survey-runner.tsx"
       ],
-      "note": "Use shared text and numeric cell guards, preserve required file checks, focus the welcome heading and return the navigation promise."
+      "note": "Use shared text and numeric cell guards, preserve required file checks, focus the welcome heading and return the navigation promise. Derive scale and matrix grid tracks with K-Note CSS variables."
     },
     {
       "from": "modules/forms/ui/ticket-thread.tsx",
@@ -89574,7 +89574,7 @@
       "to": [
         "modules/issues/ui/issue-sync-database.tsx"
       ],
-      "note": "Lint: the address check and its hashchange listener are one subscription, the taken database is parsed with zod, and the weights are font-[550] and font-normal."
+      "note": "Lint: the address check and its hashchange listener are one subscription, the taken database is parsed with zod, and the weights are font-[550] and font-normal. Derive unresolved fields from the current database to prevent stale pending choices."
     },
     {
       "from": "modules/mcp/mcp-protocol.ts",
@@ -94872,7 +94872,7 @@
       "to": [
         "modules/ui/ui/virtual-rows.tsx"
       ],
-      "note": "Strict lint and React Compiler rules: heights and their average are state (Sizes), not refs read in render; update and drew are effect events; the spacer rows are the component Spacer; onNeed is asked from update (once per loaded end and window end) instead of an effect."
+      "note": "Strict lint and React Compiler rules: heights and their average are state (Sizes), not refs read in render; update and drew are effect events; the spacer rows are the component Spacer; onNeed is asked from update (once per loaded end and window end) instead of an effect. Measure rows inside the effect event so layout updates remain in the same component."
     },
     {
       "from": "modules/screens/ui/record-activity.tsx",
@@ -113854,7 +113854,7 @@
       "to": [
         "modules/forms/ui/form-rich-answer-editor.tsx"
       ],
-      "note": "K-Note's ToolbarButton, callbacks through useLiveRef, the editor's options kept in state, utilities. (Sync 669adfa8)"
+      "note": "K-Note's ToolbarButton, callbacks through useLiveRef, the editor's options kept in state, utilities. (Sync 669adfa8) Sync accessible editor attributes before paint via the editor ref."
     },
     {
       "from": "modules/home/ui/widgets.tsx",
@@ -118175,7 +118175,7 @@
       "to": [
         "modules/notebooks/ui/ink/ink-menu.tsx"
       ],
-      "note": "Use the fork’s subscription hook to release menu focus. Keyboard handling stays with useMenuKeys."
+      "note": "Use the fork’s subscription hook to release menu focus. Keyboard handling stays with useMenuKeys. Attach the keyboard navigation ref directly and place the menu before paint."
     },
     {
       "from": "modules/pdf/ui/pdf-annotations.tsx",
@@ -118195,7 +118195,7 @@
       "to": [
         "modules/ui/ui/pdf-page-size.ts"
       ],
-      "note": "Pair a page-size request with its cleanup through the shared subscription hook."
+      "note": "Pair a page-size request with its cleanup through the shared subscription hook. Cancel outstanding page measurements when the viewer switches files."
     },
     {
       "from": "modules/ui/ui/pdf-pages.tsx",
@@ -120393,14 +120393,14 @@
       "note": "Copy PDF templates with the shared Drizzle table, preserving the workspace limit, ordering by default, creation time and ID, and rewriting the logo."
     },
     {
-      "from": "modules/sla/sla-server.ts",
+      "from": "modules/databases/ui/checklist-input.tsx",
       "names": [
-        "processSla"
+        "ChecklistInput"
       ],
       "to": [
-        "modules/sla/sla-server.ts"
+        "modules/databases/ui/checklist-input.tsx"
       ],
-      "note": "Join open SLA clocks to previously announced automation runs through the shared Drizzle schema so both features can read the same records."
+      "note": "Preserve a pending or rejected draft and the IME composition state while editing checklist rows."
     },
     {
       "from": "tests/event-stream.test.ts",
@@ -120550,6 +120550,859 @@
         "scripts/gallery/scenes.ts"
       ],
       "note": "Validate gallery commands before using their ids and leave global style changes covered by the default scene set."
+    },
+    {
+      "from": "modules/ui/ui/confirm-dialog.tsx",
+      "names": [
+        "ConfirmHost"
+      ],
+      "to": [
+        "modules/ui/ui/confirm-dialog.tsx"
+      ],
+      "note": "Use the fullscreen portal root when present and the standard portal container otherwise."
+    },
+    {
+      "from": "modules/auth/ui/e2ee.tsx",
+      "names": [
+        "RecoveryKeyStep"
+      ],
+      "to": [
+        "modules/auth/ui/e2ee.tsx"
+      ],
+      "note": "Keep recovery key controls and action layout in the fork’s dialog."
+    },
+    {
+      "from": "modules/mail/ui/server-fetch.ts",
+      "names": [
+        "request",
+        "useServerFetch",
+        "installed"
+      ],
+      "to": [
+        "modules/mail/ui/server-fetch.ts"
+      ],
+      "note": "Use the shared mail subscription lifecycle and validate server fetch results."
+    },
+    {
+      "from": "modules/settings/ui/admin/storage.tsx",
+      "names": [
+        "StorageSection"
+      ],
+      "to": [
+        "modules/settings/ui/admin/storage.tsx"
+      ],
+      "note": "Handle partial backup status while the instance name loads."
+    },
+    {
+      "from": "modules/calls/ui/call-session.ts",
+      "names": [
+        "refused"
+      ],
+      "to": [
+        "modules/calls/ui/call-session.ts"
+      ],
+      "note": "The session narrows caught values to ApiError at the catch site before testing statuses that end reconnection."
+    },
+    {
+      "from": "modules/calendar/calendar-sync.ts",
+      "names": [
+        "fromGraph",
+        "davEvents"
+      ],
+      "to": [
+        "modules/calendar/calendar-sync.ts"
+      ],
+      "note": "Calendar adapters attach the row ID to the normalized event only when the provider returned a valid link."
+    },
+    {
+      "from": "modules/calendar/calendar-sync.ts",
+      "names": [
+        "withTurn"
+      ],
+      "to": [
+        "modules/calendar/calendar-sync.ts"
+      ],
+      "note": "Background lease renewal reports failures through the job error reporter while leaving the next renewal scheduled."
+    },
+    {
+      "from": "modules/settings/ui/user/discovery-lists.tsx",
+      "names": [
+        "DiscoveryListSettings"
+      ],
+      "to": [
+        "modules/settings/ui/user/discovery-lists.tsx"
+      ],
+      "note": "The display settings save through useSaveState and report unexpected rejections through the UI error handler."
+    },
+    {
+      "from": "modules/scheduling/ui/guest-answer.ts",
+      "names": [
+        "sentAway"
+      ],
+      "to": [
+        "modules/scheduling/ui/guest-answer.ts"
+      ],
+      "note": "The guest waiting room recognizes rejections from the guest API with a validated GuestAnswerError."
+    },
+    {
+      "from": "modules/settings/ui/space-parent.tsx",
+      "names": [
+        "askSpaceMove"
+      ],
+      "to": [
+        "modules/settings/ui/space-parent.tsx"
+      ],
+      "note": "The move confirmation omits inactive access changes by filtering out the false conditions."
+    },
+    {
+      "from": "modules/document-model/document-live.ts",
+      "names": [
+        "publishDocumentUpdate"
+      ],
+      "to": [
+        "modules/document-model/document-live.ts"
+      ],
+      "note": "Omit the optional newer-format flag when publishing a legacy update."
+    },
+    {
+      "from": "modules/document-model/page-blocks-node.ts",
+      "names": [
+        "discoveryBlockOf"
+      ],
+      "to": [
+        "modules/document-model/page-blocks-node.ts"
+      ],
+      "note": "Read the discovery list from the serialized block attribute."
+    },
+    {
+      "from": "modules/document-model/page-blocks.ts",
+      "names": [
+        "uuid",
+        "libraryNavAttribute"
+      ],
+      "to": [
+        "modules/document-model/page-blocks.ts"
+      ],
+      "note": "Validate shelf and book IDs with Zod and accept the same attribute input as the other page blocks."
+    },
+    {
+      "from": "modules/document-model/tab-look.ts",
+      "names": [
+        "tabIcon",
+        "tabEmoji",
+        "withTabEmoji",
+        "tabColorHex",
+        "readTabComment"
+      ],
+      "to": [
+        "modules/document-model/tab-look.ts"
+      ],
+      "note": "Type the editor attributes, parse icon strings and omit absent icon and color fields in Markdown."
+    },
+    {
+      "from": "modules/document-model/tabs-block.ts",
+      "names": [
+        "Tab"
+      ],
+      "to": [
+        "modules/document-model/tabs-block.ts"
+      ],
+      "note": "Emit the tab heading attributes only when an icon or color is set."
+    },
+    {
+      "from": "modules/documents/chat-paste.ts",
+      "names": [
+        "listsFromWordHtml"
+      ],
+      "to": [
+        "modules/documents/chat-paste.ts"
+      ],
+      "note": "Iterate over the static Word HTML node list directly."
+    },
+    {
+      "from": "modules/documents/discovery-lists-client.ts",
+      "names": [
+        "primeDiscoveryLists",
+        "setDiscoveryListsFromServer",
+        "Mutate",
+        "saveDiscoveryLists"
+      ],
+      "to": [
+        "modules/documents/discovery-lists-client.ts"
+      ],
+      "note": "Use the bootstrap discovery preferences and preserve the command runner’s return type."
+    },
+    {
+      "from": "modules/documents/discovery-lists-server.ts",
+      "names": [
+        "store",
+        "setUserDiscoveryLists",
+        "setUserDiscoveryPanels"
+      ],
+      "to": [
+        "modules/documents/discovery-lists-server.ts"
+      ],
+      "note": "Parse user settings at the command boundary and omit default discovery lists from storage."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "rollupsOver",
+        "movedLinks",
+        "broughtConfig"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Omit absent scope and relation attributes while copying and remapping portable page properties."
+    },
+    {
+      "from": "modules/documents/page-property-links.ts",
+      "names": [
+        "recordsByName"
+      ],
+      "to": [
+        "modules/documents/page-property-links.ts"
+      ],
+      "note": "Use the linked ID reader’s input type for the previous relation when matching record names."
+    },
+    {
+      "from": "modules/documents/ui/link-preview.tsx",
+      "names": [
+        "Card"
+      ],
+      "to": [
+        "modules/documents/ui/link-preview.tsx"
+      ],
+      "note": "Capture the contact card’s dialog host when its link is resolved, before rendering."
+    },
+    {
+      "from": "modules/documents/ui/page-graph.tsx",
+      "names": [
+        "NOTHING"
+      ],
+      "to": [
+        "modules/documents/ui/page-graph.tsx"
+      ],
+      "note": "Give the empty and rendered graph layouts the same drawing type."
+    },
+    {
+      "from": "modules/documents/ui/page-property-links.tsx",
+      "names": [
+        "RecordHost"
+      ],
+      "to": [
+        "modules/documents/ui/page-property-links.tsx"
+      ],
+      "note": "Use the database record host’s refresh callback type in page property dialogs."
+    },
+    {
+      "from": "modules/documents/ui/trash-view.tsx",
+      "names": [
+        "Leave"
+      ],
+      "to": [
+        "modules/documents/ui/trash-view.tsx"
+      ],
+      "note": "Use the command answer type for operations that restore or remove a trash row."
+    },
+    {
+      "from": "modules/journal/ui/journal-heatmap.tsx",
+      "names": [
+        "STEPS"
+      ],
+      "to": [
+        "modules/journal/ui/journal-heatmap.tsx"
+      ],
+      "note": "Look up only the supported keyboard navigation steps in a map."
+    },
+    {
+      "from": "modules/journal/ui/journal-list.tsx",
+      "names": [
+        "trackerValue"
+      ],
+      "to": [
+        "modules/journal/ui/journal-list.tsx"
+      ],
+      "note": "Narrow the tracker value to a boolean or number using its declared union."
+    },
+    {
+      "names": [
+        "NotebookSession"
+      ],
+      "to": [
+        "modules/notebooks/ui/notebook-view.tsx"
+      ],
+      "note": "Restore the scroll position only when the anchor sheet still exists.",
+      "from": "modules/notebooks/ui/notebook-view.tsx"
+    },
+    {
+      "names": [
+        "boardFiles"
+      ],
+      "to": [
+        "modules/whiteboards/shown-files.ts"
+      ],
+      "note": "Validate image source strings with the schema before collecting files.",
+      "from": "modules/whiteboards/shown-files.ts"
+    },
+    {
+      "names": [
+        "useBarPopover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/item-tools.tsx"
+      ],
+      "note": "Place the popover and manage keyboard focus via the menu ref and layout hook.",
+      "from": "modules/whiteboards/ui/item-tools.tsx"
+    },
+    {
+      "from": "modules/mail/mail-relay.ts",
+      "names": [
+        "openMailServer"
+      ],
+      "to": [
+        "modules/mail/mail-relay.ts"
+      ],
+      "note": "Preserve the transport error code when reporting failed connections."
+    },
+    {
+      "from": "modules/chat/ui/thread-messages.tsx",
+      "names": [
+        "ThreadMessages"
+      ],
+      "to": [
+        "modules/chat/ui/thread-messages.tsx"
+      ],
+      "note": "Synchronize thread scroll position using the fork’s layout effect hook."
+    },
+    {
+      "from": "modules/mail/mail-unread.ts",
+      "names": [
+        "useServerMailUnread"
+      ],
+      "to": [
+        "modules/mail/mail-unread.ts"
+      ],
+      "note": "Validate fetch results and cancel stale unread-count requests."
+    },
+    {
+      "from": "modules/mail/mail-fetch-imap.ts",
+      "names": [
+        "withMailbox"
+      ],
+      "to": [
+        "modules/mail/mail-fetch-imap.ts"
+      ],
+      "note": "Keep the mailbox error code with the failure and close the connection."
+    },
+    {
+      "from": "modules/files/ui/import-client.ts",
+      "names": [
+        "importEnded"
+      ],
+      "to": [
+        "modules/files/ui/import-client.ts"
+      ],
+      "note": "Keep background import completion and error notifications in the fork’s UI."
+    },
+    {
+      "from": "modules/flowlets/flowlet-updates.ts",
+      "names": [
+        "startFlowletUpdatesWorker"
+      ],
+      "to": [
+        "modules/flowlets/flowlet-updates.ts"
+      ],
+      "note": "Schedule daily marketplace checks only once per process and report worker failures."
+    },
+    {
+      "from": "modules/instance/queue-runs.ts",
+      "names": [
+        "rounds",
+        "wakeLanes"
+      ],
+      "to": [
+        "modules/instance/queue-runs.ts"
+      ],
+      "note": "Report background queue failures without delaying other lanes."
+    },
+    {
+      "from": "modules/mail/mail-app/compose.ts",
+      "names": [
+        "ownText"
+      ],
+      "to": [
+        "modules/mail/mail-app/compose.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/mail/mail-app/moved.ts",
+      "names": [
+        "copiedTo"
+      ],
+      "to": [
+        "modules/mail/mail-app/moved.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/mail/mail-fetch-imap.ts",
+      "names": [
+        "secure",
+        "streamOf"
+      ],
+      "to": [
+        "modules/mail/mail-fetch-imap.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/mail/mail-fetch-parts.ts",
+      "names": [
+        "NAMES",
+        "nameOf"
+      ],
+      "to": [
+        "modules/mail/mail-fetch-parts.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/mail/mail-fetch.ts",
+      "names": [
+        "REFUSED",
+        "switchAttachments",
+        "check",
+        "holder",
+        "startMailFetchWorker"
+      ],
+      "to": [
+        "modules/mail/mail-fetch.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/mail/ui/server-fetch.ts",
+      "names": [
+        "setServerAttachments"
+      ],
+      "to": [
+        "modules/mail/ui/server-fetch.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/mail/ui/undo-move.ts",
+      "names": [
+        "moving"
+      ],
+      "to": [
+        "modules/mail/ui/undo-move.ts"
+      ],
+      "note": "Handle transport and cancellation errors explicitly and narrow message data before use."
+    },
+    {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "mirrorJob"
+      ],
+      "to": [
+        "modules/platform/storage.ts"
+      ],
+      "note": "Handle background failures explicitly while preserving streaming and shutdown cleanup."
+    },
+    {
+      "from": "modules/platform/worker-pool.ts",
+      "names": [
+        "cut"
+      ],
+      "to": [
+        "modules/platform/worker-pool.ts"
+      ],
+      "note": "Handle background failures explicitly while preserving streaming and shutdown cleanup."
+    },
+    {
+      "from": "modules/platform/zip-parts.ts",
+      "names": [
+        "zipOf",
+        "downloadBody"
+      ],
+      "to": [
+        "modules/platform/zip-parts.ts"
+      ],
+      "note": "Handle background failures explicitly while preserving streaming and shutdown cleanup."
+    },
+    {
+      "from": "modules/shared/page-properties.ts",
+      "names": [
+        "linkConfig"
+      ],
+      "to": [
+        "modules/shared/page-properties.ts"
+      ],
+      "note": "Read optional relation metadata through the fork’s typed properties."
+    },
+    {
+      "from": "modules/ui/ui/live-source.ts",
+      "names": [
+        "refusedAccess"
+      ],
+      "to": [
+        "modules/ui/ui/live-source.ts"
+      ],
+      "note": "Use the fork’s existing focus and live connection helpers with typed event handling."
+    },
+    {
+      "from": "modules/viewers/sheet-xlsx.ts",
+      "names": [
+        "sheetRows"
+      ],
+      "to": [
+        "modules/viewers/sheet-xlsx.ts"
+      ],
+      "note": "Add spreadsheet number formats only when the sheet has them."
+    },
+    {
+      "from": "modules/sla/sla-server.ts",
+      "names": [
+        "processSla"
+      ],
+      "to": [
+        "modules/sla/sla-server.ts"
+      ],
+      "note": "Join open SLA clocks to previously announced automation runs through the shared Drizzle schema so both features can read the same records."
+    },
+    {
+      "from": "modules/admin/instance-move.ts",
+      "names": [
+        "making",
+        "createSnapshot"
+      ],
+      "to": [
+        "modules/admin/instance-move.ts"
+      ],
+      "note": "Serialize snapshot creation across worker reloads, keeping the previous task on globalThis."
+    },
+    {
+      "from": "modules/document-model/tabs-commands.ts",
+      "names": [
+        "blocksToTabs"
+      ],
+      "to": [
+        "modules/document-model/tabs-commands.ts"
+      ],
+      "note": "Validate a heading’s stored colour before converting a block into a tab."
+    },
+    {
+      "from": "modules/files/ui/clip-recorder.tsx",
+      "names": [
+        "switchOff"
+      ],
+      "to": [
+        "modules/files/ui/clip-recorder.tsx"
+      ],
+      "note": "The active recording session owns track cleanup."
+    },
+    {
+      "from": "modules/flowlets/flowlet-updates.ts",
+      "names": [
+        "checkFlowletUpdates",
+        "flowletUpdatesAction",
+        "setFlowletUpdatesDaily",
+        "runtime"
+      ],
+      "to": [
+        "modules/flowlets/flowlet-updates.ts"
+      ],
+      "note": "Validate incoming actions with the Flowlet schemas and keep one typed update timer per server."
+    },
+    {
+      "from": "modules/notifications/messengers.ts",
+      "names": [
+        "targetFields"
+      ],
+      "to": [
+        "modules/notifications/messengers.ts"
+      ],
+      "note": "Type the returned public connection fields from MessengerTarget."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "isLockFailure"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Narrow database lock errors before reading their driver code."
+    },
+    {
+      "from": "modules/shared/cell-number.ts",
+      "names": [
+        "BUILTIN",
+        "builtinCode"
+      ],
+      "to": [
+        "modules/shared/cell-number.ts"
+      ],
+      "note": "Keep the number format table precise and return General for an unfamiliar key."
+    },
+    {
+      "from": "modules/shared/checklist-items.ts",
+      "names": [
+        "checklistItems"
+      ],
+      "to": [
+        "modules/shared/checklist-items.ts"
+      ],
+      "note": "Read checklist entries only from an array."
+    },
+    {
+      "from": "modules/shared/discovery-lists.ts",
+      "names": [
+        "discoveryListsOf"
+      ],
+      "to": [
+        "modules/shared/discovery-lists.ts"
+      ],
+      "note": "Check each saved choice against its own list of allowed values."
+    },
+    {
+      "from": "modules/shared/html-writer.ts",
+      "names": [
+        "TEXT",
+        "VALUE",
+        "WrittenElement",
+        "htmlWriter"
+      ],
+      "to": [
+        "modules/shared/html-writer.ts"
+      ],
+      "note": "Type the lightweight serializer, its child nodes and its escape tables."
+    },
+    {
+      "from": "modules/unsent/unsent-sender.ts",
+      "names": [
+        "oneRound"
+      ],
+      "to": [
+        "modules/unsent/unsent-sender.ts"
+      ],
+      "note": "Report an unsuccessful unsent round without discarding a pending change."
+    },
+    {
+      "from": "modules/viewers/office-preview.ts",
+      "names": [
+        "sourceBytes"
+      ],
+      "to": [
+        "modules/viewers/office-preview.ts"
+      ],
+      "note": "Distinguish preview bytes from file paths with Buffer.isBuffer."
+    },
+    {
+      "from": "modules/admin/move-file.ts",
+      "names": [
+        "storeFile"
+      ],
+      "to": [
+        "modules/admin/move-file.ts"
+      ],
+      "note": "Handle cross-device moves through the existing filesystem error guard."
+    },
+    {
+      "from": "modules/ai/database.ts",
+      "names": [
+        "inTurn"
+      ],
+      "to": [
+        "modules/ai/database.ts"
+      ],
+      "note": "Retain the first failed job until all concurrent jobs have settled."
+    },
+    {
+      "from": "modules/ai/plan-read.ts",
+      "names": [
+        "metaLines"
+      ],
+      "to": [
+        "modules/ai/plan-read.ts"
+      ],
+      "note": "Read the actual length of a linked-record array without a cast."
+    },
+    {
+      "from": "modules/appointments/free.ts",
+      "names": [
+        "listed"
+      ],
+      "to": [
+        "modules/appointments/free.ts"
+      ],
+      "note": "Share the typed busy-list cache between bundles."
+    },
+    {
+      "from": "modules/document-model/document-schema.ts",
+      "names": [
+        "displayAttr"
+      ],
+      "to": [
+        "modules/document-model/document-schema.ts"
+      ],
+      "note": "Use the file display and kind attributes for PDF display modes."
+    },
+    {
+      "from": "modules/document-model/document-server.ts",
+      "names": [
+        "BlockJson"
+      ],
+      "to": [
+        "modules/document-model/document-server.ts"
+      ],
+      "note": "Serialize blocks through the existing DocumentJson contract."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "valuesOf"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Use the database cell value contract for page properties."
+    },
+    {
+      "from": "modules/documents/ui/image-view-node.ts",
+      "names": [
+        "handlesWhileEditable"
+      ],
+      "to": [
+        "modules/documents/ui/image-view-node.ts"
+      ],
+      "note": "Only call the node renderer’s optional update hook when present."
+    },
+    {
+      "from": "modules/flowlets/flowlet-samples.ts",
+      "names": [
+        "sampleColors"
+      ],
+      "to": [
+        "modules/flowlets/flowlet-samples.ts"
+      ],
+      "note": "Build sample colours from named string choices."
+    },
+    {
+      "from": "modules/import-export/space-git-export.ts",
+      "names": [
+        "gitExportsTaking"
+      ],
+      "to": [
+        "modules/import-export/space-git-export.ts"
+      ],
+      "note": "Check export visibility with just the id accepted by spaceRole."
+    },
+    {
+      "from": "modules/instance/queue-runs.ts",
+      "names": [
+        "holder"
+      ],
+      "to": [
+        "modules/instance/queue-runs.ts"
+      ],
+      "note": "Share typed queue holders between server bundles."
+    },
+    {
+      "from": "modules/journal/journal-day-properties.ts",
+      "names": [
+        "journalDayProperties"
+      ],
+      "to": [
+        "modules/journal/journal-day-properties.ts"
+      ],
+      "note": "Read journal values as record cells, including computed metadata."
+    },
+    {
+      "from": "modules/mail/mail-fetch.ts",
+      "names": [
+        "openSignIn",
+        "identityOf"
+      ],
+      "to": [
+        "modules/mail/mail-fetch.ts"
+      ],
+      "note": "Validate the stored mailbox sign-in and return a typed account identity."
+    },
+    {
+      "from": "modules/platform/db.ts",
+      "names": [
+        "migrateCalendarSyncRuns",
+        "migrateAllDayReminders"
+      ],
+      "to": [
+        "modules/platform/db.ts"
+      ],
+      "note": "Read migrated columns with the common SQLite pragma helper."
+    },
+    {
+      "from": "modules/publishing/share-canvas.ts",
+      "names": [
+        "currentCopy"
+      ],
+      "to": [
+        "modules/publishing/share-canvas.ts"
+      ],
+      "note": "Keep shared board presence empty until a guest joins."
+    },
+    {
+      "from": "modules/sla/sla-server.ts",
+      "names": [
+        "slaDue"
+      ],
+      "to": [
+        "modules/sla/sla-server.ts"
+      ],
+      "note": "Parse SLA rows with the existing storedCells schema."
+    },
+    {
+      "from": "modules/ui/ui/use-workspace-signals.ts",
+      "names": [
+        "onServerAnswer"
+      ],
+      "to": [
+        "modules/ui/ui/use-workspace-signals.ts"
+      ],
+      "note": "Use the service worker container exposed by the browser."
+    },
+    {
+      "from": "modules/whiteboards/decoded-boards.ts",
+      "names": [
+        "store"
+      ],
+      "to": [
+        "modules/whiteboards/decoded-boards.ts"
+      ],
+      "note": "Type the shared cache of decoded whiteboard documents."
+    },
+    {
+      "from": "modules/whiteboards/shown-files.ts",
+      "names": [
+        "kept"
+      ],
+      "to": [
+        "modules/whiteboards/shown-files.ts"
+      ],
+      "note": "Type the shared cache of referenced board files."
+    },
+    {
+      "from": "modules/workspaces/workspace-lifecycle.ts",
+      "names": [
+        "spacesToCopy"
+      ],
+      "to": [
+        "modules/workspaces/workspace-lifecycle.ts"
+      ],
+      "note": "Use the same input fields for permission checks and copying descendants."
     }
   ]
 }

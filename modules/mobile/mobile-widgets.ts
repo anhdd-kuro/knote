@@ -61,7 +61,6 @@ import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
-import type { DatabaseQuery } from "@/modules/databases/database-query";
 import { fixedLanguage } from "@/modules/platform/user-locale";
 import { ensureCatalog } from "@/modules/i18n/i18n-catalogs-server";
 import { personJobs } from "@/modules/platform/background-jobs";
@@ -625,7 +624,7 @@ async function counterData(ctx: Context, config: WidgetConfig<"counter">) {
   // the days before the first snapshot go by the creation date – records.
   const grouped = config.groupFieldId && config.groupValue !== undefined;
   const read = [...(config.fieldId && config.aggregate !== "count" ? [config.fieldId] : []), ...(grouped ? [config.groupFieldId!] : [])];
-  const loaded = await loadView(ctx.user, access.page, config.viewId, { computeOnly: read, ...(config.history ? {} : read.length ? { cells: read } : { countOnly: true }) });
+  const loaded = await loadView(ctx.user, access.page, config.viewId, { computeOnly: read, ...(!(config.history) && (read.length ? { cells: read } : { countOnly: true })) });
   const field = config.fieldId ? loaded.shown.find((f) => f.id === config.fieldId) : undefined;
   if (config.aggregate !== "count" && !field) throw new HttpError(400, ct("Eigenschaft fehlt.", "Property missing."));
   const group = config.groupFieldId ? loaded.shown.find((f) => f.id === config.groupFieldId) : undefined;

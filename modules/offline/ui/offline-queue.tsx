@@ -8,7 +8,7 @@ import { formatHeaders } from "@/modules/shared/document-format";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { useEffect, useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   mergeChange,
   recreatedCells,
@@ -856,8 +856,8 @@ export function OfflineConflicts({
   // Closed without an answer: this list waits behind a message that stays;
   // another conflict, or the next visit, asks again.
   const [later, setLater] = useState<Conflict[] | null>(null);
-  useEffect(() => {
-    if (!later || later !== conflicts) return;
+  useSubscription(() => {
+    if (!later || later !== conflicts) return () => {};
     const note = showToast({
       text: t("Der Konflikt mit deinen Offline-Änderungen ist noch offen.", "The conflict with your offline changes is still open."),
       tone: "note",
@@ -866,8 +866,7 @@ export function OfflineConflicts({
       action: { label: t("Öffnen", "Open"), run: () => setLater(null) },
     });
     return () => dismissToast(note);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [later, conflicts]);
+  }, [later, conflicts, t]);
   const conflict = conflicts[0];
   if (!conflict || later === conflicts) return null;
   const names = fields(conflict.change.pageId);

@@ -8,20 +8,16 @@ import { embedPageId } from "@/modules/document-model/page-embed";
 import { boardFiles, documentFiles } from "@/modules/whiteboards/shown-files";
 import { createHash } from "node:crypto";
 import { imageFileId } from "@/modules/ui/page-appearance";
-import { and, asc, count, eq, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { all, one, id, inTransaction, nowText, sql as dialect } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
-import { documentsTable } from "@/modules/platform/db-schema/documents";
 import { groupMembersTable } from "@/modules/platform/db-schema/group-members";
-import { notebookSheetsTable } from "@/modules/platform/db-schema/notebook-sheets";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { publicationPagesTable } from "@/modules/platform/db-schema/publication-pages";
 import { publicationParkedTable } from "@/modules/platform/db-schema/publication-parked";
 import { publicationsTable } from "@/modules/platform/db-schema/publications";
 import { recordSharesTable } from "@/modules/platform/db-schema/record-shares";
-import { rowDocumentsTable } from "@/modules/platform/db-schema/row-documents";
-import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { shareLinkPagesTable } from "@/modules/platform/db-schema/share-link-pages";
 import { shareLinksTable } from "@/modules/platform/db-schema/share-links";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
@@ -423,7 +419,7 @@ async function resolveTree(token: string, protect: boolean): Promise<PublicTree>
     const tree = await memoized(`share-tree:${token}`, async () =>
       // A published space: its own tree (the start page holds the token).
       publication?.space_id
-        ? await spaceTree(root, publication as typeof publication & { space_id: string })
+        ? await spaceTree(root, { ...publication, space_id: publication.space_id })
         : await pageTree(token, root, link, publication),
     );
     return { ...tree, pages: [...tree.pages] };
@@ -596,7 +592,8 @@ export async function publicFile(token: string, fileId: string) {
 async function pageShowsFile(page: Page, fileId: string) {
   // A shared folder shows the files that lie in it (#1658).
   if (page.kind === "folder" && (await inFolder(page, fileId))) return true;
-  const asked = await memoized(`shown-files:${page.id}`, () => ({ before: false, files: undefined as Promise<Set<string>> | undefined }));
+  type FileCheck = { before: boolean; files?: Promise<Set<string>> };
+  const asked = await memoized(`shown-files:${page.id}`, (): FileCheck => ({ before: false }));
   if (!asked.before) {
     asked.before = true;
     return (await shownFiles(page, fileId)).has(fileId);

@@ -63,7 +63,7 @@ export function MailRowMenu({
   const e = row.latest;
   const label = chosen ? t(`${chosen.length} ausgewählt`, `${chosen.length} selected`) : e.subject || t("(ohne Betreff)", "(no subject)");
   const messages = chosen ? chosen.flatMap((r) => r.messages) : row.messages;
-  const failed = (err: unknown) => ctx.notifyError(mailErrorText(err, t, ctx.boot));
+  const failed = (err: Error) => ctx.notifyError(mailErrorText(err, t, ctx.boot));
   const act = <Result,>(work: () => Promise<Result>) => { work().catch(failed); };
   const flagAll = (of: ListedEnvelope[], name: "\\Seen" | "\\Flagged", on: boolean) => act(() => Promise.all(mailGroups(of).map((g) => runtime.setFlag(g.account, g.folder, g.uids, name, on))));
   // The row leaves the folder, with "Rückgängig".

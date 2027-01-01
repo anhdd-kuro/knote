@@ -54,7 +54,7 @@ import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { localToInstant, validDateValue, validZone } from "@/modules/shared/date-values";
 import { ALL_DAY_OFFSETS, TIMED_OFFSETS, reminderOffsets, reminderTarget } from "@/modules/database-model/date-reminder-options";
 import { markdownToHtml } from "@/modules/import-export/markdown-import";
-import { captureTarget, type UploadFile } from "@/modules/mobile/mobile-widget-actions";
+import { captureTarget, type UploadFile, subPage } from "@/modules/mobile/mobile-widget-actions";
 import { captureTargetList, pageAccess, writableJournals, writerOf } from "@/modules/mobile/mobile-widgets";
 import { contentNodes, inboxTarget, MAX_CAPTURE_FILES, mediaHtml, prepareCaptureFiles, storeCaptureFiles, type Prepared } from "@/modules/mobile/mobile-capture";
 import { recordPageEdit } from "@/modules/documents/page-activity";
@@ -76,7 +76,6 @@ import { captureImproveMode } from "@/modules/ai/capture-improve";
 import type { Identity, Page, Row } from "@/modules/shared/types";
 import { captureEntry } from "@/modules/mobile/capture-entries";
 import { capturesAsPage } from "@/modules/capture/library-capture";
-import { subPage } from "@/modules/mobile/mobile-widget-actions";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { ensureRowDocument } from "@/modules/document-model/row-document";
 import { mapAsync } from "@/modules/shared/each-async";
@@ -684,7 +683,7 @@ export async function desktopCaptureSave(user: Identity, raw: Parameters<typeof 
       undo: {
         ...(merged ? { blocks: nodes.length - 1, items: merged, digest: digest([...itemsOf(nodes[0]), ...nodes.slice(1)]) } : { blocks: nodes.length, digest: digest(nodes) }),
         ...(at !== undefined && { at }),
-        ...(asPage ? { page: true } : {}),
+        ...(!!(asPage) && { page: true }),
       },
       reminder: reminded,
     };

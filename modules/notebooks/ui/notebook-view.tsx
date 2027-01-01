@@ -401,9 +401,10 @@ function NotebookSession({
     if (el && server.current.sheets !== before) kept.current = { id, top: el.offsetTop, scroll: scroller.current!.scrollTop };
   }, [currentRef, notebook, switchAccount, takeLoaded]);
   useLayoutSync(() => {
-    const at = kept.current,
-      el = at && sheetElement(scroller.current, at.id);
+    const at = kept.current;
     kept.current = null;
+    if (!at || !sheets.some((sheet) => sheet.id === at.id)) return;
+    const el = sheetElement(scroller.current, at.id);
     if (el && el.offsetTop !== at.top) scroller.current!.scrollTop = at.scroll + el.offsetTop - at.top;
   }, [sheets]);
   const reportFailure = useCallback((cause: Error) => {

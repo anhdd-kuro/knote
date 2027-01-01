@@ -9,7 +9,7 @@ import { FileThumb, fileViewerProps } from "./file-thumb";
 import { fileMenu, readableFile } from "./file-menu";
 import { useItemMenu } from "@/modules/ui/ui/item-menu";
 import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
-import { api, Modal } from "@/modules/ui/ui/ui";
+import { reportError, api, Modal } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
 import { ContextMenu, type ContextMenuItem } from "@/modules/ui/ui/context-menu";
@@ -156,13 +156,13 @@ export function MediaLibrary({
       // Of an encrypted space the browser only gets what nobody can read.
       ...(!item.encrypted && readableFile(item, t)),
       open: () => element.querySelector<HTMLElement>(".media-thumb")?.click(),
-      asDatabase: item.asDatabase ? () => void sheetAsDatabase(item.url, t) : undefined,
+      asDatabase: item.asDatabase ? () => { sheetAsDatabase(item.url, t).catch(reportError); } : undefined,
       ...(placeable && { asRecord: () => setTarget({ mode: "record", item }), insert: () => setTarget({ mode: "page", item }) }),
       ...(folders && { move: item.folder && item.canDelete ? () => setFolderTarget({ mode: "move", item }) : undefined, copyTo: () => setFolderTarget({ mode: "copy", item }) }),
       rename: item.canRename ? () => setRenaming(item.id) : undefined,
       ...(item.canVersion && { newVersion: () => uploadFileVersion(item), versions: () => openFileVersions(item) }),
       place: item.chat ? { kind: "chat", title: "", run: () => openChat(item) } : { kind: item.folder ? "folder" : "page", title: item.pageTitle, run: () => onOpen(item.pageId) },
-      trash: item.canDelete ? { run: () => void trash([item.id]), disabled: busy } : undefined,
+      trash: item.canDelete ? { run: () => { trash([item.id]).catch(reportError); }, disabled: busy } : undefined,
     });
   }
   const active = useRef<AbortSignal | null>(null);

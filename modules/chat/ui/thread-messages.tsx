@@ -2,7 +2,8 @@
 // A thread's messages: opened at the newest reply (or the linked one), and
 // the end stays in view while one is there – with a reply that comes, a
 // picture that gets its height, the on-screen keyboard.
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { useCallback, useRef, type ReactNode } from "react";
 import { scrollToMessage } from "@/modules/chat/chat-client";
 import { useMessageKeys } from "./message-keys";
 
@@ -26,7 +27,7 @@ export function ThreadMessages({ label, last, writing, goal, children }: {
   const atEnd = useRef(true);
   const lastTop = useRef(0);
   const placed = useRef(false);
-  useLayoutEffect(() => {
+  useLayoutSync(() => {
     const box = list.current;
     if (!box || !last) return;
     const linked = !placed.current && goal ? box.querySelector<HTMLElement>(`[data-chat-message="${goal}"]`) : null;
@@ -40,9 +41,9 @@ export function ThreadMessages({ label, last, writing, goal, children }: {
     }
     lastTop.current = box.scrollTop;
   }, [last, writing, goal]);
-  useEffect(() => {
+  useSubscription(() => {
     const box = list.current;
-    if (!box || typeof ResizeObserver === "undefined") return;
+    if (!box || !last || typeof ResizeObserver === "undefined") return () => {};
     const observer = new ResizeObserver(() => {
       if (!atEnd.current) return;
       box.scrollTop = box.scrollHeight;
@@ -54,7 +55,7 @@ export function ThreadMessages({ label, last, writing, goal, children }: {
   }, [last]);
   return (
     <div
-      className="chat-messages chat-thread-messages"
+      className="chat-messages chat-thread-messages min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-3"
       ref={box}
       onKeyDown={onKeyDown}
       role="log"

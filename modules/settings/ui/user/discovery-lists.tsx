@@ -6,7 +6,7 @@ import { useState } from "react";
 import { saveDiscoveryLists, useDiscoveryLists } from "@/modules/documents/discovery-lists-client";
 import type { DiscoveryLists } from "@/modules/shared/discovery-lists";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { Modal } from "@/modules/ui/ui/ui";
+import { Modal, reportError } from "@/modules/ui/ui/ui";
 import { SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
 import { SaveState, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { useUserSettings } from "../user-context";
@@ -17,7 +17,9 @@ export function DiscoveryListSettings() {
   const lists = useDiscoveryLists();
   const [status, run] = useSaveState();
   const [choosing, setChoosing] = useState(false);
-  const save = (patch: Partial<DiscoveryLists>) => void run(() => saveDiscoveryLists(mutate, patch));
+  const save = (patch: Partial<DiscoveryLists>) => {
+    run(() => saveDiscoveryLists(mutate, patch)).catch(reportError);
+  };
   // Only spaces the person sees; choices about others (another workspace's)
   // stay as they are.
   const spaces = boot.spaces.filter((space) => !space.deleted_at);

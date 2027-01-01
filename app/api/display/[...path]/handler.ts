@@ -137,7 +137,7 @@ async function events(req: Request, display: DisplayRow, tokenHash: string) {
         stop();
       }
     });
-    const follow = () => void calls.follow().catch((error) => console.error("A display does not follow its call", error));
+    const follow = () => { calls.follow().catch((error) => console.error("A display does not follow its call", error)); };
     // Presentations and live notes show at once what changed.
     const unwatch = watchDisplay(display.id, send);
     const close = openDisplayStream(display.id, { send, stop, onState: follow });

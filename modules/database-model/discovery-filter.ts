@@ -18,7 +18,7 @@ import type { DiscoveryFilter } from "@/modules/document-model/text-backlinks";
 export async function stored(userId: string): Promise<Record<string, z.JSONType>> {
   try {
     const value = JSON.parse((await one<{ discovery_panels: string | null }>("SELECT discovery_panels FROM users WHERE id=?", userId))?.discovery_panels || "{}");
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return z.record(z.string(), z.json()).parse(value);
   } catch {
     return {};
   }
@@ -34,7 +34,7 @@ export async function userDiscoveryLists(userId: string): Promise<DiscoveryLists
 // has no counterpart here are in none of them and stay in the lists.
 async function linkedInProperties(user: Identity, page: Page, rowId?: string | null): Promise<Set<string>> {
   const linked = new Set<string>();
-  const add = (value: unknown) => linkedIds(value).forEach((id) => linked.add(id));
+  const add = (ids: string[]) => ids.forEach((id) => linked.add(id));
   if (!rowId) {
     const relations = new Set((await contextProperties(page.workspace_id, page.space_id)).filter((d) => d.type === "relation").map((d) => d.id));
     if (relations.size)
@@ -51,14 +51,14 @@ async function linkedInProperties(user: Identity, page: Page, rowId?: string | n
   const hidden = await hiddenFieldsFor(user, page, fields);
   const left = new Set(parseRecordLayout(database.record_layout).hidden);
   const cells = z.record(z.string(), z.unknown()).parse(JSON.parse(row.cells));
-  for (const f of relations) if (!hidden.has(f.id) && !left.has(f.id)) add(cells[f.id]);
+  for (const f of relations) if (!hidden.has(f.id) && !left.has(f.id)) add(linkedIds(cells[f.id]));
   return linked;
 }
-const parsed = (value: string): unknown => {
+const parsed = (value: string): string[] => {
   try {
-    return JSON.parse(value);
+    return linkedIds(JSON.parse(value));
   } catch {
-    return null;
+    return [];
   }
 };
 

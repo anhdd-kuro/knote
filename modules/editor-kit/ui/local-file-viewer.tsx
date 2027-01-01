@@ -5,7 +5,9 @@
 // server (annotations, versions, flashcards) is not offered for it. Part of
 // the tree of whoever shows it, so it closes with the mail or folder and
 // when they lock. The app's own host (PdfViewerHost) takes no such address.
-import { Suspense, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useSubscription } from "@/modules/ui/ui/effects";
+import { Suspense, useCallback, useState, type MouseEvent } from "react";
 import type { AttachmentView } from "@/modules/ui/mail-app/attachment-view";
 import { ImagesViewer } from "@/modules/editor-kit/ui/image-viewer";
 import { slot } from "@/modules/ui/host-slots";
@@ -23,25 +25,21 @@ type Shown = { kind: AttachmentView["kind"]; mime: string; src: string; name: st
 
 export function useLocalFileViewer() {
   const [shown, setShown] = useViewerEntry<Shown>();
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => void (alive.current = false);
-  }, []);
+  const active = useLiveRef(setShown);
   // The bytes are kept only while they are shown.
-  useEffect(() => (shown ? () => shown.release() : undefined), [shown]);
+  useSubscription(() => shown?.release ?? (() => {}), [shown]);
   const show = useCallback(
     async (view: AttachmentView, name: string, bytes: Uint8Array, from: Element | null) => {
-      if (!alive.current) return;
-      const blob = new Blob([bytes as BlobPart], { type: view.mime });
+      if (!active.current) return;
+      const blob = new Blob([Uint8Array.from(bytes)], { type: view.mime });
       if (view.kind === "image") {
         const src = URL.createObjectURL(blob);
-        return setShown({ ...view, src, name, from, release: () => URL.revokeObjectURL(src) });
+        return active.current({ ...view, src, name, from, release: () => URL.revokeObjectURL(src) });
       }
       const { holdPdf } = await import("@/modules/ui/ui/pdf-loader");
-      if (alive.current) setShown({ ...view, name, from, ...holdPdf(blob) });
+      if (active.current) active.current({ ...view, name, from, ...holdPdf(blob) });
     },
-    [setShown],
+    [active],
   );
   const close = useCallback(() => setShown(null), [setShown]);
   const viewer = !shown ? null : shown.kind === "image" ? (

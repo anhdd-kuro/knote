@@ -379,13 +379,14 @@ export function MailReader({
 // (modules/mail/partial.ts), fetched from the server on a click. A click on the
 // name or preview opens pictures and PDFs in the viewer and saves everything
 // else (#1985).
-function Attachments({ files, omitted, onFetch }: { files: ParsedAttachment[]; omitted: OmittedAttachment[]; onFetch: (file: OmittedAttachment, use: (bytes: Uint8Array) => unknown) => void }) {
+function Attachments({ files, omitted, onFetch }: { files: ParsedAttachment[]; omitted: OmittedAttachment[]; onFetch: (file: OmittedAttachment, use: (bytes: Uint8Array) => void | Promise<void>) => void }) {
+  const ctx = useMailContext();
   const t = useT();
   const { show, viewer } = useLocalFileViewer();
   const save = (file: ParsedAttachment | OmittedAttachment, name: string, bytes: Uint8Array) =>
     downloadBlob(name, new Blob([ownBuffer(bytes)], { type: file.mimeType || "application/octet-stream" }));
   // The name with its preview or icon, one button.
-  const opener = (file: ParsedAttachment | OmittedAttachment, name: string, picture: ReactNode, withBytes: (use: (bytes: Uint8Array) => unknown) => void) => {
+  const opener = (file: ParsedAttachment | OmittedAttachment, name: string, picture: ReactNode, withBytes: (use: (bytes: Uint8Array) => void | Promise<void>) => void) => {
     const view = attachmentView(file),
       viewable = !!view;
     return (
@@ -422,7 +423,7 @@ function Attachments({ files, omitted, onFetch }: { files: ParsedAttachment[]; o
           const image = attachmentView(file)?.kind === "image";
           return (
             <li key={i} className="mail-attachment">
-              {opener(file, name, image && urls[i] ? <img src={urls[i]} alt="" className="mail-attachment-preview" /> : <Paperclip size={18} aria-hidden="true" />, (use) => { use(file.content); })}
+              {opener(file, name, image && urls[i] ? <img src={urls[i]} alt="" className="mail-attachment-preview" /> : <Paperclip size={18} aria-hidden="true" />, (use) => { use(file.content)?.catch((error) => ctx.notifyError(mailErrorText(error, t, ctx.boot))); })}
               <span className="muted">{formatBytes(file.content.length)}</span>
               <IconButton
                 size="sm"

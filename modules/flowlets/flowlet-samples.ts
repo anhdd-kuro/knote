@@ -3,6 +3,7 @@
 // alone, kept in the browser, never anything real. They answer the queries
 // a Flowlet may send (modules/shared/flowlet-manifest.ts recordQuerySchema) well enough
 // to try it out; the server stays the reference. No server imports.
+import type { JsonMembers } from "@/modules/shared/json-value";
 import { z } from "zod";
 import { DEFAULT_PAGE_ROWS, type DataSource, type PropertyType, type RecordQuery, type recordValuesSchema } from "@/modules/shared/flowlet-manifest";
 import { anyNumber } from "@/modules/shared/stored-object";
@@ -86,8 +87,11 @@ function matches(value: SampleValue | undefined, rule: Rule): boolean {
 
 // `word`: "Beispiel"/"Example", for the options of a selection.
 // As the server answers (#2076): the colours of the values `shown` names.
-export function sampleColors(properties: Record<string, { type: string }>, rows: { values: Record<string, unknown> }[], shown: { values: Record<string, unknown> }[]) {
-  const named = (list: typeof rows, p: string) => new Set(list.flatMap((r) => r.values[p] ?? []) as string[]);
+export function sampleColors(properties: Record<string, { type: string }>, rows: { values: JsonMembers }[], shown: { values: JsonMembers }[]) {
+  const named = (list: typeof rows, p: string) => new Set(list.flatMap((r) => {
+    const value = r.values[p];
+    return (Array.isArray(value) ? value : [value]).flatMap((item) => z.string().safeParse(item).data ?? []);
+  }));
   const colors: Record<string, Record<string, string>> = {};
   for (const [p, spec] of Object.entries(properties)) {
     if (spec.type !== "select" && spec.type !== "multiSelect") continue;

@@ -1097,7 +1097,7 @@ export class MailRuntime {
   }
   // Fails without a connection: the next unlock switches it off.
   private async endServerFetch(id: string) {
-    if (this.boot.fetch) await forgetServerFetch(id).catch(() => undefined);
+    if (this.boot.fetch) await forgetServerFetch(id).catch(warnFailure("Mail: server fetch not stopped"));
   }
   // The account's connection, device cache and folders go.
   private async forgetAccount(id: string) {

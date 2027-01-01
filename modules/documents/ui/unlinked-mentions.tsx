@@ -34,7 +34,7 @@ export function UnlinkedMentions({
   const [open, setOpen] = useState(false);
   // Another choice of what is left out (#2011): asked for again.
   const saved = useDiscoveryListsSaved();
-  const current = useDocumentScope(JSON.stringify([pageId, rowId]));
+  const current = useDocumentScope(JSON.stringify([pageId, rowId, saved]));
   const load = useCallback((first = false) => {
       const own = () =>
         api<{ mentions: Mention[] }>(rowId ? `/api/pages/${pageId}/rows/${rowId}/unlinked` : `/api/pages/${pageId}/unlinked`);
@@ -53,7 +53,7 @@ export function UnlinkedMentions({
     setScopeSeen(scopeKey);
     setMentions([]);
   }
-  const loadFirst = useCallback(() => load(true), [load, saved]);
+  const loadFirst = useCallback(() => load(true), [load]);
   useAbortableTask(loadFirst, { onError: documentFailed });
   if (!mentions.length) return null;
   return (
@@ -93,7 +93,7 @@ export function MentionList({
   target: { pageId: string; rowId?: string };
   editable: boolean;
   onOpen: (id: string, rowId?: string) => void;
-  onLinked: () => unknown;
+  onLinked: () => Promise<void> | void;
   onError: (message: string) => void;
 }) {
   const t = useT();
@@ -124,7 +124,7 @@ export function MentionList({
               </button>
               {look === "card" && <span className="unlinked-snippet col-1 [font-size:var(--text-md)]">{mention.snippet}</span>}
               {editable && (
-                <button type="button" className="button compact" disabled={busy === busyKey(mention)} onClick={() => void link(mention)}>
+                <button type="button" className="button compact" disabled={busy === busyKey(mention)} onClick={() => link(mention).catch(documentFailed)}>
                   <LinkSimple size={14} /> {t("Verlinken", "Link||action")}
                 </button>
               )}

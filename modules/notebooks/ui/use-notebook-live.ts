@@ -60,7 +60,7 @@ export function useNotebookLive(pageId: string, enabled = true) {
           const list = await api<Cursor[]>(url, undefined, {}, signal);
           if (signal.aborted || !poll) return;
           const ids = new Set(list.map((c) => c.userId));
-          for (const key of [...known.keys()]) if (!ids.has(key)) known.delete(key);
+          for (const key of known.keys()) if (!ids.has(key)) known.delete(key);
           list.forEach(take);
           publish();
         } catch (e) {

@@ -23,7 +23,7 @@
 export const DOCUMENT_FORMAT = 3;
 export const FORMAT_HEADER = "X-Flowplan-Document-Format";
 export const formatHeaders = { [FORMAT_HEADER]: String(DOCUMENT_FORMAT) };
-export const knowsFormat = (value: unknown) => Number(value) >= DOCUMENT_FORMAT;
+export const knowsFormat = <T>(value: T) => Number(value) >= DOCUMENT_FORMAT;
 
 // How much of a stored document (sanitized HTML) older editors do not know:
 // - format 2: layouts with more than three columns (or only one, left when

@@ -95,7 +95,7 @@ const RECONNECTING_SHOWN_MS = 4000;
 // minute): the computer was asleep, and the call counts as left since then.
 const ASLEEP_MS = 75_000;
 // The server itself says no; anything else is worth another try.
-const refused = (e: unknown) => e instanceof ApiError && !e.transient && [400, 401, 403, 404, 409, 428].includes(e.status);
+const refused = (e: ApiError) => !e.transient && [400, 401, 403, 404, 409, 428].includes(e.status);
 const POINTER_MS = 2500;
 // A stroke drawn on a shared screen stays a little longer, fading.
 const MARK_MS = 4000;
@@ -227,12 +227,13 @@ export function startCallSession(context: CallContext, self: { id: string; name:
   let effects: EffectRenderer | null = null;
   let rawMic: MediaStreamTrack | null = null;
   let denoised: Denoised | null = null;
+  const stopDenoised = () => denoised?.stop();
   // Which start of a device counts: a newer one, or switching it off, makes
   // a start under way void – what it still opens is stopped at once.
-  const turns: Record<LocalDevice, number> = { mic: 0, cam: 0, screen: 0 };
-  const starts: Record<LocalDevice, number> = { mic: 0, cam: 0, screen: 0 };
+  const turns = { mic: 0, cam: 0, screen: 0 } satisfies Record<LocalDevice, number>;
+  const starts = { mic: 0, cam: 0, screen: 0 } satisfies Record<LocalDevice, number>;
   // The start under way, by its turn: it still counts when that is the newest.
-  const opening: Record<LocalDevice, number> = { mic: 0, cam: 0, screen: 0 };
+  const opening = { mic: 0, cam: 0, screen: 0 } satisfies Record<LocalDevice, number>;
   const comes = (device: LocalDevice) => starts[device] > 0 && opening[device] === turns[device];
   // The effect's notice is said once per effect.
   let effectNoticed: EffectNotice = null;
@@ -261,7 +262,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
   };
   const say = (text: string) => {
     notice = { text, at: Date.now() };
-    for (const listener of [...listeners]) listener();
+    notify();
   };
   // Pointers on a shared screen: a person's latest point, and the dots of
   // their marks (a stroke) – points fading after POINTER_MS, strokes after
@@ -356,7 +357,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
       if (!isTransient(e)) throw e;
       mediaDue = true;
       later(() => {
-        if (mediaDue && !awaySince) void tellMedia();
+        if (mediaDue && !awaySince) tellMedia().catch(fail);
       }, 3000);
     }
   };
@@ -468,7 +469,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
         next.stop();
         return raw;
       }
-      (denoised as Denoised | null)?.stop();
+      stopDenoised();
       denoised = next;
       return next.track;
     } catch {
@@ -491,7 +492,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
       }
       closeMic();
       rawMic = raw;
-      raw.addEventListener("ended", () => void micGone(raw).catch(fail));
+      raw.addEventListener("ended", () => { micGone(raw).catch(fail); });
       const sent = await micTrack(raw);
       if (rawMic !== raw) return false;
       tracks.audio = sent;
@@ -506,7 +507,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
       }
       closeCamera();
       rawCamera = raw;
-      raw.addEventListener("ended", () => void cameraGone(raw).catch(fail));
+      raw.addEventListener("ended", () => { cameraGone(raw).catch(fail); });
       const sent = await cameraTrack(raw);
       if (rawCamera !== raw) return false;
       tracks.camera = sent;
@@ -529,11 +530,11 @@ export function startCallSession(context: CallContext, self: { id: string; name:
       else if (!(await openMic())) return;
       else say("device:mic-default");
     } catch (e) {
-      if (/^media:microphone:(denied|busy)/.test((e as Error)?.message)) fail(e);
+      if (e instanceof Error && /^media:microphone:(denied|busy)/.test(e.message)) fail(e);
       else say("device:mic-gone");
     }
     await publishMedia();
-    void listDevices().then((devices) => set({ devices }));
+    refreshDevices();
   }
   async function cameraGone(raw: MediaStreamTrack | null) {
     if (ended || !raw || rawCamera !== raw) return;
@@ -541,7 +542,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     set({ choice: { ...view.choice, videoinput: undefined } });
     say("device:cam-gone");
     await publishMedia();
-    void listDevices().then((devices) => set({ devices }));
+    refreshDevices();
   }
   const savePrefs = () => writeCallPrefs({ effect: view.effect, noise: view.noise, shareAudio: view.shareAudio });
   const applyEffect = async (effect: VideoEffect, reload = false) => {
@@ -573,7 +574,9 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     onEnd();
   }
   // The others see at once that this tab is gone.
-  const sayLeft = (id: string) => api(`${base}/leave`, { call: id, client, ...extra }).catch(() => warnOnce("Call leave request failed"));
+  const sayLeft = (id: string) => {
+    return api(`${base}/leave`, { call: id, client, ...extra }).catch(() => warnOnce("Call leave request failed"));
+  };
   // Out of the call and its devices off here as well: the browser may keep
   // the page and show it again.
   function onPageHide() {
@@ -594,7 +597,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     const current = transport;
     if (current?.move && callId) {
       const access = await post<MediaAccess>("token", {});
-      if (access.kind === "livekit") await current.move(access).catch(() => void mendMedia(current));
+      if (access.kind === "livekit") await current.move(access).catch(() => { mendMedia(current).catch(fail); });
     }
     // The server forgot this person's media state with the move.
     if (callId && !ended) await post("media", { media: media() });
@@ -751,7 +754,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
         onServerVersion: (version) => {
           post("server-info", { version }).catch(() => warnOnce("Call server version report failed"));
         },
-        onLost: () => void mendMedia(next),
+        onLost: () => { mendMedia(next).catch(fail); },
       });
     } else next = meshTransport({ selfId: peer, iceServers, send });
     next.onChange(() => {
@@ -827,7 +830,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
           next = await connect(to, view.peer);
         } catch (e) {
           if (over()) return;
-          if (via !== "livekit" || refused(e)) throw e;
+          if (via !== "livekit" || (e instanceof ApiError && refused(e))) throw e;
           set({ mediaLost: true });
           await pause(tries, 15_000);
           if (over()) return;
@@ -879,7 +882,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
           if (lost.connected?.()) return;
         } catch (e) {
           // Not in the call any more: the event stream tells why.
-          if (refused(e)) return;
+          if (e instanceof ApiError && refused(e)) return;
         }
       }
     } finally {
@@ -927,7 +930,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
         away();
         if (s.readyState !== EventSource.CLOSED) return;
         resolve(false);
-        void regain();
+        regain().catch(fail);
       };
     });
   }
@@ -954,7 +957,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     awaySince = 0;
     resync = true;
     if (view.reconnecting) set({ reconnecting: false });
-    if (mediaDue) void tellMedia();
+    if (mediaDue) tellMedia().catch(fail);
   }
   // The first state after a gap: what happened meanwhile and is not in it.
   function caughtUp(call: CallView) {
@@ -972,7 +975,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
   function giveUp() {
     const id = callId;
     finish("ended");
-    if (id) void sayLeft(id);
+    if (id) sayLeft(id).catch(fail);
   }
   // Is this tab still in the call? The status of the server's answer (200:
   // yes), or 0 when it was not the server that answered.
@@ -1019,14 +1022,14 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     }
     let joined: Joined;
     try {
-      joined = await api<Joined>(`${base}/join`, { kind: context.kind, id: context.id, client, ...extra, call: callId, ...(how ? { device: view.added ? "add" : "ask" } : {}) });
+      joined = await api<Joined>(`${base}/join`, { kind: context.kind, id: context.id, client, ...extra, call: callId, device: how ? (view.added ? "add" : "ask") : undefined });
     } catch (e) {
-      if (!ended && !refused(e)) return false;
-      finish((e as ApiError).data?.code === "already_in_call" ? "replaced" : "ended");
+      if (!ended && !(e instanceof ApiError && refused(e))) return false;
+      finish(e instanceof ApiError && e.data?.code === "already_in_call" ? "replaced" : "ended");
       return true;
     }
     if (ended) {
-      void sayLeft(joined.call.id);
+      sayLeft(joined.call.id).catch(fail);
       return true;
     }
     rejoinedAt = Date.now();
@@ -1035,7 +1038,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     // Settled with the stream; the media server may take longer.
     return await new Promise<boolean>((settled) => {
       const change = { call: joined.call, right: joined.right, peer: joined.me.device ?? self.id, added: !!joined.me.added, room: me?.room ?? 0, turn: joined.ice.turn };
-      void renew(change, async (tries) => {
+      renew(change, async (tries) => {
         if (tries) return await post<MediaAccess>("token", {});
         // As on joining: the stream first, then the connections.
         settled(await openStream());
@@ -1140,14 +1143,14 @@ export function startCallSession(context: CallContext, self: { id: string; name:
       streaming = true;
       // Known before the stream stood: told now, or the state it brings
       // about (captions become possible) would never reach this tab.
-      if (speech) await post("media", { media: media() }).catch(() => {});
+      if (speech) await post("media", { media: media() }).catch(() => warnOnce("Call speech update failed"));
       if (ended) return;
       if (!statsTimer)
         statsTimer = window.setInterval(() => {
           awake();
           if (overdue()) return giveUp();
           checkStalled();
-          void measure().catch(() => {});
+          measure().catch(() => warnOnce("Call quality measurement failed"));
         }, STATS_MS);
       refreshDevices();
       readOwnBackground().then((own) => !ended && set({ ownBackground: !!own })).catch(() => warnOnce("Call background unavailable"));

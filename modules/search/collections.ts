@@ -622,7 +622,7 @@ export async function evaluateQuery(user: Identity, workspaceId: string, input: 
   let links: Promise<NonNullable<Awaited<ReturnType<typeof pageLinks>>>> | undefined;
   const linked = () =>
     (links ??= (async () => {
-      const relations = new Map<string, Record<string, unknown>>();
+      const relations = new Map<string, RecordRow["cells"]>();
       for (const def of defs)
         if (def.type === "relation") for (const [pid, value] of await valuesOf(def)) relations.set(pid, { ...relations.get(pid), [def.id]: value });
       return (await pageLinks(user, workspaceId, defs, readable.map((p) => ({ id: p.id, values: relations.get(p.id) ?? {} })), [...members].map(([id, name]) => ({ id, name }))))!;

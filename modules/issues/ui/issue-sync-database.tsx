@@ -1,6 +1,6 @@
 "use client";
 import { formatDateTime } from "@/modules/ui/clock";
-import { useEffect, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { z } from "zod";
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -14,7 +14,6 @@ import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ISSUE_PROVIDER_NAMES, IssueProviderLogo } from "./issue-provider";
 import type { IssueProvider as Provider } from "@/modules/shared/issue-types";
-import type { IssueSyncConfig as Config } from "@/modules/database-model/issue-sync-config";
 import type { PublicMapState } from "../issue-sync-repos";
 import { Select } from "@/modules/ui/ui/select";
 import { ApiError, api, Modal } from "@/modules/ui/ui/ui";
@@ -30,7 +29,6 @@ import { recordPart } from "@/modules/databases/record-context-client";
 // entry in the "…" menu, the mapping dialog with the sync status, and the
 // "GitHub #123" chip on records.
 
-type MapState = { lastPull?: number; lastPush?: number; error?: string | null; pulled?: number; pushed?: number; conflicts?: number; skipped?: number; repos?: { repo: string; lastPull?: number; error?: string | null }[] };
 type Status = {
   manage: boolean;
   connections: { id: string; provider: Provider; baseUrl: string; repo: string }[];
@@ -114,14 +112,15 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
   // Properties created here, until the database shows them (deleted there
   // later on, they do not come back from here).
   const [added, setAdded] = useState<Field[]>([]);
-  useEffect(() => {
+  const pendingFields = useMemo(() => {
     const shown = new Set(database.fields.map((f) => f.id));
-    setAdded((list) => (list.some((a) => shown.has(a.id)) ? list.filter((a) => !shown.has(a.id)) : list));
-  }, [database.fields]);
+    return added.filter((field) => !shown.has(field.id));
+  }, [database.fields, added]);
+  if (pendingFields.length !== added.length) setAdded(pendingFields);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [taken, setTaken] = useState<Taken>(null);
-  const fields = useMemo(() => [...database.fields, ...added.filter((a) => !database.fields.some((f) => f.id === a.id))], [database.fields, added]);
+  const fields = useMemo(() => [...database.fields, ...pendingFields], [database.fields, pendingFields]);
   const entered = repos.map((r) => r.trim()).filter(Boolean);
   const fillRepos = (list: string[]) => {
     setRepos(list.length ? list : [""]);
@@ -558,7 +557,7 @@ function PageIssueDialog({ page, database, editable, open, onClose }: DialogProp
 
               <SettingGroup title={t("Synchronisierung", "Sync||noun")}>
                 <SettingRow id={`issue-direction-${page.id}`} label={t("Richtung", "Direction")}>
-                  <Select id={`issue-direction-${page.id}`} className={CONTROL.lg} value={config.direction} onChange={(e) => setConfig({ ...config, direction: e.target.value as IssueMapping["direction"] })} disabled={disabled}>
+                  <Select id={`issue-direction-${page.id}`} className={CONTROL.lg} value={config.direction} onChange={(e) => setConfig({ ...config, direction: z.enum(["both", "pull", "push"]).parse(e.target.value) })} disabled={disabled}>
                     <option value="both">{t("In beide Richtungen", "Both ways")}</option>
                     <option value="pull">{t("Nur Issues → Datenbank", "Only issues → database")}</option>
                     <option value="push">{t("Nur Datenbank → Issues", "Only database → issues")}</option>

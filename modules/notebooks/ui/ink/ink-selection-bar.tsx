@@ -131,7 +131,7 @@ export function InkSelectionBar({
     const el = bar.current;
     const layer = el?.parentElement;
     if (!el || !layer) return;
-    const k = layer.clientWidth / (size.width || 1);
+    const k = layer.clientWidth && size.width ? layer.clientWidth / size.width : scale;
     const width = el.offsetWidth,
       height = el.offsetHeight;
     const left = Math.max(4, Math.min(box.x * k, layer.clientWidth - width - 4));

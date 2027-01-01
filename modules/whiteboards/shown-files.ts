@@ -3,6 +3,7 @@
 // each of its pictures (modules/publishing/publication.ts pageShowsFile()). The content
 // alone decides, so the answer is kept under the content's hash: it can
 // never be out of date, and it says nothing about who may see a file.
+import { z } from "zod";
 import { createHash } from "node:crypto";
 import * as Y from "yjs";
 import { cleanHtml } from "@/modules/document-model/document-server";
@@ -11,9 +12,11 @@ import { previewPictures } from "./whiteboard-model";
 
 const MAX_KEPT = 1000;
 // On globalThis: bundles may hold this module more than once.
-const kept = ((globalThis as { flowplanShownFiles?: Map<string, ReadonlySet<string>> }).flowplanShownFiles ??= new Map());
+const hub: typeof globalThis & { flowplanShownFiles?: Map<string, ReadonlySet<string>> } = globalThis;
+const kept = (hub.flowplanShownFiles ??= new Map());
 
 const NONE: ReadonlySet<string> = new Set<string>();
+const fileSource = z.string();
 const fileUrl = /^\/api\/files\/([\w-]+)$/;
 
 function keptBy(kind: string, content: string | Uint8Array, find: () => Set<string>): ReadonlySet<string> {
@@ -52,7 +55,8 @@ export function boardFiles(state: Uint8Array): ReadonlySet<string> {
       Y.applyUpdate(doc, state);
       for (const item of whiteboardItems(doc))
         for (const url of [item.src, ...previewPictures(item)]) {
-          const file = typeof url === "string" && fileUrl.exec(url)?.[1];
+          const source = fileSource.safeParse(url);
+          const file = source.success && fileUrl.exec(source.data)?.[1];
           if (file) files.add(file);
         }
     } finally {

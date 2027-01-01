@@ -10,7 +10,7 @@
 // and the import then uses the kept upload with the mapping chosen here.
 // Optionally the person's own learning state comes along (Anki's review log
 // replayed through FSRS, for them only; suspended cards stay suspended).
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { z } from "zod";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -82,15 +82,7 @@ function ClozeSample({ text, reveal }: { text: string; reveal: boolean }) {
   );
 }
 
-export function StudyAnkiImport({
-  open,
-  onClose,
-  workspaceId,
-  spaces,
-  spaceId,
-  onOpenPage,
-  initialFile,
-}: {
+type AnkiImportProps = {
   open: boolean;
   onClose: () => void;
   workspaceId: string;
@@ -101,7 +93,13 @@ export function StudyAnkiImport({
   // A package chosen already (the import assistant, modules/import-export/ui/import-
   // wizard.tsx): checked right away.
   initialFile?: File | null;
-}) {
+};
+
+export function StudyAnkiImport(props: AnkiImportProps) {
+  return props.open ? <OpenAnkiImport {...props} /> : null;
+}
+
+function OpenAnkiImport({ open, onClose, workspaceId, spaces, spaceId, onOpenPage, initialFile }: AnkiImportProps) {
   const t = useT();
   const ids = useId();
   const [space, setSpace] = useState(spaceId || spaces[0]?.id || ""),
@@ -123,20 +121,6 @@ export function StudyAnkiImport({
     }
     upload.current = undefined;
   };
-  useEffect(() => {
-    if (!open) return;
-    closed.current = false;
-    setFile(null);
-    setPreview(null);
-    setMapping({});
-    setState(false);
-    setSubdecks("property");
-    setError("");
-    setDone(null);
-    setSpace(spaceId || spaces[0]?.id || "");
-    if (initialFile) void check(initialFile);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
   const close = () => {
     closed.current = true;
     // The import goes on without its window; the job drops the upload then.

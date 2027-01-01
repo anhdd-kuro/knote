@@ -1,4 +1,4 @@
-import { withoutConditionalRules, withoutHiddenRules } from "@/modules/database-model/field-required";
+import { withoutConditionalRules, withoutHiddenRules, clearedRequired, requiredMessage } from "@/modules/database-model/field-required";
 import { knowsFormat, newerLayouts } from "@/modules/shared/document-format";
 import { OLDER_EDITOR } from "@/modules/auth/document-format-guard";
 import { withoutPickerFilters } from "@/modules/database-model/relation-default-filter";
@@ -58,7 +58,6 @@ import { GUEST_LIVE_MB, takeAnonymousBudget } from "@/modules/platform/anonymous
 import { flatMapAsync, mapAsync } from "@/modules/shared/each-async";
 import { recordCells, recordFileIds, recordScope, recordSharePages, type RecordScope } from "./record-share";
 import { withDefaults } from "@/modules/database-model/field-defaults";
-import { clearedRequired, requiredMessage } from "@/modules/database-model/field-required";
 
 // Properties a share link shows and, with edit rights, changes: the public
 // ones plus relations into databases of the same share and files.

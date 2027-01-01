@@ -232,7 +232,7 @@ function sendSoon() {
   runtime.flowplanMailOutside(() => {
     runtime.flowplanMailSoon = setTimeout(() => {
       runtime.flowplanMailSoon = undefined;
-      void dispatchMail();
+      dispatchMail().catch((error) => console.error("Mail dispatch failed", error));
     }, SOON_MS);
     runtime.flowplanMailSoon.unref?.();
   });
@@ -531,9 +531,9 @@ type QueuedMail = { id: string; recipient: string; subject: string; text: string
 const MAILS_AT_ONCE = 3;
 // Nothing gets through at the moment (nodemailer's codes: no connection, no
 // name, the login refused): the next mail would fail in the same way.
-const serverAway = (error: unknown) =>
-  !!error && typeof error === "object" && "code" in error && typeof error.code === "string" &&
-  /^(ECONN|ETIMEDOUT|ESOCKET|EDNS|ETLS|EAUTH|EHOSTUNREACH|ENETUNREACH)/.test(error.code);
+const serverAway = <T>(error: T) =>
+  z.util.isObject(error) &&
+  /^(ECONN|ETIMEDOUT|ESOCKET|EDNS|ETLS|EAUTH|EHOSTUNREACH|ENETUNREACH)/.test(String(error.code));
 
 // Sends what is due, each time the next one in the queue, so that a mail
 // queued ahead of the others (`ahead`) is not kept waiting by those already
@@ -586,10 +586,10 @@ async function sendQueued(config: MailConfig, mail: QueuedMail, now: number): Pr
       subject: mail.subject,
       text: mail.text,
       html: mail.html,
-      ...(mail.from_name ? { from: { name: mail.from_name, address: senderAddress(config) } } : {}),
-      ...(mail.ics ? { icalEvent: { method: /^METHOD:(\w+)/m.exec(mail.ics)?.[1] ?? "REQUEST", content: mail.ics } } : {}),
+      ...(!!(mail.from_name) && { from: { name: mail.from_name, address: senderAddress(config) } }),
+      ...(!!(mail.ics) && { icalEvent: { method: /^METHOD:(\w+)/m.exec(mail.ics)?.[1] ?? "REQUEST", content: mail.ics } }),
       ...threadingOf(mail),
-      ...(mail.attachments ? { attachments: await queuedAttachments(mail.attachments) } : {}),
+      ...(!!(mail.attachments) && { attachments: await queuedAttachments(mail.attachments) }),
     });
   } catch (error) {
     const attempts = mail.attempts + 1;
@@ -648,10 +648,10 @@ export function startMailWorker(queueWeeklyDigests: () => Promise<number>) {
     // The weekly digest (Monday 07:00 in each person's time zone) goes into
     // the same queue. The worker entry loads the digest only when due. A duty of its
     // own that nothing here waits for: with AI summaries its round is long.
-    void leaderDuty("weekly-digest", async () => {
+    leaderDuty("weekly-digest", async () => {
       await queueWeeklyDigests()
         .catch((error) => console.error("Wöchentliche Zusammenfassung fehlgeschlagen", error));
-    }).catch(() => {});
+    }).catch(() => console.warn("Weekly digest scheduling failed"));
     await dispatchMail();
   }, 60_000);
   runtime.flowplanMailTimer.unref?.();

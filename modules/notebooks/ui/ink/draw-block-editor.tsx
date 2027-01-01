@@ -176,10 +176,11 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
     onError: () => setLoaded(true),
   });
 
+  const root = useRef<HTMLDivElement>(null);
   // Read first, then switched to editing: the id of its own now; the ink is
   // loaded under it as a copy, and nothing is drawn or saved until then.
   useLayoutSync(() => {
-    if (!taken || !writable) return;
+    if (!taken || !writable || !root.current?.isConnected) return;
     setTaken(false);
     setCanEdit(false);
     updateAttributes({ id: newDrawBlockId(), from: `${pageId}/${id}` });
@@ -196,7 +197,6 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
 
   // Activation: only "Zeichnen" (#322) – editing is intentional; leaving
   // with a click outside or Done.
-  const root = useRef<HTMLDivElement>(null);
   const drawingFocusFrame = useRef(0);
   const stopResize = useRef<(() => void) | null>(null);
   const attachBlock = (block: HTMLDivElement | null) => {

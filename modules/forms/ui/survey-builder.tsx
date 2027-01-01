@@ -6,7 +6,7 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { translate, type Locale } from "@/modules/i18n/i18n";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffectEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowDown, ArrowUp, Plus, Rows, Trash, Article } from "@phosphor-icons/react";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
@@ -222,7 +222,6 @@ export function SurveyBuilder({
   };
   // "Rückgängig" writes into this draft: gone with the builder.
   const undoToast = useRef(0);
-  useEffect(() => () => dismissToast(undoToast.current), []);
   const remove = (id: string, name: string) => {
     const at = items.findIndex((x) => x.id === id);
     const q = items[at];
@@ -281,6 +280,7 @@ export function SurveyBuilder({
     }, 900) : undefined;
     return () => {
       clearTimeout(timer);
+      if (liveRevisionRef.current === null) dismissToast(undoToast.current);
       // Closing the builder right after typing still saves.
       if (liveRevisionRef.current === null && dirty && !problem) latestSave().catch(console.error);
     };

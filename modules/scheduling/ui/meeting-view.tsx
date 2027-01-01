@@ -405,7 +405,7 @@ function MeetingDetailView({
       // refresh that failed: the meeting stays, with what is being edited.
       if (e instanceof ApiError && !e.transient && (e.status === 403 || e.status === 404)) setM(null);
     }
-  }, [id, t]);
+  }, [id]);
   const refresh = useCallback(() => {
     load().catch(reportError);
   }, [load]);

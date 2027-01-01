@@ -7,7 +7,9 @@
 // and saving it as a template.
 // While a text is being edited, headings, lists and links go into the text
 // itself.
-import { useRef, useState, useCallback, useEffect, type KeyboardEvent } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ARRANGE_ANCHOR, ARRANGE_LINK_MENU, ARRANGE_MORE_MENU, ARRANGE_ROW, ARRANGE_TAGS_MENU } from "./arrange-styles";
 import {
   Crop,
@@ -110,21 +112,14 @@ export function fitBarMenu(menu: HTMLElement | null) {
 export function useBarPopover(open: boolean, close: () => void, takeFocus = true) {
   const trigger = useRef<HTMLButtonElement>(null);
   const keys = useMenuKeys<HTMLElement>({ open, close, trigger, autoFocus: false, dismissOnOutside: false });
-  const panel = keys.ref;
-  const take = useRef(takeFocus);
-  useEffect(() => {
-    take.current = takeFocus;
-  });
-  useEffect(() => {
-    if (open && take.current && !panel.current?.contains(document.activeElement)) panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-  }, [open, panel]);
-  const ref = useCallback(
-    (node: HTMLElement | null) => {
-      panel.current = node;
-      fitBarMenu(node);
-    },
-    [panel],
-  );
+  const ref = keys.ref;
+  const take = useLiveRef(takeFocus);
+  useLayoutSync(() => {
+    const panel = ref.current;
+    if (!open || !panel) return;
+    fitBarMenu(panel);
+    if (take.current && !panel.contains(document.activeElement)) panel.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+  }, [open, ref, take]);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     // An open list in it (Select) took the key.
     if (e.defaultPrevented) return;

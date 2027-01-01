@@ -30,7 +30,7 @@ export async function linkableRecords(user: Identity, workspaceId: string, datab
 // Ids or titles as ids (Markdown, AI assistants). Of several records with
 // the same title the one that is linked already; `unknown` and `several` are
 // what names none or more than one.
-export async function recordsByName(user: Identity, def: PagePropertyDef, workspaceId: string, names: readonly string[], previous: unknown = []) {
+export async function recordsByName(user: Identity, def: PagePropertyDef, workspaceId: string, names: readonly string[], previous: Parameters<typeof linkedIds>[0] = []) {
   const kept = new Set(linkedIds(previous));
   const found = def.relationPage ? await linkableRecords(user, workspaceId, def.relationPage) : null;
   const ids: string[] = [],

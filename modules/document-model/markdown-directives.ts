@@ -355,7 +355,7 @@ type Settings = {
   toc: (raw: string) => number;
   subPages: (raw: { depth: number; sort?: string; tag?: string }) => string;
   recent: (raw: { scope?: string; limit?: number; journal?: boolean; list?: string }) => string;
-  library: (raw: unknown) => string;
+  library: (raw: { shelf?: string; book?: string; view?: string }) => string;
   embed: (page: { pageId: string; blockId: string; heading: string }) => Record<string, string>;
   parseEmbed: (text: string) => { title: string; heading: string } | null;
 };

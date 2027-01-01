@@ -8,12 +8,10 @@ import { parsedJson } from "@/modules/shared/json-value";
 import { discoveryFilter } from "./discovery-lists-server";
 import { Transform } from "@tiptap/pm/transform";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { and, eq, isNull, sql as q } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { all, one, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
-import { pagesTable } from "@/modules/platform/db-schema/pages";
-import { rowDocumentsTable } from "@/modules/platform/db-schema/row-documents";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { pageRole, requirePage, isGuest, workspaceRoles } from "@/modules/workspaces/permissions";
 import { journalLocked, lockedPageIds, requireUnlocked } from "@/modules/page-locks/page-locks";
@@ -110,7 +108,7 @@ export async function pageGraph(user: Identity, workspaceId: string, options: Gr
 
   // The places to choose from: only what this person sees. A chosen id that
   // is not among them counts for nothing, whether it exists or not.
-  const spaces = (await visibleSpaces(user, workspaceId, new Set(pages.map((page) => page.space_id)))).filter((s) => !s.deleted_at && !(s as { encrypted?: number }).encrypted);
+  const spaces = (await visibleSpaces(user, workspaceId, new Set(pages.map((page) => page.space_id)))).filter((s) => !s.deleted_at && !("encrypted" in s && s.encrypted));
   const databases = new Map(pages.filter((page) => page.kind === "database" && !page.synced).map((page) => [page.id, page]));
   const shownSpaces = new Set(spaces.map((s) => s.id));
   const places = {
@@ -234,9 +232,10 @@ export async function pageGraph(user: Identity, workspaceId: string, options: Gr
           const value = cells[field.id];
           if (!Array.isArray(value)) continue;
           let links = 0;
-          for (const target of value) {
+          for (const item of value) {
+            const target = z.string().safeParse(item).data;
             // An id that leads nowhere (gone, or not readable) is not counted.
-            if (typeof target !== "string" || records.get(target)?.page_id !== field.relationPage) continue;
+            if (target === undefined || records.get(target)?.page_id !== field.relationPage) continue;
             if (++links > MAX_RELATION_LINKS || ++count > MAX_RELATION_LINES) {
               linesCut = true;
               if (count > MAX_RELATION_LINES) return;

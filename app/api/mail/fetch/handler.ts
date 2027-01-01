@@ -24,7 +24,7 @@ const headers = { "Cache-Control": "no-store" };
 // Each one may sign in to a mail server.
 const LIMIT = [30, 60_000] as const;
 
-function failure(e: unknown, req: Request) {
+function failure<T>(e: T, req: Request) {
   const status = e instanceof HttpError ? e.status : e instanceof ZodError || e instanceof SyntaxError ? 400 : serverError(e);
   if (status === 500) console.error(e);
   const message = status === 500 ? "Fehler" : e instanceof ZodError || e instanceof SyntaxError ? "Ungültige Anfrage." : e instanceof Error ? e.message : "Fehler";

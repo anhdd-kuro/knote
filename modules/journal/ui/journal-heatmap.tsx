@@ -4,8 +4,7 @@
 // the first entry and grows to a year; older years are a step away. One Tab
 // stop, arrow keys move between the days. The range is worked out in
 // modules/shared/journal-overview.ts.
-import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -19,7 +18,7 @@ function level(words: number) {
   if (words < 500) return 3;
   return 4;
 }
-const STEPS: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 };
+const STEPS = new Map([["ArrowUp", -1], ["ArrowDown", 1], ["ArrowLeft", -7], ["ArrowRight", 7]]);
 
 export function JournalHeatmap({
   days,
@@ -54,17 +53,17 @@ export function JournalHeatmap({
   const cells = useMemo(() => heatmapCells(period), [period]);
   const grid = useRef<HTMLDivElement>(null);
   // Where it does not fit (phones) it scrolls: the open day, else the end.
-  useLayoutSync(() => {
-    const el = grid.current;
+  const placeGrid = useCallback((el: HTMLDivElement | null) => {
+    grid.current = el;
     if (!el) return;
-    const open = el.querySelector<HTMLElement>("[aria-current]");
+    const open = current && el.querySelector<HTMLElement>("[aria-current]");
     el.scrollLeft = open ? open.offsetLeft - el.clientWidth / 2 : el.scrollWidth;
-  }, [period.key, current]);
+  }, [current]);
   const active = (date: string, state: string) => state === "in" && (byDate.has(date) || (!!onCreate && date <= today));
   const reachable = cells.filter((c) => active(c.date, c.state));
   const stop = reachable.some((c) => c.date === focus) ? focus : reachable.at(-1)?.date;
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = STEPS[e.key];
+    const step = STEPS.get(e.key);
     const date = e.target instanceof HTMLElement ? e.target.dataset.date : undefined;
     const at = cells.findIndex((c) => c.date === date);
     if (!step || at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -87,7 +86,7 @@ export function JournalHeatmap({
           </button>
         </div>
       )}
-      <div ref={grid} className="journal-heatmap relative display-grid grid-flow-col grid-rows-week gap-fixed-3 overflow-x-auto" role="group" aria-label={`${t("Heatmap", "Heatmap")}: ${label}`} onKeyDown={move}>
+      <div key={period.key} ref={placeGrid} className="journal-heatmap relative display-grid grid-flow-col grid-rows-week gap-fixed-3 overflow-x-auto" role="group" aria-label={`${t("Heatmap", "Heatmap")}: ${label}`} onKeyDown={move}>
         {cells.map(({ date, state }) => {
           const day = state === "in" ? byDate.get(date) : undefined;
           const name = nameOf(date);

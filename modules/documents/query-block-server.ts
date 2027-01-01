@@ -394,7 +394,7 @@ async function runTasks(user: Identity, host: Page, config: QueryBlockConfig, li
         record: (r) => statusOk(r.done) && dueOk(r.due, r.done) && assigneeOk(accounts ? r.people.filter((p) => accounts.has(p)) : r.people) && priorityOk(r.priority),
         assignee: person,
         dated: !range,
-        ...(!range && f.to ? { until: f.to } : {}),
+        ...(!range && f.to && { until: f.to }),
       },
     });
     if (records.limited) capped = true;

@@ -17,7 +17,7 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { api } from "@/modules/ui/ui/ui";
-import { GraphOptions, type ChosenPlaces, type DaysMode, type GraphPlaces, type GraphSettings } from "./graph-options";
+import { GraphOptions, type ChosenPlaces, type GraphPlaces, type GraphSettings } from "./graph-options";
 
 // Records carry the database they belong to (pageId); a month of a journal
 // the journal it opens (journalId) and how many days it stands for.
@@ -52,12 +52,13 @@ const MIN_ZOOM = 0.05;
 const CROWDED = 300;
 const CROWDED_TITLES = 60;
 const NOWHERE: ChosenPlaces = { spaces: [], databases: [] };
-const NOTHING: { nodes: Node[]; edges: Edge[]; positions: Positions; missing: number; linesMissing: boolean } = { nodes: [], edges: [], positions: new Map(), missing: 0, linesMissing: false };
+type Drawing = { nodes: Node[]; edges: Edge[]; positions: Positions; missing: number; linesMissing: boolean };
+const NOTHING: Drawing = { nodes: [], edges: [], positions: new Map(), missing: 0, linesMissing: false };
 export function keptPlaces(raw: string | null): ChosenPlaces {
   try {
-    const value = z.object({ spaces: z.unknown().optional(), databases: z.unknown().optional() }).parse(JSON.parse(raw || "{}"));
-    const ids = (list: unknown) => (Array.isArray(list) ? list.filter((id): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)).slice(0, 50) : []);
-    return { spaces: ids(value?.spaces), databases: ids(value?.databases) };
+    const id = z.string().regex(/^[0-9a-f-]{36}$/i);
+    const ids = z.array(id.catch("")).catch([]).transform((list) => list.filter(Boolean).slice(0, 50));
+    return z.object({ spaces: ids, databases: ids }).parse(JSON.parse(raw || "{}"));
   } catch {
     return NOWHERE;
   }
@@ -117,10 +118,10 @@ function WorkspaceGraph({
     const query = new URLSearchParams({
       workspace: workspaceId,
       days,
-      ...(spaceIds ? { spaces: spaceIds } : {}),
-      ...(databaseIds ? { databases: databaseIds } : {}),
-      ...(linked && (spaceIds || databaseIds) ? { linked: "1" } : {}),
-      ...(relations ? { relations: "1" } : {}),
+      ...(!!spaceIds && { spaces: spaceIds }),
+      ...(!!databaseIds && { databases: databaseIds }),
+      ...(linked && !!(spaceIds || databaseIds) && { linked: "1" }),
+      ...(!!relations && { relations: "1" }),
     });
     return api<Answer>(`/api/graph?${query}`, undefined, {}, signal);
   }, [workspaceId, days, spaceIds, databaseIds, linked, relations]);
@@ -152,17 +153,24 @@ function WorkspaceGraph({
     return scene ? layOutInWorker(scene, (positions) => setDrawn({ ...scene, positions })) : () => {};
   }, [scene]);
   const { nodes, edges, positions, missing, linesMissing } = drawn || NOTHING;
-  const hitLimits = (() => {
+  // Enlarge a small dot's target up to halfway to its nearest neighbour.
+  // Stop looking along the x axis as soon as a closer point is impossible.
+  const hitLimits = useMemo(() => {
+    const sorted = [...positions].sort((a, b) => a[1].x - b[1].x);
     const limits = new Map<string, number>();
-    for (const [id, point] of positions) {
+    for (const [i, [id, point]] of sorted.entries()) {
       let nearest = Infinity;
-      for (const [otherId, other] of positions) {
-        if (otherId !== id) nearest = Math.min(nearest, Math.hypot(point.x - other.x, point.y - other.y));
+      for (const step of [-1, 1]) {
+        for (let j = i + step; sorted[j]; j += step) {
+          const other = sorted[j][1];
+          if (Math.abs(point.x - other.x) >= nearest) break;
+          nearest = Math.min(nearest, Math.hypot(point.x - other.x, point.y - other.y));
+        }
       }
       limits.set(id, nearest / 2);
     }
     return limits;
-  })();
+  }, [positions]);
   // Fit the graph into view once it is laid out.
   useLayoutSync(() => {
     if (!svg.current || !nodes.length) return;
@@ -190,11 +198,6 @@ function WorkspaceGraph({
   const near = focus ? neighbours.get(focus) : undefined;
   // Dots and labels keep their size on screen when zoomed out.
   const screen = 1 / Math.min(1, view.k);
-  const openPage = useRef(onOpen);
-  useSubscription(() => {
-    openPage.current = onOpen;
-    return () => {};
-  }, [onOpen]);
   const dayCount = nodes.reduce((sum, n) => sum + (n.kind === "journal-month" ? n.days || 0 : 0), 0);
   const recordCount = nodes.filter((n) => n.kind === "record").length;
   const pageCount = nodes.filter((n) => n.kind !== "journal-month").length - recordCount;
@@ -246,7 +249,7 @@ function WorkspaceGraph({
     const size = screen * Math.min(1, Math.sqrt(CROWDED / nodes.length));
     const radius = (n: Node) => (5 + Math.min(12, Math.sqrt(n.links) * 2.4)) * size;
     const open = (node: Node) =>
-      node.journalId ? openPage.current(node.journalId) : node.pageId ? openPage.current(node.pageId, node.id) : openPage.current(node.id);
+      node.journalId ? onOpen(node.journalId) : node.pageId ? onOpen(node.pageId, node.id) : onOpen(node.id);
     return nodes.map((node) => {
       const p = positions.get(node.id)!;
       const match = needle && node.title.toLocaleLowerCase("de").includes(needle);
@@ -274,6 +277,7 @@ function WorkspaceGraph({
           onClick={() => open(node)}
           onKeyDown={(e) => e.key === "Enter" && open(node)}
         >
+          <circle r={Math.max(radius(node), Math.min(12 / view.k, hitLimits.get(node.id)!))} style={{ fill: "transparent", stroke: "none", pointerEvents: "all" }} />
           <circle r={radius(node)} />
           {/* Without a label of its own it shows it while in focus. */}
           <text className={showLabel ? undefined : "unlabelled"} y={radius(node) + 12 * screen} textAnchor="middle" style={{ fontSize: 11 * screen }}>
@@ -282,16 +286,16 @@ function WorkspaceGraph({
         </g>
       );
     });
-  }, [nodes, positions, needle, currentId, screen, labelled, titled, t]);
+  }, [nodes, positions, needle, currentId, screen, labelled, titled, t, onOpen, view.k, hitLimits]);
   // The dot in focus and what it is connected with stand out (.graph-canvas
   // [data-focus] in app/globals.css). Marked on the elements: hovering would
   // draw thousands of dots and lines again.
   useSubscription(() => {
     const canvas = svg.current;
-    if (!canvas || !focus) return () => {};
+    if (!canvas || !focus || !dots.length) return () => {};
     const id = CSS.escape(focus);
     const lit = [
-      ...canvas.querySelectorAll(`[data-from="${id}"],[data-to="${id}"]`),
+      ...(lines.length ? canvas.querySelectorAll(`[data-from="${id}"],[data-to="${id}"]`) : []),
       ...[...canvas.querySelectorAll<SVGGElement>("[data-node]")].filter((dot) => dot.dataset.node === focus || near?.has(dot.dataset.node!)),
     ];
     for (const el of lit) el.setAttribute("data-lit", "");

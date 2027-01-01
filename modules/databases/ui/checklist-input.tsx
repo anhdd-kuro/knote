@@ -8,6 +8,8 @@ import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "@phosphor-icons/react";
 import { checklistItems, withItemAdded, withItemRemoved, withItemRenamed, CHECKLIST_ITEMS_MAX, CHECKLIST_TEXT_MAX, type ChecklistItem } from "@/modules/shared/checklist-items";
 import { useT } from "@/modules/i18n/ui/i18n";
+import type { CommandAnswer } from "@/modules/shared/command-answer";
+import { reportError } from "@/modules/ui/ui/ui";
 import { showUndo } from "@/modules/ui/ui/toast";
 
 export function ChecklistInput({
@@ -24,7 +26,7 @@ export function ChecklistInput({
   disabled?: boolean;
   autoFocus?: boolean;
   dropOnEscape: boolean;
-  onChange: (items: ChecklistItem[]) => void;
+  onChange: (items: ChecklistItem[]) => void | Promise<CommandAnswer>;
   // Text not saved yet: what it was typed on (null: taken back).
   onTyping: (from: { value: unknown } | null) => void;
 }) {
@@ -33,7 +35,7 @@ export function ChecklistInput({
   const box = useRef<HTMLDivElement>(null);
   // One's own last change counts until the value has it: two in a row (leaving
   // a renamed item by its ✕) both stay.
-  const list = useRef(items);
+  const list = useRef({ value, items, change: onChange });
   // A row keeps its key when one above it goes, so a press on its ✕ that
   // empties another item first never lands on the row that moved up.
   const [identity, setIdentity] = useState(() => ({ keys: items.map((_, i) => i), next: items.length }));
@@ -45,38 +47,53 @@ export function ChecklistInput({
   }
   // The list with what is being typed.
   const typed = useRef<ChecklistItem[] | null>(null);
-  const change = useRef(onChange);
-  const previous = useRef(value);
   useLayoutSync(() => {
-    change.current = onChange;
-    if (previous.current !== value) {
-      previous.current = value;
-      list.current = checklistItems(value);
+    const draft = list.current;
+    draft.change = onChange;
+    if (draft.value !== value) {
+      draft.value = value;
+      draft.items = items;
     }
-  }, [value, onChange]);
+  }, [value, onChange, items]);
   const register = useCallback((node: HTMLDivElement | null) => {
     box.current = node;
     if (!node && typed.current) {
       const next = typed.current;
       typed.current = null;
-      change.current(next);
+      list.current.change(next)?.catch(reportError);
     }
   }, []);
-  const save = (next: ChecklistItem[]) => {
+  const save = (next: ChecklistItem[], addField?: HTMLInputElement) => {
+    const before = list.current.items;
+    const text = addField?.value;
     typed.current = null;
-    list.current = next;
-    change.current(next);
+    list.current.items = next;
+    const finish = (saved: CommandAnswer) => {
+      if (addField) addField.readOnly = false;
+      if (saved === false || saved === null) {
+        // A tick just after a blur already includes the addition. Only roll
+        // back this save if no later edit or incoming value has replaced it.
+        if (list.current.items === next) list.current.items = before;
+      } else if (addField && addField.value === text) addField.value = "";
+    };
+    const result = list.current.change(next);
+    if (!result) return finish(undefined);
+    if (addField) addField.readOnly = true;
+    result.then(finish).catch((error) => {
+      finish(false);
+      reportError(error);
+    });
   };
   const typing = (next: ChecklistItem[]) => {
-    typed.current = next === list.current ? null : next;
+    typed.current = next === list.current.items ? null : next;
     onTyping(typed.current && { value });
   };
   const remove = (index: number) => {
-    const item = list.current[index];
+    const item = list.current.items[index];
     if (!item) return;
     setIdentity((current) => ({ ...current, keys: current.keys.filter((_, i) => i !== index) }));
-    save(withItemRemoved(list.current, index));
-    showUndo(t(`„${item.text}“ entfernt.`, `“${item.text}” removed.`), () => save([...list.current.slice(0, index), item, ...list.current.slice(index)]));
+    save(withItemRemoved(list.current.items, index));
+    showUndo(t(`„${item.text}“ entfernt.`, `“${item.text}” removed.`), () => save([...list.current.items.slice(0, index), item, ...list.current.items.slice(index)]));
   };
   // The ✕ that had the focus is gone: on to the next one, or the last, or the
   // field below.
@@ -91,10 +108,11 @@ export function ChecklistInput({
   const escape = (e: KeyboardEvent) => {
     if (e.key === "Escape" && dropOnEscape && !e.nativeEvent.isComposing) typed.current = null;
   };
-  const [added, setAdded] = useState("");
-  const add = () => {
-    if (added.trim()) save(withItemAdded(list.current, added));
-    setAdded("");
+  const add = (input: HTMLInputElement) => {
+    if (input.readOnly) return;
+    const next = withItemAdded(list.current.items, input.value);
+    if (next === list.current.items) input.value = "";
+    else save(next, input);
   };
   return (
     <div className="cell-checklist" ref={register} role="group" aria-label={name}>
@@ -107,14 +125,14 @@ export function ChecklistInput({
         ) : (
           <div className="cell-check-item" key={identity.keys[index]}>
             <label className="cell-check-tick">
-              <input type="checkbox" aria-label={item.text} checked={item.done} onChange={(e) => save(list.current.map((x, i) => (i === index ? { ...x, done: e.target.checked } : x)))} />
+              <input type="checkbox" aria-label={item.text} checked={item.done} onChange={(e) => save(list.current.items.map((x, i) => (i === index ? { ...x, done: e.target.checked } : x)))} />
             </label>
             <ItemText
               text={item.text}
-              onTyping={(text) => typing(withItemRenamed(list.current, index, text))}
+              onTyping={(text) => typing(withItemRenamed(list.current.items, index, text))}
               onSave={(text) => {
                 if (!typed.current) return;
-                if (text.trim()) save(withItemRenamed(list.current, index, text));
+                if (text.trim()) save(withItemRenamed(list.current.items, index, text));
                 else {
                   remove(index);
                   refocus(index);
@@ -144,17 +162,13 @@ export function ChecklistInput({
           placeholder={t("Punkt hinzufügen, dann Enter", "Add an item, then Enter")}
           autoFocus={autoFocus}
           maxLength={CHECKLIST_TEXT_MAX}
-          value={added}
-          onChange={(e) => {
-            setAdded(e.target.value);
-            typing(e.target.value.trim() ? withItemAdded(list.current, e.target.value) : list.current);
-          }}
-          onBlur={() => typed.current && add()}
+          onChange={(e) => typing(withItemAdded(list.current.items, e.target.value))}
+          onBlur={(e) => typed.current && add(e.currentTarget)}
           onKeyDown={(e) => {
             escape(e);
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            add();
+            add(e.currentTarget);
           }}
         />
       )}

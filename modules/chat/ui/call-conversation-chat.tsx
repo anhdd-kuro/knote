@@ -59,7 +59,7 @@ function CallMessages({ channelId, self, mayWrite }: CallChatProps) {
   // By its id: a full page (SHOWN) keeps its length.
   const newest = shown.at(-1)?.id;
   useLayoutSync(() => {
-    if (shown.length) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
+    if (newest) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
   }, [newest]);
   const submit = async () => {
     const line = text.trim();

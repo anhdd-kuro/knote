@@ -606,7 +606,7 @@ export function VirtualRows({
     note();
     setRange({ ...next, held: now });
   });
-  const measure = () => {
+  const measure = useEffectEvent(() => {
     const now = look();
     const known = sizes.look === now ? sizes : NONE;
     const measured = new Map<string, number>();
@@ -627,7 +627,7 @@ export function VirtualRows({
     let sum = 0;
     if (!known.average) for (const h of heights.values()) sum += h;
     resize({ heights, average: known.average || sum / (heights.size || 1), look: now });
-  };
+  });
   // Measured after every drawing: the rows' heights, then the window.
   const drew = useEffectEvent((_drawing: Drawing) => {
     letGo.current?.();

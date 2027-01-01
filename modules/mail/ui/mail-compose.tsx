@@ -33,7 +33,6 @@ import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { dismissToast, showToast, showUndo } from "@/modules/ui/ui/toast";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
-import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
@@ -217,7 +216,7 @@ export function MailCompose({
   initial: ComposeDraft;
   // Gone from the screen – closed, or another mail in its place – and its
   // text could not be stored.
-  onLost: (draft: ComposeDraft, error: unknown) => void;
+  onLost: (draft: ComposeDraft, error: Error | null) => void;
   // A discarded draft is wanted back; false when it cannot be opened now
   // (another mail is being written, Mail was left).
   onReopen: (draft: ComposeDraft) => boolean;
@@ -246,7 +245,7 @@ export function MailCompose({
   const changed = useRef(!!initial.unsaved);
   // Sent, planned or discarded: nothing to keep.
   const settled = useRef(false);
-  const failure = useRef<unknown>(null);
+  const failure = useRef<Error | null>(null);
   const savingRef = useRef<Promise<unknown>>(Promise.resolve());
   // The latest draft for the saving below; every change goes through changeDraft.
   const draftRef = useRef(draft);
@@ -365,7 +364,7 @@ export function MailCompose({
         setSavedAt(Date.now());
       } catch (e) {
         changed.current = true;
-        failure.current = e;
+        failure.current = e instanceof Error ? e : null;
         setSavedAt(null);
       }
     });
@@ -379,14 +378,11 @@ export function MailCompose({
   const saveDraftLater = useEffectEvent(saveDraftNow);
   useSubscription(() => {
     if (!changed.current) return () => {};
-    const timer = setTimeout(saveDraftLater, 4000);
+    const timer = setTimeout(() => {
+      if (draftRef.current === draft) saveDraftLater();
+    }, 4000);
     return () => clearTimeout(timer);
-  }, [draft.to, draft.cc, draft.bcc, draft.subject, draft.body, draft.attachments, draft.accountId, draft.from]);
-  // At once when the app goes to the background (the system may end it there
-  // before the seconds are over) or the panel goes away.
-  useDocumentListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") saveDraftNow();
-  });
+  }, [draft]);
   // However it leaves the screen (closed, another mail, another page, Mail
   // locked), it is stored now – or offered again where that fails.
   const saveOnLeave = useEffectEvent(async () => {
@@ -394,14 +390,18 @@ export function MailCompose({
     if (changed.current) onLost(draftRef.current, failure.current);
   });
   const aiUndo = useRef<number | undefined>(undefined);
-  useSubscription(
-    () => () => {
+  useSubscription(() => {
+    // Save at once when the app goes to the background or the panel goes away.
+    const hidden = () => {
+      if (document.visibilityState === "hidden") saveDraftLater();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
       if (aiUndo.current !== undefined) dismissToast(aiUndo.current);
-      if (settled.current) return;
-      saveOnLeave().catch((error) => console.warn("Mail: draft save failed when leaving", error));
-    },
-    [],
-  );
+      if (!settled.current) saveOnLeave().catch(() => console.warn("Mail: draft save failed when leaving"));
+    };
+  }, []);
 
   // Back keeps the draft and closes, as Escape does.
   useBackLayer(true, onClose);

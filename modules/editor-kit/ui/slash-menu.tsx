@@ -410,7 +410,7 @@ function SlashMenuBody({
         )}
       </div>
       {/* There from the start, so its text is announced when it changes. */}
-      <p className="slash-menu-empty sr-only" role="status">
+      <p className="sr-only" role="status">
         {count ? "" : t("Kein passender Block", "No matching block")}
       </p>
     </>

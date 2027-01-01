@@ -5,7 +5,7 @@ import { ct } from "@/modules/platform/content-locale";
 import { discoveryBlockOf } from "./page-blocks-node";
 
 // `config`: the node's settings, which tell the lists of #2011 apart.
-export const blockOnly = (name: string, config?: unknown) =>
+export const blockOnly = (name: string, config?: string | null) =>
   name === "tocBlock"
     ? ct("Inhaltsverzeichnis (nur in K-Note)", "Table of contents (only in K-Note)")
     : name === "subPages"

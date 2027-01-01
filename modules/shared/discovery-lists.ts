@@ -36,11 +36,11 @@ export type DiscoveryLists = z.infer<typeof discoveryListsSchema>;
 export const DEFAULT_DISCOVERY_LISTS: DiscoveryLists = { skipLinked: false, group: "none", spaces: [], mentions: "card", records: "properties" };
 
 // Read leniently, each choice on its own: anything unknown is the default.
-export function discoveryListsOf(value: unknown): DiscoveryLists {
-  const out = { ...DEFAULT_DISCOVERY_LISTS, spaces: [] as string[] };
-  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
-  const v = value as Record<string, unknown>;
-  const one = <T extends string>(values: readonly T[], choice: unknown, fallback: T) => (values.includes(choice as T) ? (choice as T) : fallback);
+export function discoveryListsOf<TInput>(value: TInput): DiscoveryLists {
+  const out: DiscoveryLists = { ...DEFAULT_DISCOVERY_LISTS, spaces: [] };
+  if (!z.util.isObject(value)) return out;
+  const v = value;
+  const one = <T extends string, Choice>(values: readonly T[], choice: Choice, fallback: T) => values.find((item) => Object.is(item, choice)) ?? fallback;
   out.skipLinked = v.skipLinked === true;
   out.group = one(DISCOVERY_GROUPS, v.group, "none");
   out.mentions = one(MENTION_LOOKS, v.mentions, "card");

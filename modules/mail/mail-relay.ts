@@ -578,16 +578,16 @@ class Relay {
 // bytes that pass (false: the daily limit is used up), `release` ends it.
 // `ca`: the tests' certificate authority, never set in production.
 export type MailServerConnection = { socket: Socket; host: string; ca?: string; count: (bytes: number) => boolean; release: () => void };
-export async function openMailServer(userId: string, policy: MailClientPolicy, rawHost: string, port: number): Promise<MailServerConnection | RelayErrorCode> {
-  if (!isMailRelayPort(port)) return "port_not_allowed";
+export async function openMailServer(userId: string, policy: MailClientPolicy, rawHost: string, port: number): Promise<MailServerConnection | { error: RelayErrorCode }> {
+  if (!isMailRelayPort(port)) return { error: "port_not_allowed" };
   const host = normalHost(rawHost);
   // The certificate is checked for a name, so no bare address here.
-  if (!host || isIP(host) || (localName(host) && !testOptions.allowLoopback)) return "host_invalid";
+  if (!host || isIP(host) || (localName(host) && !testOptions.allowLoopback)) return { error: "host_invalid" };
   // Counted beside the browser's own, so a check never takes a connection
   // the open mail client needs.
   const key = `server:${userId}`;
-  if ((active.get(key) || 0) >= policy.connections) return "limit_connections";
-  if (policy.dailyBytes && usedToday(userId) >= policy.dailyBytes) return "limit_bytes";
+  if ((active.get(key) || 0) >= policy.connections) return { error: "limit_connections" };
+  if (policy.dailyBytes && usedToday(userId) >= policy.dailyBytes) return { error: "limit_bytes" };
   active.set(key, (active.get(key) || 0) + 1);
   let held = true;
   const release = () => {
@@ -599,7 +599,7 @@ export async function openMailServer(userId: string, policy: MailClientPolicy, r
   };
   const refused = (code: RelayErrorCode) => {
     release();
-    return code;
+    return { error: code };
   };
   const fake = e2eMailRoutes()?.[host]?.[String(port)] ?? null;
   let addresses: string[];
@@ -611,7 +611,7 @@ export async function openMailServer(userId: string, policy: MailClientPolicy, r
   const verdict = judgeHost(host, addresses, policy, { allowLoopback: testOptions.allowLoopback || !!fake });
   if (!verdict.ok) return refused(verdict.code);
   const socket = await connectFirst(verdict.addresses, fake ?? testOptions.ports?.[0] ?? port, timeout("connect"));
-  if (typeof socket === "string") return refused(socket);
+  if (!(socket instanceof Socket)) return refused(socket);
   return {
     socket,
     host,

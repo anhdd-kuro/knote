@@ -14,7 +14,8 @@
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatClockTime } from "@/modules/ui/clock";
-import { useEffect, useCallback, useId, useRef, useState, useMemo } from "react";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { useCallback, useId, useRef, useState, useMemo } from "react";
 import { useOnce } from "@/modules/ui/ui/use-once";
 import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
@@ -417,14 +418,15 @@ function LinkedPage({ ctx, channel, update }: { ctx: ChatContext; channel: Chann
   const [active, setActive] = useState(0);
   const listed = open && matches.length > 0;
   const current = Math.min(active, matches.length - 1);
-  useEffect(() => {
+  useLayoutSync(() => {
     if (listed) document.getElementById(`${id}-${current}`)?.scrollIntoView({ block: "nearest" });
   }, [id, listed, current]);
-  const pick = (index: number) =>
-    void update({ linkedPageId: matches[index].id }).then(() => {
+  const pick = (index: number) => {
+    update({ linkedPageId: matches[index].id }).then(() => {
       setQuery("");
       setOpen(false);
-    });
+    }).catch(reportSettingsFailure);
+  };
   const key = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     const next = nextGridIndex(e.key, current, matches.length, 1);
@@ -486,15 +488,15 @@ function LinkedPage({ ctx, channel, update }: { ctx: ChatContext; channel: Chann
               />
               {open && !!query.trim() && !matches.length && <p className="mt-1 text-muted-foreground">{t("Nichts gefunden.", "Nothing found.")}</p>}
               {listed && (
-                <ul className="mt-1 list-none rounded-md border border-border [background:var(--bg)] p-1" id={`${id}-pages`} role="listbox" aria-label={t("Seiten", "Pages")}>
+                <div className="mt-1 list-none rounded-md border border-border [background:var(--bg)] p-1" id={`${id}-pages`} role="listbox" aria-label={t("Seiten", "Pages")}>
                   {matches.map((p, index) => (
                     // The focus stays in the field.
-                    <li className="flex cursor-pointer items-center gap-2 rounded-control p-2 hover:[background:var(--hover)] aria-selected:[background:var(--hover)] pointer-coarse:min-h-[var(--control-touch)]" key={p.id} id={`${id}-${index}`} role="option" aria-selected={index === current} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(index)}>
+                    <div className="flex cursor-pointer items-center gap-2 rounded-control p-2 hover:[background:var(--hover)] aria-selected:[background:var(--hover)] pointer-coarse:min-h-(--control-touch)" key={p.id} id={`${id}-${index}`} role="option" aria-selected={index === current} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(index)}>
                       <PageIcon name={p.icon || (p.kind === "database" ? "table" : "file")} size={16} />
                       <span>{p.title || t("Ohne Titel", "Untitled")}</span>
-                    </li>
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
             </div>
           )}

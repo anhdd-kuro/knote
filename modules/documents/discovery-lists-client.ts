@@ -1,3 +1,4 @@
+import type { JsonMembers } from "@/modules/shared/json-value";
 import { useSyncExternalStore } from "react";
 import { DEFAULT_DISCOVERY_LISTS, discoveryListsOf, sameDiscoveryLists, type DiscoveryLists } from "@/modules/shared/discovery-lists";
 import { ownSettingSaved } from "@/modules/ui/own-setting-saves";
@@ -24,22 +25,22 @@ function setCurrent(next: State) {
 }
 export const discoveryLists = () => current.lists;
 // The first bootstrap, while rendering: no listener is told.
-export function primeDiscoveryLists(value: unknown) {
+export function primeDiscoveryLists(value: DiscoveryLists | undefined) {
   if (primed || value === undefined) return;
   primed = true;
   current = { ...current, lists: discoveryListsOf(value) };
 }
-export function setDiscoveryListsFromServer(value: unknown) {
+export function setDiscoveryListsFromServer(value: DiscoveryLists | undefined) {
   if (pending || value === undefined) return;
   primed = true;
   const lists = discoveryListsOf(value);
   if (!sameDiscoveryLists(lists, current.lists)) setCurrent({ lists, saved: current.saved + 1 });
 }
 
-type Mutate = (body: Record<string, unknown>) => Promise<unknown>;
+type Mutate<Answer> = (body: JsonMembers) => Promise<Answer>;
 // At once here, then in the account (profile.discoveryLists); back to the
 // previous choice when that fails.
-export async function saveDiscoveryLists(mutate: Mutate, patch: Partial<DiscoveryLists>) {
+export async function saveDiscoveryLists<Answer>(mutate: Mutate<Answer>, patch: Partial<DiscoveryLists>) {
   const before = current;
   const lists = discoveryListsOf({ ...current.lists, ...patch });
   setCurrent({ ...current, lists });

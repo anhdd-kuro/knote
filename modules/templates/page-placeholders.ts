@@ -36,7 +36,7 @@ const textProperty = z.string();
 // values. Every definition of the page's context counts: one without a
 // value on this page becomes empty text.
 function pagePlaceholderFields(defs: PagePropertyDef[], values: PageMeta["values"], info: PageInfo) {
-  const fields: Field[] = defs.map((def) => ({ id: def.id, name: def.name, type: def.type, options: def.options, ...(def.relationPage ? { relationPage: def.relationPage } : {}) }));
+  const fields: Field[] = defs.map((def) => ({ id: def.id, name: def.name, type: def.type, options: def.options, ...(!!(def.relationPage) && { relationPage: def.relationPage }) }));
   const cells: PageMeta["values"] = {};
   for (const def of defs) {
     const from = INFO.get(def.type);

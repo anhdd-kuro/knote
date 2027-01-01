@@ -745,7 +745,7 @@ async function fileSource(file: StoredFile, given?: GivenBytes): Promise<{ versi
   return { version, source };
 }
 async function sourceBytes(source: string | Buffer) {
-  if (typeof source !== "string") return source;
+  if (Buffer.isBuffer(source)) return source;
   try {
     return await readFile(source);
   } catch {

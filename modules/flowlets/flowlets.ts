@@ -705,7 +705,8 @@ export async function queryRecords(user: Identity, bound: Awaited<ReturnType<typ
     const tagColor = isTagField(m.field) ? await tagColors(bound.database.workspace_id)(bound.database.space_id) : undefined;
     const names = new Set(page.flatMap((r) => {
       const value = outValue(m.type, r.cells[m.field.id], people);
-      return typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+      const isTag = (item: typeof value | { id: string; name: string }): item is string => typeof item === "string";
+      return isTag(value) ? [value] : Array.isArray(value) ? value.filter(isTag) : [];
     }));
     colors[m.key] = Object.fromEntries([...names].map((name) => [name, columnTint(m.field, name, tagColor) ?? "gray"]));
   }

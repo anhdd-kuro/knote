@@ -707,7 +707,7 @@ export function toggleNodeView({
       if (!e.cancelable) return;
       e.preventDefault();
       const pos = getPos();
-      if (typeof pos === "number" && editable()) enter(pos);
+      if (pos !== undefined && editable()) enter(pos);
       return;
     }
     const step = nativeUndoStep(e.inputType);
@@ -722,7 +722,7 @@ export function toggleNodeView({
     if (titleEnter(e) || (text.includes("\n") && !inputType.startsWith("insertFrom"))) {
       title.textContent = text.replace(/\n/g, "");
       const pos = getPos();
-      if (typeof pos === "number" && editable()) enter(pos);
+      if (pos !== undefined && editable()) enter(pos);
       return;
     }
     // Also while a word is still being composed: Android's keyboards keep the

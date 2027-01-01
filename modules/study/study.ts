@@ -13,7 +13,6 @@
 // - The state of a card is the fold of its log (modules/study/fsrs replay): undo
 //   marks a rating undone and replays the rest.
 // - Study data is private: only `user_id = the person` is ever read.
-import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import type { CommandRunner } from "@/modules/platform/command-runner";
@@ -32,7 +31,6 @@ import { studyHistory, studyOptimize, studyParams } from "./study-optimize";
 import { studyCardAction, studyCardInfo, studyCardUndo, studyCards } from "./study-cards";
 import { studyCustom } from "./study-custom-session";
 import { studyDue, studyStats } from "./study-stats";
-import { parsedSettings } from "@/modules/databases/database-settings";
 
 const uuid = z.string().uuid();
 

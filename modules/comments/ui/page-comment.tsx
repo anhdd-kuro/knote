@@ -30,7 +30,7 @@ import { CommentBody } from "@/modules/editor-kit/ui/comment-body";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Reactions } from "@/modules/ui/ui/reactions";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { Avatar } from "@/modules/ui/ui/ui";
+import { reportError, Avatar } from "@/modules/ui/ui/ui";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { cn } from "@/modules/ui/cn";
 import { COMMENT, COMMENT_MAIN, COMMENT_SYSTEM } from "./comment-parts";
@@ -40,7 +40,7 @@ const COMMENT_KIND = "mx-0 mt-0.5 mb-1 inline-flex items-center gap-1 text-xs";
 // In a system line of an import (#1285) the mark follows the name on its line.
 const COMMENT_KIND_SYSTEM = "mr-0 ml-1.5 mt-0.5 mb-1 inline-flex items-center gap-1 text-xs";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
-import type { JsonValue } from "@/modules/shared/json-value";
+import type { JsonMembers, JsonValue } from "@/modules/shared/json-value";
 
 const PageCommentEdit = dynamic(() => loadView(() => import("./page-comment-edit")), { ssr: false });
 
@@ -69,7 +69,7 @@ export function PageComment({
   const t = useT();
   const [editing, setEditing] = useState(false),
     [busy, setBusy] = useState(false);
-  const ask = async (question: string, confirm: string, body: Record<string, unknown>) => {
+  const ask = async (question: string, confirm: string, body: JsonMembers) => {
     if (!(await confirmDanger(question, confirm))) return;
     setBusy(true);
     try {
@@ -209,14 +209,14 @@ export function PageComment({
                 aria-label={t("Kommentar entfernen", "Remove comment")}
                 disabled={busy}
                 onClick={() =>
-                  void ask(
+                  { ask(
                     t(
                       "Kommentar entfernen? Er lässt sich nach dem Absenden nicht mehr ändern. Als Eigentümer des Arbeitsbereichs kannst du ihn trotzdem entfernen, etwa aus rechtlichen Gründen: Text, Anhänge und Reaktionen verschwinden, an seiner Stelle steht „Kommentar entfernt von“ mit deinem Namen. Das Entfernen wird im Protokoll vermerkt.",
                       "Remove the comment? It can't be changed after sending. As an owner of the workspace you can still remove it, for example for legal reasons: its text, attachments and reactions go, and “Comment removed by” with your name takes its place. The removal is recorded in the audit log.",
                     ),
                     t("Kommentar entfernen", "Remove comment"),
                     { action: "comment.remove" },
-                  )
+                  ).catch(reportError); }
                 }
               >
                 <Prohibit />
@@ -239,14 +239,14 @@ export function PageComment({
                   aria-label={t("Kommentar löschen", "Delete comment")}
                   disabled={busy}
                   onClick={() =>
-                    void ask(
+                    { ask(
                       t(
                         "Kommentar endgültig löschen? Seine Reaktionen gehen mit. Angehängte Dateien, die sonst nirgends verwendet werden, kommen in den Papierkorb.",
                         "Delete the comment permanently? Its reactions go with it. Attached files that are not used anywhere else go to the trash.",
                       ),
                       t("Kommentar endgültig löschen", "Delete comment permanently"),
                       { action: "comment.delete", version: comment.version ?? 1 },
-                    )
+                    ).catch(reportError); }
                   }
                 >
                   <Trash />
@@ -268,27 +268,27 @@ export function PageComment({
                       <Dropdown.Item className="dropdown-item" disabled={busy} onSelect={() => setEditing(true)}>
                         <PencilSimple aria-hidden /> {t("Kommentar bearbeiten", "Edit comment")}
                       </Dropdown.Item>
-                      <Dropdown.Item className="dropdown-item danger" disabled={busy} onSelect={() => void ask(
+                      <Dropdown.Item className="dropdown-item danger" disabled={busy} onSelect={() => { ask(
                       t(
                         "Kommentar endgültig löschen? Seine Reaktionen gehen mit. Angehängte Dateien, die sonst nirgends verwendet werden, kommen in den Papierkorb.",
                         "Delete the comment permanently? Its reactions go with it. Attached files that are not used anywhere else go to the trash.",
                       ),
                       t("Kommentar endgültig löschen", "Delete comment permanently"),
                       { action: "comment.delete", version: comment.version ?? 1 },
-                    )}>
+                    ).catch(reportError); }}>
                         <Trash aria-hidden /> {t("Kommentar löschen", "Delete comment")}
                       </Dropdown.Item>
                     </>
                   )}
                   {comment.removable && (
-                    <Dropdown.Item className="dropdown-item danger" disabled={busy} onSelect={() => void ask(
+                    <Dropdown.Item className="dropdown-item danger" disabled={busy} onSelect={() => { ask(
                     t(
                       "Kommentar entfernen? Er lässt sich nach dem Absenden nicht mehr ändern. Als Eigentümer des Arbeitsbereichs kannst du ihn trotzdem entfernen, etwa aus rechtlichen Gründen: Text, Anhänge und Reaktionen verschwinden, an seiner Stelle steht „Kommentar entfernt von“ mit deinem Namen. Das Entfernen wird im Protokoll vermerkt.",
                       "Remove the comment? It can't be changed after sending. As an owner of the workspace you can still remove it, for example for legal reasons: its text, attachments and reactions go, and “Comment removed by” with your name takes its place. The removal is recorded in the audit log.",
                     ),
                     t("Kommentar entfernen", "Remove comment"),
                     { action: "comment.remove" },
-                  )}>
+                  ).catch(reportError); }}>
                       <Prohibit aria-hidden /> {t("Kommentar entfernen", "Remove comment")}
                     </Dropdown.Item>
                   )}

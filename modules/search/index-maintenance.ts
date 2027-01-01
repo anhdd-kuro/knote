@@ -328,14 +328,16 @@ const unmark = async (entry: DirtyEntry) => {
 // Whether the entry itself cannot be indexed: damaged JSON or a text the
 // database refuses. Anything else (a full disk, no connection in time, a
 // server going down) would end every entry, and their marks stay.
-function entryAtFault(error: unknown) {
-  if (typeof error !== "object" || !error) return false;
+function entryAtFault<T>(error: T) {
+  if (!(error instanceof Object)) return false;
   const code = "code" in error ? error.code : undefined;
   const errcode = "errcode" in error ? error.errcode : undefined;
   // SQLITE_TOOBIG and SQLITE_MISMATCH; PostgreSQL's classes "data exception"
   // and "program limit exceeded".
-  if (typeof errcode === "number") return [18, 20].includes(errcode & 0xff);
-  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return /^(22|54)/.test(code);
+  const isNumber = (value: typeof errcode): value is number => typeof value === "number";
+  const isCode = (value: typeof code): value is string => typeof value === "string";
+  if (isNumber(errcode)) return [18, 20].includes(errcode & 0xff);
+  if (isCode(code) && /^[0-9A-Z]{5}$/.test(code)) return /^(22|54)/.test(code);
   return [SyntaxError, TypeError, RangeError, URIError].some((kind) => error instanceof kind);
 }
 // One entry in a transaction of its own. One that cannot be indexed is left
@@ -373,7 +375,7 @@ async function indexBatch(limit: number, ms: number): Promise<{ done: number; mo
   if (!dirty.length) return { done: 0, more: false };
   const started = performance.now();
   // As many entries as fit.
-  const upTo = async (index: (entry: DirtyEntry) => Promise<unknown>) => {
+  const upTo = async <T>(index: (entry: DirtyEntry) => Promise<T>) => {
     let done = 0;
     for (const entry of dirty) {
       await index(entry);
