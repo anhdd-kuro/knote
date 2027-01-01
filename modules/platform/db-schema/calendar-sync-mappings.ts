@@ -16,4 +16,7 @@ export const calendarSyncMappingsTable = pgTable("calendar_sync_mappings", {
   failures: bigint({ mode: "number" }).notNull().default(sql`0`),
   next_at: bigint({ mode: "number" }).notNull().default(sql`0`),
   created_at: bigint({ mode: "number" }).notNull(),
+  lease: bigint({ mode: "number" }).notNull().default(sql`0`),
+  run_id: text(),
+  progress: text(),
 });

@@ -75,4 +75,5 @@ export const usersTable = pgTable("users", {
   subpage_list: text(),
   page_comments: text(),
   ui_theme: text(),
+  device_zone: text(),
 });

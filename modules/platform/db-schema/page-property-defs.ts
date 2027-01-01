@@ -12,4 +12,5 @@ export const pagePropertyDefsTable = pgTable("page_property_defs", {
   created_by: text(),
   created_at: bigint({ mode: "number" }).notNull(),
   space_id: text(),
+  config: text(),
 });
