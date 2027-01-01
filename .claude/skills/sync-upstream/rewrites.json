@@ -6241,7 +6241,7 @@
       "to": [
         "scripts/quality-check.mjs"
       ],
-      "note": "The fork offers only ja/en: the budgets measure German pages through NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de (set in ci.yml, job build), a page not in its expected language fails (checkPage returns lang), and a Japanese sign-in page (login (ja), entry.locale) has its own budget. The catalogue parts the screens fetch (/i18n/…) count with the scripts, and the signed-in pages have Japanese budgets too (JAPANESE). Apply the on-demand template catalogue savings to the corresponding Start baselines and keep Japanese measurements separate. Sync 2fbe7c77: the fork's /#settings/overview start page and its ready selector kept."
+      "note": "The fork offers only ja/en: the budgets measure German pages through NEXT_PUBLIC_FLOWPLAN_TEST_LOCALES=de (set in ci.yml, job build), a page not in its expected language fails (checkPage returns lang), and a Japanese sign-in page (login (ja), entry.locale) has its own budget. The catalogue parts the screens fetch (/i18n/…) count with the scripts, and the signed-in pages have Japanese budgets too (JAPANESE). Apply the on-demand template catalogue savings to the corresponding Start baselines and keep Japanese measurements separate. Sync 2fbe7c77: the fork's /#settings/overview start page and its ready selector kept. Measure bundled JavaScript on German and Japanese routes after 67c4b01c with the fork’s existing 2% headroom."
     },
     {
       "from": "modules/publishing/user-public-appearance.ts",
@@ -122403,6 +122403,16 @@
         "app/columns-block.css"
       ],
       "note": "Reserve six extra pixels above editable columns on coarse pointers so the column handle does not intercept taps on the previous paragraph in compact typography."
+    },
+    {
+      "from": "scripts/quality-check.mjs",
+      "names": [
+        "JAPANESE"
+      ],
+      "to": [
+        "scripts/quality-check.mjs"
+      ],
+      "note": "Measure bundled JavaScript on German and Japanese routes after 67c4b01c with the fork’s existing 2% headroom."
     }
   ]
 }
