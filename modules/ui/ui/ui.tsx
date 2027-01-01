@@ -372,7 +372,10 @@ export function Modal({
       // Opened by a tap or click: the dialog itself takes the focus (its
       // name is announced, Tab reaches ✕ next) instead of ✕ with a focus
       // ring (modules/ui/ui/input-modality.ts, #346).
-      return content.current;
+      // A nested dialog can open before the next frame. A deferred focus
+      // on its parent would then steal the nested dialog’s chosen field.
+      content.current?.focus({ preventScroll: true });
+      return false;
     }
     const first = firstFocusable(content.current);
     if (!first) return content.current;
