@@ -3809,7 +3809,7 @@
     },
     "tests/browser/date-reminders.spec.ts": {
       "upstream": "6ad16fdc9d200179bbf22ed20837a2fd5f3d0634",
-      "fork": "d0e38e80b5e3232694d3964c3eb9e94f0a1d3807"
+      "fork": "d12fbb6309e939675a94676621665f4636e062d3"
     },
     "tests/browser/delete-checked.spec.ts": {
       "upstream": "98548295e743c20598f686ae2d8f14dbbd882f94",
@@ -4161,7 +4161,7 @@
     },
     "tests/browser/formula.spec.ts": {
       "upstream": "09bd9dfd1833ac76d8b1f82862a4fcf1dac44384",
-      "fork": "37e9bd96f9cce035458d94922f6c73fb1cede5b9"
+      "fork": "95c6fc8d1a55c8f25f5381c18cc67a29d7e7510e"
     },
     "tests/browser/forward-swipe.spec.ts": {
       "upstream": "ff64181caeaa60982ca8a7531c642357226c3c2f",

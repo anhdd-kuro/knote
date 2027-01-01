@@ -76,9 +76,10 @@ test("date reminders are chosen per entry and persist", async ({
   const mobile = testInfo.project.name === "mobile";
   const dateSheet = async (name: string) => {
     if (!mobile) return openDesktopReminder(page, name);
-    if (await page.getByRole("button", { name: "Fertig" }).count()) {
-      await page.getByRole("button", { name: "Fertig" }).click();
-      await expect(page.getByRole("button", { name: "Fertig" })).toHaveCount(0);
+    const done = page.locator(".phone-date").getByRole("button", { name: "Fertig", exact: true });
+    if (await done.isVisible()) {
+      await done.click();
+      await expect(done).toHaveCount(0);
     }
     await dialog.getByRole("button", { name: new RegExp(`^${name}: .*, ändern$`) }).click();
   };

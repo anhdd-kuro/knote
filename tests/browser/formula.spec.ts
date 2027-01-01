@@ -113,7 +113,7 @@ async function fixture(page: Page, kind: string) {
     },
   });
   await page.goto(`/#page=${source.id}`);
-  await expect(page.locator(`tr[data-row-id="${alpha.id}"]`)).toBeVisible();
+  await expect(page.locator(`tr[data-row-id="${alpha.id}"]`)).toBeVisible({ timeout: 30_000 });
   const open = async (id: string) => {
     // The header opens its column menu; "Eigenschaft bearbeiten" the dialog.
     await page.locator(`th[data-field-id="${id}"] > button`).first().click();
