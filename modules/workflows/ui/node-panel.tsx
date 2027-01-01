@@ -89,7 +89,7 @@ export function NodePanel({
       <header className="flex items-start gap-2.5 border-b border-b-border pt-3 pr-3 pb-2.5 pl-3.5">
         <NodeIcon type={node.type} />
         <div className="min-w-0 flex-1">
-          <h2 id={`${labelId}-title`} className="m-0 text-lg wrap-anywhere">{node.label}</h2>
+          <h2 id={`${labelId}-title`} tabIndex={-1} className="m-0 text-lg wrap-anywhere">{node.label}</h2>
           <p className="muted mx-0 mt-0.5 mb-0 flex flex-wrap items-center gap-2 text-sm-plus">
             {specName(spec, t)}
             {runsInlineHere(graph, node) && (

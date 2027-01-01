@@ -57917,7 +57917,7 @@
       "to": [
         "modules/workflows/ui/node-panel.tsx"
       ],
-      "note": "Synchronize label drafts with saved labels and use workflow schema keys for error actions and text checks for trigger databases."
+      "note": "Synchronize label drafts with saved labels and use workflow schema keys for error actions and text checks for trigger databases. Make the node heading focusable from the canvas without adding a Tab stop."
     },
     {
       "from": "modules/workflows/ui/notify-message-input.tsx",
@@ -58231,7 +58231,7 @@
       "to": [
         "modules/workflows/ui/workflow-view.tsx"
       ],
-      "note": "Supply live graph, flush and selection to activation, reset the palette across breakpoints and abort obsolete validation. Editor defines showError, ws, local, issues, statuses, values, changed, diff, marks directly and leaves optional caching to the React Compiler. Restore focus via the layout hook and style the discard action with the danger token."
+      "note": "Supply live graph, flush and selection to activation, reset the palette across breakpoints and abort obsolete validation. Editor defines showError, ws, local, issues, statuses, values, changed, diff, marks directly and leaves optional caching to the React Compiler. Restore focus via the layout hook and style the discard action with the danger token. Restore focus to a workflow node when its panel closes or an edge is removed, even if the node list is unchanged."
     },
     {
       "from": "modules/workflows/ui/workflow-view.tsx",

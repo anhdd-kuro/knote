@@ -461,14 +461,15 @@ function Editor(props: EditorProps) {
   const toNode = (id: string) => workspace.current?.querySelector<HTMLElement>(`:is(.react-flow__node[data-id="${CSS.escape(id)}"], [data-node="${CSS.escape(id)}"])`)?.focus({ preventScroll: true });
 
   const main = useRef<HTMLDivElement>(null);
-  const refocus = useRef<{ node?: string } | null>(null);
+  const refocus = useRef<{ node?: string; closing?: boolean; removedEdge?: string } | null>(null);
   useLayoutSync(() => {
-    if (!refocus.current) return;
-    if (refocus.current.node && !graph.nodes.some((node) => node.id === refocus.current?.node)) refocus.current = {};
-    const id = refocus.current.node && CSS.escape(refocus.current.node);
+    const pending = refocus.current;
+    if (!pending || (pending.closing && selected)) return;
+    if (pending.removedEdge && graph.edges.some((edge) => edge.id === pending.removedEdge)) return;
+    const id = pending.node && graph.nodes.some((node) => node.id === pending.node) && CSS.escape(pending.node);
     refocus.current = null;
     ((id && main.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"], [data-node="${id}"]`)) || main.current)?.focus();
-  }, [graph.nodes]);
+  }, [graph.nodes, graph.edges, selected]);
   const deleteNode = (id: string) => {
     const order = orderedNodes(graph);
     const at = order.findIndex((n) => n.id === id);
@@ -538,7 +539,7 @@ function Editor(props: EditorProps) {
     onConnect: connectNodes,
     onDeleteNode: deleteNode,
     onDeleteEdge: (id) => {
-      refocus.current = { node: graph.edges.find((e) => e.id === id)?.from.node };
+      refocus.current = { node: graph.edges.find((e) => e.id === id)?.from.node, removedEdge: id };
       change((g) => ({ ...g, edges: g.edges.filter((e) => e.id !== id) }));
     },
     onAdd: (type, at) => addNode(type, at),
@@ -703,7 +704,7 @@ function Editor(props: EditorProps) {
             onDelete={() => deleteNode(selectedNode.id)}
             onBack={() => toNode(selectedNode.id)}
             onClose={() => {
-              refocus.current = { node: selectedNode.id };
+              refocus.current = { node: selectedNode.id, closing: true };
               setSelected(null);
             }}
           />
