@@ -121473,16 +121473,6 @@
       ]
     },
     {
-      "from": "app/globals.css",
-      "names": [
-        ".journal-stat:has(svg) span"
-      ],
-      "to": [
-        "app/globals.css"
-      ],
-      "note": "Align the streak label after its icon using a sibling selector."
-    },
-    {
       "from": "app/notebook-panels.css",
       "to": [
         "app/notebook-panels.css"
@@ -121584,13 +121574,13 @@
     },
     {
       "from": "app/globals.css",
+      "names": [
+        ".journal-stat:has(svg) span"
+      ],
       "to": [
         "app/globals.css"
       ],
-      "names": [
-        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)"
-      ],
-      "note": "Use the conversation’s existing data-chat-channel attribute for focused-thread layout. Keep the upstream visible-top and keyboard-cover padding and landscape header rule."
+      "note": "Align the streak label after its icon using a sibling selector."
     },
     {
       "from": "app/tabs-block.css",
@@ -121613,25 +121603,14 @@
       "note": "Account for both the panned and covered viewport in the chat and thread while the keyboard is open. Retain the conversation class for focused-thread layout and hide headers on a short landscape screen."
     },
     {
-      "from": "modules/screens/ui/record-popover.tsx",
-      "names": [
-        "RecordPopover"
-      ],
-      "to": [
-        "modules/screens/ui/record-popover.tsx"
-      ],
-      "note": "Hide the record popover when a nested dialog makes its portal inert, so the layout controls cannot cover Save. Hide the layout popover while its Base UI portal is inert. The selector lives with its positioning rule in globals.css so that it reaches the packaged app."
-    },
-    {
       "from": "app/globals.css",
       "to": [
         "app/globals.css"
       ],
       "names": [
-        "html.keyboard-docked .app-shell.keyboard-open .main > :not(.offline-refresh-status):has(~ .split-row)",
-        "html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)"
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)"
       ],
-      "note": "Apply the moved keyboard top bar to both phones and tablets, excluding the offline update pill. Keep the fork’s split-pane selectors and reserve enough space for the first editor line."
+      "note": "Use the conversation’s existing data-chat-channel attribute for focused-thread layout. Keep the upstream visible-top and keyboard-cover padding and landscape header rule."
     },
     {
       "from": "modules/documents/ui/document-block-controls.tsx",
@@ -122128,6 +122107,16 @@
       "note": "Share list ownership and the restoration of all three ARIA attributes across tag, slash and emoji suggestions."
     },
     {
+      "from": "modules/screens/ui/record-popover.tsx",
+      "names": [
+        "RecordPopover"
+      ],
+      "to": [
+        "modules/screens/ui/record-popover.tsx"
+      ],
+      "note": "Hide the record popover when a nested dialog makes its portal inert, so the layout controls cannot cover Save. Hide the layout popover while its Base UI portal is inert. The selector lives with its positioning rule in globals.css so that it reaches the packaged app."
+    },
+    {
       "from": "modules/app-shell/ui/top-bar/shell-top-bar.tsx",
       "names": [
         "ShellTopBar"
@@ -122386,16 +122375,6 @@
       "note": "Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
     },
     {
-      "from": "app/columns-block.css",
-      "names": [
-        ".editor-columns"
-      ],
-      "to": [
-        "app/columns-block.css"
-      ],
-      "note": "Reserve six extra pixels above editable columns on coarse pointers so the column handle does not intercept taps on the previous paragraph in compact typography."
-    },
-    {
       "from": "scripts/quality-check.mjs",
       "names": [
         "JAPANESE"
@@ -122404,6 +122383,17 @@
         "scripts/quality-check.mjs"
       ],
       "note": "Measure bundled JavaScript on German and Japanese routes after 67c4b01c with the fork’s existing 2% headroom."
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "names": [
+        "html.keyboard-docked .app-shell.keyboard-open .main > :not(.offline-refresh-status):has(~ .split-row)",
+        "html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)"
+      ],
+      "note": "Apply the moved keyboard top bar to both phones and tablets, excluding the offline update pill. Keep the fork’s split-pane selectors and reserve enough space for the first editor line."
     },
     {
       "from": "scripts/gallery/scenes.ts",
@@ -122533,12 +122523,24 @@
     {
       "from": "app/sidebar.css",
       "to": [
-        "modules/app-shell/ui/sidebar/sidebar-spaces.tsx"
+        "modules/ui/ui/tailwind.css"
       ],
       "names": [
+        ".sidebar .nav-section-title > .space-fold",
         "@media (pointer: coarse) and (max-width: 767.98px) › .sidebar .nav-section-title > .space-fold"
       ],
-      "note": "Retain the compact pointer layout and widen the separate library fold button to a complete touch target on coarse pointers."
+      "note": "The generated partial utilities include the sidebar-spaces.tsx library button’s mouse and touch widths."
+    },
+    {
+      "from": "app/sidebar.css",
+      "names": [
+        ".space-fold"
+      ],
+      "to": [
+        "modules/app-shell/ui/sidebar/sidebar-spaces.tsx"
+      ],
+      "note": "Tailwind: generate the separate library fold control’s desktop and touch widths from its className.",
+      "inlineUtilities": true
     }
   ]
 }

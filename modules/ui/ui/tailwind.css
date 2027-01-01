@@ -2555,7 +2555,7 @@
 @source inline("pointer-coarse:after:-inset-y-fixed-18 pointer-coarse:after:-left-fixed-2");
 @source inline("pointer-coarse:after:-right-fixed-34 pointer-coarse:gap-(--space-3)");
 @source inline("pointer-coarse:grid-cols-[repeat(5,var(--control-touch))] pointer-coarse:h-42.5 pointer-coarse:h-fixed-32");
-@source inline("pointer-coarse:max-h-29.5 pointer-coarse:py-fixed-6 pointer-coarse:text-left");
+@source inline("pointer-coarse:max-h-29.5 pointer-coarse:py-fixed-6 pointer-coarse:text-left pointer-coarse:w-11");
 @source inline("pointer-coarse:w-[min(20.625rem,calc(100vw-theme(--spacing-fixed-32)))] pointer-coarse:w-fixed-32");
 @source inline("pointer-coarse:w-full pr-fixed-8 ps-fixed-10 ps-fixed-15 ps-fixed-8 pt-fixed-10 pt-fixed-12 pt-fixed-28");
 @source inline("pt-fixed-3 pt-fixed-40 pt-fixed-6 px-[theme(--spacing-fixed-10)_theme(--spacing-fixed-28)] right-[0]");
