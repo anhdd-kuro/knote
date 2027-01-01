@@ -2520,7 +2520,7 @@
         "modules/ui/ui/ui.tsx",
         "modules/ui/ui/escape-layers.ts"
       ],
-      "note": "Base UI Dialog instead of Radix: same props and DOM (data-state, .modal-overlay, aria-label/aria-modal); Escape through escape-layers.ts (capture phase, top layer only), onOpenAutoFocus/onCloseAutoFocus emulated with initialFocus/finalFocus. Sync 2fbe7c77: the look kept while closing is state compared during render (kept/setKept), not a ref read during render (react/refs)."
+      "note": "Base UI Dialog instead of Radix: same props and DOM (data-state, .modal-overlay, aria-label/aria-modal); Escape through escape-layers.ts (capture phase, top layer only), onOpenAutoFocus/onCloseAutoFocus emulated with initialFocus/finalFocus. Sync 2fbe7c77: the look kept while closing is state compared during render (kept/setKept), not a ref read during render (react/refs). Sync 67c4b01c keeps standalone autoFocus, honors the focus choice inside a nested dialog and focuses the parent immediately so its next frame cannot steal the child’s focus."
     },
     {
       "from": "modules/ui/ui/confirm-dialog.tsx",
