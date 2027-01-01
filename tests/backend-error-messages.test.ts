@@ -120,7 +120,9 @@ test("SMTP rejections keep the failure, retry count and message limit without ex
   await mail.flushMailQueue(Date.now() + 600_000);
   assert.deepEqual(await delivery(), { attempts: 3, sent_at: null, error: "x".repeat(500) });
   mail.setMailSender(async () => undefined);
-  await mail.flushMailQueue(Date.now() + 900_000);
+  const retry = await one<{ next_at: number }>("SELECT next_at FROM mail_queue WHERE recipient=?", recipient);
+  assert.ok(retry);
+  await mail.flushMailQueue(retry.next_at);
   const sent = await delivery();
   assert.ok(sent?.sent_at);
   assert.equal(sent.error, null);

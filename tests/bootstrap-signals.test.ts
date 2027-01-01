@@ -57,13 +57,13 @@ const SIGNALS = {
   notifications: NOTIFICATION, notificationsMore: NOTIFICATION, notificationsUnread: NOTIFICATION,
   ...Object.fromEntries(
     [
-      "lookChoice", "plainLook", "personalLook", "uiFont", "textSize", "hiddenSidebarTools", "textMenu", "print", "pageIcon", "externalLinkIcon", "discoveryFolds", "quoteShortcut",
+      "lookChoice", "plainLook", "personalLook", "uiFont", "textSize", "hiddenSidebarTools", "textMenu", "print", "pageIcon", "externalLinkIcon", "discoveryFolds", "discoveryLists", "quoteShortcut",
       "googleEmbedsAuto", "nextcloudEmbedsAuto", "formattingToolbar", "toolbarLayout", "toolbarLayoutDefault", "toolbarLayoutCustom", "motion", "corners", "installHint", "fullWidthPages",
-      "commentMargin", "subpageList", "pageComments", "strikeDoneTasks", "whiteboardCanvas", "pageOpen", "sidebarTabs", "sidebarTabLayout", "sidebarLayout", "pageMode", "notificationSound",
+      "commentMargin", "subpageList", "pageComments", "strikeDoneTasks", "whiteboardCanvas", "pageOpen", "sidebarTabs", "sidebarTabLayout", "sidebarLayout", "tabSets", "pageMode", "notificationSound",
       "taskDoneSound", "vocabularyMarks", "clock", "postponeOptions", "startScreen", "settingsLevel", "language", "onboarding", "notificationPrefs", "weeklyDigest", "shortcuts", "defaultSpace",
     ].map((field) => [field, OWN_SETTING]),
   ),
-  localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, updateNotes: MINUTE, trashDays: EVERYBODY,
+  localAccount: MINUTE, hasPassword: MINUTE, ssoLinked: MINUTE, ldapAccount: MINUTE, pendingDeletion: MINUTE, deviceHours24: MINUTE, deviceZone: MINUTE, updateNotes: MINUTE, trashDays: EVERYBODY,
   recentVisits: MINUTE, taskDay: MINUTE, incidentThreshold: MINUTE, sidebar: MINUTE, myTasksFolded: MINUTE, instance: MINUTE, myLimits: MINUTE,
 } satisfies Record<string, string>;
 

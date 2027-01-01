@@ -9,7 +9,7 @@ import { certificateProblem, hostnameProblem, tlsIdentity, tlsServername, tlsVer
 // Without SMTP_HOST nothing is queued or sent.
 import nodemailer, { type Transporter } from "nodemailer";
 import { and, asc, count as countRows, desc, eq, gte, isNotNull, isNull, like, lt, lte, sql, type SQL } from "drizzle-orm";
-import { id, transaction, nowText } from "@/modules/platform/db";
+import { id, one, transaction, nowText } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { mailQueueTable } from "@/modules/platform/db-schema/mail-queue";
 import { notificationsTable } from "@/modules/platform/db-schema/notifications";
