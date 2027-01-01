@@ -4981,7 +4981,7 @@
     },
     "tests/browser/office-sheet.spec.ts": {
       "upstream": "410d79b52a41694e74d2374f1669240e9753ee8c",
-      "fork": "33abb8f9cca7006bde3d358157ee7613783aa403"
+      "fork": "de256f338c7b4338e9a31cac5c924a51507bd5ef"
     },
     "tests/browser/office-slides.spec.ts": {
       "upstream": "836b373692df4d0551702523f4b64a5336a128b8",
@@ -5013,7 +5013,7 @@
     },
     "tests/browser/offline-create.spec.ts": {
       "upstream": "e297e0625ad969c195c506fbae6098ab0af9e744",
-      "fork": "7e9e7e29b861cc2b7503e49694240c9172f83a01"
+      "fork": "02af1736de43ad87f3955a663e8abd1494cc23c4"
     },
     "tests/browser/offline-database.spec.ts": {
       "upstream": "f8c3f4ddd46da4c2c830d201f6cd2769f4c99ee6",

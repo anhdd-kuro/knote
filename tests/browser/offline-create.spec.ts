@@ -2,7 +2,6 @@ import { z } from "zod";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 import { endInlineTitle } from "./database-controls";
-import { showPagesFilter } from "./sidebar-filter";
 
 // Issue #370: offline, new documents, databases (with records), whiteboards,
 // notebooks, pages from a built-in template and pictures are made on the
@@ -40,8 +39,11 @@ test("offline: pages, a database with records, a board, a notebook, a template p
   };
   await command({ action: "profile.onboarded" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const space = boot.spaces[0];
   const stamp = `${info.project.name} ${Date.now()}`;
+  // Keep these rows together in a small tree. The shared root may be
+  // virtualized, and its desktop filter menu needs a connection.
+  const name = `Offline ${stamp}`;
+  const space = { name, id: createdResult(await command({ action: "space.create", workspaceId: boot.workspace.id, name })).id };
   // Each kind of view opened once online: its code is in this tab (with
   // offline use on, the offline copy holds the whole app).
   const warm: Record<string, string> = {};
@@ -182,25 +184,19 @@ test("offline: pages, a database with records, a board, a notebook, a template p
   const fromTemplate = new URL(page.url()).hash.match(/page=([0-9a-f-]{36})/)![1];
   await closeNavigation(page, info);
 
-  // The shared workspace can have a virtualized tree. Filter to this run
-  // so all five rows are mounted before checking their sync indicators.
   const showOfflinePages = async () => {
     await openNavigation(page, info);
-    const filter = await showPagesFilter(page);
-    await filter.fill(stamp);
     for (const id of [doc, db, board, notebook, fromTemplate]) await expect(page.locator(`.page-nav[data-page-id="${id}"]`)).toBeVisible();
-    return filter;
   };
 
   // Every new page is in the sidebar, marked "not yet synced".
-  const pendingFilter = await showOfflinePages();
+  await showOfflinePages();
   for (const id of [doc, db, board, notebook, fromTemplate]) {
     const row = page.locator(`.page-nav[data-page-id="${id}"]`);
     await expect(row.locator(".offline-mark-pending")).toHaveText("Noch nicht synchronisiert");
   }
   await page.locator(`.page-nav[data-page-id="${fromTemplate}"]`).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `test-results/dr370-offline-marks-${info.project.name}.png` });
-  await pendingFilter.clear();
   await closeNavigation(page, info);
   await page.locator("aside.sidebar").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
   await page.screenshot({ path: `test-results/dr370-offline-page-${info.project.name}.png` });
@@ -262,9 +258,8 @@ test("offline: pages, a database with records, a board, a notebook, a template p
     .poll(async () => String((await (await page.request.get(`/api/pages/${fromTemplate}`)).json()).html || ""), { timeout: 30_000 })
     .toContain("Besprechung");
   // The marks are gone; nothing waits on the device.
-  const syncedFilter = await showOfflinePages();
+  await showOfflinePages();
   await expect(page.locator(".offline-mark")).toHaveCount(0, { timeout: 15_000 });
-  await syncedFilter.clear();
   await closeNavigation(page, info);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("flowplan-offline-queue:")))).toEqual([]);
 

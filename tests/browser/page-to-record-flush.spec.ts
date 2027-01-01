@@ -60,6 +60,8 @@ test("moving a page waits for the last edit and keeps the source when saving fai
     await move.click()
     await expect(page).toHaveURL(new RegExp(`page=${db.id}&row=`))
     const record = page.getByRole("dialog", { name: `Eintrag „Anleitung ${stamp}“`, exact: true })
+      .or(page.getByRole("region", { name: "Eintrag", exact: true }))
+    await expect(record.getByRole("textbox", { name: "Titel des Eintrags", exact: true })).toHaveValue(`Anleitung ${stamp}`)
     await expect(record.getByRole("textbox", { name: "Dokumentinhalt", exact: true })).toContainText("Schritt eins.")
     expect(moves).toBe(1)
   } finally {

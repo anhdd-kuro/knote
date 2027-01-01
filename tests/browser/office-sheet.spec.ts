@@ -281,10 +281,14 @@ test("a dropdown list is made, chosen from with the keyboard and refuses other v
   await page.keyboard.press("Alt+ArrowDown");
   const menu = page.getByRole("menu", { name: "Liste öffnen" });
   await expect(menu).toBeVisible();
+  // The menu takes focus after mounting. Earlier keystrokes move the grid.
+  await expect(menu.getByRole("menuitemradio", { name: "offen" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio", { name: "geprüft" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);
-  await expect(async () => expect(await content(page).inputValue()).not.toBe("")).toPass({ timeout: 5_000 });
+  await expect(page.getByRole("textbox", { name: "Zelle, zu der es geht" })).toHaveValue("B3");
+  await expect(content(page)).toHaveValue("geprüft");
   await write(page, "B1", "vielleicht");
   await expect(page.getByText("Diese Zelle nimmt nur Werte aus ihrer Liste.")).toBeVisible();
   await reads(page, "B1", "");
