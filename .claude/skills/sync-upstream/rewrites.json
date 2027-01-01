@@ -36421,7 +36421,7 @@
       "to": [
         "public/sw.js"
       ],
-      "note": "Keep Vite and legacy caches readable, validate workspace targets, and replace the authenticated shell only after all static files and catalogue parts have downloaded."
+      "note": "Keep Vite and legacy caches readable, validate workspace targets, and replace the authenticated shell only after all static files and catalogue parts have downloaded. Block cached workspace data and shell fallback after a sign-out until a fresh bootstrap confirms the owner of the offline copy, while keeping the staged shell unchanged."
     },
     {
       "from": "scripts/check-standalone.mjs",
@@ -46633,7 +46633,7 @@
       "to": [
         "tests/server-restart.test.ts"
       ],
-      "note": "Run set in block callbacks and return undefined explicitly to preserve the inferred return type. Type the worker scope and check that the evaluated service worker installed its networkFirst handler before passing navigation requests."
+      "note": "Run set in block callbacks and return undefined explicitly to preserve the inferred return type. Type the worker scope and check that the evaluated service worker installed its networkFirst handler before passing navigation requests. Type the mock service worker events and requests, and model named caches as a map. Test late and protected page data separately from the staged root, including proxy and network failures after sign-out and a verified return by the same owner. After sign-out, prove that neither a failed network request nor another user’s bootstrap unlocks the previous owner’s offline shell."
     },
     {
       "from": "tests/sidebar-branch.test.ts",
@@ -120360,6 +120360,19 @@
         "tests/automation-task-fields.test.ts"
       ],
       "note": "Render with the German locale for the upstream German accessibility labels. Keep both selection and reopening assertions against the native controls in K-Note Select."
+    },
+    {
+      "from": "public/sw.js",
+      "names": [
+        "wasSignedOut",
+        "noteSignedOut",
+        "storedAnswer",
+        "copyWhileUnanswered"
+      ],
+      "to": [
+        "public/sw.js"
+      ],
+      "note": "Block cached workspace data and shell fallback after a sign-out until a fresh bootstrap confirms the owner of the offline copy, while keeping the staged shell unchanged."
     }
   ]
 }

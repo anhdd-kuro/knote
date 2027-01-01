@@ -59,33 +59,49 @@ test("Flowplan's own answers and other requests pass through", async () => {
 function hangingWorker(extra: Record<string, string> = {}) {
   const data = new Map<string, Response>(Object.entries({ "/": STORED, "/api/bootstrap?workspace=w": "copy", "/api/pages/p": "copy", ...extra }).map(([key, body]) => [key, new Response(body)]));
   const files = new Map<string, Response>();
-  const named: Record<string, Map<string, Response>> = { "flowplan-settings": new Map([["/__flowplan-offline", new Response("{}")]]), "flowplan-data-v1": data };
+  const named = new Map([
+    ["flowplan-settings", new Map([["/__flowplan-offline", Response.json({ user: "ada", workspace: "w" })]])],
+    ["flowplan-data-v1", data],
+  ]);
   const find = (map: Map<string, Response>, key: string) => map.get(key)?.clone();
   const waiting: { path: string; answer: (response: Response) => void; fail: () => void }[] = [];
-  let listener: (event: unknown) => void = () => {};
-  let heard: (event: unknown) => void = () => {};
+  type Fetch = {
+    request: { url: string; mode: string; method: string; headers: Headers };
+    clientId: string;
+    resultingClientId?: string;
+    waitUntil: () => void;
+    respondWith: (answer: Promise<Response>) => void;
+  };
+  type Message = { data: { type: string }; source: { id: string }; waitUntil?: (task: Promise<void>) => void };
+  type Result = { text?: string; error?: Error; answered: boolean };
+  let listener: (event: Fetch) => void = () => {};
+  let heard: (event: Message) => void = () => {};
   // The tabs told that the server answers.
   const told: string[] = [];
-  const context: Record<string, unknown> = {
+  const context = {
     self: {
-      addEventListener: (type: string, l: typeof listener) => void (type === "fetch" ? (listener = l) : type === "message" && (heard = l)),
+      addEventListener: (...args: ["fetch", typeof listener] | ["message", typeof heard]) => {
+        if (args[0] === "fetch") listener = args[1];
+        if (args[0] === "message") heard = args[1];
+      },
       location: { origin: ORIGIN },
       clients: { get: async (id: string) => (id === "closed" ? undefined : { postMessage: (data: { type: string }) => told.push(`${id} ${data.type}`) }) },
     },
     URL,
     URLSearchParams,
     Response,
-    setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
+    setTimeout: (callback: () => void, ms: number) => setTimeout(callback, ms),
     clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
-    fetch: (request: { url: string }) =>
+    fetch: (request: { url: string } | string) =>
       new Promise<Response>((resolve, reject) => {
-        const { pathname, search } = new URL(request.url);
+        const { pathname, search } = new URL(request instanceof Object ? request.url : request, ORIGIN);
         waiting.push({ path: pathname + search, answer: resolve, fail: () => reject(new TypeError("Failed to fetch")) });
       }),
     caches: {
       open: async (name: string) => {
-        const map = (named[name] ??= new Map());
-        return { match: async (key: string) => find(map, key), put: async (key: string, response: Response) => void map.set(key, response), delete: async (key: string) => map.delete(key) };
+        const map = named.get(name) ?? new Map<string, Response>();
+        named.set(name, map);
+        return { match: async (key: string) => find(map, key), put: async (key: string, response: Response) => { map.set(key, response); }, delete: async (key: string) => map.delete(key) };
       },
       match: async (key: string) => find(files, key),
     },
@@ -93,7 +109,7 @@ function hangingWorker(extra: Record<string, string> = {}) {
   runInNewContext(readFileSync("public/sw.js", "utf8"), context);
   // `text` stays undefined while the page still waits for its answer.
   const ask = (path: string, { mode = "cors", method = "GET", type = "", tab = "tab" } = {}) => {
-    const asked: { text?: string; error?: unknown; answered: boolean } = { answered: false };
+    const asked: Result = { answered: false };
     listener({
       request: { url: ORIGIN + path, mode, method, headers: new Headers(type ? { "content-type": type } : {}) },
       ...(mode === "navigate" ? { clientId: "", resultingClientId: tab } : { clientId: tab }),
@@ -113,7 +129,11 @@ function hangingWorker(extra: Record<string, string> = {}) {
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
   };
   const listen = (tab = "tab") => heard({ data: { type: "flowplan-start" }, source: { id: tab } });
-  return { ask, waiting, data, files, from, settle, told, listen, open: (tab = "tab") => ask("/", { mode: "navigate", tab }) };
+  const changeOwner = (user: string) => {
+    named.get("flowplan-settings")!.set("/__flowplan-offline", Response.json({ user, workspace: "w" }));
+    heard({ data: { type: "flowplan-offline" }, source: { id: "tab" }, waitUntil: () => {} });
+  };
+  return { ask, waiting, data, files, from, settle, told, listen, changeOwner, open: (tab = "tab") => ask("/", { mode: "navigate", tab }) };
 }
 
 test("a start without an answer opens the copy after four seconds, and what the page asks for comes from it until the server answers", async (t) => {
@@ -156,11 +176,10 @@ test("a start without an answer opens the copy after four seconds, and what the 
   assert.equal(later.text, "now");
 });
 
-test("a page that comes late renews the copy; one of a signed-out session or a protected one does not stay in it", async (t) => {
+test("late page data renews the copy and protected data is removed, while a navigation never overwrites the authenticated shell", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const cases: [string, ResponseInit, string | undefined][] = [
     ["<p>new app</p>", {}, "<p>new app</p>"],
-    ['<html data-signed-out="">', {}, STORED],
     ["<p>protected</p>", { headers: { "X-Flowplan-No-Copy": "1" } }, undefined],
   ];
   for (const [answer, init, kept] of cases) {
@@ -170,9 +189,15 @@ test("a page that comes late renews the copy; one of a signed-out session or a p
     t.mock.timers.tick(4000);
     await w.settle();
     assert.equal(page.text, STORED);
-    w.waiting[0].answer(w.from(answer, init));
+    const cached = w.ask("/api/pages/p");
     await w.settle();
-    assert.equal(await w.data.get("/")?.clone().text(), kept);
+    assert.equal(cached.text, "copy");
+    w.waiting[1].answer(w.from(answer, init));
+    await w.settle();
+    assert.equal(await w.data.get("/api/pages/p")?.clone().text(), kept);
+    w.waiting[0].answer(w.from("<p>new app</p>"));
+    await w.settle();
+    assert.equal(await w.data.get("/")?.clone().text(), STORED);
     // From now on the server is asked first, which ends the session here too.
     const next = w.ask("/api/pages/p");
     await w.settle();
@@ -290,10 +315,80 @@ test("after the sign-in page a start waits for the server: the copy may be someb
   w.waiting[1].answer(w.from("<p>the next person's</p>"));
   await w.settle();
   assert.equal(next.text, "<p>the next person's</p>");
-  // Signed in: a start opens the copy again.
+  assert.equal(await w.data.get("/")?.clone().text(), STORED);
+  assert.equal(w.waiting[2].path, "/api/bootstrap");
+  w.waiting[2].answer(Response.json({ user: { id: "ben" } }));
+  await w.settle();
+  const different = w.open();
+  await w.settle();
+  t.mock.timers.tick(4000);
+  await w.settle();
+  assert.equal(different.text, undefined);
+  w.waiting[3].answer(w.from("bad gateway", { status: 502, headers: { "X-Flowplan-Build": "" } }));
+  await w.settle();
+  assert.equal(different.text, "bad gateway");
+  const failed = w.open();
+  await w.settle();
+  w.waiting[4].fail();
+  await w.settle();
+  assert.ok(failed.error);
+  assert.equal(failed.text, undefined);
+  const previous = w.ask("/api/pages/p");
+  await w.settle();
+  w.waiting[5].fail();
+  await w.settle();
+  assert.ok(previous.error);
+  assert.equal(previous.text, undefined);
+
+  // Only a verified return of the owner can reopen the stored shell.
+  const owner = w.open();
+  await w.settle();
+  w.waiting[6].answer(w.from("<p>Ada signed in</p>"));
+  await w.settle();
+  assert.equal(owner.text, "<p>Ada signed in</p>");
+  assert.equal(w.waiting[7].path, "/api/bootstrap");
+  w.waiting[7].answer(Response.json({ user: { id: "ada" } }));
+  await w.settle();
   const again = w.open();
   await w.settle();
   t.mock.timers.tick(4000);
   await w.settle();
-  assert.equal(again.text, "<p>the next person's</p>");
+  assert.equal(again.text, STORED);
+});
+
+test("a late owner check cannot unlock the copy after a second sign-out, but enabling a new owner's copy can", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const w = hangingWorker();
+  const navigate = async (html: string) => {
+    const page = w.open();
+    await w.settle();
+    w.waiting.at(-1)!.answer(w.from(html));
+    await w.settle();
+    assert.equal(page.text, html);
+  };
+  await navigate('<html data-signed-out="">');
+  await navigate("<p>Ada signed in</p>");
+  const earlier = w.waiting.at(-1)!;
+  assert.equal(earlier.path, "/api/bootstrap");
+  await navigate('<html data-signed-out="">');
+  earlier.answer(Response.json({ user: { id: "ada" } }));
+  await w.settle();
+  const blocked = w.open();
+  await w.settle();
+  t.mock.timers.tick(4000);
+  await w.settle();
+  assert.equal(blocked.text, undefined);
+
+  w.data.clear();
+  w.data.set("/", new Response("<p>Ben's copy</p>"));
+  w.changeOwner("ben");
+  await w.settle();
+  assert.equal(w.waiting.at(-1)!.path, "/api/bootstrap");
+  w.waiting.at(-1)!.answer(Response.json({ user: { id: "ben" } }));
+  await w.settle();
+  const reopened = w.open();
+  await w.settle();
+  t.mock.timers.tick(4000);
+  await w.settle();
+  assert.equal(reopened.text, "<p>Ben's copy</p>");
 });

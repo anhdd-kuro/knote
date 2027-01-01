@@ -81,6 +81,8 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "flowplan-offline") {
     offlineEnabled = undefined;
     staticCache = undefined;
+    // Enabling a new copy after a change of account also needs an owner check.
+    event.waitUntil?.(confirmOwner(++loginVersion));
   }
   if (event.data?.type === "flowplan-small-pictures") event.ports?.[0]?.postMessage(true);
   // A page listens for "flowplan-answered" (components/use-workspace-signals.ts).
@@ -204,7 +206,7 @@ function tellOpened() {
   for (const [id, listens] of opened) {
     if (!listens) continue;
     opened.delete(id);
-    void self.clients.get(id).then((page) => page?.postMessage({ type: "flowplan-answered" }), () => undefined);
+    self.clients.get(id).then((page) => page?.postMessage({ type: "flowplan-answered" }), () => console.debug("Offline client unavailable"));
   }
 }
 // Flowplan has answered, or something that is no proxy's error page.
@@ -218,15 +220,48 @@ function answered(response) {
 const fromServer = (key) => key === "/" || key.startsWith("/api/bootstrap") || key.startsWith("/api/pages/");
 // The stored answer to a request; a page only with every file it loads.
 const SIGNED_OUT_NOTE = "/__flowplan-signed-out";
+let signedOut = false;
+let loginVersion = 0;
 async function noteSignedOut(out) {
+  signedOut = out;
   try {
     const settings = await caches.open(SETTINGS_CACHE);
     if (out) await settings.put(SIGNED_OUT_NOTE, new Response("1"));
     else await settings.delete(SIGNED_OUT_NOTE);
-  } catch {}
+  } catch {
+    // A storage failure must not enable a copy from another session.
+    signedOut = true;
+  }
 }
-const wasSignedOut = async () => !!(await (await caches.open(SETTINGS_CACHE)).match(SIGNED_OUT_NOTE));
+async function wasSignedOut() {
+  if (signedOut) return true;
+  try {
+    return !!(await (await caches.open(SETTINGS_CACHE)).match(SIGNED_OUT_NOTE));
+  } catch {
+    return true;
+  }
+}
+// After a login, a live navigation alone does not identify the owner of
+// the stored shell. Only a fresh bootstrap for that owner unlocks it.
+async function confirmOwner(version) {
+  try {
+    if (!(await wasSignedOut()) || version !== loginVersion) return;
+    const user = (await offlineMarker())?.user;
+    if (!user || version !== loginVersion) return;
+    const response = await fetch("/api/bootstrap", {
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "error",
+      signal: typeof AbortSignal === "undefined" ? undefined : AbortSignal.timeout(30000),
+    });
+    if (!response.ok || (await response.json())?.user?.id !== user) return;
+    if ((await offlineMarker())?.user === user && version === loginVersion) await noteSignedOut(false);
+  } catch {
+    // The next authenticated navigation tries again.
+  }
+}
 async function storedAnswer(request, cacheName, key, anyCache) {
+  if (cacheName === DATA_CACHE && (await wasSignedOut())) return undefined;
   const rows = appRows(key);
   for (const lookup of rows ? rows.lookups : [key]) {
     const cached = anyCache ? await caches.match(lookup) : await (await caches.open(cacheName)).match(lookup);
@@ -237,7 +272,7 @@ async function storedAnswer(request, cacheName, key, anyCache) {
 async function copyWhileUnanswered(event, cacheName, key, anyCache) {
   const { request } = event;
   const start = request.mode === "navigate";
-  const network = networkFirst(request, cacheName, key, anyCache);
+  const network = networkFirst(request, cacheName, key, anyCache, event);
   // The app's files are the same for every tab. A browser that does not name
   // the page a start opens (resultingClientId): the copy is for all tabs.
   const mine = anyCache || !opened.size || opened.has(event.clientId);
@@ -253,19 +288,19 @@ async function copyWhileUnanswered(event, cacheName, key, anyCache) {
     clearTimeout(timer);
   }
   const cached = done ? undefined : await storedAnswer(request, cacheName, key, anyCache);
-  if (!cached || (start && (await wasSignedOut())) || done) return network;
+  if (!cached || done) return network;
   if (start) {
     unanswered = true;
     if (event.resultingClientId) opened.set(event.resultingClientId, false);
   }
   // The answer renews the copy, however late it comes; nobody reads it.
-  event.waitUntil(network.then((response) => response.body?.cancel()).catch(() => undefined));
+  event.waitUntil(network.then((response) => response.body?.cancel()).catch(() => console.debug("Network stream already closed")));
   return cached;
 }
 // Network first; the stored copy is used only when the network fails. The
 // app's files are looked up in every build's cache: unchanged files keep
 // their names across releases.
-async function networkFirst(request, cacheName, key, anyCache = false) {
+async function networkFirst(request, cacheName, key, anyCache = false, event) {
   try {
     const response = await fetch(request);
     if (fromServer(key)) answered(response);
@@ -280,16 +315,18 @@ async function networkFirst(request, cacheName, key, anyCache = false) {
     // 502/503 – the stored app is better than that page. Flowplan's own
     // answers name their build (X-Flowplan-Build, proxy.ts).
     if (request.mode === "navigate" && fromProxy(response)) {
-      const cached = await (await caches.open(cacheName)).match(key);
-      if (cached && (await pageComplete(cached))) return cached;
+      const cached = await storedAnswer(request, cacheName, key, anyCache);
+      if (cached) return cached;
     }
     // Only an authenticated refresh may replace the shared root shell,
     // after every file of that build has been stored. A live page or a
     // login redirect must never overwrite it.
     if (request.mode === "navigate") {
       if (response.ok && response.type === "basic") {
+        const version = ++loginVersion;
         const out = response.redirected || (await response.clone().text()).includes(SIGNED_OUT);
-        await noteSignedOut(out);
+        if (out) await noteSignedOut(true);
+        else event?.waitUntil(confirmOwner(version));
       }
       return response;
     }
@@ -303,7 +340,7 @@ async function networkFirst(request, cacheName, key, anyCache = false) {
     }
     const rows = appRows(key);
     const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : key;
-    if (response.ok && response.type === "basic" && keptAs) {
+    if (response.ok && response.type === "basic" && keptAs && (cacheName !== DATA_CACHE || !(await wasSignedOut()))) {
       await store(cacheName, keptAs, response);
     }
     return response;
