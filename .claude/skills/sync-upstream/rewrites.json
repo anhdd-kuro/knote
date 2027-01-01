@@ -122135,6 +122135,16 @@
         "modules/screens/ui/record-popover.tsx"
       ],
       "note": "Hide the record popover when a nested dialog makes its portal inert, so the layout controls cannot cover Save."
+    },
+    {
+      "from": "modules/app-shell/ui/top-bar/shell-top-bar.tsx",
+      "names": [
+        "ShellTopBar"
+      ],
+      "to": [
+        "modules/app-shell/ui/top-bar/shell-top-bar.tsx"
+      ],
+      "note": "Keep the font heading with its shared controls so viewers see only the applicable device settings."
     }
   ]
 }

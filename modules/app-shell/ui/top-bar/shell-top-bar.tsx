@@ -470,8 +470,8 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
               <PageMenu.Separator className="dropdown-separator" />
               </PageMenu.First>
               <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />} blocked={readOnlyHint(data.page, t)}>
-                <PageMenu.Heading>{t("Schriftart", "Font style")}</PageMenu.Heading>
                 {mayWrite && (<>
+                <PageMenu.Heading>{t("Schriftart", "Font style")}</PageMenu.Heading>
                 <PageMenu.Group className="page-menu-tiles">
                   {(
                     [
