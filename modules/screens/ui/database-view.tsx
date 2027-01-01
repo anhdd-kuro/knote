@@ -335,7 +335,6 @@ import {
   PushPin,
   EyeSlash,
   ChatCircle,
-  File as FileIcon,
   CalendarPlus,
   Hash,
   EnvelopeSimple,
@@ -1676,7 +1675,7 @@ function DatabaseViewBody({
     const result = await act({ action: "rows.bulk", operation, rows: list });
     if (result) {
       setSelection(new Map());
-      const [copy] = (result as { ids?: string[] }).ids || [];
+      const [copy] = z.object({ ids: z.array(z.string()) }).safeParse(result).data?.ids ?? [];
       // From the open record its copy is not to be seen.
       if (operation === "duplicate" && copy && list.length === 1 && list[0].id === rowId)
         showToast({ text: t("1 Eintrag dupliziert.", "1 record duplicated."), action: { label: t("Öffnen", "Open"), run: () => setRowId(copy) } });
@@ -2078,12 +2077,26 @@ function DatabaseViewBody({
         if (saved) showToast({ text: t(`Einträge dieser Ansicht öffnen jetzt: ${t(recordOpenLabels[mode])}.`, `Records of this view now open as “${t(recordOpenLabels[mode])}”.`) });
       })
       .catch(reportError);
+  // "Termin entfernen" in a record's context menu in a timeline or calendar
+  // (#970): both date properties of the view emptied, with the rights
+  // their change needs; the workspace offers "Rückgängig" (modules/app-shell/undo.ts).
+  const unscheduleCommand = (row: Row | undefined) => {
+    if (!editable || (view.type !== "timeline" && view.type !== "calendar")) return null;
+    const { start, end, invalidEnd, computed } = scheduleFields(fields, view);
+    const locked = new Set(data.readOnlyFields || []);
+    // Placed by a formula (#1385): its date is computed.
+    if (!row || !start || invalidEnd || computed || row.role === "viewer" || locked.has(start.id) || (end && locked.has(end.id))) return null;
+    if (![start, end].some((f) => !!f && isCellText(row.cells[f.id]) && row.cells[f.id] !== "")) return null;
+    return { action: "row.schedule", viewId: view.id, version: data.database.version, rowId: row.id, rowVersion: row.version, change: { operation: "clear" } };
+  };
   // What a record's menu does (modules/screens/ui/record-menu.tsx), wherever it opens.
+  const canChangeRecord = (row: Row) => rowEditable(row) && !page.locked;
   const recordMenuActions = (row: Row): RecordMenuActions => {
     const name = cellText(row.cells[fields[0]?.id || "title"]);
     const title = name || t("Ohne Titel", "Untitled");
-    const writes = rowEditable(row) && !page.locked;
+    const writes = canChangeRecord(row);
     const creates = editable && !page.locked;
+    const clearDate = unscheduleCommand(row);
     return {
       duplicate: creates ? () => recordsAction([row.id], "duplicate").catch(reportError) : undefined,
       duplicateBelow: creates && subtaskParent && !lockedFields.has(subtaskParent.id) ? () => duplicateBelow(row.id).catch(reportError) : undefined,
@@ -2094,7 +2107,7 @@ function DatabaseViewBody({
       qr: () => setRecordQr({ id: row.id, title }),
       applyTemplate: writes && data.rowTemplates?.length ? () => setApplyTo(row.id) : undefined,
       toPage: writes ? () => setToPage(row.id) : undefined,
-      unschedule: unscheduleCommand(row.id) ? () => { const change = unscheduleCommand(row.id); if (change) act(change).catch(reportError); } : undefined,
+      unschedule: clearDate ? () => { act(clearDate).catch(reportError); } : undefined,
       remove: writes ? () => recordsAction([row.id], "delete").catch(reportError) : undefined,
     };
   };
@@ -2114,7 +2127,7 @@ function DatabaseViewBody({
       access: canManageAccess(row) ? { on: accessOpen, run: () => toggleRecordPanel("access") } : undefined,
       layout: editable && allowFieldChanges ? { on: layoutOpen, run: () => toggleRecordPanel("layout") } : undefined,
       remove:
-        actions.remove && !reading
+        canChangeRecord(row) && !reading
           ? () => {
               // Gone at once; "Rückgängig" in the toast brings it back.
               setRowId(null);
@@ -3269,20 +3282,7 @@ function DatabaseViewBody({
       .join(" · "),
   );
   useSubscription(() => refused.connect({ retry: retryRefused, describe: describeRefused }), [refused]);
-  // "Termin entfernen" in a record's context menu in a timeline or calendar
-  // (#970): both date properties of the view emptied, with the rights
-  // their change needs; the workspace offers "Rückgängig" (modules/app-shell/undo.ts).
-  const unscheduleCommand = (rowId: string) => {
-    if (!editable || (view.type !== "timeline" && view.type !== "calendar")) return null;
-    const row = data.rows.find((r) => r.id === rowId);
-    const { start, end, invalidEnd, computed } = scheduleFields(fields, view);
-    const locked = new Set(data.readOnlyFields || []);
-    // Placed by a formula (#1385): its date is computed.
-    if (!row || !start || invalidEnd || computed || row.role === "viewer" || locked.has(start.id) || (end && locked.has(end.id))) return null;
-    if (![start, end].some((f) => !!f && isCellText(row.cells[f.id]) && row.cells[f.id] !== "")) return null;
-    return { action: "row.schedule", viewId: view.id, version: data.database.version, rowId, rowVersion: row.version, change: { operation: "clear" } };
-  };
-  const unschedule = recordMenu?.rowIds.length === 1 && !recordMenu.occurrence ? unscheduleCommand(recordMenu.rowIds[0]) : null;
+  const unschedule = recordMenu?.rowIds.length === 1 && !recordMenu.occurrence ? unscheduleCommand(data.rows.find((row) => row.id === recordMenu.rowIds[0])) : null;
   // A calendar's record whose date this person may change.
   const calendarDateEditable = (rowId: string) => {
     if (!editable || view.type !== "calendar") return false;
@@ -6265,10 +6265,10 @@ function DatabaseViewBody({
   function phoneCard(r: Row, groupKey?: string) {
     const menu = recordMenuActions(r);
     // Deleting ticks in the hand (modules/ui/haptics.ts).
-    const remove = menu.remove && (() => {
+    const remove = canChangeRecord(r) ? () => {
       haptic("warning");
       act({ action: "row.delete", rowId: r.id }).catch(reportError);
-    });
+    } : undefined;
     return (
       <PhoneCard
         key={r.id}
@@ -7265,11 +7265,7 @@ function DatabaseViewBody({
                   type="button"
                   className="button sd-danger-button"
                   onClick={async () => {
-                    await updateSchema(
-                      fields,
-                      data.database.views.filter((v) => v.id !== view.id),
-                    );
-                    closeViewSettings();
+                    if (await deleteView(view.id)) closeViewSettings();
                   }}
                 >
                   <Trash size={15} aria-hidden="true" />
