@@ -49483,7 +49483,7 @@
       "to": [
         "modules/documents/ui/tag-mention-suggest.tsx"
       ],
-      "note": "Recover after tag creation fails and insert only if the original trigger is still active."
+      "note": "Recover after tag creation fails and insert only if the original trigger is still active. Use a single list claim for tag suggestions so closing one picker restores the other active list."
     },
     {
       "from": "modules/documents/ui/text-menu.tsx",
@@ -105159,7 +105159,7 @@
       "to": [
         "modules/editor-kit/ui/slash-menu.tsx"
       ],
-      "note": "Sync 2fbe7c77: upstream's sheet/popover split: the popover keeps the fork's placement, footer and host; the body owns useListOwner and the listbox; the sheet uses utilities through inSheet instead of the slash-sheet and slash-menu-in-sheet classes, whose rules left app/mobile-ux.css."
+      "note": "Sync 2fbe7c77: upstream's sheet/popover split: the popover keeps the fork's placement, footer and host; the body owns useListOwner and the listbox; the sheet uses utilities through inSheet instead of the slash-sheet and slash-menu-in-sheet classes, whose rules left app/mobile-ux.css. Let the listbox in SlashMenuBody own the editor ARIA attributes once, avoiding stale option IDs after a selection."
     },
     {
       "from": "modules/documents/ui/page-menu.tsx",
@@ -118571,7 +118571,7 @@
       "to": [
         "modules/ui/ui/suggest-aria.ts"
       ],
-      "note": "Use the layout sync helper to keep the editor's active suggestion attributes up to date."
+      "note": "Use the layout sync helper to keep the editor's active suggestion attributes up to date. Share list ownership and the restoration of all three ARIA attributes across tag, slash and emoji suggestions."
     },
     {
       "from": "modules/ui/ui/toolbar-keys.ts",
@@ -122115,6 +122115,16 @@
         "tests/whiteboard-turned.test.ts"
       ],
       "note": "Return a typed board item from the rotation fixture."
+    },
+    {
+      "from": "modules/ui/ui/suggest-aria.ts",
+      "names": [
+        "useSuggestAria"
+      ],
+      "to": [
+        "modules/ui/ui/suggest-aria.ts"
+      ],
+      "note": "Share list ownership and the restoration of all three ARIA attributes across tag, slash and emoji suggestions."
     }
   ]
 }

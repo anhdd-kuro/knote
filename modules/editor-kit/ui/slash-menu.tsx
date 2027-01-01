@@ -12,7 +12,6 @@ import { useListOwner } from "@/modules/ui/ui/use-list-owner";
 import { followShift, sameSnapshot, scrollSnapshot, useFollowScroll, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
 import { Modal } from "@/modules/ui/ui/ui";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
-import { useSuggestAria } from "@/modules/ui/ui/suggest-aria";
 
 export type SlashItem = SlashCommand & {
   id: string;
@@ -137,8 +136,6 @@ function SlashPopover({
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, []);
-  const count = sections.reduce((sum, section) => sum + section.items.length, 0);
-  useSuggestAria(search === undefined ? scrollAnchor : null, `${id}-list`, count ? `${id}-option-${active}` : undefined);
   // Beside the caret it belongs to the typing; with its own field it is a layer.
   useBackLayer(search !== undefined, onClose);
   // Placed inside the part of the screen the person sees (modules/ui/caret-popover.ts):

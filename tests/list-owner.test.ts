@@ -36,6 +36,7 @@ const hooks = registerHooks({
   },
 })
 const { useListOwner } = await import("../modules/ui/ui/use-list-owner")
+const { useSuggestAria } = await import("../modules/ui/ui/suggest-aria")
 const { TagPicker } = await import("../modules/document-model/ui/tag-picker")
 const { LocaleProvider } = await import("../modules/i18n/ui/i18n")
 hooks.deregister()
@@ -62,11 +63,13 @@ test("the editor names the list and its highlighted option while the menu shows"
   const editor = document.body.appendChild(document.createElement("div"))
   t.after(() => editor.remove())
   editor.setAttribute("aria-controls", "mentions")
+  editor.setAttribute("aria-autocomplete", "both")
   const { render } = mount(t)
 
   await render(h(Menu, { owner: editor, active: 0 }))
   assert.equal(editor.getAttribute("aria-controls"), "menu-list")
   assert.equal(editor.getAttribute("aria-activedescendant"), "option-0")
+  assert.equal(editor.getAttribute("aria-autocomplete"), "list")
   assert.equal(document.getElementById("menu-list")?.hasAttribute("aria-activedescendant"), false)
 
   await render(h(Menu, { owner: editor, active: 1 }))
@@ -78,6 +81,7 @@ test("the editor names the list and its highlighted option while the menu shows"
 
   await render(null)
   assert.equal(editor.getAttribute("aria-controls"), "mentions")
+  assert.equal(editor.getAttribute("aria-autocomplete"), "both")
   assert.equal(editor.hasAttribute("aria-activedescendant"), false)
 })
 
@@ -164,4 +168,23 @@ test("two lists on one editor: closing them never leaves the editor naming a rem
   await render(null)
   assert.equal(editor.hasAttribute("aria-controls"), false)
   assert.equal(editor.hasAttribute("aria-activedescendant"), false)
+})
+
+test("a suggestion opened by ID and a list ref restore each other as the selection changes", async t => {
+  const editor = document.body.appendChild(document.createElement("div"))
+  t.after(() => editor.remove())
+  const { render } = mount(t)
+  function Tags({ active }: { active: number }) {
+    useSuggestAria(editor, "tags-list", "tag-" + active)
+    return h("div", { id: "tags-list", role: "listbox" }, h("div", { id: "tag-" + active, role: "option" }, "Tag"))
+  }
+
+  await render(h("div", null, h(Tags, { active: 0 })))
+  await render(h("div", null, h(Tags, { active: 1 }), h(Menu, { owner: editor, active: 0 })))
+  assert.equal(editor.getAttribute("aria-activedescendant"), "option-0")
+  await render(h("div", null, h(Tags, { active: 1 })))
+  assert.equal(editor.getAttribute("aria-activedescendant"), "tag-1")
+  assert.equal(editor.getAttribute("aria-autocomplete"), "list")
+  await render(null)
+  for (const name of ["aria-controls", "aria-activedescendant", "aria-autocomplete"]) assert.equal(editor.hasAttribute(name), false)
 })

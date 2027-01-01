@@ -7,7 +7,7 @@
 import type { RefObject } from "react";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 
-const NAMES = ["aria-controls", "aria-activedescendant"];
+const NAMES = ["aria-controls", "aria-activedescendant", "aria-autocomplete"];
 type Values = (string | null)[];
 
 // Two lists can name the same editor at once ("#" and ":" both match
@@ -22,13 +22,13 @@ function set(element: Element, name: string, value: string | null) {
 
 const current = (element: Element) => NAMES.map((name) => element.getAttribute(name));
 
-export function useListOwner(owner: Element | null | undefined, list: RefObject<HTMLElement | null>, optionId: string | undefined) {
+export function useListOwner(owner: Element | null | undefined, list: RefObject<HTMLElement | null> | null, optionId: string | undefined, knownId?: string) {
   useLayoutSync(() => {
-    const listId = list.current?.id;
-    if (!owner || !listId) return;
+    const listId = list?.current?.id ?? knownId;
+    if (!owner || !listId || owner.getRootNode({ composed: true }) !== document) return;
     const state = claims.get(owner) ?? { base: current(owner), open: [] };
     claims.set(owner, state);
-    const mine: Values = [listId, optionId ?? null];
+    const mine: Values = [listId, optionId ?? null, "list"];
     state.open.push(mine);
     NAMES.forEach((name, i) => set(owner, name, mine[i] ?? null));
     return () => {
@@ -40,5 +40,5 @@ export function useListOwner(owner: Element | null | undefined, list: RefObject<
       });
       if (!state.open.length) claims.delete(owner);
     };
-  }, [owner, list, optionId]);
+  }, [owner, list, optionId, knownId]);
 }
