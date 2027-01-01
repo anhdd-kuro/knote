@@ -21,15 +21,16 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "@babel/parser";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const KNOWN_FILE = "scripts/lint-hooks-known.json";
 const NOTE = "Warnings of npm run lint that were there when the check came, per file and rule. It may only shrink: npm run lint -- --shrink takes out what is gone.";
 
 // The findings of `paths` (files or folders below `cwd`).
-export function findings(paths = ["components", "lib", "app"], cwd = root) {
+export function findings(paths = ["modules", "src", "app"], cwd = root) {
   const oxlint = join(dirname(createRequire(import.meta.url).resolve("oxlint/package.json")), "bin/oxlint");
-  const run = spawnSync(process.execPath, [oxlint, "-c", join(root, ".oxlintrc.json"), "--format", "json", ...paths], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const run = spawnSync(process.execPath, [oxlint, "-c", join(root, ".oxlintrc.json"), "-D", "react/rules-of-hooks", "--quiet", "--format", "json", ...paths], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   let result;
   try {
     result = JSON.parse(run.stdout);
@@ -38,7 +39,16 @@ export function findings(paths = ["components", "lib", "app"], cwd = root) {
   }
   // A path that is gone, or a changed name of a rule, must not pass as clean.
   if (!result.number_of_files) throw new Error("oxlint looked at no files.");
+  const callbacks = new Map();
   return result.diagnostics
+    .filter((d) => /\((?:exhaustive-deps|rules-of-hooks)\)$/.test(d.code ?? ""))
+    .filter((d) => {
+      const event = /^`([^`]+)` is a function created with React Hook "useEffectEvent"/.exec(d.message)?.[1];
+      if (!event || !d.code.endsWith("(rules-of-hooks)")) return true;
+      if (!callbacks.has(d.filename)) callbacks.set(d.filename, effectCallbacks(cwd, d.filename));
+      const offset = d.labels?.at(-1)?.span?.offset;
+      return !callbacks.get(d.filename).some(({ start, end, events }) => events.has(event) && start <= offset && offset < end);
+    })
     .map((d) => {
       const rule = /\(([\w-]+)\)/.exec(d.code ?? "")?.[1] ?? "syntax";
       const place = d.labels?.at(-1)?.span ?? {};
@@ -48,6 +58,47 @@ export function findings(paths = ["components", "lib", "app"], cwd = root) {
     .sort((a, b) => a.file.localeCompare(b.file, "en") || a.line - b.line);
 }
 
+// Unlike exhaustive-deps, oxlint's rules-of-hooks has no additionalHooks
+// setting. Only recognize the inline setup of the two aliases of React effects
+// exported by our effects module. A dependency, JSX handler or render call on
+// the same line must still be checked.
+function effectCallbacks(cwd, file) {
+  const source = readFileSync(join(cwd, file), "utf8");
+  const { program } = parse(source, { sourceType: "module", plugins: file.endsWith("x") ? ["jsx", "typescript"] : ["typescript"] });
+  const hooks = new Set();
+  for (const item of program.body) {
+    if (item.type !== "ImportDeclaration" || item.importKind === "type") continue;
+    const specifier = item.source.value;
+    if (specifier !== "@/modules/ui/ui/effects" && join(dirname(file), specifier) !== join("modules", "ui", "ui", "effects")) continue;
+    for (const binding of item.specifiers) {
+      if (binding.type === "ImportSpecifier" && binding.importKind !== "type" && ["useSubscription", "useLayoutSync"].includes(binding.imported.name)) hooks.add(binding.local.name);
+    }
+  }
+  const setups = [];
+  function walk(node, parent, scope) {
+    if (!node?.type || node.type === "ImportDeclaration") return;
+    // An event declared in a parent component cannot be taken into a
+    // nested component's effect, even when both use the same aliases.
+    const events = ["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"].includes(node.type) ? new Set() : scope;
+    if (node.type === "VariableDeclarator" && node.init?.callee?.name === "useEffectEvent") events?.add(node.id.name);
+    // If an alias is rebound (e.g. a parameter with the same name), leave
+    // that name to oxlint instead of treating a local function as an effect.
+    if (node.type === "Identifier" && node !== parent?.callee) hooks.delete(node.name);
+    if (node.type === "CallExpression" && hooks.has(node.callee.name)) {
+      const callback = node.arguments[0];
+      if (callback?.type === "ArrowFunctionExpression" || callback?.type === "FunctionExpression") setups.push({ hook: node.callee.name, callback, events });
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach((entry) => walk(entry, node, events));
+      else walk(child, node, events);
+    }
+  }
+  if (hooks.size) walk(program, null, new Set());
+  // Babel counts UTF-16 code units. Oxlint reports byte offsets.
+  const bytes = (offset) => Buffer.byteLength(source.slice(0, offset));
+  return setups.filter(({ hook }) => hooks.has(hook)).map(({ callback, events }) => ({ start: bytes(callback.start), end: bytes(callback.end), events }));
+}
+
 // A ref read in the cleanup of an effect. The rule means elements; here such
 // refs are counters and flags ("is this answer still asked for?"), which are
 // meant to be read as late as that.
@@ -55,7 +106,7 @@ const COUNTER = /^The ref's value `\.current` is accessed directly in the effect
 
 // Server code has functions called `use` or `useFile` that are no hooks.
 function mayUseHooks(path) {
-  return path.endsWith(".tsx") || /from ["']react["']/.test(readFileSync(path, "utf8"));
+  return path.endsWith(".tsx") || /from ["'](?:react|@\/modules\/ui\/ui\/effects|\.\/(?:ui\/)?effects)["']/.test(readFileSync(path, "utf8"));
 }
 
 // { "components/x.tsx": { "exhaustive-deps": 2 } }

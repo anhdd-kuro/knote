@@ -46,7 +46,7 @@ const usable = (el: HTMLElement) => el.isConnected && el.getClientRects().length
 // A finger that closes a dialog wants to read on: a text field that got the
 // focus back would open the keyboard over the page.
 const opensKeyboard = (el: HTMLElement) =>
-  !usingKeyboard() && matchMedia("(pointer: coarse)").matches && (el.isContentEditable || el.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"], [type="file"])'));
+  !usingKeyboard() && window.matchMedia("(pointer: coarse)").matches && (el.isContentEditable || el.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="color"], [type="file"])'));
 
 // What is closing while it gives the focus back: a dialog in it no longer
 // keeps the focus inside (useKeepFocus, whose listeners go a moment later).

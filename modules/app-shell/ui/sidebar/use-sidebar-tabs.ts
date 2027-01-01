@@ -237,14 +237,14 @@ export function useSidebarTabs({ core, env, frames, places, prefs, treeUi }: { c
   }
   // Alt + 1 / 2 / 3 from the workspace's keys (above): the sidebar's tabs
   // (#1082); true when it chose one.
-  const sidebarTabKey = useEffectEvent((e: KeyboardEvent) => {
+  const sidebarTabKey = (e: KeyboardEvent) => {
     const tab = sidebarTabShortcut(e, sidebarTabs, isMacPlatform(), isTyping(e.target));
     if (!tab) return false;
     const scroller = treeRootRef.current;
     if (scroller) tabScroll.current[sidebarTab] = scroller.scrollTop;
     pick(tab);
     return true;
-  });
+  };
   // "Add view to sidebar" of a database's view menu: a section in the tab
   // shown (one already in a tab that shows is left, one kept in a hidden tab
   // is moved here), as the "+ Add section" dialog does.

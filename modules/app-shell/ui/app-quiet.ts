@@ -22,7 +22,7 @@ export function reportQuietToApp() {
       // Offline, or the app did not answer: next time.
     }
   };
-  const now = () => report().catch((error) => console.warn("Quiet hours unavailable", error));
+  const now = () => { report().catch(() => console.warn("Quiet hours unavailable")); };
   const shown = () => {
     if (document.visibilityState === "visible") now();
   };

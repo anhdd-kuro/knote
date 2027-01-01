@@ -20,7 +20,7 @@ import type { Page } from "@/modules/shared/types";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
-import { api, friendlyError } from "@/modules/ui/ui/ui";
+import { reportError, api, friendlyError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, StatusBadge } from "@/modules/ui/ui/form-primitives";
@@ -383,7 +383,7 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                             <Check aria-hidden /> {t("Annehmen", "Approve")}
                           </button>
                           <button type="button" className="button compact" onClick={async () => {
-                            if (await confirmDanger(t(`E-Mail von ${r.sender} ablehnen? Sie wird verworfen.`, `Reject the e-mail from ${r.sender}? It is dropped.`), t("Ablehnen", "Reject"))) void act({ action: "inbound.review", id: a.id, review: r.id, decision: "reject" });
+                            if (await confirmDanger(t(`E-Mail von ${r.sender} ablehnen? Sie wird verworfen.`, `Reject the e-mail from ${r.sender}? It is dropped.`), t("Ablehnen", "Reject"))) act({ action: "inbound.review", id: a.id, review: r.id, decision: "reject" }).catch(reportError);
                           }}>
                             <X aria-hidden /> {t("Ablehnen", "Reject")}
                           </button>

@@ -336,8 +336,8 @@ export function Modal({
   // - Escape the Radix way (modules/ui/ui/escape-layers.ts): onEscapeKeyDown
   //   first, a menu or popover inside closes first (#232), preventDefault()
   //   keeps the dialog open;
-  // - opening: nothing when the focus is inside already (autoFocus), else
-  //   onOpenAutoFocus, else the first focusable element that is no link,
+  // - opening: onOpenAutoFocus, else a field that already took focus
+  //   (autoFocus), else the first focusable element that is no link,
   //   else the dialog;
   // - closing: onCloseAutoFocus may take over returning focus to the opener.
   useEscapeLayer(open, (event) => {
@@ -351,15 +351,14 @@ export function Modal({
   const outsidePressCounts = useOutsidePressArmed(open);
   useAboveModalMenus(open);
   const initialFocus = (): HTMLElement | false | null => {
-    // An autoFocus field took it already: Radix then neither asks nor moves.
-    if (content.current?.contains(document.activeElement)) return false;
     const event = new CustomEvent("focusScope.autoFocusOnMount", { cancelable: true });
     // Dispatched on the dialog, as Radix does: a caller finds it in currentTarget.
     if (onOpenAutoFocus) {
       content.current?.addEventListener(event.type, onOpenAutoFocus, { once: true });
       content.current?.dispatchEvent(event);
     }
-    if (event.defaultPrevented) return false;
+    // An explicit choice takes precedence over a field's autoFocus.
+    if (event.defaultPrevented || content.current?.contains(document.activeElement)) return false;
     if (question) return content.current?.querySelector<HTMLElement>(".modal-actions .button") ?? content.current;
     const field = content.current && focusedIn.get(content.current);
     if (field?.isConnected) {

@@ -37,7 +37,7 @@ import { appCache } from "@/modules/shared/swr-cache";
 import { cn } from "@/modules/ui/cn";
 import { capturePropertyFields, type CaptureProperty, type CaptureTemplate } from "@/modules/capture/capture-property-values";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
+import { confirmAsk, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { Modal, friendlyError, reportError, api } from "@/modules/ui/ui/ui";
 import { AiProviderFooter, DeviceAiChip, useAiBlockedHint, useAiRoute } from "@/modules/ui/ui/ai-context";
 import type { CaptureEntryHit } from "./capture-entry";
@@ -148,6 +148,15 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
     const warning = t("Das Schließen bricht den Speichervorgang nicht ab. Trotzdem schließen?", "Closing does not cancel the save. Close anyway?");
     confirmAsk(warning, t("Schließen", "Close"), { dismiss: t("Zurück", "Back") }).then((confirmed) => {
       if (confirmed && liveRef.current && saving.current === sameAccount && sameAccount()) onClose();
+    }).catch(onError);
+  }
+  // The save may have started in the same event as Escape, before busy
+  // rendered. A running save asks about leaving, never discarding the draft.
+  function dismissSheet() {
+    if (saving.current || !(title.trim() || text.trim() || properties.length)) return close();
+    const owner = appCache().owner();
+    confirmDiscard().then((discard) => {
+      if (discard && liveRef.current && appCache().owner() === owner) close();
     }).catch(onError);
   }
   const save = async () => {
@@ -415,7 +424,7 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
   );
   if (screen) return form;
   return (
-    <Modal open sheet onClose={close} dirty={!!(title.trim() || text.trim() || properties.length)} onEscapeKeyDown={searchHoldsEscape} title={t("Erfassen", "Capture")}>
+    <Modal open sheet onClose={dismissSheet} onEscapeKeyDown={searchHoldsEscape} title={t("Erfassen", "Capture")}>
       {form}
     </Modal>
   );

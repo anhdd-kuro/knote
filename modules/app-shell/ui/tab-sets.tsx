@@ -1,4 +1,5 @@
 "use client";
+import type { JsonMembers } from "@/modules/shared/json-value";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { runWorkspaceAction } from "./workspace-action";
 import { z } from "zod";
@@ -24,7 +25,7 @@ export type TabSetsContext = {
   sets: readonly TabSet[];
   workspaceId: string;
   // Runs a command; null when it failed (the message is shown then).
-  act: (command: Record<string, unknown>) => Promise<CommandAnswer | null>;
+  act: (command: JsonMembers) => Promise<CommandAnswer | null>;
 };
 
 // Two sets with the same name could not be told apart.

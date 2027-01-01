@@ -18,7 +18,8 @@ function section(start: string, end: string) {
 }
 
 const actionsCode = [
-  section("function runWorkspaceAction(", "const preloadFailed ="),
+  stripTypeScriptTypes(readFileSync("modules/app-shell/ui/workspace-action.ts", "utf8").replace(/^import .*$/gm, "").replace(/^export /gm, "")),
+  section("function backgroundFailure(", "const preloadFailed ="),
   section("const refreshFailed =", "\n"),
 ].join("\n");
 

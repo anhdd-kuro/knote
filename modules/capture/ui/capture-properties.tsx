@@ -294,7 +294,7 @@ function RelationValue({ database, property, onChange }: { database: string; pro
       <Chosen items={chosen.map((r) => ({ id: r, title: titles?.[r] ?? "…" }))} onRemove={(r) => onChange({ value: chosen.filter((x) => x !== r) })} />
       {(field.multiple || !chosen.length) && (
         <div onBlur={(e) => !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && setOpen(false)}>
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-2.5 text-muted-foreground focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+          <div data-search-holds-escape="" className="flex min-w-0 flex-1 items-center gap-2 rounded-control border border-border bg-surface px-2.5 text-muted-foreground focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
             <MagnifyingGlass size={16} aria-hidden />
             <input
               type="search"

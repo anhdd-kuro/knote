@@ -8,8 +8,9 @@ import type { ReactNode } from "react";
 import { Window } from "happy-dom";
 
 const win = new Window({ url: "https://flowplan.test/" });
-const g = globalThis as Record<string, unknown>;
-for (const key of ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMParser"]) g[key] = (win as unknown as Record<string, unknown>)[key];
+win.document.documentElement.lang = "de";
+const g = globalThis;
+for (const key of ["document", "location", "localStorage", "sessionStorage", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "Element", "Node", "NodeFilter", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "FocusEvent", "MutationObserver", "DOMParser"] as const) Object.assign(g, { [key]: win[key] });
 Object.assign(g, {
   window: win,
   getComputedStyle: win.getComputedStyle.bind(win),
@@ -23,7 +24,7 @@ Object.assign(g, {
   },
   IS_REACT_ACT_ENVIRONMENT: true,
 });
-globalThis.fetch = (async () => new Response("{}", { headers: { "Content-Type": "application/json" } })) as typeof fetch;
+globalThis.fetch = async () => new Response("{}", { headers: { "Content-Type": "application/json" } });
 
 const React = await import("react");
 const { act, createElement: h } = React;
@@ -42,7 +43,7 @@ win.HTMLElement.prototype.focus = function (this: InstanceType<typeof win.HTMLEl
   const call = ++calls,
     before = win.document.activeElement;
   if (before && before !== this && before !== win.document.body) {
-    before.dispatchEvent(new win.FocusEvent("focusout", { bubbles: true, relatedTarget: this as never }));
+    before.dispatchEvent(new win.FocusEvent("focusout", { bubbles: true, relatedTarget: this }));
     if (call !== calls) return;
   }
   move.call(this);
@@ -64,9 +65,10 @@ async function focusOf(dialog: ReactNode, { by = "keyboard", record = true }: { 
   await act(async () => root.render(h(Host)));
   const text = document.querySelector<HTMLTextAreaElement>("textarea")!;
   await act(async () => text.focus());
-  await act(async () => void text.dispatchEvent(by === "keyboard" ? new KeyboardEvent("keydown", { key: "x", bubbles: true }) : new win.Event("pointerdown", { bubbles: true }) as unknown as Event));
+  await act(async () => { text.dispatchEvent(by === "keyboard" ? new KeyboardEvent("keydown", { key: "x", bubbles: true }) : new Event("pointerdown", { bubbles: true })); });
   await act(wait);
-  const active = document.activeElement as HTMLElement;
+  const active = document.activeElement;
+  assert.ok(active instanceof HTMLElement);
   const label = active.getAttribute("role") === "dialog" ? "dialog" : active.getAttribute("aria-label") || active.closest("label")?.textContent || active.tagName;
   await act(async () => root.unmount());
   await wait();
@@ -102,7 +104,7 @@ test("a dialog that chooses by itself keeps its choice", async () => {
 });
 
 test("the dialogs of the text: formula, diagram, symbol", async () => {
-  assert.equal(await focusOf(h(MathEditorDialog, { editor: null, target: { type: "mathBlock", expression: "" }, onClose: none } as never)), "LaTeX-Formel");
+  assert.equal(await focusOf(h(MathEditorDialog, { editor: null, target: { type: "mathBlock", expression: "" }, onClose: none })), "LaTeX-Formel");
   assert.match(await focusOf(h(DiagramEditorDialog, { editor: null, target: { source: "" }, onClose: none })), /Mermaid/);
-  assert.match(await focusOf(modal(h(EmojiPicker, { onSelect: async () => {} } as never))), /suchen/i);
+  assert.match(await focusOf(modal(h(EmojiPicker, { onSelect: async () => {} }))), /suchen/i);
 });

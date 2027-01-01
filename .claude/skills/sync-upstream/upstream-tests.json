@@ -7145,7 +7145,7 @@
     },
     "tests/desktop-chrome.test.ts": {
       "upstream": "1da336d6288230140eb17fb1073e2ed351be6763",
-      "fork": "2261c3eb9da0250eed72665536268df3f7d68377"
+      "fork": "e25a6e8edf2b1aeb6630f662c575be95db5154ff"
     },
     "tests/desktop-identity.test.ts": {
       "upstream": "7b3675d6d9e53cd8977d505f6c47d3319b0e29d3",
@@ -7170,6 +7170,10 @@
     "tests/diagnostics.test.ts": {
       "upstream": "1581b4cc3ecdf59d73a1843b49ef0b82ac6d0c10",
       "fork": "794692b65c6e2e6909db6d26c39d044b6e996811"
+    },
+    "tests/dialog-autofocus.test.ts": {
+      "upstream": "995f83a2b520c2018b54719c13f07b8c67f09f98",
+      "fork": "e6605f2bc53f7bbab8d4806c2f159d0a61025cc2"
     },
     "tests/directory-groups.test.ts": {
       "upstream": "ab97c325ea28daa0d9ac10b9faaa7f6d32e847f5",
@@ -8402,6 +8406,10 @@
     "tests/linked-preload.test.ts": {
       "upstream": "345248751bdc0bf53e571117d0fd11464372ae65",
       "fork": "be0478985f8d97e9e00dbc7b598322e13705702f"
+    },
+    "tests/lint-hooks.test.ts": {
+      "upstream": "fadd29b8a7838b9a3fbf3b792ab6ac03daaf9978",
+      "fork": "723fa942727b7ee84a521552a25918b44e50a452"
     },
     "tests/list-indent.test.ts": {
       "upstream": "f16a029da843cdc3868be5d8804ef1ffadcbffac",
@@ -10929,7 +10937,7 @@
     },
     "tests/touch-menus.test.ts": {
       "upstream": "93e1c7a2168ed61f97661d1e1ab841024a1148f6",
-      "fork": "20b7d1705f92725d5d183cf406b9e73c652622ff"
+      "fork": "893fea6097b6a8e7d2b985a9c1e86aaf85d6ad25"
     },
     "tests/tracker-import.test.ts": {
       "upstream": "52f182a96b99f18b3b5ae66da39ddf1618fb866c",

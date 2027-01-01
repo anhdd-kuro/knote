@@ -163,6 +163,17 @@ for (const exit of ["Cancel", "Escape", "To the app"]) {
     assert.equal(closed, false);
     assert.equal(document.querySelector("input")?.value, "draft");
     assert.equal(button("Capture").disabled, false);
+    if (exit === "Escape") {
+      // After rejection the draft is unsaved. Keeping it must be possible
+      // before explicitly agreeing to discard it.
+      await act(async () => dismiss());
+      assert.equal(closed, false);
+      assert.equal(document.querySelector("input")?.value, "draft");
+      context.mock.method(window, "confirm", (question: string) => {
+        assert.equal(question, "Discard? What you entered will be lost.");
+        return true;
+      });
+    }
     await act(async () => dismiss());
     assert.equal(closed, true);
   });

@@ -52312,7 +52312,7 @@
       "to": [
         "modules/capture/ui/quick-capture.tsx"
       ],
-      "note": "Use cached targets only for network failures or offline capture, prevent duplicate saves, preserve pending and refused drafts and report late failures once to the same account. Confirm leaving during a pending save on both the sheet and start screen, and ignore answers after settlement, retry, account change or unmount. Use a non-destructive Close confirmation that explains closing does not cancel the save."
+      "note": "Use cached targets only for network failures or offline capture, prevent duplicate saves, preserve pending and refused drafts and report late failures once to the same account. Confirm leaving during a pending save on both the sheet and start screen, and ignore answers after settlement, retry, account change or unmount. Use a non-destructive Close confirmation that explains closing does not cancel the save. Use the current save state on Escape and ask before discarding a failed draft."
     },
     {
       "from": "modules/capture/ui/inbound-mail-settings.tsx",
@@ -74334,7 +74334,7 @@
       "to": [
         "tests/desktop-chrome.test.ts"
       ],
-      "note": "The fork's root layout is src/routes/__root.tsx (TanStack Start), which imports @/app/desktop-chrome.css; the meeting hash helpers come from modules/shared/meeting-rules.ts. The workspace's opt-in is a useLayoutSync that reads the bridge off window (optInDesktopChrome(desktopApp(window))). Strict lint: the optIn stub is typed and has a block body instead of void. Untangle (workspace-app) round 2: the shell is workspace-app.tsx plus its hook and section files, so the checks of the shell read shellSource() (tests/helpers/shell-source.ts) instead of workspace-app.tsx alone. Check the inset on the K-Note sidebar toolbar. The overlay top bar's padding floor is K-Note's 14 px (upstream 27 px). Sync ee1381b1: upstream's new lines are in, typed or spelt the fork's way where they differ. Sync f8bbb720: all of upstream's new lines are in."
+      "note": "The fork's root layout is src/routes/__root.tsx (TanStack Start), which imports @/app/desktop-chrome.css; the meeting hash helpers come from modules/shared/meeting-rules.ts. The workspace's opt-in is a useLayoutSync that reads the bridge off window (optInDesktopChrome(desktopApp(window))). Strict lint: the optIn stub is typed and has a block body instead of void. Untangle (workspace-app) round 2: the shell is workspace-app.tsx plus its hook and section files, so the checks of the shell read shellSource() (tests/helpers/shell-source.ts) instead of workspace-app.tsx alone. Check the inset on the K-Note sidebar toolbar. The overlay top bar's padding floor is K-Note's 14 px (upstream 27 px). Sync ee1381b1: upstream's new lines are in, typed or spelt the fork's way where they differ. Sync f8bbb720: all of upstream's new lines are in. Check the explicit assignment and subsequent restoration inside the desktop restoreLayout condition."
     },
     {
       "from": "tests/chip-type-icons-1121.test.ts",
@@ -115232,7 +115232,7 @@
       "to": [
         "tests/touch-menus.test.ts"
       ],
-      "note": "Walks modules/, app/ and src/; the counted files are the fork's (my-tasks-row, sidebar/favorites-section, sidebar/recents-section, sidebar-rows, use-space-tree). Same rule."
+      "note": "Walks modules/, app/ and src/; the counted files are the fork's (my-tasks-row, sidebar/favorites-section, sidebar/recents-section, sidebar-rows, use-space-tree). Same rule. Register pressOpen for saved rows and the long press on a sidebar space."
     },
     {
       "from": "tests/type-undo.test.ts",
@@ -116073,7 +116073,7 @@
       "to": [
         "modules/capture/ui/capture-entry.tsx"
       ],
-      "note": "Keep quick capture search cancellable and use the existing Tailwind input and list controls."
+      "note": "Keep quick capture search cancellable and use the existing Tailwind input and list controls. Mark the utility-styled search wrapper so the first Escape clears the search and keeps the capture open."
     },
     {
       "from": "modules/capture/ui/capture-properties.tsx",
@@ -116087,7 +116087,7 @@
       "to": [
         "modules/capture/ui/capture-properties.tsx"
       ],
-      "note": "Keep typed property choices, abortable relation search, responsive utilities and the shared dropdown."
+      "note": "Keep typed property choices, abortable relation search, responsive utilities and the shared dropdown. Mark the utility-styled search wrapper so the first Escape clears the search and keeps the capture open."
     },
     {
       "from": "modules/mcp/mcp-read-file.ts",
@@ -120450,6 +120450,62 @@
         "modules/chat/ui/message-keys.ts"
       ],
       "note": "Move focus to the message’s own toolbar by role and handle focus leaving the list."
+    },
+    {
+      "from": "tests/dialog-autofocus.test.ts",
+      "names": [],
+      "to": [
+        "tests/dialog-autofocus.test.ts"
+      ],
+      "note": "Set the document language to match the German focus labels. Use happy-dom’s typed window keys and the installed DOM Event constructor. Check the focused element at runtime and use the declared dialog props and fetch signatures."
+    },
+    {
+      "from": "tests/lint-hooks.test.ts",
+      "names": [],
+      "to": [
+        "tests/lint-hooks.test.ts"
+      ],
+      "note": "Exercise Effect Events inside our two effect aliases and reject escapes during rendering and click handling. Verify effect aliases while preserving render, event handler, conditional, nested component and third-party diagnostics. Validate hook diagnostics in fixtures without asserting an unchecked result type."
+    },
+    {
+      "from": "modules/ui/ui/dialog-focus.ts",
+      "names": [
+        "opensKeyboard"
+      ],
+      "to": [
+        "modules/ui/ui/dialog-focus.ts"
+      ],
+      "note": "Use the fork’s existing focus and live connection helpers with typed event handling."
+    },
+    {
+      "from": "scripts/lint-hooks.mjs",
+      "names": [
+        "findings"
+      ],
+      "to": [
+        "scripts/lint-hooks.mjs"
+      ],
+      "note": "Count only the React hook rules and recognize the fork’s two effect aliases. Recognize same-component effect events only inside imported useSubscription and useLayoutSync callback spans."
+    },
+    {
+      "from": "modules/app-shell/ui/sidebar/use-sidebar-tabs.ts",
+      "names": [
+        "useSidebarTabs"
+      ],
+      "to": [
+        "modules/app-shell/ui/sidebar/use-sidebar-tabs.ts"
+      ],
+      "note": "Let the keyboard subscription own the effect event and pass it the current tab handler."
+    },
+    {
+      "from": "scripts/lint-hooks.mjs",
+      "names": [
+        "mayUseHooks"
+      ],
+      "to": [
+        "scripts/lint-hooks.mjs"
+      ],
+      "note": "Recognize React sources in the module layout."
     }
   ]
 }
