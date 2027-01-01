@@ -573,8 +573,8 @@ function DraftComposer({
           </div>
         )}
       </div>
-      <div className={cn("flex flex-wrap items-center gap-1.5 px-1.5 pt-0.5 pb-1.5", DOCKED_BAR, place === "call" && "gap-2 px-0 pt-3 pb-0")}>
-        <span className={cn("flex flex-1 gap-0.5", DOCKED_TOOLS, place === "call" && "-ms-1.5")} role="group" aria-label={t("Formatieren und einfügen", "Format and insert")}>
+      <div data-chat-composer-bar="" className={cn("flex flex-wrap items-center gap-1.5 px-1.5 pt-0.5 pb-1.5 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:shrink-0 pointer-coarse:[&_button]:justify-center", DOCKED_BAR, place === "call" && "gap-2 px-0 pt-3 pb-0")}>
+        <span className={cn("flex flex-1 gap-0.5 pointer-coarse:flex-[1_1_11.25rem] pointer-coarse:gap-0 pointer-coarse:min-w-0 pointer-coarse:overflow-x-auto pointer-coarse:[scrollbar-width:none] pointer-coarse:[&>.chat-format]:order-1", DOCKED_TOOLS, place === "call" && "-ms-1.5")} role="group" aria-label={t("Formatieren und einfügen", "Format and insert")}>
           {tools === "all" && (
             <>
               <button type="button" className="icon-button chat-format" disabled={disabled} aria-label={t("Fett", "Bold")} title={t("Fett", "Bold")} onClick={() => wrap("**")}>
@@ -610,7 +610,7 @@ function DraftComposer({
         </span>
         {extra}
         {schedule && later !== null && (
-          <label className="flex flex-row items-center gap-1.5 text-sm text-secondary-text">
+          <label className="flex flex-row items-center gap-1.5 text-sm text-secondary-text pointer-coarse:order-2 pointer-coarse:basis-full pointer-coarse:shrink-0">
             <span>{t("Senden am", "Send on")}</span>
             <DatePart
               className="w-auto rounded-control border border-border [background:var(--bg)] px-1 py-0.5 font-inherit text-foreground"

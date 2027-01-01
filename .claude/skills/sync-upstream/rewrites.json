@@ -21907,7 +21907,7 @@
       "to": [
         "tests/browser/hit-areas.spec.ts"
       ],
-      "note": "Check the sidebar controls are 44 px on coarse pointers and compact with a mouse; retain the other touch target comparisons. Seed an unlinked mention and duplicate titles, wait for their controls and fail if any required target cannot be measured. Use createdResult in Playwright setup to check that template.save returns a string ID. Use guarded object spreads for property options in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). The share dialog's tab is \"Veröffentlichen\", not \"Web\". Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Sync 2fbe7c77 follow-up: #settings is measured on phones only; wider screens show K-Note's settings dialog, whose #settings opens a section. Use the shared Playwright timeout and keep the scenario assertions."
+      "note": "Check the sidebar controls are 44 px on coarse pointers and compact with a mouse; retain the other touch target comparisons. Seed an unlinked mention and duplicate titles, wait for their controls and fail if any required target cannot be measured. Use createdResult in Playwright setup to check that template.save returns a string ID. Use guarded object spreads for property options in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). The share dialog's tab is \"Veröffentlichen\", not \"Web\". Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Sync 2fbe7c77 follow-up: #settings is measured on phones only; wider screens show K-Note's settings dialog, whose #settings opens a section. Use the shared Playwright timeout and keep the scenario assertions. Scope the touch measurement and single-row height assertion to the chat composer’s data attribute after the CSS conversion. Keep every target threshold, navigation screen and density check."
     },
     {
       "from": "tests/browser/instance-settings.spec.ts",
@@ -39701,7 +39701,7 @@
       "to": [
         "modules/notifications/ui/inbox.tsx"
       ],
-      "note": "Keep the individual and grouped severity labels on the shared SEVERITY utility so warnings reach 14px on touch phones. Type inbox commands, apply older-row changes only after acknowledgement, and exclude duplicate writes and paging during mark-all. Inbox defines all, items directly and leaves optional caching to the React Compiler."
+      "note": "Keep the individual and grouped severity labels on the shared SEVERITY utility so warnings reach 14px on touch phones. Type inbox commands, apply older-row changes only after acknowledgement, and exclude duplicate writes and paging during mark-all. Inbox defines all, items directly and leaves optional caching to the React Compiler. Keep the formatted notification open button and inline links at least 44 pixels across on touch. Reserve enough trailing space to prevent the overlaid actions button intercepting taps."
     },
     {
       "from": "app/globals.css",
@@ -44794,7 +44794,7 @@
       "to": [
         "modules/chat/ui/chat-conversation.tsx"
       ],
-      "note": "Separate redacted action errors from background refresh failures, ignore stale unlock results, retry failed read marks without clearing newer ones and keep failed cross-posts retryable in both views. Isolate drafts by viewer and room, guard late target and schedule results and clean up decryption and scrolling on conversation changes. ChatConversation defines textOf, people, pageMap, mentionable, closeAnnounce directly and leaves optional caching to the React Compiler."
+      "note": "Separate redacted action errors from background refresh failures, ignore stale unlock results, retry failed read marks without clearing newer ones and keep failed cross-posts retryable in both views. Isolate drafts by viewer and room, guard late target and schedule results and clean up decryption and scrolling on conversation changes. ChatConversation defines textOf, people, pageMap, mentionable, closeAnnounce directly and leaves optional caching to the React Compiler. Apply the compact landscape visibility and coarse-pointer header spacing and button sizing through shared utilities for main and thread headers."
     },
     {
       "from": "instrumentation.ts",
@@ -67600,7 +67600,7 @@
       "to": [
         "modules/chat/ui/chat-composer.tsx"
       ],
-      "note": "Keep text and mention tokens in one keyed draft, preserve newer edits across pending sends, restore the caret before paint and retain listbox roles. Remove the sent prefix only while edits leave it intact. Keep the remaining selection, picker, references and the matching saved conversation draft across immediate and scheduled sends. Block sends and avoid refocusing the field during IME composition. Shift the picker only when the sent prefix is removed. Save the keyed draft after layout and update only the matching saved draft when deferred cleanup removes an intact sent prefix. Wait for composition to end or the field to detach before clearing a successful send. Recheck the prefix and synchronously apply the remaining text and selection in the mounted field before the next input. ChatComposer defines options directly and leaves optional caching to the React Compiler."
+      "note": "Keep text and mention tokens in one keyed draft, preserve newer edits across pending sends, restore the caret before paint and retain listbox roles. Remove the sent prefix only while edits leave it intact. Keep the remaining selection, picker, references and the matching saved conversation draft across immediate and scheduled sends. Block sends and avoid refocusing the field during IME composition. Shift the picker only when the sent prefix is removed. Save the keyed draft after layout and update only the matching saved draft when deferred cleanup removes an intact sent prefix. Wait for composition to end or the field to detach before clearing a successful send. Recheck the prefix and synchronously apply the remaining text and selection in the mounted field before the next input. ChatComposer defines options directly and leaves optional caching to the React Compiler. Expose the composer row through a data attribute and use the fork’s utilities to keep touch targets at least 44px, scroll tools horizontally, and order the send controls and scheduled time separately."
     },
     {
       "from": "modules/chat/ui/chat-dialogs.tsx",
@@ -68528,7 +68528,7 @@
       "to": [
         "modules/onboarding/ui/getting-started.tsx"
       ],
-      "note": "Initialize folding from local storage and scope optimistic ticks and rollback to the current checklist snapshot. Read sample removal results defensively."
+      "note": "Initialize folding from local storage and scope optimistic ticks and rollback to the current checklist snapshot. Read sample removal results defensively. Give the onboarding panel’s fold and hide controls separate 44-pixel touch targets without changing desktop mouse layout."
     },
     {
       "from": "modules/onboarding/ui/onboarding-import.tsx",
@@ -79465,7 +79465,7 @@
       "to": [
         "tests/browser/ipad-keyboard-topbar.spec.ts"
       ],
-      "note": "Check the first line as well as the current line under the shifted iPad top bar, including typing at the start of the document with the keyboard open. Check the simulated keyboard handler and the captured top bar samples in their separate evaluations. Narrow the caret node and require the editor only when selecting a line obscured by the top bar. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Name the fake keyboard viewport state type KeyboardViewport instead of an inline object type. The fake window.visualViewport is the EventTarget itself with own getters instead of a Proxy that forwards through Reflect.get (anti-slop/no-reflect-get). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions."
+      "note": "Check the first line as well as the current line under the shifted iPad top bar, including typing at the start of the document with the keyboard open. Check the simulated keyboard handler and the captured top bar samples in their separate evaluations. Narrow the caret node and require the editor only when selecting a line obscured by the top bar. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Name the fake keyboard viewport state type KeyboardViewport instead of an inline object type. The fake window.visualViewport is the EventTarget itself with own getters instead of a Proxy that forwards through Reflect.get (anti-slop/no-reflect-get). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions. Measure the actual sidebar toolbar on the iPad. Keep the visibility and pan assertions for the top bar, caret, sidebar, and offline status."
     },
     {
       "from": "tests/browser/option-picker.spec.ts",
@@ -122413,6 +122413,17 @@
         "scripts/quality-check.mjs"
       ],
       "note": "Measure bundled JavaScript on German and Japanese routes after 67c4b01c with the fork’s existing 2% headroom."
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "names": [
+        "html.keyboard-docked .app-shell.keyboard-open .main > :not(.offline-refresh-status):has(~ .split-row)",
+        "html.keyboard-docked .app-shell.keyboard-open .split-row > * > :has(~ .main-scroll)"
+      ],
+      "note": "Apply the moved keyboard top bar to both phones and tablets, excluding the offline update pill. Keep the fork’s split-pane selectors and reserve enough space for the first editor line."
     }
   ]
 }

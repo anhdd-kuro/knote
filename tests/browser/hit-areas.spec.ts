@@ -533,9 +533,9 @@ test("a survey, the sign-in page and the chat reach 44 × 44 px on a phone", asy
   const { channels } = await (await page.request.get(`/api/chat/channels?workspace=${workspaceId}`)).json();
   await page.goto(`/#chat/${channels.find((c: { general: boolean }) => c.general).id}`);
   await expect(page.locator(".chat-composer textarea").first()).toBeEnabled({ timeout: 60_000 });
-  found.push(...report("chat", await smallTargets(page, ".chat-header")), ...report("chat", await smallTargets(page, ".chat-composer-bar")));
+  found.push(...report("chat", await smallTargets(page, ".chat-header")), ...report("chat", await smallTargets(page, "[data-chat-composer-bar]")));
   // Still one row: the tools that do not fit scroll sideways.
-  expect((await page.locator(".chat-composer-bar").boundingBox())!.height).toBeLessThan(60);
+  expect((await page.locator("[data-chat-composer-bar]").boundingBox())!.height).toBeLessThan(60);
   expect(found, found.join("\n")).toEqual([]);
 });
 

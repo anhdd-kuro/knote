@@ -48,7 +48,7 @@ import { cn } from "@/modules/ui/cn";
 // The day and "new" separators: a label between two lines.
 const SEPARATOR = "mx-4 mt-3 mb-1 flex items-center gap-2 text-xs before:flex-1 before:border-t after:flex-1 after:border-t";
 const CONVERSATION = "flex h-full min-h-0 flex-1";
-const CHAT_HEADER = "chat-header relative flex min-h-13 items-center gap-2 border-b border-b-border px-4 py-2.5 landscape:[@media(max-height:500px)]:[html.keyboard-docked_.app-shell.keyboard-open_&]:hidden";
+const CHAT_HEADER = "chat-header relative flex min-h-13 items-center gap-2 border-b border-b-border px-4 py-2.5 pointer-coarse:gap-1 pointer-coarse:py-1 pointer-coarse:[&>:is(.icon-button,.chat-bookmark)]:min-w-11 pointer-coarse:[&>:is(.icon-button,.chat-bookmark)]:min-h-11 pointer-coarse:[&>:is(.icon-button,.chat-bookmark)]:shrink-0 pointer-coarse:[&>:is(.icon-button,.chat-bookmark)]:justify-center landscape:[@media(max-height:500px)]:[html.keyboard-docked_.app-shell.keyboard-open_&]:hidden";
 const MESSAGES = "chat-messages min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-3";
 const LOADING = "muted px-5 py-4";
 const READONLY = "border-t border-t-border px-5 py-3 text-sm";

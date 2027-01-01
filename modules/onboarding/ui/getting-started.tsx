@@ -88,14 +88,14 @@ export default function GettingStarted({
   return (
     <section className="getting-started" aria-labelledby="getting-started-title">
       <div className="getting-started-head flex items-center gap-fixed-4">
-        <button ref={toggle} type="button" className="getting-started-toggle flex flex-1 items-center gap-fixed-6 min-w-[0] p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-2)] text-left" aria-expanded={open} aria-controls="getting-started-list" onClick={() => fold(!open)}>
+        <button ref={toggle} type="button" className="getting-started-toggle flex flex-1 pointer-coarse:min-h-11 items-center gap-fixed-6 min-w-[0] p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-2)] text-left" aria-expanded={open} aria-controls="getting-started-list" onClick={() => fold(!open)}>
           <CaretDown size={13} aria-hidden data-open={open || undefined} />
           <span id="getting-started-title">{t("Erste Schritte", "Getting started")}</span>
           <span className="getting-started-count ml-auto text-secondary-text [font-weight:500] whitespace-nowrap">{t(`${state.doneCount} von ${total}`, `${state.doneCount} of ${total}`)}</span>
         </button>
         <button
           type="button"
-          className="icon-button"
+          className="icon-button pointer-coarse:size-11"
           title={t("Erste Schritte ausblenden", "Hide getting started")}
           aria-label={t("Erste Schritte ausblenden", "Hide getting started")}
           disabled={busy}

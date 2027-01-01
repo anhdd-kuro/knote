@@ -238,7 +238,7 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
         >
           <button
             type="button"
-            className={library ? "space-toggle space-fold min-w-0 flex-none w-fixed-22" : "space-toggle"}
+            className={library ? "space-toggle space-fold min-w-0 flex-none w-fixed-22 pointer-coarse:w-11" : "space-toggle"}
             aria-label={library ? foldLabel : undefined}
             aria-expanded={!spaceClosed}
             aria-controls={`space-tree-${space.id}`}

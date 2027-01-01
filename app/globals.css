@@ -30719,15 +30719,22 @@ html.hide-keyboard-fab-shown .modal {
    anyway; modules/documents/ui/keep-caret.ts keeps the caret below them. Relative
    offsets, not transforms: menus fixed inside the bar keep the screen as
    their containing block. Below dialogs and menus, above the text. */
-/* iPads and tablets only: on phones the bar keeps scrolling away with the
-   page, which leaves the text its room. */
-@media (min-width: 768px) {
-  html.keyboard-docked .app-shell.keyboard-open .main > :not(.split-row),
-  html.keyboard-docked .app-shell.keyboard-open .split-row > :where(.split-primary) > :not(.main-scroll) {
-    position: relative;
-    top: var(--keyboard-visible-top, 0px);
-    z-index: 25;
-  }
+html.keyboard-docked .app-shell.keyboard-open .main > :not(.split-row, .offline-refresh-status),
+html.keyboard-docked .app-shell.keyboard-open .split-row > :where(.split-primary) > :not(.main-scroll) {
+  position: relative;
+  top: var(--keyboard-visible-top, 0px);
+  z-index: 25;
+}
+html.keyboard-docked .app-shell.keyboard-open .main > .topbar {
+  background: var(--bg);
+}
+html.keyboard-docked .app-shell.keyboard-open .main:has(.comments-panel) > .topbar {
+  z-index: 31;
+}
+/* At scrollTop 0 the first lines still have to clear the moved bar.
+   Give the document that much room to scroll back down (#307). */
+html.keyboard-docked .app-shell.keyboard-open .main-scroll:has(> .page-layout > .page-content > .editor-wrapper) {
+  padding-top: var(--keyboard-visible-top, 0px);
 }
 /* iOS can wait for the next keystroke to pan to the composer after rotation.
    Keep the message panes inside the part of the screen above the keyboard. */
@@ -30747,11 +30754,6 @@ html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat
 @media (min-width: 768px) {
   /* The sidebar beside the page starts at the visible area's top as well. */
   html.keyboard-docked .app-shell.keyboard-open > .sidebar {
-    padding-top: var(--keyboard-visible-top, 0px);
-  }
-  /* At scrollTop 0 the first lines still have to clear the moved bar.
-     Give the document that much room to scroll back down (#307). */
-  html.keyboard-docked .app-shell.keyboard-open .main-scroll:has(> .page-layout > .page-content > .editor-wrapper) {
     padding-top: var(--keyboard-visible-top, 0px);
   }
   /* The formatting toolbar that sticks at the pane's top sticks below the

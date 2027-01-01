@@ -380,7 +380,7 @@ export function Inbox(props: InboxProps) {
           // no controls inside a button: the row opens on a click beside
           // them, the arrow is the button.
           <div
-            className={cn("notification-row", ROW, ASIDE, "cursor-pointer")}
+            className={cn("notification-row", ROW, ASIDE, "cursor-pointer any-pointer-coarse:pr-14")}
             data-notification-formatted
             onClick={(e) => {
               if (!(e.target instanceof Element) || e.target.closest("a, button, [data-mention], .math-inline") || window.getSelection()?.toString()) return;
@@ -390,12 +390,12 @@ export function Inbox(props: InboxProps) {
             {i.unread && <span className="sr-only">{t("Ungelesen", "Unread")}</span>}
             {face}
             <span className={TEXT}>
-              <span className={cn(LINE, "line-clamp-none any-pointer-coarse:@max-[40rem]/inbox:line-clamp-none whitespace-normal text-foreground", strong)}>
+              <span className={cn(LINE, "line-clamp-none any-pointer-coarse:@max-[40rem]/inbox:line-clamp-none whitespace-normal text-foreground any-pointer-coarse:[&_a]:inline-block any-pointer-coarse:[&_a]:min-h-11 any-pointer-coarse:[&_a]:min-w-11 any-pointer-coarse:[&_a]:content-center any-pointer-coarse:[&_a]:align-middle", strong)}>
                 <NotificationText value={i.n.markup} members={props.members} />
               </span>
             </span>
             {time}
-            <button type="button" className="icon-button" aria-label={t(`Öffnen: ${i.n.body}`, `Open: ${i.n.body}`)} onClick={() => open(i)}>
+            <button type="button" className="icon-button any-pointer-coarse:size-11 any-pointer-coarse:shrink-0" aria-label={t(`Öffnen: ${i.n.body}`, `Open: ${i.n.body}`)} onClick={() => open(i)}>
               <ArrowRight aria-hidden />
             </button>
           </div>

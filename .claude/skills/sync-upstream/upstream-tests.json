@@ -4253,7 +4253,7 @@
     },
     "tests/browser/hit-areas.spec.ts": {
       "upstream": "92146f9357d57dc5889ffa7d90459795ccee2e58",
-      "fork": "f7f51e18628f84441daadce6c50d7a9d78f24faf"
+      "fork": "97b74410529c66da771cb044be390e420928f063"
     },
     "tests/browser/home-activity.spec.ts": {
       "upstream": "e938473d5d2c37ba9385766f67c09e3c53064808",
@@ -4429,7 +4429,7 @@
     },
     "tests/browser/ipad-keyboard-topbar.spec.ts": {
       "upstream": "d5c3bf68cf3b81371064df40fd6a0190d5e9598a",
-      "fork": "03bfc2f21ad011b451a8f2ca21e15a7206c3a40d"
+      "fork": "50ef3592536fe981922c3bea11640c310affa08e"
     },
     "tests/browser/ipad-touch-tools.spec.ts": {
       "upstream": "d4e83b042c9a59dcd7010e77308bc788bddc3f23",

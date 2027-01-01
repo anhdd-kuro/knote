@@ -88,7 +88,7 @@ for (const device of [
   }
   // The sidebar's head as well.
   if (tablet) {
-    const head = await page.locator(".sidebar-top").evaluate((el) => ({ top: el.getBoundingClientRect().top, visible: window.visualViewport!.offsetTop }));
+    const head = await page.locator(".sidebar-toolbar").evaluate((el) => ({ top: el.getBoundingClientRect().top, visible: window.visualViewport!.offsetTop }));
     expect(head.top).toBeGreaterThanOrEqual(head.visible - 1);
   }
   // The pill of the app's offline copy (modules/mobile/ui/app-offline-offer.tsx)
