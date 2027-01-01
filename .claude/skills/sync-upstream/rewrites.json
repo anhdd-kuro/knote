@@ -122125,6 +122125,16 @@
         "modules/ui/ui/suggest-aria.ts"
       ],
       "note": "Share list ownership and the restoration of all three ARIA attributes across tag, slash and emoji suggestions."
+    },
+    {
+      "from": "modules/screens/ui/record-popover.tsx",
+      "names": [
+        "RecordPopover"
+      ],
+      "to": [
+        "modules/screens/ui/record-popover.tsx"
+      ],
+      "note": "Hide the record popover when a nested dialog makes its portal inert, so the layout controls cannot cover Save."
     }
   ]
 }
