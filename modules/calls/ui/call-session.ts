@@ -573,7 +573,7 @@ export function startCallSession(context: CallContext, self: { id: string; name:
     onEnd();
   }
   // The others see at once that this tab is gone.
-  const sayLeft = (id: string) => api(`${base}/leave`, { call: id, client, ...extra }).catch(() => {});
+  const sayLeft = (id: string) => api(`${base}/leave`, { call: id, client, ...extra }).catch(() => warnOnce("Call leave request failed"));
   // Out of the call and its devices off here as well: the browser may keep
   // the page and show it again.
   function onPageHide() {
