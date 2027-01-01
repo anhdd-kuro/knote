@@ -90,11 +90,14 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
   };
   // The sync runs on the server; the list shows how far it is.
   const run = async (body: { id: string }) => {
+    setActing(true);
     try {
-      const end = await follow(body.id, await api<SyncBefore>("/api/calendar-sync/run", body));
+      const end = await follow(body.id, await api<SyncBefore>("/api/calendar-sync/run", body), () => setActing(false));
       if (end?.end === "failed" && end.error) onError(serverMessage(end.error));
     } catch (e) {
       onError(calendarError(e instanceof Error ? e : undefined));
+      setActing(false);
+      setRefreshing(true);
       load();
     }
   };

@@ -119,8 +119,9 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
       return end?.end === "done";
     } catch (e) {
       setMessage(calendarError(e instanceof Error ? e : undefined));
-      load();
       setActing(false);
+      setRefreshing(true);
+      load();
       return false;
     }
   };
