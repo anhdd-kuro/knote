@@ -298,6 +298,7 @@ function Summary({ plan, place, onCancel, onStart }: { plan: TreePlan; place: Tr
     <Modal
       open
       onClose={onCancel}
+      className="[&_.modal-heading_h2]:min-w-0 [&_.modal-heading_h2]:wrap-anywhere [&_.modal-heading-actions]:shrink-0"
       title={roots.length === 1 ? t(`„${roots[0]}“ hochladen`, `Upload “${roots[0]}”`) : t("Ordner hochladen", "Upload folders")}
       actions={
         nothing ? (

@@ -7,13 +7,14 @@
 // (modules/document-model/library.ts opensAsOverview). Everything comes from the pages the
 // person may see (the bootstrap's); the search is the workspace's, limited
 // to the space. Loaded when a library opens.
+import { PAGE_SAVED_EVENT } from "@/modules/document-model/page-saved";
+import { useWindowListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useQuerySession } from "@/modules/ui/ui/query-boundary";
 import { documentFailed } from "./document-action";
 import { useCallback, useId, useState, useMemo } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatHeaders } from "@/modules/shared/document-format";
-import { PAGE_SAVED_EVENT } from "@/modules/document-model/page-saved";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { ArrowLeft, ArrowRight, BookOpen, Books, GearSix, Lock, MagnifyingGlass, PencilSimple, Plus, UsersThree } from "@phosphor-icons/react";
@@ -455,6 +456,10 @@ function OwnText({ page, chapter, canEdit }: { page: Page; chapter: boolean; can
   // The kept one at once, the current one (edited meanwhile?) after it. Back
   // from the editor, its last save may still be on the way when this one is
   // read: read again once it is there (modules/document-model/page-saved.ts).
+  const [reload, setReload] = useState(0);
+  useWindowListener(PAGE_SAVED_EVENT, (event) => {
+    if (event instanceof CustomEvent && event.detail === page.id) setReload((value) => value + 1);
+  });
   const [textFor, setTextFor] = useState(key);
   if (textFor !== key) {
     setTextFor(key);
@@ -466,6 +471,7 @@ function OwnText({ page, chapter, canEdit }: { page: Page; chapter: boolean; can
     return { key, value: data ? { html: z.string().safeParse(data.html).data ?? "", encrypted: !!data.encrypted } : null };
   }, [key, page.id]);
   useAbortableTask(loadText, {
+    reload,
     onSuccess: ({ key: loadedKey, value }) => {
       if (!value) {
         texts.delete(loadedKey);

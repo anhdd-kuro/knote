@@ -49241,7 +49241,7 @@
       "to": [
         "modules/documents/ui/library-view.tsx"
       ],
-      "note": "Keep rename drafts on refusal, ignore IME Enter and scope cached previews to the reader. BookHeader defines resume, start directly and leaves optional caching to the React Compiler. ChapterHeader defines start directly and leaves optional caching to the React Compiler. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
+      "note": "Keep rename drafts on refusal, ignore IME Enter and scope cached previews to the reader. BookHeader defines resume, start directly and leaves optional caching to the React Compiler. ChapterHeader defines start directly and leaves optional caching to the React Compiler. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). Listen for this page’s save event and reload the abortable task when the last edit reaches the server. Retain the account and workspace scoped cache."
     },
     {
       "from": "modules/documents/ui/link-preview.tsx",
@@ -102254,7 +102254,7 @@
       "to": [
         "modules/folders/ui/folder-tree-upload.tsx"
       ],
-      "note": "Sync 59fc4c9c: Reading runs through useAbortableTask; its signal also cancels the upload when the panel goes; utilities."
+      "note": "Sync 59fc4c9c: Reading runs through useAbortableTask; its signal also cancels the upload when the panel goes; utilities. Allow a long folder name to break inside the modal heading while keeping the action buttons at their usable width."
     },
     {
       "from": "modules/folders/folder-client.ts",
@@ -121631,6 +121631,26 @@
         "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within"
       ],
       "note": "Use the conversation’s data attribute for positioning and keep the upstream keyboard padding. Apply the focused thread width and header visibility in the same utility layer as the default width and display so the Send button fits in landscape."
+    },
+    {
+      "from": "modules/documents/ui/document-block-controls.tsx",
+      "names": [
+        "keepKey"
+      ],
+      "to": [
+        "modules/documents/ui/document-block-controls.tsx"
+      ],
+      "note": "Track block identity with the ProseMirror node type."
+    },
+    {
+      "from": "modules/documents/ui/document-block-controls.tsx",
+      "names": [
+        "menuViews"
+      ],
+      "to": [
+        "modules/documents/ui/document-block-controls.tsx"
+      ],
+      "note": "Keep the fork's primary comment and AI actions and neutral Delete styling. Place Delete last as in upstream, after the More submenu."
     }
   ]
 }

@@ -30,7 +30,6 @@ import {
   Copy,
   CopySimple,
   DotsThree,
-  DotsThreeOutline,
   FileText,
   Info,
   Link as LinkIcon,
@@ -143,7 +142,6 @@ import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { BlockMenu, type BlockMenuClose, type BlockMenuItem, type BlockMenuView } from "./block-menu";
 import { registerBlockMenuOpener, type BlockMenuRequest } from "@/modules/documents/block-menu-request";
 import { lastBlockColor, rememberBlockColor } from "@/modules/documents/recent-colors";
-import { tableAt, tableHeaders, toggleHeaderLine } from "@/modules/documents/table-commands";
 import { usePhone } from "@/modules/ui/ui/use-phone";
 import { showCopyRefused } from "@/modules/ui/ui/copy-refused";
 import { showToast } from "@/modules/ui/ui/toast";
@@ -157,7 +155,7 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { floatingMenuOpened, onOtherFloatingMenu } from "@/modules/editor-kit/floating-menu";
 import { LINKED_SEARCH_EVENT, linkedBlockOptions } from "@/modules/database-model/linked-block-options";
 import type { JsonValue } from "@/modules/shared/json-value";
-import { TABLE_MENU_EVENT, currentCell, menuOfCells, type TableMenuKind } from "@/modules/documents/table-commands";
+import { TABLE_MENU_EVENT, currentCell, menuOfCells, tableAt, tableHeaders, toggleHeaderLine, type TableMenuKind } from "@/modules/documents/table-commands";
 type Positioned = DocumentBlock & {
   left: number;
   top: number;
@@ -297,7 +295,7 @@ type Measured = { node: object; parent: object | null; width: number; height: nu
 // node twice (a duplicate) counts on.
 const nodeKeys = new WeakMap<object, number>();
 let nextNodeKey = 0;
-function keepKey(before: object, after: object) {
+function keepKey(before: PMNode, after: PMNode) {
   const key = nodeKeys.get(before);
   if (key !== undefined && !nodeKeys.has(after)) nodeKeys.set(after, key);
 }
@@ -2185,7 +2183,7 @@ export function DocumentBlockControls({
     return items;
   }
   const selectionActions = {
-    focusEditor, perform, shift, indent, toClipboard, startPicking, startArranging, setAllTasks, deleteChecked,
+    focusEditor, perform, shift, indent, toClipboard, startPicking, startArranging, setAllTasks, deleteChecked, openTableMenu,
     turnIntoPage: () => {
       onTurnIntoPage?.([...selected.current]).catch((e) => setError(documentError(e)));
     },
@@ -2370,6 +2368,13 @@ export function DocumentBlockControls({
     if (fits(end))
       items.push({ icon: <ArrowLineDown />, label: t("Ans Ende", "To the end"), keywords: "end bottom ende", onSelect: (actions) => actions.perform("move", end) });
     return bindSelectionActions(items);
+  }
+  function openTableMenu(kind: TableMenuKind) {
+    setTimeout(() => {
+      if (!editor || editor.isDestroyed) return;
+      if (selectingRef.current) endSelection(false);
+      editor.view.dom.dispatchEvent(new CustomEvent(TABLE_MENU_EVENT, { detail: kind }));
+    }, 60);
   }
   function menuViews() {
     const views: Record<string, BlockMenuView> = {};
@@ -2609,48 +2614,42 @@ export function DocumentBlockControls({
     // The row, the column and the selected cells of the caret: their handles
     // need a pointer (modules/documents/ui/table-controls.tsx).
     if (only?.node.type.name === "table" && editor.isEditable && currentCell(editor.state)?.tablePos === only.pos) {
-      const open = (kind: TableMenuKind) => () =>
-        // After this menu has closed.
-        setTimeout(() => {
-          if (editor.isDestroyed) return;
-          if (selectingRef.current) endSelection(false);
-          editor.view.dom.dispatchEvent(new CustomEvent(TABLE_MENU_EVENT, { detail: kind }));
-        }, 60);
-      items.push({ icon: <Rows />, label: t("Zeile bearbeiten …", "Edit row …"), keywords: "row zeile insert delete einfügen löschen", run: open("row") });
-      items.push({ icon: <Columns />, label: t("Spalte bearbeiten …", "Edit column …"), keywords: "column spalte insert delete einfügen löschen", run: open("column") });
+      items.push({ icon: <Rows />, label: t("Zeile bearbeiten …", "Edit row …"), keywords: "row zeile insert delete einfügen löschen", onSelect: (actions) => actions.openTableMenu("row") });
+      items.push({ icon: <Columns />, label: t("Spalte bearbeiten …", "Edit column …"), keywords: "column spalte insert delete einfügen löschen", onSelect: (actions) => actions.openTableMenu("column") });
       if (menuOfCells(editor.state) === "cells")
-        items.push({ icon: <Table />, label: t("Zellen bearbeiten …", "Edit cells …"), keywords: "cells merge split zellen verbinden teilen", run: open("cells") });
+        items.push({ icon: <Table />, label: t("Zellen bearbeiten …", "Edit cells …"), keywords: "cells merge split zellen verbinden teilen", onSelect: (actions) => actions.openTableMenu("cells") });
     }
     // Moving in one level: with a mouse a flyout with the shortcuts (#238),
     // on phones without dragging, which needs a hold there.
-    const moves: BlockMenuItem[] = [
+    const moves: SelectionItem[] = [
       // On phones the sheet stays open for the next step (#1315).
-      { icon: <ArrowUp />, label: t("Nach oben", "Move up"), keywords: "move up", disabled: !up, run: () => shift(-1), shortcut: "Mod+Shift+ArrowUp", stay: phone },
-      { icon: <ArrowDown />, label: t("Nach unten", "Move down"), keywords: "move down", disabled: !down, run: () => shift(1), shortcut: "Mod+Shift+ArrowDown", stay: phone },
+      { icon: <ArrowUp />, label: t("Nach oben", "Move up"), keywords: "move up", disabled: !up, onSelect: (actions) => actions.shift(-1), shortcut: "Mod+Shift+ArrowUp", stay: phone },
+      { icon: <ArrowDown />, label: t("Nach unten", "Move down"), keywords: "move down", disabled: !down, onSelect: (actions) => actions.shift(1), shortcut: "Mod+Shift+ArrowDown", stay: phone },
       { icon: <ArrowBendDownRight />, label: t("Verschieben nach …", "Move to …"), keywords: "move to below unter nach", disabled: !rangeValid, view: "move" },
     ];
+    const destinations = moveItems();
     views.move = {
       title: t("Verschieben nach …", "Move to …"),
-      items: moveItems(),
+      items: destinations,
+      note: destinations.length ? undefined : t("Keine andere Stelle möglich.", "No other place available."),
     };
-    if (!views.move.items.length) views.move.note = t("Keine andere Stelle möglich.", "No other place available.");
     // All tasks at once (#309): the checklist of a task, or the tasks in
     // the chosen blocks – back to open (a packing list used again) or done.
-    const taskPositions = editor.isEditable ? blockMenuTasks(editor.state.doc, selected.current) : [];
+    const taskPositions = editor.isEditable ? blockMenuTasks(editor.state.doc, selectionPositions) : [];
     if (taskPositions.length) {
       more.push({
         icon: <Square />,
         label: t("Alle als offen markieren", "Mark all as open"),
         keywords: "reset uncheck untick open all tasks zurücksetzen aufgaben",
         disabled: !canBulkTasks(editor.state.doc, taskPositions, "open"),
-        run: () => setAllTasks(taskPositions, "open"),
+        onSelect: (actions) => actions.setAllTasks(taskPositions, "open"),
       });
       more.push({
         icon: <CheckSquareOffset />,
         label: t("Alle abhaken", "Check all"),
         keywords: "check tick done complete all tasks erledigt aufgaben",
         disabled: !canBulkTasks(editor.state.doc, taskPositions, "done"),
-        run: () => setAllTasks(taskPositions, "done"),
+        onSelect: (actions) => actions.setAllTasks(taskPositions, "done"),
       });
     }
     // The uploaded file's stored name (#1138): downloads, search and the
@@ -2664,7 +2663,7 @@ export function DocumentBlockControls({
       });
     // Another content under the same address (#1659).
     if (onRenameFile && only && ["media", "image"].includes(only.node.type.name) && renamableFileId(only.node.attrs.src) && editor.isEditable) {
-      const file = { id: renamableFileId(only.node.attrs.src)!, name: String(only.node.attrs.title || only.node.attrs.alt || ""), ...(only.node.type.name === "image" ? { mime: "image/*" } : {}) };
+      const file = { id: renamableFileId(only.node.attrs.src)!, name: String(only.node.attrs.title || only.node.attrs.alt || ""), ...(only.node.type.name === "image" && { mime: "image/*" }) };
       more.push(
         {
           icon: <UploadSimple />,
@@ -2817,8 +2816,17 @@ export function DocumentBlockControls({
       items.push({ icon: <ArrowsDownUp />, label: t("Verschieben", "Move"), keywords: "move", view: "moveTo" });
       views.moveTo = { title: t("Verschieben", "Move"), items: bindSelectionActions(moves) };
     }
-    // Notion paints Delete like the other entries, not red.
-    items.push({ icon: <Trash />, label: t("Löschen", "Delete"), keywords: "delete remove", disabled: !rangeValid, onSelect: (actions) => actions.perform("delete") });
+    if (taskPositions.length) {
+      // The checked ones out (#1052), after a question with the count.
+      items.push({
+        icon: <ListChecks />,
+        label: t("Erledigte löschen", "Delete checked items"),
+        keywords: "delete remove clear checked done completed tasks erledigte löschen entfernen aufgaben",
+        danger: true,
+        disabled: !canDeleteChecked(editor.state.doc, taskPositions),
+        onSelect: (actions) => actions.deleteChecked(taskPositions).catch(documentFailed),
+      });
+    }
     // Comment on the block and ask the AI about it (#238).
     const target = only && editor.isEditable ? only : undefined;
     const talk: SelectionItem[] = [];
@@ -2845,7 +2853,9 @@ export function DocumentBlockControls({
       talk.push({ icon: <DotsThree />, label: t("Mehr", "More"), keywords: "more mehr", view: "more" });
       views.more = { title: t("Mehr", "More"), items: bindSelectionActions(more) };
     }
-    if (talk.length) items.push("separator", ...talk);
+    if (talk.length) items.push("separator", ...talk, "separator");
+    // Notion paints Delete like the other entries, not red.
+    items.push({ icon: <Trash />, label: t("Löschen", "Delete"), keywords: "delete remove", disabled: !rangeValid, onSelect: (actions) => actions.perform("delete") });
     views.main = {
       title: many
         ? t(`${selectionPositions.length} Blöcke`, `${selectionPositions.length} blocks`)
