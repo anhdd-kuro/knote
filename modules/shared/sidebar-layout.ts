@@ -10,7 +10,7 @@
 // by a newer one) are kept as they are and only left out of the display, so
 // an older client never deletes what a newer one wrote.
 import { z } from "zod";
-import { parsedJson, type JsonValue } from "./json-value";
+import { jsonWithinLimits, parsedJson, type JsonValue } from "./json-value";
 import type { SidebarTabLayout } from "./sidebar-tab-types";
 
 export const SIDEBAR_LAYOUT_MAX = {
@@ -153,28 +153,11 @@ export const sidebarLayoutSchema = z
 // thousands of levels deep would overflow the stack (HTTP 500) instead of
 // answering 400.
 const MAX_DEPTH = 32;
-function jsonWithinLimits(text: string): boolean {
-  if (new TextEncoder().encode(text).length > SIDEBAR_LAYOUT_MAX.bytes)
-    return false;
-  let depth = 0;
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === "\\") i++;
-      else if (c === '"') quoted = false;
-    } else if (c === '"') quoted = true;
-    else if (c === "{" || c === "[") {
-      if (++depth > MAX_DEPTH) return false;
-    } else if (c === "}" || c === "]") depth--;
-  }
-  return true;
-}
 const withinLimits = z.custom<JsonValue>(
   (value) => {
     try {
       const text = JSON.stringify(value);
-      return text !== undefined && jsonWithinLimits(text);
+      return text !== undefined && jsonWithinLimits(text, SIDEBAR_LAYOUT_MAX.bytes, MAX_DEPTH);
     } catch {
       return false;
     }

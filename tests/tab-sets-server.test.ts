@@ -1,12 +1,14 @@
 // Tab sets on the server (#1961, modules/workspaces/tab-sets-server.ts): one person's, in
 // one workspace, never a page they cannot read, with limits, and gone with
 // the membership, the account and the workspace.
+import { createdResult } from "./helpers/created-result";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Identity } from "../modules/shared/types";
+import { HttpError } from "../modules/platform/http-error";
 import type { TabSet } from "../modules/settings-kit/tab-sets";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-tab-sets-"));
 const { all, id, one, run, transaction } = await import("../modules/platform/db");
@@ -17,10 +19,10 @@ const { exportArchive, importArchive } = await import("../modules/import-export/
 const { MAX_TAB_SET_LENGTH, MAX_TAB_SETS } = await import("../modules/settings-kit/tab-sets");
 const { localizedMessage } = await import("../modules/i18n/i18n-errors");
 
-async function account(name: string) {
+async function account(name: string): Promise<Identity> {
   const uid = id();
   await run("INSERT INTO users(id,subject,name,email) VALUES(?,?,?,?)", uid, uid, name, `${name}@example.test`);
-  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" } as Identity;
+  return { id: uid, name, email: `${name}@example.test`, groups: [], isAdmin: false, disabled: 0, created_at: "" };
 }
 const anna = await account("anna"),
   ben = await account("ben"),
@@ -28,13 +30,13 @@ const anna = await account("anna"),
 const wid = await createWorkspace(anna.id, "Team");
 await run("INSERT INTO members VALUES(?,?,?)", wid, ben.id, "editor");
 const sid = (await one<{ id: string }>("SELECT id FROM spaces WHERE workspace_id=?", wid))!.id;
-const act = async (who: Identity, body: Record<string, unknown>): Promise<any> => await command(who, body);
-const page = async (title: string, spaceId = sid) => (await act(anna, { action: "page.create", workspaceId: wid, spaceId, title, kind: "document" })).id as string;
+const act = async <Input extends { action: string }>(who: Identity, body: Input) => command(who, body);
+const page = async (title: string, spaceId = sid) => createdResult(await act(anna, { action: "page.create", workspaceId: wid, spaceId, title, kind: "document" })).id;
 const layout = (...places: string[]) => ({ v: 1, focused: 0, frames: [{ active: 0, tabs: places.map((place) => ({ stack: [place], index: 0 })) }] });
-const sets = async (who: Identity, workspace = wid) => ((await bootstrap(who, workspace)) as unknown as { tabSets: TabSet[] }).tabSets;
+const sets = async (who: Identity, workspace = wid) => (await bootstrap(who, workspace)).tabSets;
 const places = (set: TabSet) => set.layout.frames.flatMap((f) => f.tabs.map((t) => t.stack[0]));
-const refused = (status: number) => (error: unknown) => (error as { status?: number }).status === status;
-const create = (who: Identity, name: string, value: unknown, workspaceId = wid) => act(who, { action: "tabSet.create", workspaceId, name, layout: value });
+const refused = (status: number) => (error: Error) => error instanceof HttpError && error.status === status;
+const create = async <Layout>(who: Identity, name: string | number | null, value: Layout, workspaceId = wid) => createdResult(await act(who, { action: "tabSet.create", workspaceId, name, layout: value }));
 
 const plan = await page("Plan"),
   notes = await page("Notes");
@@ -61,7 +63,7 @@ test("save, rename, update and delete; every device of the person gets them, nob
 });
 
 test("a page one cannot read is neither stored nor named, and back with the right to read it", async () => {
-  const priv = (await act(anna, { action: "space.create", workspaceId: wid, name: "Private", private: true })).id as string;
+  const priv = createdResult(await act(anna, { action: "space.create", workspaceId: wid, name: "Private", private: true })).id;
   const secret = await page("Secret plan", priv);
   const title = "Secret plan";
   // Ben makes up a set with it: left out, as an id that is no page.
@@ -89,7 +91,7 @@ test("a page one cannot read is neither stored nor named, and back with the righ
 });
 
 test("input is checked, stored in its clean form and limited", async () => {
-  for (const name of ["", "   ", "x".repeat(61), 5, null]) await assert.rejects(create(anna, name as string, layout("home")));
+  for (const name of ["", "   ", "x".repeat(61), 5, null]) await assert.rejects(create(anna, name, layout("home")));
   for (const bad of [null, undefined, "x", { v: 1 }, layout("javascript:alert(1)")]) await assert.rejects(create(anna, "Bad", bad), refused(400));
   const { id: made } = await create(anna, "Clean", { ...layout("home"), extra: "SPAM", frames: [{ active: 9, title: "SPAM", tabs: [{ stack: ["inbox", "home"], index: 1, title: "SPAM" }] }] });
   const stored = (await one<{ layout: string }>("SELECT layout FROM tab_sets WHERE id=?", made))!.layout;

@@ -11,6 +11,7 @@
 // both of what is stored and of what is answered: a page whose rights were
 // taken away is not even named, and is back once they can read it again.
 import { z } from "zod";
+import { jsonWithinLimits } from "@/modules/shared/json-value";
 import { HttpError } from "@/modules/platform/http-error";
 import { all, id as newId, one, run } from "@/modules/platform/db";
 import { parsePageLocation } from "@/modules/ui/page-location";
@@ -23,13 +24,24 @@ const name = z
   .string()
   .transform((text) => text.replace(/\s+/g, " ").trim())
   .pipe(z.string().min(1).max(MAX_TAB_SET_NAME));
-export const tabSetCreateInput = z.object({ workspaceId: z.uuid(), name, layout: z.json() });
-export const tabSetUpdateInput = z.object({ id: z.uuid(), name: name.optional(), layout: z.json().optional() });
+// The submitted layout still contains history. Bound nesting before z.json walks it.
+// The size cap on the cleaned layout is checked in stored().
+const layoutInput = z.preprocess((value) => {
+  try {
+    const text = JSON.stringify(value);
+    if (text !== undefined && jsonWithinLimits(text, Infinity, 32)) return value;
+  } catch {
+    // A layout too deep to serialize is invalid as well.
+  }
+  return null;
+}, z.json());
+export const tabSetCreateInput = z.object({ workspaceId: z.uuid(), name, layout: layoutInput });
+export const tabSetUpdateInput = z.object({ id: z.uuid(), name: name.optional(), layout: layoutInput.optional() });
 export const tabSetDeleteInput = z.object({ id: z.uuid() });
 
 const parse = (json: string) => {
   try {
-    return z.json().safeParse(JSON.parse(json)).data;
+    return layoutInput.safeParse(JSON.parse(json)).data;
   } catch {
     return null;
   }
@@ -96,7 +108,7 @@ export async function exportTabSets(user: Identity, workspaceId: string, pages: 
   const sets = (await tabSets(user, workspaceId, pages)).filter((set) => set.layout.frames.length);
   return sets.length ? { tabSets: sets.map(({ name, layout }) => ({ name, layout })) } : {};
 }
-const archived = z.array(z.object({ name, layout: z.json() })).max(MAX_TAB_SETS);
+const archived = z.array(z.object({ name, layout: layoutInput })).max(MAX_TAB_SETS);
 const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 // The sets of the person who exported, with the ids of the imported pages,
 // records and spaces; a place naming anything else is left out.

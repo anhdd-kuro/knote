@@ -24,3 +24,22 @@ export function iteratedItems(value: JsonValue | undefined): JsonValue[] {
   const text = z.string().safeParse(value);
   return text.success ? [...text.data] : optionalList(value);
 }
+
+// Check serialized input before a recursive schema visits it. Brackets in quoted values do not nest.
+export function jsonWithinLimits(text: string, bytes: number, depthLimit: number): boolean {
+  if (new TextEncoder().encode(text).length > bytes)
+    return false;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === "\\") i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === "{" || c === "[") {
+      if (++depth > depthLimit) return false;
+    } else if (c === "}" || c === "]") depth--;
+  }
+  return true;
+}

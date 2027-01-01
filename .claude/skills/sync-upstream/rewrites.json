@@ -119244,7 +119244,7 @@
       "to": [
         "tests/tab-sets-server.test.ts"
       ],
-      "note": "Exercise tab sets through the workspace server module."
+      "note": "Exercise tab sets through the workspace server module. Use typed bootstrap tab sets, HTTP status checks and a generic input helper for malformed layouts. Type account and command fixtures and validate created IDs."
     },
     {
       "from": "tests/tab-sets.test.ts",
@@ -120506,6 +120506,19 @@
         "scripts/lint-hooks.mjs"
       ],
       "note": "Recognize React sources in the module layout."
+    },
+    {
+      "from": "modules/workspaces/tab-sets-server.ts",
+      "names": [
+        "tabSetCreateInput",
+        "tabSetUpdateInput",
+        "archived",
+        "parse"
+      ],
+      "to": [
+        "modules/workspaces/tab-sets-server.ts"
+      ],
+      "note": "Bound layout nesting before JSON validation to reject deeply nested input without overflowing the stack."
     }
   ]
 }
