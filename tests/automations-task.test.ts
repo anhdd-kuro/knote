@@ -18,7 +18,7 @@ const { createWorkspace } = await import("../modules/workspaces/seed");
 const { processOverdueAutomations, processScheduledAutomations } = await import("../modules/workflows/automations");
 const { automationToGraph } = await import("../modules/workflows/legacy");
 const { englishMessage } = await import("../modules/i18n/i18n-errors");
-const { NODE_IMPLS } = await import("../modules/workflows/nodes");
+const { registeredNodeImpls } = await import("../modules/workflows/node-registry");
 
 async function user(name: string): Promise<Identity> {
   const uid = id();
@@ -308,16 +308,19 @@ test("a record somebody holds at that moment is no failure of the rule: the next
   const late = async () => (await all<{ cells: string }>("SELECT cells FROM rows WHERE page_id=? ORDER BY position", held)).map((r) => JSON.parse(r.cells).late ?? false);
   // As PostgreSQL answers after lock_timeout, at the second call.
   const once = async (type: string, round: () => Promise<number>) => {
-    const plain = NODE_IMPLS[type];
+    const nodes = registeredNodeImpls();
+    const plain = nodes[type];
+    const failAt = type === "action.record.create" ? 1 : 2;
     let calls = 0;
-    NODE_IMPLS[type] = async (ctx) => {
-      if (++calls === (type === "action.record.create" ? 1 : 2)) throw Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" });
+    nodes[type] = async (ctx) => {
+      if (++calls === failAt) throw Object.assign(new Error("canceling statement due to lock timeout"), { code: "55P03" });
       return await plain(ctx);
     };
     try {
       assert.equal(await round(), 0);
+      assert.equal(calls, failAt);
     } finally {
-      NODE_IMPLS[type] = plain;
+      nodes[type] = plain;
     }
   };
   await once("action.record.update", processOverdueAutomations);

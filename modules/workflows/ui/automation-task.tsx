@@ -6,7 +6,7 @@
 // for a database the properties it fills.
 import { counted } from "@/modules/i18n/counted";
 import { useWorkspaceChanges } from "@/modules/ui/ui/use-workspace-changes";
-import { useEffect, useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -130,10 +130,14 @@ export function TaskActionFields({
   // Grouped by space, twins named apart (#520).
   const databaseGroups = useDatabaseGroups(databases);
   const linksToRecord = (f: Field) => !scheduled && f.type === "relation" && f.relationPage === pageId;
+  // An empty relation on a saved rule means "do not link". Only choose a
+  // link by default for the database the user just picked.
+  const picked = useRef("");
   const schema = useTaskSchema(intoDatabase ? action.database : "", t, ({ fields, settings }) => {
     const person = action.personField || fields.find((f) => f.type === "person")?.id || "";
     const due = action.dueField || dueField(fields, settings)?.id || "";
-    const relation = action.relation || fields.find(linksToRecord)?.id || "";
+    const relation = action.relation || (picked.current === action.database && fields.find(linksToRecord)?.id) || "";
+    picked.current = "";
     if (person !== action.personField || due !== action.dueField || relation !== action.relation) onChange({ ...action, personField: person, dueField: due, relation });
   });
   const people = fields.filter((f) => f.type === "person");
@@ -141,20 +145,7 @@ export function TaskActionFields({
   const taskPeople = taskFields.filter((f) => f.type === "person");
   const taskDates = taskFields.filter((f) => f.type === "date");
   const choices = taskFields.filter((f) => (f.type === "select" || f.type === "multiselect") && f.options?.length);
-  const backLinks = scheduled ? [] : taskFields.filter((f) => f.type === "relation" && f.relationPage === pageId);
-  // A database just chosen: its first person, its due date and the link back
-  // – the link only then: empty means "nicht verknüpfen" in a saved rule.
-  const picked = useRef(false);
-  useEffect(() => {
-    if (!schema || schema.problem || !intoDatabase) return;
-    const person = action.personField || taskPeople[0]?.id || "";
-    const due = action.dueField || dueField(taskFields, schema.settings)?.id || "";
-    const relation = action.relation || (picked.current && backLinks[0]?.id) || "";
-    picked.current = false;
-    if (person !== action.personField || due !== action.dueField || relation !== action.relation) onChange({ ...action, personField: person, dueField: due, relation });
-    // Only when the schema arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [schema]);
+  const backLinks = taskFields.filter(linksToRecord);
   return (
     <div className={cn(RULE_CREATE, "automation-task")}>
       <div className={RULE_ROW}>
@@ -240,7 +231,7 @@ export function TaskActionFields({
               aria-invalid={!action.database || undefined}
               value={action.database}
               onChange={(e) => {
-                picked.current = true;
+                picked.current = e.target.value;
                 onChange({ ...action, database: e.target.value, personField: "", dueField: "", values: {}, relation: "" });
               }}
             >

@@ -99,7 +99,8 @@ test("the run lock stores its state as the exact JSON it was given", async () =>
 
 test("a scheduled backup restores to the same rows; its run is stored as exact JSON", async () => {
   // The first run's state is in the second run's copy.
-  const first = await runScheduledBackup(Date.UTC(2026, 10, 6, 2, 0));
+  const { sftp, ...first } = await runScheduledBackup(Date.UTC(2026, 10, 6, 2, 0));
+  assert.equal(sftp, null);
   assert.equal(first.error, null);
   assert.equal(
     (await one<{ value: string }>("SELECT value FROM instance_state WHERE key='scheduledBackup'"))!.value,

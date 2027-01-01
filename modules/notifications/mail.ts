@@ -9,8 +9,8 @@ import { certificateProblem, hostnameProblem, tlsIdentity, tlsServername, tlsVer
 // Without SMTP_HOST nothing is queued or sent.
 import nodemailer, { type Transporter } from "nodemailer";
 import { and, asc, count as countRows, desc, eq, gte, isNotNull, isNull, like, lt, lte, sql, type SQL } from "drizzle-orm";
-import { all, run, id, one, transaction, nowText } from "@/modules/platform/db";
-import { changes, orm } from "@/modules/platform/orm";
+import { id, transaction, nowText } from "@/modules/platform/db";
+import { orm } from "@/modules/platform/orm";
 import { mailQueueTable } from "@/modules/platform/db-schema/mail-queue";
 import { notificationsTable } from "@/modules/platform/db-schema/notifications";
 import { usersTable } from "@/modules/platform/db-schema/users";
@@ -531,7 +531,9 @@ type QueuedMail = { id: string; recipient: string; subject: string; text: string
 const MAILS_AT_ONCE = 3;
 // Nothing gets through at the moment (nodemailer's codes: no connection, no
 // name, the login refused): the next mail would fail in the same way.
-const serverAway = (error: unknown) => /^(ECONN|ETIMEDOUT|ESOCKET|EDNS|ETLS|EAUTH|EHOSTUNREACH|ENETUNREACH)/.test(String((error as { code?: unknown } | null)?.code || ""));
+const serverAway = (error: unknown) =>
+  !!error && typeof error === "object" && "code" in error && typeof error.code === "string" &&
+  /^(ECONN|ETIMEDOUT|ESOCKET|EDNS|ETLS|EAUTH|EHOSTUNREACH|ENETUNREACH)/.test(error.code);
 
 // Sends what is due, each time the next one in the queue, so that a mail
 // queued ahead of the others (`ahead`) is not kept waiting by those already
@@ -549,19 +551,18 @@ export async function flushMailQueue(now = Date.now()) {
   const lane = async () => {
     while (!away && !dutiesStopped() && !(await workersPaused())) {
       const at = Math.max(now, Date.now());
-      const waiting = await all<{ id: string; recipient: string }>(
-        "SELECT id,recipient FROM mail_queue WHERE sent_at IS NULL AND attempts<? AND next_at<=? ORDER BY next_at,seq LIMIT 50",
-        MAIL_ATTEMPTS,
-        at,
-      );
+      const waiting = await orm.select({ id: q.id, recipient: q.recipient }).from(q)
+        .where(and(isNull(q.sent_at), lt(q.attempts, MAIL_ATTEMPTS), lte(q.next_at, at)))
+        .orderBy(asc(q.next_at), asc(q.seq)).limit(50);
       const next = waiting.find((m) => !busy.has(m.recipient));
       if (!next) return;
       busy.add(next.recipient);
       try {
         // Claim it first: another run (worker, immediate dispatch) must not
         // send the same message at the same time.
-        if (!(await run("UPDATE mail_queue SET next_at=? WHERE id=? AND sent_at IS NULL AND next_at<=?", at + 10 * 60_000, next.id, at)).changes) continue;
-        const mail = await one<QueuedMail>("SELECT id,recipient,subject,text,html,attempts,from_name,ics,reply_to,message_id,refs,attachments FROM mail_queue WHERE id=?", next.id);
+        const [mail] = await orm.update(q).set({ next_at: at + 10 * 60_000 })
+          .where(and(eq(q.id, next.id), isNull(q.sent_at), lte(q.next_at, at)))
+          .returning();
         if (mail && (await sendQueued(config, mail, at))) away = true;
       } finally {
         busy.delete(next.recipient);
@@ -578,6 +579,7 @@ export async function flushMailQueue(now = Date.now()) {
 }
 // One claimed mail. True when the mail server does not take anything now.
 async function sendQueued(config: MailConfig, mail: QueuedMail, now: number): Promise<boolean> {
+  const q = mailQueueTable;
   try {
     await send(config, {
       to: mail.recipient,
@@ -592,26 +594,20 @@ async function sendQueued(config: MailConfig, mail: QueuedMail, now: number): Pr
   } catch (error) {
     const attempts = mail.attempts + 1;
     const failedAt = Date.now();
-    await run(
-      "UPDATE mail_queue SET attempts=?,next_at=?,error=?,failed_at=? WHERE id=?",
+    await orm.update(q).set({
       attempts,
-      Math.max(now, failedAt) + Math.min(6 * 3600_000, 60_000 * 2 ** attempts),
-      String((error as Error).message || error).slice(0, 500),
-      failedAt,
-      mail.id,
-    );
+      next_at: Math.max(now, failedAt) + Math.min(6 * 3600_000, 60_000 * 2 ** attempts),
+      error: (errorMessage(error) || "Unknown error").slice(0, 500),
+      failed_at: failedAt,
+    }).where(eq(q.id, mail.id));
     return serverAway(error);
   }
   const sentAt = Date.now();
-  await run("UPDATE mail_queue SET sent_at=?,error=NULL WHERE id=?", sentAt, mail.id);
+  await orm.update(q).set({ sent_at: sentAt, error: null }).where(eq(q.id, mail.id));
   // The address takes mail again: earlier given-up messages to it are
   // resolved by themselves (acked_by NULL), kept in the history.
-  await run(
-    "UPDATE mail_queue SET acked_at=?,acked_by=NULL WHERE recipient=? AND sent_at IS NULL AND attempts>=? AND acked_at IS NULL",
-    sentAt,
-    mail.recipient,
-    MAIL_ATTEMPTS,
-  );
+  await orm.update(q).set({ acked_at: sentAt, acked_by: null })
+    .where(and(eq(q.recipient, mail.recipient), isNull(q.sent_at), gte(q.attempts, MAIL_ATTEMPTS), isNull(q.acked_at)));
   return false;
 }
 

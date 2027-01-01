@@ -45,6 +45,7 @@ globalThis.fetch = (async () =>
   })) as typeof fetch;
 const { act, createElement: h, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { LocaleProvider } = await import("../modules/i18n/ui/i18n");
 const { TaskActionFields, taskAction } = await import("../modules/workflows/ui/automation-task");
 
 const wait = (ms = 30) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
@@ -58,7 +59,7 @@ async function rule(first: Partial<TaskAction>) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(h(Rule)));
+  await act(async () => root.render(h(LocaleProvider, { locale: "de", children: h(Rule) })));
   await wait();
   const choose = async (name: string, value: string) => {
     const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;

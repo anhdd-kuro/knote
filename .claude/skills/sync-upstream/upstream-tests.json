@@ -3011,9 +3011,13 @@
       "upstream": "c11f28aa1126cfb3e2dca18e4820f548764f0add",
       "fork": "1d588d567fe5a574d79e51c180606078d0eacb7b"
     },
+    "tests/automation-task-fields.test.ts": {
+      "upstream": "fa2e5c28226ff8c399cb5a0abfd3e4d85900176d",
+      "fork": "2bac87e0878fe2d7d1eed96fa9354e31926b7caf"
+    },
     "tests/automations-task.test.ts": {
       "upstream": "0c226b1d498c403191ca8e0634f6592a42ccb8b9",
-      "fork": "dbff21ff7169123c6f376c6627909e2886c5669c"
+      "fork": "dfeac8ce9b00e011c31443c09a968951144fa373"
     },
     "tests/automations.test.ts": {
       "upstream": "1677422dbe0a5827b0a308c3146b2203f49d4c55",

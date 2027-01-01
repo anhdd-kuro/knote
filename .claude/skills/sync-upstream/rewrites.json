@@ -44235,7 +44235,7 @@
       "to": [
         "tests/automations-task.test.ts"
       ],
-      "note": "Require a string action in automations-task act input while preserving fields for row.create, row.template.save, workflow.fromRule and other commands. Validate the string ID with createdResult before reading .id from successful page.create responses instead of casting the field."
+      "note": "Require a string action in automations-task act input while preserving fields for row.create, row.template.save, workflow.fromRule and other commands. Validate the string ID with createdResult before reading .id from successful page.create responses instead of casting the field. Inject the lock timeout in the active workflow registry and verify the attempted execution."
     },
     {
       "from": "tests/caldav.test.ts",
@@ -120330,6 +120330,36 @@
         "modules/app-shell/ui/host-registration.ts"
       ],
       "note": "The local viewer sits alongside the image viewer in editor-kit. The shell registers its lazy PDF dialog as a slot so mail and encrypted folders keep the viewer inside their own lock and cleanup lifecycle."
+    },
+    {
+      "names": [
+        "serverAway",
+        "sendQueued",
+        "flushMailQueue"
+      ],
+      "to": [
+        "modules/notifications/mail.ts"
+      ],
+      "note": "Claim each due message with Drizzle UPDATE RETURNING and store only the normalized failure message, preserving retry delays and per-recipient order.",
+      "from": "modules/notifications/mail.ts"
+    },
+    {
+      "from": "modules/workflows/ui/automation-task.tsx",
+      "names": [
+        "TaskActionFields"
+      ],
+      "to": [
+        "modules/workflows/ui/automation-task.tsx"
+      ],
+      "note": "Apply defaults once in the abortable schema callback. Only a database just selected in the form gets an automatic link back. Reopening a saved rule and refreshing a database preserve an empty link."
+    },
+    {
+      "from": "tests/automation-task-fields.test.ts",
+      "names": [],
+      "to": [
+        "tests/automation-task-fields.test.ts"
+      ],
+      "note": "Render with the German locale for the upstream German accessibility labels. Keep both selection and reopening assertions against the native controls in K-Note Select."
     }
   ]
 }
