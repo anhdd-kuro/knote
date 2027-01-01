@@ -25,6 +25,7 @@ export type EventStream = {
   // One or more events as text. Throws once the stream has ended.
   send: (chunk: string) => void;
   stop: () => void;
+  queuedBytes: () => number;
 };
 
 // `open` registers what the channel listens to and returns what ends it
@@ -80,7 +81,7 @@ export function eventStream(req: Request, open: (stream: EventStream) => () => v
           } else if (waiting > MAX_WAITING && Date.now() - readAt > UNREAD_MS) end(true);
         };
         try {
-          close = open({ send, stop: () => end() });
+          close = open({ send, stop: () => end(), queuedBytes: () => -(controller.desiredSize ?? 0) });
         } catch (error) {
           end();
           throw error;

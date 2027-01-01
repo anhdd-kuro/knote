@@ -120401,6 +120401,35 @@
         "modules/sla/sla-server.ts"
       ],
       "note": "Join open SLA clocks to previously announced automation runs through the shared Drizzle schema so both features can read the same records."
+    },
+    {
+      "from": "tests/event-stream.test.ts",
+      "names": [],
+      "to": [
+        "tests/event-stream.test.ts"
+      ],
+      "note": "Exercise live responses through the standalone Hono HTTP adapter, including disconnects during access checks and slow readers. Exercise the Hono adapter used by the fork and assert the intentional disconnect while watching actual drain state. Declare the observed stream state and validate the server address."
+    },
+    {
+      "from": "modules/platform/event-stream.ts",
+      "names": [
+        "EventStream",
+        "eventStream"
+      ],
+      "to": [
+        "modules/platform/event-stream.ts"
+      ],
+      "note": "Expose the queued byte count so whiteboards can stop sending content before a slow reader fills the stream."
+    },
+    {
+      "from": "app/api/[...path]/handler.ts",
+      "names": [
+        "GET"
+      ],
+      "to": [
+        "app/api/[...path]/handler.ts"
+      ],
+      "note": "Keep the fork’s account, client, protection, backlog and permission checks for whiteboard updates with the new shared event stream."
     }
   ]
 }

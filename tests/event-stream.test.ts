@@ -1,24 +1,21 @@
+import { tcpAddress } from "./helpers/tcp-address";
 // The live channels' answer (modules/platform/event-stream.ts), written to a connection
-// the way Next.js does it: a browser that left before the stream started, a
+// through the standalone HTTP adapter: a browser that left before the stream started, a
 // device that no longer reads, and one that reads slowly but does.
 import { after, test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createRequire } from "node:module";
+import { Server, request, type IncomingMessage, ServerResponse } from "node:http";
+import { createAdaptorServer } from "@hono/node-server";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AddressInfo } from "node:net";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-event-stream-"));
 const { eventStream, MAX_WAITING, MOST_WAITING, UNREAD_MS } = await import("../modules/platform/event-stream");
 type EventStream = import("../modules/platform/event-stream").EventStream;
-const next = createRequire(import.meta.url);
-const { pipeToNodeResponse } = next("next/dist/server/pipe-readable") as { pipeToNodeResponse: (body: ReadableStream, res: object) => Promise<void> };
-const { signalFromNodeResponse } = next("next/dist/server/web/spec-extension/adapters/next-request") as { signalFromNodeResponse: (res: object) => AbortSignal };
-
 // A stream and what became of it.
 function watched() {
-  const seen = { opened: 0, closed: 0, left: 0, stream: null as EventStream | null };
+  type Activity = { opened: number; closed: number; left: number; stream: EventStream | null };
+  const seen: Activity = { opened: 0, closed: 0, left: 0, stream: null };
   const answer = (req: Request) =>
     eventStream(
       req,
@@ -26,16 +23,16 @@ function watched() {
         seen.opened++;
         seen.stream = stream;
         stream.send(`data: {"type":"ready"}\n\n`);
-        return () => void seen.closed++;
+        return () => { seen.closed++; };
       },
-      { headers: { "Referrer-Policy": "no-referrer" }, left: () => void seen.left++ },
+      { headers: { "Referrer-Policy": "no-referrer" }, left: () => { seen.left++; } },
     );
   return { seen, answer };
 }
 const until = async (what: () => boolean, message: string) => {
-  for (let i = 0; i < 400; i++) {
+  for (const deadline = Date.now() + 4000; Date.now() < deadline; ) {
     if (what()) return;
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setImmediate(r));
   }
   assert.fail(message);
 };
@@ -45,22 +42,26 @@ after(() => servers.forEach((server) => (server.closeAllConnections(), server.cl
 async function serve(answer: (req: Request) => Response, checked: () => Promise<void> = async () => {}) {
   const piped: Promise<unknown>[] = [];
   const answers: ServerResponse[] = [];
-  const server = createServer((_, res) => {
-    answers.push(res);
-    const signal = signalFromNodeResponse(res);
-    void checked().then(() => {
-      const response = answer(new Request("http://localhost/live", { signal }));
-      res.writeHead(response.status, Object.fromEntries(response.headers));
-      piped.push(pipeToNodeResponse(response.body!, res).catch((e) => e));
-    });
+  const server = createAdaptorServer({
+    async fetch(req, { outgoing }) {
+      if (!(outgoing instanceof ServerResponse)) throw new Error("Expected HTTP/1");
+      answers.push(outgoing);
+      piped.push(new Promise<void>((resolve, reject) => {
+        outgoing.once("close", resolve);
+        outgoing.once("error", reject);
+      }).catch((error) => error));
+      const signal = req.signal;
+      await checked();
+      return answer(new Request(req.url, { signal }));
+    },
   });
+  assert.ok(server instanceof Server);
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const port = (server.address() as AddressInfo).port;
+  const port = tcpAddress(server.address()).port;
   const open = () => {
     const req = request({ port, host: "127.0.0.1", agent: false });
     const response = new Promise<IncomingMessage>((r, failed) => req.on("response", r).on("error", failed));
-    response.catch(() => {});
     req.end();
     return { req, response };
   };
@@ -97,10 +98,12 @@ test("a browser that left while its rights were checked opens nothing", async ()
     checking();
     await new Promise<void>((r) => (done = r));
   });
-  const { req } = server.open();
+  const { req, response } = server.open();
+  const disconnected = assert.rejects(response, { code: "ECONNRESET" });
   await started;
   req.destroy();
-  await new Promise((r) => setTimeout(r, 50));
+  await disconnected;
+  await Promise.all(server.piped);
   done();
   await until(() => seen.left === 1, "its departure is known");
   assert.deepEqual([seen.opened, seen.closed], [0, 0]);
@@ -125,7 +128,7 @@ test("ended while it is being opened: what was registered is undone", async () =
   const response = eventStream(new Request("http://localhost/"), ({ send, stop }) => {
     send("data: gone\n\n");
     stop();
-    return () => void closed++;
+    return () => { closed++; };
   });
   assert.equal(await response.text(), "data: gone\n\n");
   assert.equal(closed, 1);
@@ -151,10 +154,9 @@ test("a device that no longer reads is cut, its queue dropped – and hears of i
   // What the connection itself takes (its buffers, as large as the machine
   // makes them), then what waits here: more than MAX_WAITING, less than
   // MOST_WAITING.
-  for (let full = 0; full < 20; ) {
-    if (server.answers[0].writableNeedDrain) full++;
-    else full = 0;
-    if (full) await new Promise((r) => setTimeout(r, 5));
+  for (let since = performance.now(); performance.now() - since < 100; ) {
+    if (!server.answers[0].writableNeedDrain) since = performance.now();
+    if (server.answers[0].writableNeedDrain) await new Promise((r) => setImmediate(r));
     else await send();
   }
   for (let i = 0; i < 30; i++) await send();

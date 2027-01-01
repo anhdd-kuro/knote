@@ -47,8 +47,8 @@ import { limitedRequest, readFormData, readJsonLimited, readTextLimited } from "
 import { requireBodySize } from "@/modules/files/upload-safety";
 import { uploadsDir } from "@/modules/platform/storage";
 import { readMultipartStream, sweepIncoming } from "@/modules/files/multipart-stream";
-import { boardCursors, moveCursor, watchBoard } from "@/modules/whiteboards/whiteboard-presence";
 import { ACCESS_CHECK_MS, PUSH_BACKLOG, RECHECK_MS } from "@/modules/whiteboards/whiteboard-push";
+import { boardCursors, moveCursor, watchBoard } from "@/modules/whiteboards/whiteboard-presence";
 import { notebookPeers, sheetTrash } from "@/modules/notebooks/notebook-organize";
 import { storageOverview } from "@/modules/admin/storage-overview";
 import { backendDiagnostics, installMethod } from "@/modules/admin/diagnostics";
@@ -1370,7 +1370,7 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       }
       const tracked = await trackedAnswer(async () => await withActivity(user, await pageData(user, path[1], { presence, renew: visit && presence, ...rowsOptions }), visit));
       // Never the text to an older editor that would delete parts of it (modules/shared/document-format.ts).
-      if (path.length === 2) requireKnownBlocks(olderEditor(req.headers, user), (tracked.value as { html?: string }).html);
+      if (path.length === 2) requireKnownBlocks(olderEditor(req.headers, user), "html" in tracked.value ? tracked.value.html : undefined);
       const response = jsonWithTag(req, tracked.value, { headers: rowsHeader(rowsKind(tracked.value)) });
       return key ? keepAnswer(key, tracked, response) : response;
     }
@@ -1797,14 +1797,13 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
           // The tab closed the channel: its cursor goes with it, also when its
           // own departure request is lost (modules/documents/editor-presence.ts, editorLeft).
           left: () =>
-            void editorLeft(session, clientId)
+            { editorLeft(session, clientId)
               .then((gone) => gone && publishCursor(gone.key, { id: gone.id, cursor: null }, clientId, true))
-              .catch(() => {}),
+              .catch(() => console.warn("Stream update failed")); },
         },
       );
     }
     if (path.length === 3 && path[0] === "whiteboards" && path[2] === "cursors") {
-      let checked = 0;
       const page = await requirePage(user, z.uuid().parse(path[1]));
       // Notebooks share the channel: presenting and following (modules/notebooks/ui).
       if (page.kind !== "whiteboard" && page.kind !== "notebook") throw new HttpError(400, "Kein Whiteboard.");
@@ -1820,20 +1819,55 @@ async function handleUserGET(req: Request, url: URL, path: string[], user: Ident
       // Live stream of the other cursors on this board; behind a protection
       // it ends with the session's unlock (modules/page-locks/unlock-streams.ts).
       const shield = await streamProtection(user, page.id);
-      return eventStream(req, ({ send: raw, stop }) => {
+      const tab = url.searchParams.get("client");
+      const named = !user.apiScope && url.searchParams.get("account") === user.id;
+      return eventStream(req, ({ send: raw, stop, queuedBytes }) => {
+        let checked = 0;
         const guard = shield && guardUnlockedStream({ ...shield, send: raw, revoke: stop });
         const send = guard ? guard.send : raw;
-        const unwatch = watchBoard(page.id, user.id, send);
-        const ping = setInterval(async () => {
+        const unwatch = watchBoard(
+          page.id,
+          user.id,
+          send,
+          (from) => named && (!tab || from !== tab) && (!guard || guard.open()) && Date.now() - checked < ACCESS_CHECK_MS && queuedBytes() < PUSH_BACKLOG,
+        );
+        let changes = 0,
+          over = false;
+        const look = async () => {
+          const asked = Date.now();
+          const seen = changes;
           try {
-            if (!(await boardAllowed())) return stop();
+            const allowed = await withOwnReadMemo(boardAllowed, false);
+            if (over) return;
+            if (!allowed) return stop();
+            if (seen === changes) checked = asked;
             send(": ping\n\n");
           } catch {
             stop();
           }
-        }, 15_000);
+        };
+        const ping = setInterval(look, ACCESS_CHECK_MS);
+        let recheck: ReturnType<typeof setTimeout> | undefined;
+        const lookSoon = () => {
+          recheck ??= setTimeout(async () => {
+            const seen = changes;
+            await look();
+            recheck = undefined;
+            if (!over && seen !== changes) lookSoon();
+          }, RECHECK_MS * (1 + Math.random()));
+        };
+        const unfollow = watchChanges(({ trees }) => {
+          if (!trees.has("*")) return;
+          changes++;
+          checked = 0;
+          lookSoon();
+        });
+        if (named) look().catch(() => stop());
         return () => {
+          over = true;
           clearInterval(ping);
+          clearTimeout(recheck);
+          unfollow();
           guard?.forget();
           unwatch();
         };
@@ -2996,7 +3030,7 @@ function pageRowsOptions(url: URL): PageRowsOptions {
   if (rows !== "slim" && rows !== "window") return {};
   const since = url.searchParams.get("rowsSince");
   const related = (url.searchParams.get("relatedSince") || "").split(",").filter((tag) => /^[\w-]{16}$/.test(tag));
-  return { rows, ...(!!since && since.length <= 40 && { rowsSince: since }), ...(related.length ? { relatedSince: related.slice(0, 200) } : {}) };
+  return { rows, ...(!!since && since.length <= 40 && { rowsSince: since }), ...(!!(related.length) && { relatedSince: related.slice(0, 200) }) };
 }
 // What an answer with `rows` holds (X-Flowplan-Rows): every record ("all"),
 // a delta or none ("window") – the service worker keeps only "all" for

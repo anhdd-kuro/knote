@@ -7387,6 +7387,10 @@
       "upstream": "7a408e1e6fd2bfdd59f4dba4ef1ab59ee4d29105",
       "fork": "956e0d47e76a8fcc88cb2cb21dcfda90c4e5b535"
     },
+    "tests/event-stream.test.ts": {
+      "upstream": "6ab8e06c6925107b829d473d3f28b4b29aa02814",
+      "fork": "a45b9dfde510e7ce14df4ed15dd45bfe33d9fe80"
+    },
     "tests/excalidraw-markdown.test.ts": {
       "upstream": "367dae4661ce13b5d198fd2a789023bc9b5358db",
       "fork": "b010e016ae6267a4b8c59ea7083185e7c469dd03"
