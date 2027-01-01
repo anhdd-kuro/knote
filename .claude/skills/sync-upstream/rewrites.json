@@ -82272,7 +82272,7 @@
       "to": [
         "modules/app-shell/ui/navigation/use-address-navigation.ts"
       ],
-      "note": "The fork updates use-address-navigation to validate values before consuming them."
+      "note": "The fork updates use-address-navigation to validate values before consuming them. A live ref supplies the URL template action to the abortable task without returning an effect event. Do not restore a chat tab in its old workspace after the conversation identifies its home."
     },
     {
       "from": "modules/app-shell/ui/navigation/use-navigation.ts",
@@ -120440,6 +120440,16 @@
         "modules/publishing/ui/shared-interactions.tsx"
       ],
       "note": "Consume the history acknowledgement only on first attachment, preserving a pending save until reload."
+    },
+    {
+      "from": "modules/chat/ui/message-keys.ts",
+      "names": [
+        "useMessageKeys"
+      ],
+      "to": [
+        "modules/chat/ui/message-keys.ts"
+      ],
+      "note": "Move focus to the message’s own toolbar by role and handle focus leaving the list."
     }
   ]
 }

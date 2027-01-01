@@ -14,6 +14,7 @@ import { LIBRARY_HOME, parseLibraryHash } from "@/modules/document-model/library
 import { parseBrowseHash } from "@/modules/ui/browse-location";
 import { appCopyUnreachable } from "@/modules/ui/offline-store";
 import { useState, useEffectEvent, useCallback, useRef } from "react";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { currentToast, dismissToast, showToast } from "@/modules/ui/ui/toast";
@@ -70,6 +71,8 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
   const latestSwitch = useRef(0);
   // The place the address named before "#inbox" (a panel over it).
   const lastPlace = useRef("");
+  // A cross-workspace chat link first enters the originating workspace’s tab history.
+  const chatHomes = useRef(new Map<string, string>());
   // The first place of a workspace switched to: its tabs' active one
   // (#279), else the start page.
   // The open page went to the trash (#553): on to its parent page – the
@@ -91,7 +94,12 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
     go("home");
   }
   function goStart(b: Bootstrap, keepNav: boolean) {
-    const place = tabsRef.current.switchTo(b.workspace.id, validPlaceIn(b.pages, !!b.user.isAdmin));
+    const valid = validPlaceIn(b.pages, !!b.user.isAdmin);
+    const place = tabsRef.current.switchTo(b.workspace.id, (candidate) => {
+      const channel = parseChatHash(candidate)?.channelId;
+      const home = channel && chatHomes.current.get(channel);
+      return (!home || home === b.workspace.id) && valid(candidate);
+    });
     if (!place || place === "home") return go("home", keepNav);
     if (location.hash !== `#${place}`) {
       if (keepNav) keepNavOnce.current = true;
@@ -493,7 +501,7 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
     setRouteSettled(true);
   }, [screen, setRouteSettled]);
   const templateUsed = useRef(false);
-  const applyTemplateFromUrl = useEffectEvent(async (useTemplate: string) => {
+  const applyTemplateFromUrl = useLiveRef(async (useTemplate: string) => {
     const applyTemplate = async () => {
       const space = boot.spaces.find((s) =>
         ["owner", "editor"].includes(("role" in s && z.string().safeParse(s.role).data) || "editor"),
@@ -523,8 +531,8 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
     if (!useTemplate || templateUsed.current) return;
     templateUsed.current = true;
     window.history.replaceState(null, "", location.pathname + location.hash);
-    await applyTemplateFromUrl(useTemplate);
-  }, [useTemplate]);
+    await applyTemplateFromUrl.current?.(useTemplate);
+  }, [applyTemplateFromUrl, useTemplate]);
   useAbortableTask(applyUrlTemplate, { onError: notifyError });
   const showChatWorkspace = useCallback(async (id: string) => {
     const version = navigationVersion.current;
@@ -532,6 +540,8 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
     try {
       const next = await api<Bootstrap>(`/api/bootstrap?workspace=${id}`);
       if (version !== navigationVersion.current || screenRef.current !== "chat" || location.hash !== place) return;
+      const channel = parseChatHash(place)?.channelId;
+      if (channel) chatHomes.current.set(channel, next.workspace.id);
       currentWorkspace.current = next.workspace.id;
       setBoot(next);
       setSpaceId(next.spaces[0]?.id || "");

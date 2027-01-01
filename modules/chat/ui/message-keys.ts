@@ -27,11 +27,11 @@ export function useMessageKeys() {
       }
     };
     const enter = (event: FocusEvent) => {
-      stop = (event.target as Element).closest<HTMLElement>("[data-chat-message]");
+      stop = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-chat-message]") : null;
       sync();
     };
     const leave = (event: FocusEvent) => {
-      if (list.contains(event.relatedTarget as Node | null)) return;
+      if (event.relatedTarget instanceof Node && list.contains(event.relatedTarget)) return;
       stop = null;
       sync();
     };
@@ -48,10 +48,11 @@ export function useMessageKeys() {
   }, []);
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    const target = event.target as HTMLElement;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
     const message = target.closest<HTMLElement>("[data-chat-message]");
     if (!message) return;
-    const tools = message.querySelector(".chat-message-tools");
+    const tools = message.querySelector(':scope > [role="toolbar"]');
     if (event.key === "Escape" && tools?.contains(target)) message.focus({ preventScroll: true });
     else if (target !== message) return;
     else if (event.key === "Enter" || event.key === "ArrowRight") {
