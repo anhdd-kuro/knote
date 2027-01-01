@@ -8,8 +8,7 @@
 // messages are encrypted and decrypted here with the space key.
 import { displayDateTime, displayWeekdayDate } from "@/modules/shared/display-date";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
-import { useEffect, Fragment, useCallback, useId, useRef, useState, useMemo } from "react";
-import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import { Fragment, useCallback, useId, useRef, useState, useMemo } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { loadView } from "@/modules/ui/ui/load-view";
@@ -49,7 +48,8 @@ import { cn } from "@/modules/ui/cn";
 // The day and "new" separators: a label between two lines.
 const SEPARATOR = "mx-4 mt-3 mb-1 flex items-center gap-2 text-xs before:flex-1 before:border-t after:flex-1 after:border-t";
 const CONVERSATION = "flex h-full min-h-0 flex-1";
-const MESSAGES = "min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-3";
+const CHAT_HEADER = "chat-header relative flex min-h-13 items-center gap-2 border-b border-b-border px-4 py-2.5 landscape:[@media(max-height:500px)]:[html.keyboard-docked_.app-shell.keyboard-open_&]:hidden";
+const MESSAGES = "chat-messages min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-3";
 const LOADING = "muted px-5 py-4";
 const READONLY = "border-t border-t-border px-5 py-3 text-sm";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
@@ -117,14 +117,11 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     },
   });
   const target = link.target ?? NO_TARGET;
-  const conv = useConversation(channelId, messageId && !link.target ? -1 : target.seq, me);
+  const conv = useConversation(channelId, messageId && !link.target ? -1 : target.seq, me, (home) => {
+    if (!pane && home !== ctx.workspaceId) ctx.onOtherWorkspace?.(home);
+  });
   const { list: chatList } = useChatList(ctx.workspaceId, me);
   const channel = conv.channel ?? chatList?.channels.find((item) => item.id === channelId) ?? chatList?.direct.find((item) => item.id === channelId) ?? null;
-  const home = conv.channel?.workspaceId;
-  const follow = useLiveRef(ctx);
-  useLayoutSync(() => {
-    if (!pane && home && home !== follow.current?.workspaceId) follow.current?.onOtherWorkspace?.(home);
-  }, [home, pane, follow]);
   const wordChannels = useMemo(() => (channel ? [channel] : []), [channel]);
   const words = useChatWords(wordChannels);
   const [settings, setSettings] = useState(false);
@@ -176,12 +173,11 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
   // further back, once the newest ones are there to count from). With more
   // unread than are loaded it moves up as the older ones come.
   const [newLine, setNewLine] = useState<UnreadLine | undefined>(undefined);
-  const newSince = newLine?.at;
-  useEffect(() => setNewLine(undefined), [channelId]);
-  useEffect(() => {
-    if (newLine) setNewLine(unreadLineOlder(newLine, conv.messages, me));
-    else if (conv.loaded && !conv.hasNewer && conv.channel) setNewLine(unreadLine(conv.messages, conv.channel.unread, me));
-  }, [newLine, conv.loaded, conv.hasNewer, conv.channel, conv.messages, me]);
+  const line = newLine
+    ? unreadLineOlder(newLine, conv.messages, me)
+    : conv.loaded && !conv.hasNewer && conv.channel ? unreadLine(conv.messages, conv.channel.unread, me) : undefined;
+  if (line !== newLine) setNewLine(line);
+  const newSince = line?.at;
 
   // Scrolling: to the target or the "Neu" line first, else to the end; the
   // end stays in view while one is there; older pages keep the place. The
@@ -250,7 +246,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
       const goal = target.id && (!target.thread || target.thread === target.id) ? target.id : conv.hasNewer ? target.thread : newSince;
       const el = goal ? box.querySelector<HTMLElement>(`[data-chat-message="${goal}"]`) : null;
       if (el) {
-        const line = goal === newSince ? box.querySelector(".chat-new-line") : null;
+        const line = goal === newSince ? box.querySelector("[data-chat-unread]") : null;
         box.scrollTop += scrollToMessage(box.getBoundingClientRect(), el.getBoundingClientRect(), line?.getBoundingClientRect() ?? null, goal === target.id || goal !== newSince);
         if (goal === target.id) {
           el.focus({ preventScroll: true });
@@ -268,9 +264,9 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
   // Pictures and link previews get their height only once they are there,
   // the box a smaller one with the keyboard: the end stays in view then too.
   const count = conv.messages.length;
-  useEffect(() => {
+  useSubscription(() => {
     const box = list.current;
-    if (!box || !conv.loaded || typeof ResizeObserver === "undefined") return;
+    if (!box || !conv.loaded || !count || typeof ResizeObserver === "undefined") return () => {};
     const observer = new ResizeObserver(() => {
       if (!atEnd.current || anchor.current) return;
       box.scrollTop = box.scrollHeight;
@@ -281,34 +277,32 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     observer.observe(box);
     for (const child of box.children) observer.observe(child);
     return () => observer.disconnect();
-  }, [conv.loaded, channelId, count]);
+  }, [conv.loaded, count]);
   // Older pages while the top is near.
-  const answers = useRef(0);
-  answers.current = conv.olderAnswers;
-  useEffect(() => {
+  const { loaded, loadOlder, hasOlder, olderAnswers, loadNewer, hasNewer } = conv;
+  useSubscription(() => {
     const el = top.current,
       box = list.current;
-    if (!el || !box || typeof IntersectionObserver === "undefined") return;
+    if (!el || !box || !loaded || !hasOlder || typeof IntersectionObserver === "undefined") return () => {};
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting && conv.loadOlder()) anchor.current = { answers: answers.current, at: reading(box) };
+        if (entry.isIntersecting && loadOlder()) anchor.current = { answers: olderAnswers, at: reading(box) };
       },
       { root: box, rootMargin: "300px 0px 0px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [conv.hasOlder, conv.loadOlder, conv.loaded]);
+  }, [hasOlder, loadOlder, loaded, olderAnswers]);
   // Newer ones while the end of a part further back is near; looked at again
   // with every page, the end can still be in view then.
-  useEffect(() => {
+  useSubscription(() => {
     const el = bottom.current,
       box = list.current;
-    if (!el || !box || !conv.hasNewer || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([entry]) => entry.isIntersecting && void conv.loadNewer(), { root: box, rootMargin: "0px 0px 300px 0px" });
+    if (!el || !box || !hasNewer || !count || typeof IntersectionObserver === "undefined") return () => {};
+    const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) loadNewer().catch(chatRefreshFailed); }, { root: box, rootMargin: "0px 0px 300px 0px" });
     io.observe(el);
     return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- conv is a new object on every render; only these parts matter here
-  }, [conv.hasNewer, conv.loadNewer, conv.messages]);
+  }, [hasNewer, loadNewer, count]);
 
   const arrived = left === null ? 0 : countSince(conv.messages, left, me);
   // From a part further back to the newest messages (the layout effect above
@@ -413,7 +407,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     if (!threadId || alsoChannel) {
       setAtEnd(true);
       // From further back: on to the newest messages, where it stands.
-      if (conv.hasNewer) void fromFurtherBack();
+      if (conv.hasNewer) fromFurtherBack().catch(chatRefreshFailed);
     }
     setNewLine({ at: null, left: 0 });
     try {
@@ -504,7 +498,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
   const threadState = useThread(channelId, thread);
   // One's own messages not confirmed yet: shown here again after leaving the
   // conversation or reloading, until they went out or were discarded.
-  const { loaded, put: putMessages, messages: shownMessages } = conv;
+  const { put: putMessages, messages: shownMessages } = conv;
   const { put: putReplies, replies: shownReplies, parent: threadParent } = threadState;
   useSubscription(() => {
     const show = () => {
@@ -550,7 +544,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
           channelId,
           messageId: s.id,
           ...(s.cipher ? { cipher: s.cipher, mentions: s.mentions, mentionsChannel: s.mentionsChannel } : { text: s.text ?? "" }),
-          ...(s.threadId ? { threadId: s.threadId, alsoChannel: s.alsoChannel } : {}),
+          ...(s.threadId && { threadId: s.threadId, alsoChannel: s.alsoChannel }),
           attachments: s.attachments,
           // Due while the offer stood: a moment from now, the server takes nothing sooner.
           sendAt: Math.max(s.sendAt, Date.now() + 45_000),
@@ -579,12 +573,12 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
     setChannel({ mutedUntil: null });
     patchConversation(ctx.workspaceId, channelId, { mutedUntil: null });
   }, [setChannel, ctx.workspaceId, channelId]);
-  useEffect(() => {
-    if (mutedUntil === null) return;
+  useSubscription(() => {
+    if (mutedUntil === null) return () => {};
     const timer = window.setTimeout(unmuted, Math.max(0, mutedUntil - Date.now()));
     return () => window.clearTimeout(timer);
   }, [mutedUntil, unmuted]);
-  const unmute = () => void api("/api/command", { action: "chat.notify", channelId, mutedUntil: null }).then(unmuted, reportError);
+  const unmute = () => { api("/api/command", { action: "chat.notify", channelId, mutedUntil: null }).then(unmuted).catch(reportChatFailure); };
 
   const title = channel ? conversationTitle(channel, me, words) : "";
   const placeholder = channel
@@ -626,7 +620,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
             </div>
           )}
           {!inThread && newSince === m.id && (
-            <div className={cn(SEPARATOR, "font-semibold text-danger before:border-danger-border after:border-danger-border")} role="separator" aria-label={t("Neue Nachrichten", "New messages")}>
+            <div className={cn(SEPARATOR, "font-semibold text-danger before:border-danger-border after:border-danger-border")} role="separator" data-chat-unread="" aria-label={t("Neue Nachrichten", "New messages")}>
               <span>{t("Neu", "New")}</span>
             </div>
           )}
@@ -671,8 +665,8 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
       : [];
   return (
     <div className={CONVERSATION} data-chat-channel={channelId}>
-      <section className={cn("flex min-h-0 min-w-0 flex-1 flex-col", thread && "chat-narrow:hidden")} aria-label={title}>
-        <header className="chat-header relative flex min-h-13 items-center gap-2 border-b border-b-border px-4 py-2.5">
+      <section className={cn("chat-main flex min-h-0 min-w-0 flex-1 flex-col", thread && "chat-narrow:hidden")} aria-label={title}>
+        <header className={CHAT_HEADER}>
           {onBack && (
             <button type="button" className="icon-button hidden chat-narrow:inline-flex" aria-label={t("Zu allen Unterhaltungen", "To all conversations")} onClick={onBack}>
               <ArrowLeft size={18} />
@@ -822,7 +816,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
           )}
           {conv.hasNewer && (
             <div ref={bottom}>
-              <p className="chat-loading muted">{t("Lädt …", "Loading…")}</p>
+              <p className="chat-loading muted px-5 py-4">{t("Lädt …", "Loading…")}</p>
             </div>
           )}
           {!conv.hasNewer && seenBy.length > 0 && (
@@ -832,8 +826,8 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
           )}
         </div>
         {conv.loaded && left !== null && (
-          <div className="relative z-[1] h-0">
-            <button type="button" className="absolute bottom-2 left-1/2 inline-flex min-h-[var(--control-md)] max-w-[calc(100%-var(--space-6))] -translate-x-1/2 items-center gap-2 rounded-control border border-border [background:var(--raised)] px-3 text-sm font-medium whitespace-nowrap text-foreground [box-shadow:var(--shadow)] hover:[background:var(--hover)] pointer-coarse:min-h-[var(--control-touch)] [&>svg]:flex-none [&>svg]:text-primary" onClick={() => void toLatest()}>
+          <div className="relative z-1 h-0">
+            <button type="button" className="absolute bottom-2 left-1/2 inline-flex min-h-(--control-md) max-w-[calc(100%-var(--space-6))] -translate-x-1/2 items-center gap-2 rounded-control border border-border [background:var(--raised)] px-3 text-sm font-medium whitespace-nowrap text-foreground shadow-raised hover:[background:var(--hover)] pointer-coarse:min-h-(--control-touch) [&>svg]:flex-none [&>svg]:text-primary" onClick={() => { toLatest().catch(reportChatFailure); }}>
               <ArrowDown size={16} aria-hidden="true" />
               {arrived === 0 ? t("Zur neuesten Nachricht", "To the latest message") : arrived === 1 ? t("1 neue Nachricht", "1 new message") : t(`${arrived} neue Nachrichten`, `${arrived} new messages`)}
             </button>
@@ -847,7 +841,7 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
                 <li key={s.id}>
                   <time>{displayDateTime(new Date(s.sendAt))}</time>
                   <span>{s.text ?? t("Verschlüsselte Nachricht", "Encrypted message")}</span>
-                  <button type="button" className="button compact" onClick={() => void dontSend(s)}>
+                  <button type="button" className="button compact" onClick={() => { dontSend(s).catch(reportChatFailure); }}>
                     {t("Nicht senden", "Don't send")}
                   </button>
                 </li>
@@ -902,8 +896,8 @@ function OpenConversation({ ctx, channelId, messageId, pane, onBack }: Conversat
         )}
       </section>
       {thread && (
-        <aside className="flex min-h-0 w-[min(26.25rem,42%)] flex-col border-l border-l-border bg-background chat-narrow:w-full chat-narrow:[border-left:0]" aria-label={t("Thread", "Thread")}>
-          <header className="chat-header relative flex min-h-13 items-center gap-2 border-b border-b-border px-4 py-2.5">
+        <aside className="chat-thread flex min-h-0 w-[min(26.25rem,42%)] landscape:[@media(max-height:500px)]:[html.keyboard-docked_.app-shell.keyboard-open_&:focus-within]:w-full flex-col border-l border-l-border bg-background chat-narrow:w-full chat-narrow:[border-left:0]" aria-label={t("Thread", "Thread")}>
+          <header className={CHAT_HEADER}>
             <h2 className="m-0 flex-1 truncate text-base">{t("Thread", "Thread")}</h2>
             <button type="button" className="icon-button" aria-label={t("Thread schließen", "Close thread")} onClick={() => setThread(null)}>
               <X size={18} />

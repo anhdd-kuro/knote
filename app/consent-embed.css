@@ -199,9 +199,11 @@
     height: var(--control-touch);
   }
 }
-.nextcloud-embed-close:hover {
+@media (hover: hover) {
+  .nextcloud-embed-close:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 .nextcloud-embed-live .pdf-inline {
   margin: 0;

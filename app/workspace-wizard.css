@@ -31,8 +31,10 @@
   padding: 5px 6px;
   gap: 6px;
 }
-.workspace-wizard .step-dialog-steps button:not(:disabled):hover {
+@media (hover: hover) {
+  .workspace-wizard .step-dialog-steps button:not(:disabled):hover {
   background: var(--hover);
+}
 }
 .workspace-wizard .step-dialog-steps li[aria-current="step"] button {
   background: var(--blue-light);
@@ -55,8 +57,10 @@
   padding: 10px 12px;
   border-radius: var(--radius-control);
 }
-.workspace-wizard .wizard-tile:hover:not([data-checked]) {
+@media (hover: hover) {
+  .workspace-wizard .wizard-tile:hover:not([data-checked]) {
   background: var(--hover);
+}
 }
 .wizard-hint {
   margin: 0;

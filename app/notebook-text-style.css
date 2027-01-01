@@ -55,15 +55,10 @@
   font-weight: 500;
   opacity: 0.7;
 }
-.ink-selection-bar .ink-text-toggle.active {
+.ink-selection-bar .ink-text-toggle.active,
+.ink-selection-bar .ink-text-toggle.active:hover {
   background: #ecebf1;
   color: #1d1c23;
-}
-@media (hover: hover) {
-  .ink-selection-bar .ink-text-toggle.active:hover {
-    background: var(--paint-grey-95-2);
-    color: var(--bar-dark);
-  }
 }
 /* Mixed: some of the boxes have it. */
 .ink-selection-bar .ink-text-toggle.is-mixed {

@@ -824,7 +824,8 @@
     max-width: 100%;
   }
   /* A field that opened in the row, or several badges: below everything. */
-  .ux-row-item:is(.wide, :has(> .ux-row-control > .admin-user-badges)) > :not(.ux-row-text) {
+  .ux-row-item.wide > :not(.ux-row-text),
+  .ux-row-item > .ux-row-control:has(> .admin-user-badges) {
     grid-row: 3;
     grid-column: 1 / -1;
     justify-self: stretch;

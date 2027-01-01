@@ -37,7 +37,7 @@
   color: color-mix(in srgb, var(--tab-color) var(--tab-color-share), var(--text));
 }
 [data-theme="dark"] :is(.tabs-tab-label, .editor-tab-title)[data-block-color] {
-  --tab-color-share: 100%;
+  --tab-color-share: 95%;
 }
 :is(.tabs-tab-label, .editor-tab-title)[data-block-color="gray"] {
   --tab-color: var(--block-gray);

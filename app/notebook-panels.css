@@ -98,7 +98,7 @@
   .ink-toolbar .ink-segmented button.active:hover:not(:disabled) {
     background: var(--bg);
     color: var(--text);
-    box-shadow: 0 1px 3px var(--shade-14);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
   }
 }
 [data-theme="dark"] .ink-toolbar .ink-segmented button.active {
@@ -108,7 +108,7 @@
 @media (hover: hover) {
   [data-theme="dark"] .ink-toolbar .ink-segmented button.active:hover:not(:disabled) {
     background: var(--raised);
-    box-shadow: 0 1px 2px var(--shade-40);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 40%);
   }
 }
 .ink-segmented button:focus-visible {

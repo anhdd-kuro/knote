@@ -973,7 +973,7 @@
             "allow": [
               "muted", "small", "error", "button", "primary", "compact", "danger", "icon-button", "link-button", "switch", "sr-only",
               "selectable", "no-select", "loading", "multiline", "open", "chosen", "phone", "nodrag", "template-grid", "rich-text-input",
-              "selected", "wf-inline", "workflow-page", "wf-dialog", "wf-head", "wf-side", "wf-panel", "wf-palette", "wf-canvas", "wf-card", "wf-port", "wf-port-label",
+              "selected", "wf-inline", "wf-edge-remove", "workflow-page", "wf-dialog", "wf-head", "wf-side", "wf-panel", "wf-palette", "wf-canvas", "wf-card", "wf-port", "wf-port-label",
               "wf-handle-in", "wf-handle-out", "wf-mark-added", "wf-mark-changed", "wf-tapbar", "wf-template", "wf-group", "wf-cond-group",
               "wf-chip", "wf-filter-pop", "wf-check-state", "wf-draft-state", "wf-testbar", "wf-changesbar", "wf-list-node", "wf-step-error", "wf-run-list",
               "wf-run-head", "wf-run-graph", "wf-timeline", "wf-approval", "wf-ai-nodes", "wf-version-graph", "wf-diff",
@@ -1178,7 +1178,7 @@
             "allow": [
               "icon-button", "button", "primary", "compact", "chip", "active", "no-select",
               "ink-status", "ink-menu-anchor", "ink-menu", "ink-versions", "ink-menu-hint", "ink-done", "ink-ui", "side-panel-icon",
-              "pdf-viewer", "pdf-panel", "pdf-page", "pdf-page-wrap", "pdf-link", "pdf-links", "is-active", "is-external",
+              "pdf-viewer", "pdf-panel", "pdf-panel-bar", "pdf-page", "pdf-page-wrap", "pdf-link", "pdf-links", "is-active", "is-external",
               "pdf-viewer-pages-area", "pdf-viewer-sheets", "pdf-viewer-zoom", "pdf-viewer-notice", "pdf-region", "is-ready"
             ]
           }
@@ -2124,7 +2124,7 @@
               "dropdown", "dropdown-item", "menu-label", "modal-actions", "sd-empty", "sd-danger-button", "control-md", "selected", "quiet",
               "favorite-nav", "notification-count", "collection-nav-heading", "utility-content", "nav-section", "space-collapsed", "space-toggle",
               "space-caret", "reaction-picker", "call-running", "mine", "call-running-dot", "avatar", "small",
-              "chat-message", "chat-message-text", "chat-mention", "chat-page-link", "chat-header", "chat-call-start", "chat-bookmark", "chat-composer",
+              "chat-message", "chat-message-text", "chat-mention", "chat-page-link", "chat-header", "chat-messages", "chat-thread-messages", "chat-main", "chat-thread", "chat-react", "chat-reaction-picker", "chat-format", "chat-loading", "chat-call-start", "chat-bookmark", "chat-composer",
               "chat-composer-files", "chat-files", "chat-file-clip", "chat-nav-count", "chat-status-emoji", "chat-voice-bar", "chat-voice-people",
               "chat-avatar-presence", "chat-presence", "chat-nav-title", "cs-linked-page", "chat-section", "self", "channel", "locked", "nav-section-title", "nav-section-tools", "space-name", "space-tree", "sidebar-empty",
               "tree-filter", "chat-nav-filter", "chat-nav-unread-first"
@@ -2380,6 +2380,7 @@
               "full",
               "high",
               "ai-writer",
+              "ai-writer-action",
               "ai-writer-actions",
               "ai-writer-buttons",
               "ai-writer-job",

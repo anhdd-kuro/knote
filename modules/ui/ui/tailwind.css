@@ -2528,6 +2528,7 @@
 @source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-10)_theme(--spacing-fixed-4)]");
 @source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-12)]");
 @source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-14)]");
+@source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-4)]");
 @source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-6)_theme(--spacing-fixed-2)]");
 @source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-8)]");
 @source inline("p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-8)_theme(--spacing-fixed-2)]");

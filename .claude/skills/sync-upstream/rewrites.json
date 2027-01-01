@@ -5019,7 +5019,7 @@
       "to": [
         "tests/css-tokens.test.ts"
       ],
-      "note": "Tailwind: \"the runtime list is current\" also counts a property as read when converted code (the @source files of modules/ui/ui/tailwind.css) reads it in its classes (convertedReads): the viewers' --viewcube-transform, --viewer3d-menu-x, --dimension-x/-y, --sheet-before/-after/-width and --w are no longer read by a style sheet. Unit U4+ (comments): a folder @source counts its .ts/.tsx files too (the comment margin's --card-top, --margin-extent and the popover's --popover-left/-top, --popover-max-height, --sheet-bottom, --sheet-height; U4+ ai: the Ask panel’s --ask-field-height, --ask-vv-height, --ask-vv-top). Port an upstream edit of that test keeping convertedReads. The side panel's path is modules/settings-kit/ui/side-panel.tsx (pushed below the shell), the resize handle's modules/ui/ui/sidebar-resize.tsx. Partial migrations register utilities such as left-(--list-title-edge) with @source inline(). Keep the regression and count shorthand and var() reads in emitted utilities, skipping excluded and invalid candidates. The block menu sets --float-x and --float-y in modules/ui/ui/block-menu.tsx and its flyout's max-height directly (no --float-max-height). The view settings panel's top edge (--view-settings-top) is set from script. The compact comment composer sets --comment-placeholder while empty. The calendar grid sets --calendar-span at runtime for multi-day entries. Keep the K-Note toolbar and upstream scale token coverage together. Sync ee1381b1: Exempts modules/displays/web/client/display.css, a bundle of its own with its own tokens; upstream's file lies outside the folders the test reads. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Notion style: --office-ink of modules/office/ui/tool-colours.tsx replaces --sheet-swatch, --picked and --os-ink; the office screen sets no --peer."
+      "note": "Tailwind: \"the runtime list is current\" also counts a property as read when converted code (the @source files of modules/ui/ui/tailwind.css) reads it in its classes (convertedReads): the viewers' --viewcube-transform, --viewer3d-menu-x, --dimension-x/-y, --sheet-before/-after/-width and --w are no longer read by a style sheet. Unit U4+ (comments): a folder @source counts its .ts/.tsx files too (the comment margin's --card-top, --margin-extent and the popover's --popover-left/-top, --popover-max-height, --sheet-bottom, --sheet-height; U4+ ai: the Ask panel’s --ask-field-height, --ask-vv-height, --ask-vv-top). Port an upstream edit of that test keeping convertedReads. The side panel's path is modules/settings-kit/ui/side-panel.tsx (pushed below the shell), the resize handle's modules/ui/ui/sidebar-resize.tsx. Partial migrations register utilities such as left-(--list-title-edge) with @source inline(). Keep the regression and count shorthand and var() reads in emitted utilities, skipping excluded and invalid candidates. The block menu sets --float-x and --float-y in modules/ui/ui/block-menu.tsx and its flyout's max-height directly (no --float-max-height). The view settings panel's top edge (--view-settings-top) is set from script. The compact comment composer sets --comment-placeholder while empty. The calendar grid sets --calendar-span at runtime for multi-day entries. Keep the K-Note toolbar and upstream scale token coverage together. Sync ee1381b1: Exempts modules/displays/web/client/display.css, a bundle of its own with its own tokens; upstream's file lies outside the folders the test reads. Sync fd6f308e: Upstream's change merged next to the fork's lines (checked). Notion style: --office-ink of modules/office/ui/tool-colours.tsx replaces --sheet-swatch, --picked and --os-ink; the office screen sets no --peer. The workflow port position now uses inline dimensions, with no CSS variable for its ordinal. Track scale-columns and scale-touch-columns read by the grid utilities."
     },
     {
       "from": "modules/workflows/engine.ts",
@@ -104755,7 +104755,9 @@
       ],
       "note": "Sync f8bbb720: K-Note's text menu keeps its rows (reactions above, marks, turn into); upstream's one-row layout with the reactions behind an icon is not taken over.",
       "selectors": [
-        ".text-menu-reactions :is(button",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"])",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):is(:hover, :focus-visible, [data-highlighted])",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):hover",
         ".text-menu-reactions .active",
         ".text-menu-format .text-menu-react-button",
         ".text-menu-sub .text-menu-reactions"
@@ -106183,12 +106185,12 @@
         ".settings-detail-head > div:has(> h1 + .level-dot) > p",
         ".checkbox-label:has(> span > small) > input",
         ".document-outline li:has(> .document-outline-link) > button:first-child",
-        ".settings-empty:has(> :last-child:not(div",
+        ".settings-empty:has(> :last-child:not(div, span)) > div",
         ".modal-heading:has(.modal-heading-actions) > .icon-button",
-        ".pdf-block:not(:has(canvas",
+        ".pdf-block:not(:has(canvas, .pdf-card)) > a",
         ".model-card",
         ".model-block:not(:has(.model-card)) > a::before",
-        ".model-block:is([data-title$=\".dxf\" i]",
+        ".model-block:is([data-title$=\".dxf\" i], [data-title$=\".dwg\" i]):not(:has(.model-card)) > a::before",
         ".model-card:hover",
         ".html-block:not(:has(.model-card)) > a",
         ".html-block:not(:has(.model-card)) > a::before",
@@ -106199,7 +106201,7 @@
         ".sheet-block:not(:has(.model-card)) > a:hover",
         ".office-block:not(:has(.model-card)) > a",
         ".office-block:not(:has(.model-card)) > a::before",
-        ".office-block:is([data-title$=\".pptx\" i]",
+        ".office-block:is([data-title$=\".pptx\" i], [data-title$=\".odp\" i], [data-title$=\".ppt\" i]):not(:has(.model-card)) > a::before",
         ".office-block:not(:has(.model-card)) > a:hover",
         ".board-column:has(.wip-count.over) > header",
         ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > legend",
@@ -106210,7 +106212,7 @@
         ".notebook-paper-form fieldset:has(> label > input[type=\"radio\"]) > label:has(input:focus-visible)",
         ".meeting-languages label:has(.meeting-languages-code) input[type=\"checkbox\"]",
         ".advanced-filter-condition:has(.moving-date) > label",
-        ":has(> .linked-source-list",
+        ":has(> .linked-source-list, > .transfer-targets) > input",
         ".record-card-wrap.has-row-timer .card-bottom"
       ]
     },
@@ -106231,7 +106233,8 @@
       ],
       "note": "Performance: as in app/globals.css, no subject without a class behind :has(). The link in a static file block is a:not(.model-card); the link of a PDF at full width follows the filled .pdf-inline-host (modules/pdf/ui/pdf-viewer.tsx).",
       "selectors": [
-        ":is(.model-block",
+        ":is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"] .model-card",
+        ":is(.model-block, .html-block, .sheet-block, .office-block)[data-display=\"full\"]:not(:has(.model-card)) > a",
         ".pdf-block[data-display=\"full\"]:has(.pdf-inline) > a"
       ]
     },
@@ -109273,7 +109276,7 @@
       "selectors": [
         "html",
         ".data-table-scroll",
-        ":where(.modal"
+        ":where(.modal, .modal *)"
       ]
     },
     {
@@ -118618,7 +118621,8 @@
       ],
       "note": "Match the static fallback link after a filled inline PDF host for either display mode. Use the fork’s PDF shadow and white page colour. During printing suppress an empty canvas beside the prepared page image.",
       "selectors": [
-        ".pdf-block:is([data-display=\"full\"]"
+        ".pdf-block:is([data-display=\"full\"], [data-display=\"pages\"])",
+        ".pdf-block:is([data-display=\"full\"], [data-display=\"pages\"]):has(.pdf-inline) > a"
       ]
     },
     {
@@ -119382,7 +119386,9 @@
         ".timeline-link-handle::after",
         ".record-card:hover",
         ".board-column > .record-card-wrap .record-card:hover",
-        ".text-menu-reactions :is(button",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"])",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):is(:focus-visible, [data-highlighted])",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):hover",
         ".model-card:hover",
         ".html-block:not(:has(.model-card)) > a:hover",
         ".sheet-block:not(:has(.model-card)) > a:hover",
@@ -119391,8 +119397,8 @@
         ".ink-selection-bar .ink-selection-style",
         "html.keyboard-docked .app-shell.keyboard-open .main > .topbar",
         "html.keyboard-docked .app-shell.keyboard-open .main:has(.comments-panel) > .topbar",
-        "html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main",
-        "html.keyboard-docked .app-shell.keyboard-open :is(.chat-main",
+        "html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat-thread)",
+        "html.keyboard-docked .app-shell.keyboard-open :is(.chat-main, .chat-thread) > .chat-header",
         "html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)",
         "html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within",
         ".merge-candidate:hover",
@@ -120240,8 +120246,9 @@
       ],
       "note": "Partial conversion in modules/whiteboards/ui/whiteboard.tsx. Use the dock variant for touch-sized tools, swatch spacing and hit areas in the scrolling style bar.",
       "selectors": [
-        ".whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch",
-        ".whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch"
+        ".whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch, .wb-own-color-button), .fp-select)",
+        ".whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)",
+        ".whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)::after"
       ]
     },
     {
@@ -121403,6 +121410,227 @@
         "modules/workspaces/workspace-lifecycle.ts"
       ],
       "note": "Use the same input fields for permission checks and copying descendants."
+    },
+    {
+      "from": "app/block-display.css",
+      "to": [
+        "app/block-display.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        ".pdf-block:is([data-display=\"full\"], [data-display=\"pages\"]):has(.pdf-inline) > a"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):is(:focus-visible, [data-highlighted])"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        "html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat-thread)"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open :is(.chat-main, .chat-thread) > .chat-header"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "selectors": [
+        ".split-row.split-tree > :is([data-split-frame], .split-tree-divider)"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "selectors": [
+        ".ink-selection-bar .ink-bar-delete"
+      ]
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "selectors": [
+        ".notebook-presentation-bar button:hover:not(:disabled)"
+      ]
+    },
+    {
+      "from": "app/notebook-panels.css",
+      "to": [
+        "app/notebook-panels.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "selectors": [
+        ".ink-toolbar .ink-segmented button.active:hover:not(:disabled)"
+      ]
+    },
+    {
+      "from": "app/notebook-panels.css",
+      "to": [
+        "app/notebook-panels.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "selectors": [
+        "[data-theme=\"dark\"] .ink-toolbar .ink-segmented button.active:hover:not(:disabled)"
+      ]
+    },
+    {
+      "from": "app/notebook-text-style.css",
+      "to": [
+        "app/notebook-text-style.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .ink-selection-bar .ink-text-toggle.active:hover"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "to": [
+        "app/settings-screen.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .sv-scope button:hover"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "to": [
+        "app/settings-screen.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .sv-side-fold:disabled:hover"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "to": [
+        "app/settings-screen.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .sv-side-fold-all:hover"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "to": [
+        "app/settings-screen.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .sv-side-list a:hover"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "to": [
+        "app/settings-screen.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .sv-start-ring:hover, .sv-start-setup a:hover"
+      ]
+    },
+    {
+      "from": "app/settings-screen.css",
+      "to": [
+        "app/settings-screen.css"
+      ],
+      "note": "Keep the responsive controls and pointer-specific hover states in the fork’s stylesheet.",
+      "names": [
+        "@media (hover: hover) › .sv-glance-panel h2 a:hover"
+      ]
+    },
+    {
+      "from": "app/admin-users.css",
+      "names": [
+        "@media (max-width: 600px) › .ux-row-item:is(.wide, :has(> .ux-row-control > .admin-user-badges)) > :not(.ux-row-text)"
+      ],
+      "to": [
+        "app/admin-users.css"
+      ],
+      "note": "Limit badge-dependent mobile styling to the row control."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".journal-stat:has(svg) span"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Align the streak label after its icon using a sibling selector."
+    },
+    {
+      "from": "app/tabs-block.css",
+      "selectors": [
+        "[data-theme=\"dark\"] :is(.tabs-tab-label, .editor-tab-title)[data-block-color]"
+      ],
+      "to": [
+        "app/tabs-block.css"
+      ],
+      "note": "Mix the dark tab label with the theme foreground to maintain 4.5:1 contrast on hover."
+    },
+    {
+      "from": "modules/chat/ui/chat-conversation.tsx",
+      "names": [
+        "OpenConversation"
+      ],
+      "to": [
+        "modules/chat/ui/chat-conversation.tsx"
+      ],
+      "note": "Account for both the panned and covered viewport in the chat and thread while the keyboard is open. Retain the conversation class for focused-thread layout and hide headers on a short landscape screen."
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css"
+      ],
+      "names": [
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)"
+      ],
+      "note": "Use the conversation’s existing data-chat-channel attribute for focused-thread layout. Keep the upstream visible-top and keyboard-cover padding and landscape header rule."
+    },
+    {
+      "from": "app/globals.css",
+      "to": [
+        "app/globals.css",
+        "modules/chat/ui/chat-conversation.tsx"
+      ],
+      "names": [
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within"
+      ],
+      "note": "Use the conversation’s data attribute for positioning and keep the upstream keyboard padding. Apply the focused thread width and header visibility in the same utility layer as the default width and display so the Send button fits in landscape."
     }
   ]
 }

@@ -480,10 +480,15 @@ form.inline-comment-reply.compact > .text-button {
   border-radius: var(--radius-control);
   cursor: pointer;
 }
-.comment-compact-row button:hover:not(:disabled),
 .comment-compact-row button[aria-pressed="true"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .comment-compact-row button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
 }
 .comment-compact-row button:disabled {
   cursor: default;

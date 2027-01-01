@@ -955,8 +955,10 @@ a.icon-button {
   cursor: grab;
   touch-action: none;
 }
-.sidebar-row-handle:hover {
+@media (hover: hover) {
+  .sidebar-row-handle:hover {
   color: var(--text);
+}
 }
 .sidebar-row-actions {
   display: inline-flex;
@@ -1930,9 +1932,13 @@ a.icon-button {
   padding: 4px 8px;
   border-radius: 6px;
 }
-.trash-pop-row:hover,
 .trash-pop-row:focus-within {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .trash-pop-row:hover {
+  background: var(--hover);
+}
 }
 .trash-pop-icon {
   display: inline-flex;
@@ -2509,9 +2515,11 @@ a.icon-button {
     font-size: var(--text-base);
     color: var(--text);
   }
+  @media (hover: hover) {
   .page-top-actions .share-button:hover {
     background: var(--hover);
   }
+}
 }
 .save-status {
   display: grid;
@@ -2718,9 +2726,15 @@ a.icon-button {
   color: var(--muted);
   font-size: var(--text-sm);
 }
-.add-cover.header-actions > .text-button:is(:hover, :focus-visible) {
+.add-cover.header-actions > .text-button:is(:focus-visible) {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .add-cover.header-actions > .text-button:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--text);
+}
 }
 .add-cover.header-actions > .text-button svg {
   flex: none;
@@ -4565,9 +4579,11 @@ tr:hover .row-open,
     opacity: 0;
   }
 }
-.column-calculation:hover {
+@media (hover: hover) {
+  .column-calculation:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 /* "Berechnen" where nothing is calculated: on pointing at the footer (or
    with the keyboard); touch screens show it all the time. */
@@ -11180,10 +11196,12 @@ body:has(.public-page:not(.public-wide) .public-embed) {
     border-radius: var(--radius-control);
     gap: 6px;
   }
+  @media (hover: hover) {
   .database .new-record:hover {
     color: var(--text);
     background: var(--hover);
   }
+}
   .configurable-table tbody tr:not(:hover, :focus-within, .row-selected) .row-order-handle:not([aria-pressed="true"]) {
     opacity: 0;
   }
@@ -11627,10 +11645,15 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   color: var(--muted);
   border-radius: var(--radius-control);
 }
-.row-insert-below:hover,
 .row-insert-below:focus-visible {
   color: var(--blue);
   background: var(--blue-light);
+}
+@media (hover: hover) {
+  .row-insert-below:hover {
+  color: var(--blue);
+  background: var(--blue-light);
+}
 }
 .configurable-table tbody tr:not(:hover, :focus-within, .row-selected) .row-insert-below {
   opacity: 0;
@@ -13180,9 +13203,11 @@ tr.order-drop-after > td {
   background: none;
   color: var(--secondary);
 }
-.code-block-toolbar .code-block-icon:hover {
+@media (hover: hover) {
+  .code-block-toolbar .code-block-icon:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 .code-block-options .code-option-action {
   justify-self: start;
@@ -13302,9 +13327,11 @@ tr.order-drop-after > td {
   background: none;
   color: var(--secondary);
 }
-.code-block-toolbar .code-language-button:hover {
+@media (hover: hover) {
+  .code-block-toolbar .code-language-button:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 .code-language-button > span {
   overflow: hidden;
@@ -19557,7 +19584,7 @@ th[data-field-drop] {
   font-size: var(--text-sm);
   color: var(--muted);
 }
-.journal-stat:has(svg) span {
+.journal-stat > svg ~ span {
   grid-column: 2;
 }
 .journal-memories h2,
@@ -22572,8 +22599,10 @@ h3 .block-reactions {
   font-size: 17px;
   transition: transform var(--motion-fast) var(--ease-out);
 }
-.text-menu-reactions button:hover {
+@media (hover: hover) {
+  .text-menu-reactions button:hover {
   background: var(--hover);
+}
 }
 @media (hover: hover) {
   .text-menu-reactions :is(button, [role="menuitemcheckbox"]):hover {
@@ -24123,7 +24152,7 @@ h3 .block-reactions {
     flex: none;
     width: var(--control-touch);
     height: var(--control-touch);
-    color: var(--paint-red-75);
+    color: var(--danger);
   }
 }
 .ink-selection-bar button:disabled {
@@ -25930,9 +25959,13 @@ h3 .block-reactions {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.property-picker-item:hover:not(:disabled),
 .property-picker-item:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .property-picker-item:hover:not(:disabled) {
+  background: var(--hover);
+}
 }
 .property-picker-item:disabled {
   opacity: 0.45;
@@ -28873,9 +28906,15 @@ td.ai-filled {
   background: transparent;
   border-color: transparent;
 }
-.database-toolbar button.toolbar-chip:is(:hover, .open) {
+.database-toolbar button.toolbar-chip:is(.open) {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .database-toolbar button.toolbar-chip:is(:hover, .open) {
+  background: var(--hover);
+  color: var(--text);
+}
 }
 @media (min-width: 768px) and (pointer: fine) {
   .database-toolbar {
@@ -30689,13 +30728,20 @@ html.hide-keyboard-fab-shown .modal {
     top: var(--keyboard-visible-top, 0px);
     z-index: 25;
   }
-  html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within) {
+}
+/* iOS can wait for the next keystroke to pan to the composer after rotation.
+   Keep the message panes inside the part of the screen above the keyboard. */
+html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat-thread) {
+  padding-top: var(--keyboard-visible-top, 0px);
+  padding-bottom: var(--keyboard-cover, 0px);
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  html.keyboard-docked .app-shell.keyboard-open [data-chat-channel]:has(> .chat-thread:focus-within) {
     position: relative;
   }
   html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within {
     position: absolute;
     inset: 0;
-    width: auto;
   }
 }
 @media (min-width: 768px) {
@@ -33654,7 +33700,7 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 }
 @media (hover: hover) {
   .notebook-presentation-bar button:hover:not(:disabled) {
-    background: var(--light-14);
+    background: rgb(255 255 255 / 14%);
   }
 }
 .notebook-presentation-bar button:disabled {
@@ -34145,9 +34191,15 @@ html[data-route-pending] .mobile-tab[aria-current="page"] > span:last-child {
   border-color: transparent;
   color: var(--secondary);
 }
-.button.home-customize:is(:hover, :focus-visible) {
+.button.home-customize:is(:focus-visible) {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .button.home-customize:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--text);
+}
 }
 .home-cover {
   height: 168px;
@@ -38198,9 +38250,14 @@ td > span > .required-missing:only-child {
     border-color: transparent;
     color: var(--blue);
   }
+  .database-toolbar button.toolbar-chip.active:not(.toolbar-chip-search):is(.open) {
+    background: var(--hover);
+  }
+  @media (hover: hover) {
   .database-toolbar button.toolbar-chip.active:not(.toolbar-chip-search):is(:hover, .open) {
     background: var(--hover);
   }
+}
   .database-toolbar button.toolbar-chip.active:not(.toolbar-chip-search) .toolbar-chip-text {
     position: absolute;
     width: 1px;
@@ -38282,9 +38339,13 @@ td > span > .required-missing:only-child {
   font-size: var(--text-md);
   text-align: left;
 }
-.property-picker-item:hover,
 .property-picker-item:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .property-picker-item:hover {
+  background: var(--hover);
+}
 }
 .property-picker-item > svg {
   flex: none;
@@ -38389,9 +38450,13 @@ td > span > .required-missing:only-child {
   font-size: var(--text-md);
   text-align: left;
 }
-.panel-row:hover,
 .panel-row:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .panel-row:hover {
+  background: var(--hover);
+}
 }
 .panel-row > svg {
   flex: none;
@@ -38476,8 +38541,10 @@ td > span > .required-missing:only-child {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.layout-tile:hover:not(:disabled) {
+@media (hover: hover) {
+  .layout-tile:hover:not(:disabled) {
   background: var(--hover);
+}
 }
 .layout-tile[aria-checked="true"] {
   border-color: var(--blue);
@@ -38516,8 +38583,10 @@ td > span > .required-missing:only-child {
   padding: 2px 4px;
   border-radius: var(--radius-sm);
 }
-.property-row:hover {
+@media (hover: hover) {
+  .property-row:hover {
   background: var(--hover);
+}
 }
 .property-row.dragging {
   opacity: 0.45;
@@ -38600,12 +38669,23 @@ td > span > .required-missing:only-child {
   border-style: dashed;
   background: transparent;
 }
-.filter-row .toolbar-chip:not(.active):is(:hover, .open) {
+.filter-row .toolbar-chip:not(.active):is(.open) {
   color: var(--text);
 }
-.filter-row .toolbar-chip.active:is(:hover, .open) {
+@media (hover: hover) {
+  .filter-row .toolbar-chip:not(.active):is(:hover, .open) {
+  color: var(--text);
+}
+}
+.filter-row .toolbar-chip.active:is(.open) {
   background: var(--blue-light);
   filter: brightness(1.08);
+}
+@media (hover: hover) {
+  .filter-row .toolbar-chip.active:is(:hover, .open) {
+  background: var(--blue-light);
+  filter: brightness(1.08);
+}
 }
 .filter-row .toolbar-chip-text {
   max-width: 220px;
@@ -38648,9 +38728,13 @@ td > span > .required-missing:only-child {
   font-weight: 500;
   cursor: pointer;
 }
-.empty-start-chip:hover:not(:disabled),
 .empty-start-chip[aria-expanded="true"] {
   background: var(--sidebar-list-active);
+}
+@media (hover: hover) {
+  .empty-start-chip:hover:not(:disabled) {
+  background: var(--sidebar-list-active);
+}
 }
 .empty-start-chip:disabled {
   opacity: 0.6;
@@ -38707,8 +38791,10 @@ td > span > .required-missing:only-child {
   color: var(--opt-accent);
   border-color: color-mix(in srgb, var(--opt-accent) 38%, transparent);
 }
-.board-column.column-tinted > .new-record:hover {
+@media (hover: hover) {
+  .board-column.column-tinted > .new-record:hover {
   background: color-mix(in srgb, var(--opt-accent) 12%, transparent);
+}
 }
 /* Cards take a light tint of their column. */
 .board-column.column-tinted > .record-card-wrap > .record-card {
@@ -39876,10 +39962,12 @@ td > span > .required-missing:only-child {
   padding: 4px;
   border-radius: var(--radius-sm);
 }
-.record-head-group .icon-button:hover:not(:disabled),
+@media (hover: hover) {
+  .record-head-group .icon-button:hover:not(:disabled),
 .record-head-group .share-button:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 .record-head-group .record-pager {
   gap: 2px;
@@ -40012,9 +40100,11 @@ td > span > .required-missing:only-child {
   justify-content: flex-start;
   font-size: var(--text-md);
 }
-.record-add-property-types .dropdown-item:hover {
+@media (hover: hover) {
+  .record-add-property-types .dropdown-item:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 /* The last row of the property list: grey, then a line before the text. */
 .record-add-property {
@@ -40029,10 +40119,15 @@ td > span > .required-missing:only-child {
   color: var(--muted);
   font-size: var(--text-md);
 }
-.record-add-property:hover,
 .record-add-property[aria-expanded="true"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .record-add-property:hover {
+  background: var(--hover);
+  color: var(--text);
+}
 }
 .row-detail:has(.record-add-property) .row-columns:not(.properties-side) .record-properties-inner::after {
   content: "";
@@ -40176,9 +40271,11 @@ td > span > .required-missing:only-child {
   text-transform: uppercase;
   opacity: 0;
 }
-.row-title-link.row-open-pill:hover {
+@media (hover: hover) {
+  .row-title-link.row-open-pill:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 tr:hover .row-title-link.row-open-pill,
 .row-title-link.row-open-pill:focus-visible {

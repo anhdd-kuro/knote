@@ -98,11 +98,11 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--hover);
-  box-shadow: 0 1px 3px #0000001f;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
   cursor: zoom-in;
 }
 .pdf-stack-page[data-drawn] {
-  background: #fff;
+  background: white;
 }
 .pdf-stack-page > :is(canvas, img) {
   display: block;

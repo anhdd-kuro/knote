@@ -178,9 +178,11 @@
   width: 16px;
   height: 16px;
 }
-.modal.settings-modal > .modal-heading > .icon-button:hover {
+@media (hover: hover) {
+  .modal.settings-modal > .modal-heading > .icon-button:hover {
   background: var(--hover);
   color: var(--text);
+}
 }
 .modal.settings-modal > .settings-dialog-body {
   flex: 1 1 0;
@@ -253,9 +255,13 @@
   font-size: 14px;
   font-weight: 500;
 }
-.settings-dialog-body .setting-control .fp-select:hover,
 .settings-dialog-body .setting-control .fp-select.open {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .settings-dialog-body .setting-control .fp-select:hover {
+  background: var(--hover);
+}
 }
 /* A row with a tile in front of its text (a connected app). */
 .setting-row-icon {
