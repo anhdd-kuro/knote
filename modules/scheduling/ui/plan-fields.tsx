@@ -15,9 +15,9 @@ import { api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { PeoplePicker } from "@/modules/chat/ui/people-picker";
 import { MEETING_LIMITS } from "@/modules/shared/meeting-rules";
-import { REMIND_CHOICES, durationTo, endOf, type MeetingDraft, type MeetingProblem } from "@/modules/scheduling/meeting-wizard";
+import { ALL_DAY_REMIND_CHOICES, REMIND_CHOICES, durationTo, endOf, type MeetingDraft, type MeetingProblem } from "@/modules/scheduling/meeting-wizard";
 import type { freeBusy } from "@/modules/scheduling/freebusy";
-import { formatWhen, localOf, timeZones, zonedMs } from "@/modules/ui/ui/meeting-format";
+import { remindText, formatWhen, localOf, timeZones, zonedMs } from "@/modules/ui/ui/meeting-format";
 import { SchedulingGrid } from "./scheduling-grid";
 
 export type MeetingDialogContext = {
@@ -51,7 +51,6 @@ export const MUTED_SMALL = cn("text-sm text-muted-foreground");
 // Keep the native controls wide enough to edit in the device locale.
 const DATE = cn("input w-auto");
 
-export const remindText = (t: T, n: number) => (n ? t(`${n} Minuten vorher`, `${n} minutes before`) : t("Keine", "None"));
 
 // One line of the plan: an icon centred on the label above the fields (the
 // fields carry their own names).
@@ -137,7 +136,7 @@ export function AllDayField({ value, onChange }: { value: boolean; onChange: (al
         <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
         {t("Ganztägig", "All day")}
       </label>
-      {value && <p className={NOTE}>{t("Ohne Anruf und Erinnerung; der Tag gilt nicht als belegt.", "Without a call or a reminder; the day does not count as busy.")}</p>}
+      {value && <p className={NOTE}>{t("Ohne Anruf; der Tag gilt nicht als belegt.", "Without a call; the day does not count as busy.")}</p>}
     </>
   );
 }
@@ -296,15 +295,15 @@ export function FindTime({ ctx, time, members, except, onPick }: { ctx: MeetingD
 }
 
 // The choices and, when it is another, the meeting's own value.
-export function ReminderField({ value, onChange }: { value: number; onChange: (minutes: number) => void }) {
+export function ReminderField({ value, onChange, allDay = false }: { value: number; allDay?: boolean; onChange: (minutes: number) => void }) {
   const t = useT();
   return (
     <label className={FIELD}>
       <span className={FIELD_LABEL}>{t("Erinnerung", "Reminder")}</span>
       <Select value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {[...new Set([...REMIND_CHOICES, value])].map((n) => (
+        {(allDay ? ALL_DAY_REMIND_CHOICES : [...new Set([...REMIND_CHOICES, value])]).map((n) => (
           <option key={n} value={n}>
-            {remindText(t, n)}
+            {remindText(t, n, allDay)}
           </option>
         ))}
       </Select>

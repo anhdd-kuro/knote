@@ -2,6 +2,7 @@ import type { ChannelRules } from "@/modules/chat/chat-rules";
 export type NotifyLevel = "all" | "mentions" | "muted";
 
 export type ChannelSummary = {
+  workspaceId: string;
   id: string;
   kind: "channel" | "direct";
   spaceId: string | null;

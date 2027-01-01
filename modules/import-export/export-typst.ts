@@ -15,6 +15,7 @@ import type { Node } from "@tiptap/pm/model";
 import { statusColor, statusText } from "@/modules/document-model/page-blocks";
 import { STATUS_HEX, blockOnly } from "@/modules/document-model/page-blocks-text";
 import { tabTitle } from "@/modules/document-model/tabs-commands";
+import { tabColorHex } from "@/modules/document-model/tab-look";
 import { columnShares, columnWidth } from "@/modules/document-model/column-widths";
 import { calloutType } from "@/modules/document-model/document-schema";
 import { STATUS_BOX, continuedSuffix, shownStatusOf, taskSymbolOf } from "@/modules/shared/task-status";
@@ -256,7 +257,8 @@ export function documentTypst(html: string, context: TypstContext): string {
       case "tocBlock":
       case "subPages":
       case "recentPages":
-        return placeholder(blockOnly(node.type.name));
+      case "libraryNav":
+        return placeholder(blockOnly(node.type.name, node.attrs.config));
       case "bibliography":
         return bibliography(String(node.attrs.title || ct("Literaturverzeichnis", "References")));
       case "image": {
@@ -350,7 +352,11 @@ export function documentTypst(html: string, context: TypstContext): string {
       }
       case "tabs": {
         const tabs: string[] = [];
-        node.forEach((tab) => tabs.push(`#fp-tab(${typstString(tabTitle(tab.attrs.title))})[${children(tab)}]`));
+        // (No emoji: the PDF's fonts have none, see plainText.)
+        node.forEach((tab) => {
+          const color = typstColor(tabColorHex(tab.attrs.color));
+          tabs.push(`#fp-tab(${typstString(tabTitle(tab.attrs.title))}${color ? `, color: ${color}` : ""})[${children(tab)}]`);
+        });
         return tabs.join("\n\n");
       }
       case "whiteboardEmbed": {

@@ -75,6 +75,10 @@ export async function revokeWebdavPassword(user: Identity, passwordId: Parameter
   if ((await run("DELETE FROM webdav_passwords WHERE id=? AND user_id=?", passwordKey.parse(passwordId), user.id)).changes) securityEvent("account.webdav_revoked", { actorId: user.id });
 }
 
+// The administration's overview (#1996, modules/auth/security-admin.ts): per person how
+// many are in use and when one was last used, nothing of the passwords.
+export { webdavPasswordOwners, revokeWebdavPasswordsOf } from "@/modules/auth/webdav-password-admin";
+
 type Row = { id: string; name: string; scope: WebdavScope; spaces: string | null; created_at: number; expires_at: number | null; last_used_at: number | null };
 const chosen = (row: { spaces: string | null }) => (row.spaces === null ? null : spaceIds.parse(JSON.parse(row.spaces)));
 export async function webdavSettings(user: Identity): Promise<WebdavSettings> {

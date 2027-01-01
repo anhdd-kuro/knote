@@ -52,7 +52,7 @@ type AiProposal = { state: "loading" } | { state: "failed" } | { state: "done"; 
 type UndoFor = Slots["undoFor"];
 type UndoState = Parameters<UndoFor>[1];
 type Command = ReturnType<NonNullable<ReturnType<UndoFor>>["commands"]>[number];
-type Undo = { label: string; commands: Command[] };
+type Undo = { done: string; label: string; commands: Command[] };
 
 const ICONS = { space: FolderSimple, page: FileText, database: Table, record: Rows, journal: CalendarCheck, folder: FolderSimple } as const;
 const newRuleId = () => Math.random().toString(36).slice(2, 10);
@@ -195,7 +195,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
     onChanged().catch(reportError);
     return result;
   }
-  function undoPlan(action: Command, result: Awaited<ReturnType<typeof applySort>> | null, label: string) {
+  function undoPlan(action: Command, result: Awaited<ReturnType<typeof applySort>> | null, done: string, label: string) {
     // inbox.apply and row.delete only use the command and result. Give the
     // shell's undo planner an empty, read-only workspace with no account access.
     const undoFor = slot("undoFor");
@@ -208,7 +208,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
       data: null,
     };
     const plan = undoFor(action, state, null, result);
-    setUndo(plan ? { label, commands: plan.commands(state) } : null);
+    setUndo(plan ? { done, label, commands: plan.commands(state) } : null);
   }
 
   async function accept() {
@@ -229,8 +229,9 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
       rememberMoveTarget(queue.inbox.workspaceId, suggestion.target);
       setLastTarget(suggestion.target);
       const name = item.title || t("Ohne Titel", "Untitled");
-      setStatus(t(`„${name}“ nach „${target.label}“ verschoben`, `“${name}” moved to “${target.label}”`));
-      undoPlan(action, result, t(`„${name}“ zurück in den Eingang`, `“${name}” back to the inbox`));
+      const moved = t(`„${name}“ nach „${target.label}“ verschoben`, `“${name}” moved to “${target.label}”`);
+      setStatus(moved);
+      undoPlan(action, result, moved, t(`„${name}“ zurück in den Eingang`, `“${name}” back to the inbox`));
       advance(true);
     } catch (error) {
       reportError(error);
@@ -246,8 +247,9 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
     try {
       await run(action);
       const name = item.title || t("Ohne Titel", "Untitled");
-      setStatus(t(`„${name}“ in den Papierkorb gelegt`, `“${name}” moved to the trash`));
-      undoPlan(action, null, t(`„${name}“ wiederherstellen`, `Restore “${name}”`));
+      const trashed = t(`„${name}“ in den Papierkorb gelegt`, `“${name}” moved to the trash`);
+      setStatus(trashed);
+      undoPlan(action, null, trashed, t(`„${name}“ wiederherstellen`, `Restore “${name}”`));
       advance(true);
     } catch (error) {
       reportError(error);
@@ -361,8 +363,10 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
           </button>
         </div>
         {undo && (
+          // What the button takes back, not the last status: "Übersprungen"
+          // beside it read as if the skip were undone.
           <div className="flex items-center justify-between gap-2 rounded-md bg-surface px-2.5 py-1.5 text-md">
-            <span>{status}</span>
+            <span>{undo.done}</span>
             <button type="button" className="button compact" title={undo.label} onClick={() => runUndo().catch(reportError)} disabled={busy || loading || failed !== null || rulesOpen}>
               <ArrowCounterClockwise size={15} aria-hidden="true" />
               {t("Rückgängig", "Undo")}

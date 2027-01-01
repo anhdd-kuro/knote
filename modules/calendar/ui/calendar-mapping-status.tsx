@@ -24,6 +24,7 @@ export function MappingStatus({ mapping: m }: { mapping: CalendarSyncMapping }) 
       </span>
     );
   // Records left out are said, never skipped silently (#965).
+  if (m.syncing) return <SyncProgress syncing={m.syncing} />;
   const left = unsyncedCount(m);
   const unsynced = left > 0 && (
     <span className="muted block text-[0.8125rem]">
@@ -47,4 +48,17 @@ export function MappingStatus({ mapping: m }: { mapping: CalendarSyncMapping }) 
       </>
     );
   return unsynced || null;
+}
+
+// How far a running sync is: "120 von 300" once the server counted.
+export function SyncProgress({ syncing }: { syncing: CalendarSyncMapping["syncing"] }) {
+  const t = useT();
+  const { done, total } = syncing ?? {};
+  const counted = typeof done === "number" && !!total;
+  return (
+    <div className="import-sources-progress flex items-center gap-fixed-10 text-muted-foreground" role="status">
+      <progress max={1} value={counted ? done / total : undefined} aria-label={t("Synchronisieren …", "Syncing …")} />
+      <span>{counted ? t(`Synchronisieren … ${done} von ${total}`, `Syncing … ${done} of ${total}`) : t("Synchronisieren …", "Syncing …")}</span>
+    </div>
+  );
 }

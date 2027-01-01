@@ -7,14 +7,14 @@ import { serverMessage } from "@/modules/i18n/server-message";
 // draft to continue later (form-draft.tsx). Also the parts surveys share:
 // the thank-you screen (placeholders, redirect), the page flow and the
 // buttons under a page.
-import { useRef, useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { DraftControls, type Draft } from "./form-draft";
 import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import FormQuestions from "./form-questions";
 import type { SuggestSource } from "./form-suggest-input";
-import { EMPTY_FORM_ANSWER, emptyFormAnswer, formItems, formLogicItems, validateFormValues, type FormConfig, type FormItem } from "@/modules/database-model/form-settings";
+import { EMPTY_FORM_ANSWER, emptyFormAnswer, formItems, formLogicItems, validateFormValues, withRequiredProperties, type FormConfig, type FormItem } from "@/modules/database-model/form-settings";
 import { answersByName, evaluateLogic, fillPlaceholders, logicPages, redirectTarget } from "@/modules/database-model/form-logic";
 import type { Field, Row } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
@@ -48,12 +48,15 @@ export function useFocusFirstError() {
 
 // The thank-you screen: {Question} placeholders filled from the answers,
 // then the optional redirect (https only) after the configured delay.
+// `stay`: a private link to the request is shown, perhaps only here – then
+// nobody is taken away from it, and the address is a button.
 export function FormThanks({
   title,
   message,
   fields,
   values,
   redirect,
+  stay = false,
   preview = false,
   heading = "h2",
   survey = false,
@@ -65,6 +68,7 @@ export function FormThanks({
   fields: Field[];
   values: Row["cells"];
   redirect?: { url: string; delay: number };
+  stay?: boolean;
   preview?: boolean;
   heading?: "h2" | "h3";
   children?: React.ReactNode;
@@ -73,10 +77,14 @@ export function FormThanks({
   const answer = useMemo(() => answersByName(fields, values), [fields, values]);
   const target = redirect?.url ? redirectTarget(redirect.url, answer) : null;
   const delay = redirect?.delay ?? 3;
-  useSubscription(() => {
-    const timer = target && !preview ? setTimeout(() => location.assign(target), delay * 1000) : undefined;
+  // "Hier bleiben": the timer is off, the address stays as a button.
+  const [stopped, setStopped] = useState(false);
+  const held = stay || stopped;
+  useEffect(() => {
+    if (!target || preview || held) return;
+    const timer = setTimeout(() => location.assign(target), delay * 1000);
     return () => clearTimeout(timer);
-  }, [target, delay, preview]);
+  }, [target, delay, preview, held]);
   const Heading = heading;
   return (
     <div className={survey ? WELCOME : "flex flex-col items-center gap-3.75 px-1.25 py-7.5 text-success"} role="status">
@@ -90,7 +98,12 @@ export function FormThanks({
       <Heading className={survey && heading === "h2" ? WELCOME_TITLE : undefined}>{fillPlaceholders(title, answer)}</Heading>
       {message && <p className="whitespace-pre-wrap">{fillPlaceholders(message, answer)}</p>}
       {children}
-      {target && (
+      {target && held && (
+        <a className="button" href={target} rel="noreferrer" ref={stopped ? (element) => { element?.focus(); } : undefined}>
+          {t(`Weiter zu ${new URL(target).hostname}`, `Continue to ${new URL(target).hostname}`)}
+        </a>
+      )}
+      {target && !held && (
         <p className={cn("muted small", !survey && "whitespace-pre-wrap")}>
           {preview
             ? t(`Nach dem Absenden geht es in ${delay} s weiter zu:`, `After sending, people go on in ${delay} s to:`)
@@ -99,6 +112,11 @@ export function FormThanks({
             {target}
           </a>
         </p>
+      )}
+      {target && !held && !preview && (
+        <button type="button" className="button" onClick={() => setStopped(true)}>
+          {t("Hier bleiben", "Stay here")}
+        </button>
       )}
     </div>
   );
@@ -177,7 +195,7 @@ function formPages(fields: Field[], config: FormConfig, values: Row["cells"], in
 
 export function FormFlow({
   fields,
-  config,
+  config: given,
   internal = false,
   members = [],
   related = {},
@@ -210,7 +228,9 @@ export function FormFlow({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { logic, pages } = formPages(fields, config, values, internal);
+  // Properties required under conditions (#1953): as the answers so far have it.
+  const config = useMemo(() => withRequiredProperties(fields, given, values, internal), [fields, given, values, internal]);
+  const { logic, pages } = formPages(fields, given, values, internal);
   const invalid = useFocusFirstError();
   const { at, last, progress, go } = usePageFlow(pages, initial?.page);
   const page = pages[at];

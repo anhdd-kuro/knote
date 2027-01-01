@@ -1,4 +1,5 @@
 "use client";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 // The view "Lernen" of a database (docs/specs/flashcards.md §2.4): the deck's
 // overview for the person – what is left today (new · learning · due), the
 // start of a session (modules/study/ui/focus.tsx), "Heute mehr lernen",
@@ -29,6 +30,8 @@ import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import { Brain, CalendarCheck, ChartBar, ChatCircleText, Cards, CaretDown, Rows, DownloadSimple, GearSix, Lightning, ListBullets, Play, SlidersHorizontal, Sparkle, UploadSimple } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
+import { DraftConflict, useStoredDraft } from "@/modules/ui/ui/settings-draft";
 import { Modal, api, needsConnection } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingsBlock, SettingsDialog, SettingsFooter, SettingsGroup, SettingsRow, SettingsSection, SettingsToggle, type SettingsSectionItem } from "@/modules/settings-kit/ui/settings-dialog";
@@ -493,8 +496,7 @@ function StudySetup({ onClose, database, rows, onSave }: { onClose: () => void; 
   // The cloze shortcut only where it can be pressed, written for this system.
   const keyHints = useKeyboardHints();
   const fields = database.fields.filter((f) => STUDY_FIELD_TYPES.has(f.type));
-  const initial = database.settings?.study || suggestStudySettings(database.fields);
-  const [draft, setDraft] = useState<StudySettings>(initial);
+  const { draft, setDraft, dirty, stale, reload } = useStoredDraft<StudySettings>(database.settings?.study || suggestStudySettings(database.fields));
   const [busy, setBusy] = useState(false);
   const [optionsValid, setOptionsValid] = useState(true);
   const [section, setSection] = useState<SetupSection>("fields");
@@ -554,13 +556,14 @@ function StudySetup({ onClose, database, rows, onSave }: { onClose: () => void; 
     <SettingsDialog
       title={t("Karten einrichten", "Set up cards")}
       onClose={onClose}
+      dirty={(dirty || !optionsValid) && !busy}
       className="study-setup"
       sections={sections}
       section={section}
       onSection={setSection}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (same || !optionsValid) return;
+        if (same || !optionsValid || stale) return;
         setBusy(true);
         const save = async () => {
           await onSave(studySettingsSchema.parse(draft));
@@ -584,12 +587,13 @@ function StudySetup({ onClose, database, rows, onSave }: { onClose: () => void; 
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
           </button>
-          <button className="button primary" disabled={busy || same || !fields.length || !optionsValid}>
+          <button className="button primary" disabled={busy || same || !fields.length || !optionsValid || stale}>
             {t("Speichern", "Save")}
           </button>
         </SettingsFooter>
       }
     >
+      {stale && !busy && <DraftConflict onReload={reload} />}
       {section === "fields" && (
         <SettingsSection
           title={t("Felder", "Fields")}
@@ -874,13 +878,14 @@ function StudyPrefs({
   const [options, setOptions] = useState<Partial<DeckOptions>>(own.options ?? {}),
     [optionsValid, setOptionsValid] = useState(true),
     [reset, setReset] = useState(0);
+  const unsaved = useChanged({ ...draft, options });
   const parsed = (value: string, min: number, max: number) => {
     if (!value.trim()) return null;
     const n = Math.round(Number(value));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
   };
   return (
-    <Modal open onClose={onClose} title={t("Meine Einstellungen", "My settings")} sheet>
+    <Modal open onClose={onClose} title={t("Meine Einstellungen", "My settings")} sheet dirty={unsaved}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -945,7 +950,7 @@ function StudyPrefs({
                 : t(`Seit dem letzten Optimieren sind ${formatNumber(note.since ?? 0)} Wertungen dazugekommen – optimieren lohnt sich wieder.`, `${formatNumber(note.since ?? 0)} ratings since you last optimised – worth optimising again.`)}
             </p>
           )}
-          <button type="button" className="button compact" onClick={onOptimize}>
+          <button type="button" className="button compact" onClick={async () => (!unsaved || (await confirmDiscard())) && onOptimize()}>
             <Brain aria-hidden /> {t("Parameter optimieren …", "Optimise parameters …")}
           </button>
         </section>

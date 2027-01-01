@@ -25,9 +25,11 @@
   color: var(--secondary);
   font-size: var(--text-sm);
 }
-.expand-viewer-button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .expand-viewer-button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .expand-viewer-button:disabled {
   opacity: var(--disabled-opacity);
@@ -146,9 +148,11 @@ span.expand-frame[data-align="right"] {
 .expand-button:focus-visible {
   opacity: 1;
 }
-.expand-button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .expand-button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 @media (hover: none), (any-pointer: coarse) {
   .expand-button {

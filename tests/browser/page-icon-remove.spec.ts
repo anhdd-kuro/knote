@@ -2,6 +2,7 @@ import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 import { menuLevel, searchPageMenu } from "./page-top-bar";
+import { arrived, press } from "./phone-bar";
 
 // "Symbol entfernen" in the page icon dialog (#787, modules/documents/ui/page-icon-picker.tsx):
 // a page with an icon of its own gets the button (as a record's icon dialog);
@@ -47,7 +48,8 @@ test("a document's emoji is chosen, removed with “Symbol entfernen” and stay
   await expect(dialog.getByRole("status")).toContainText("Emojis gefunden", { timeout: 15000 });
   await expect(remove).toHaveCount(0);
   await dialog.getByRole("searchbox", { name: "Emoji suchen" }).fill("Rakete");
-  await dialog.locator(".emoji-grid button", { hasText: "🚀" }).first().click();
+  await arrived(dialog);
+  await press(dialog.locator(".emoji-grid button", { hasText: "🚀" }).first());
   await expect(dialog).toBeHidden();
   await expect.poll(() => iconOf(page, id)).toBe("🚀");
   await expect(header.locator(".page-emoji")).toHaveText("🚀");
@@ -68,7 +70,8 @@ test("a document's emoji is chosen, removed with “Symbol entfernen” and stay
     await expect(dialog.getByRole("status")).toContainText("Emojis gefunden", { timeout: 15000 });
     await page.screenshot({ path: `${shots}/787-${info.project.name}.png` });
   }
-  await remove.click();
+  await arrived(dialog);
+  await press(remove);
   await expect(dialog).toBeHidden();
   await expect.poll(() => iconOf(page, id)).toBe("");
   await expect(header.locator(".page-emoji")).toHaveCount(0);
@@ -96,7 +99,8 @@ for (const kind of ["database", "whiteboard", "notebook"]) {
     await menuLevel(page);
     await page.getByRole("menuitem", { name: "Icon ändern" }).click();
     const dialog = page.getByRole("dialog", { name: "Seitensymbol" });
-    await dialog.getByRole("button", { name: "Symbol entfernen" }).click();
+    await arrived(dialog);
+    await press(dialog.getByRole("button", { name: "Symbol entfernen" }));
     await expect(dialog).toBeHidden();
     await expect.poll(() => iconOf(page, id)).toBe("");
     await page.reload();

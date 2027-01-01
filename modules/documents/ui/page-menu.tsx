@@ -447,14 +447,14 @@ export function Sub({ label, icon, value, blocked, children }: { label: string; 
   );
 }
 
-// The rarer entries: "Mehr …" in the sheet, part of the list elsewhere.
+// The rarer entries: "Mehr", a level of its own in the sheet.
 export function More({ children }: { children: ReactNode }) {
   const t = useT();
   const levels = useContext(Levels);
   if (!levels) return <>{children}</>;
   return (
-    <Level levels={levels} label={t("Mehr", "More")} icon={<DotsThreeOutline />}>
+    <Sub label={t("Mehr", "More")} icon={<DotsThreeOutline />}>
       {children}
-    </Level>
+    </Sub>
   );
 }

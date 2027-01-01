@@ -1,4 +1,4 @@
-// Tabs inside long settings sections (modules/settings/settings-tabs.ts,
+// Tabs inside long settings sections (modules/ui/settings-tabs.ts,
 // modules/settings/ui/settings-tabs.tsx): every place of such a section
 // that the search, a hint, the docs or another screen links to opens the
 // tab that holds it, and choosing a tab never scrolls to a card of the same
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { SETTINGS_SECTIONS, findSection, parseSettingsHash } from "../modules/settings-kit/settings-sections";
-import { SECTION_TABS, isTabAnchor, tabOfAnchor, type SectionTabs } from "../modules/settings/settings-tabs";
+import { SECTION_TABS, isTabAnchor, tabOfAnchor, type SectionTabs } from "../modules/ui/settings-tabs";
 
 const defs: SectionTabs[] = Object.values(SECTION_TABS);
 

@@ -28,7 +28,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { z } from "zod";
 import { and, asc, count, desc, eq, isNotNull, isNull, like, lt, lte, sql } from "drizzle-orm";
-import { id, lockFor, transaction } from "@/modules/platform/db";
+import { all, run, id, lockFor, transaction } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { webhookDeliveriesTable } from "@/modules/platform/db-schema/webhook-deliveries";
@@ -61,6 +61,8 @@ import { mapAsync } from "@/modules/shared/each-async";
 import { notificationHooks } from "./notification-hooks";
 import { workersPaused } from "@/modules/instance/instance-read-only";
 import { ensureCatalog } from "@/modules/i18n/i18n-catalogs-server";
+import { dutiesStopped } from "@/modules/platform/cluster/leader";
+import { sendDue, wakeLanes, type LaneQueue } from "@/modules/instance/queue-runs";
 
 // The emit leaf (./webhook-emit) queues events without loading the delivery
 // path; registering here keeps its in-process dispatch and the workflow
@@ -354,7 +356,7 @@ async function deliver(delivery: Delivery): Promise<DeliveryResult> {
   await checkTarget(url);
   // Sent to the address that was checked (pinned DNS, no redirects).
   const slackApi = url === SLACK_POST_MESSAGE;
-  const response = await safeSend(url, body, headers, { method, allowPrivate: allowPrivate(), maxBytes: slackApi ? 20_000 : 0 });
+  const response = await safeSend(url, body, headers, { method, allowPrivate: allowPrivate(), maxBytes: slackApi ? 20_000 : 0, totalTimeout: 20_000 });
   if (response.status < 200 || response.status >= 300) return { status: response.status, error: `HTTP ${response.status}` };
   if (slackApi) {
     // chat.postMessage answers 200 with ok:false on errors.
@@ -385,6 +387,7 @@ async function deliver(delivery: Delivery): Promise<DeliveryResult> {
   return { status: response.status, error: null };
 }
 
+const retryIn = (attempts: number) => Math.min(3600_000, 30_000 * 2 ** attempts);
 async function deliverAndRecord(delivery: Delivery) {
   let result: DeliveryResult;
   try {
@@ -398,28 +401,68 @@ async function deliverAndRecord(delivery: Delivery) {
     const attempts = delivery.attempts + 1;
     await orm
       .update(wd)
-      .set({ attempts, status: result.status, error: result.error, next_at: Date.now() + Math.min(3600_000, 30_000 * 2 ** attempts) })
+      .set({ attempts, status: result.status, error: result.error, next_at: Date.now() + retryIn(attempts) })
       .where(eq(wd.id, delivery.delivery_id));
   }
   return result;
 }
 
-const deliveryColumns = { delivery_id: wd.id, body: wd.body, attempts: wd.attempts, ...HOOK_ROW };
-const deliveries = () => orm.select(deliveryColumns).from(wd).innerJoin(w, eq(w.id, wd.webhook_id));
+const deliveries = () => orm.select({ delivery_id: wd.id, body: wd.body, attempts: wd.attempts, ...HOOK_ROW }).from(wd).innerJoin(w, eq(w.id, wd.webhook_id));
+const deliveryColumns = "d.id delivery_id,d.body,d.attempts,w.id,w.workspace_id,w.created_by,w.url,w.secret,w.format,w.config,w.templates,w.credentials";
+// Deliveries of one webhook before others have their turn, and how long a
+// receiver that does not answer is left alone at most.
+const SHARE = 20;
+const SILENT_MS = 120_000;
+// Each webhook is a receiver of its own (modules/instance/queue-runs.ts): one that no
+// longer answers costs the other workspaces nothing.
+const webhookQueue: LaneQueue = {
+  name: "webhooks",
+  atOnce: 5,
+  due: async (now) =>
+    (
+      await all<{ id: string }>(
+        `SELECT d.webhook_id id FROM webhook_deliveries d JOIN webhooks w ON w.id=d.webhook_id
+         WHERE d.delivered_at IS NULL AND d.attempts<6 AND d.next_at<=? GROUP BY d.webhook_id ORDER BY MIN(d.next_at) LIMIT 200`,
+        now,
+      )
+    ).map((hook) => hook.id),
+  send: async (webhookId, now) => {
+    const due = await all<Delivery>(
+      `SELECT ${deliveryColumns} FROM webhook_deliveries d JOIN webhooks w ON w.id=d.webhook_id
+       WHERE d.webhook_id=? AND d.delivered_at IS NULL AND d.attempts<6 AND d.next_at<=? ORDER BY d.seq LIMIT ${SHARE}`,
+      webhookId,
+      now,
+    );
+    for (const delivery of due) {
+      if (dutiesStopped()) return;
+      // Claimed first, so parallel runs never deliver twice.
+      if (!(await run("UPDATE webhook_deliveries SET next_at=? WHERE id=? AND delivered_at IS NULL AND next_at<=?", Date.now() + 10 * 60_000, delivery.delivery_id, now)).changes)
+        continue;
+      const result = await deliverAndRecord(delivery);
+      // Nobody answered: what else waits for this webhook would only wait
+      // for the same timeout, one after another. It stays queued, no
+      // attempt lost, and is not overdue meanwhile (modules/admin-console/ops-warnings-server.ts).
+      // Until this one is due again, so that a receiver that restarts gets
+      // them in their order.
+      if (result.error && result.status === null) {
+        const at = Date.now(),
+          pause = Math.min(SILENT_MS, retryIn(delivery.attempts + 1));
+        await run("UPDATE webhook_deliveries SET next_at=? WHERE webhook_id=? AND delivered_at IS NULL AND attempts<6 AND next_at<=?", at + pause, webhookId, at);
+        return pause;
+      }
+    }
+  },
+};
+async function sweepWebhooks(now: number) {
+  await run("DELETE FROM webhook_deliveries WHERE created_at<?", now - 7 * 86400_000);
+  await run("DELETE FROM webhook_messages WHERE created_at<?", now - 30 * 86400_000);
+}
+// What is due at `now`, once (tests); the server works the queue off
+// through dispatchWebhooks().
 export async function flushWebhooks(now = Date.now()) {
   if (await workersPaused()) return;
-  const due = await deliveries()
-    .where(and(isNull(wd.delivered_at), lt(wd.attempts, 6), lte(wd.next_at, now)))
-    .orderBy(asc(wd.next_at))
-    .limit(50);
-  for (const delivery of due) {
-    // Claimed first, so parallel runs never deliver twice.
-    if (!(await changes(orm.update(wd).set({ next_at: Date.now() + 10 * 60_000 }).where(and(eq(wd.id, delivery.delivery_id), isNull(wd.delivered_at), lte(wd.next_at, now))))))
-      continue;
-    await deliverAndRecord(delivery);
-  }
-  await orm.delete(wd).where(lt(wd.created_at, now - 7 * 86400_000));
-  await orm.delete(webhookMessagesTable).where(lt(webhookMessagesTable.created_at, now - 30 * 86400_000));
+  await sendDue(webhookQueue, now);
+  await sweepWebhooks(now);
 }
 
 // "Testnachricht senden": a sample message, sent right away and not retried.
@@ -483,12 +526,7 @@ export async function processDigests(now = Date.now()) {
 }
 
 export function dispatchWebhooks() {
-  runtime.flowplanHookRun ??= flushWebhooks()
-    .catch((error) => console.error("Webhook-Zustellung fehlgeschlagen", error))
-    .finally(() => {
-      runtime.flowplanHookRun = undefined;
-    });
-  return runtime.flowplanHookRun;
+  wakeLanes(webhookQueue);
 }
 
 export function startWebhookWorker() {
@@ -497,10 +535,11 @@ export function startWebhookWorker() {
     if (await workersPaused()) return;
     try {
       await transaction(async () => await processDigests());
+      await sweepWebhooks(Date.now());
     } catch (error) {
       console.error("Webhook-Übersicht fehlgeschlagen", error);
     }
-    await dispatchWebhooks();
+    dispatchWebhooks();
   }, 30_000);
   runtime.flowplanHookTimer.unref?.();
 }

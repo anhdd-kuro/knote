@@ -11,7 +11,8 @@ import { z } from "zod";
 import { cursorSchema, textCursorSchema, type CursorPeer } from "./cursor-protocol";
 import { documentPrefix } from "@/modules/shared/live-key";
 
-type Listener = { clientId: string; send: (event: string) => void };
+// `older`: an editor that does not know every block (modules/shared/document-format.ts).
+type Listener = { clientId: string; send: (event: string) => void; older?: boolean };
 
 const hub: typeof globalThis & {
   flowplanDocuments?: Map<string, Set<Listener>>;
@@ -43,10 +44,17 @@ function notifyPrefix(key: string, type: "check" | "presence", except?: string) 
   const listeners = prefixes.get(prefix);
   if (listeners) send(listeners, { type }, except);
 }
-function broadcast(key: string, payload: Broadcast, except?: string) {
+function broadcast(key: string, payload: Broadcast, except?: string, newer?: boolean) {
   notifyPrefix(key, payload.type === "presence" ? "presence" : "check", except);
   const listeners = documents.get(key);
-  if (listeners) send(listeners, payload, except);
+  if (!listeners) return;
+  // A change of a document with newer blocks (or not known to be without):
+  // an older editor only checks – and is told to reload.
+  if (payload.type === "update" && newer !== false && [...listeners].some((l) => l.older)) {
+    send(new Set([...listeners].filter((l) => l.older)), { type: "check" }, except);
+    return send(new Set([...listeners].filter((l) => !l.older)), payload, except);
+  }
+  send(listeners, payload, except);
 }
 
 // What the other instances may ask this hub to deliver (cluster mode).
@@ -64,7 +72,7 @@ const cursorPeer = z.union([
   }),
 ]);
 const documentSignal = z.discriminatedUnion("k", [
-  z.object({ k: z.literal("update"), ...channel, update: z.string() }),
+  z.object({ k: z.literal("update"), ...channel, update: z.string(), newer: z.boolean().optional() }),
   z.object({ k: z.literal("e2ee"), ...channel, update: z.object({ seq: z.number(), version: z.number(), data: z.string() }) }),
   z.object({ k: z.literal("presence"), ...channel }),
   z.object({ k: z.literal("cursor"), ...channel, peer: cursorPeer, guests: z.boolean().optional() }),
@@ -84,7 +92,7 @@ if (!bus.flowplanDocumentBus) {
 function deliver(signal: Signal) {
   switch (signal.k) {
     case "update":
-      return broadcast(signal.key, { type: "update", update: signal.update }, signal.from);
+      return broadcast(signal.key, { type: "update", update: signal.update }, signal.from, signal.newer);
     case "e2ee": {
       const listeners = documents.get(signal.key);
       if (listeners) send(listeners, { type: "e2ee", ...signal.update }, signal.from);
@@ -114,8 +122,10 @@ function signal(message: Signal) {
 }
 
 // A Yjs update (base64) that was just stored; the sender already has it.
-export function publishDocumentUpdate(key: string, update: string, from?: string) {
-  signal({ k: "update", key, update, from });
+// `newer`: whether the document now holds blocks older editors do not know
+// (modules/shared/document-format.ts); left out, they are treated as if it did.
+export function publishDocumentUpdate(key: string, update: string, from?: string, newer?: boolean) {
+  signal({ k: "update", key, update, from, ...(newer === undefined ? {} : { newer }) });
 }
 
 // An encrypted document update was appended (modules/auth/e2ee-server.ts): the
@@ -215,13 +225,13 @@ function presenceHere(pageId: string, rowId: string | null | undefined, from?: s
 // saved after comes as its update – and sent with "ready", so the editor
 // needs no full check of the page when the channel opens.
 type CatchUp = { update: string; generation: string };
-export function watchDocument(key: string, clientId: string, send: (event: string) => void, catchUp?: () => Promise<CatchUp | null>) {
+export function watchDocument(key: string, clientId: string, send: (event: string) => void, catchUp?: () => Promise<CatchUp | null>, older = false) {
   let listeners = documents.get(key);
   if (!listeners) {
     listeners = new Set();
     documents.set(key, listeners);
   }
-  const listener = { clientId, send };
+  const listener: Listener = { clientId, send, older };
   listeners.add(listener);
   const ready = (extra: CatchUp | null) => {
     try {

@@ -24,8 +24,11 @@ import { accountLabel } from "@/modules/mail/mail-app/accounts";
 import type { ListedEnvelope } from "@/modules/mail/mail-app/inbox";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
+import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Modal } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { folderName } from "./folder-icon";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
 import type { Organiser } from "./organise";
@@ -321,6 +324,31 @@ export function RulesDialog({ org, onClose }: { org: Organiser; onClose: () => v
       .catch((e) => ctx.notifyError(mailErrorText(e, t, ctx.boot)))
       .finally(() => setBusy(""));
   };
+  const nameOf = (rule: FilterRule, index: number) => rule.name || t(`Regel ${index + 1}`, `Rule ${index + 1}`);
+  // Written back into the rules as they are when undo is chosen.
+  const remove = (rule: FilterRule, index: number) =>
+    run(`del:${rule.id}`, async () => {
+      await save(rules.filter((r) => r.id !== rule.id));
+      showUndo(t(`Regel „${nameOf(rule, index)}“ gelöscht.`, `Rule “${nameOf(rule, index)}” deleted.`), () =>
+        runtime
+          .update((c) => ({ ...c, organise: { ...c.organise, rules: [...c.organise.rules.slice(0, index), rule, ...c.organise.rules.slice(index)] } }))
+          .catch((e) => ctx.notifyError(mailErrorText(e, t, ctx.boot))),
+      );
+    });
+  const apply = async (rule: FilterRule, index: number) => {
+    const ask = t(
+      `„${nameOf(rule, index)}“ auf alle passenden Mails im Posteingang anwenden? ${summary(rule)}. Das lässt sich nicht rückgängig machen.`,
+      `Apply “${nameOf(rule, index)}” to all matching mail in the inbox? ${summary(rule)}. This cannot be undone.`,
+    );
+    if (!(await confirmAsk(ask, t("Anwenden", "Apply")))) return;
+    run(`apply:${rule.id}`, async () => {
+      setStatus("");
+      const accounts = rule.accountId ? [rule.accountId] : snapshot.accounts.map((a) => a.id);
+      let count = 0;
+      for (const id of accounts) count += await org.applyToExisting(rule, id);
+      setStatus(count === 1 ? t("Die Regel hat 1 Mail bearbeitet.", "The rule acted on 1 mail.") : t(`Die Regel hat ${count} Mails bearbeitet.`, `The rule acted on ${count} mails.`));
+    });
+  };
   const accountName = (id: string | null) => (id ? (runtime.account(id) ? accountLabel(runtime.account(id)!) : "?") : t("Alle Konten", "All accounts"));
   const summary = (r: FilterRule) => {
     const field = (f: RuleField) => fieldLabel(f, t);
@@ -343,7 +371,6 @@ export function RulesDialog({ org, onClose }: { org: Organiser; onClose: () => v
           await save(index >= 0 ? rules.map((r) => (r.id === rule.id ? rule : r)) : [...rules, rule]);
           setEditing(null);
         }}
-        onClose={onClose}
       />
     );
   const move = (index: number, by: number) => {
@@ -369,7 +396,7 @@ export function RulesDialog({ org, onClose }: { org: Organiser; onClose: () => v
               <li key={rule.id} className="mail-rule" data-off={rule.enabled ? undefined : ""}>
                 <label className="checkbox-label mail-check">
                   <input type="checkbox" checked={rule.enabled} onChange={(e) => run(`on:${rule.id}`, () => save(rules.map((r) => (r.id === rule.id ? { ...r, enabled: e.target.checked } : r))))} />
-                  <span className="mail-rule-name">{rule.name || t(`Regel ${index + 1}`, `Rule ${index + 1}`)}</span>
+                  <span className="mail-rule-name">{nameOf(rule, index)}</span>
                 </label>
                 <span className="muted mail-rule-summary">
                   {accountName(rule.accountId)} · {summary(rule)}
@@ -380,23 +407,10 @@ export function RulesDialog({ org, onClose }: { org: Organiser; onClose: () => v
                   <Button size="sm" variant="ghost" onClick={() => setEditing(rule)}>
                     {t("Bearbeiten", "Edit")}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    loading={busy === `apply:${rule.id}`}
-                    onClick={() =>
-                      run(`apply:${rule.id}`, async () => {
-                        setStatus("");
-                        const accounts = rule.accountId ? [rule.accountId] : snapshot.accounts.map((a) => a.id);
-                        let count = 0;
-                        for (const id of accounts) count += await org.applyToExisting(rule, id);
-                        setStatus(count === 1 ? t("Die Regel hat 1 Mail bearbeitet.", "The rule acted on 1 mail.") : t(`Die Regel hat ${count} Mails bearbeitet.`, `The rule acted on ${count} mails.`));
-                      })
-                    }
-                  >
+                  <Button size="sm" variant="ghost" loading={busy === `apply:${rule.id}`} onClick={() => { apply(rule, index).catch(warnFailure("Mail: rule not applied")); }}>
                     {t("Auf vorhandene Mails anwenden", "Apply to existing mail")}
                   </Button>
-                  <IconButton size="sm" label={t("Regel löschen", "Delete rule")} icon={<Trash size={14} />} onClick={() => run(`del:${rule.id}`, () => save(rules.filter((r) => r.id !== rule.id)))} />
+                  <IconButton size="sm" label={t("Regel löschen", "Delete rule")} icon={<Trash size={14} />} onClick={() => remove(rule, index)} />
                 </div>
               </li>
             ))}
@@ -427,7 +441,7 @@ const targetFolders = (all: MailSnapshot["folders"], accountId: string | null) =
 const withOwnFolder = (rule: FilterRule, all: MailSnapshot["folders"]): FilterRule =>
   rule.actions.move && !targetFolders(all, rule.accountId).some((f) => f.path === rule.actions.move) ? { ...rule, actions: { ...rule.actions, move: null } } : rule;
 
-function RuleEditor({ initial, onSave, onCancel, onClose }: { initial: FilterRule; onSave: (rule: FilterRule) => Promise<void>; onCancel: () => void; onClose: () => void }) {
+function RuleEditor({ initial, onSave, onCancel }: { initial: FilterRule; onSave: (rule: FilterRule) => Promise<void>; onCancel: () => void }) {
   const t = useT();
   const { snapshot } = useMail();
   const [rule, setRule] = useState(() => withOwnFolder(initial, snapshot.folders));
@@ -436,6 +450,10 @@ function RuleEditor({ initial, onSave, onCancel, onClose }: { initial: FilterRul
   const folders = targetFolders(snapshot.folders, rule.accountId);
   const patch = (p: Partial<FilterRule>) => setRule((r) => ({ ...r, ...p }));
   const actions = (p: Partial<FilterRule["actions"]>) => setRule((r) => ({ ...r, actions: { ...r.actions, ...p } }));
+  const changed = useChanged(rule);
+  // A folder of another account is no target.
+  const setAccount = (accountId: string | null) =>
+    setRule((r) => withOwnFolder({ ...r, accountId }, snapshot.folders));
   const submit = async () => {
     const normalized = normalizeRule({ ...rule, actions: { ...rule.actions, label: keywordOf(rule.actions.label) } });
     if (!normalized) return setError(t("Bitte mindestens eine Bedingung mit Text angeben.", "Please add at least one condition with text."));
@@ -449,7 +467,7 @@ function RuleEditor({ initial, onSave, onCancel, onClose }: { initial: FilterRul
     }
   };
   return (
-    <Modal open onClose={onClose} title={initial.name ? t(`Regel „${initial.name}“`, `Rule “${initial.name}”`) : t("Neue Regel", "New rule")} wide>
+    <Modal open onClose={onCancel} dirty={changed} title={initial.name ? t(`Regel „${initial.name}“`, `Rule “${initial.name}”`) : t("Neue Regel", "New rule")} wide>
       <form
         className="mail-form mail-rule-editor"
         onSubmit={(e) => {
@@ -464,10 +482,7 @@ function RuleEditor({ initial, onSave, onCancel, onClose }: { initial: FilterRul
         {snapshot.accounts.length > 1 && (
           <label>
             {t("Konto", "Account")}
-            <Select value={rule.accountId ?? ""} onChange={(e) => {
-                const accountId = e.target.value || null;
-                setRule((r) => withOwnFolder({ ...r, accountId }, snapshot.folders));
-              }}>
+            <Select value={rule.accountId ?? ""} onChange={(e) => setAccount(e.target.value || null)}>
               <option value="">{t("Alle Konten", "All accounts")}</option>
               {snapshot.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -548,6 +563,8 @@ function RuleEditor({ initial, onSave, onCancel, onClose }: { initial: FilterRul
               {t("Verschieben nach", "Move to")}
               <Select value={rule.actions.move ?? ""} onChange={(e) => actions({ move: e.target.value || null })}>
                 <option value="">{t("Nicht verschieben", "Don't move")}</option>
+                {/* The folders are not read yet, or this one is gone: the rule keeps it until another is chosen. */}
+                {rule.actions.move && !folders.some((f) => f.path === rule.actions.move) && <option value={rule.actions.move}>{rule.actions.move}</option>}
                 {folders.map((f) => (
                   <option key={f.path} value={f.path}>
                     {folderName(f, t)}

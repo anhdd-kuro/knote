@@ -1,3 +1,4 @@
+import { leavesUnsaved, mayLeave } from "@/modules/ui/leave-guard";
 import { z } from "zod";
 import { elementOf } from "@/modules/ui/dom-target";
 import { applyTheme, themeChoice, watchTheme } from "@/modules/appearance/theme";
@@ -107,6 +108,7 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
   // workspace's pages to pick one; a switch from elsewhere (a notification,
   // a link, Settings, a moved page) closes it as any navigation does.
   async function switchWorkspace(id: string, { fromSidebar = false } = {}) {
+    if (leavesUnsaved("home") && !(await mayLeave("home"))) return;
     const version = ++navigationVersion.current;
     latestSwitch.current = version;
     navigationPending.current = true;
@@ -524,6 +526,19 @@ export function useAddressNavigation({ core, dialogs, env, frames, navigation, n
     await applyTemplateFromUrl(useTemplate);
   }, [useTemplate]);
   useAbortableTask(applyUrlTemplate, { onError: notifyError });
-  return { switching, leaveDeleted, reorderWorkspaces, switchWorkspace };
+  const showChatWorkspace = useCallback(async (id: string) => {
+    const version = navigationVersion.current;
+    const place = location.hash;
+    try {
+      const next = await api<Bootstrap>(`/api/bootstrap?workspace=${id}`);
+      if (version !== navigationVersion.current || screenRef.current !== "chat" || location.hash !== place) return;
+      currentWorkspace.current = next.workspace.id;
+      setBoot(next);
+      setSpaceId(next.spaces[0]?.id || "");
+    } catch {
+      // A conversation can stay open even when its workspace is unavailable.
+    }
+  }, [navigationVersion, screenRef, currentWorkspace, setBoot, setSpaceId]);
+  return { switching, leaveDeleted, reorderWorkspaces, switchWorkspace, showChatWorkspace };
 }
 export type AddressNavigation = ReturnType<typeof useAddressNavigation>;

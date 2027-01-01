@@ -14,7 +14,7 @@ process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-subspace-ov
 const { id, run, one, all } = await import("../modules/platform/db");
 const { command } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { spaceCardValues } = await import("../modules/workspaces/subspaces");
+const { spaceCardValues } = await import("../modules/documents/space-card-values");
 const { DEFAULT_SPACE_ICON } = await import("../modules/workspaces/space-appearance");
 const { cardDate, cardFieldsOf, DEFAULT_CARD_FIELDS, hasOwnSpaceIcon, wikiLists } = await import("../modules/workspaces/subspace-tree");
 

@@ -3,8 +3,9 @@
 // imports run in worker threads, so the one event loop that answers every
 // request keeps turning while they work. A space export held it for 15–20 s
 // before – every other request of the instance waited. Shorter work of
-// busy requests – the search, MCP query_database, opening a database –
-// goes to a thread only when one is free (offThread ifFree, wave 3).
+// busy requests – the search, MCP query_database, opening a database, the
+// page graph, unlinked mentions – goes to a thread only when one is free
+// (offThread ifFree, wave 3).
 //
 // A small pool per process (cluster instances and the single container
 // alike): FLOWPLAN_WORKERS threads (default: the cores the process may use
@@ -15,7 +16,8 @@
 // One account may have at most MAX_PER_OWNER jobs running or waiting
 // (#504, `owner`): beyond it 429, so that nobody fills the queue for the
 // whole instance. A waiting job whose request was aborted (`signal`)
-// leaves the queue.
+// leaves the queue; an export that runs already ends with its thread, so
+// that a closed tab does not hold a thread and one of the person's places.
 //
 // A worker thread reads the database on a connection of its own
 // (modules/platform/db-driver/context.ts readerThread: SQLite read-only as a WAL reader,
@@ -36,14 +38,14 @@ import { SHARE_ENV, Worker, isMainThread, type WorkerOptions } from "node:worker
 import { availableParallelism } from "node:os";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
-import { HttpError, type UpstreamMark } from "@/modules/platform/http-error";
+import { HttpError } from "@/modules/platform/http-error";
 import { contentLocale } from "@/modules/platform/content-locale";
 import { currentTx } from "./db-driver/context";
 import type { AuditEntry } from "./db";
-import { registeredJobWorker, type JobWorkerOptions, type WorkerJobName } from "./job-worker-registry";
+import { keepWorkerPreviews, registeredJobWorker, type JobWorkerOptions, type WorkerJobName } from "./job-worker-registry";
 import { measureNative } from "./native-memory";
 import { errorMessage } from "./error-message";
-import { holder, pool, type Job, type Pool, type Slot } from "./worker-pool-state";
+import { holder, pool, type SerializedError, type Job, type Pool, type Slot } from "./worker-pool-state";
 
 const IDLE_MS = 60_000;
 export const QUEUE_PER_WORKER = 16;
@@ -70,14 +72,7 @@ export function workerCount(env: Record<string, string | undefined> = process.en
   return Math.min(MAX_WORKERS, Math.max(1, cores - 1));
 }
 
-export type SerializedError =
-  // `upstream`: a failing third-party service (#514, modules/auth/auth.ts).
-  | { kind: "http"; status: number; message: string; upstream?: UpstreamMark }
-  | { kind: "zod"; issues: z.core.$ZodIssue[] }
-  | { kind: "error"; message: string; stack?: string }
-  // The job tried to write (SQLite's read-only connection, PostgreSQL's
-  // read-only transaction): it runs again on the request thread.
-  | { kind: "write"; message: string };
+export type { SerializedError } from "./worker-pool-state";
 const READ_ONLY_WRITE = /attempt to write a readonly database|read-only transaction/i;
 export function serializeError(cause: unknown): SerializedError {
   if (cause instanceof Error && (READ_ONLY_WRITE.test(cause.message) || ("code" in cause && cause.code === "25006"))) return { kind: "write", message: cause.message };
@@ -95,7 +90,7 @@ export function reviveError(error: SerializedError): Error {
 }
 // Buffers cross the thread as Uint8Arrays: back to Buffers (also in plain
 // objects, arrays and maps of the result).
-type JobSuccess = { id: number; value: unknown; audits: AuditEntry[] };
+type JobSuccess = { id: number; value: unknown; audits: AuditEntry[]; unkept?: string[] };
 export function revive(value: JobSuccess["value"], depth = 0): JobSuccess["value"] {
   if (value instanceof Uint8Array) return Buffer.isBuffer(value) ? value : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   if (depth > 6 || !value) return value;
@@ -162,15 +157,16 @@ function spawn(p: Pool): Slot | null {
     if ("error" in message && message.error.kind === "write") {
       // Some path of the job writes after all: done here, as before the
       // workers, and named in the log so that it can be fixed – unless
-      // the job expects it now and then (ifFree: a record preview made
-      // anew while a database opens).
+      // the job expects it now and then (ifFree: an index brought up to
+      // date while it is searched).
       if (!job.quiet) console.warn(`Worker job ${job.name} tried to write (${message.error.message}); it ran on the request thread instead.`);
       job.here().then(job.resolve, job.reject);
-    } else if ("error" in message) job.reject(reviveError(message.error));
+    } else if ("error" in message) job.reject(message.error);
     else
       (async () => {
         const { writeAudits } = await import("./db");
         await writeAudits(message.audits);
+        if (message.unkept?.length) await keepWorkerPreviews(message.unkept);
         return revive(message.value);
       })().then(job.resolve, job.reject);
     pump(p);
@@ -193,7 +189,7 @@ function spawn(p: Pool): Slot | null {
       // Not again on the request thread: it would run out of memory there
       // and take the whole process with it.
       console.warn(`Worker job ${job?.name ?? "(none)"} ran out of memory; the thread was ended.`);
-      job?.reject(new HttpError(413, MEMORY_MESSAGE));
+      job?.reject({ kind: "http", status: 413, message: MEMORY_MESSAGE });
     }
     // A request's short work (ifFree) runs here instead, as without workers.
     else if (job?.quiet) job.here().then(job.resolve, job.reject);
@@ -240,12 +236,7 @@ function start(p: Pool, slot: Slot, job: Job) {
   // A running job keeps the process alive (scripts, tests); an idle thread does not.
   slot.worker.ref();
   slot.timer = setTimeout(() => {
-    if (slot.job !== job) return;
-    slot.job = null;
-    p.slots.delete(slot);
-    job.reject(new Error(TIMEOUT_MESSAGE));
-    slot.worker.terminate().catch(() => console.error("Failed to terminate worker after timeout"));
-    pump(p);
+    if (slot.job === job) cut(p, slot, new Error(TIMEOUT_MESSAGE));
   }, job.timeoutMs);
   slot.timer.unref?.();
   const message: JobMessage = { id: job.id, name: job.name, args: job.args, locale: job.locale };
@@ -259,6 +250,20 @@ function start(p: Pool, slot: Slot, job: Job) {
     finish(p, slot);
   }
 }
+
+// Ends a running job together with its thread; the next one gets a new one.
+function cut(p: Pool, slot: Slot, error: Error) {
+  const job = slot.job;
+  slot.job = null;
+  p.slots.delete(slot);
+  if (slot.timer) clearTimeout(slot.timer);
+  job?.reject(error);
+  void slot.worker.terminate().catch(() => {});
+  pump(p);
+}
+// Work that only reads and leaves nothing behind: ended with its thread
+// when the request is gone. Everything else finishes.
+const CUT_WHEN_ABORTED = /^export\./;
 
 // Gives waiting jobs to free threads, starting threads up to the limit.
 function pump(p: Pool) {
@@ -295,7 +300,8 @@ function pump(p: Pool) {
 // most MAX_PER_OWNER jobs running or waiting, beyond that 429. Work of the
 // instance itself (scheduled exports) has none and is not counted.
 // `signal`: the request's abort signal – a waiting job whose request was
-// aborted leaves the queue (a running one finishes).
+// aborted leaves the queue, a running export is ended (CUT_WHEN_ABORTED;
+// other jobs finish).
 export type PoolJobOptions = { owner?: string; signal?: AbortSignal };
 export function offThread<T>(
   name: WorkerJobName,
@@ -333,7 +339,7 @@ function poolJob<T>(
     locale: contentLocale(),
     timeoutMs: options.timeoutMs ?? DEFAULT_JOB_MS,
     resolve,
-    reject,
+    reject: (error) => reject(error instanceof Error ? error : reviveError(error)),
     here: here,
     quiet: options.ifFree,
     owner: options.owner,
@@ -363,9 +369,12 @@ function poolJob<T>(
     const queued = job(settled(resolve), settled(reject));
     function abort() {
       const at = p.queue.indexOf(queued);
-      if (at < 0) return;
-      p.queue.splice(at, 1);
-      queued.reject(new HttpError(499, ABORTED_MESSAGE));
+      if (at >= 0) {
+        p.queue.splice(at, 1);
+        return queued.reject(new HttpError(499, ABORTED_MESSAGE));
+      }
+      const slot = [...p.slots].find((one) => one.job === queued);
+      if (slot && CUT_WHEN_ABORTED.test(name)) cut(p, slot, new HttpError(499, ABORTED_MESSAGE));
     }
     signal?.addEventListener("abort", abort, { once: true });
     p.queue.push(queued);
@@ -419,7 +428,7 @@ export function markLoopBusy(busy: boolean) {
 export async function stopWorkers(deadline = Date.now()) {
   const p = pool();
   p.stopping = true;
-  for (const job of p.queue.splice(0)) job.reject(new HttpError(503, STOPPING_MESSAGE));
+  for (const job of p.queue.splice(0)) job.reject({ kind: "http", status: 503, message: STOPPING_MESSAGE });
   while ([...p.slots].some((slot) => slot.job) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
   await Promise.all(
     [...p.slots].map(async (slot) => {

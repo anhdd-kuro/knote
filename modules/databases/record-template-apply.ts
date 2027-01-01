@@ -29,6 +29,7 @@ import { databaseSettings } from "./database-settings-store";
 import { isCellText, isEmptyValue } from "@/modules/database-model/empty-value";
 import { publicHiddenFieldIds } from "@/modules/record-access/field-access";
 import { selectedRowTemplate, type RowTemplate } from "./row-documents";
+import { moveRecordValues, TEMPLATE_RECORD } from "@/modules/document-model/record-value-node";
 import { ensureRowDocument, replaceRowDocument } from "@/modules/document-model/row-document";
 import { requireRow } from "@/modules/record-access/require-row";
 import {
@@ -64,9 +65,13 @@ function showTemplatePlaceholders(html: string, cells: Cells, fields: Field[]) {
   };
 }
 
+// The template's text for one record: its values of "this record" (#2006)
+// are that record's.
+const templateHtml = (template: RowTemplate, pageId: string, rowId: string) => moveRecordValues(template.html, TEMPLATE_RECORD, { pageId, rowId });
+
 // A template as a draft record to edit (row.create with rawTemplate).
-export function rawTemplate(template: RowTemplate, fields: Field[]) {
-  const shown = showTemplatePlaceholders(template.html, JSON.parse(template.cells), fields);
+export function rawTemplate(template: RowTemplate, fields: Field[], rowId: string) {
+  const shown = showTemplatePlaceholders(templateHtml(template, template.page_id, rowId), JSON.parse(template.cells), fields);
   return { html: shown.html, cells: JSON.stringify(shown.cells) };
 }
 
@@ -245,7 +250,8 @@ export async function fillNewRecord(input: { page: Page; rowId: string; template
   const fields = await fieldsOf(input.page.id);
   // Raw: read as a Row.
   const raw = await one<Omit<Row, "cells"> & { cells: string }>("SELECT * FROM rows WHERE id=?", input.rowId);
-  if (!raw) return input.template.html;
+  const html = templateHtml(input.template, input.page.id, input.rowId);
+  if (!raw) return html;
   const cells: Cells = JSON.parse(raw.cells);
   const fromTemplate: Cells = JSON.parse(input.template.cells);
   const keys = new Set(Object.keys(fromTemplate).filter((k) => cells[k] === fromTemplate[k]));
@@ -253,7 +259,7 @@ export async function fillNewRecord(input: { page: Page; rowId: string; template
   const filled = await withPlaceholders(input.page, fields, record, input.actor, input.zone, (resolve) => fillCells(cells, keys, fields, resolve));
   if (JSON.stringify(filled) !== JSON.stringify(cells))
     await orm.update(rowsTable).set({ cells: JSON.stringify(filled) }).where(eq(rowsTable.id, input.rowId));
-  return withPlaceholders(input.page, fields, { ...record, cells: filled }, input.actor, input.zone, (resolve) => mapHtmlPlaceholders(input.template.html, resolve));
+  return withPlaceholders(input.page, fields, { ...record, cells: filled }, input.actor, input.zone, (resolve) => mapHtmlPlaceholders(html, resolve));
 }
 
 // The template's cells for a record that is not stored yet (pages turned
@@ -328,7 +334,7 @@ export async function applyTemplate(input: {
     return { document: "skipped", cells: patch };
   }
   const text = await withPlaceholders(page, fields, { ...record, cells: { ...current, ...patch } }, input.actor, input.zone, (resolve) =>
-    mapHtmlPlaceholders(template.html, resolve),
+    mapHtmlPlaceholders(templateHtml(template, page.id, row.id), resolve),
   );
   if (input.snapshotId || !empty)
     await orm.insert(rowSnapshotsTable).values({

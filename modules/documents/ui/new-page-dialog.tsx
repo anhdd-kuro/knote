@@ -7,6 +7,7 @@
 // content does not fit (app/new-page-dialog.css).
 import { parsedJson, type JsonValue } from "@/modules/shared/json-value";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import dynamic from "@/modules/ui/ui/lazy-view";
 import {
   FileDoc,
   FilePpt,
@@ -39,7 +40,11 @@ import type { OfficeKind, OfficeStart } from "@/modules/files/office-edit";
 import type { TemplatePropertyField } from "@/modules/document-model/page-properties";
 import type { Bootstrap, Field, PageKind, MemberProfile } from "@/modules/shared/types";
 import { CellInput } from "@/modules/databases/ui/cell-input";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { TYPE_ICONS } from "./page-properties";
+
+// The picker for a relation of the template (#1972).
+const RecordChoice = dynamic(() => loadView(() => import("./page-property-links").then((m) => m.RecordChoice)), { ssr: false });
 
 type Choice = PageKind | "template";
 
@@ -454,6 +459,7 @@ export type TemplateValues = {
   fields: TemplatePropertyField[];
   values: Record<string, JsonValue | undefined>;
   members: MemberProfile[];
+  workspaceId: string;
   onChange: (key: string, value: JsonValue | undefined) => void;
 };
 // "Eigenschaftswerte" (#653): the template's page properties in its order,
@@ -462,7 +468,7 @@ export type TemplateValues = {
 // What is typed becomes the new page's value, and so what {{Name}} in the
 // template's text turns into. More than about eight scroll inside the
 // section (app/new-page-dialog.css).
-function TemplatePropertyValues({ fields, values, members, onChange }: TemplateValues) {
+function TemplatePropertyValues({ fields, values, members, workspaceId, onChange }: TemplateValues) {
   const t = useT();
   const titleId = useId();
   return (
@@ -475,7 +481,9 @@ function TemplatePropertyValues({ fields, values, members, onChange }: TemplateV
           const field: Field = { id: property.key, name: property.name, type: property.type, options: property.options };
           const TypeIcon = TYPE_ICONS[property.type];
           const value = Object.hasOwn(values, property.key) ? values[property.key] : property.value;
-          const input = (
+          const input = property.type === "relation" ? (
+            <RecordChoice workspaceId={workspaceId} name={property.name} databaseId={property.relationPage ?? ""} value={value} draft onChange={(next) => onChange(property.key, next)} />
+          ) : (
             <CellInput
               field={field}
               value={value ?? (property.type === "multiselect" ? [] : property.type === "checkbox" ? false : "")}
@@ -495,7 +503,7 @@ function TemplatePropertyValues({ fields, values, members, onChange }: TemplateV
           // Several controls (a date with its buttons, the options of a
           // multi-select) are a group: a <label> would pass a tap on its
           // name to the first of them.
-          return property.type === "date" || property.type === "multiselect" ? (
+          return property.type === "date" || property.type === "multiselect" || property.type === "relation" ? (
             <div key={property.key} className="np-prop shrink-0 display-grid gap-x-fixed-12 m-[0] [font-weight:400]" data-type={property.type} role="group" aria-label={property.name}>
               {name}
               {input}

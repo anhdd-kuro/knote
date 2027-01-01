@@ -12,8 +12,10 @@
   font-size: var(--text-sm);
   cursor: pointer;
 }
-.call-running:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .call-running:hover {
+    background: var(--hover);
+  }
 }
 .call-running:focus-visible {
   outline: 2px solid var(--blue);

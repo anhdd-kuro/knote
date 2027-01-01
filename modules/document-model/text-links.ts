@@ -11,17 +11,12 @@
 // Triggers (modules/platform/db.ts, schema 107) only mark changed sources in
 // text_link_dirty – whatever writes documents, records or record documents
 // (saves, imports, templates, restores, older versions) – and drop the
-// links of deleted ones; drainTextLinks() reads the marked sources again
-// before backlinks are looked up. Schema 108's data step marks them all once.
-import { and, asc, eq, sql } from "drizzle-orm";
-import { run, transaction } from "@/modules/platform/db";
-import { orm } from "@/modules/platform/orm";
-import { documentsTable } from "@/modules/platform/db-schema/documents";
-import { rowDocumentsTable } from "@/modules/platform/db-schema/row-documents";
-import { rowsTable } from "@/modules/platform/db-schema/rows";
-import { textLinkDirtyTable } from "./db-schema/text-link-dirty";
-import { textLinksTable } from "./db-schema/text-links";
-import { readerThread } from "@/modules/platform/db-driver/context";
+// links of deleted ones; refreshTextLinks() reads the marked sources again
+// before links are looked up. Schema 108's data step marks them all once.
+import { all, inTransaction, one, run, sql, transaction } from "@/modules/platform/db";
+import { afterTransaction, readerThread } from "@/modules/platform/db-driver/context";
+import { withoutOwnRecordValues } from "./record-value-node";
+import { inArea } from "@/modules/platform/server-metrics";
 
 // The characters of a page or record id (UUIDs); an id with others is
 // looked up by the scan (modules/document-model/text-backlinks.ts).
@@ -37,43 +32,77 @@ export function linkTargets(html: string): string[] {
   return [...targets];
 }
 
-const BATCH = 200;
-// Reads the marked sources again: the table is current afterwards. Cheap
+const BATCH = 50;
+const LINKS_PER_INSERT = 500;
+// How long a request goes on reading sources before it leaves the rest to
+// the background; it always reads one batch.
+const INLINE_MS = 30;
+const marks = (values: readonly unknown[]) => values.map(() => "?").join(",");
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+type Source = { page_id: string; row_id: string; html: string | null };
+
+// Reads up to BATCH marked sources again; false when none was marked.
+async function readMarked(): Promise<boolean> {
+  if (!(await one("SELECT 1 AS dirty FROM text_link_dirty LIMIT 1"))) return false;
+  await transaction(async () => {
+    // Locked in key order (PostgreSQL): who reads the same sources meanwhile
+    // waits, and finds their marks gone.
+    const sources = await all<{ page_id: string; row_id: string }>(
+      `SELECT page_id,row_id FROM text_link_dirty ORDER BY page_id,row_id LIMIT ?${sql.forUpdate()}`,
+      BATCH,
+    );
+    const links: string[][] = [];
+    // The marks go first: a change that comes in meanwhile marks the source
+    // again (PostgreSQL: another instance's save).
+    const read = async (key: "page_id" | "row_id", other: "page_id" | "row_id", texts: string) => {
+      const ids = sources.filter((s) => s[key]).map((s) => s[key]);
+      if (!ids.length) return;
+      for (const table of ["text_link_dirty", "text_links"]) await run(`DELETE FROM ${table} WHERE ${other}='' AND ${key} IN (${marks(ids)})`, ...ids);
+      for (const source of await all<Source>(`${texts} IN (${marks(ids)})`, ...ids))
+        for (const target of linkTargets(source.row_id ? withoutOwnRecordValues(source.html || "", source.row_id) : source.html || "")) links.push([source.page_id, source.row_id, target]);
+    };
+    await read("page_id", "row_id", "SELECT page_id,'' row_id,html FROM documents WHERE page_id");
+    await read("row_id", "page_id", "SELECT '' page_id,r.id row_id,COALESCE(rd.html,r.content,'') html FROM rows r LEFT JOIN row_documents rd ON rd.row_id=r.id WHERE r.id");
+    for (let i = 0; i < links.length; i += LINKS_PER_INSERT) {
+      const part = links.slice(i, i + LINKS_PER_INSERT);
+      await run(`INSERT INTO text_links(page_id,row_id,target) VALUES${part.map(() => "(?,?,?)").join(",")} ON CONFLICT DO NOTHING`, ...part.flat());
+    }
+  });
+  return true;
+}
+
+// Reads all marked sources again: the table is current afterwards. Cheap
 // when nothing is marked (one indexed read, no write). A worker thread
 // (modules/platform/worker-pool.ts) only reads: it takes the table as the request
-// thread left it – opening a database drains it there before handing the
+// thread left it – opening a database refreshes it there before handing the
 // work over (modules/databases/page-open.ts); typing elsewhere marks sources all the time.
 export async function drainTextLinks() {
   if (readerThread()) return;
-  for (;;) {
-    const dirty = textLinkDirtyTable,
-      links = textLinksTable;
-    if (!(await orm.select({ dirty: sql`1` }).from(dirty).limit(1)).length) return;
-    await transaction(async () => {
-      for (const source of await orm
-        .select({ page_id: dirty.page_id, row_id: dirty.row_id })
-        .from(dirty)
-        .orderBy(asc(dirty.page_id), asc(dirty.row_id))
-        .limit(BATCH)) {
-        // The mark goes first: a change that comes in meanwhile marks the
-        // source again (PostgreSQL: another instance's save).
-        await orm.delete(dirty).where(and(eq(dirty.page_id, source.page_id), eq(dirty.row_id, source.row_id)));
-        await orm.delete(links).where(and(eq(links.page_id, source.page_id), eq(links.row_id, source.row_id)));
-        const r = rowsTable,
-          rd = rowDocumentsTable;
-        const html = source.row_id
-          ? (await orm
-              .select({ html: sql<string>`coalesce(${rd.html}, ${r.content}, '')` })
-              .from(r)
-              .leftJoin(rd, eq(rd.row_id, r.id))
-              .where(eq(r.id, source.row_id))
-              .limit(1))[0]?.html
-          : (await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, source.page_id)).limit(1))[0]?.html;
-        for (const target of linkTargets(html || ""))
-          await orm.insert(links).values({ page_id: source.page_id, row_id: source.row_id, target }).onConflictDoNothing();
-      }
-    });
-  }
+  while (await readMarked()) if (!inTransaction()) await nextTurn();
+}
+
+// Brings the table up to date before links are looked up in a request: what
+// was just edited, and of a large backlog (an import) as much as fits into
+// INLINE_MS. The background reads the rest; until then the links of those
+// texts are missing.
+export async function refreshTextLinks() {
+  if (readerThread()) return;
+  const until = performance.now() + INLINE_MS;
+  while (await readMarked())
+    if (performance.now() >= until) return afterTransaction(keepTextLinks);
+}
+// The whole backlog in the background (modules/search/search-index.ts
+// startSearchWorker). One drain at a time; a call during one joins it.
+const runtime: typeof globalThis & { flowplanTextLinksDrain?: Promise<void> } = globalThis;
+export function keepTextLinks(): Promise<void> {
+  return (runtime.flowplanTextLinksDrain ??= (async () => {
+    do await nextTurn();
+    while (await inArea("search", readMarked));
+  })()
+    .catch((error) => console.error("Reading the links of texts failed", error))
+    .finally(() => {
+      runtime.flowplanTextLinksDrain = undefined;
+    }));
 }
 
 // Schema 108's data step: every source once. Raw: a bulk data step.

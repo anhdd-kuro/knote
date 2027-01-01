@@ -11,8 +11,10 @@
 // list. Pictures stay in the browser until the answer is sent
 // (modules/forms/ui/form-rich-images.ts); a member's in-app form stores them
 // right away (`upload`).
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
+import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
+import { NativeUndo } from "@/modules/document-model/native-undo";
 import StarterKit from "@tiptap/starter-kit";
 import { SafeCommands } from "@/modules/document-model/safe-commands";
 import { Node, type JSONContent } from "@tiptap/core";
@@ -211,6 +213,8 @@ export default function FormRichAnswerEditor({
       content: toContent(value),
       extensions: [
         SafeCommands,
+      PlainTextCopy,
+      NativeUndo,
         StarterKit.configure({
           heading: false,
           blockquote: false,
@@ -280,6 +284,14 @@ export default function FormRichAnswerEditor({
     editorRef.current = editor;
     editor?.setEditable(!disabled);
   }, [editor, disabled]);
+  // The error under the question comes later than the editor's options.
+  useEffect(() => {
+    const dom = editor?.view?.dom;
+    if (!dom) return;
+    dom.setAttribute("aria-label", label);
+    if (describedBy) dom.setAttribute("aria-describedby", describedBy);
+    else dom.removeAttribute("aria-describedby");
+  }, [editor, label, describedBy]);
 
   function openLink(current: Editor) {
     setLink(String(current.getAttributes("link").href || ""));

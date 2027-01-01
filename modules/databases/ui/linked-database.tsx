@@ -16,7 +16,7 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { LinkedDatabase } from "@/modules/document-model/document-schema";
 import type { Page, MemberProfile, Role } from "@/modules/shared/types";
 import type { DatabaseData } from "@/modules/database-model/database-data";
-import { api, PageIcon } from "@/modules/ui/ui/ui";
+import { api, PageIcon, ApiError } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { ViewSkeleton } from "@/modules/ui/ui/skeleton";
@@ -54,6 +54,9 @@ type LinkedData = DatabaseData & {
   hostLocked: boolean;
   sourceVersion: number;
 };
+// The server's own no (no access any more, the database gone), unlike an
+// answer that did not come or a session that ended.
+const refused = (error: Error) => error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status);
 function LinkedDatabaseView({
   node,
   extension,
@@ -118,7 +121,9 @@ function LinkedDatabaseView({
       return next;
     } catch (error) {
       if (currentRequest()) {
-        setData(null);
+        // Whatever is open in it (a record, a cell being typed in) stays
+        // over a failed refresh; the next one brings it up to date.
+        if (error instanceof Error && refused(error)) setData(null);
         setFailed(error);
       }
     }
@@ -136,7 +141,9 @@ function LinkedDatabaseView({
       answer.finally(() => { refreshing = false; }).catch(reportDatabaseError);
     };
     refresh();
-    const timer = setInterval(refresh, 2500);
+    const timer = setInterval(() => {
+      if (navigator.onLine && document.visibilityState === "visible") refresh();
+    }, 2500);
     window.addEventListener("focus", load);
     return () => {
       stopped = true;

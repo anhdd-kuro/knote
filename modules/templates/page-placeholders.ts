@@ -6,6 +6,7 @@
 // built-in wins), the built-ins {{Titel}}, {{Heute}}, {{Jetzt}},
 // {{Ersteller}}, {{Ich}} and {{Bereich}}; values only ever as plain text,
 // unknown placeholders stay as written, empty properties become empty.
+import { pageLinks } from "@/modules/documents/page-property-links";
 import { withLookups } from "@/modules/shared/resolve-ahead";
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
@@ -35,7 +36,7 @@ const textProperty = z.string();
 // values. Every definition of the page's context counts: one without a
 // value on this page becomes empty text.
 function pagePlaceholderFields(defs: PagePropertyDef[], values: PageMeta["values"], info: PageInfo) {
-  const fields: Field[] = defs.map((def) => ({ id: def.id, name: def.name, type: def.type, options: def.options }));
+  const fields: Field[] = defs.map((def) => ({ id: def.id, name: def.name, type: def.type, options: def.options, ...(def.relationPage ? { relationPage: def.relationPage } : {}) }));
   const cells: PageMeta["values"] = {};
   for (const def of defs) {
     const from = INFO.get(def.type);
@@ -78,7 +79,10 @@ export async function fillPagePlaceholders(actor: Identity, pageId: string, zone
     return text?.includes("{{") ? [{ id: def.id, text }] : [];
   });
   if (!page.title.includes("{{") && !doc?.html.includes("{{") && !texts.length) return;
-  const { fields, cells } = pagePlaceholderFields(defs, meta.values, meta.info);
+  // Rollups as text, as the person making the page reads them (#1972).
+  const links = await pageLinks(actor, page.workspace_id, defs, [{ id: pageId, values: meta.values }]);
+  const rollups = Object.fromEntries(defs.flatMap((d) => (links && d.type === "rollup" ? [[d.id, links.text(d, pageId)]] : [])));
+  const { fields, cells } = pagePlaceholderFields(defs, { ...meta.values, ...rollups }, meta.info);
   const tz = placeholderZone(zone);
   const builtins: BuiltinValues = {
     title: () => undefined,

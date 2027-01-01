@@ -46,7 +46,9 @@ await act({
     { id: "band", name: "Band", type: "formula", formula: 'prop("Gehalt")' },
   ],
 });
-const alice = createdResult(await act({ action: "row.create", pageId: db, cells: { [title.id]: "Alice", salary: 98765, level: "L7" } })).id;
+// 14 digits: a shorter number also turns up in a time of day (ms since 1970
+// has 13) or in an id, and the test then takes that for the secret (#1249).
+const alice = createdResult(await act({ action: "row.create", pageId: db, cells: { [title.id]: "Alice", salary: 98765432101234, level: "L7" } })).id;
 const templateCells = async (tid: string) => JSON.parse((await one<{ cells: string }>("SELECT cells FROM row_templates WHERE id=?", tid))!.cells);
 const cellsOf = async (rid: string) => JSON.parse((await one<{ cells: string }>("SELECT cells FROM rows WHERE id=?", rid))!.cells);
 
@@ -55,19 +57,19 @@ test("row.template.save keeps hidden and read-only values out of the template", 
   assert.deepEqual(await templateCells(tid), { [title.id]: "Alice" });
   // The owner's own template keeps what the owner may change.
   const own = createdResult(await act({ action: "row.template.save", pageId: db, rowId: alice, name: "Vorgabe" })).id;
-  assert.deepEqual(await templateCells(own), { [title.id]: "Alice", salary: 98765, level: "L7" });
+  assert.deepEqual(await templateCells(own), { [title.id]: "Alice", salary: 98765432101234, level: "L7" });
   // An editor replacing the owner's template keeps those values as they were.
   await act({ action: "row.template.save", pageId: db, rowId: alice, name: "Vorgabe", replaceId: own }, editor);
-  assert.deepEqual(await templateCells(own), { [title.id]: "Alice", salary: 98765, level: "L7" });
+  assert.deepEqual(await templateCells(own), { [title.id]: "Alice", salary: 98765432101234, level: "L7" });
 });
 
 test("archive, page templates and page copies leave hidden template values out", async () => {
   const zip = await exportArchive(editor, wid);
   const text = [...(await readExportZip(zip)).values()].map((b) => b.toString("utf8")).join("\n");
-  assert.equal(text.includes("98765"), false);
+  assert.equal(text.includes("98765432101234"), false);
   const tpl = createdResult(await act({ action: "template.save", pageId: db, name: "Personalvorlage" }, editor)).id;
   const payload = (await one<{ payload: string }>("SELECT payload FROM templates WHERE id=?", tpl))!.payload;
-  assert.equal(payload.includes("98765"), false);
+  assert.equal(payload.includes("98765432101234"), false);
   const copy = z.object({
     id: z.string().nullish(), pageId: z.string().nullish(), ids: z.array(z.string()).optional(),
   }).parse(await act({ action: "page.duplicate", pageId: db }, editor));
@@ -75,7 +77,7 @@ test("archive, page templates and page copies leave hidden template values out",
   assert.ok(copyId);
   const copied = await all<{ cells: string }>("SELECT cells FROM row_templates WHERE page_id=?", copyId);
   assert.ok(copied.length > 0);
-  assert.equal(copied.some((t) => t.cells.includes("98765")), false);
+  assert.equal(copied.some((t) => t.cells.includes("98765432101234")), false);
 });
 
 test("row.create with a template fills only properties the person may change", async () => {
@@ -84,7 +86,7 @@ test("row.create with a template fills only properties the person may change", a
   assert.equal((await cellsOf(byEditor)).salary, undefined);
   assert.equal((await cellsOf(byEditor)).level, undefined);
   const byOwner = createdResult(await act({ action: "row.create", pageId: db, templateId: own })).id;
-  assert.equal((await cellsOf(byOwner)).salary, 98765);
+  assert.equal((await cellsOf(byOwner)).salary, 98765432101234);
   assert.equal((await cellsOf(byOwner)).level, "L7");
 });
 

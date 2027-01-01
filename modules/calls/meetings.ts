@@ -17,6 +17,7 @@
 // Times: modules/shared/time.ts; iCalendar: modules/calls/ics.ts. The
 // organiser in the calendar file is the instance's sender address with the
 // organiser's name – people's own addresses never go to someone else.
+import { ALL_DAY_REMIND, ALL_DAY_REMIND_CHOICES } from "@/modules/scheduling/meeting-wizard";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, notExists, sql } from "drizzle-orm";
@@ -232,7 +233,8 @@ const fields = {
   rule: recurrenceSchema.nullable(),
   members: z.array(uuid).max(MEETING_LIMITS.members),
   emails: z.array(emailInput).max(MEETING_LIMITS.emails),
-  remindMin: z.number().int().min(0).max(7 * 24 * 60),
+  // Below 0 only the morning of a whole day (ALL_DAY_REMIND).
+  remindMin: z.union([z.number().int().min(0).max(7 * 24 * 60), z.literal(ALL_DAY_REMIND.morning)]),
 };
 export const createInput = z.object({
   workspaceId: uuid,
@@ -317,6 +319,9 @@ async function insertAttendees(meetingId: string, people: { id: string; name: st
 }
 // A whole day: from 00:00 of the start's day, whatever time came with it.
 const wholeDay = (t: MeetingTime): MeetingTime => (t.all_day ? { ...t, start_local: `${t.start_local.slice(0, 10)}T00:00`, duration_min: MAX_DURATION_MIN, all_day: 1 } : { ...t, all_day: 0 });
+// The reminder as it is kept: a whole day has its own times of day (another
+// value, e.g. an older app's ten minutes, means none), a time never those.
+const reminder = (allDay: boolean, wanted: number) => (allDay ? ((ALL_DAY_REMIND_CHOICES as readonly number[]).includes(wanted) ? wanted : 0) : Math.max(0, wanted));
 const startsAndEnds = (t: MeetingTime) => ({ starts_at: localToMs(t.start_local, t.time_zone), ends_at: seriesEndMs(t) });
 
 export async function createMeeting(user: Identity, input: Parameters<typeof createInput.parse>[0], now = Date.now(), booking?: BookingMeeting) {
@@ -361,7 +366,7 @@ export async function createMeeting(user: Identity, input: Parameters<typeof cre
     uid: `${id}@${host}`,
     sequence: 0,
     status: b.poll ? "poll" : "scheduled",
-    remind_min: time.all_day ? 0 : (b.remindMin ?? DEFAULT_REMIND),
+    remind_min: reminder(!!time.all_day, b.remindMin ?? (time.all_day ? 0 : DEFAULT_REMIND)),
     created_at: now,
     updated_at: now,
   });
@@ -482,7 +487,8 @@ export async function updateMeeting(user: Identity, input: Parameters<typeof upd
       rrule: rule ? JSON.stringify(rule) : null,
       starts_at,
       ends_at,
-      remind_min: time.all_day ? 0 : (b.remindMin ?? m.remind_min),
+      remind_min: // Left out it stays, except where a whole day becomes a time or back.
+    reminder(!!time.all_day, b.remindMin ?? (!!time.all_day === !!m.all_day ? m.remind_min : 0)),
       sequence: sql`${schedMeetingsTable.sequence} + ${shown || removed.length ? 1 : 0}`,
       updated_at: now,
     })

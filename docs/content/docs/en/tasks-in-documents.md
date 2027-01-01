@@ -8,7 +8,7 @@ Tasks right in the text: tick them off, assign them to a person, give them a due
 
 ## Tasks with assignee and date
 
-To give a task (`/todo` or `[]` + space) to someone, type `@` in its line – people come first, you at the top. They show as a profile picture before the date; click it to **Remove assignee**. {since=0.14.0} They are notified and find it under **My tasks**. Older tasks with `@Anna` in the text stay assigned to her. Set a date with the calendar button in the toolbar or the text menu (select text or right-click → **Due date**). It shows as a chip at the end of the line (highlighted today, red when overdue); click it to change it or **Remove date**. A new task made with <kbd>Enter</kbd> starts without a date.
+To give a task (`/todo` or `[]` + space) to someone, type `@` in its line – people come first, you at the top. {since=0.17.1} When someone can't see the page, Flowplan says so: share it first. They show as a profile picture before the date; click it to **Remove assignee**. {since=0.14.0} They are notified and find it under **My tasks**. Older tasks with `@Anna` in the text stay assigned to her. Set a date with the calendar button in the toolbar or the text menu (select text or right-click → **Due date**). It shows as a chip at the end of the line (highlighted today, red when overdue); click it to change it or **Remove date**. A new task made with <kbd>Enter</kbd> starts without a date.
 
 **Dates while typing:** {since=0.14.0} End a task with a date – "Report tomorrow", "in 3 days", "every Monday" – and a chip offers it: <kbd>Enter</kbd>, <kbd>Tab</kbd> or a click set the due date (or repeat) and remove the words, <kbd>Esc</kbd> keeps them. Same words as **Add a task …**, without times.
 
@@ -92,7 +92,7 @@ In Markdown a rule is written as in Obsidian Tasks, before the date: `- [ ] Bins
 
 ## Reminders for pages {since=0.13.0}
 
-**⋯ → Remind me …** in a page's menu (for a record: in its **⋯** menu or the right-click menu in the table) reminds you of the page at a time you choose: **In 1 hour**, **Tomorrow, 9:00**, **Next Monday, 9:00** or **Custom …** with date and time, in your device's time zone. At that minute a **Page reminders** notification arrives with your optional note (as set under [notifications](/notifications)); a click opens the page.
+**⋯ → More → Remind me …** in a page's menu (for a record: in its **⋯** menu or the right-click menu in the table) reminds you of the page at a time you choose: **In 1 hour**, **Tomorrow, 9:00**, **Next Monday, 9:00** or **Custom …** with date and time, in your device's time zone. At that minute a **Page reminders** notification arrives with your optional note (as set under [notifications](/notifications)); a click opens the page.
 
 Reminders are private: not seen by others, not in the page's activity. **My reminders** at the top of **My tasks** lists your open ones, soonest first – change the time or note, open the page or delete one. Without read access by then, or with the page in the trash, it lapses unseen; reminders of [archived pages](/archive-and-upkeep) still arrive. Deleting the page for good removes them.
 
@@ -100,7 +100,7 @@ Reminders are private: not seen by others, not in the page's activity. **My remi
 
 ## Moving tasks to a database {since=0.11.1}
 
-To move a document's tasks into a task database: **⋯** → **Move tasks to a database …** (only for documents with tasks that you may edit). Choose a database you may add records to and map the fields:
+To move a document's tasks into a task database: **⋯ → More** → **Move tasks to a database …** (only for documents with tasks that you may edit). Choose a database you may add records to and map the fields:
 
 - The task's text becomes the title, further paragraphs below it the record's content.
 - **Done** goes into a status (you pick the option for done and for open tasks) or a checkbox. Cancelled tasks count as done, "In progress" and "Deferred" as open.

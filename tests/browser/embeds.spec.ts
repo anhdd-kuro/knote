@@ -1,6 +1,6 @@
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { expect } from "@playwright/test";
-import { startWriting } from "./phone-bar";
+import { startWriting, arrived, press } from "./phone-bar";
 
 fixedToolbarTest("embeds from several providers are inserted, stored and published", async ({
   page,
@@ -37,12 +37,11 @@ fixedToolbarTest("embeds from several providers are inserted, stored and publish
     await page
       .getByRole("button", { name: "Block hinzufügen", exact: true })
       .click();
-    await page.locator(".slash-menu").getByRole("option", { name: /^Einbetten / }).first().click();
+    await press((await arrived(page.locator(".slash-menu"))).getByRole("option", { name: /^Einbetten / }).first());
     const dialog = page.getByRole("dialog", { name: "Inhalt einbetten" });
     await dialog.getByLabel(/^Link/).fill(url);
-    await dialog
-      .getByRole("button", { name: "Einbetten", exact: true })
-      .click();
+    await arrived(dialog);
+    await press(dialog.getByRole("button", { name: "Einbetten", exact: true }));
     await expect(dialog).toHaveCount(0);
   };
   const content = page.getByLabel("Dokumentinhalt", { exact: true });
@@ -61,10 +60,11 @@ fixedToolbarTest("embeds from several providers are inserted, stored and publish
   await page
     .getByRole("button", { name: "Block hinzufügen", exact: true })
     .click();
-  await page.locator(".slash-menu").getByRole("option", { name: /^Einbetten / }).first().click();
+  await press((await arrived(page.locator(".slash-menu"))).getByRole("option", { name: /^Einbetten / }).first());
   const dialog = page.getByRole("dialog", { name: "Inhalt einbetten" });
   await dialog.getByLabel(/^Link/).fill("http://example.com/video/1");
-  await dialog.getByRole("button", { name: "Einbetten", exact: true }).click();
+  await arrived(dialog);
+  await press(dialog.getByRole("button", { name: "Einbetten", exact: true }));
   await expect(page.getByText(/Nur öffentliche HTTPS-Adressen/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect

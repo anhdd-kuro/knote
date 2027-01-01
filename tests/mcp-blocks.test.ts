@@ -119,6 +119,7 @@ test("read_page writes every phase-1 block as a directive, and a section round t
       `<div data-link-card="https://example.org/a" data-link-title="Beispiel" data-link-provider="example.org" data-link-description="Eine Seite" data-link-image="https://example.org/a.png"></div>` +
       `<div data-columns="true"><div data-column="true" data-width="40"><p>Links</p></div><div data-column="true" data-width="60"><ul><li><p>Rechts</p></li></ul></div></div>` +
       `<div data-toc-block="2"></div><div data-sub-pages='{"depth":2,"sort":"title"}'></div>` +
+      `<div data-library-nav='{"book":"${handbook}","view":"covers"}'></div>` +
       `<div data-page-embed="/#page=${handbook}" data-embed-block="h-setup" data-embed-heading="Einrichtung" data-embed-v="1"></div>` +
       `<div data-synced-block="${synced}"></div>` +
       `<div data-query-block='{"v":1,"source":"${tasksDb}"}'></div>` +
@@ -134,6 +135,7 @@ test("read_page writes every phase-1 block as a directive, and a section round t
   assert.match(markdown, /::::columns\n:::column\{width=40\}\nLinks\n:::\n:::column\{width=60\}\n- Rechts\n:::\n::::/);
   assert.match(markdown, /::toc\{depth=2\}/);
   assert.match(markdown, /::subpages\{depth=2 sort=title\}/);
+  assert.match(markdown, new RegExp(`::library\\{book=${handbook} view=covers\\}`));
   assert.match(markdown, new RegExp(`::embed\\[Handbuch\\]\\{page=${handbook} section=h-setup heading=Einrichtung\\}`));
   assert.match(markdown, new RegExp(`::synced\\{id=${synced}\\}`));
   assert.match(markdown, /::query\{mode=items\}/);
@@ -143,7 +145,7 @@ test("read_page writes every phase-1 block as a directive, and a section round t
   await ok(benMcp, "update_page", { pageId: doc, section: "Oben", markdown: section, revision });
   assert.equal((await read(benMcp, doc)).markdown, markdown);
   const after = await html(doc);
-  for (const part of [`data-mention="${ben.id}"`, "@Benjamin", 'data-status-badge="green"', "data-spoiler", 'data-link-card="https://example.org/a"', 'data-link-image="https://example.org/a.png"', 'data-width="40"', 'data-toc-block="2"', "data-sub-pages", 'data-embed-block="h-setup"', `data-synced-block="${synced}"`, "data-query-block", 'data-linked-database="ld1"'])
+  for (const part of [`data-mention="${ben.id}"`, "@Benjamin", 'data-status-badge="green"', "data-spoiler", 'data-link-card="https://example.org/a"', 'data-link-image="https://example.org/a.png"', 'data-width="40"', 'data-toc-block="2"', "data-sub-pages", "data-library-nav", 'data-embed-block="h-setup"', `data-synced-block="${synced}"`, "data-query-block", 'data-linked-database="ld1"'])
     assert.ok(after.includes(part), part);
   assert.equal(after, before);
   // The whole text written back keeps them too; a change next to them as well.
@@ -163,6 +165,7 @@ test("create_page writes each directive as its node", async () => {
       "::toc",
       "::subpages{depth=3 sort=updated}",
       "::recent{scope=workspace limit=5}",
+      `::library{shelf=${team}}`,
       "![[Handbuch#Einrichtung]]",
       `::embed{page=${handbook}}`,
       "\\::toc stays text, and so does :unknown[x]",
@@ -182,6 +185,7 @@ test("create_page writes each directive as its node", async () => {
   assert.match(stored, /data-toc-block="3"/);
   assert.match(stored, /data-sub-pages="\{&quot;depth&quot;:3,&quot;sort&quot;:&quot;updated&quot;\}"/);
   assert.match(stored, /data-recent-pages="\{&quot;scope&quot;:&quot;workspace&quot;,&quot;limit&quot;:5,&quot;journal&quot;:false\}"/);
+  assert.match(stored, new RegExp(`data-library-nav="\\{&quot;shelf&quot;:&quot;${team}&quot;,&quot;view&quot;:&quot;list&quot;\\}"`));
   assert.match(stored, new RegExp(`data-page-embed="/#page=${handbook}"[^>]*data-embed-heading="Einrichtung"`));
   assert.equal(stored.match(/data-page-embed=/g)?.length, 2);
   assert.match(stored, /::toc stays text, and so does :unknown\[x\]/);
@@ -191,6 +195,29 @@ test("create_page writes each directive as its node", async () => {
   const { markdown } = await read(benMcp, created);
   assert.match(markdown, new RegExp(`:mention\\[Ana\\]\\{user=${ana.id}\\}`));
   assert.match(markdown, /::recent\{scope=workspace limit=5\}/);
+});
+
+test("columns: four, and columns in a column written and read back; a third level says why not (#1955)", async () => {
+  const four = "::::columns\n" + ["Eins", "Zwei", "Drei", "Vier"].map((x) => `:::column\n${x}\n:::\n`).join("") + "::::";
+  const inner = "::::columns\n:::column{width=30}\nInnen eins\n:::\n:::column{width=70}\nInnen zwei\n:::\n::::";
+  const nested = `::::::columns\n:::::column\nOben\n\n${inner}\n:::::\n:::::column\nDaneben\n:::::\n::::::`;
+  const { id: created } = await ok(benMcp, "create_page", { workspaceId: wid, spaceId: team, title: "Spalten", markdown: `${four}\n\n${nested}` });
+  const stored = (await html(created)).replace(/ (class|data-block-id)="[^"]*"/g, "");
+  const box = (...x: string[]) => `<div data-columns="true">${x.map((i) => `<div data-column="true">${i}</div>`).join("")}</div>`;
+  assert.ok(stored.includes(box("<p>Eins</p>", "<p>Zwei</p>", "<p>Drei</p>", "<p>Vier</p>")), stored);
+  assert.match(stored, /<p>Oben<\/p><div data-columns="true"><div data-width="30" data-column="true"><p>Innen eins<\/p><\/div><div data-width="70" data-column="true"><p>Innen zwei<\/p><\/div><\/div><\/div><div data-column="true"><p>Daneben<\/p>/);
+  const { markdown } = await read(benMcp, created);
+  assert.ok(markdown.includes(four) && markdown.includes(nested), markdown);
+  // Written back: the same.
+  await ok(benMcp, "update_page", { pageId: created, markdown: markdown.replace(/^# Spalten\n\n/, "") });
+  assert.equal((await read(benMcp, created)).markdown, markdown);
+  const deeper = `::::::::columns\n:::::::column\n${nested}\n:::::::\n:::::::column\nX\n:::::::\n::::::::`;
+  const third = await call(benMcp, "update_page", { pageId: created, markdown: deeper });
+  assert.equal(third.error, true);
+  assert.match(third.text, /one level deep/);
+  const five = await call(benMcp, "update_page", { pageId: created, markdown: four.replace(/::::$/, ":::column\nFünf\n:::\n::::") });
+  assert.match(five.text, /two to four/);
+  assert.equal((await read(benMcp, created)).markdown, markdown);
 });
 
 test("journal days as mentions: today's entry, other days only when they exist", async () => {
@@ -234,7 +261,7 @@ test("rights: mentions, embeds and placeholders are checked like in the editor",
   // Malformed blocks say what is wrong.
   const columns = await call(benMcp, "update_page", { pageId: doc, markdown: "::::columns\n:::column\nNur eine\n:::\n::::" });
   assert.equal(columns.error, true);
-  assert.match(columns.text, /two or three/);
+  assert.match(columns.text, /two to four/);
   const card = await call(benMcp, "update_page", { pageId: doc, markdown: "::linkcard{url=http://plain.example}" });
   assert.equal(card.error, true);
   assert.match(card.text, /https/);
@@ -317,6 +344,11 @@ test("file blocks and outside embeds survive read_page and update_page; ::file s
   const made = await html(fresh);
   assert.match(made, new RegExp(`data-pdf="${url(pdf)}" data-title="58 SST.pdf"[^>]*data-display="full"`));
   assert.match(made, /data-sheet-file="true" data-title="Tabelle"/);
+  // A PDF with all its pages (#2001), written and read back.
+  const stacked = await page("Flipcharts");
+  await ok(benMcp, "update_page", { pageId: stacked, markdown: `::file{id=${pdf} display=pages}` });
+  assert.match(await html(stacked), /class="pdf-block" data-display="pages"/);
+  assert.ok((await read(benMcp, stacked)).markdown.includes(`{id=${pdf} display=pages}`));
   assert.match(made, new RegExp(`<audio[^>]*src="${url(audio)}"`));
   assert.match(made, /<li>.*data-office-file/s);
 
@@ -328,6 +360,7 @@ test("file blocks and outside embeds survive read_page and update_page; ::file s
     ["::file[x.pdf]", /id=/],
     [`::file{id=${pdf} size=3}`, /size/],
     [`::file{id=${pdf} width=33}`, /33/],
+    [`::file{id=${sheet} display=pages}`, /PDF/],
     ["::embed{url=https://www.youtube-nocookie.com/embed/abcdefghijk}", /Einbettung|embed/],
   ] as const) {
     const refused = await call(benMcp, "update_page", { pageId: fresh, markdown });

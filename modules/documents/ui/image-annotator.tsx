@@ -78,6 +78,7 @@ import {
   type Shape,
 } from "@/modules/documents/image-markup-edit";
 import { Modal } from "@/modules/ui/ui/ui";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { shortcutLetter } from "@/modules/ui/keymap";
 
 export { parseShapes, shapeHit, type Shape };
@@ -197,6 +198,7 @@ function ImageForm({
 }) {
   const t = useT();
   const keyHints = useKeyboardHints();
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
   // Markings are drawn on the original; an image without one is its own.
   const base = original || src;
   const currentImage = useDocumentScope(base);
@@ -216,6 +218,9 @@ function ImageForm({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const marks = history.shapes;
+  // Undoing everything gives back the very list it opened with.
+  const [opened] = useState(marks);
+  const dirty = !busy && ((marks !== opened && marks.length + opened.length > 0) || !!typing?.text.trim());
   const current = selected !== null && selected < marks.length ? selected : null;
   // How the image fits the dialog, and the zoom and pan inside that frame.
   const [layout, setLayout] = useState<Layout>({ fit: 1, width: 0, height: 0 });
@@ -1043,9 +1048,9 @@ function ImageForm({
     }
   }
   return (
-    <Modal sheet={false} open wide title={t("Bild markieren", "Mark up image")} onClose={onClose} onEscapeKeyDown={escape}>
+    <Modal sheet={false} open wide title={t("Bild markieren", "Mark up image")} onClose={onClose} dirty={dirty} onEscapeKeyDown={escape}>
       <div className="annotator" inert={busy}>
-        <div className="annotator-tools" role="toolbar" aria-label={t("Werkzeuge", "Tools")}>
+        <div ref={toolbarKeys} className="annotator-tools" role="toolbar" aria-label={t("Werkzeuge", "Tools")}>
           <div role="radiogroup" aria-label={t("Werkzeug", "Tool")}>
             {tools.map(([id, label, icon]) => (
               <button

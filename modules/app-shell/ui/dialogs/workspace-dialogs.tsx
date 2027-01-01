@@ -1,10 +1,11 @@
+import { showToast, showUndo } from "@/modules/ui/ui/toast";
 import { z } from "zod";
 import { FindInPage } from "../find-in-page";
 import { AppPromo } from "@/modules/mobile/ui/app-promo";
 import { setKeymapOverrides, type KeymapOverrides } from "@/modules/ui/keymap";
 import { MarketplaceReceiver } from "@/modules/editor-kit/ui/marketplace";
-import { Modal, api } from "@/modules/ui/ui/ui";
-import { subspaceHash } from "@/modules/workspaces/subspace-tree";
+import { api } from "@/modules/ui/ui/ui";
+import { spaceAncestors, subspaceHash } from "@/modules/workspaces/subspace-tree";
 import { PrintDialogHost } from "@/modules/import-export/ui/print-dialog";
 import { meetingHash } from "@/modules/shared/meeting-rules";
 import { SIDE_DOCK_ROOT } from "@/modules/ui/side-panel";
@@ -15,7 +16,7 @@ import { CommandPalette, KeyboardShortcuts, SpacePublishDialog, SpaceExportDialo
 import { runWorkspaceAction, refreshFailed } from "../background-tasks";
 import { BulkMoveDialog } from "../page-selection/bulk-move-dialog";
 import type { ShellModel } from "../shell-model";
-import type { Bootstrap } from "@/modules/shared/types";
+import type { Bootstrap, Space } from "@/modules/shared/types";
 const runCommand = (body: Parameters<typeof api>[1]) => api("/api/command", body);
 // No record parents in the bootstrap: one empty list, so lookups over it
 // stay cached (modules/document-model/page-path.ts).
@@ -34,7 +35,7 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
   const { newCollection } = navigation;
   const { desktopOfflineAsk, offlineKeep, setDesktopOfflineAsk } = offlineSetup;
   const { openPage } = pageOpening;
-  const { bulkIntoDatabase, bulkPages, bulkSearch, bulkTargets, submitBulkMove } = pageSelection;
+  const { bulkIntoDatabase, bulkSearch, bulkTargets, submitBulkMove } = pageSelection;
   const { mayEdit } = pageView;
   const { attachPalette, paletteMounted } = paletteHandle;
   const { connectingCalendar, newChat, newSubspace, planning, setCollectionDraft, setConnectingCalendar, setNewChat, setNewSubspace, setPlanning } = places;
@@ -46,7 +47,21 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
   const { chatShown, mayPlanMeetings } = sidebarTabState;
   const { onPaletteOpened } = startChecklist;
   const { folds } = treeFolds;
-  const { activePages } = view;
+  const { activePages, manageableSpaces } = view;
+  const spaceMoved = (space: Space, to: { id: string | null; name: string }, back: boolean) => {
+    const reveal = (parentId: string | null | undefined) => {
+      const parent = boot.spaces.find((sp) => sp.id === parentId);
+      if (!parent) return;
+      const chain = [parent, ...spaceAncestors(boot.spaces, parent)];
+      folds.change(Object.fromEntries(chain.map((sp) => (sp.parent_id ? [`so:${sp.id}`, true] : [`s:${sp.id}`, false]))));
+    };
+    reveal(to.id);
+    const text = to.id ? t(`„${space.name}“ liegt jetzt in „${to.name}“.`, `“${space.name}” is now in “${to.name}”.`) : t(`„${space.name}“ liegt jetzt auf der obersten Ebene.`, `“${space.name}” is now at the top level.`);
+    if (!back) { showToast({ text }); return; }
+    showUndo(text, async () => {
+      if (await act({ action: "space.move", workspaceId: boot.workspace.id, spaceId: space.id, parentId: space.parent_id ?? null })) reveal(space.parent_id);
+    });
+  };
   return (
     <>
       {newChat && <ChatNewDialogs ctx={chatCtx} kind={newChat} onClose={() => setNewChat(null)} />}
@@ -211,6 +226,8 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
           manageAccess={boot.workspace.role === "owner"}
           parentName={spaceManager.space.parent_id ? boot.spaces.find((sp) => sp.id === spaceManager.space.parent_id)?.name : undefined}
           pages={activePages.filter((p) => p.space_id === spaceManager.space.id && !p.parent_id && !p.parent_row_id).map((p) => ({ id: p.id, title: p.title }))}
+          mayMove={manageableSpaces.has(spaceManager.space.id) && boot.spaces.some((sp) => sp.id === spaceManager.space.id)}
+          onMoved={(to, back) => spaceMoved(spaceManager.space, to, back)}
           onClose={() => setSpaceManager(null)}
           onDone={refresh}
         />
@@ -232,29 +249,6 @@ export function WorkspaceDialogs({ shell }: { shell: ShellModel }) {
         selectedPages={selectedPages}
         bulkBusy={bulkBusy}
       />
-      <Modal sheet
-        open={bulkDialog === "delete"}
-        onClose={() => setBulkDialog(null)}
-        title={t("Seiten in den Papierkorb", "Move pages to trash")}
-      >
-        <p>
-          {selectedPages.length === 1
-            ? t("1 Seite samt Unterseiten in den Papierkorb verschieben? Freigaben und Veröffentlichungen werden beendet.", "Move 1 page and its sub-pages to the trash? Shares and publications end.")
-            : t(`${selectedPages.length} Seiten samt Unterseiten in den Papierkorb verschieben? Freigaben und Veröffentlichungen werden beendet.`, `Move ${selectedPages.length} pages and their sub-pages to the trash? Shares and publications end.`)}
-        </p>
-        <div className="modal-actions">
-          <button className="button" onClick={() => setBulkDialog(null)}>
-            {t("Abbrechen", "Cancel")}
-          </button>
-          <button
-            className="button danger"
-            disabled={bulkBusy}
-            onClick={() => runWorkspaceAction(bulkPages("delete"))}
-          >
-            {t("In den Papierkorb", "Move to trash")}
-          </button>
-        </div>
-      </Modal>
       {paletteMounted && <CommandPalette
         handle={attachPalette}
         workspaceId={boot.workspace.id}

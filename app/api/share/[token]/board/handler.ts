@@ -8,7 +8,7 @@ import { serverError } from "@/modules/platform/request-context";
 import { z } from "zod";
 import { checkOrigin } from "@/modules/auth/auth";
 import { HttpError } from "@/modules/platform/http-error";
-import { onShutdown } from "@/modules/platform/cluster/runtime";
+import { eventStream } from "@/modules/platform/event-stream";
 import { shareCookieOf, withShareCookie, withShareRequest } from "@/modules/publishing/share-access";
 import { canvasAccess, sharedBoardCursor, syncSharedBoard, watchSharedBoard } from "@/modules/publishing/share-canvas";
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -32,13 +32,10 @@ export async function GET(req: Request, { params }: Context) {
     const unlock = shareCookieOf(req.headers);
     const check = async () => await withShareCookie(unlock, async () => await canvasAccess(token, pageId, "whiteboard"));
     const { page } = await check();
-    const encoder = new TextEncoder();
-    let stop = () => {};
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const send = (chunk: string) => controller.enqueue(encoder.encode(chunk));
+    return eventStream(
+      req,
+      ({ send, stop }) => {
         const unwatch = watchSharedBoard(token, page.id, clientId, send);
-        const forget = onShutdown(() => stop());
         const ping = setInterval(async () => {
           try {
             await check();
@@ -50,28 +47,13 @@ export async function GET(req: Request, { params }: Context) {
             stop();
           }
         }, 15_000);
-        stop = () => {
+        return () => {
           clearInterval(ping);
           unwatch();
-          forget();
-          try {
-            controller.close();
-          } catch {}
         };
-        req.signal.addEventListener("abort", () => stop());
       },
-      cancel() {
-        stop();
-      },
-    });
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "X-Accel-Buffering": "no",
-        "Referrer-Policy": "no-referrer",
-      },
-    });
+      { headers: { "Referrer-Policy": "no-referrer" } },
+    );
   } catch (e) {
     return failure(e);
   }

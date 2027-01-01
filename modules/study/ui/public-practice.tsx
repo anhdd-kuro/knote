@@ -47,14 +47,12 @@ export default function PublicPractice({
   viewId,
   title,
   onClose,
-  onCleared,
 }: {
   token: string;
   pageId: string;
   viewId?: string;
   title: string;
   onClose: () => void;
-  onCleared: () => void;
 }) {
   const t = useT();
   const [zone] = useState(localZone);
@@ -101,11 +99,6 @@ export default function PublicPractice({
       },
     };
   })();
-  const clear = () => {
-    store.clear();
-    onCleared();
-    onClose();
-  };
   const persistent = store.persistent;
   const notice = !noted ? (
     <div className="public-study-note flex flex-wrap items-center gap-y-2 gap-x-2.5 w-[min(45rem,calc(100%-1.75rem))] mt-2 mx-auto mb-0 py-2.5 px-3 border border-border rounded-md [background:var(--surface)] text-[0.92rem]" role="note">
@@ -116,11 +109,6 @@ export default function PublicPractice({
           : t("Dieser Browser speichert keinen Fortschritt – die Übung gilt nur für diese Sitzung. K-Note speichert nichts davon.", "This browser keeps no progress – the practice lasts for this session only. K-Note stores none of it.")}
       </p>
       <span className="no-select inline-flex gap-1.5 ml-auto">
-        {persistent && (
-          <button type="button" className="button compact" onClick={clear}>
-            {t("Fortschritt löschen", "Delete progress")}
-          </button>
-        )}
         <button
           type="button"
           className="button compact primary"

@@ -128,7 +128,7 @@ function KpiTile({ href, icon: TileIcon, label, value, unit, delta, note, tone, 
       className={cn(
         "mon-kpi @container/mon-kpi display-grid grid-rows-[auto_auto_1fr] gap-0.5 min-w-0 pt-3 px-3.5 pb-[0.6875rem] border rounded-[0.75rem] bg-background bg-position-[initial] text-foreground no-underline",
         "[@container_mon-kpis_(38.75rem<width<=65rem)]:[grid-column:span_2] [@container_mon-kpis_(38.75rem<width<=65rem)]:nth-[n+4]:[grid-column:span_3] [@container_mon-kpis_(width<=38.75rem)]:last:col-span-full",
-        tone ? "border-figures-error" : "border-border hover-any:border-tile-edge-strong",
+        tone ? "border-figures-error" : "border-border hover:border-tile-edge-strong",
       )}
       href={href}
     >

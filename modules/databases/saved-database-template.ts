@@ -9,6 +9,7 @@ import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { field, view } from "./database-schema";
 
 export const savedRowTemplateSchema = z.object({
+  id: z.string().uuid().optional(),
   name: z.string().min(1).max(500),
   cells: z.record(z.string(), z.unknown()),
   html: z.string().max(2_000_000),

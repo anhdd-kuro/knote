@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Info, LockKey, LockKeyOpen } from "@phosphor-icons/react";
 import { E2eeSetupDialog, E2eeUnlockDialog } from "@/modules/auth/ui/e2ee";
-import { useE2ee } from "@/modules/auth/ui/e2ee-store";
+import { useE2ee, knownIdentity } from "@/modules/auth/ui/e2ee-store";
 import { slot } from "@/modules/ui/host-slots";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Modal, reportError } from "@/modules/ui/ui/ui";
@@ -197,7 +197,7 @@ export function FolderTargetDialog({
     setBusy(true);
     setError("");
     try {
-      if (route?.device && !e2ee.unlocked) return setKeys(e2ee.identity === null ? "setup" : "unlock");
+      if (route?.device && !e2ee.unlocked) return setKeys((await knownIdentity()) === null ? "setup" : "unlock");
       rememberMoveTarget(workspaceId, value);
       if (route?.device) {
         // Goes on in the panel at the bottom, also with this dialog closed.

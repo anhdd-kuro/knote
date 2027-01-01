@@ -1,4 +1,6 @@
 "use client";
+import { serverMessage } from "@/modules/i18n/server-message";
+import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useOnce } from "@/modules/ui/ui/use-once";
 import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { mailCardNode } from "@/modules/mail/ui/mail-card-view";
@@ -10,14 +12,15 @@ import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { TaskStatusMenu, type TaskStatusTarget } from "@/modules/editor-kit/ui/task-status-menu";
 import { DocumentOutline, OutlineToggle, useOutline } from "@/modules/documents/ui/document-outline";
-import { chatTextToHtml, looksLikeChatText, mathFromPastedHtml, plainLines } from "@/modules/documents/chat-paste";
+import { chatTextToHtml, looksLikeChatText, mathFromPastedHtml, plainLines, listsFromWordHtml } from "@/modules/documents/chat-paste";
 import { classifyError, describeError, kindForStatus } from "@/modules/shared/error-kinds";
 import { reveal } from "@/modules/ui/motion";
 import { nativeScan, nativeScanAvailable } from "@/modules/ui/native-app";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { layerHost } from "@/modules/ui/ui/layer-host";
+import { layerHost, takeTextEscape } from "@/modules/ui/ui/layer-host";
 import type { BlockHit as BlockSearchHit } from "@/modules/documents/block-links";
 import { MentionPicker, linkJournalDay, type MentionChoice, type ReferenceOptionProps } from "@/modules/documents/ui/mention-picker";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { DateChipDialog } from "@/modules/documents/ui/date-chip-dialog";
 import { DATE_CHIP, DateChip, chipValue } from "@/modules/document-model/date-chip-node";
 import type { DateChipValue } from "@/modules/document-model/date-chip";
@@ -100,7 +103,8 @@ import {
 } from "@/modules/document-model/block-ids";
 import { BlockIds, HeadingLinks } from "@/modules/document-model/block-ids-plugin";
 import { showToast, showUndo } from "@/modules/ui/ui/toast";
-import { documentStoreName, markUnsent, rescueOlderGenerations } from "@/modules/documents/ui/unsent-rescue";
+import { documentStoreName, DOCUMENT_FORMAT, formatHeaders } from "@/modules/shared/document-format";
+import { markUnsent, rescueOlderGenerations } from "@/modules/documents/ui/unsent-rescue";
 import { accountHeaders, openWriter, type Writer } from "@/modules/unsent/ui/unsent-store";
 import { noteLocked } from "@/modules/page-locks/unlock-signal";
 import { copyImage } from "@/modules/documents/copy-image";
@@ -110,14 +114,11 @@ import { queueDrawingStart } from "@/modules/ui/ui/ink/drawing-start";
 import { newDrawBlockId } from "@/modules/document-model/draw-block-node";
 import { Select } from "@/modules/ui/ui/select";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import {
   FlowCode,
-  highlightColors,
   Subscript,
   Superscript,
   TextColor,
-  textColors,
 } from "@/modules/document-model/text-marks";
 import { embedFromUrl } from "@/modules/document-model/embed-providers";
 import { nextcloudShareOf } from "@/modules/shared/nextcloud-links";
@@ -149,11 +150,11 @@ import { subPageCreator } from "@/modules/documents/ui/sub-page-create";
 import { insertNewDatabase, type NewDatabaseView } from "@/modules/databases/ui/new-database-block";
 import { HeadingFolds } from "@/modules/editor-kit/heading-folds-plugin";
 import { SlashHint, showSlashHint } from "@/modules/editor-kit/slash-hint-plugin";
-import { togglesAround, withTitleFocus } from "@/modules/document-model/toggle-view";
+import { togglesAround, withTitleFocus, undoInTitle } from "@/modules/document-model/toggle-view";
 import { toggleDocumentKey } from "@/modules/document-model/toggle-memory";
 import { Tab, Tabs } from "@/modules/document-model/tabs-block";
 import { newTabs } from "@/modules/document-model/tabs-commands";
-import { ColumnKeys, insideColumn } from "@/modules/document-model/columns-block";
+import { ColumnKeys, MAX_COLUMNS, MAX_COLUMN_LEVELS, NESTED_COLUMNS, columnLevel } from "@/modules/document-model/columns-block";
 import { ShortcutBlockquote } from "@/modules/documents/quote-shortcut";
 import { quoteShortcut } from "@/modules/documents/quote-shortcut-pref-client";
 import { useFormattingToolbar } from "@/modules/documents/toolbar-pref-client";
@@ -191,6 +192,8 @@ import { NodeSelection, Selection, TextSelection, type Transaction, type EditorS
 import { ReplaceStep } from "@tiptap/pm/transform";
 import { useEditor, EditorContent, useEditorState } from "@tiptap/react";
 import { CLIP_TYPE, clipFileName, clipHref, getClip, registerClipTarget, trackClipTarget, type PdfClip } from "@/modules/ui/pdf-clip";
+import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
+import { NativeUndo } from "@/modules/document-model/native-undo";
 import StarterKit from "@tiptap/starter-kit";
 import { SafeCommands } from "@/modules/document-model/safe-commands";
 import TaskList from "@tiptap/extension-task-list";
@@ -212,10 +215,11 @@ import { TaskDateSuggest, useTaskDateSuggest } from "@/modules/tasks/ui/task-dat
 import { TagSuggest, useTagSuggest } from "@/modules/documents/ui/tag-mention-suggest";
 import { TagMentionView, useMentionTags } from "@/modules/documents/ui/tag-mention-view";
 import { RecordValueView } from "@/modules/documents/ui/record-value-view";
-import { RECORD_VALUE, recordValueHref } from "@/modules/document-model/record-value-node";
+import { RECORD_VALUE, recordValueHref, suitableProperty } from "@/modules/document-model/record-value-node";
+import { RecordValueInput, type OwnRecord } from "@/modules/editor-kit/record-value-input";
 import { tagsForPage } from "@/modules/document-model/tag-mention";
 import { useTagOptions } from "@/modules/document-model/ui/tag-options-context";
-import { AlignMenu, HeadingMenu, ListMenu, ToolbarGroupMenu, ToolbarMoreMenu, type ToolbarGroupEntry } from "@/modules/documents/ui/format-menus";
+import { AlignMenu, ColourItems, FormatMenuContent, HeadingMenu, ListMenu, ToolbarGroupMenu, ToolbarMoreMenu, type ToolbarGroupEntry } from "@/modules/documents/ui/format-menus";
 import { ToolbarDropdown } from "@/modules/ui/ui/toolbar-dropdown";
 import { readSlashRecents, rememberSlashCommand, slashSections, SUB_PAGE_KEYWORDS, type SlashSection } from "@/modules/editor-kit/slash-commands";
 import type { SaveStatus } from "@/modules/document-model/save-status";
@@ -248,6 +252,8 @@ import {
   Books,
   CheckSquare,
   Quotes,
+  LinkSimple,
+  TextAa,
   Code,
   CodeSimple,
   Image as ImageIcon,
@@ -320,7 +326,7 @@ import { calloutDescriptions, calloutLabels } from "@/modules/document-model/cal
 import { pageLocationHash, parsePageLocation } from "@/modules/ui/page-location";
 import { withPdfView } from "@/modules/documents/ui/pdf-node";
 import { LiveFileNames } from "@/modules/files/ui/file-live-names";
-import type { Page, MemberProfile } from "@/modules/shared/types";
+import type { Page, MemberProfile, Field } from "@/modules/shared/types";
 import { relatedRecordsView } from "@/modules/database-model/this-record";
 import {
   mathNodeViews,
@@ -349,7 +355,7 @@ import { PageBreak } from "@/modules/document-model/page-break-node";
 import { compressImage } from "@/modules/files/image-compress";
 import { primePlaceholder } from "@/modules/files/ui/image-placeholder";
 import { imagePlaceholderView } from "@/modules/documents/ui/image-placeholder-view";
-import { LAZY_IMAGE, viewedImageNodeView, viewedImageNodeViews } from "@/modules/documents/ui/image-view-node";
+import { handlesWhileEditable, LAZY_IMAGE, viewedImageNodeView, viewedImageNodeViews } from "@/modules/documents/ui/image-view-node";
 import { boardFileName } from "@/modules/shared/whiteboard-file-name";
 import { Authorship, authorshipKey, type AuthorShares } from "@/modules/documents/authorship-plugin";
 import { authorColor, authorColors } from "@/modules/document-model/authorship";
@@ -361,11 +367,12 @@ import { beginUndoStep } from "@/modules/editor-kit/node-target";
 import { applyLinkEdit, linkTarget, removeLink, targetFits, type LinkTarget } from "@/modules/documents/link-edit";
 import { BlockDirectionExtension } from "@/modules/document-model/text-direction";
 import { HeadingLevels } from "@/modules/editor-kit/heading-levels";
-import { BlockColorAttribute, blockColorLabels } from "@/modules/document-model/block-colors";
+import { BlockColorAttribute } from "@/modules/document-model/block-colors";
 import { blockForInsert, blockRange, emptyBlockNear } from "@/modules/document-model/document-blocks";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { ListTidy, TabStaysInText } from "@/modules/document-model/list-tidy";
-import { PageLinkIcons } from "@/modules/editor-kit/ui/page-link-icons";
+import { PageLinkIcons, tabIconOptions } from "@/modules/editor-kit/ui/page-link-icons";
+import { TabsTools } from "@/modules/documents/ui/tabs-tools";
 import { VocabularyMarks } from "@/modules/vocabulary/ui/vocabulary-plugin";
 import { withoutVocabularyMarks } from "@/modules/shared/vocabulary-mark";
 import { ImeGuards } from "@/modules/document-model/ime-guard";
@@ -394,6 +401,7 @@ function caretAnchor(view: { dom: Element; state: { selection: { from: number } 
     return null;
   }
 }
+import { LiveSource } from "@/modules/ui/ui/live-source";
 // Blocks of the toolbar (#292) that go in at the caret, not in a block of
 // their own: they belong in the sentence.
 // Delay of a save after a change: with others in the document, and alone (#515).
@@ -526,6 +534,7 @@ type DocumentEditorProps = {
   draft?: EditorDraft;
   // The draft of a template: it cannot hold a database of its own.
   templateDraft?: boolean;
+  recordFields?: Pick<Field, "id" | "name" | "type">[];
   // "Als Markdown bearbeiten": the page as Markdown instead of the editor.
   source?: boolean;
   // Why the source can only be read (locked page …), if so.
@@ -617,10 +626,10 @@ const editorImage = () => AnnotatedImage.extend({
   addNodeView() {
     const render = this.parent?.();
     const resize = this.options.resize && this.options.resize.enabled ? this.options.resize : false;
-    return viewedImageNodeViews(
+    return handlesWhileEditable(viewedImageNodeViews(
       imagePlaceholderView(render ? commentMarkedNodeView(render, "img") : null),
       commentMarkedNodeView(viewedImageNodeView(resize && { directions: resize.directions, minWidth: resize.minWidth }, this.options.HTMLAttributes), "img"),
-    );
+    ));
   },
 });
 
@@ -651,6 +660,7 @@ function TiptapSession({
   readOnlyHint,
   templateDraft,
   emptyStart,
+  recordFields,
   onSourceClose,
   draft,
   captionNumbers = false,
@@ -688,7 +698,6 @@ function TiptapSession({
   }, [actionFailed]);
   // The swatches' names, translated (#1294).
   const keyHints = useKeyboardHints();
-  const colorNames = blockColorLabels(t);
   const locale = useLocale();
   // On a phone the toolbar docks above the on-screen keyboard; a button at
   // its end closes the keyboard to see what it covered (#120).
@@ -703,6 +712,12 @@ function TiptapSession({
   // click or focus in the text. Not on a touch phone: there it is the
   // keyboard's row (with "hide keyboard").
   const [toolbarResting, setToolbarResting] = useState(false);
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
+  const ownRecord = useMemo<OwnRecord | null>(
+    () => (rowId && recordFields ? { pageId, rowId, fields: recordFields.filter(suitableProperty) } : null),
+    [pageId, rowId, recordFields],
+  );
+  const typedRecord = useLiveRef(templateDraft ? null : ownRecord);
   const lastPointer = useRef(0);
   const noteInteraction = (event: SyntheticEvent) => {
     const target = event.target;
@@ -1106,6 +1121,8 @@ function TiptapSession({
         // Rows and columns of tables: move and duplicate the selected ones (#240).
         TableShortcuts,
         PlainNewLine,
+        PlainTextCopy,
+        NativeUndo,
         TaskList,
         FlowTaskItem.configure({ nested: true, translate: t, onStatusMenu: (pos, anchor, state) => setStatusMenu({ task: holdNode(state, pos), anchor }), readOnlyHint: bindings.readOnlyHint }),
         ListTidy,
@@ -1158,14 +1175,12 @@ function TiptapSession({
           // Loaded when they come near the screen, decoded off the main
           // thread (modules/documents/ui/image-view-node.ts LAZY_IMAGE).
           HTMLAttributes: LAZY_IMAGE,
-          resize: editable
-            ? {
-                enabled: true,
-                directions: ["left", "right", "bottom-left", "bottom-right"],
-                minWidth: 60,
-                alwaysPreserveAspectRatio: true,
-              }
-            : false,
+          resize: {
+            enabled: true,
+            directions: ["left", "right", "bottom-left", "bottom-right"],
+            minWidth: 60,
+            alwaysPreserveAspectRatio: true,
+          },
         }),
         // Captions below images, tables and code (modules/document-model/block-captions.ts),
         // numbered when the page says so.
@@ -1203,7 +1218,7 @@ function TiptapSession({
         // The query block (#808): its results and settings load on demand.
         QueryBlockNodeView.configure({ pageId }),
         // Table of contents, sub-pages, recently updated, status badge (#807).
-        ...pageBlockNodes(pageId),
+        ...pageBlockNodes(pageId, rowId),
         // Live embeds of pages and sections (#809): the content loads on demand.
         PageEmbedNodeView.configure({ pageId, pages: () => bindings.linked().pages }),
         PluginBlockView.configure({ pageId, rowId, title: () => bindings.linked().pages.find((p) => p.id === pageId)?.title || "" }),
@@ -1216,6 +1231,7 @@ function TiptapSession({
         TagMentionView,
         // Properties of records (#1885): their current values, a click opens the record.
         RecordValueView,
+        RecordValueInput.configure({ record: () => typedRecord.current }),
         // Dates (#983): a click opens the chip's dialog.
         DateChip.configure({ onOpen: bindings.openDateChip }),
         // The linked page's or record's own icon in front of the link (#96).
@@ -1237,10 +1253,11 @@ function TiptapSession({
         // Tabs (#272): the tab shown is remembered per person and device,
         // like closed toggles; a deleted tab can be taken back.
         Tabs.configure({
+          ...tabIconOptions,
           storageKey: embedded || !pageId ? null : toggleDocumentKey(userId, pageId, rowId),
           onTabDeleted: (title, undo) => showUndo(t(`Tab „${title}“ gelöscht`, `Tab “${title}” deleted`), undo),
         }),
-        Tab,
+        Tab.configure(tabIconOptions),
         withPdfView(Media, { pageId, rowId }),
         // Images and links that name a renamed file show its current name (#1143).
         LiveFileNames,
@@ -1286,7 +1303,7 @@ function TiptapSession({
           return view.dragging?.move ? fresh : withoutTakenBlockIds(fresh, view.state.doc);
         },
         // Formulas rendered with KaTeX on copied pages come back as LaTeX.
-        transformPastedHTML: (html) => mathFromPastedHtml(withoutVocabularyMarks(html)),
+        transformPastedHTML: (html) => mathFromPastedHtml(listsFromWordHtml(withoutVocabularyMarks(html))),
         attributes: {
           class: "document-editor",
           "aria-label": t("Dokumentinhalt", "Document content"),
@@ -1827,6 +1844,13 @@ function TiptapSession({
   // (this cleanup runs before the children's), so that redraw touches
   // nothing on screen. Mounted again (React's development double run), it
   // goes back to its place.
+  useSubscription(() => {
+    if (!editor || !editable) return () => {};
+    return takeTextEscape(
+      () => (editor.isDestroyed ? null : editor.view),
+      () => slashState.current?.mode === "inline" || calcHintShown(editor.state),
+    );
+  }, [editor, editable]);
   const detached = useRef<{ dom: HTMLElement; parent: Node; next: Node | null } | null>(null);
   useLayoutSync(() => {
     if (!editor || editor.isDestroyed) return;
@@ -2079,7 +2103,8 @@ function TiptapSession({
         // and goes out after the next unlock.
         if (sessionEnded() || (e instanceof ApiError && e.status === 423)) onStatus("unsaved");
         else {
-          onStatus(!navigator.onLine ? (notKept.current ? "not-kept" : "saved-offline") : away || !unsaved ? "retrying" : "failed");
+          const waiting = unsaved || marked.current || pending.current.length > 0 || !!bindings.draft();
+          onStatus(!navigator.onLine ? (notKept.current ? "not-kept" : waiting ? "saved-offline" : "saved") : away || !unsaved ? "retrying" : "failed");
           const text = away ? "" : failureText(e, t("Speichern fehlgeschlagen", "Saving failed"));
           if (text && unsaved) notSaved.show("text", text, () => saveAgain.current?.());
           else if (text) onError(text);
@@ -2295,7 +2320,8 @@ function TiptapSession({
     caughtUp.current = false;
     const vector = initial.current.state && created.current && !bindings.draft() ? bytesTo64(Y.encodeStateVector(doc)) : "";
     if (vector && vector.length <= MAX_VECTOR_CHARS) params.set("vector", vector);
-    const source = new EventSource(`/api/documents/live?${params}`);
+    params.set("format", String(DOCUMENT_FORMAT));
+    const source = new LiveSource(`/api/documents/live?${params}`);
     const key = documentKey(pageId, rowId, generation);
     source.onmessage = (event) => {
       let message: { type: string; update?: string; generation?: string; others?: boolean; peer?: LiveCursor["peer"] };
@@ -2418,11 +2444,12 @@ function TiptapSession({
     const failed = () => console.warn("Document save on leave was not confirmed");
     fetch("/api/command", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...accountHeaders(userId) },
+      headers: { "Content-Type": "application/json", ...formatHeaders, ...accountHeaders(userId) },
       body,
       keepalive: new TextEncoder().encode(body).length < 60000,
     }).then((response) => {
       if (!response.ok) return failed();
+      if (!rowId) announcePageSaved(pageId);
       // Nothing written since (the editor may still be open: a tab that stayed).
       if (pending.current.at(-1) !== last) return;
       if (store) {
@@ -2482,8 +2509,9 @@ function TiptapSession({
         wrote();
       } else if (editable && !dirty.current) note?.clear();
       // Caught up by the live channel already (its "ready"): nothing to check.
-      const status = !kept && editable && (!navigator.onLine || isPendingPage(pageId) || !!bindings.draft()) ? "not-kept" : navigator.onLine ? (editable && !(caughtUp.current && !dirty.current) ? "syncing" : "saved") : "saved-offline";
-      checkPending.current = status === "syncing";
+      const status = !kept && editable && (!navigator.onLine || isPendingPage(pageId) || !!bindings.draft()) ? "not-kept" : navigator.onLine ? (editable && !(caughtUp.current && !dirty.current) ? "syncing" : "saved") : dirty.current ? "saved-offline" : "saved";
+      // Opened offline: checked with the server once it is back.
+      checkPending.current = status === "syncing" || !navigator.onLine;
       onStatus(status);
       // Changes this device kept under an older generation (#943).
       if (editable && created.current && !bindings.draft())
@@ -2863,11 +2891,10 @@ function TiptapSession({
     if (note) await insertVoice(note.file, !!note.transcript || (note.text && transcription), note.summarize && aiSummarize === "ok", false, note.transcript);
   };
   // A columns block (modules/document-model/columns-block.ts) with an empty paragraph in each
-  // column; writing starts in the first. Not inside another one.
+  // column; writing starts in the first. In a column once more, not deeper.
   const insertColumns = (count: number) => {
     if (!editor) return;
-    if (insideColumn(editor.state.doc, editor.state.selection.from))
-      return onError(t("Spalten lassen sich nicht verschachteln.", "Columns cannot be nested."));
+    if (columnLevel(editor.state.doc, editor.state.selection.from) >= MAX_COLUMN_LEVELS) return onError(serverMessage(NESTED_COLUMNS));
     editor
       .chain()
       .focus()
@@ -3190,6 +3217,34 @@ function TiptapSession({
       description: t("Die zuletzt bearbeiteten Seiten dieses Bereichs", "The pages of this space edited last"),
       icon: ClockCounterClockwise,
       run: () => insertPageBlock(editor, { type: "recentPages" }),
+    },
+    // What names or links this page or record (#2011, modules/document-model/page-blocks.ts).
+    {
+      id: "backlinks",
+      group: "advanced",
+      name: t("Verlinkt von", "Linked from"),
+      keywords: ["backlinks", "rückverweise", "verknüpft von", "linked from", "verlinkt"],
+      description: t("Seiten und Einträge, die hierher verlinken, immer aktuell", "Pages and records that link here, always up to date"),
+      icon: LinkSimple,
+      run: () => insertPageBlock(editor, { type: "recentPages", attrs: { config: '{"list":"backlinks"}' } }),
+    },
+    {
+      id: "unlinked-mentions",
+      group: "advanced",
+      name: t("Nicht verlinkte Erwähnungen", "Unlinked mentions"),
+      keywords: ["erwähnungen", "mentions", "unlinked", "backlinks", "nennungen"],
+      description: t("Texte, die den Titel nennen, ohne zu verlinken", "Texts that mention the title without linking to it"),
+      icon: TextAa,
+      run: () => insertPageBlock(editor, { type: "recentPages", attrs: { config: '{"list":"mentions"}' } }),
+    },
+    {
+      id: "library-nav",
+      group: "advanced",
+      name: t("Buch oder Regal", "Book or shelf"),
+      keywords: ["bibliothek", "library", "buch", "book", "regal", "shelf", "kapitel", "chapters", "navigation"],
+      description: t("Kapitel und Seiten eines Buchs oder die Bücher eines Regals zum Navigieren", "A book's chapters and pages or a shelf's books, to navigate"),
+      icon: Books,
+      run: () => insertPageBlock(editor, { type: "libraryNav" }),
     },
     {
       id: "status",
@@ -3603,7 +3658,7 @@ function TiptapSession({
         setLinkedPicker(true);
       },
     },
-    // Columns (2 or 3) side by side; the toolbar's button inserts two.
+    // Columns (2 to 4) side by side; the toolbar's button inserts two.
     {
       id: "columns",
       group: "layout",
@@ -3612,12 +3667,12 @@ function TiptapSession({
       description: t("Inhalte nebeneinander, auf dem Handy untereinander", "Content side by side, stacked on phones"),
       icon: ColumnsIcon,
       run: () => insertColumns(2),
-      children: [2, 3].map((count) => ({
+      children: Array.from({ length: MAX_COLUMNS - 1 }, (_, i) => i + 2).map((count) => ({
         id: `columns-${count}`,
         group: "layout" as const,
-        name: count === 2 ? t("2 Spalten", "2 columns") : t("3 Spalten", "3 columns"),
+        name: [t("2 Spalten", "2 columns"), t("3 Spalten", "3 columns"), t("4 Spalten", "4 columns")][count - 2],
         keywords: ["spalten", "columns", "cols", String(count)],
-        description: count === 2 ? t("Zwei Spalten nebeneinander", "Two columns side by side") : t("Drei Spalten nebeneinander", "Three columns side by side"),
+        description: [t("Zwei Spalten nebeneinander", "Two columns side by side"), t("Drei Spalten nebeneinander", "Three columns side by side"), t("Vier Spalten nebeneinander", "Four columns side by side")][count - 2],
         icon: count === 2 ? ColumnsIcon : Kanban,
         run: () => insertColumns(count),
       })),
@@ -4156,6 +4211,16 @@ function TiptapSession({
       editor.commands.focus();
       setReferences(false);
       setReferenceQuery("");
+      // Someone who may not see the page hears nothing of the task: say so
+      // (as "Zuweisen …" in My tasks does). Without an answer, nothing.
+      const { id, name } = choice.member;
+      if (id !== userId)
+        api<{ unseeing: { id: string }[] }>("/api/command", { action: "tasks.assignable", items: [{ kind: "task", pageId, rowId: rowId ?? null, index: 0 }] })
+          .then((r) => {
+            if (r.unseeing.some((p) => p.id === id))
+              showToast({ text: t(`${name} sieht diese Seite nicht.`, `${name} can't see this page.`), detail: t("Teile zuerst die Seite, sonst erfährt niemand von der Aufgabe.", "Share the page first, or the task goes unnoticed."), tone: "note" });
+          })
+          .catch(() => console.debug("Task assignee access unavailable"));
       return;
     }
     const chain = editor?.chain().focus();
@@ -4298,6 +4363,7 @@ function TiptapSession({
             // phone like a document's (app/globals.css, #648).
             className={`editor-toolbar${rowId && !toolbarInPlace ? " record-toolbar" : ""}${toolbarResting && !touchPhone ? " editor-toolbar-resting" : ""}`}
             role="toolbar"
+            ref={toolbarKeys}
             aria-label={t("Textformatierung", "Text formatting")}
             // Buttons keep the caret and selection in the text; fields and
             // pickers still take focus.
@@ -4376,54 +4442,21 @@ function TiptapSession({
                 colorSelection.current = holdRange(editor.state);
               };
               const colourItems = () => (
-                <>
-                  <div className="color-menu-label [font-size:var(--text-fixed-sm)] text-secondary-text m-[theme(--spacing-fixed-4)_theme(--spacing-fixed-2)]">{t("Textfarbe", "Text colour")}</div>
-                  <div className="color-swatches display-grid grid-cols-[repeat(9,_theme(--spacing-fixed-26))] gap-fixed-5 mb-fixed-8">
-                    {textColors.map(([id, color]) => (
-                      <Dropdown.Item
-                        key={color}
-                        className="color-swatch"
-                        aria-label={t(`Textfarbe ${colorNames[id]}`, `Text colour ${colorNames[id]}`)}
-                        title={colorNames[id]}
-                        style={{ color }}
-                        onSelect={() => colorChain()?.setTextColor(color).run()}
-                      >
-                        A
-                      </Dropdown.Item>
-                    ))}
-                  </div>
-                  <div className="color-menu-label [font-size:var(--text-fixed-sm)] text-secondary-text m-[theme(--spacing-fixed-4)_theme(--spacing-fixed-2)]">{t("Hintergrund", "Background")}</div>
-                  <div className="color-swatches display-grid grid-cols-[repeat(9,_theme(--spacing-fixed-26))] gap-fixed-5 mb-fixed-8">
-                    {highlightColors.map(([id, color]) => (
-                      <Dropdown.Item
-                        key={color}
-                        className="color-swatch"
-                        aria-label={t(`Hintergrund ${colorNames[id]}`, `Background ${colorNames[id]}`)}
-                        title={colorNames[id]}
-                        style={{ background: color }}
-                        onSelect={() =>
-                          colorChain()?.setHighlight({ color }).run()
-                        }
-                      >
-                        A
-                      </Dropdown.Item>
-                    ))}
-                  </div>
-                  <Dropdown.Item
-                    className="dropdown-item"
-                    onSelect={() =>
-                      colorChain()?.unsetTextColor().unsetHighlight().run()
-                    }
-                  >
-                    {t("Farben entfernen", "Remove colours")}
-                  </Dropdown.Item>
-                </>
+                <ColourItems
+                  editor={editor}
+                  onText={(color) => colorChain()?.setTextColor(color).run()}
+                  onHighlight={(color) => colorChain()?.setHighlight({ color }).run()}
+                  onClear={() => colorChain()?.unsetTextColor().unsetHighlight().run()}
+                />
               );
+              const stepBack = (step: "undo" | "redo") => {
+                if (editor && !undoInTitle(editor.view, step)) editor.chain().focus()[step]().run();
+              };
               const buttons = {
                 undo: () => (
                   <button
                     title={t("Rückgängig", "Undo")}
-                    onClick={() => editor?.chain().focus().undo().run()}
+                    onClick={() => stepBack("undo")}
                   >
                     <ArrowUUpLeft />
                   </button>
@@ -4431,7 +4464,7 @@ function TiptapSession({
                 redo: () => (
                   <button
                     title={t("Wiederholen", "Redo")}
-                    onClick={() => editor?.chain().focus().redo().run()}
+                    onClick={() => stepBack("redo")}
                   >
                     <ArrowUUpRight />
                   </button>
@@ -4457,6 +4490,7 @@ function TiptapSession({
                 bold: () => (
                   <button
                     title={t("Fett", "Bold")}
+                    aria-pressed={!!editor?.isActive("bold")}
                     className={activeFormats?.bold ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleBold().run()}
                   >
@@ -4466,6 +4500,8 @@ function TiptapSession({
                 italic: () => (
                   <button
                     title={t("Kursiv", "Italic")}
+                    aria-pressed={!!editor?.isActive("italic")}
+                    className={editor?.isActive("italic") ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleItalic().run()}
                   >
                     <TextItalic />
@@ -4474,6 +4510,8 @@ function TiptapSession({
                 underline: () => (
                   <button
                     title={t("Unterstrichen", "Underline")}
+                    aria-pressed={!!editor?.isActive("underline")}
+                    className={editor?.isActive("underline") ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleUnderline().run()}
                   >
                     <TextUnderline />
@@ -4482,6 +4520,8 @@ function TiptapSession({
                 strike: () => (
                   <button
                     title={t("Durchgestrichen", "Strikethrough")}
+                    aria-pressed={!!editor?.isActive("strike")}
+                    className={editor?.isActive("strike") ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleStrike().run()}
                   >
                     <TextStrikethrough />
@@ -4505,6 +4545,8 @@ function TiptapSession({
                 highlight: () => (
                   <button
                     title={t("Markieren", "Highlight")}
+                    aria-pressed={!!editor?.isActive("highlight")}
+                    className={editor?.isActive("highlight") ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleHighlight().run()}
                   >
                     <Highlighter />
@@ -4534,13 +4576,9 @@ function TiptapSession({
                     }
                   >
                     <Dropdown.Portal>
-                      <MenuContent collisionPadding={safeCollisionPadding()}
-                        className="dropdown color-menu"
-                        sideOffset={6}
-                        onCloseAutoFocus={(event) => event.preventDefault()}
-                      >
+                      <FormatMenuContent collisionPadding={safeCollisionPadding()} className="dropdown color-menu" sideOffset={6}>
                         {colourItems()}
-                      </MenuContent>
+                      </FormatMenuContent>
                     </Dropdown.Portal>
                   </ToolbarDropdown>
                 ),
@@ -4561,6 +4599,7 @@ function TiptapSession({
                 superscript: () => (
                   <button
                     title={t("Hochgestellt", "Superscript")}
+                    aria-pressed={!!editor?.isActive("superscript")}
                     className={activeFormats?.superscript ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleSuperscript().run()}
                   >
@@ -4570,6 +4609,7 @@ function TiptapSession({
                 subscript: () => (
                   <button
                     title={t("Tiefgestellt", "Subscript")}
+                    aria-pressed={!!editor?.isActive("subscript")}
                     className={activeFormats?.subscript ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleSubscript().run()}
                   >
@@ -4638,6 +4678,7 @@ function TiptapSession({
                 bulletList: () => (
                   <button
                     title={t("Aufzählung", "Bulleted list")}
+                    aria-pressed={!!editor?.isActive("bulletList")}
                     className={activeFormats?.bulletList ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleBulletList().run()}
                   >
@@ -4647,6 +4688,7 @@ function TiptapSession({
                 orderedList: () => (
                   <button
                     title={t("Nummerierte Liste", "Numbered list")}
+                    aria-pressed={!!editor?.isActive("orderedList")}
                     className={activeFormats?.orderedList ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleOrderedList().run()}
                   >
@@ -4656,6 +4698,8 @@ function TiptapSession({
                 taskList: () => (
                   <button
                     title={t("Aufgabenliste", "Task list")}
+                    aria-pressed={!!editor?.isActive("taskList")}
+                    className={editor?.isActive("taskList") ? "active" : ""}
                     onClick={() => editor?.chain().focus().toggleTaskList().run()}
                   >
                     <CheckSquare />
@@ -4741,8 +4785,8 @@ function TiptapSession({
               // A group: one button opening a menu of its buttons.
               const chain = () => editor?.chain().focus();
               const grouped = {
-                undo: { label: t("Rückgängig", "Undo"), icon: <ArrowUUpLeft />, run: () => chain()?.undo().run() },
-                redo: { label: t("Wiederholen", "Redo"), icon: <ArrowUUpRight />, run: () => chain()?.redo().run() },
+                undo: { label: t("Rückgängig", "Undo"), icon: <ArrowUUpLeft />, run: () => stepBack("undo") },
+                redo: { label: t("Wiederholen", "Redo"), icon: <ArrowUUpRight />, run: () => stepBack("redo") },
                 bold: { label: t("Fett", "Bold"), icon: <TextB />, run: () => chain()?.toggleBold().run(), active: !!activeFormats?.bold },
                 italic: { label: t("Kursiv", "Italic"), icon: <TextItalic />, run: () => chain()?.toggleItalic().run(), active: !!activeFormats?.italic },
                 underline: { label: t("Unterstrichen", "Underline"), icon: <TextUnderline />, run: () => chain()?.toggleUnderline().run(), active: !!activeFormats?.underline },
@@ -5020,6 +5064,8 @@ function TiptapSession({
               comments={commentsShown}
             />
           )}
+          {/* The menu of a tabs block's tab, its icon and text colour (#1954). */}
+          {editor && editable && <TabsTools editor={editor} />}
           {/* The handles, menus and "+" bars of tables (#240). */}
           {editor && editable && (
             <TableControls
@@ -5233,12 +5279,14 @@ function TiptapSession({
       {clipping && (
         <ClipRecorder
           open
+          aside
           useLabel={t("Einfügen", "Insert")}
           onClose={() => setClipping(false)}
           onUse={async (clip) => {
-            setClipping(false);
             const url = await upload(clip.file, undefined, "clip").catch(actionFailed);
-            const fileId = url && /^\/api\/files\/([0-9a-f-]{36})$/.exec(url)?.[1];
+            if (!url) return; // The recorder still has the clip.
+            setClipping(false);
+            const fileId = /^\/api\/files\/([0-9a-f-]{36})$/.exec(url)?.[1];
             if (!fileId) return;
             const failed = () => onError(t("Upload konnte nicht verarbeitet werden.", "The upload could not be processed."));
             loadClipClient()
@@ -5583,6 +5631,7 @@ function TiptapSession({
         files
         dates
         properties={referenceProperty ? "only" : "too"}
+        own={ownRecord}
         peopleFirst={referenceTask}
         selfId={userId}
         anchor={referenceAnchor}

@@ -102,6 +102,10 @@ export const hidden: Content = await content(privateSpace, SECRET);
 open.shared = await made(owner, { action: "page.create", workspaceId: workspace, spaceId: firstSpace, title: "Shown to the guest", kind: "document" });
 hidden.shared = await made(owner, { action: "page.create", workspaceId: workspace, spaceId: privateSpace, title: `${SECRET} not shared`, kind: "document" });
 await run("INSERT INTO grants(resource_id,resource_kind,workspace_id,user_id,role) VALUES(?,?,?,?,?)", open.shared, "page", workspace, guest.id, "viewer");
+// Below it a workflow: workflow pages are for members only, whatever a guest
+// is given (#168). No answer to the guest names it.
+export const MEMBERS_FLOW = "Shown workflow, members only";
+export const membersFlow = await made(owner, { action: "page.create", workspaceId: workspace, spaceId: firstSpace, parentId: open.shared, title: MEMBERS_FLOW, kind: "workflow" });
 
 // More content of an area, made once per side by the owner.
 export async function extend(make: (side: Content) => Promise<Record<string, string>>) {

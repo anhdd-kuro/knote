@@ -1,5 +1,6 @@
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page } from "@playwright/test";
+import { blockMenuLevel } from "./block-menu";
 import { wholeBar } from "./phone-bar";
 
 // Indent and outdent without a keyboard (#302): "Einrücken" / "Ausrücken"
@@ -61,9 +62,7 @@ async function openHandleMenu(page: Page, text: string, mobile: boolean) {
     await editor.getByText(text, { exact: true }).hover();
     await handle.click();
   }
-  // Indent, outdent and "Mehrere auswählen" sit in the "Mehr" level.
-  const more = page.getByRole("menuitem", { name: "Mehr", exact: true });
-  await (mobile ? more.tap() : more.click());
+
 }
 const tapOrClick = (mobile: boolean) => (locator: import("@playwright/test").Locator) => (mobile ? locator.tap() : locator.click());
 
@@ -79,6 +78,7 @@ test("the handle menu outdents and indents a nested list item (#302)", async ({ 
   expect(await depth(page, "Zwei")).toBe(2);
 
   await openHandleMenu(page, "Zwei", mobile);
+  await blockMenuLevel(page);
   const outdent = page.getByRole("menuitem", { name: "Ausrücken", exact: true });
   const indent = page.getByRole("menuitem", { name: "Einrücken", exact: true });
   await expect(outdent).toBeEnabled();
@@ -91,6 +91,7 @@ test("the handle menu outdents and indents a nested list item (#302)", async ({ 
   await expect.poll(() => depth(page, "Zwei")).toBe(1);
 
   await openHandleMenu(page, "Zwei", mobile);
+  await blockMenuLevel(page);
   await press(page.getByRole("menuitem", { name: "Einrücken", exact: true }));
   await expect.poll(() => depth(page, "Zwei")).toBe(2);
 
@@ -100,15 +101,18 @@ test("the handle menu outdents and indents a nested list item (#302)", async ({ 
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
   const list = editor.locator(":scope > ul").first();
   await openHandleMenu(page, "Eins", mobile);
+  await blockMenuLevel(page);
   await expect(page.getByRole("menuitem", { name: "Einrücken", exact: true })).toBeEnabled();
   await press(page.getByRole("menuitem", { name: "Einrücken", exact: true }));
   await expect(list).toHaveAttribute("data-indent", "1");
   expect(await depth(page, "Eins")).toBe(1);
   expect(await depth(page, "Zwei")).toBe(2);
   await openHandleMenu(page, "Eins", mobile);
+  await blockMenuLevel(page);
   await press(page.getByRole("menuitem", { name: "Ausrücken", exact: true }));
   await expect(list).not.toHaveAttribute("data-indent", /./);
   await openHandleMenu(page, "Eins", mobile);
+  await blockMenuLevel(page);
   await press(page.getByRole("menuitem", { name: "Ausrücken", exact: true }));
   await expect(editor.locator(":scope > p").first()).toHaveText("Eins");
   expect(errors).toEqual([]);
@@ -194,12 +198,13 @@ fixedToolbarTest("several chosen list items indent at once and come back with on
   if (mobile) {
     // The touch selection mode: circles, its bar's ⋯ menu.
     await openHandleMenu(page, "Drei", true);
+    await blockMenuLevel(page);
     await page.getByRole("menuitem", { name: "Mehrere auswählen", exact: true }).tap();
     await page.getByRole("checkbox", { name: /· Vier$/ }).tap();
     const bar = page.getByRole("toolbar", { name: "Ausgewählte Blöcke" });
     await expect(bar).toContainText("2 Blöcke");
     await bar.getByRole("button", { name: "Weitere Aktionen" }).tap();
-    await page.getByRole("menuitem", { name: "Mehr", exact: true }).tap();
+    await blockMenuLevel(page);
     await page.getByRole("menuitem", { name: "Einrücken", exact: true }).tap();
     await expect(bar).toContainText("2 Blöcke");
     await bar.getByRole("button", { name: "Fertig" }).tap();
@@ -210,8 +215,8 @@ fixedToolbarTest("several chosen list items indent at once and come back with on
     await page.keyboard.press("Shift+ArrowDown");
     await expect(page.locator(".document-block-marked")).toHaveCount(2);
     await page.keyboard.press("/");
-    await expect(page.getByRole("menu", { name: "2 Blöcke" })).toBeVisible();
-    await page.getByRole("menuitem", { name: "Mehr", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "2 Blöcke" })).toBeVisible();
+    await blockMenuLevel(page);
     await page.getByRole("menuitem", { name: "Einrücken", exact: true }).click();
     // Still chosen, where they went.
     await expect(page.locator(".document-block-marked")).toHaveCount(2);

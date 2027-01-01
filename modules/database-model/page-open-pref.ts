@@ -2,7 +2,8 @@ import { PAGE_OPEN_PREFS, type PageOpenPref } from "@/modules/shared/page-open-p
 export { PAGE_OPEN_PREFS, type PageOpenPref } from "@/modules/shared/page-open-pref-types";
 import { z } from "zod";
 import { openModeOf } from "@/modules/settings-kit/open-place";
-import type { RecordOpenMode } from "./record-layout";
+import { viewRecordOpenMode, type RecordLayout, type RecordOpenMode } from "./record-layout";
+import type { View } from "@/modules/shared/types";
 
 export const DEFAULT_PAGE_OPEN: PageOpenPref = "full";
 export const pageOpenSchema = z.enum(PAGE_OPEN_PREFS);
@@ -30,6 +31,13 @@ export function pageClickOpen(pref: PageOpenPref, click: Click | null | undefine
 // database's) choice – that is how records opened before #859.
 export function recordOpenFor(pref: PageOpenPref, viewMode: RecordOpenMode): RecordOpenMode {
   return pref === "full" ? viewMode : pref;
+}
+
+// Whether a record opened from the start page or a Flowlet shows over the
+// screen one is on (#2075): only where it opens in the middle. Beside or as
+// a page it opens with its database, as before.
+export function recordsOpenOver(pref: PageOpenPref, database: { views: Pick<View, "recordOpen">[]; recordLayout?: Pick<RecordLayout, "open"> }): boolean {
+  return recordOpenFor(pref, viewRecordOpenMode(database.views[0] ?? {}, database.recordLayout ?? { open: "center" })) === "center";
 }
 
 // The choices of the right-click menu, in this order; "beside" only where

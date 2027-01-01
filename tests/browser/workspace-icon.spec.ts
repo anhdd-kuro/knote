@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect } from "@playwright/test";
+import { press } from "./phone-bar";
 import { openSidebarTool } from "./sidebar-tools";
 
 const png = readFileSync(join(process.cwd(), "tests/fixtures/scan.png"));
@@ -28,7 +29,8 @@ test("workspaces get an emoji or an image as their symbol", async ({
   });
   expect(bad.status()).toBe(400);
   await page.goto("/");
-  // The topbar is inert until hydration, so an immediate visibility check misses the mobile trigger.
+  // Navigation becomes interactive after the workspace has hydrated.
+  await expect.poll(() => page.evaluate(() => window.__flowplanWorkspaceRenders ?? -1), { timeout: 20_000 }).toBeGreaterThan(0);
   if (isMobile)
     await page.locator(".topbar").getByRole("button", { name: "Navigation öffnen" }).click();
   await openSidebarTool(page, "Einstellungen");
@@ -39,7 +41,7 @@ test("workspaces get an emoji or an image as their symbol", async ({
     name: "Symbol für den Arbeitsbereich",
   });
   await picker.getByPlaceholder(/Rakete/).fill("Rakete");
-  await picker.getByRole("button", { name: /🚀/ }).first().click();
+  await press(picker.getByRole("button", { name: /🚀/ }).first());
   await expect.poll(icon).toBe("🚀");
   await expect(
     page.locator(".workspace-switch .workspace-letter"),
@@ -48,9 +50,9 @@ test("workspaces get an emoji or an image as their symbol", async ({
   await page.getByRole("button", { name: "Emoji oder Symbol" }).click();
   await expect(picker.getByText("Symbole statt Emojis")).toHaveCount(0);
   await expect(picker.getByRole("tab")).toHaveText(["Emoji", "Symbole"]);
-  await picker.getByRole("tab", { name: "Symbole", exact: true }).click();
-  await picker.getByRole("radio", { name: "Farbe Grün" }).click();
-  await picker.getByRole("option", { name: "Symbol Rocket" }).click();
+  await press(picker.getByRole("tab", { name: "Symbole", exact: true }));
+  await press(picker.getByRole("radio", { name: "Farbe Grün" }));
+  await press(picker.getByRole("option", { name: "Symbol Rocket" }));
   await expect.poll(icon).toBe("icon:Rocket:#448361");
   await expect(
     page.locator('.workspace-switch .workspace-letter svg[fill="#448361"]'),

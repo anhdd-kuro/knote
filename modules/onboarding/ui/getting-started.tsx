@@ -15,8 +15,9 @@ import type { setOwnSettingsLevel } from "@/modules/settings-kit/settings-level-
 import { ArrowRight, CaretDown, CheckCircle, Confetti, X } from "@phosphor-icons/react";
 import type { ChecklistItem, ChecklistView } from "@/modules/settings-kit/getting-started-items";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { reportError } from "@/modules/ui/ui/ui";
+import { reportError, showNotice } from "@/modules/ui/ui/ui";
 
 const FOLDED = "flowplan-getting-started-folded";
 
@@ -44,7 +45,6 @@ export default function GettingStarted({
   });
   const open = chosen ?? state.doneCount === 0;
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
   // A tick shows at once; the list from the server replaces it.
   const [pending, setPending] = useState<{ state: ChecklistView; ticked: Partial<Record<ChecklistItem, boolean>> }>({ state, ticked: {} });
   if (pending.state !== state) setPending({ state, ticked: {} });
@@ -154,12 +154,17 @@ export default function GettingStarted({
                 className="text-button"
                 disabled={busy}
                 onClick={async () => {
-                  setNote("");
+                  // Gone for good, not into the trash (modules/api/sample-space.ts).
+                  const question = t(
+                    `„${sample.name}“ entfernen? Die Beispielseiten werden endgültig gelöscht, auch was du darin geschrieben hast. Seiten, die du selbst angelegt hast, bleiben.`,
+                    `Remove “${sample.name}”? The sample pages are deleted permanently, including what you wrote on them. Pages you created yourself stay.`,
+                  );
+                  if (!(await confirmDanger(question, t("Entfernen", "Remove")))) return;
                   setBusy(true);
                   try {
                     const result = await mutate({ action: "sample.remove" });
                     const keptPages = z.util.isObject(result) && result.keptPages;
-                    setNote(
+                    showNotice(
                       keptPages
                         ? result.keptPages === 1
                           ? t("Beispielseiten entfernt; 1 eigene Seite bleibt im Bereich.", "Sample pages removed; 1 page of your own stays in the space.")
@@ -184,9 +189,6 @@ export default function GettingStarted({
           )}
         </div>
       )}
-      <p className="sr-only" role="status">
-        {note}
-      </p>
     </section>
   );
 }

@@ -170,6 +170,7 @@ const PERSONAL = [
   // Scheduled meetings (#953): the invitations and answers; meetings the
   // person organised stay for the others, without an organiser.
   "sched_attendees",
+  "sched_day_sent",
   // The chat status: custom status, do not disturb, quiet hours (#951).
   "user_status",
   // Directory links: SCIM provisioning and LDAP sign-in.
@@ -196,12 +197,15 @@ const PERSONAL = [
   // The mail client's encrypted vault (docs/specs/mail.md).
   "mail_vault",
   "mail_icons",
+  "mail_fetch",
   "mail_share_keys",
   "mail_share_people",
   // Device calendars (modules/calendar/device-calendars.ts): the databases stay.
   "device_calendar_links",
   // Calendars by iCal link (#1924).
   "ical_subscriptions",
+  // Tab sets (#1961).
+  "tab_sets",
   "app_devices",
   "app_unlock_keys",
   // The Apple Watch (#1471): tokens, pins, action log, voice notes in flight.
@@ -256,7 +260,11 @@ const successorOrder = () => [
 
 export async function setUserDisabled(userId: string, disabled: boolean) {
   await orm.update(u).set({ disabled: disabled ? 1 : 0, disabled_reason: disabled ? "admin" : null }).where(eq(u.id, userId));
-  if (disabled) await orm.delete(sessionsTable).where(eq(sessionsTable.user_id, userId));
+  if (disabled) {
+    await orm.delete(sessionsTable).where(eq(sessionsTable.user_id, userId));
+    // Mail sign-ins the server kept to check for new mail (#1981).
+    await run("DELETE FROM mail_fetch WHERE user_id=?", userId);
+  }
   // Enabled again by an admin: the account is wanted, a pending deletion
   // ends and the days without use count from now (modules/auth/inactive-accounts.ts).
   else

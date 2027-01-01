@@ -9,6 +9,7 @@ import { useOnce } from "@/modules/ui/ui/use-once";
 import { useState } from "react";
 import { IdentificationCard, Plus, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { EmptyState, ResponsiveTable, type Column } from "@/modules/ui/ui/form-primitives";
 
@@ -50,10 +51,6 @@ export function SsoMappings<Added, Deleted>({
     [groupId, setGroupId] = useState(""),
     [target, setTarget] = useState(workspaceId || workspaces?.[0]?.id || "");
   const [error, setError] = useState("");
-  const remove = authAction(async (mapping: SsoMappingRow) => {
-    setError("");
-    await onDelete(mapping.workspace_id, mapping.id);
-  }, setError);
   const roleName = (r: string | null) =>
     r === "owner"
       ? t("Eigentümer", "Owner")
@@ -68,6 +65,11 @@ export function SsoMappings<Added, Deleted>({
     groups.find((g) => g.id === id)?.name || "";
   const workspaceName = (id: string) =>
     workspaces?.find((w) => w.id === id)?.name || "";
+  const remove = authAction(async (m: SsoMappingRow) => {
+    setError("");
+    if (!(await onDelete(m.workspace_id, m.id))) return;
+    showUndo(t(`Zuordnung für „${m.sso_group}“ entfernt.`, `Mapping for “${m.sso_group}” removed.`), () => onAdd(m.workspace_id, { ssoGroup: m.sso_group, role: m.role, groupId: m.group_id }));
+  }, setError);
   const columns: Column<SsoMappingRow>[] = [
     {
       key: "sso",

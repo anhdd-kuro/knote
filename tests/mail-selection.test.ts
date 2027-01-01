@@ -118,7 +118,7 @@ test("deleting goes to the trash also while the folders are not known yet; for g
   type Box = { path: string; name: string; delimiter: string; flags: string[]; specialUse: string | null };
   const box = (path: string, specialUse: string | null): Box => ({ path, name: path, delimiter: "/", flags: [], specialUse });
   const make = (boxes: Box[]) => {
-    const runtime = new MailRuntime({ relay: "/x", ai: false, share: false, serial: false, oauth: { microsoft: null }, connections: 4, dailyMb: 0 }, "me");
+    const runtime = new MailRuntime({ relay: "/x", ai: false, share: false, serial: false, icons: false, fetch: null, oauth: { microsoft: null }, connections: 4, dailyMb: 0 }, "me");
     const calls: string[] = [];
     const client = { list: async () => boxes, store: async () => { calls.push("deleted"); }, expunge: async () => { calls.push("expunged"); } };
     Object.assign(runtime, {

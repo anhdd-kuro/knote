@@ -102,6 +102,7 @@ import { formatTimestamp } from "@/modules/shared/format-timestamp";
 import { tr } from "@/modules/i18n/locale-tag";
 import { localeTag, textLocale } from "@/modules/i18n/i18n";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { NodeSelection } from "@tiptap/pm/state";
 import { streamAiFrom } from "@/modules/ai/client";
 import { BlockMenu, type BlockMenuClose, type BlockMenuItem, type BlockMenuView } from "@/modules/documents/ui/block-menu";
 import { AnchoredPopover } from "@/modules/ui/ui/meeting-popover";
@@ -192,6 +193,8 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const [picker, setPicker] = useState<"" | "attendees" | "events">("");
   const [consentOpen, setConsentOpen] = useState(false);
+  // Files chosen for upload that wait for the consent; none: it is about recording.
+  const [waiting, setWaiting] = useState<File[]>([]);
   const [askOpen, setAskOpen] = useState(false);
   const [consent, setConsent] = useState(false);
   const [recorder, setRecorder] = useState<MeetingRecorder | null>(null);
@@ -261,7 +264,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
       controller.abort();
     };
   }, [status, load]);
-  // ---- Citation chips: hover and click (they are document content) ----
+  // ---- Citation chips: hover, focus and click (they are document content) ----
   const segmentElement = useCallback((sid: string) => root.current?.querySelector<HTMLElement>(`[data-meeting-part="transcript"] [data-segment="${CSS.escape(sid)}"]`) || null, []);
   const openSegment = useCallback((sid: string) => {
       setTab("transcript");
@@ -294,8 +297,9 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
     }, [status, segmentElement, setTab, setShowHidden]);
   useSubscription(() => {
     const el = root.current;
+    if (!el) return () => {};
     const chip = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>("sup[data-meeting-cite]") : null;
-    const over = (event: MouseEvent) => {
+    const over = (event: Event) => {
       const c = chip(event.target);
       if (!el || !c) return setHover(null);
       const segment = segmentElement(c.getAttribute("data-meeting-cite") || "");
@@ -316,12 +320,21 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
       event.stopPropagation();
       setHover(null);
       openSegment(c.getAttribute("data-meeting-cite") || "");
+      // By key: the chip goes with its tab, the focus to the open one.
+      if (!event.detail) requestAnimationFrame(() => el.querySelector<HTMLElement>('.meeting-tabs [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true }));
+    };
+    const left = (event: FocusEvent) => {
+      if (chip(event.target)) setHover(null);
     };
     el?.addEventListener("mouseover", over);
-    el?.addEventListener("click", click, true);
+    el?.addEventListener("focusin", over);
+    el.addEventListener("focusout", left);
+    el.addEventListener("click", click, true);
     return () => {
       el?.removeEventListener("mouseover", over);
-      el?.removeEventListener("click", click, true);
+      el?.removeEventListener("focusin", over);
+      el.removeEventListener("focusout", left);
+      el.removeEventListener("click", click, true);
     };
   }, [segmentElement, openSegment, t]);
 
@@ -350,7 +363,10 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
   const [captureAll, setCaptureAll] = useState(() => readPref(PREF_BROWSER));
   const [mix, setMix] = useState(() => readPref(PREF_MIX));
   const begin = async (everyone = browserAll && captureAll) => {
-    if (needsConsent) return setConsentOpen(true);
+    if (needsConsent) {
+      setWaiting([]);
+      return setConsentOpen(true);
+    }
     setConsentOpen(false);
     setNotice("");
     if (browserAll) {
@@ -407,7 +423,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
     if (!current) return;
     // Ending means: transcribe, summarise, done – asked once (not when the
     // longest recording is reached, #817).
-    if (!atLimit && !(await confirmDanger(t("Besprechung beenden? Danach wird transkribiert und zusammengefasst.", "End the meeting? It is then transcribed and summarised."), t("Beenden", "End||meeting")))) return;
+    if (!atLimit && !(await confirmAsk(t("Besprechung beenden? Danach wird transkribiert und zusammengefasst.", "End the meeting? It is then transcribed and summarised."), t("Beenden", "End||meeting")))) return;
     try {
       await current.stop(spoken);
     } catch (error) {
@@ -457,14 +473,13 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
   const quota = settings?.transcriptionQuota;
   const quotaText = quota ? minutesLeftText(quota, t) : null;
   const quotaUsedUp = minutesUsedUp(quota);
-  const uploadFiles = async (list: FileList | null) => {
-    const picked = [...(list || [])].slice(0, 2);
+  const uploadFiles = async (picked: File[]) => {
     if (!picked.length) return;
     if (needsConsent) {
-      setConsentOpen(true);
-      if (files.current) files.current.value = "";
-      return;
+      setWaiting(picked);
+      return setConsentOpen(true);
     }
+    setConsentOpen(false);
     // Two files: the first is the microphone, the second the call.
     const chosen: Partial<Record<MeetingTrack, File>> = picked.length === 2 ? { me: picked[0], others: picked[1] } : { mixed: picked[0] };
     setUpload(0);
@@ -853,17 +868,17 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
             )}
           </div>
         </div>
-        <div className="meeting-meta flex flex-wrap items-center gap-1.5 text-md">
+        <div className="meeting-meta flex flex-wrap items-center gap-1.5 text-md pointer-coarse:gap-y-5 pointer-coarse:gap-x-3 pointer-coarse:my-1">
           <label className="no-select m-0 box-border inline-flex h-6 flex-row items-center justify-start gap-0.75 rounded-control px-1.5 py-0 align-middle text-md leading-none font-[450] mention relative cursor-pointer" title={t("Datum", "Date")}>
             @{dateLabel}
-            {canEdit && <input type="date" className="absolute inset-0 cursor-pointer opacity-0" value={date} onChange={(e) => updateAttributes({ date: e.target.value })} aria-label={t("Datum", "Date")} />}
+            {canEdit && <input type="date" className="absolute inset-0 cursor-pointer opacity-0 pointer-coarse:inset-[-0.625rem_0_auto] pointer-coarse:h-(--control-touch) pointer-coarse:min-h-0" value={date} onChange={(e) => updateAttributes({ date: e.target.value })} aria-label={t("Datum", "Date")} />}
           </label>
           {attendees.map((a, i) => (
             <span key={`${a.id || a.name}-${i}`} className={a.id ? "no-select m-0 box-border inline-flex h-6 flex-row items-center justify-start gap-0.75 rounded-control px-1.5 py-0 align-middle text-md leading-none font-[450] mention" : "no-select m-0 box-border inline-flex h-6 flex-row items-center justify-start gap-0.75 rounded-control px-1.5 py-0 align-middle text-md leading-none font-[450] meeting-guest [background:var(--surface)] text-secondary-text"}>
               {a.id ? "@" : ""}
               {a.name}
               {canEdit && (
-                <button type="button" className="inline-flex cursor-pointer [background:none] p-px text-inherit opacity-60" aria-label={t(`${a.name} entfernen`, `Remove ${a.name}`)} onClick={() => removeAttendee(i)}>
+                <button type="button" className="inline-flex cursor-pointer [background:none] p-px text-inherit opacity-60 pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-[-1rem_-0.375rem_-1rem_-1.625rem]" aria-label={t(`${a.name} entfernen`, `Remove ${a.name}`)} onClick={() => removeAttendee(i)}>
                   <X size={10} />
                 </button>
               )}
@@ -932,7 +947,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
                   </button>
                 )}
                 {(recording.phase === "recording" || recording.phase === "paused") && (
-                  <button type="button" className="button danger" onClick={() => run(stop())}>
+                  <button type="button" className="button" onClick={() => run(stop())}>
                     <Stop size={14} /> {t("Beenden", "Stop")}
                   </button>
                 )}
@@ -1019,7 +1034,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           </p>
         )}
         {notice && <p className="meeting-notice rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground">{notice}</p>}
-        <div className="meeting-tabs flex flex-wrap items-center gap-0.5 border-b border-b-border" role="tablist">
+        <div className="meeting-tabs flex flex-wrap items-center gap-0.5 pointer-coarse:[&_button]:min-h-(--control-touch) border-b border-b-border" role="tablist">
           {(
             [
               ["summary", t("Zusammenfassung", "Summary")],
@@ -1080,7 +1095,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
                 <ListChecks size={14} aria-hidden /> {t("Ergebnisse prüfen", "Review results")}
               </button>
               {!!status?.pendingAssignees?.length && (
-              <button type="button" className="inline-flex h-6.5 cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground" disabled={telling} onClick={() => run(confirmAssignees(false))}>
+              <button type="button" className="inline-flex h-6.5 pointer-coarse:h-(--control-touch) cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground" disabled={telling} onClick={() => run(confirmAssignees(false))}>
                   {t("Nicht benachrichtigen", "Don’t notify")}
                 </button>
               )}
@@ -1099,7 +1114,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
               <button type="button" className="button" disabled={telling} onClick={() => run(confirmAssignees(true))}>
                 <BellRinging size={14} aria-hidden /> {t("Zuständige benachrichtigen", "Notify assignees")}
               </button>
-              <button type="button" className="inline-flex h-6.5 cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground" disabled={telling} onClick={() => run(confirmAssignees(false))}>
+              <button type="button" className="inline-flex h-6.5 pointer-coarse:h-(--control-touch) cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground" disabled={telling} onClick={() => run(confirmAssignees(false))}>
                 {t("Nicht benachrichtigen", "Don’t notify")}
               </button>
             </span>
@@ -1109,19 +1124,19 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
         {tab === "transcript" && !transcriptEmpty && (canEdit || counts.hidden > 0) && (
           <div className="flex flex-wrap items-center gap-1">
             {canEdit && (
-              <button type="button" className={cn("inline-flex h-6.5 cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed", unlocked ? "border-border [background:var(--surface)] text-foreground" : "border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground")} aria-pressed={unlocked} onClick={() => setTranscriptUnlocked(meetingId, !unlocked)}>
+              <button type="button" className={cn("inline-flex h-6.5 pointer-coarse:h-(--control-touch) cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed", unlocked ? "border-border [background:var(--surface)] text-foreground" : "border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground")} aria-pressed={unlocked} onClick={() => setTranscriptUnlocked(meetingId, !unlocked)}>
                 {unlocked ? <LockSimpleOpen size={14} aria-hidden /> : <LockSimple size={14} aria-hidden />}
                 {t("Transkript bearbeiten", "Edit transcript")}
               </button>
             )}
             {canEdit && unlocked && (
-              <button type="button" className={cn("inline-flex h-6.5 cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed", findOpen ? "border-border [background:var(--surface)] text-foreground" : "border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground")} aria-expanded={findOpen} onClick={() => setFindOpen(!findOpen)}>
+              <button type="button" className={cn("inline-flex h-6.5 pointer-coarse:h-(--control-touch) cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed", findOpen ? "border-border [background:var(--surface)] text-foreground" : "border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground")} aria-expanded={findOpen} onClick={() => setFindOpen(!findOpen)}>
                 <MagnifyingGlass size={14} aria-hidden />
                 {t("Suchen und ersetzen", "Find and replace")}
               </button>
             )}
             {counts.hidden > 0 && (
-              <button type="button" className="inline-flex h-6.5 cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground ms-auto" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
+              <button type="button" className="inline-flex h-6.5 pointer-coarse:h-(--control-touch) cursor-pointer items-center gap-1.25 rounded-control border px-2 py-0 font-ui text-sm-plus [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] disabled:cursor-not-allowed border-transparent [background:none] text-secondary-text hover:[background:var(--hover)] hover:text-foreground touch-hover:[background:var(--hover)] touch-hover:text-foreground ms-auto" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
                 {showHidden ? <EyeSlash size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
                 {showHidden
                   ? t("Ausgeblendete Zeilen verbergen", "Hide hidden lines")
@@ -1191,7 +1206,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
       >
         <track kind="captions" srcLang={spoken} label={t("Transkript", "Transcript")} />
       </audio>
-      <input ref={files} type="file" hidden multiple accept="audio/*,.m4a,.mp3,.wav,.aac,.webm,.ogg" onChange={(e) => run(uploadFiles(e.target.files))} />
+      <input ref={files} type="file" hidden multiple accept="audio/*,.m4a,.mp3,.wav,.aac,.webm,.ogg" onChange={(e) => run(uploadFiles(Array.from(e.target.files ?? [])))} />
       {menu &&
         createPortal(
           <BlockMenu anchor={menu} owner={gear} placement="below" views={views} label={t("Einstellungen der Besprechung", "Meeting settings")} className="meeting-menu" onClose={closeMenu} />,
@@ -1234,6 +1249,14 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
                 `${corrected} passages of the transcript were corrected by hand. They are kept when transcribing again – or replaced by the new recognition.`,
               )}
         </p>
+        <div className="modal-actions">
+          <button type="button" className="button danger" onClick={() => void retranscribe(true)}>
+            {t("Ersetzen", "Replace")}
+          </button>
+          <button type="button" className="button primary" onClick={() => void retranscribe(false)} autoFocus>
+            {corrected === 1 ? t("Korrigierte Stelle behalten", "Keep the corrected passage") : t(`${corrected} korrigierte Stellen behalten`, `Keep ${corrected} corrected passages`)}
+          </button>
+        </div>
       </Modal>
       <Modal sheet
         open={consentOpen}
@@ -1255,6 +1278,16 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           {t("Alle, die transkribiert werden, haben zugestimmt", "Everyone being transcribed has agreed")}
         </label>
+        {/* Below the text, where they wrap: beside the title these two are
+            wider than the dialog and ran under the close button (#1249). */}
+        <div className="modal-actions">
+          <button type="button" className="button" onClick={playConsent}>
+            <SpeakerHigh size={14} /> {t("Einwilligungshinweis abspielen", "Play consent notice")}
+          </button>
+          <button type="button" className="button primary" disabled={!consent} onClick={() => void (waiting.length ? uploadFiles(waiting) : begin())}>
+            {waiting.length ? <UploadSimple size={14} /> : <Microphone size={14} />} {waiting.length ? t("Hochladen", "Upload") : t("Aufnahme starten", "Start recording")}
+          </button>
+        </div>
       </Modal>
       {resultsRequest && (
         <AiResultsPanel
@@ -1341,13 +1374,33 @@ export const MeetingTranscriptView = MeetingTranscript.extend({
 // from the meeting's transcript (so chips stored with a number ①② show it
 // too), named for screen readers ("Quelle 08:17: …"). Drawn again when the
 // document changes; the transcript's index is shared by all chips of a
-// meeting while the transcript stays the same.
+// meeting while the transcript stays the same. A button: Enter and Space
+// open the passage, also with the chip selected in the text, where Tab does
+// not lead to it.
 const citedSegments = new WeakMap<PMNode, Map<string, CitedSegment>>();
 export const MeetingCiteView = MeetingCite.extend({
+  selectable: true,
+  addKeyboardShortcuts() {
+    const open = () => {
+      const { selection } = this.editor.state;
+      if (!(selection instanceof NodeSelection) || selection.node.type !== this.type) return false;
+      const dom = this.editor.view.nodeDOM(selection.from);
+      if (dom instanceof HTMLElement) dom.click();
+      return true;
+    };
+    return { Enter: open, Space: open };
+  },
   addNodeView() {
     return ({ node, getPos, editor }) => {
       const dom = document.createElement("sup");
       dom.className = "meeting-cite";
+      dom.setAttribute("role", "button");
+      dom.tabIndex = 0;
+      dom.addEventListener("keydown", (event) => {
+        if ((event.key !== "Enter" && event.key !== " ") || event.isComposing) return;
+        event.preventDefault();
+        dom.click();
+      });
       let current = node;
       const segment = () => {
         try {
@@ -1388,6 +1441,8 @@ export const MeetingCiteView = MeetingCite.extend({
           return true;
         },
         ignoreMutation: () => true,
+        // The keys while the chip itself has the focus.
+        stopEvent: (event) => event.type.startsWith("key") && event.target === dom,
         destroy: () => {
           editor.off("update", draw);
         },

@@ -22,7 +22,7 @@ keywords: KI fragen, Fragen, Chat, Antworten, Quellen, semantische Suche, verwan
 - **Darstellung:** Antworten erscheinen formatiert – fett, kursiv, Listen (auch verschachtelt), Code und Links; die Quellen-Nummern bleiben anklickbar.
 - **Kopieren:** **Kopieren** unter den Quellen übernimmt die ganze Antwort. Jeder Codeblock hat zusätzlich oben rechts einen eigenen Knopf **Code kopieren** – praktisch, wenn die KI einen Befehl, ein Snippet oder einen fertigen Text (etwa eine Fehlermeldung für ein Issue) in einen Codeblock schreibt. Das gilt überall, wo KI-Antworten formatiert erscheinen.
 - **Aktionen vorschlagen:** Unter einer Antwort schlägt die KI auf Wunsch vor, was sich daraus anlegen lässt – siehe [KI-Aktionen](/ai-actions#ki-aktionen).
-- **Gespräch:** Rückfragen beziehen die letzten Fragen und Antworten ein; **Neues Gespräch** beginnt von vorn. Das Gespräch bleibt nur in diesem Browser-Tab und wird nicht auf dem Server gespeichert. Meldest du dich auf dem Gerät ab, wird es gelöscht. {since=0.11.5}
+- **Gespräch:** Rückfragen beziehen die letzten Fragen und Antworten ein; **Neues Gespräch** beginnt von vorn, **Rückgängig** holt das alte zurück {since=0.18.0}. Das Gespräch bleibt nur in diesem Browser-Tab und wird nicht auf dem Server gespeichert. Meldest du dich auf dem Gerät ab, wird es gelöscht. {since=0.11.5}
 - Gesucht wird über den Volltextindex; die passendsten Absätze gehen mit deiner Frage an den Anbieter, dessen Modell im Eingabefeld steht; ein Klick auf das Modell zeigt Anbieter, genaues Modell, Adresse und ob die Texte auf diesem Server bleiben. Die KI liest dabei nur, was du lesen darfst und was für die KI freigegeben ist ([Worauf die KI zugreifen darf](/ai#worauf-die-ki-zugreifen-darf)). [Tags und Eigenschaftswerte](/page-tags#tags-und-eigenschaften) einer Seite gehören zu ihrem Text.
 - Während die Antwort entsteht, zeigen ein Schimmer und ein Schreibcursor den Fortschritt; die Quellen erscheinen nacheinander.
 
@@ -70,3 +70,15 @@ Unter einer Seite und im Eintrag einer Datenbank zeigt **Verwandte Seiten** bis 
 Angezeigt wird nur, was du lesen darfst – keine privaten Bereiche anderer, keine verborgenen Einträge, nichts aus dem Papierkorb oder gesperrten Journalen. Die eigenen Einträge einer Datenbank fehlen unter ihr; passt nichts, fehlt der ganze Abschnitt. {since=0.17.0}
 
 Unter einer Seite klappt der Pfeil vor **Verwandte Seiten · 3** die Liste zu und wieder auf, wie bei **Nicht verlinkte Erwähnungen**. Offen ist der Standard; Flowplan merkt sich deine Wahl für alle Seiten in deinem Konto, auf allen Geräten. Unter den Eigenschaften eines Eintrags gilt die Wahl je Datenbank. {since=0.15.0}
+
+## Rückverweise filtern und ordnen {since=0.18.0}
+
+Unter **Einstellungen → Darstellung & Sprache → Verwandte Seiten und Rückverweise** legst du fest, was **Verwandte Seiten**, **Verlinkt von** (bei Einträgen **Verknüpft von**) und **Nicht verlinkte Erwähnungen** zeigen. Die Wahl gilt für dein Konto auf allen Geräten; ohne Änderung bleibt alles wie bisher.
+
+- **Schon in Eigenschaften Verknüpftes weglassen:** Einträge, die in einer Relation derselben Seite oder desselben Eintrags stehen, erscheinen nicht noch einmal – auch wenn ihr Text den Titel zusätzlich nennt. Verknüpft nur der andere Eintrag hierher und gibt es hier keine Eigenschaft dafür, bleibt er in der Liste.
+- **Bereiche in diesen Listen:** Seiten und Einträge aus ausgeschalteten Bereichen fehlen in allen drei Listen.
+- **Listen gruppieren:** nach Bereich oder nach Datenbank. Jede Gruppe zeigt ihre Anzahl und lässt sich einklappen; das Einklappen gilt bis zum Neuladen.
+- **Darstellung der Erwähnungen:** als Karte mit dem Satz oder nur als Link.
+- **Platz in Einträgen:** unter den Eigenschaften oder unter dem Inhalt.
+
+**Als Block im Text:** `/verlinkt` fügt **Verlinkt von** ein, `/erwähnungen` **Nicht verlinkte Erwähnungen**. Der Block zeigt die Liste dieser Seite oder dieses Eintrags mit deinen Einstellungen, auch wenn der Abschnitt darunter ausgeschaltet ist; steht er im Text, wiederholt sich die Liste unten nicht. Jede Person sieht nur, was sie lesen darf, und auf veröffentlichten Seiten steht dort nichts.

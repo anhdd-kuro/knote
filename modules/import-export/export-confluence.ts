@@ -8,7 +8,9 @@
 // <ri:url> for pictures, tables in a <tbody>. Links and pictures keep
 // absolute addresses of this instance.
 import { recentConfig, statusColor, statusText, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
+import { blockOnly } from "@/modules/document-model/page-blocks-text";
 import { tabTitle } from "@/modules/document-model/tabs-commands";
+import { tabColorHex, withTabEmoji } from "@/modules/document-model/tab-look";
 import type { Node } from "@tiptap/pm/model";
 import { calloutType } from "@/modules/document-model/document-schema";
 import { continuedSuffix, shownStatusOf } from "@/modules/document-model/task-status";
@@ -86,7 +88,11 @@ export function documentConfluence(html: string, context: TextExportContext): st
         // Tabs (#272): each tab's title as a heading, its content below.
         case "tabs": {
           let result = "";
-          node.forEach((tab) => (result += `<h4>${xml(tabTitle(tab.attrs.title))}</h4>${render.children(tab)}`));
+          node.forEach((tab) => {
+            const color = tabColorHex(tab.attrs.color);
+            const title = xml(withTabEmoji(tabTitle(tab.attrs.title), tab.attrs.icon));
+            result += `<h4>${color ? `<span style="color:${color}">${title}</span>` : title}</h4>${render.children(tab)}`;
+          });
           return result;
         }
         // Knowledge-base blocks (#807) as the macros they came from on import.
@@ -98,6 +104,7 @@ export function documentConfluence(html: string, context: TextExportContext): st
         }
         case "recentPages": {
           const config = recentConfig(node.attrs.config);
+          if (config.list) return placeholder(blockOnly(node.type.name, node.attrs.config));
           return macro("recently-updated", parameter("max", String(config.limit)) + (config.scope === "workspace" ? parameter("spaces", "@all") : ""), "");
         }
         case "taskList":

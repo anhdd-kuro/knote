@@ -17,7 +17,7 @@ import {
   rowOf,
   sideOf,
   type SplitTree,
-} from "../modules/app-shell/split-tree";
+} from "../modules/shared/split-tree";
 
 // The split tree of the frames (#993): leaves are frame indices, nodes
 // split side by side ("row") or top and bottom ("column").

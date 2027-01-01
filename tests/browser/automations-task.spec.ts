@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 import { animationsDone } from "./frame-signals";
 import type { JsonValue } from "../../modules/shared/json-value";
+import { menuLevel } from "./page-top-bar";
 
 // "Aufgabe erstellen" (#380): a rule set up in the editor writes a task
 // into the record's document (it shows in "Meine Aufgaben") and another
@@ -42,6 +43,7 @@ test("rules create tasks in the record and in a task database", async ({ page },
   const dialog = page.getByRole("dialog");
   const openRules = async () => {
     await page.getByRole("button", { name: "Weitere Werkzeuge" }).click();
+    await menuLevel(page, "Regeln");
     await page.getByRole("menuitem", { name: /Automationen/ }).click();
   };
   await openRules();

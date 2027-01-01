@@ -3,6 +3,9 @@ import { notificationKinds, type NotificationKind, type NotificationChannel, typ
 export { notificationKinds, type NotificationKind, type NotificationChannel, type NotificationChannels, type NotificationPrefs, incidentThresholds, type IncidentThreshold } from "@/modules/shared/notification-kinds-types";
 // Kinds only administrators get and see in the settings.
 export const adminOnlyKinds: readonly NotificationKind[] = ["incident", "ai_quota", "error_digest", "ops_warning", "ops_critical", "content_report"];
+// Kinds without a row in the notification settings: they come only where
+// somebody switched them on, in the inbox alone, and that switch ends them.
+export const switchedKinds: readonly NotificationKind[] = ["flowlet_update"];
 // Kinds whose other channels do not hang on the inbox: a study reminder is
 // pushed without being kept in the inbox (notifications.push_only,
 // modules/study/study-reminders.ts). For every other kind push, e-mail and chat apps
@@ -11,7 +14,7 @@ export const inboxFreeKinds: readonly NotificationKind[] = ["study", "chat"];
 export const kindsFor = (admin: boolean) =>
   Object.keys(notificationKinds)
     .filter((kind): kind is NotificationKind => Object.hasOwn(notificationKinds, kind))
-    .filter((kind) => admin || !adminOnlyKinds.includes(kind));
+    .filter((kind) => (admin || !adminOnlyKinds.includes(kind)) && !switchedKinds.includes(kind));
 export const notificationDefaults: NotificationPrefs = {
   mention: { inbox: true, push: true, email: true, messenger: true },
   share: { inbox: true, push: true, email: true, messenger: true },
@@ -40,6 +43,7 @@ export const notificationDefaults: NotificationPrefs = {
   meeting: { inbox: true, push: true, email: false, messenger: true },
   // A deadline about to pass concerns the people directly.
   sla: { inbox: true, push: true, email: true, messenger: true },
+  flowlet_update: { inbox: true, push: false, email: false, messenger: false },
 };
 // SQL for "this channel is on for this person and kind": their own setting,
 // else the default (table notification_defaults, filled from the map above).

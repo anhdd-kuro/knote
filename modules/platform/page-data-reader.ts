@@ -12,7 +12,7 @@
 // above. On globalThis because bundles may hold this module more than once.
 
 // Which of a database's records the app's answer holds (modules/databases/row-delta.ts).
-export type PageRowsOptions = { rows?: "slim" | "window"; rowsSince?: string };
+export type PageRowsOptions = { rows?: "slim" | "window"; rowsSince?: string; relatedSince?: string[] };
 
 // Filled in by modules/api/page-data.ts: `read: typeof pageData`.
 export interface PageDataSlot {}

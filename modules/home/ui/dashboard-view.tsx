@@ -5,7 +5,7 @@
 // only read.
 import { displayDate } from "@/modules/shared/display-date";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import { isNumber } from "@tiptap/core";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
@@ -29,6 +29,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { useMasonry } from "./use-masonry";
 import { ApiError, Modal, PageIcon, api, friendlyError, reportError } from "@/modules/ui/ui/ui";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { useWorkspaceChanges } from "@/modules/ui/ui/use-workspace-changes";
 import { Select } from "@/modules/ui/ui/select";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
@@ -154,19 +155,37 @@ export default function DashboardView({
     large: t("Groß", "Large"),
     full: t("Volle Breite", "Full width"),
   } satisfies Record<TileSize, string>;
+  // What is there by now, for the undo of an earlier change.
+  const latest = useRef(tiles);
+  useEffect(() => {
+    latest.current = tiles;
+  }, [tiles]);
   async function save(next: Tile[]) {
-    const previous = tiles;
+    const previous = latest.current;
     setTiles(next);
     setSaving(true);
     try {
       await api("/api/command", { action: "dashboard.save", pageId, tiles: next });
       await onRefresh();
+      return true;
     } catch (error) {
       setTiles(previous);
       onError(error instanceof Error ? error.message : friendlyError(error));
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+  // Tiles that go, with everything set up in them, are offered back: a
+  // removed one among those there by then.
+  async function removeTile(tile: Tile) {
+    const at = tiles.indexOf(tile);
+    const name = tile.title || defaultTitle(tile, dashboard.data[tile.id], typeNames);
+    if (await save(tiles.filter((x) => x.id !== tile.id))) showUndo(t(`Kachel „${name}“ entfernt.`, `Tile “${name}” removed.`), () => save([...latest.current.slice(0, at), tile, ...latest.current.slice(at)]));
+  }
+  async function replaceTiles(next: Tile[]) {
+    const previous = tiles;
+    if ((await save(next)) && previous.length) showUndo(t("Kacheln ersetzt.", "Tiles replaced."), () => save(previous));
   }
   const move = (from: number, to: number) => {
     if (to < 0 || to >= tiles.length || from === to) return;
@@ -321,16 +340,16 @@ export default function DashboardView({
             ...tileSizes.map(
               (size): ContextMenuItem => ({
                 icon: <ArrowsOutLineHorizontal size={16} />,
-                label: (menuTile.size === size ? "✓ " : "") + sizeNames[size],
-                disabled: menuTile.size === size,
-                run: () => save(tiles.map((x) => (x.id === menuTile.id ? { ...x, size } : x))).catch(reportError),
+                label: sizeNames[size],
+                checked: menuTile.size === size,
+                run: () => menuTile.size !== size && save(tiles.map((x) => (x.id === menuTile.id ? { ...x, size } : x))).catch(reportError),
               }),
             ),
             "separator",
             { icon: <ArrowUp size={16} />, label: t("Nach vorne", "Move earlier"), disabled: menuIndex <= 0, run: () => move(menuIndex, menuIndex - 1) },
             { icon: <ArrowDown size={16} />, label: t("Nach hinten", "Move later"), disabled: menuIndex >= tiles.length - 1, run: () => move(menuIndex, menuIndex + 1) },
             "separator",
-            { icon: <Trash size={16} />, label: t("Entfernen", "Remove"), danger: true, run: () => save(tiles.filter((x) => x.id !== menuTile.id)).catch(reportError) },
+            { icon: <Trash size={16} />, label: t("Entfernen", "Remove"), danger: true, run: () => removeTile(menuTile).catch(reportError) },
           ]}
         />
       )}
@@ -345,7 +364,7 @@ export default function DashboardView({
           onError={onError}
           onApply={(next) => {
             setAiOpen(false);
-            save(next).catch(reportError);
+            replaceTiles(next).catch(reportError);
           }}
         />
       )}
@@ -471,7 +490,8 @@ function TileBody({
       ) : (
         <p className="dashboard-muted">{t("Noch kein Text.", "No text yet.")}</p>
       );
-    case "number":
+    case "number": {
+      const from = [data.source, data.view as string, data.field].filter(Boolean).join(" · ");
       return (
         <div className="dashboard-number flex flex-col gap-fixed-6">
           {/* The records that were counted: the tile's view with its filters (#1826). */}
@@ -494,9 +514,10 @@ function TileBody({
               </small>
             </>
           )}
-          {!tile.look?.hideSource && <small className="dashboard-muted">{[data.source, data.view, data.field].filter(Boolean).join(" · ")}</small>}
+          {!tile.look?.hideSource && <small className="dashboard-muted" title={from}>{from}</small>}
         </div>
       );
+    }
     case "chart":
       return data.view && data.view instanceof Object && data.fields && data.rows ? (
         <div className="dashboard-chart">

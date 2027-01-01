@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { test, expect, type Page, type Browser } from "@playwright/test";
+import { blockMenuLevel, closeBlockMenu } from "./block-menu";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { join } from "node:path";
@@ -95,13 +96,15 @@ test("Kompakt hides header and toolbar for editors (a handle stays) and for read
   await expect(block.locator(".linked-database-header")).toBeVisible();
   await expect(block.locator(".database-toolbar")).toBeVisible();
   await page.getByRole("button", { name: "Blockaktionen: Verknüpfte Datenbank", exact: true }).click();
+  // Its look is one level of the menu.
+  await blockMenuLevel(page, "Anzeige");
   const compact = page.getByRole("menuitemcheckbox", { name: "Kompakt", exact: true });
   await expect(compact).toHaveAttribute("aria-checked", "false");
   await compact.click();
   await expect(compact).toHaveAttribute("aria-checked", "true");
   // Search stays in the block menu while the toolbar is hidden.
   await expect(page.getByRole("menuitem", { name: "Suchen", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await closeBlockMenu(page);
   await expect(block.locator(".linked-database-header")).toHaveCount(0);
   await expect(block.locator(".database-tabs, .database-toolbar")).toHaveCount(0);
   await expect(block.locator("tbody tr")).toHaveCount(3);
@@ -183,8 +186,9 @@ test("Volle Breite: wider than the text column on desktop, unchanged on phones; 
   if (!mobile) {
     // Switched on from the block menu, the second block widens as well.
     await page.getByRole("button", { name: "Blockaktionen: Verknüpfte Datenbank", exact: true }).nth(1).click();
+    await blockMenuLevel(page, "Anzeige");
     await page.getByRole("menuitemcheckbox", { name: "Volle Breite", exact: true }).click();
-    await page.keyboard.press("Escape");
+    await closeBlockMenu(page);
     await expect.poll(async () => (await blocks.nth(1).boundingBox())!.width).toBeGreaterThan(text.width + 200);
   } else {
     // A compact block on a phone (a page of its own): the handle is always
@@ -277,14 +281,14 @@ test("+ Eigenschaft: searching the types for a formula shows the note, its butto
   await expect(types.getByRole("radio", { name: "Text", exact: true })).toHaveAttribute("aria-checked", "true");
   // The note is always at the end of the list.
   const note = dialog.locator(".property-type-note");
-  await expect(note).toContainText("Formeln, Relationen und Rollups sind Eigenschaften von Datenbanken.");
+  await expect(note).toContainText("Formeln sind Eigenschaften von Datenbanken.");
   await expect(note.getByRole("link", { name: "Mehr dazu" })).toHaveAttribute("href", "https://docs.flowplan.org/de/properties-and-formulas");
   const search = dialog.getByRole("searchbox", { name: "Typ suchen", exact: true });
   await search.fill("Zahl");
   await expect(types.getByRole("radio")).toHaveCount(1);
   await types.getByRole("radio", { name: "Zahl", exact: true }).click();
   await expect(types.getByRole("radio", { name: "Zahl", exact: true })).toHaveAttribute("aria-checked", "true");
-  for (const query of ["formula", "Formel", "rollup", "relation"]) {
+  for (const query of ["formula", "Formel"]) {
     await search.fill(query);
     await expect(types).toBeHidden();
     await expect(note).toHaveClass(/found/);
@@ -351,11 +355,12 @@ fixedToolbarTest("quieter linked views (#1347): no Entfernen, Ohne Rahmen, the t
 
     // "Ohne Rahmen" from the block menu: the frame goes, header and toolbar stay.
     await page.getByRole("button", { name: "Blockaktionen: Verknüpfte Datenbank", exact: true }).click();
+    await blockMenuLevel(page, "Anzeige");
     const borderless = page.getByRole("menuitemcheckbox", { name: "Ohne Rahmen", exact: true });
     await expect(borderless).toHaveAttribute("aria-checked", "false");
     await borderless.click();
     await expect(borderless).toHaveAttribute("aria-checked", "true");
-    await page.keyboard.press("Escape");
+    await closeBlockMenu(page);
     await expect(block).toHaveClass(/borderless/);
     await expect(header).toBeVisible();
     await expect(block.locator(".database-tabs")).toBeVisible();
@@ -365,10 +370,11 @@ fixedToolbarTest("quieter linked views (#1347): no Entfernen, Ohne Rahmen, the t
     await expect.poll(async () => (await f.read(f.host.id)).html, { timeout: 15_000 }).toContain('data-linked-border="none"');
     // Kompakt has no frame anyway: the option is not offered there.
     await page.getByRole("button", { name: "Blockaktionen: Verknüpfte Datenbank", exact: true }).click();
+    await blockMenuLevel(page, "Anzeige");
     await page.getByRole("menuitemcheckbox", { name: "Kompakt", exact: true }).click();
     await expect(page.getByRole("menuitemcheckbox", { name: "Ohne Rahmen", exact: true })).toHaveCount(0);
     await page.getByRole("menuitemcheckbox", { name: "Kompakt", exact: true }).click();
-    await page.keyboard.press("Escape");
+    await closeBlockMenu(page);
     await expect(header).toBeVisible();
   }
 

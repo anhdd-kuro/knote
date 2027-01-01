@@ -5,6 +5,7 @@
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useCallback, useMemo, useState } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { ArrowCounterClockwise, FileText, FolderSimple, Notebook } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Modal } from "@/modules/ui/ui/ui";
@@ -35,10 +36,9 @@ export function TitleDialog({
 }) {
   const t = useT();
   const [draft, setDraft] = useState(initial);
-  const [source, setSource] = useState(open ? initial : null);
-  const next = open ? initial : null;
-  if (source !== next) {
-    setSource(next);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setDraft(initial);
   }
   return (
@@ -128,12 +128,12 @@ export function TransferDialog({
   const [target, setTarget] = useState("");
   const [mode, setMode] = useState<"copy" | "move">("move");
   const [place, setPlace] = useState<"start" | "end">("end");
-  const [previous, setPrevious] = useState<boolean | null>(null);
-  const permission = open ? canMove : null;
-  if (previous !== permission) {
-    setPrevious(permission);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setMode(canMove ? "move" : "copy");
   }
+  const action = canMove ? mode : "copy";
   const writable = (peers || []).filter((p) => p.writable);
   return (
     <Modal sheet open={open} onClose={onClose} title={t(count === 1 ? "Blatt in anderes Notizbuch" : `${count} Blätter in anderes Notizbuch`, count === 1 ? "Sheet to another notebook" : `${count} sheets to another notebook`)} className="notebook-transfer-dialog">
@@ -141,11 +141,11 @@ export function TransferDialog({
         <fieldset>
           <legend>{t("Aktion", "Action")}</legend>
           <label>
-            <input type="radio" name="notebook-transfer" checked={mode === "move"} disabled={!canMove} onChange={() => setMode("move")} />
+            <input type="radio" name="notebook-transfer" checked={action === "move"} disabled={!canMove} onChange={() => setMode("move")} />
             {t("Verschieben", "Move")}
           </label>
           <label>
-            <input type="radio" name="notebook-transfer" checked={mode === "copy"} onChange={() => setMode("copy")} />
+            <input type="radio" name="notebook-transfer" checked={action === "copy"} onChange={() => setMode("copy")} />
             {t("Kopieren", "Copy")}
           </label>
         </fieldset>
@@ -175,8 +175,8 @@ export function TransferDialog({
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
           </button>
-          <button type="button" className="button primary" disabled={!target} onClick={() => onTransfer(target, mode, place)}>
-            {mode === "move" ? t("Verschieben", "Move") : t("Kopieren", "Copy")}
+          <button type="button" className="button primary" disabled={!target} onClick={() => onTransfer(target, action, place)}>
+            {action === "move" ? t("Verschieben", "Move") : t("Kopieren", "Copy")}
           </button>
         </div>
       </div>
@@ -211,9 +211,9 @@ export function LinkDialog({
   const [page, setPage] = useState("");
   const [label, setLabel] = useState("");
   const [area, setArea] = useState(false);
-  const [source, setSource] = useState({ open: false, link, sheets, sheetId });
-  if (source.open !== open || source.link !== link || source.sheets !== sheets || source.sheetId !== sheetId) {
-    setSource({ open, link, sheets, sheetId });
+  const [source, setSource] = useState({ open: false, link, sheetId });
+  if (open !== source.open || link !== source.link || sheetId !== source.sheetId) {
+    setSource({ open, link, sheetId });
     if (open) {
       setKind(link && "page" in link.target ? "page" : "sheet");
       setSheet(link && "sheet" in link.target ? link.target.sheet : sheets.find((s) => s.id !== sheetId)?.id || "");

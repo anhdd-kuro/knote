@@ -90,7 +90,7 @@ const BLOCK_HEADING = "mx-0 mt-1 mb-0 text-lg font-[650]";
 const CARD = "display-grid min-w-0 gap-2 rounded-md border border-border bg-background px-3 py-3 [align-content:start]";
 const CARD_HEADING = "m-0 text-md font-semibold text-secondary-text";
 const TILES = "sv-start-tiles m-0 display-grid list-none gap-3 p-0 main-narrow:grid-cols-2 main-narrow:gap-2.5";
-const LINK = "min-w-0 text-foreground no-underline hover-any:bg-hover main-narrow:min-h-13";
+const LINK = "min-w-0 text-foreground no-underline hover:bg-hover main-narrow:min-h-13";
 
 // The hint on a newer release (modules/admin/update-check.ts), loaded only when there is one.
 const UpdateHintCard = dynamic(() => loadView(() => import("./admin/update-hint"), { quiet: true }), { ssr: false });

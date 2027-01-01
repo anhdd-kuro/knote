@@ -24,24 +24,26 @@ export function useTreeBranch({ core, env, preload, spaceOrder, treeFolds, treeU
   // the tree shows that page as its root, with "←", the path and "×" above.
   // Per workspace on this device; a page opened outside the branch shows the
   // whole tree again (with a hint), so the open page is always in the tree.
-  const [treeBranch, setTreeBranchState] = useState<string | null>(null);
+  const [branchState, setTreeBranchState] = useState<{ workspaceId: string; id: string } | null>(null);
+  const treeBranch = branchState?.workspaceId === boot.workspace.id ? branchState.id : null;
   const branchPage = treeBranch ? activePages.find((p) => p.id === treeBranch) : undefined;
   const branchRef = useRef<string | null>(null);
   const branchWorkspace = useRef<string | null>(null);
   useLayoutSync(() => {
     if (branchWorkspace.current !== boot.workspace.id) {
       branchWorkspace.current = boot.workspace.id;
-      setTreeBranchState(readBranch(window.localStorage, boot.workspace.id, boot.pages));
+      const id = readBranch(window.localStorage, boot.workspace.id, boot.pages, screen === "page" ? pageId : null);
+      setTreeBranchState(id ? { workspaceId: boot.workspace.id, id } : null);
     } else if (treeBranch && !branchPage) {
       setTreeBranchState(null);
       writeBranch(window.localStorage, boot.workspace.id, null);
     }
-  }, [treeBranch, branchPage, boot.workspace.id, boot.pages]);
+  }, [treeBranch, branchPage, boot.workspace.id, boot.pages, screen, pageId]);
   const setTreeBranch = (id: string | null, { moveFocus = false } = {}) => {
     const before = branchRef.current;
     if (id === before) return;
     const page = id ? activePages.find((p) => p.id === id) : undefined;
-    setTreeBranchState(page ? page.id : null);
+    setTreeBranchState(page ? { workspaceId: boot.workspace.id, id: page.id } : null);
     branchRef.current = page ? page.id : null;
     writeBranch(localStorage, boot.workspace.id, page ? page.id : null);
     const untitled = t("Ohne Titel", "Untitled");
@@ -71,6 +73,7 @@ export function useTreeBranch({ core, env, preload, spaceOrder, treeFolds, treeU
   const hasSubPages = (id: string) => activePages.some((p) => p.parent_id === id);
   // Opening a page outside the branch leaves it. Not for the page the app
   // opens with (the address after a reload): only changes after that.
+  const pageListed = !!pageId && activePages.some((page) => page.id === pageId);
   const branchSeen = useRef<{ armed: boolean; page: string | null }>({ armed: false, page: null });
   const leaveBranchFor = useEffectEvent((openedPageId: string) => {
     const seen = branchSeen.current;
@@ -91,10 +94,11 @@ export function useTreeBranch({ core, env, preload, spaceOrder, treeFolds, treeU
   });
   useLayoutSync(() => {
     if (screen === "page" && pageId) {
+      if (!pageListed) return;
       leaveBranchFor(pageId);
       branchSeen.current = { armed: true, page: pageId };
     } else if (!location.hash.startsWith("#page=")) branchSeen.current = { armed: true, page: null };
-  }, [screen, pageId]);
+  }, [screen, pageId, pageListed]);
   // "Alle aufklappen" / "Alle zuklappen" in a space's menu.
   const foldAll = (spaceId: string, open: boolean) => {
     if (!open) {
@@ -114,7 +118,7 @@ export function useTreeBranch({ core, env, preload, spaceOrder, treeFolds, treeU
     if (open?.parent_id) {
       const chain = [open, ...spaceAncestors(boot.spaces, open)];
       const top = chain[chain.length - 1];
-      folds.change(Object.fromEntries([...chain.filter((sp) => sp.parent_id).map((sp) => [`so:${sp.id}`, true]), [`s:${top.id}`, false]]));
+      folds.change(Object.fromEntries([...chain.filter((sp) => sp.parent_id && !sp.library).map((sp) => [`so:${sp.id}`, true]), [`s:${top.id}`, false]]));
     }
   });
   const unfoldedSpace = useRef<typeof openSpaceId>(undefined);

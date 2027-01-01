@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { blockMenuLevel } from "./block-menu";
 
 // Choosing blocks like Notion (#237): a rectangle dragged from the page
 // margin chooses every block it touches (tinted, no circles, nothing
@@ -125,7 +126,7 @@ test("a rectangle from the margin chooses blocks; keys act on all of them", asyn
   await expect.poll(() => marked(page)).toEqual(["Alpha", "Delta"]);
   // "/" opens the block menu for both.
   await page.keyboard.press("/");
-  await expect(page.getByRole("menu", { name: "2 Blöcke" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "2 Blöcke" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   // Copy and paste: the blocks again after the chosen ones.
@@ -207,7 +208,7 @@ test("touch keeps the selection mode with circles and its bar", async ({ page },
   await expect(editor.getByText("Ende")).toBeVisible({ timeout: 20_000 });
   await editor.getByText("Bravo").tap();
   await page.getByRole("button", { name: "Blockaktionen: Absatz · Bravo", exact: true }).tap();
-  await page.getByRole("menuitem", { name: "Mehr", exact: true }).tap();
+  await blockMenuLevel(page);
   await page.getByRole("menuitem", { name: "Mehrere auswählen", exact: true }).tap();
   await expect(page.locator(".document-block-pick").first()).toBeVisible();
   await page.getByRole("checkbox", { name: "Absatz · Charlie" }).tap();

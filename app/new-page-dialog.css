@@ -66,9 +66,11 @@
   hyphens: auto;
   color: inherit;
 }
-.np-type:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .np-type:hover {
+    color: var(--text);
   background: var(--hover);
+  }
 }
 .np-type:focus-visible {
   outline: 2px solid var(--blue);
@@ -127,10 +129,12 @@
 /* Multi-select options and dates may take more than one line: the name
    stays on the first. */
 .np-prop[data-type="multiselect"],
+.np-prop[data-type="relation"],
 .np-prop[data-type="date"] {
   align-items: start;
 }
 .np-prop[data-type="multiselect"] .np-prop-name,
+.np-prop[data-type="relation"] .np-prop-name,
 .np-prop[data-type="date"] .np-prop-name {
   padding-top: 8px;
 }
@@ -337,6 +341,7 @@
     padding-inline: 12px;
   }
   .np-prop[data-type="multiselect"] .np-prop-name,
+  .np-prop[data-type="relation"] .np-prop-name,
   .np-prop[data-type="date"] .np-prop-name {
     padding-top: 13px;
   }

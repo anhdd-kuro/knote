@@ -7,10 +7,11 @@
 // with the offline copy (modules/shared/chat-device-texts.ts).
 import { z } from "zod";
 import type { ComposerRef } from "./chat-client";
-import { deviceStore as here, DRAFT_PREFIX as PREFIX, dropStored as drop, storedKeys as keys, type DeviceStore as Store } from "@/modules/shared/chat-device-texts";
+import { deviceStore as here, DRAFT_PREFIX as PREFIX, UNSENT_PREFIX, dropStored as drop, storedKeys as keys, type DeviceStore as Store } from "@/modules/shared/chat-device-texts";
 import { unsentKey } from "./chat-outbox";
 
 export { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
+import { unsentTab } from "./chat-unsent-flag";
 
 export const DRAFT_DAYS = 30;
 export const DRAFTS_PER_ACCOUNT = 50;
@@ -83,3 +84,12 @@ export const forgetConversationDrafts = (userId: string, channelId: string, stor
   const unsent = unsentKey(userId, channelId);
   drop(store, unsent, (key) => key === unsent);
 };
+// Whether forgetChatDrafts() would lose something, of anyone on this device.
+export function anyChatDrafts(store = here(), now = Date.now()) {
+  if ([...unsentTab.values()].some((list) => list.length)) return true;
+  try {
+    return !!store && (keys(store, UNSENT_PREFIX).length > 0 || keys(store, PREFIX).some((key) => parse(store.getItem(key), now)));
+  } catch {
+    return false;
+  }
+}

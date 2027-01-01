@@ -767,6 +767,10 @@
     "Wird importiert …",
     "Wird übernommen …"
   ],
+  "Inbox": [
+    "Eingang",
+    "Posteingang"
+  ],
   "Include comments and earlier versions": [
     "Kommentare und frühere Versionen einschließen",
     "Kommentare und frühere Versionen mitnehmen"
@@ -1082,10 +1086,6 @@
   "No password": [
     "Kein Passwort",
     "Ohne Passwort"
-  ],
-  "No results": [
-    "Keine Ergebnisse",
-    "Keine Treffer"
   ],
   "Nobody": [
     "Niemand",
@@ -1642,6 +1642,7 @@
   ],
   "Stopped.": [
     "Abgebrochen.",
+    "Angehalten.",
     "Beendet."
   ],
   "Storage": [

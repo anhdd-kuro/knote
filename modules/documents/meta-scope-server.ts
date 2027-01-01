@@ -19,6 +19,7 @@
 //   and definitions are mapped, copied or removed the same way.
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
 import { parsedJson } from "@/modules/shared/json-value";
+import { rollupAggregates } from "@/modules/database-model/rollups";
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { eq } from "drizzle-orm";
@@ -47,12 +48,15 @@ import {
   parsePropertyValue,
   scopeClash,
   scopeSpace,
+  broughtConfig,
   setPageValue,
+  storedConfig,
   type DefRow,
   type MetaTable,
   type TagRow,
 } from "./page-properties-server";
 import { cleanName, cleanTagName, MAX_OPTIONS, MAX_PROPERTY_NAME, MAX_TAG_NAME, PAGE_TAG_COLORS, PAGE_PROPERTY_TYPES } from "../document-model/page-properties";
+import type { PortableProperty } from "@/modules/shared/page-properties";
 import { isTagField } from "@/modules/shared/tag-field";
 import { foldName } from "@/modules/shared/fold-name";
 import { rewriteTagValues, syncTagFieldOptions, type TagChange } from "@/modules/databases/tag-fields";
@@ -97,7 +101,7 @@ async function freeName(kind: MetaKind, workspaceId: string, spaceId: string | n
 }
 // A copy of a tag or definition in a scope (as part of a move, template or
 // scope change the person may make; the rights are those of that command).
-type CopySource = Pick<TagRow, "name" | "space_id" | "color"> & Partial<Pick<TagRow, "color_auto" | "icon">> | { name: string; space_id: string | null; type: string; options: string };
+type CopySource = Pick<TagRow, "name" | "space_id" | "color"> & Partial<Pick<TagRow, "color_auto" | "icon">> | { name: string; space_id: string | null; type: string; options: string; config?: string | null; id?: string; workspace_id?: string };
 async function createCopy(source: CopySource, workspaceId: string, spaceId: string | null, userId: string | null) {
   const name = await freeName("color" in source ? "tag" : "property", workspaceId, spaceId, source.name, await spaceName(source.space_id));
   const newId = id();
@@ -123,10 +127,17 @@ async function createCopy(source: CopySource, workspaceId: string, spaceId: stri
       name,
       type: source.type,
       options: source.options,
+      config: source.config ?? null,
       position: nextPosition(pagePropertyDefsTable, workspaceId),
       created_by: userId,
       created_at: Date.now(),
     });
+  // The rollups over a relation come along (#1972), reading the copy.
+  if ("type" in source && source.id && source.workspace_id && source.type === "relation")
+    for (const rollup of await all<DefRow>("SELECT * FROM page_property_defs WHERE type='rollup' AND workspace_id=?", source.workspace_id)) {
+      const def = asDef(rollup);
+      if (def.relationField === source.id) await createCopy({ ...rollup, config: storedConfig({ ...def, relationField: newId }) }, workspaceId, spaceId, userId);
+    }
   return { id: newId, name };
 }
 
@@ -174,6 +185,8 @@ async function relinkValues(pageIds: string[], from: DefRow, to: DefRow | null) 
       } catch {
         value = null;
       }
+      // The linked records are all gone: there is nothing left to keep.
+      if (value === null && source.type === "relation" && target.relationPage === source.relationPage && to.workspace_id === from.workspace_id) continue;
       // A value the target cannot hold stays where it is: refused, not lost.
       if (value === null) throw new HttpError(409, `„${from.name}“: Ein Wert passt nicht zu „${to.name}“. Wähle eine Eigenschaft desselben Typs oder „Kopieren“.`);
       await setPageValue(v.page_id, target.id, value);
@@ -234,11 +247,12 @@ const workspaceTagNames = async (workspaceId: string, except: string | null = nu
 // ---- Moving pages ----
 
 export type MoveTarget = { workspaceId: string; spaceId: string };
-const candidatesFor = async (kind: MetaKind, target: MoveTarget, type?: string) =>
+const candidatesFor = async (kind: MetaKind, target: MoveTarget, like?: DefRow) =>
   kind === "tag"
     ? (await contextTags(target.workspaceId, target.spaceId)).map((t) => ({ id: t.id, name: t.name, spaceId: t.spaceId ?? null, color: t.color }))
     : (await contextProperties(target.workspaceId, target.spaceId))
-        .filter((d) => d.type === type)
+        // A relation only as one to the same database (#1972).
+        .filter((d) => d.type === like?.type && d.relationPage === asDef(like).relationPage)
         .map((d) => ({ id: d.id, name: d.name, spaceId: d.spaceId ?? null, type: d.type }));
 
 // What pages moving to `target` carry that is not at home there: tags and
@@ -292,7 +306,7 @@ export async function moveForeignMeta(pageIds: string[], target: MoveTarget): Pr
     json(ids),
   )) {
     if (!foreign(def)) continue;
-    const candidates = await candidatesFor("property", target, def.type);
+    const candidates = await candidatesFor("property", target, def);
     out.push({
       kind: "property",
       id: def.id,
@@ -468,6 +482,10 @@ export async function changeScope(user: Identity, kind: MetaKind, input: { works
     ).map((p) => p.id);
     if (item.kind === "tag") await relinkTag(pageIds, clash.id, item.id);
     else if ("type" in clash) await relinkValues(pageIds, clash, item);
+    // Rollups read the relation that stays (#1972).
+    if (kind === "property" && "type" in clash && clash.type === "relation")
+      for (const rollup of await all<DefRow>("SELECT * FROM page_property_defs WHERE type='rollup' AND workspace_id=?", b.workspaceId))
+        if (asDef(rollup).relationField === clash.id) await run("UPDATE page_property_defs SET config=? WHERE id=?", storedConfig({ ...asDef(rollup), relationField: item.id }), rollup.id);
     // Records name the tag: the same name, now the promoted one.
     if (kind === "tag") await orm.delete(pageTagsTable).where(eq(pageTagsTable.id, clash.id));
     else await orm.delete(pagePropertyDefsTable).where(eq(pagePropertyDefsTable.id, clash.id));
@@ -507,7 +525,7 @@ const templateRow = z.looseObject({ cells: z.record(z.string(), parsedJson).opti
 const templatePayload = z.looseObject({
   meta: z.looseObject({
     tags: z.array(z.looseObject({ name: z.string(), color: z.string().optional(), space: z.boolean().optional() })).optional(),
-    properties: z.array(z.looseObject({ name: z.string(), type: z.enum(PAGE_PROPERTY_TYPES), space: z.boolean().optional(), options: z.array(z.string()).optional() })).optional(),
+    properties: z.array(z.looseObject({ name: z.string(), type: z.enum(PAGE_PROPERTY_TYPES), relation: z.string().optional(), relationPage: z.string().optional(), showWithSubPages: z.boolean().optional(), rollupField: z.string().optional(), aggregate: z.enum(rollupAggregates).optional(), space: z.boolean().optional(), options: z.array(z.string()).optional() })).optional(),
   }).optional(),
   database: z.looseObject({ fields: storedFieldsSchema }).optional(),
   rows: z.array(templateRow).optional(),
@@ -564,9 +582,12 @@ export async function templateDependencies(template: { space_id?: string | null;
   }
   const defs = await contextProperties(target.workspaceId, target.spaceId);
   for (const property of payload.meta?.properties ?? []) {
-    const same = defs.find((d) => foldName(d.name) === foldName(property.name) && d.type === property.type);
+    // A rollup follows its relation (#1972).
+    if (property.type === "rollup") continue;
+    const alike = defs.filter((d) => d.type === property.type && d.relationPage === property.relationPage);
+    const same = alike.find((d) => foldName(d.name) === foldName(property.name));
     if (!property.space && same) continue;
-    const candidates = defs.filter((d) => d.type === property.type).map((d) => ({ id: d.id, name: d.name, spaceId: d.spaceId ?? null, type: d.type }));
+    const candidates = alike.map((d) => ({ id: d.id, name: d.name, spaceId: d.spaceId ?? null, type: d.type }));
     out.push({ kind: "property", id: metaKey("property", property.name), name: property.name, type: property.type, ...from, pages: 1, records: 0, sameName: same?.id ?? null, candidates });
   }
   return out;
@@ -576,7 +597,7 @@ export async function templateDependencies(template: { space_id?: string | null;
 // name free in the target (the same, else with the source space's name).
 // `copies` lists what to create in the target space; `createProperties`
 // the definitions applyPortableMeta creates there.
-export type TemplateCopy = { kind: MetaKind; name: string; color?: string; type?: string; options?: string[] };
+export type TemplateCopy = { kind: MetaKind; name: string; color?: string; type?: string; options?: string[] } & Pick<PortableProperty, "relationPage" | "showWithSubPages" | "relation" | "rollupField" | "aggregate">;
 export async function resolveTemplatePayload(payload: string, items: ForeignMeta[], plan: MetaPlan | undefined, target?: MoveTarget) {
   const copies: TemplateCopy[] = [];
   if (!items.length) return { payload, createProperties: new Set<string>(), copies };
@@ -595,13 +616,23 @@ export async function resolveTemplatePayload(payload: string, items: ForeignMeta
       if (choice.action === "copy") copies.push({ kind: "tag", name, ...(!!item.color && { color: item.color }) });
     } else {
       const own = data.meta?.properties?.find((p) => foldName(p.name) === foldName(item.name));
+      const rollups = item.type === "relation" ? (data.meta?.properties ?? []).filter((p) => p.type === "rollup" && foldName(p.relation ?? "") === foldName(item.name)) : [];
       if (data.meta?.properties) {
-        if (choice.action === "remove") data.meta.properties = data.meta.properties.filter((p) => p !== own);
+        if (choice.action === "remove") data.meta.properties = data.meta.properties.filter((p) => p !== own && !rollups.includes(p));
         else data.meta.properties = data.meta.properties.map((p) => (p === own ? { ...p, name, space: mapped ? !!mapped.spaceId : true } : p));
       }
       if (choice.action === "copy") {
         createProperties.add(foldName(name));
-        copies.push({ kind: "property", name, type: item.type, options: own?.options ?? [] });
+        copies.push({ kind: "property", name, type: item.type, options: own?.options ?? [], ...(own?.relationPage ? { relationPage: own.relationPage } : {}), ...(own?.showWithSubPages ? { showWithSubPages: true } : {}) });
+      }
+      // The rollups over a relation read it under its new name (#1972).
+      for (const rollup of rollups) {
+        if (choice.action === "remove") break;
+        const free = choice.action === "copy" ? await copyName({ ...item, name: rollup.name }) : rollup.name;
+        data.meta!.properties = data.meta!.properties!.map((p) => (p === rollup ? { ...p, relation: name, name: free, space: true } : p));
+        if (choice.action !== "copy") continue;
+        createProperties.add(foldName(free));
+        copies.push({ kind: "property", name: free, type: "rollup", relation: name, rollupField: rollup.rollupField, aggregate: rollup.aggregate });
       }
     }
   }
@@ -630,13 +661,17 @@ export async function createTemplateCopies(userId: string, copies: TemplateCopy[
     if (await scopeClash(tableOf(copy.kind), target.workspaceId, target.spaceId, copy.name)) continue;
     if (copy.kind === "tag")
       await createCopy({ name: copy.name, color: copy.color ?? "gray", space_id: null }, target.workspaceId, target.spaceId, userId);
-    else
+    else {
+      const type = z.enum(PAGE_PROPERTY_TYPES).parse(copy.type ?? "text");
+      const config = await broughtConfig(null, target.workspaceId, target.spaceId, { ...copy, type });
+      if (!config) continue;
       await createCopy(
-        { name: copy.name, type: copy.type ?? "text", options: JSON.stringify(copy.options ?? []), space_id: null },
+        { name: copy.name, type, options: JSON.stringify(copy.options ?? []), config: storedConfig({ ...config, type }), space_id: null },
         target.workspaceId,
         target.spaceId,
         userId,
       );
+    }
   }
 }
 

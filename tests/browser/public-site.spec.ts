@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { z } from "zod";
+import { menuLevel } from "./page-top-bar";
 import { pageErrors } from "./engines";
 
 const created = z.object({ id: z.string() });
@@ -94,6 +95,7 @@ test("a whole space published from its menu", async ({ page }, testInfo) => {
   for (const title of ["Willkommen", "Anleitungen", "Kontakt"]) await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: space, title });
   await page.goto("/#home");
   await page.getByRole("button", { name: `Bereich ${name} verwalten` }).click();
+  await menuLevel(page);
   await page.getByRole("menuitem", { name: "Im Web veröffentlichen …" }).click();
   const dialog = page.getByRole("dialog", { name: "Bereich im Web veröffentlichen" });
   await expect(dialog).toBeVisible();

@@ -11,6 +11,7 @@ import { rowSnapshotsTable } from "@/modules/platform/db-schema/row-snapshots";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { snapshotsTable } from "@/modules/platform/db-schema/snapshots";
 import { retentionDays } from "@/modules/instance/snapshot-retention";
+import { withoutHiddenRules } from "@/modules/database-model/field-required";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
@@ -123,7 +124,7 @@ export async function snapshotChanges(
       const hidden = new Set([...hiddenNow, ...await hiddenFieldsFor(user, page, state.database.fields)]);
       return hidden.size
         ? {
-            database: { ...state.database, fields: state.database.fields.filter((f) => !hidden.has(f.id)) },
+            database: { ...state.database, fields: withoutHiddenRules(state.database.fields, hidden).filter((f) => !hidden.has(f.id)) },
             rows: state.rows.map((r) => ({ ...r, cells: stripCells(r.cells, hidden) })),
           }
         : state;
@@ -239,6 +240,7 @@ export async function startRetentionWorker(featureTasks: readonly (() => Promise
       await requesters.pruneInboundReview();
       // Pages, spaces, records and templates after the trash period (#123).
       await expireTrash();
+      await (await import("@/modules/workspaces/row-trash-head")).keepMissingTrashHeads();
       // Drafts of template contents left alone (#461, modules/documents/trash.ts).
       await expireTemplateDrafts();
       // Old notifications (modules/notifications/notification-retention.ts).

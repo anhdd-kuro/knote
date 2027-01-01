@@ -82,7 +82,7 @@ type ShareDialogProps = {
   space?: Space;
   // Members of a team space; null: not known (a private space, a guest).
   spaceMembers: number | null;
-  // "Bereich verwalten", for those who may.
+  // "Bereichseinstellungen …", for those who may.
   onManageSpace?: () => void;
   act: (input: ShareCommand) => Promise<ShareResult>;
   onChanged: () => void;
@@ -295,7 +295,7 @@ function SharePanel({
                 </span>
                 {onManageSpace && (
                   <button type="button" className="sh-link-button p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-4)] [font-weight:500]" onClick={onManageSpace}>
-                    {t("Bereich verwalten", "Manage space")}
+                    {t("Bereichseinstellungen …", "Space settings …")}
                   </button>
                 )}
               </p>

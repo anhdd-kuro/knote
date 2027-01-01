@@ -21,8 +21,8 @@ export function BulkMoveDialog({
   selectedPages,
   bulkBusy,
 }: {
-  bulkDialog: "move" | "delete" | null;
-  setBulkDialog: Dispatch<SetStateAction<"move" | "delete" | null>>;
+  bulkDialog: "move" | null;
+  setBulkDialog: Dispatch<SetStateAction<"move" | null>>;
   t: ReturnType<typeof useT>;
   bulkSearch: ReturnType<typeof usePageSelection>["bulkSearch"];
   submitBulkMove: ReturnType<typeof usePageSelection>["submitBulkMove"];

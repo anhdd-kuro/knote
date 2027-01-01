@@ -178,13 +178,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     handle,
     () => ({
       open: (options = {}) => {
-        if (!openRef.current) {
-          const from = document.activeElement;
-          restoreFocus.current = options.restoreFocus ?? (() => {
-            // The page behind keeps its place (on phones the search covered it).
-            if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
-          });
-        }
+        if (!openRef.current) restoreFocus.current = options.restoreFocus;
         const opening = !openRef.current;
         openRef.current = true;
         if (options.split !== undefined) setSplit(options.split);
@@ -230,7 +224,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       title={t("Schnellsuche", "Quick search")}
       className="command-palette"
       onCloseAutoFocus={(e) => {
-        // Back to where the search was opened from, not to <body>.
+        if (!restoreFocus.current) return;
         e.preventDefault();
         // "KI fragen" from the palette has taken focus into its panel.
         if (document.querySelector(".ask-panel")?.contains(document.activeElement)) return;

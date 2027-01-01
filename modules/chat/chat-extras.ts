@@ -76,6 +76,9 @@ export async function pinMessage(user: Identity, input: Parameters<typeof pinMes
 
 const scheduleInput = z.object({
   channelId: uuid,
+  // The id it is sent under, as in chat.send. Encrypted text is bound to it
+  // (modules/auth/e2ee.ts encryptChat): under another one nobody can read it.
+  messageId: uuid.optional(),
   sendAt: z.number().int(),
   text: z.string().max(CHAT_LIMITS.text).optional(),
   cipher: cipherText.optional(),
@@ -92,12 +95,15 @@ export async function scheduleMessage(user: Identity, input: Parameters<typeof s
   if (b.sendAt < now + 30_000 || b.sendAt > now + YEAR) fail(400, "Wähle einen Zeitpunkt zwischen einer Minute und einem Jahr ab jetzt.");
   if (access.encrypted ? !b.cipher || b.text !== undefined : b.cipher !== undefined || (!b.text?.trim() && !b.attachments?.length))
     fail(400, access.encrypted ? CHAT_TEXTS.cipherNeeded : CHAT_TEXTS.empty);
+  // A tab from before the server's update: better said than unreadable.
+  if (access.encrypted && !b.messageId) fail(400, "Diese Seite ist älter als der Server. Lade sie neu und plane die Nachricht noch einmal.");
+  if (b.messageId && (await one("SELECT id FROM chat_scheduled WHERE id=? UNION SELECT id FROM chat_messages WHERE id=?", b.messageId, b.messageId))) fail(409, "Diese Kennung ist bereits vergeben.");
   // The channel's rules as they hold now (modules/chat/chat-rules.ts); checked again
   // when it goes – slow mode only then not.
   await requireChannelRules(user, channel, access, b, access.encrypted ? !!b.mentionsChannel : mentionsOf(b.text ?? "").channel, { scheduled: true });
   const [waiting] = await orm.select({ n: count() }).from(chatScheduledTable).where(eq(chatScheduledTable.user_id, user.id));
   if (Number(waiting?.n ?? 0) >= SCHEDULED_MAX) fail(409, `Höchstens ${SCHEDULED_MAX} geplante Nachrichten.`);
-  const scheduledId = id();
+  const scheduledId = b.messageId ?? id();
   await orm.insert(chatScheduledTable).values({
     id: scheduledId,
     channel_id: channel.id,
@@ -124,11 +130,22 @@ export async function scheduledMessages(user: Identity, channelId: string) {
   const { channel } = await requireChannel(user, channelId);
   const s = chatScheduledTable;
   const rows = await orm
-    .select({ id: s.id, text: s.text, cipher: s.cipher, thread_id: s.thread_id, send_at: s.send_at })
+    .select({ id: s.id, text: s.text, cipher: s.cipher, thread_id: s.thread_id, also_channel: s.also_channel, mentions: s.mentions, attachments: s.attachments, send_at: s.send_at })
     .from(s)
     .where(and(eq(s.user_id, user.id), eq(s.channel_id, channel.id)))
     .orderBy(asc(s.send_at));
-  return { scheduled: rows.map((r) => ({ id: r.id, text: r.text, cipher: r.cipher, threadId: r.thread_id, sendAt: Number(r.send_at) })) };
+  return {
+    scheduled: rows.map((r) => {
+      const mentions = r.mentions ? z.object({ people: z.array(z.string()), channel: z.boolean() }).parse(JSON.parse(r.mentions)) : null;
+      return {
+        id: r.id, text: r.text, cipher: r.cipher, threadId: r.thread_id,
+        alsoChannel: !!r.also_channel,
+        ...(mentions && { mentions: mentions.people, mentionsChannel: mentions.channel }),
+        attachments: r.attachments ? z.array(z.string()).parse(JSON.parse(r.attachments)) : [],
+        sendAt: Number(r.send_at),
+      };
+    }),
+  };
 }
 // Sends what is due, each as its writer with their rights of now; what
 // they may no longer send lapses. Returns how many went.

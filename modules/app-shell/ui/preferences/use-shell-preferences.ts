@@ -1,3 +1,4 @@
+import { primeDiscoveryLists, setDiscoveryListsFromServer } from "@/modules/documents/discovery-lists-client";
 import { setThemeBackground } from "@/modules/appearance/ui-theme-client";
 import { setThemeChoice, type ThemeChoice } from "@/modules/appearance/theme";
 import { setDisplayTimeZone } from "@/modules/shared/display-date";
@@ -44,7 +45,7 @@ import { setWhiteboardCanvasLocal } from "@/modules/whiteboards/whiteboard-canva
 import { setPageOpenLocal } from "@/modules/database-model/page-open-pref-client";
 import { setNotificationSoundLocal } from "@/modules/notifications/notification-sound-client";
 import { setTaskDoneSoundLocal } from "@/modules/notifications/task-done-sound-client";
-import { primeClockPref, reportDeviceClock, setClockPrefLocal } from "@/modules/ui/clock";
+import { primeClockPref, reportDeviceClock, reportDeviceZone, setClockPrefLocal } from "@/modules/ui/clock";
 import { setPageCommentsLocal, setSubpageListLocal, usePageCommentsPlace } from "@/modules/ui/page-layout-prefs-client";
 import { useClockVersion } from "@/modules/ui/use-clock";
 import { setFoldedGroupsLocal } from "@/modules/tasks/my-tasks-folded-client";
@@ -80,6 +81,7 @@ export function useShellPreferences({ core, env }: { core: PageDataState; env: S
   // "Verwandte Seiten" / "Verlinkt von" folded below pages (#1201,
   // modules/shared/discovery-folds.ts): folded from the first render.
   primeDiscoveryFolds(boot.discoveryFolds);
+  primeDiscoveryLists(boot.discoveryLists);
   // Switched-off features (#378, modules/instance/feature-modules.ts): taken from the
   // first bootstrap before anything renders, later ones in the effect. The
   // entry points ask `featureShown`; with the AI off its status is left out of
@@ -168,6 +170,7 @@ export function useShellPreferences({ core, env }: { core: PageDataState; env: S
     if (!previous || previous.boot.externalLinkIcon !== boot.externalLinkIcon) setExternalLinkIconLocal(boot.externalLinkIcon);
     if (!previous || previous.boot.discoveryPanels !== boot.discoveryPanels) setDiscoveryPanelsFromServer(boot.discoveryPanels);
     if (!previous || previous.boot.discoveryFolds !== boot.discoveryFolds) setDiscoveryFoldsFromServer(boot.discoveryFolds);
+    if (!previous || previous.boot.discoveryLists !== boot.discoveryLists) setDiscoveryListsFromServer(boot.discoveryLists);
     // "`>` erzeugt" (#230, modules/shared/quote-shortcut-pref.ts): the editor's "> " rule.
     // "Formatierungsleiste" (#235): the editors read it.
     // The settings level (#294): Settings shows what is up to it.
@@ -201,6 +204,10 @@ export function useShellPreferences({ core, env }: { core: PageDataState; env: S
     if (!boot.user.demo && (!previous || previous.boot.deviceHours24 !== boot.deviceHours24))
       reportDeviceClock(boot.deviceHours24, (hours24) =>
         fetch("/api/me/device-clock", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hours24 }) }),
+      );
+    if (!boot.user.demo && (!previous || previous.boot.deviceZone !== boot.deviceZone))
+      reportDeviceZone(boot.deviceZone, (timeZone) =>
+        fetch("/api/me/device-clock", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ timeZone }) }),
       );
     // Google embeds (#1095, modules/document-model/embed-consent.ts): allowed, and "always load".
     if (!previous || previous.boot.instance?.googleEmbeds !== boot.instance?.googleEmbeds || previous.boot.googleEmbedsAuto !== boot.googleEmbedsAuto)

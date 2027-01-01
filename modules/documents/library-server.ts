@@ -71,8 +71,8 @@ async function canManage(user: Identity, space: Space) {
 // The library's start: the person's own shelves and the shared ones, each
 // with its books, and "Weiterlesen" – the page visited last per book.
 export async function libraryOverview(user: Identity, workspaceId: string) {
-  const { spaces, pages } = await libraryPages(user, workspaceId);
-  const { personal, shared } = libraryShelves(spaces, pages, user.id);
+  const { spaces, pages, stored } = await libraryPages(user, workspaceId);
+  const { personal, shared } = libraryShelves(spaces, pages, user.id, stored);
   const visits = spaces.length
     ? (await all<{ page_id: string; seen_at: number }>(
         `SELECT v.page_id,v.seen_at FROM page_visits v JOIN pages p ON p.id=v.page_id

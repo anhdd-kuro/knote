@@ -28,7 +28,9 @@ import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { chatAdminsTable } from "./db-schema/chat-admins";
 import { chatLinksTable } from "./db-schema/chat-links";
 import { chatReadsTable } from "./db-schema/chat-reads";
-import { pageRole, spaceRole } from "@/modules/workspaces/permissions";
+import { pageRole, spaceRole, primePeople } from "@/modules/workspaces/permissions";
+import { writeGeneration } from "@/modules/platform/db-write-notes";
+import { memoized, primeMemo, withReadMemo } from "@/modules/platform/read-memo";
 import { encryptedSpace } from "@/modules/auth/e2ee-server";
 import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import { requireModuleIn } from "@/modules/feature-modules/workspace-modules";
@@ -398,6 +400,7 @@ function summaryFrom(channel: ChatChannel, access: ChatAccess, { read, unread, m
   const own = read?.notify ?? null;
   return {
     id: channel.id,
+    workspaceId: channel.workspace_id,
     kind: channel.kind,
     spaceId: channel.space_id,
     name: channel.name,

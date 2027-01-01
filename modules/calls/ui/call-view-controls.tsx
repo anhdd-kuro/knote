@@ -14,7 +14,7 @@
 import { useRef } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
-import { ArrowsIn, ArrowsOut, CornersIn, CornersOut, PictureInPicture, SquaresFour, UserSquare, WifiLow, X } from "@phosphor-icons/react";
+import { ArrowsIn, ArrowsOut, CornersIn, CornersOut, PictureInPicture, SquaresFour, UserSquare, WifiLow, X, CircleNotch } from "@phosphor-icons/react";
 import { formatCombo, isMacPlatform, matchAction } from "@/modules/ui/keymap";
 import { desktopApp } from "@/modules/ui/native-app";
 import { setIdentityCall } from "@/modules/workspaces/desktop-identity";
@@ -224,6 +224,13 @@ export function CallNetworkNotice({ view, session }: { view: SessionView; sessio
     return (
       <p className={cn(hint(), "call-talking mb-2 font-semibold text-ok")} role="status">
         {t("Du sprichst – lass die Leertaste los, um wieder stumm zu sein.", "You're talking – let go of Space to be muted again.")}
+      </p>
+    );
+  // The server or the media server is away: the call comes back by itself.
+  if (view.reconnecting || view.mediaLost)
+    return (
+      <p className={cn(hint("subtle"), "call-connecting mb-2 items-center [&_svg]:animate-call-spin")} role="status">
+        <CircleNotch size={14} aria-hidden /> {t("Verbindung wird wiederhergestellt …", "Reconnecting …")}
       </p>
     );
   if (view.audioOnly)

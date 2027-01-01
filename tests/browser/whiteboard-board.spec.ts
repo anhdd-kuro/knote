@@ -499,6 +499,11 @@ test("embeds load only on click; template gallery and own templates; export dial
   await gallery.getByRole("button", { name: "Als Vorlage speichern" }).click();
   await expect(gallery.getByRole("tab", { name: "Eigene Vorlagen" })).toHaveAttribute("aria-selected", "true");
   await expect(gallery.locator(".wb-template-card", { hasText: own })).toBeVisible();
+  // Deleting it asks; "Abbrechen" keeps it and the dialog.
+  await gallery.getByRole("button", { name: `Vorlage „${own}“ löschen` }).click();
+  const ask = page.getByRole("alertdialog", { name: new RegExp(`^Vorlage „${own}“ .*löschen\\?`) });
+  await ask.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(ask).toHaveCount(0);
   await gallery.getByRole("button", { name: `Vorlage „${own}“ einfügen` }).click();
   await expect(wb.locator(".wb-frame-title", { hasText: "Sofort erledigen" })).toHaveCount(2);
 
@@ -535,4 +540,34 @@ test("the rotate handle shows a rotation cursor, not a grab hand (#999)", async 
   expect(await handle.evaluate((el) => getComputedStyle(el).cursor)).toContain("rotate.svg");
   const svg = await page.request.get("/cursors/rotate.svg");
   expect(svg.ok()).toBe(true);
+});
+
+// The frame of a turned element (#1988): it, its handles and what they do
+// follow the rotation.
+test("the selection frame of a turned element turns with it", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "Dragging a handle with the mouse");
+  const { board } = await setup(page, `Gedreht ${Date.now()}`, [
+    { id: "t", type: "shape", shape: "rectangle", x: 0, y: 0, w: 300, h: 100, rotation: 90, text: "Gedreht", fill: "#d0ebff", fontSize: 16 },
+  ]);
+  await page.goto(`/#page=${board.id}`);
+  const wb = page.getByLabel("Whiteboard", { exact: true });
+  await wb.locator('[data-item="t"]').click();
+  const frame = wb.locator(".wb-selection");
+  await expect(frame).toHaveAttribute("transform", /^rotate\(90 /);
+  const before = (await frame.boundingBox())!;
+  expect(before.height).toBeGreaterThan(before.width * 2);
+  // Turned by a quarter, the shape's right edge is at the bottom: pulled
+  // down, the shape gets longer there and its other end stays.
+  const edge = wb.locator("rect.wb-handle-s");
+  await expect(edge).toHaveCount(1);
+  const at = (await edge.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 60, { steps: 6 });
+  await page.mouse.up();
+  const after = (await frame.boundingBox())!;
+  expect(Math.abs(after.height - before.height - 60)).toBeLessThan(4);
+  expect(Math.abs(after.width - before.width)).toBeLessThan(3);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+  expect(Math.abs(after.x - before.x)).toBeLessThan(3);
 });

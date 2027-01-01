@@ -1,3 +1,4 @@
+import { isLinkProperty, linkConfig, type LinkConfig } from "./page-properties";
 import type { z } from "zod";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import { and, asc, desc, eq, sql as q } from "drizzle-orm";
@@ -31,7 +32,7 @@ const tg = pageTagsTable,
   pv = pagePropertyValuesTable;
 
 export type TagRow = { id: string; workspace_id: string; space_id: string | null; name: string; color: string; position: number; color_auto?: number | null; icon?: string | null };
-export type DefRow = { id: string; workspace_id: string; space_id: string | null; name: string; type: PagePropertyType; options: string; position: number };
+export type DefRow = { id: string; workspace_id: string; space_id: string | null; name: string; type: PagePropertyType; options: string; position: number; config?: string | null };
 
 export const asTag = (t: TagRow): PageTag => ({
   id: t.id,
@@ -55,7 +56,17 @@ export const asDef = (d: DefRow): PagePropertyDef => ({
     }
   })(),
   position: d.position,
+  ...(isLinkProperty(d.type) ? linkConfig({ ...storedLinkConfig(d.config), type: d.type }) : {}),
 });
+export function storedLinkConfig(raw: string | null | undefined): LinkConfig {
+  if (!raw) return {};
+  try {
+    const config = JSON.parse(raw);
+    return config && typeof config === "object" ? config : {};
+  } catch {
+    return {};
+  }
+}
 
 // Every tag or definition of the workspace, of all scopes.
 // Raw (here, in contextTags/contextProperties and listTags): ORDER BY the

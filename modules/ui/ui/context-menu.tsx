@@ -1,170 +1,220 @@
 "use client";
 import { nodeOf } from "@/modules/ui/dom-target";
-import { useSubscription } from "./effects";
-import { CaretRight } from "@phosphor-icons/react";
-import { lazy, Suspense, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useSubscription, useLayoutSync } from "./effects";
+import { CaretRight, DotsThreeOutline } from "@phosphor-icons/react";
+import { lazy, Suspense, useEffectEvent, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { loadView } from "./load-view";
 import { safeInsets } from "./safe-area";
 import { useMedia } from "./use-media";
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { phoneChunk } from "@/modules/ui/phone-chunk";
 import type { ContextMenuItem } from "./context-menu-item";
+import { markFocus, returnFocus } from "./dialog-focus";
+import { menuItems } from "./menu-keys";
+import { nextMenuIndex } from "@/modules/ui/menu-keys";
 import { useBackLayer } from "./use-back-layer";
 import { onWindowResize } from "./window-resize";
 
 // The phone's sheet loads when a menu first opens there: the Modal
 // (modules/ui/ui/ui.tsx) stays out of the pages that only import this file
 // for its floating menu (the PDF viewer of the shared shell, #1354).
-type SheetChunk = { ContextMenuSheet: (props: { title: string; items: ContextMenuItem[]; onClose: () => void }) => ReactNode };
+type SheetChunk = { ContextMenuSheet: (props: { title: string; items: ContextMenuItem[]; onClose: () => void; onlyOpener?: boolean }) => ReactNode };
 const loadSheet = phoneChunk<SheetChunk>(() => import("./context-menu-sheet"), SHEET_MEDIA);
 const ContextMenuSheet = lazy(() => loadView(() => loadSheet().then((m) => ({ default: m.ContextMenuSheet })), { viewer: true }));
 
-export type { ContextMenuItem } from "./context-menu-item";
+export type { ContextMenuItem, ContextMenuAction, ContextMenuLevel } from "./context-menu-item";
 
-type ContextMenuProps = { x: number; y: number; label: string; items: ContextMenuItem[]; onClose: () => void; className?: string };
+// The rarer entries under "Mehr", as in the page's menu; a single one stands
+// for itself.
+export const moreItems = (t: (de: string, en: string) => string, items: ContextMenuItem[]): ContextMenuItem[] =>
+  items.length > 1 ? [{ icon: <DotsThreeOutline />, label: t("Mehr", "More"), items }] : items;
+
+// `onlyOpener`: the focus goes back only to what opened the menu. When the
+// chosen entry took that away, the caller finds the place itself; an older
+// one would look to it as if someone had gone there.
+type ContextMenuProps = { x: number; y: number; label: string; items: ContextMenuItem[]; onClose: () => void; onlyOpener?: boolean; className?: string };
 
 // A small menu at the pointer (right-click, a long press): on phones the
 // one sheet of dialogs and menus (#1354) – the same items as rows, the
-// menu's label as the sheet's title. A submenu opens in the sheet's place:
-// its items as the rows, its item's label as the title.
-export function ContextMenu(props: ContextMenuProps) {
+// menu's label as the sheet's title.
+export function ContextMenu(input: ContextMenuProps) {
+  const props = { ...input, items: input.items.map((item): ContextMenuItem =>
+    item !== "separator" && !item.items && item.submenu
+      ? { label: item.label, icon: item.icon, disabled: item.disabled, items: item.submenu }
+      : item,
+  ) };
   const sheet = useMedia(SHEET_MEDIA);
-  const [sheetSub, setSheetSub] = useState<number | null>(null);
-  if (sheet) {
-    const opened = sheetSub === null ? undefined : props.items[sheetSub];
-    const subItems = opened && opened !== "separator" ? opened.submenu : undefined;
-    const rows = subItems ?? props.items.map((item, index) => (item !== "separator" && item.submenu ? { ...item, keepOpen: true, run: () => setSheetSub(index) } : item));
+  if (sheet)
     return (
       <Suspense fallback={null}>
-        <ContextMenuSheet title={opened && opened !== "separator" && subItems ? opened.label : props.label} items={rows} onClose={props.onClose} />
+        <ContextMenuSheet title={props.label} items={props.items} onClose={props.onClose} onlyOpener={props.onlyOpener} />
       </Suspense>
     );
-  }
   return <FloatingContextMenu {...props} />;
 }
 
-// At the pointer: arrow keys move, Escape, scrolling or a click elsewhere
-// close it.
-function FloatingContextMenu({ x, y, label, items, onClose, className = "" }: ContextMenuProps) {
-  const menu = useRef<HTMLDivElement>(null),
-    submenuBox = useRef<HTMLDivElement>(null);
-  const closeFromListener = useEffectEvent(onClose);
+// At the pointer: arrow keys, Home and End move; Escape, Tab, scrolling or a
+// click elsewhere close it. The focus goes back to where it was, unless the
+// chosen entry or the caller moved it. A second level opens on pointing at
+// its entry, a click, Right or Enter; Left and Escape close it alone.
+function FloatingContextMenu({ x, y, label, items, onClose, onlyOpener, className }: ContextMenuProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const close = useEffectEvent(onClose);
+  const [level, setLevel] = useState<{ index: number; entry: HTMLElement; focus: boolean } | null>(null);
+  const hover = useRef(0);
   useSubscription(() => {
-    const shut = () => closeFromListener();
-    // Scrolling closes the menu – not the layout settling right after opening,
-    // nor a scroll of the menu's own list (a long one on a phone).
+    const shut = () => close();
+    // Scrolling closes the menu – not the layout settling right after opening.
     const opened = Date.now();
-    const inside = (e: Event) => !!menu.current?.contains(nodeOf(e.target)) || !!submenuBox.current?.contains(nodeOf(e.target));
-    const scrolled = (e: Event) => Date.now() - opened > 300 && !inside(e) && shut();
-    const away = (e: Event) => !inside(e) && shut();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && shut();
+    const scrolled = (e: Event) => Date.now() - opened > 300 && !root.current?.contains(nodeOf(e.target)) && shut();
+    const away = (e: Event) => !root.current?.contains(nodeOf(e.target)) && shut();
+    // Not the Escape that closed the second level (React listens on the
+    // document as well, so stopping it there is not enough).
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && shut();
     document.addEventListener("mousedown", away, true);
     document.addEventListener("keydown", key);
     window.addEventListener("scroll", scrolled, true);
     const unwatch = onWindowResize({ close: shut });
-    menu.current?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)")?.focus();
+    const el = menu.current;
+    // Opened with nothing focused (a right click on something that takes no
+    // focus): nowhere to go back to.
+    const opener = document.activeElement === document.body ? [] : markFocus(el);
+    if (el) menuItems(el)[0]?.focus();
     return () => {
+      window.clearTimeout(hover.current);
+      returnFocus(onlyOpener ? opener.slice(-1) : opener, el);
       document.removeEventListener("mousedown", away, true);
       document.removeEventListener("keydown", key);
       window.removeEventListener("scroll", scrolled, true);
       unwatch();
     };
-  }, []);
+  }, [onlyOpener]);
   useBackLayer(true, onClose);
-  // The submenu open at the moment: the item's index and the box it opens beside.
-  const [sub, setSub] = useState<{ index: number; box: DOMRect } | null>(null);
+  const closeLevel = () => {
+    level?.entry.focus({ preventScroll: true });
+    setLevel(null);
+  };
+  useBackLayer(level !== null, closeLevel);
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Closed before the browser moves on: Tab goes on from where the menu
+    // was opened.
+    if (e.key === "Tab") return onClose();
+    // The keys lead now, not where the pointer happens to rest.
+    window.clearTimeout(hover.current);
+    const inLevel = e.currentTarget !== menu.current;
+    if (inLevel && (e.key === "ArrowLeft" || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return closeLevel();
+    }
+    const items = menuItems(e.currentTarget);
+    const next = nextMenuIndex(e.key, items.findIndex((item) => item === document.activeElement), items.length);
+    if (next === null) return;
+    e.preventDefault();
+    if (!inLevel) setLevel(null);
+    items[next].focus();
+  };
   // Stays inside the window and out of its safe areas (notch, home indicator).
   const height = items.length * 36;
   const safe = safeInsets();
   const left = Math.max(8 + safe.left, Math.min(x, (typeof window === "undefined" ? 1200 : window.innerWidth) - 240 - safe.right));
   const top = Math.max(8 + safe.top, Math.min(y, (typeof window === "undefined" ? 800 : window.innerHeight) - height - 16 - safe.bottom));
-  const openItem = sub ? items[sub.index] : undefined;
-  const subItems = openItem && openItem !== "separator" ? openItem.submenu : undefined;
-  const subHeight = (subItems?.length || 0) * 34 + 12;
-  const wide = typeof window === "undefined" ? 1200 : window.innerWidth;
-  const high = typeof window === "undefined" ? 800 : window.innerHeight;
-  const subLeft = sub ? (sub.box.right + 200 > wide - 8 ? Math.max(8, sub.box.left - 204) : sub.box.right - 2) : 0;
-  const subTop = sub ? Math.max(8 + safe.top, Math.min(sub.box.top - 5, high - subHeight - 16 - safe.bottom)) : 0;
-  const itemList = (list: ContextMenuItem[], nested: boolean) =>
+  const rows = (list: ContextMenuItem[], first: boolean) =>
     list.map((item, index) =>
       item === "separator" ? (
         <div key={index} className="dropdown-separator" />
+      ) : item.items ? (
+        <button
+          key={index}
+          type="button"
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={level?.index === index}
+          data-state={level?.index === index ? "open" : "closed"}
+          disabled={item.disabled}
+          className="dropdown-item page-menu-sub-trigger"
+          // By Enter or Space (no pointer: detail 0) the focus goes along.
+          onClick={(e) => setLevel({ index, entry: e.currentTarget, focus: e.detail === 0 })}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight") return;
+            e.preventDefault();
+            setLevel({ index, entry: e.currentTarget, focus: true });
+          }}
+          onPointerEnter={(e) => pointAt(e.pointerType, { index, entry: e.currentTarget, focus: false })}
+        >
+          {item.icon}
+          <span>{item.label}</span>
+          <CaretRight className="page-menu-sub-caret" aria-hidden="true" />
+        </button>
       ) : (
         <button
           key={index}
           type="button"
           role={item.checked === undefined ? "menuitem" : item.checkbox ? "menuitemcheckbox" : "menuitemradio"}
           aria-checked={item.checked}
-          aria-haspopup={item.submenu ? "menu" : undefined}
-          aria-expanded={item.submenu ? !nested && sub?.index === index : undefined}
           aria-keyshortcuts={item.shortcut?.keys}
           disabled={item.disabled}
-          className={`dropdown-item${item.danger ? " danger" : ""}${item.submenu && !nested && sub?.index === index ? " open" : ""}`}
-          onMouseEnter={(e) => {
-            if (nested) return;
-            const box = e.currentTarget.getBoundingClientRect();
-            // Hovering opens a submenu only where it fits beside the menu: on
-            // a phone it would cover the entries the pointer is going to.
-            const fits = box.right + 200 <= wide - 8 || box.left - 204 >= 8;
-            if (item.submenu && !item.disabled) {
-              if (fits) setSub({ index, box });
-            } else setSub(null);
-          }}
-          onClick={(e) => {
-            if (item.submenu) {
-              if (!nested) setSub({ index, box: e.currentTarget.getBoundingClientRect() });
-              return;
-            }
+          className={`dropdown-item${item.danger ? " danger" : ""}`}
+          onPointerEnter={first ? (e) => pointAt(e.pointerType, null) : undefined}
+          onClick={() => {
             if (!item.keepOpen) onClose();
             item.run();
-          }}
-          onKeyDown={(e) => {
-            const all = [...(e.currentTarget.parentElement?.querySelectorAll<HTMLElement>(":scope > [role^=menuitem]:not(:disabled)") || [])];
-            const i = all.indexOf(e.currentTarget);
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              all[(i + 1) % all.length]?.focus();
-            }
-            if (e.key === "ArrowUp") {
-              e.preventDefault();
-              all[(i - 1 + all.length) % all.length]?.focus();
-            }
-            if (e.key === "ArrowRight" && item.submenu && !nested) {
-              e.preventDefault();
-              e.stopPropagation();
-              setSub({ index, box: e.currentTarget.getBoundingClientRect() });
-              const opener = e.currentTarget;
-              requestAnimationFrame(() => submenuBox.current?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)")?.focus() ?? opener.focus());
-            }
-            if ((e.key === "ArrowLeft" || e.key === "Escape") && nested) {
-              e.preventDefault();
-              e.stopPropagation();
-              const at = sub?.index;
-              setSub(null);
-              if (at !== undefined) requestAnimationFrame(() => menu.current?.querySelectorAll<HTMLElement>(":scope > *")[at]?.focus());
-            }
           }}
         >
           {item.icon}
           <span>{item.label}</span>
           {item.hint && <span className="dropdown-item-hint ml-auto pl-fixed-12 text-muted-foreground [font-size:var(--text-xs)] [font-variant-numeric:tabular-nums] whitespace-nowrap">{item.hint}</span>}
           {item.shortcut && <kbd className="dropdown-item-hint ml-auto pl-fixed-12 text-muted-foreground [font-family:inherit] [font-size:var(--text-xs)] whitespace-nowrap" aria-hidden="true">{item.shortcut.label}</kbd>}
-          {item.submenu && <CaretRight size={12} className="ml-auto text-muted-foreground" aria-hidden />}
         </button>
       ),
     );
+  // A moment later, so that passing over an entry changes nothing.
+  const pointAt = (pointer: string, to: typeof level) => {
+    if (pointer === "touch") return;
+    window.clearTimeout(hover.current);
+    hover.current = window.setTimeout(() => {
+      // Not away with the focus in it: that stays in the menu.
+      const active = document.activeElement;
+      if (!to && root.current?.contains(active) && !menu.current?.contains(active)) menu.current?.querySelector<HTMLElement>("[aria-expanded='true']")?.focus({ preventScroll: true });
+      setLevel((now) => (now && to && now.index === to.index ? now : to));
+    }, 140);
+  };
+  const open = level ? items[level.index] : undefined;
   return (
-    <>
-      <div ref={menu} className={`dropdown record-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} style={{ position: "fixed", left, top, maxHeight: high - top - 8 - safe.bottom, overflowY: "auto" }}>
-        {itemList(items, false)}
+    <div ref={root} style={{ display: "contents" }}>
+      <div ref={menu} className={`dropdown record-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} data-layer="" style={{ position: "fixed", left, top, maxHeight: `calc(100dvh - ${top + 8 + safe.bottom}px)`, overflowY: "auto" }} onKeyDown={onKeyDown}>
+        {rows(items, true)}
       </div>
-      {/* Beside the menu, not inside it: its opening animation would make it
-          the box a fixed position is measured from. */}
-      {subItems && sub && (
-        <div ref={submenuBox} className="dropdown record-menu context-submenu" role="menu" aria-label={openItem && openItem !== "separator" ? openItem.label : label} style={{ position: "fixed", left: subLeft, top: subTop, maxHeight: high - 16, overflowY: "auto" }}>
-          {itemList(subItems, true)}
-        </div>
+      {level && open && open !== "separator" && open.items && (
+        <SecondLevel key={level.index} entry={level.entry} focus={level.focus} label={open.label} onKeyDown={onKeyDown} onPointerEnter={() => window.clearTimeout(hover.current)}>
+          {rows(open.items, false)}
+        </SecondLevel>
       )}
-    </>
+    </div>
+  );
+}
+
+// Right of its entry, left of it without room there.
+function SecondLevel({ entry, focus, label, onKeyDown, onPointerEnter, children }: { entry: HTMLElement; focus: boolean; label: string; onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void; onPointerEnter: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutSync(() => {
+    const el = ref.current;
+    if (!el) return;
+    const box = entry.getBoundingClientRect(),
+      safe = safeInsets();
+    const right = box.right + 6,
+      width = el.offsetWidth;
+    const left = right + width <= window.innerWidth - 8 - safe.right ? right : box.left - width - 6;
+    el.style.left = `${Math.max(8 + safe.left, left)}px`;
+    el.style.top = `${Math.max(8 + safe.top, Math.min(box.top - 6, window.innerHeight - el.offsetHeight - 8 - safe.bottom))}px`;
+  }, [entry]);
+  useLayoutSync(() => {
+    if (focus && ref.current) menuItems(ref.current)[0]?.focus({ preventScroll: true });
+  }, [focus]);
+  return (
+    <div ref={ref} className="dropdown record-menu context-submenu" role="menu" aria-label={label} data-layer="" style={{ position: "fixed", maxHeight: "calc(100dvh - 16px)", overflowY: "auto" }} onKeyDown={onKeyDown} onPointerEnter={onPointerEnter}>
+      {children}
+    </div>
   );
 }

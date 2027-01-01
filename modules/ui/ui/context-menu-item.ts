@@ -8,6 +8,19 @@ import type { ReactNode } from "react";
 // `keepOpen`: choosing it leaves the menu open (several boxes in a row).
 // `shortcut`: the keys that do the same elsewhere, shown at the right like a
 // hint but kept out of the item's name (`keys`: aria-keyshortcuts).
-export type ContextMenuItem =
-  | { icon: ReactNode; label: string; run: () => void; danger?: boolean; disabled?: boolean; checked?: boolean; checkbox?: boolean; keepOpen?: boolean; hint?: string; shortcut?: { label: string; keys: string }; submenu?: ContextMenuItem[] }
-  | "separator";
+export type ContextMenuAction = {
+  icon: ReactNode;
+  label: string;
+  run: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+  checkbox?: boolean;
+  keepOpen?: boolean;
+  hint?: string;
+  shortcut?: { label: string; keys: string };
+  submenu?: ContextMenuItem[];
+  items?: undefined;
+};
+export type ContextMenuLevel = { icon: ReactNode; label: string; items: ContextMenuItem[]; disabled?: boolean };
+export type ContextMenuItem = ContextMenuAction | ContextMenuLevel | "separator";

@@ -17,8 +17,9 @@ import {
 } from "react";
 import { ChipPopover } from "@/modules/ui/ui/chip-popover";
 import { ArrowLineRight, ArrowsInLineVertical, ArrowsOutLineVertical, CalendarBlank, Info, SlidersHorizontal, Warning, X } from "@phosphor-icons/react";
-import { friendlyError, Modal } from "@/modules/ui/ui/ui";
+import { friendlyError, Modal, ApiError } from "@/modules/ui/ui/ui";
 import { cellText } from "@/modules/database-model/database";
+import { changedMeanwhile } from "@/modules/databases/row-patch";
 import {
   dateDay,
   dayKey,
@@ -114,6 +115,9 @@ type TimelineSchedule = { viewId: string; version: number } & (
   | ((TimelineCommand | { action: "timeline.link"; from: string; to: string }) & { change?: never })
   | { action: "row.schedule"; rowId: string; rowVersion: number; change: ScheduleChange; resolve?: boolean }
 );
+function unlinkStyle(at: number, index: number): React.CSSProperties & { "--unlink-at": string; "--unlink-index": number } {
+  return { "--unlink-at": `${at}px`, "--unlink-index": index };
+}
 function barStyle({ left, width }: { left: number; width: number }): React.CSSProperties & { "--bar-left": string } {
   return { left, width, "--bar-left": `${left}px` };
 }
@@ -177,6 +181,9 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
       // The end date was set up in the dialog (#1021): saved against the
       // properties as they are now.
       setUp?: boolean;
+      // The server said that someone else changed the record: the next press
+      // saves this period knowingly.
+      told?: boolean;
     } | null>(null);
   const [measured, setMeasured] = useState<{ links: MeasuredLink[]; obstacles: ArrowObstacle[] }>({ links: [], obstacles: [] });
   const [, setMeasureTick] = useState(0);
@@ -514,6 +521,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
       if (close) setDraft(null);
     } catch (error) {
       setError(error instanceof Error && error.message ? error.message : friendlyError(error));
+      if (close && error instanceof ApiError && error.status === 409) setDraft((d) => d && { ...d, told: true });
     } finally {
       // The reloaded rows are in place by now (or the change failed).
       setLanding(null);
@@ -960,6 +968,17 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
           : "",
     });
   }
+  // The record's dates moved while its dialog was open (someone else's change,
+  // shown behind it by now): the period typed here was made on the old ones.
+  // Said first, as the server does for a change not shown yet
+  // (modules/databases/row-schedule.ts); the next press saves it over them.
+  function movedMeanwhile(open: NonNullable<typeof draft>) {
+    const now = rows.find((r) => r.id === open.row.id);
+    if (open.told || !now || !changedMeanwhile(now.cells, open.row.cells, { ...(start && { [start.id]: open.start }), ...(end && { [end.id]: open.end }) }).length) return false;
+    setDraft({ ...open, row: now });
+    setError(t("Datensatz wurde inzwischen geändert. Dein Entwurf bleibt erhalten.", "The record was changed in the meantime. Your draft is kept."));
+    return true;
+  }
   // Links that a longer way already implies (a hint in the settings).
   const redundant = settingsOpen && dependencyField ? redundantLinks(timelineDependencies(rows, dependencyField, start, end, dependencyType).links, 20) : [];
   // The ghost bar of a record being scheduled (#869), snapped to the grid
@@ -1153,7 +1172,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
               )}
             {linkable && !bar.clippedEnd && (
               <button
-                className="timeline-link-handle absolute w-fixed-12 h-fixed-12 p-[0] [translate:0_-50%] touch-none z-2"
+                className="timeline-link-handle absolute w-fixed-12 h-fixed-12 p-[0] [translate:0_-50%] touch-none z-2 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-fixed-18 pointer-coarse:after:-right-fixed-34 pointer-coarse:after:-left-fixed-2"
                 aria-label={t(`Abhängigkeit von ${name} auf einen anderen Eintrag ziehen`, `Drag a dependency from ${name} onto another record`)}
                 title={t("Auf einen anderen Balken ziehen: Er wartet dann auf diesen.", "Drag onto another bar: it then waits for this one.")}
                 disabled={busy}
@@ -1183,7 +1202,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
             key={l.key}
             type="button"
             className={`timeline-unlink absolute top-[50%] z-3 inline-flex items-center justify-center w-fixed-18 h-fixed-18 p-[0] [translate:0_-50%]${toStart ? " at-start" : " at-end"}`}
-            style={{ left: toStart ? bar!.left - 22 - i * 22 : bar!.left + bar!.width + 4 + i * 22 }}
+            style={unlinkStyle(toStart ? bar!.left : bar!.left + bar!.width, i)}
             aria-label={t(`Abhängigkeit ${titleOf(l.real.from)} → ${name} entfernen`, `Remove dependency ${titleOf(l.real.from)} → ${name}`)}
             title={t(`Abhängigkeit „${titleOf(l.real.from)}“ → „${name}“ entfernen`, `Remove dependency “${titleOf(l.real.from)}” → “${name}”`)}
             disabled={busy}
@@ -1877,6 +1896,7 @@ export default function DatabaseTimeline<SchemaResult, ScheduleResult, ViewResul
           <form
             onSubmit={(event) => {
               event.preventDefault();
+              if (movedMeanwhile(draft)) return;
               runAction(apply(
                 draft.row,
                 draft.setUp ? version : draft.version,

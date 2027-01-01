@@ -26,7 +26,7 @@ import { idempotencyHeaders } from "@/modules/platform/idempotency-key";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { sizeText } from "@/modules/shared/size-text";
 
-export type Preview = { name: string } & ({ kind: "image" | "video" | "audio"; blob: Blob } | { kind: "text"; text: string });
+export type Preview = { name: string } & ({ kind: "image"; blob: Blob } | { kind: "video" | "audio"; blob: Blob } | { kind: "text"; text: string });
 
 export function SecretPreview({ preview, onClose }: { preview: Preview; onClose: () => void }) {
   const blob = preview.kind === "text" ? null : preview.blob;

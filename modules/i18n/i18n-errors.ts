@@ -15,6 +15,10 @@ const exact = {
   "Dieser Inhalt lässt sich auf Displays nicht zeigen.": "This content can't be shown on displays.",
   "Dieses Dashboard hat keine Kacheln, die sich auf Displays zeigen lassen. Persönliche Kacheln wie „Meine Aufgaben“ bleiben dort leer.":
     "This dashboard has no tiles that can be shown on displays. Personal tiles such as “My tasks” stay empty there.",
+  // Tab sets (#1961, modules/workspaces/tab-sets-server.ts).
+  "Tab-Set nicht gefunden.": "Tab set not found.",
+  "Es ist kein Tab offen, der sich speichern lässt.": "No open tab can be saved.",
+  "Das sind zu viele Tabs für ein Tab-Set.": "These are too many tabs for one tab set.",
   // A record's history entries (CRM, modules/databases/record-entries.ts).
   "Dieser Eintrag hat zu viele Verlaufseinträge.": "This record has too many history entries.",
   // "Links prüfen" (#1176, modules/api/link-check.ts).
@@ -49,6 +53,16 @@ const exact = {
   "Der Server kann sich hier nicht selbst neu starten. Bitte den Container oder Dienst neu starten.": "The server cannot restart itself here. Please restart the container or service.",
   // The mail client (docs/specs/mail.md, modules/mail/mail-client-config.ts, modules/mail/mail-vault-server.ts).
   "Der Mail-Client ist für dieses Konto nicht verfügbar.": "The mail client is not available for this account.",
+  // Mail checked by the server (#1981, modules/mail/mail-fetch.ts).
+  "Der Mailserver hat die Anmeldung abgelehnt.": "The mail server refused the sign-in.",
+  "Das Zertifikat des Mailservers wurde abgelehnt.": "The mail server's certificate was refused.",
+  "Der Flowplan-Server darf sich mit diesem Mailserver nicht verbinden.": "The Flowplan server may not connect to this mail server.",
+  "Der Mailserver ist vom Flowplan-Server aus nicht erreichbar.": "The Flowplan server cannot reach the mail server.",
+  "Das Mail-Limit ist gerade ausgeschöpft. Bitte später erneut versuchen.": "The mail limit is used up right now. Please try again later.",
+  "Der Mail-Abruf auf dem Server ist auf dieser Instanz ausgeschaltet.": "Checking mail on the server is switched off on this instance.",
+  "Mehr Mailkonten kann der Server nicht abrufen.": "The server cannot check more mail accounts.",
+  "Schalte zuerst den Mail-Abruf auf dem Server ein.": "Switch on checking for new mail on the server first.",
+  "Website-Symbole neben Mails sind auf dieser Instanz ausgeschaltet.": "Website icons beside messages are switched off on this instance.",
   "Website-Symbole neben Mails sind bei dir ausgeschaltet.": "Website icons beside messages are switched off for you.",
   "KI für Mail ist auf dieser Instanz ausgeschaltet.": "AI for mail is switched off on this instance.",
   "Der Mail-Tresor ist zu groß.": "The mail vault is too large.",
@@ -597,6 +611,7 @@ const exact = {
   // Views, spaces and record documents through MCP (#921, #922, #925; modules/mcp/mcp-structure.ts, modules/mcp/mcp.ts).
   "Diese Ansicht filtert in einer Oder-Gruppe nach Eigenschaften, die du nicht sehen kannst. Ändere ihre Filter in K-Note.": "This view filters in an “or” group on properties you cannot see. Change its filters in K-Note.",
   "subGroupBy braucht groupBy und eine andere Eigenschaft.": "subGroupBy needs groupBy and another property.",
+  "Eine Bedingung für das Pflichtfeld verweist auf eine unbekannte Eigenschaft.": "A condition for the required property refers to an unknown property.",
   "Gib filters oder filterGroup an, nicht beides.": "Pass filters or filterGroup, not both.",
   "Zum Löschen nur databaseId, view und delete angeben.": "To delete, pass only databaseId, view and delete.",
   "Die letzte Ansicht einer Datenbank lässt sich nicht löschen.": "The last view of a database cannot be deleted.",
@@ -1479,6 +1494,7 @@ const exact = {
   "Doppelte Eigenschaft oder Ansicht.": "Duplicate property or view.",
   "Datensatz zu groß.": "Record too large.",
   "Diese Kennung ist bereits vergeben.": "This ID is already taken.",
+  "Diese Seite ist älter als der Server. Lade sie neu und plane die Nachricht noch einmal.": "This page is older than the server. Reload it and schedule the message again.",
   "Die Kennungen der Einträge passen nicht zur Vorlage.": "The record IDs do not match the template.",
   "Datensatz fehlt.": "Record missing.",
   "Datensatz wurde geändert. Bitte neu laden.": "The record was changed. Please reload.",
@@ -1646,7 +1662,8 @@ const exact = {
   "Blöcke liegen bereits in diesen Spalten.": "The blocks are already in these columns.",
   "Hier können keine Spalten entstehen.": "Columns cannot be created here.",
   "Die Blöcke passen hier nicht in Spalten.": "The blocks do not fit into columns here.",
-  "Spalten lassen sich nicht verschachteln.": "Columns cannot be nested.",
+  "Spalten in Spalten gehen nur eine Ebene tief: In dieser Spalte sind keine weiteren möglich.": "Columns in columns go one level deep only: this column cannot hold any more.",
+  "Dieses Dokument nutzt Blöcke, die dieses Fenster noch nicht kennt. Bitte lade die Seite neu.": "This document uses blocks this window does not know yet. Please reload the page.",
   "Dokument nicht gefunden.": "Document not found.",
   // Block links (#88, modules/documents/block-links.ts).
   "Ungültiger Blocklink.": "Invalid block link.",
@@ -2711,6 +2728,7 @@ const exact = {
   "Dieser Server kann keine PDF-Seiten als Bild zeichnen. Lies die Datei als Text.": "This server cannot draw PDF pages as pictures. Read the file as text.",
   "Diese PDF-Seiten sind zu aufwendig. Lies weniger Seiten auf einmal oder die Datei als Text.": "These PDF pages take too much work. Read fewer pages at once, or the file as text.",
   "Der Text dieser Datei lässt sich nicht lesen; sie ist vielleicht beschädigt, geschützt oder zu groß.": "The text of this file cannot be read; it may be damaged, protected or too large.",
+  "display=pages gibt es in ::file nur für PDFs.": "display=pages in ::file is only for PDFs.",
   "::file braucht id=<Datei-ID> (die ID aus /api/files/<ID>).": "::file needs id=<file id> (the id from /api/files/<id>).",
   "Diese Datei gibt es nicht oder du kannst sie nicht lesen.": "This file does not exist or you cannot read it.",
   "Diese Einbettung (url=) gibt es in diesem Text nicht. Eine neue fügst du in K-Note ein; hier geht ein Link oder ::linkcard.":
@@ -2718,7 +2736,8 @@ const exact = {
   "Eine Linkkarte braucht eine https-Adresse (url=).": "A link card needs an https address (url=).",
   "Eine Einbettung braucht page= oder einen Seitentitel.": "An embed needs page= or a page title.",
   "Eine :::column gehört in einen ::::columns-Block.": "A :::column belongs in a ::::columns block.",
-  "Ein ::::columns-Block enthält zwei oder drei :::column-Blöcke und sonst nichts.": "A ::::columns block holds two or three :::column blocks and nothing else.",
+  "Ein ::::columns-Block enthält zwei bis vier :::column-Blöcke und sonst nichts.": "A ::::columns block holds two to four :::column blocks and nothing else.",
+  "Ein ::::columns-Block in einer Spalte nimmt keinen weiteren auf: Spalten in Spalten gehen nur eine Ebene tief.": "A ::::columns block in a column takes no further one: columns in columns go one level deep only.",
   // Whiteboards over MCP (#923, modules/mcp/mcp-whiteboard.ts).
   "Mermaid und Canvas nur für Whiteboards.": "Mermaid and canvas are for whiteboards only.",
   "Gib items, mermaid oder canvas an – eines davon.": "Pass items, mermaid or canvas – one of them.",
@@ -2820,6 +2839,9 @@ const patterns: [RegExp, string][] = [
   // Workspace groups (#816, modules/workspaces/workspace-groups.ts).
   [/^Die Gruppe „(.+)“ wird von SCIM verwaltet \(zum Beispiel vom Abrechnungsdienst\)\. Ändere oder lösche sie dort – sonst erstellt SCIM sie gleich wieder\.$/, "The group “$1” is managed by SCIM (for example by the billing service). Change or delete it there – otherwise SCIM creates it again right away."],
   [/^Die Gruppe „(.+)“ kommt aus dem Verzeichnis \(LDAP oder SSO\)\. Ändere sie dort\.$/, "The group “$1” comes from the directory (LDAP or SSO). Change it there."],
+  // New versions of Flowlets (modules/flowlets/flowlet-updates.ts noticeText).
+  [/^Neue Version im Marketplace: (.+)$/, "New version in the Marketplace: $1"],
+  [/^Neue Versionen im Marketplace: (.+)$/, "New versions in the Marketplace: $1"],
   // The weekly error digest for administrators (modules/admin/error-digest.ts digestText).
   [/^Wöchentliche Fehlerübersicht: 1 Fehlerart neu oder wieder aufgetreten – (.+)\.$/, "Weekly error summary: 1 kind of error new or back – $1."],
   [/^Wöchentliche Fehlerübersicht: (\d+) Fehlerarten neu oder wieder aufgetreten – (.+) und (\d+) weitere\.$/, "Weekly error summary: $1 kinds of errors new or back – $2 and $3 more."],
@@ -2951,6 +2973,7 @@ const patterns: [RegExp, string][] = [
   [/^Bitte höchstens (\d+) Seiten je (.+)-Export auswählen\.$/, "Please select at most $1 pages per $2 export."],
   [/^Bitte höchstens (.+) Datensätze je (.+)-Export auswählen\.$/, "Please select at most $1 records per $2 export."],
   [/^Bitte höchstens (.+) Einträge je (.+)-Export auswählen\.$/, "Please select at most $1 records per $2 export."],
+  [/^Höchstens (\d+) Tab-Sets je Person und Arbeitsbereich\.$/, "At most $1 tab sets per person and workspace."],
   [/^Höchstens (\d+) PDF-Vorlagen je Arbeitsbereich\.$/, "At most $1 PDF templates per workspace."],
   [/^PDF-Vorlage, Zeile (\d+), Spalte (\d+): ([\s\S]+)$/, "PDF template, line $1, column $2: $3"],
   [/^PDF-Vorlage: ([\s\S]+)$/, "PDF template: $1"],
@@ -2978,6 +3001,8 @@ const patterns: [RegExp, string][] = [
   [/^Speicherkontingent des Arbeitsbereichs reicht nicht \((.+) von (.+) MB belegt, benötigt zusätzlich (.+)\)\.$/, "The workspace's storage quota is not enough ($1 of $2 MB used, $3 more needed)."],
   [/^Ungültiger Wert für „(.+)“\.$/, "Invalid value for “$1”."],
   [/^„(.+)“ enthält Eigenschaften oder Einträge mit eigenen Rechten\. Nur Besitzer verschieben sie in einen anderen Arbeitsbereich\.$/, "“$1” contains properties or records with their own access rights. Only owners move it to another workspace."],
+  [/^„(.+)“ ist über die Seiteneigenschaft „(.+)“ mit Seiten verknüpft, die nicht mitverschoben werden\. Leere sie dort, bevor du in einen anderen Arbeitsbereich verschiebst\.$/, "“$1” is linked through the page property “$2” to pages that are not moved along. Clear it there before moving to another workspace."],
+  [/^(.+): Verknüpfte Einträge einer Seite setzt die KI nicht\.$/, "$1: the AI does not set the linked records of a page."],
   [/^„(.+)“ ist über die Eigenschaft „(.+)“ mit einer Datenbank verknüpft, die nicht mitverschoben wird\. Löse die Relation, bevor du in einen anderen Arbeitsbereich verschiebst\.$/, "“$1” is linked through the property “$2” to a database that is not moved along. Remove the relation before moving to another workspace."],
   [/^Die Seite konnte nicht geladen werden: (.+)$/, "The page could not be loaded: $1"],
   [/^NetBox antwortet mit Fehler (\d+)\.$/, "NetBox answers with error $1."],
@@ -3058,6 +3083,7 @@ const patterns: [RegExp, string][] = [
   [/^(.+) hat dir eine Aufgabe in „(.+)“ gegeben: ([\s\S]*)$/, "$1 gave you a task in “$2”: $3"],
   [/^Heute fällig: ([\s\S]*) \(„(.+)“\)$/, "Due today: $1 (“$2”)"],
   [/^Hochladen: HTTP (\d+)$/, "Upload: HTTP $1"],
+  [/^Hochladen: (.+)$/, "Upload: $1"],
   [/^Liste der Exporte: HTTP (\d+)$/, "List of exports: HTTP $1"],
   [/^Maximal (\d+) Einträge je Import\.$/, "At most $1 records per import."],
   [/^(.+): Datensatz zu groß\.$/, "$1: record too large."],

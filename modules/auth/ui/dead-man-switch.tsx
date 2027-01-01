@@ -10,6 +10,7 @@ import { accountMessage } from "./account-message";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useCallback, useState } from "react";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
@@ -293,6 +294,8 @@ export function DeadManSwitchSettings({ onError }: { onError: (message: string) 
                           type="button"
                           disabled={busy}
                           onClick={async () => {
+                            const ask = t(`Inaktivitätsnachricht für „${w.name}“ entfernen? Text und Empfänger werden gelöscht.`, `Remove the inactivity message for “${w.name}”? Its text and recipients are deleted.`);
+                            if (!(await confirmDanger(ask, t("Entfernen", "Remove")))) return;
                             if (await act({ action: "deadman.remove", workspaceId: w.workspaceId })) {
                               setEditing(null);
                               setDraft(null);

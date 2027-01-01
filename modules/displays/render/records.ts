@@ -11,7 +11,7 @@ import { translate, localeTag } from "@/modules/i18n/i18n";
 import { queryDatabaseRows, type DatabaseQuery } from "@/modules/databases/database-query";
 import { restrictedFieldIds } from "@/modules/record-access/field-access";
 import { visibleFields } from "@/modules/database-model/visible-fields";
-import { relatedData } from "@/modules/database-model/related-data";
+import { relatedForQuery } from "@/modules/database-model/related-data";
 import { calendarRange } from "@/modules/database-model/database-calendar";
 import { calendarWindow } from "@/modules/database-model/calendar-window";
 import { scheduleFields } from "@/modules/database-model/database-timeline";
@@ -114,7 +114,7 @@ function viewFields(fields: Field[], view: View): Field[] {
 // read once, only when a shown property needs them.
 async function withRelated(source: Source, fields: Field[]) {
   if (source.related || !fields.some((f) => f.type === "relation" || COMPUTED.has(f.type))) return;
-  source.related = await relatedData(source.reader.user, source.page);
+  source.related = await relatedForQuery(source.reader.user, source.page, source.all);
   const { related, relatedSchemas } = source.related;
   source.cells.schemas = relatedSchemas;
   // Rollups count only what a display may bring along, too.

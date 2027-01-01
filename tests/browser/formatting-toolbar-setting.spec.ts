@@ -88,7 +88,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
     await format.getByLabel("Unterstrichen", { exact: true }).click();
     await expect(first.locator("u")).toHaveText("Wort");
     await format.getByLabel("Text- und Hintergrundfarbe", { exact: true }).click();
-    await page.getByRole("menuitem", { name: "Textfarbe Rot" }).click();
+    await page.getByRole("menuitemradio", { name: "Textfarbe Rot" }).click();
     await expect(first.locator("span[style*='color']")).toHaveText("Wort");
     // The colour action can leave the word selected. Collapse it first so
     // dragging selects text instead of starting a drag of the marked word.
@@ -104,6 +104,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
     await selectWord(page, second, "Umwandeln");
     await expect(menu).toBeVisible();
     await menu.getByRole("menuitem", { name: "Umwandeln in: Text" }).click();
+    await expect(page.getByRole("menuitemradio", { checked: true })).toHaveText("Text");
     await page.getByRole("menuitemradio", { name: "Überschrift 2", exact: true }).click();
     await expect(editor.locator("h2")).toHaveText("Zweiter Absatz zum Umwandeln.");
 

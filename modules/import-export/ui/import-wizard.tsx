@@ -89,14 +89,16 @@ import {
   type ZipSummary,
 } from "@/modules/import-export/import-wizard";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { packageFile } from "@/modules/shared/marketplace-handover";
 import { counted, importedLine } from "@/modules/i18n/counted";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { ImportBusy, ImportCancelled, importLimitLine, importTooLargeText, importZipFile, sendImport, waitForJob, warningText, type ImportLimit, type JobStep, type RunningJob } from "./import-client";
+import { cancelImport, ImportBusy, ImportCancelled, importEnded, importErrorText, importFailed, importGoesOn, importLimitLine, importTooLargeText, importZipFile, refusal, sendImport, waitForJob, warningText, type ImportLimit, type JobState, type RunningJob } from "@/modules/files/ui/import-client";
 import { ImportRunning, ProgressLine, type Progress } from "./import-running";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { Switch } from "@/modules/ui/ui/form-primitives";
 import { needsConnection, reportError } from "@/modules/ui/ui/ui";
+import { openTemplateFile, useMarketplace } from "@/modules/editor-kit/ui/marketplace";
 import { queueDatabaseImport } from "./pending-database-import";
 
 type T = (de: string, en: string) => string;
@@ -233,6 +235,7 @@ export function ImportWizard<Result, Refresh>({
 }) {
   const t = useT();
   const texts = sourceTexts(t);
+  const marketplace = useMarketplace();
   const [step, setStep] = useState(preset ? 1 : 0);
   const [source, setSource] = useState<ImportSourceId | null>(preset ?? null);
   const [query, setQuery] = useState("");
@@ -261,6 +264,10 @@ export function ImportWizard<Result, Refresh>({
   // Another import of the person that still runs (#1819), and whether it ended.
   const [busy, setBusy] = useState<(RunningJob & { ended?: boolean }) | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
+  // The server's import of this run; it can be cancelled while it only reads.
+  const [job, setJob] = useState<({ id: string; asked: boolean } & JobState) | null>(null);
+  // The window was closed while it ran.
+  const left = useRef(false);
   // A workbook with several sheets: which one (the import asked).
   const [sheets, setSheets] = useState<string[] | null>(null);
   const [sheet, setSheet] = useState(0);
@@ -405,6 +412,13 @@ export function ImportWizard<Result, Refresh>({
   // assistant goes straight to "Was & wohin" (the quick path).
   const readSelection = async (list: File[], mine: number) => {
     setProblem("");
+    // A file from the marketplace has a preview of its own.
+    const fromMarketplace = packageFile(list);
+    if (fromMarketplace) {
+      if (!marketplace) return setProblem(t("Das ist eine Datei aus dem Marketplace. Er ist auf dieser Instanz ausgeschaltet.", "This is a file from the marketplace. It is switched off on this instance."));
+      onClose();
+      return openTemplateFile(fromMarketplace);
+    }
     const single = list.length === 1 ? list[0] : null;
     const entries = single && /\.zip$/i.test(single.name) ? await readZipEntries(single) : null;
     const head = single && /\.(csv|json)$/i.test(single.name) ? await single.slice(0, 65536).text() : "";
@@ -555,7 +569,23 @@ export function ImportWizard<Result, Refresh>({
     const lines = [importedLine(t, options.mode === "database" && kind === "source" ? { rows: result.rows, files: result.files } : result)];
     return { lines, warnings: result.warnings || [], open: result.rootIds?.[0], report: result.report };
   };
-  const jobProgress = (share: number | null, jobStep?: JobStep) => setProgress({ phase: "work", share, step: jobStep });
+  const follow = (id: string) => {
+    setJob({ id, asked: false });
+    return waitForJob(id, (share, jobStep, state) => {
+      setProgress({ phase: "work", share, step: jobStep });
+      setJob((now) => ({ id, asked: !!now?.asked, ...state }));
+    }) as Promise<JobResult>;
+  };
+  const cancelJob = async (id: string) => {
+    const asked = (value: boolean) => setJob((now) => now && { ...now, asked: value });
+    asked(true);
+    try {
+      if (!(await cancelImport(id))) asked(false);
+    } catch (error) {
+      asked(false);
+      reportError(error);
+    }
+  };
 
   const refresh = async () => {
     try {
@@ -574,8 +604,8 @@ export function ImportWizard<Result, Refresh>({
         setProgress(kept ? { phase: "work", share: null } : { phase: "upload", share: 0 });
         // The server drops the kept upload after the import, also a failed one.
         upload.current.id = undefined;
-        const { job } = jobReply.parse(await sendImport(query, kept ? null : file, (share) => setProgress(share >= 1 ? { phase: "work", share: null } : { phase: "upload", share })).catch(importClientFailure));
-        return finishJob(await waitForJob(job, jobProgress).catch(importClientFailure), "source");
+        const { job } = (await sendImport(query, kept ? null : file, (share) => setProgress(share >= 1 ? { phase: "work", share: null } : { phase: "upload", share }))) as { job: string };
+        return finishJob(await follow(job), "source");
       }
       case "zip": {
         const file = id === "whiteboard" ? await bundle(files, id) : files[0];
@@ -675,14 +705,14 @@ export function ImportWizard<Result, Refresh>({
         const { job } = await post("notion", { action: "import", items: picked });
         // Forgotten once it is done; until then "Importieren" can go on
         // after an interruption (#1819).
-        const result = await waitForJob(job!, jobProgress).catch(importClientFailure);
+        const result = await follow(job!);
         setToken("");
         return finishJob(result, "notion");
       }
       case "bookstack": {
         setProgress({ phase: "work", share: null });
         const { job } = await post("bookstack", { action: "import", shelves: [...shelves], books: [...books] });
-        const result = await waitForJob(job!, jobProgress).catch(importClientFailure);
+        const result = await follow(job!);
         setBookstack((b) => ({ ...b, tokenId: "", tokenSecret: "" }));
         return finishJob(result, "bookstack");
       }
@@ -695,23 +725,21 @@ export function ImportWizard<Result, Refresh>({
     setProgress({ phase: "work", share: null });
     setFailure(null);
     setBusy(null);
+    left.current = false;
     setStep(4);
     try {
       const done = await run();
       if (done) {
-        setOutcome(done);
+        if (left.current) importEnded(done.lines.join(" "), done.open);
+        else setOutcome(done);
         await refresh();
       }
     } catch (error) {
-      if (error instanceof ImportBusy) {
-        // Nothing was started: the one that runs, instead of an error.
-        setBusy(error.running);
-        running.current = false;
-        setProgress(null);
-        return;
-      }
-      setFailure({
-        text: failureText(error),
+      // Nothing was started: the one that runs, instead of an error.
+      if (error instanceof ImportBusy && !left.current) return setBusy(error.running);
+      const partial = error instanceof ImportCancelled || error instanceof ImportBusy ? t("Es wurde nichts importiert.", "Nothing was imported.") : (error as { partial?: string }).partial;
+      const failed = {
+        text: importErrorText(t, error, importLimit),
         partial:
           error instanceof ImportCancelled
             ? t("Es wurde nichts importiert.", "Nothing was imported.")
@@ -726,11 +754,14 @@ export function ImportWizard<Result, Refresh>({
                 `What was created before the error stays in the space “${spaceName}”; the rest was not imported. Have a look there before you try again.`,
               )
             : t("Es wurde nichts importiert.", "Nothing was imported."),
-      });
+      };
+      if (left.current) (error instanceof ImportCancelled ? importEnded : importFailed)(`${failed.text} ${failed.partial}`);
+      else setFailure(failed);
       // A failed source import dropped the upload: its preview is gone too
       // ("Noch einmal prüfen" in step 3).
       if (route === "source") setPreview(null);
       refresh().catch(reportActionError);
+      setJob(null);
     }
     running.current = false;
     setProgress(null);
@@ -901,8 +932,13 @@ export function ImportWizard<Result, Refresh>({
           sheets={sheets}
           sheet={sheet}
           onSheet={setSheet}
-          canCancel={route === "files" && !!progress}
-          onCancel={() => (stop.current = true)}
+          cancel={
+            route === "files"
+              ? { label: t("Abbrechen", "Cancel"), stopping: false, run: () => (stop.current = true) }
+              : job && (job.cancellable || job.cancelling || job.asked)
+                ? { label: t("Import abbrechen", "Cancel import"), stopping: job.asked || !!job.cancelling, run: () => void cancelJob(job.id) }
+                : null
+          }
           busy={busy && step === 4 ? <ImportRunning key={busy.job} running={busy} onEnded={() => setBusy((b) => b && { ...b, ended: true })} /> : null}
         />
       ) : null,
@@ -929,6 +965,16 @@ export function ImportWizard<Result, Refresh>({
       submitDisabled={!ready}
       busy={!!progress}
       busyLabel={t("Import läuft …", "Importing …")}
+      // Not the files read here one by one, nor a workbook that may ask back.
+      onCloseBusy={
+        route === "files" || route === "sheet"
+          ? undefined
+          : () => {
+              left.current = true;
+              importGoesOn();
+              onClose();
+            }
+      }
       dirty={filesDirty && !outcome && !(isApi && progress)}
       discardText={t("Den Import abbrechen? Die gewählte Datei und die Verbindung werden vergessen.", "Cancel the import? The chosen file and the connection are forgotten.")}
       discardLabel={t("Import abbrechen", "Cancel import")}
@@ -968,6 +1014,7 @@ function DropZone({ accept, multiple, label, disabled, onFiles, children }: { ac
   return (
     <label
       className="import-wizard-drop relative flex items-center gap-fixed-14"
+      data-takes-files
       data-over={over || undefined}
       data-disabled={disabled || undefined}
       onDragOver={(e) => {
@@ -1844,8 +1891,7 @@ function ImportStep({
   sheets,
   sheet,
   onSheet,
-  canCancel,
-  onCancel,
+  cancel,
   busy,
 }: {
   summary: [string, string][];
@@ -1854,8 +1900,7 @@ function ImportStep({
   sheets: string[] | null;
   sheet: number;
   onSheet: (i: number) => void;
-  canCancel: boolean;
-  onCancel: () => void;
+  cancel: { label: string; stopping: boolean; run: () => void } | null;
   busy: ReactNode;
 }) {
   const t = useT();
@@ -1883,9 +1928,9 @@ function ImportStep({
       {progress && (
         <div className="import-wizard-running flex items-center gap-fixed-12">
           <ProgressLine progress={progress} />
-          {canCancel && (
-            <button type="button" className="button compact" onClick={onCancel}>
-              {t("Abbrechen", "Cancel")}
+          {cancel && (
+            <button type="button" className="button compact" disabled={cancel.stopping} onClick={cancel.run}>
+              {cancel.stopping ? t("Wird abgebrochen …", "Cancelling …") : cancel.label}
             </button>
           )}
         </div>

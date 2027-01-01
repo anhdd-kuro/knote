@@ -171,7 +171,7 @@ function watchKeyboard() {
   // iOS moves the visible area over the page to show the caret.
   vv?.addEventListener("scroll", settle);
   window.addEventListener("resize", update);
-  window.addEventListener("orientationchange", update);
+  window.addEventListener("orientationchange", settle);
   document.addEventListener("focusin", settle);
   document.addEventListener("focusout", settle);
   measure();
@@ -183,7 +183,7 @@ function watchKeyboard() {
     vv?.removeEventListener("resize", settle);
     vv?.removeEventListener("scroll", settle);
     window.removeEventListener("resize", update);
-    window.removeEventListener("orientationchange", update);
+    window.removeEventListener("orientationchange", settle);
     document.removeEventListener("focusin", settle);
     document.removeEventListener("focusout", settle);
     root.style.removeProperty("--keyboard-inset");

@@ -1,5 +1,5 @@
 "use client";
-// Settings → Benachrichtigungen. Phones: two tabs (modules/settings/settings-tabs.ts):
+// Settings → Benachrichtigungen. Phones: two tabs (modules/ui/settings-tabs.ts):
 // "Was & wo" – the kinds per channel – and "Kanäle" – the sound in the open
 // app, chat apps, the weekly digest, push on this device and its test, and
 // who sees when you are busy. The settings dialog (wide screens): one
@@ -18,7 +18,7 @@ import PushSettings from "@/modules/notifications/ui/push-settings";
 import { settingsError, useUserSettings } from "../user-context";
 import { NotificationPreview } from "../previews";
 import { FreeBusySetting } from "@/modules/scheduling/ui/freebusy-setting";
-import { SECTION_TABS } from "@/modules/settings/settings-tabs";
+import { SECTION_TABS } from "@/modules/ui/settings-tabs";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingsTabs } from "../settings-tabs";
 import { useSettingsDialog } from "@/modules/settings-kit/ui/settings-frame";

@@ -9,8 +9,11 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { VirtualRows, holdRow, useLongList, type RowMemory } from "@/modules/ui/ui/virtual-rows";
 import { Flag, Play, CheckCircle, PencilSimple, Trash, Plus, ChartLine, DotsSixVertical } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
+import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { Modal, api } from "@/modules/ui/ui/ui";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { cellText } from "@/modules/shared/cell-text";
 import { doneRule, isDone, type Sprint } from "@/modules/database-model/database-settings-schema";
 import { ticketId } from "@/modules/database-model/ticket-ids";
@@ -46,6 +49,7 @@ export function DatabaseSprints<Result>({
   pageId,
   database,
   rows,
+  allRows,
   members,
   editable,
   readOnlyFields,
@@ -57,7 +61,9 @@ export function DatabaseSprints<Result>({
 }: {
   pageId: string;
   database: Database;
+  // As the view filters them, and all of the database.
   rows: Row[];
+  allRows: Row[];
   members: Pick<User, "id" | "name">[];
   editable: boolean;
   readOnlyFields?: string[];
@@ -77,6 +83,7 @@ export function DatabaseSprints<Result>({
   const idField = fields.find((f) => f.type === "id");
   const person = fields.find((f) => f.type === "person");
   const [editing, setEditing] = useState<Sprint | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const [over, setOver] = useState<string | null>(null);
   // A record lifted with the keyboard and the section it would go to.
@@ -120,6 +127,17 @@ export function DatabaseSprints<Result>({
     if (!pointsField) return 1;
     const v = Number(r.cells[pointsField.id]);
     return Number.isFinite(v) && v > 0 ? v : 0;
+  };
+  // Its records are counted over the whole database: a filter of the view
+  // does not keep them in the sprint.
+  const remove = async (s: Sprint) => {
+    const n = allRows.filter((r) => sprintOf(r) === s.id).length;
+    const question = !n
+      ? t(`Sprint „${s.name}“ löschen? Er enthält keine Einträge.`, `Delete the sprint “${s.name}”? It has no records.`)
+      : n === 1
+        ? t(`Sprint „${s.name}“ löschen? 1 Eintrag geht zurück ins Backlog.`, `Delete the sprint “${s.name}”? 1 record goes back to the backlog.`)
+        : t(`Sprint „${s.name}“ löschen? ${n} Einträge gehen zurück ins Backlog.`, `Delete the sprint “${s.name}”? ${n} records go back to the backlog.`);
+    if (await confirmDanger(question, t("Löschen", "Delete"))) await run({ action: "sprint.delete", sprintId: s.id });
   };
   const move = async (row: Row, target: string) => {
     if (!movable(row) || target === sprintOf(row)) return;
@@ -332,7 +350,7 @@ export function DatabaseSprints<Result>({
                     <PencilSimple />
                   </button>
                   {s.state === "planned" && (
-                    <button className="icon-button" aria-label={t(`${s.name} löschen`, `Delete ${s.name}`)} disabled={busy} onClick={() => run({ action: "sprint.delete", sprintId: s.id })}>
+                    <button className="icon-button" aria-label={t(`${s.name} löschen`, `Delete ${s.name}`)} disabled={busy} onClick={() => remove(s).catch(reportDatabaseError)}>
                       <Trash />
                     </button>
                   )}
@@ -360,11 +378,12 @@ export function DatabaseSprints<Result>({
       <p role="status" className="sr-only">
         {status}
       </p>
-      <Modal sheet open={editable && !!editing} onClose={() => !busy && setEditing(null)} title={t("Sprint bearbeiten", "Edit sprint")}>
+      <Modal sheet open={editable && !!editing} onClose={() => !busy && setEditing(null)} title={t("Sprint bearbeiten", "Edit sprint")} dirty={unsaved}>
         {editing && (
           <SprintForm
             sprint={editing}
             busy={busy}
+            onDirty={setUnsaved}
             onSave={async (next) => {
               if (await run({ action: "sprint.update", sprintId: editing.id, ...next })) setEditing(null);
             }}
@@ -388,9 +407,10 @@ export function DatabaseSprints<Result>({
   );
 }
 
-function SprintForm({ sprint, busy, onSave }: { sprint: Sprint; busy: boolean; onSave: (s: Pick<Sprint, "name" | "start" | "end" | "goal">) => void }) {
+function SprintForm({ sprint, busy, onDirty, onSave }: { sprint: Sprint; busy: boolean; onDirty: (dirty: boolean) => void; onSave: (s: Pick<Sprint, "name" | "start" | "end" | "goal">) => void }) {
   const t = useT();
   const [draft, setDraft] = useState({ name: sprint.name, start: sprint.start, end: sprint.end, goal: sprint.goal });
+  useReportDirty(useChanged(draft) && !busy, onDirty);
   return (
     <form
       onSubmit={(e) => {

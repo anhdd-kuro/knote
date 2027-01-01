@@ -12,7 +12,7 @@ import { contactLdapSourcesTable } from "@/modules/platform/db-schema/contact-ld
 import { directoryStatusTable } from "@/modules/platform/db-schema/directory-status";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { HttpError } from "@/modules/platform/http-error";
-import { ldapServerConfig, parseLdapFilter, type LdapConfig } from "@/modules/auth/ldap";
+import { ldapTest, ldapServerConfig, parseLdapFilter, type LdapConfig } from "@/modules/auth/ldap";
 import type { ContactKey } from "@/modules/database-model/database-setup";
 import type { Identity } from "@/modules/shared/types";
 
@@ -68,8 +68,8 @@ async function storedSettings(): Promise<Partial<ContactsLdapSettings>> {
   return parsed.success ? parsed.data : {};
 }
 // The effective settings and where each comes from.
-export async function contactsLdapSettings() {
-  const stored = await storedSettings();
+export async function contactsLdapSettings(typed: Partial<ContactsLdapSettings> = {}) {
+  const stored = { ...(await storedSettings()), ...typed };
   const envBase = process.env.LDAP_CONTACTS_BASE_DN?.trim() || "";
   const signInBase = process.env.LDAP_BASE_DN?.trim() || "";
   const baseDn = stored.baseDn || envBase || signInBase;
@@ -101,15 +101,14 @@ function uniqueAttributes(names: string[]) {
   const seen = new Set<string>();
   return names.filter((name) => !seen.has(name.toLowerCase()) && !!seen.add(name.toLowerCase()));
 }
-export async function contactsLdapConfig(): Promise<LdapConfig | null> {
-  const settings = await contactsLdapSettings();
+export async function contactsLdapConfig(typed: Partial<ContactsLdapSettings> = {}): Promise<LdapConfig | null> {
+  const settings = await contactsLdapSettings(typed);
   if (!settings.enabled) return null;
   return ldapServerConfig(settings.baseDn);
 }
 
 // Administration: changes are recorded (audit → security event).
-export async function saveContactsLdapSettings(user: Identity, input: Parameters<typeof settingsPatch.parse>[0]) {
-  if (!user.isAdmin) throw new HttpError(403, "Administrator-Gruppe erforderlich.");
+function checkedSettings(input: Parameters<typeof settingsPatch.parse>[0]) {
   const next = settingsPatch.parse(input);
   if (next.baseDn && !/^[^=,]+=[^=]/.test(next.baseDn)) throw new HttpError(400, "Bitte einen gültigen Basis-DN angeben.");
   if (next.attributes) next.attributes = uniqueAttributes(next.attributes);
@@ -119,6 +118,15 @@ export async function saveContactsLdapSettings(user: Identity, input: Parameters
     } catch {
       throw new HttpError(400, "Der LDAP-Filter ist ungültig.");
     }
+  return next;
+}
+export async function testContactsLdap(typed: Parameters<typeof settingsPatch.parse>[0] = {}) {
+  const config = await contactsLdapConfig(checkedSettings(typed));
+  return { ...(config ? await ldapTest(config, { userFilter: false }) : { ok: false, ms: 0, error: "LDAP is not configured" }), at: Date.now() };
+}
+export async function saveContactsLdapSettings(user: Identity, input: Parameters<typeof settingsPatch.parse>[0]) {
+  if (!user.isAdmin) throw new HttpError(403, "Administrator-Gruppe erforderlich.");
+  const next = checkedSettings(input);
   const merged = { ...(await storedSettings()), ...next };
   await orm
     .insert(directoryStatusTable)

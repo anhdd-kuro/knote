@@ -5,6 +5,7 @@
 import { accountMessage } from "./account-message";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { tr } from "@/modules/i18n/locale-tag";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -179,6 +180,7 @@ export function IntegrationSettings({ onError }: { onError: (message: string) =>
     clipper: { label: t("Nur Browser-Erweiterung", "Browser extension only"), tone: "off" },
   } satisfies Record<Token["scope"], { label: string; tone: Tone }>;
   const revoke = async (token: Token) => {
+    if (!(await confirmDanger(t(`API-Token „${token.name}“ widerrufen? Was es verwendet, verliert sofort den Zugriff.`, `Revoke the API token “${token.name}”? Whatever uses it loses access at once.`), t("Widerrufen", "Revoke")))) return;
     await api("/api/command", { action: "token.revoke", id: token.id }).catch((e) => onError(accountMessage(e)));
     await load().catch((cause) => onError(accountMessage(cause)));
   };

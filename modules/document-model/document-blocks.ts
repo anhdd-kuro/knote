@@ -11,7 +11,8 @@ import { withoutBlockIds } from "./block-ids";
 import { BLOCK_MOVE_META, type BlockMove } from "@/modules/document-model/comment-positions";
 import { shownText, shownTextVersion } from "./shown-text";
 import { toggleHeading } from "./document-schema";
-import { NESTED_COLUMNS, hasNestedColumns, setColumnWidths } from "./columns-block";
+import { discoveryBlockOf } from "./page-blocks-node";
+import { MAX_COLUMNS, NESTED_COLUMNS, columnsTooDeep, setColumnWidths } from "./columns-block";
 export type DocumentBlock = {
   pos: number;
   end: number;
@@ -46,6 +47,7 @@ const names = {
   queryBlock: tr("Abfrage", "Query"),
   tocBlock: tr("Inhaltsverzeichnis", "Table of contents"),
   subPages: tr("Unterseiten", "Sub-pages"),
+  libraryNav: tr("Buch oder Regal", "Book or shelf"),
   recentPages: tr("Zuletzt geändert", "Recently updated"),
   pageEmbed: tr("Eingebettete Seite", "Embedded page"),
   horizontalRule: tr("Trennlinie", "Divider"),
@@ -62,6 +64,8 @@ const WITHOUT_HANDLE = ["column", "tab", "meetingSummary", "meetingAgenda", "mee
 // The kind of a block in words ("Aufgabenliste"), for the heading of its
 // menu (#253): a list item by its list, as the list is what one turns into.
 export function blockTypeName(node: Node, parent?: Node | null) {
+  const list = node.type.name === "recentPages" && discoveryBlockOf(node.attrs.config);
+  if (list) return list === "backlinks" ? tr("Verlinkt von", "Linked from") : tr("Nicht verlinkte Erwähnungen", "Unlinked mentions");
   // A heading, and a toggle heading, with its level (#1835).
   if (node.type.name === "heading") return tr(`Überschrift ${node.attrs.level}`, `Heading ${node.attrs.level}`);
   const level = node.type.name === "toggle" ? toggleHeading(node.attrs.heading) : null;
@@ -209,6 +213,17 @@ export function blockBoundary(doc: Node, target: number) {
   return $target.depth > 0 && !$target.parent.inlineContent && $target.textOffset === 0;
 }
 export function changeBlocks(
+  state: EditorState,
+  positions: number[],
+  action: "duplicate" | "delete" | "move" | "copy",
+  target?: number,
+) {
+  const tr = placeBlocks(state, positions, action, target);
+  // Columns moved into a column that is one inside a column already.
+  if ((action === "move" || action === "copy") && columnsTooDeep(tr.doc) && !columnsTooDeep(state.doc)) throw new Error(NESTED_COLUMNS);
+  return tr;
+}
+function placeBlocks(
   state: EditorState,
   positions: number[],
   action: "duplicate" | "delete" | "move" | "copy",
@@ -463,10 +478,9 @@ function listEdgeTarget(doc: Node, from: number, direction: -1 | 1) {
   if (childList !== undefined) return childList + 1;
   return peer.pos + 1 + (peer.node.firstChild?.nodeSize ?? 0);
 }
-export const MAX_COLUMNS = 3;
 // Dropping blocks at the side of another block places them next to it:
 // the target is wrapped into two columns, or the blocks become a new column
-// of an existing column layout (at most three).
+// of an existing column layout (at most four).
 export function columnBlocks(
   state: EditorState,
   positions: number[],
@@ -533,7 +547,13 @@ export function columnBlocks(
   )
     throw new Error("Blöcke liegen bereits in diesen Spalten.");
   const tr = state.tr;
-  if (wholeColumn) {
+  // The source's column holds or surrounds the place the blocks go to (columns
+  // in a column): removed after they are placed, so that place stays.
+  const layoutAt = wholeColumn ? $source.before($source.depth - 1) : -1;
+  const around = wholeColumn && target.pos > layoutAt && target.end < layoutAt + $source.node($source.depth - 1).nodeSize;
+  if (around) {
+    // Placed below, then taken out here.
+  } else if (wholeColumn) {
     // Rebuild the layout without that column; one column dissolves.
     const depth = $source.depth - 1,
       layoutNode = $source.node(depth),
@@ -578,6 +598,19 @@ export function columnBlocks(
     tr.replaceWith(from, to, pair);
     start = from + 1 + (side === "left" ? 0 : existing.nodeSize);
   }
+  if (around) {
+    const layoutNode = tr.doc.nodeAt(layoutAt)!,
+      rest: Node[] = [];
+    layoutNode.forEach((child, _offset, index) => {
+      if (index !== $source.index($source.depth - 1)) rest.push(child);
+    });
+    tr.replaceWith(layoutAt, layoutAt + layoutNode.nodeSize, rest.length > 1 ? layoutNode.copy(Fragment.from(rest)) : rest[0].content);
+    // The placed blocks are the same node objects as before.
+    tr.doc.nodesBetween(layoutAt, tr.doc.content.size, (node, pos) => {
+      if (node === created) start = pos;
+      return node !== created;
+    });
+  }
   // A layout left with a single column dissolves into its blocks.
   let single: { pos: number; size: number; content: Fragment } | undefined;
   tr.doc.descendants((node, pos) => {
@@ -589,7 +622,7 @@ export function columnBlocks(
     tr.replaceWith(single.pos, single.pos + single.size, single.content);
     start = tr.mapping.slice(tr.mapping.maps.length - 1).map(start);
   }
-  if (hasNestedColumns(tr.doc)) throw new Error(NESTED_COLUMNS);
+  if (columnsTooDeep(tr.doc)) throw new Error(NESTED_COLUMNS);
   try {
     tr.doc.check();
   } catch {

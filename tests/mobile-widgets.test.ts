@@ -13,6 +13,7 @@ import { createdResult } from "./helpers/created-result";
 
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-widgets-"));
 delete process.env.WHISPER_URL;
+const { statementsOf } = await import("./helpers/statements");
 const { id, one, all, run } = await import("../modules/platform/db");
 const { command, bootstrap, database } = await import("../modules/api/api");
 const { createWorkspace, createPage } = await import("../modules/workspaces/seed");
@@ -94,7 +95,7 @@ const widgetResponses = {
     items: z.array(z.looseObject({ type: z.string(), text: z.string(), read: z.boolean(), locked: z.boolean().optional() })),
   }),
   forms: z.looseObject({ total: z.number(), new: z.number(), items: z.array(titled.extend({ new: z.boolean() })) }),
-  jobs: z.looseObject({ running: z.number(), items: z.array(z.looseObject({ id: z.string(), status: z.string(), progress: z.number().nullable(), label: z.string() })) }),
+  jobs: z.looseObject({ running: z.number(), items: z.array(z.looseObject({ id: z.string(), status: z.string(), progress: z.number().nullable(), kind: z.string(), name: z.string(), label: z.string() })) }),
   incident: z.looseObject({ level: z.string(), issues: z.array(z.unknown()) }),
 };
 type Result = Awaited<ReturnType<typeof W.widgetsData>>["widgets"][number];
@@ -679,6 +680,35 @@ test("pinned views and counters show only what the person may read", async () =>
   assert.equal(hidden.status, 400);
 });
 
+test("a pinned list reads its lines and a counter its number, not the whole database", async () => {
+  const db = await makeDatabase(owner.user, wid, sid, "Stock", [
+    { id: "title", name: "Title", type: "text" },
+    { id: "stage", name: "Stage", type: "select", options: ["in", "out"] },
+    { id: "amount", name: "Amount", type: "number" },
+    { id: "double", name: "Double", type: "formula", formula: 'prop("Amount") * 2' },
+  ]);
+  for (let i = 0; i < 12; i++) await addRow(owner.user, db, { title: `Item ${i}`, stage: i % 3 ? "in" : "out", amount: i });
+  // Statements that read whole records, without a limit.
+  const measured = async <T,>(query: () => Promise<T>) => {
+    const { result, statements } = await statementsOf(query);
+    return { ...result, whole: statements.filter((q) => /^SELECT \* FROM rows\b/.test(q) && !/LIMIT/.test(q)).length };
+  };
+  const read = (config: Omit<WidgetInput<"counter">, "pageId">) => measured(() => one_(O, "counter", { pageId: db, ...config }));
+  const list = await measured(() => one_(O, "pinned", { pageId: db, mode: "page", properties: ["double"], max: 3 }));
+  const items = z.array(z.object({ title: z.string(), values: z.array(z.string()) })).parse(list.items);
+  assert.deepEqual([list.total, items.map((i) => [i.title, i.values[0]]), list.whole], [12, [["Item 0", "0"], ["Item 1", "2"], ["Item 2", "4"]], 0]);
+  const plain = await read({ history: false });
+  assert.deepEqual([plain.value, plain.records, plain.whole], [12, 12, 0]);
+  const sum = await read({ history: false, aggregate: "sum", fieldId: "amount", groupFieldId: "stage", groupValue: "out" });
+  assert.deepEqual([sum.value, sum.records, sum.whole], [18, 4, 0]);
+  // A formula and the days before today need the records themselves.
+  const computed = await read({ history: false, aggregate: "average", fieldId: "double" });
+  assert.deepEqual([computed.value, computed.records, computed.whole], [11, 12, 1]);
+  const days = await read({ history: true, aggregate: "sum", fieldId: "double", groupFieldId: "stage", groupValue: "in" });
+  assert.ok(days.history);
+  assert.deepEqual([days.value, days.records, days.history.length, days.history[0], days.whole], [96, 8, 14, { day: day(-13), value: null, estimated: true }, 1]);
+});
+
 test("recently opened pages (Android app shortcuts): newest first, only what the person may read", async () => {
   const acc = await account("widget-recent");
   await run("INSERT INTO members VALUES(?,?,?)", wid, acc.user.id, "editor");
@@ -995,6 +1025,8 @@ test("long-running jobs: progress for the Live Activity, only the person's own",
   await assert.rejects(trackJob(owner.user, "export", "Markdown", () => Promise.reject(new Error("disk full"))), /disk full/);
   assert.equal((await one_(O, "jobs")).items[0].status, "failed");
   assert.deepEqual((await one_(E, "jobs")).items, []);
+  await trackJob(owner.user, "calendar", "Arbeit", async () => {});
+  assert.deepEqual((await one_(O, "jobs")).items.filter((j) => j.kind === "calendar").map((j) => [j.name, j.label]), [["Calendar sync", "Arbeit"]]);
   // Entries of an earlier server process count as interrupted.
   await run("UPDATE background_jobs SET status='running',boot='old',finished_at=NULL WHERE id=?", seen);
   assert.equal((await one_(O, "jobs")).items.find((j: { id: string }) => j.id === seen)?.status, "interrupted");

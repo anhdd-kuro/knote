@@ -1,5 +1,6 @@
+import { changeRequiredRules } from "@/modules/database-model/field-required";
 import { isCellText } from "@/modules/database-model/empty-value";
-import { all, run, nowText } from "@/modules/platform/db";
+import { all, one, run, nowText } from "@/modules/platform/db";
 import { db } from "@/modules/platform/db-driver";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { pageRole } from "@/modules/workspaces/permissions";
@@ -245,6 +246,9 @@ export async function rewriteTagNames(user: Identity, workspaceId: string, chang
     }
     const tagIds = new Set(db.fields.filter(isTagField).map((f) => f.id));
     await followInPickerFilters(db.page, (c) => rewriteCondition(c, tagIds, map));
+    const stored: Field[] = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", db.page.id))!.fields);
+    const ruled = changeRequiredRules(stored, (c) => rewriteCondition(c, tagIds, map));
+    if (ruled !== stored) await run("UPDATE databases SET fields=?,version=version+1 WHERE page_id=?", JSON.stringify(ruled), db.page.id);
     if (touched) await run("UPDATE pages SET updated_at=? WHERE id=?", nowText(), db.page.id);
   }
 }

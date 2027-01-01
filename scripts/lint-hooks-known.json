@@ -1,0 +1,4 @@
+{
+  "//": "Warnings of npm run lint that were there when the check came, per file and rule. It may only shrink: npm run lint -- --shrink takes out what is gone.",
+  "files": {}
+}

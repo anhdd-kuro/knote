@@ -52,7 +52,8 @@ import { refreshAccessToken, needsRefresh, type TokenSet } from "@/modules/mail/
 import { desktopMailWatch, forgetDesktopMailWatch } from "@/modules/mail/mail-desktop-watch";
 import { appMailWatch } from "@/modules/mail/mail-app/app-watch";
 import { RelayError } from "@/modules/mail/transport";
-import { setMailUnread } from "@/modules/mail/mail-unread";
+import { forgetAllServerFetch, forgetServerFetch } from "./server-fetch";
+import { rememberMailUnread, setMailUnread } from "@/modules/mail/mail-unread";
 import {
   emptyContents,
   normalizeAccount,
@@ -79,7 +80,9 @@ import {
   type SpecialUse,
 } from "@/modules/mail/mail-app/inbox";
 import { serverThreadIds } from "@/modules/mail/mail-app/threads";
+import { copiedTo, type MovedMail } from "@/modules/mail/mail-app/moved";
 import { FlagEdits } from "@/modules/mail/mail-app/flag-edits";
+import { logChange, NO_CHANGES, takeBack, type EnvelopeChange, type EnvelopeLog } from "@/modules/mail/mail-app/envelope-changes";
 import { INBOX, UNIFIED } from "@/modules/shared/mail-app-route";
 import { withChosenFolders } from "@/modules/mail/mail-app/sidebar-folders";
 import { SiteIcons } from "@/modules/mail/mail-app/site-icons";
@@ -91,6 +94,7 @@ import { setMailKnown, type MailCardOpen } from "@/modules/mail/mail-known";
 import type { MailSharePerson, SharedMailboxInfo } from "@/modules/mail/mail-shares";
 import { parsedJson, type JsonMembers, type JsonValue } from "@/modules/shared/json-value";
 import { ownBuffer } from "@/modules/mail/bytes";
+import type { ComposeDraft } from "@/modules/mail/mail-app/draft";
 import { applyTeamOp, emptyTeamInbox, normalizeTeamInbox, pruneTeamInbox, type TeamInbox, type TeamOp, type TeamView } from "@/modules/mail/mail-app/team-inbox";
 
 export type Phase = "loading" | "error" | "none" | "locked" | "unlocked";
@@ -135,11 +139,16 @@ export type MailSnapshot = {
   unread: Record<string, number>;
   connections: Record<string, ConnectionState>;
   lists: Record<string, ListState>;
+  // What changed in messages, for envelopes kept beside the lists.
+  changes: EnvelopeLog;
+  // Moves taken back ("Rückgängig"): those mails have new UIDs.
+  movedBack: number;
   sending: QueuedSend<SendJob>[];
   // Asked for from elsewhere (the sidebar, a shortcut), done by the mail
   // screen once it shows.
   // "passkey": the settings, at the passkey (the lock screen's hint).
-  intent: { kind: "compose" | "settings" | "passkey"; at: number } | null;
+  // "compose" with a draft: that one is opened again.
+  intent: { kind: "compose" | "settings" | "passkey"; at: number; draft?: ComposeDraft } | null;
   // Unlocked with the passphrase or the recovery key: offer a passkey for
   // next time (modules/mail/ui/passkey-offer.tsx), until answered.
   passkeyOffer: boolean;
@@ -348,6 +357,8 @@ export class MailRuntime {
       unread: {},
       connections: {},
       lists: {},
+      changes: NO_CHANGES,
+      movedBack: 0,
       sending: [],
       intent: null,
       passkeyOffer: false,
@@ -393,11 +404,12 @@ export class MailRuntime {
     if (this.snapshot.unread[key] === count) return;
     this.set({ unread: { ...this.snapshot.unread, [key]: count } });
   }
-  // The badge: unread in every account's inbox.
-  inboxUnread() {
-    let total = 0;
-    for (const account of this.snapshot.accounts) total += this.snapshot.unread[unreadKey(account.id, INBOX)] ?? 0;
-    return this.snapshot.phase === "unlocked" ? total : 0;
+  // The badge: unread in every account's inbox; null while locked or before
+  // the first inbox is counted (the server's count shows, modules/mail/mail-unread.ts).
+  inboxUnread(): number | null {
+    if (this.snapshot.phase !== "unlocked") return null;
+    const counts = this.snapshot.accounts.map((account) => this.snapshot.unread[unreadKey(account.id, INBOX)]).filter((n) => n !== undefined);
+    return counts.length ? counts.reduce((sum, n) => sum + n, 0) : null;
   }
   account(id: string) {
     return this.snapshot.accounts.find((a) => a.id === id) ?? null;
@@ -406,8 +418,8 @@ export class MailRuntime {
     return this.snapshot.phase === "unlocked" && !!this.key;
   }
 
-  request(kind: "compose" | "settings" | "passkey") {
-    this.set({ intent: { kind, at: Date.now() } });
+  request(kind: "compose" | "settings" | "passkey", draft?: ComposeDraft) {
+    this.set({ intent: { kind, at: Date.now(), draft } });
   }
   takeIntent() {
     const intent = this.snapshot.intent;
@@ -599,6 +611,8 @@ export class MailRuntime {
     // The desktop app forgets the sign-ins it watched (docs/specs/mail.md "Desktop watch").
     await forgetDesktopMailWatch();
     appMailWatch()?.unwatchAll().catch(warnFailure("Mail: app watch not ended"));
+    // The server deleted the sign-ins it had with the vault (#1981).
+    forgetAllServerFetch();
     await this.clearDeviceCache();
     this.lock();
     this.body = null;
@@ -835,6 +849,8 @@ export class MailRuntime {
     await sharesPost({ action: "create", id, data: await encryptShare(key, id, account), key: await sealMailboxKey(key, identity.publicKey, id) });
     await this.loadShares(false);
     await this.update((c) => ({ ...c, accounts: c.accounts.filter((a) => a.id !== accountId) }));
+    // The server checks only accounts of one person (#1981).
+    await this.endServerFetch(accountId);
     return id;
   }
   async shareCandidates(): Promise<ShareCandidates> {
@@ -939,6 +955,11 @@ export class MailRuntime {
   // waiting to be sent go out first (they were confirmed already).
   lock() {
     this.sendQueue.flush();
+    if (this.snapshot.phase === "unlocked")
+      for (const { id } of this.snapshot.accounts) {
+        const unread = this.snapshot.unread[unreadKey(id, INBOX)];
+        if (unread !== undefined) rememberMailUnread(id, unread);
+      }
     this.generation++;
     this.watchAbort?.abort();
     this.watchAbort = null;
@@ -964,7 +985,7 @@ export class MailRuntime {
     this.contents = emptyContents();
     this.flagEdits.clear();
     if (this.snapshot.phase === "unlocked")
-      this.set({ phase: this.body ? "locked" : "none", passkeyOffer: false, accounts: [], settings: emptyContents().settings, recents: [], snippets: [], organise: emptyOrganise(), folders: {}, unread: {}, connections: {}, lists: {}, shares: {}, sharesWaiting: [], teams: {}, teamViews: {} });
+      this.set({ phase: this.body ? "locked" : "none", passkeyOffer: false, accounts: [], settings: emptyContents().settings, recents: [], snippets: [], organise: emptyOrganise(), folders: {}, unread: {}, connections: {}, lists: {}, changes: { ...this.snapshot.changes, entries: [] }, shares: {}, sharesWaiting: [], teams: {}, teamViews: {} });
   }
 
   // `icons`: website icons are on for an account (the server fetches none
@@ -1071,7 +1092,12 @@ export class MailRuntime {
     await desktopMailWatch()?.disable(id).catch(warnFailure("Mail: desktop watch not ended"));
     // Not awaited: an app that does not answer must not hold this up.
     appMailWatch()?.unwatch(id).catch(warnFailure("Mail: app watch not ended"));
+    await this.endServerFetch(id);
     await this.forgetAccount(id);
+  }
+  // Fails without a connection: the next unlock switches it off.
+  private async endServerFetch(id: string) {
+    if (this.boot.fetch) await forgetServerFetch(id).catch(() => undefined);
   }
   // The account's connection, device cache and folders go.
   private async forgetAccount(id: string) {
@@ -1553,7 +1579,10 @@ export class MailRuntime {
     return raw ?? null;
   }
 
-  private patchEnvelopes(account: string, folder: string, uids: number[], change: (e: ListedEnvelope) => ListedEnvelope | null) {
+  // Changes messages in the lists and logs it for the envelopes kept beside
+  // them (modules/mail/mail-app/envelope-changes.ts), so `change` may run again and
+  // later. Returns how the log forgets it, when the server refused.
+  private patchEnvelopes(account: string, folder: string, uids: number[], change: EnvelopeChange["change"]) {
     const set = new Set(uids);
     const lists: Record<string, ListState> = {};
     for (const [key, list] of Object.entries(this.snapshot.lists)) {
@@ -1563,7 +1592,9 @@ export class MailRuntime {
         envelopes: list.envelopes.flatMap((e) => (e.account === account && e.folder === folder && set.has(e.uid) ? (change(e) ?? []) : [e])),
       };
     }
-    this.set({ lists: { ...this.snapshot.lists, ...lists } });
+    const changes = logChange(this.snapshot.changes, { account, folder, uids: set, change });
+    this.set({ lists: { ...this.snapshot.lists, ...lists }, changes });
+    return () => this.set({ changes: takeBack(this.snapshot.changes, changes.seq) });
   }
 
   async setFlag(account: string, folder: string, uids: number[], flag: "\\Seen" | "\\Flagged" | "\\Answered", on: boolean) {
@@ -1571,40 +1602,45 @@ export class MailRuntime {
     const before = new Map<number, string[]>();
     for (const list of Object.values(this.snapshot.lists)) for (const e of list.envelopes) if (e.account === account && e.folder === folder && uids.includes(e.uid)) before.set(e.uid, e.flags);
     const edit = this.flagEdits.begin(listKey(account, folder), uids, flag, on);
-    this.patchEnvelopes(account, folder, uids, (e) => ({ ...e, flags: withFlag(e.flags, flag, on) }));
-    if (flag === "\\Seen") {
-      const delta = [...before.values()].filter((flags) => flags.some((f) => f.toLowerCase() === "\\seen") === on).length;
-      const key = unreadKey(account, folder);
-      if (delta) this.setUnread(account, folder, Math.max(0, (this.snapshot.unread[key] ?? 0) + (on ? -delta : delta)));
-    }
+    const undo = this.patchEnvelopes(account, folder, uids, (e) => ({ ...e, flags: withFlag(e.flags, flag, on) }));
+    // The unread count follows the mails this changes, and back when refused.
+    const turned = flag === "\\Seen" ? [...before.values()].filter((flags) => isUnread({ flags }) === on).length : 0;
+    const count = (more: boolean) => {
+      const unread = this.snapshot.unread[unreadKey(account, folder)];
+      if (turned && unread !== undefined) this.setUnread(account, folder, Math.max(0, unread + (more ? turned : -turned)));
+    };
+    count(!on);
     try {
       await this.exclusive(account, async (client) => {
         await this.ensureSelected(client, account, folder);
         await client.store(uidSet(uids), on ? "+" : "-", [flag], { silent: true });
       });
       const cache = await this.cacheFor(account);
-      await cache.updateFlags(folder, uids.map((uid) => ({ uid, flags: withFlag(before.get(uid) ?? [], flag, on) })));
+      // A message in no list (a search hit, an answered mail) keeps the flags the cache knows.
+      const cached = new Map(uids.every((uid) => before.has(uid)) ? [] : (await cache.getEnvelopes(folder)).map((e) => [e.uid, e.flags]));
+      await cache.updateFlags(folder, uids.map((uid) => ({ uid, flags: withFlag(before.get(uid) ?? cached.get(uid) ?? [], flag, on) })));
       edit.done();
     } catch (error) {
       edit.drop();
+      undo();
       this.patchEnvelopes(account, folder, uids, (e) => ({ ...e, flags: before.get(e.uid) ?? e.flags }));
+      count(on);
       throw error;
     }
   }
 
   // Moves messages to another folder (archive, trash, junk, a folder of
-  // one's own). Returns false when the account has no such folder.
-  async move(account: string, folder: string, uids: number[], target: string) {
-    if (!uids.length || target === folder) return;
-    const removed: ListedEnvelope[] = [];
-    this.patchEnvelopes(account, folder, uids, (e) => {
-      removed.push(e);
-      return null;
-    });
+  // one's own). Returns where they are now, for moveBack.
+  async move(account: string, folder: string, uids: number[], target: string): Promise<MovedMail | null> {
+    if (!uids.length || target === folder) return null;
+    let moved: MovedMail | null = null;
+    const removed = uids.flatMap((uid) => this.listed(account, folder, uid) ?? []);
+    const undo = this.patchEnvelopes(account, folder, uids, () => null);
     try {
       await this.exclusive(account, async (client) => {
         await this.ensureSelected(client, account, folder);
-        await client.move(uidSet(uids), target);
+        const code = await client.move(uidSet(uids), target);
+        moved = { account, from: folder, folder: target, ...copiedTo(code), messageIds: [...new Set(removed.map((e) => e.messageId?.trim()).filter((x): x is string => !!x))] };
       });
       const cache = await this.cacheFor(account);
       await cache.removeMessages(folder, uids);
@@ -1618,10 +1654,39 @@ export class MailRuntime {
         delete lists[targetKey];
         this.set({ lists });
       }
+      return moved;
     } catch (error) {
+      undo();
       await this.openList(account, folder).catch(warnFailure("Mail: list not reopened"));
       throw error;
     }
+  }
+
+  // "Rückgängig" after a move: back into the folder they came from. By the
+  // UIDs the server named, else found by their Message-ID. False when they
+  // are not there any more.
+  async moveBack({ account, from, folder, uids, uidValidity, messageIds }: MovedMail): Promise<boolean> {
+    const found = await this.exclusive(
+      account,
+      async (client) => {
+        await this.ensureSelected(client, account, folder);
+        let at = uids.length && client.selected?.uidValidity === uidValidity ? await client.search({ uid: uidSet(uids) }) : [];
+        if (!at.length) {
+          const hits: number[] = [];
+          for (const id of messageIds) hits.push(...(await client.search({ header: { name: "Message-ID", value: id } })).slice(-1));
+          at = hits;
+        }
+        if (at.length) await client.move(uidSet(at), from);
+        return at;
+      },
+      { priority: true },
+    );
+    if (!found.length) return false;
+    await (await this.cacheFor(account)).removeMessages(folder, found);
+    this.reloadList(account, folder);
+    this.reloadList(account, from);
+    this.set({ movedBack: this.snapshot.movedBack + 1 });
+    return true;
   }
 
   // Whether deleting there is for good: in the trash, or without one. The
@@ -1634,12 +1699,12 @@ export class MailRuntime {
   }
 
   // Delete: into the trash; in the trash (or without one) for good.
-  async remove(account: string, folder: string, uids: number[]) {
-    if (!uids.length) return;
+  async remove(account: string, folder: string, uids: number[]): Promise<MovedMail | null> {
+    if (!uids.length) return null;
     const forGood = await this.removesForGood(account, folder);
     const trash = this.folderOf(account, "trash");
     if (!forGood && trash) return this.move(account, folder, uids, trash.path);
-    this.patchEnvelopes(account, folder, uids, () => null);
+    const undo = this.patchEnvelopes(account, folder, uids, () => null);
     try {
       await this.exclusive(account, async (client) => {
         await this.ensureSelected(client, account, folder);
@@ -1647,10 +1712,12 @@ export class MailRuntime {
         await client.expunge(uidSet(uids));
       });
     } catch (error) {
+      undo();
       await this.openList(account, folder).catch(warnFailure("Mail: list not reopened"));
       throw error;
     }
     await (await this.cacheFor(account)).removeMessages(folder, uids);
+    return null;
   }
 
   // ---- Search ----
@@ -1815,10 +1882,14 @@ export class MailRuntime {
 
   // A draft in the account's Drafts folder (APPEND), with its Bcc kept for
   // opening it again; the previous version of the same draft is removed
-  // once the new one is stored. Returns where it is now.
+  // once the new one is stored. Returns where it is now (null: stored, but
+  // the server does not say where); throws when it is not stored.
   async saveDraft(accountId: string, message: OutgoingMessage, previous: { folder: string; uid: number } | null) {
+    // Right after unlocking the folders may not be known yet; without this
+    // the text would count as saved.
+    if (!this.snapshot.folders[accountId]?.length) await this.listFolders(accountId);
     const drafts = this.folderOf(accountId, "drafts");
-    if (!drafts) return null;
+    if (!drafts) throw new Error(this.snapshot.folders[accountId]?.length ? "no-drafts" : "no-folders");
     const built = buildMessage({ ...message, date: new Date() }, { keepBcc: true });
     const appended = await this.exclusive(accountId, (client) => client.append(drafts.path, built.raw, { flags: ["\\Draft", "\\Seen"] }));
     if (previous) await this.discardDraft(accountId, previous).catch(warnFailure("Mail: draft not discarded"));

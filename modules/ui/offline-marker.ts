@@ -15,6 +15,7 @@ export type OfflineMarker = {
   // may have failed) and the server time to ask from.
   lastRefresh?: number;
   cursor?: string;
+  settled?: string;
   // What the last refresh could not store (#1741): asked for again by the
   // next one, named in Settings → Offline & devices.
   failed?: OfflineFailed[];

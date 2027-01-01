@@ -5,6 +5,8 @@ import { orm, prepared } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
 import { HttpError } from "@/modules/platform/http-error";
 import { validTimeZone } from "@/modules/shared/relative-operators";
+import { run } from "@/modules/platform/db";
+import { memoized } from "@/modules/platform/read-memo";
 import { updateNotesLevelSchema } from "@/modules/shared/update-notes-pref";
 import { settingsLevelSchema } from "@/modules/settings-kit/settings-level";
 import { hiddenModulesOf } from "@/modules/instance/feature-modules";
@@ -248,6 +250,10 @@ export const instanceSettingsSchema = z.object({
   // is gone and the server refuses to start a run; unsubscribe links of
   // mails already sent keep working.
   mailClientSerial: z.boolean().default(true),
+  // "Website-Symbole neben Mails erlauben" (#1995, modules/mail/mail-icons.ts): a
+  // person may switch them on for an account. Off: the server asks no
+  // website for an icon, whatever the person chose, and keeps none.
+  mailClientIcons: z.boolean().default(true),
   // The public OAuth client id of a Microsoft app (its GUID; PKCE in the
   // browser, no client secret ever). '' = no sign-in with Microsoft. Gmail
   // works with an app password only: Google's token endpoint wants a client
@@ -312,16 +318,15 @@ const defaults = instanceSettingsSchema.parse({
 // Prepared once: read several times by every command (limits, quotas).
 const storedSettings = prepared(() => orm.select({ key: instanceSettingsTable.key, value: instanceSettingsTable.value }).from(instanceSettingsTable).prepare("instance_settings"));
 export async function instanceSettings(): Promise<InstanceSettings> {
-  let stored: Partial<Record<keyof InstanceSettings, z.JSONType>> = {};
-  try {
-    stored = Object.fromEntries(
-      (await storedSettings().execute()).map((row) => [row.key, JSON.parse(row.value)]),
-    );
-  } catch {}
-  // A zone unavailable in this runtime must never reset unrelated policies.
-  if (!displayTimeZone.safeParse(stored.displayTimeZone).success) stored.displayTimeZone = null;
-  const parsed = instanceSettingsSchema.safeParse({ ...defaults, ...stored });
-  return parsed.success ? parsed.data : defaults;
+  return await memoized("instance-settings", async () => {
+    let stored: Partial<Record<keyof InstanceSettings, z.JSONType>> = {};
+    try {
+      stored = Object.fromEntries((await storedSettings().execute()).map((row) => [row.key, JSON.parse(row.value)]));
+    } catch {}
+    if (!displayTimeZone.safeParse(stored.displayTimeZone).success) stored.displayTimeZone = null;
+    const parsed = instanceSettingsSchema.safeParse({ ...defaults, ...stored });
+    return parsed.success ? parsed.data : defaults;
+  });
 }
 function settingsFields(value: Parameters<typeof instanceSettingsSchema.parse>[0]): value is { toolbarLayoutDefault?: unknown; modulesDefault?: unknown; modulesOff?: unknown; nextcloudServers?: unknown; officeServerUrl?: unknown } {
   return z.util.isObject(value) || Array.isArray(value);
@@ -355,5 +360,6 @@ export async function saveInstanceSettings(input: Parameters<typeof instanceSett
       .insert(instanceSettingsTable)
       .values({ key, value: JSON.stringify(value) })
       .onConflictDoUpdate({ target: instanceSettingsTable.key, set: { value: sql`excluded.value` } });
+  if (!next.mailClientIcons) await run("DELETE FROM mail_icons");
   return await instanceSettings();
 }

@@ -61,6 +61,7 @@ import { lockedPageIds } from "@/modules/page-locks/page-locks";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
+import type { DatabaseQuery } from "@/modules/databases/database-query";
 import { fixedLanguage } from "@/modules/platform/user-locale";
 import { ensureCatalog } from "@/modules/i18n/i18n-catalogs-server";
 import { personJobs } from "@/modules/platform/background-jobs";
@@ -566,7 +567,7 @@ async function pinnedData(ctx: Context, config: WidgetConfig<"pinned">) {
   const heading = headingOf(access);
   if (access.locked || access.encrypted) return { title: heading, ...status(access), url: url(access.page.id), items: [] };
   if (access.page.kind === "database") {
-    const loaded = await loadView(user, access.page, config.viewId, undefined, undefined, config.max);
+    const loaded = await loadView(user, access.page, config.viewId, { limit: config.max });
     const props = config.properties.map((id) => loaded.shown.find((f) => f.id === id)).filter((f): f is Field => !!f && f !== loaded.fields[0]);
     const where = { zone: ctx.zone, hour12: (await userClockHours(user.id, contentLocale())) === 12, sprints: sprintSettings.safeParse(loaded.settings).data?.sprints, fields: loaded.fields, schemas: await rollupSchemas(user, access.page, loaded.fields, props) };
     return {
@@ -620,7 +621,11 @@ async function counterData(ctx: Context, config: WidgetConfig<"counter">) {
   const access = await requireAccess(ctx.user, config.pageId);
   const heading = headingOf(access);
   if (access.locked || access.encrypted) return { title: heading, ...status(access) };
-  const loaded = await loadView(ctx.user, access.page, config.viewId);
+  // Only what is counted: a number, the cells it is worked out from, or –
+  // the days before the first snapshot go by the creation date – records.
+  const grouped = config.groupFieldId && config.groupValue !== undefined;
+  const read = [...(config.fieldId && config.aggregate !== "count" ? [config.fieldId] : []), ...(grouped ? [config.groupFieldId!] : [])];
+  const loaded = await loadView(ctx.user, access.page, config.viewId, { computeOnly: read, ...(config.history ? {} : read.length ? { cells: read } : { countOnly: true }) });
   const field = config.fieldId ? loaded.shown.find((f) => f.id === config.fieldId) : undefined;
   if (config.aggregate !== "count" && !field) throw new HttpError(400, ct("Eigenschaft fehlt.", "Property missing."));
   const group = config.groupFieldId ? loaded.shown.find((f) => f.id === config.groupFieldId) : undefined;
@@ -633,8 +638,9 @@ async function counterData(ctx: Context, config: WidgetConfig<"counter">) {
     return (v === null || v === undefined ? "" : String(v)) === config.groupValue;
   };
   const rows = loaded.rows.filter(inGroup);
+  const count = grouped ? rows.length : loaded.total;
   const numbers = (list: Row[]) => (field ? list.map((r) => numericCell.parse(r.cells[field.id])).filter((n) => Number.isFinite(n)) : []);
-  const value = aggregate(numbers(rows), config.aggregate, rows.length);
+  const value = aggregate(numbers(rows), config.aggregate, count);
   const terms = field && config.aggregate !== "count" ? numberField(field, { fields: loaded.fields, schemas: await rollupSchemas(ctx.user, access.page, loaded.fields, [field]) }) : undefined;
   const format = (v: number | null) =>
     v === null
@@ -671,7 +677,7 @@ async function counterData(ctx: Context, config: WidgetConfig<"counter">) {
     ...(!!group && config.groupValue !== undefined && { group: clip(`${group.name}: ${config.groupValue || "–"}`, 40) }),
     value,
     formatted: format(value),
-    records: rows.length,
+    records: count,
     url: url(access.page.id),
     ...(!!history && { history }),
   };
@@ -1017,7 +1023,7 @@ async function focusData(ctx: Context) {
 async function jobsData(ctx: Context) {
   const jobs = await personJobs(ctx.user);
   const name = (kind: string) =>
-    kind === "import" ? ct("Import", "Import||section") : kind === "export" ? ct("Export", "Export||section") : kind === "archive" ? ct("Archiv", "Archive||job") : ct("Git-Export", "Git export");
+    kind === "import" ? ct("Import", "Import||section") : kind === "export" ? ct("Export", "Export||section") : kind === "archive" ? ct("Archiv", "Archive||job") : kind === "calendar" ? ct("Kalender-Sync", "Calendar sync") : ct("Git-Export", "Git export");
   return {
     title: ct("Laufende Aufgaben", "Running jobs"),
     running: jobs.filter((j) => j.status === "running").length,

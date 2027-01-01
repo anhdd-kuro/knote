@@ -36,7 +36,7 @@ import {
   MAX_STACK,
   MAX_TABS,
   type Layout,
-} from "../modules/app-shell/frame-tabs";
+} from "../modules/settings-kit/frame-tabs";
 
 const A = "page=00000000-0000-4000-8000-00000000000a";
 const B = "page=00000000-0000-4000-8000-00000000000b";

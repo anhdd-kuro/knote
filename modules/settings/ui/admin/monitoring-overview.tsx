@@ -46,6 +46,7 @@ import { Recommendations } from "./monitoring-advice";
 import { useDocs } from "./parts";
 import { EventList } from "./monitoring-event-list";
 import { Card, Grid, monitoringLabel, TabFrame, TONE_WORD, useOps, workerName, type Ops } from "./monitoring-parts";
+import { backupNow } from "./backup-now";
 import { counted } from "@/modules/i18n/counted";
 
 export default function OverviewTab() {
@@ -242,7 +243,7 @@ function Actions({ d, ops, reload }: { d: MonitoringOverviewTab; ops: Ops; reloa
   return (
     <Card id="actions" wide title={t("Schnellzugriff", "Quick actions")} description={t("Häufige Handgriffe bei einer Störung.", "Common steps when something is wrong.")}>
       <div className="mon-actions display-grid grid-cols-2 gap-2 mb-1.5 health-compact:grid-cols-1">
-        <ConfirmButton className="button justify-start text-foreground" disabled={!!busy} icon={<ArrowClockwise size={16} aria-hidden />} done={t("Gesichert", "Backed up")} onClick={() => act("backup", () => api("/api/admin/backup-run", {}))}>
+        <ConfirmButton className="button justify-start text-foreground" disabled={!!busy} icon={<ArrowClockwise size={16} aria-hidden />} done={t("Gesichert", "Backed up")} onClick={() => act("backup", () => backupNow(t))}>
           {t("Jetzt sichern", "Back up now")}
         </ConfirmButton>
         {d.health.ai.configured && (

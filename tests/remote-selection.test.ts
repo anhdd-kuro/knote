@@ -153,7 +153,8 @@ test("a click ProseMirror has not heard of yet counts when a caret is only drawn
   assert.ok("domObserver" in b.view && z.util.isObject(b.view.domObserver));
   const read = b.view.domObserver.currentSelection;
   assert.ok(z.util.isObject(read) && read.set instanceof Function);
-  Object.defineProperty(doc, "activeElement", { configurable: true, get: () => b.view.dom });
+  let away = false;
+  Object.defineProperty(doc, "activeElement", { configurable: true, get: () => (away ? doc.body : b.view.dom) });
   const selection = t.mock.method(doc, "getSelection", () => at);
   try {
     // The focus given by the app: the browser's caret is no click.
@@ -165,6 +166,14 @@ test("a click ProseMirror has not heard of yet counts when a caret is only drawn
     b.view.dispatch(b.state.tr.setMeta("drawn", true));
     assert.equal(b.state.selection.from, 1);
     read.set({ ...at, focusNode: null, anchorNode: null });
+    // ⌘K is a key in the text too. With the quick search closed again right
+    // away, the focus comes from the app: no click either.
+    away = true;
+    b.view.dom.dispatchEvent(new win.Event("blur") as unknown as Event);
+    away = false;
+    b.view.dispatch(b.state.tr.setMeta("drawn", true));
+    assert.equal(b.state.selection.from, 1);
+    press(b);
     b.view.dispatch(b.state.tr.setMeta("drawn", true));
   } finally {
     selection.mock.restore();

@@ -181,7 +181,7 @@ export async function endDemo(userId: string) {
       .from(membersTable)
       .where(and(eq(membersTable.user_id, userId), eq(membersTable.role, "owner"))))
       await purgeWorkspace(w.id);
-    for (const table of ["notifications", "favorites", "row_favorites", "today_favorites", "push_subscriptions", "saved_searches", "collection_order", "notification_prefs"])
+    for (const table of ["notifications", "favorites", "row_favorites", "today_favorites", "push_subscriptions", "saved_searches", "collection_order", "notification_prefs", "tab_sets"])
       try {
         // Kept raw: a list of table names.
         await inSavepoint(async () => await run(`DELETE FROM ${table} WHERE user_id=?`, userId));

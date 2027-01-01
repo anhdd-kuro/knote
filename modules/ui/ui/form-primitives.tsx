@@ -1,4 +1,5 @@
 "use client";
+import { useLeaveGuard } from "@/modules/ui/ui/use-leave-guard";
 // Form and status primitives that panels in settings and elsewhere share:
 // fixed control widths, a switch, a number with its unit, a usage bar,
 // status badges, the inline saving state, an empty state and a table that
@@ -109,6 +110,7 @@ export function SaveBar({ dirty, busy, onDiscard, saveLabel, discardLabel, messa
     const timer = setTimeout(() => setSaved(false), DONE_MS);
     return () => clearTimeout(timer);
   }, [saved]);
+  useLeaveGuard(dirty && !busy);
   if (!dirty && !saved && !(busy && saving)) return null;
   return (
     <div className="save-bar position-sticky z-20 bottom-fixed-16 flex items-center gap-fixed-10 mt-fixed-8 p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)_theme(--spacing-fixed-10)_theme(--spacing-fixed-18)] [background:var(--bg)] shadow-raised" role="region" aria-label={dirty ? message : t("Gespeichert", "Saved")}>
@@ -141,6 +143,7 @@ export function SaveActions({
   className?: string;
 }) {
   const t = useT();
+  useLeaveGuard(dirty && status.state !== "saving");
   if (!dirty && status.state === "idle") return null;
   return (
     <span className={className}>

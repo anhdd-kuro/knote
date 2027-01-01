@@ -4,7 +4,7 @@ import { useLayoutSync } from "@/modules/ui/ui/effects";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
-import { Fragment, useId, useRef, useState } from "react";
+import { useMemo, Fragment, useId, useRef, useState } from "react";
 import { formSuggestSource } from "./form-suggest-input";
 import { Article, ChartBar, Info, ListBullets, QrCode, Rows, SlidersHorizontal, Trash } from "@phosphor-icons/react";
 import { FormQrDialog } from "@/modules/ui/ui/form-qr";
@@ -35,10 +35,11 @@ import {
   protectedForm,
   suggestible,
   type SuggestionScope,
+  formRules,
   withRequiredProperties,
 } from "@/modules/database-model/form-settings";
-import { isRequired } from "@/modules/database-model/field-required";
 import { newItemId } from "@/modules/database-model/survey";
+import { alwaysRequired } from "@/modules/database-model/field-required";
 import type { Field, Page, Row } from "@/modules/shared/types";
 import { SurveyBuilder } from "./survey-builder";
 import { SurveyRunner } from "./survey-runner";
@@ -47,6 +48,7 @@ import { FormTextInput } from "./form-text-input";
 import { FormSpamSettings } from "./form-spam-settings";
 import type { FormSettings } from "@/modules/forms/forms";
 import type { BlockedAnswers } from "@/modules/forms/form-protection";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { plainRichAnswers, type RichTarget } from "@/modules/database-model/form-rich-text";
 import { cn } from "@/modules/ui/cn";
 import { FORM_CARD, FORM_HEADING, FORM_HEADING_TEXT, TEXT_LABEL } from "./survey-parts";
@@ -94,6 +96,7 @@ export default function DatabaseForm({
     [qr, setQr] = useState(false),
     [builder, setBuilder] = useState(false),
     [draft, setDraft] = useState(config),
+    designed = useChanged(draft, design),
     [busy, setBusy] = useState(false);
   const [sharingPending, setSharingPending] = useState<Partial<
     Record<"enabled" | "internal" | "anonymous", boolean>
@@ -163,7 +166,9 @@ export default function DatabaseForm({
   const updateBlock = (id: string, patch: Partial<FormBlock>) => setDraft({ ...draft, blocks: draft.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
   const removeBlock = (id: string) => setDraft({ ...draft, blocks: draft.blocks.filter((b) => b.id !== id) });
   // The preview asks required properties (#443) as the form does.
-  const asked = withRequiredProperties(fields, config);
+  // With conditions (#1953) as the form has them.
+  const formFields = useMemo(() => formRules(fields, config, true), [fields, config]);
+  const asked = useMemo(() => withRequiredProperties(formFields, config), [formFields, config]);
   const survey = asked.survey?.enabled ? asked.survey : null;
   // Fixed suggestion lists (#385): cleaned on saving; too long ones block it.
   const listsInvalid = Object.values(draft.suggestionLists || {}).some((lines) => !!suggestionListProblem(cleanSuggestionList(lines)));
@@ -203,7 +208,7 @@ export default function DatabaseForm({
         <SurveyRunner
           key={done ? "again" : "first"}
           survey={survey}
-          fields={fields}
+          fields={formFields}
           texts={{ title: config.title || page.title, description: config.description, ...texts }}
           onSubmit={async (answers) => {
             if (Object.values(answers).some(holdsFiles)) throw new Error(t("Dateien lassen sich nur über den Link der Umfrage hochladen.", "Files can only be uploaded through the survey link."));
@@ -248,7 +253,7 @@ export default function DatabaseForm({
         )}
       </div>
       {sent ? (
-        <FormThanks heading="h3" title={texts.successTitle} message={texts.successMessage} fields={fields} values={sent} redirect={formRedirect(config)} preview>
+        <FormThanks heading="h3" title={texts.successTitle} message={texts.successMessage} fields={fields} values={sent} redirect={formRedirect(config)} stay={config.portal} preview>
           <button className="button" onClick={() => setSent(null)}>
             {t("Weitere Antwort", "Another answer")}
           </button>
@@ -260,7 +265,7 @@ export default function DatabaseForm({
           members={members}
           related={related}
           upload={upload}
-          fields={fields}
+          fields={formFields}
           config={asked}
           disabled={!editable}
           suggest={suggest}
@@ -373,6 +378,7 @@ export default function DatabaseForm({
       <Modal sheet
         open={design}
         onClose={() => setDesign(false)}
+        dirty={designed && !busy}
         title={t("Formular gestalten", "Design form")}
       >
         <form
@@ -486,9 +492,9 @@ export default function DatabaseForm({
                     aria-label={t(`${f.name} ist Pflichtfeld`, `${f.name} is required`)}
                     // A required property of the database (#443) is a
                     // required question wherever it is asked.
-                    title={isRequired(f) ? t("Pflichtfeld der Datenbank", "Required in the database") : undefined}
-                    disabled={draft.hiddenFields.includes(f.id) || isRequired(f)}
-                    checked={draft.requiredFields.includes(f.id) || isRequired(f)}
+                    title={alwaysRequired(f) ? t("Pflichtfeld der Datenbank", "Required in the database") : undefined}
+                    disabled={draft.hiddenFields.includes(f.id) || alwaysRequired(f)}
+                    checked={draft.requiredFields.includes(f.id) || alwaysRequired(f)}
                     onChange={(e) =>
                       setDraft({
                         ...draft,
@@ -654,6 +660,7 @@ export default function DatabaseForm({
             value={draft}
             members={members}
             anonymous={!!form?.anonymous}
+            portal={config.portal}
             onChange={(patch) => setDraft({ ...draft, ...patch })}
           />
           <button className="button primary" disabled={busy || listsInvalid || !validRedirect(draft.redirectUrl)}>

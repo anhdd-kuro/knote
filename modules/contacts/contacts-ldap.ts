@@ -689,3 +689,5 @@ export function startContactsSyncWorker() {
   runtime.flowplanContactsLdapTimer = setInterval(due, 15 * 60_000);
   runtime.flowplanContactsLdapTimer.unref?.();
 }
+
+export { testContactsLdap } from "./contacts-ldap-settings";

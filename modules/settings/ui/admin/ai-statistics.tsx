@@ -9,6 +9,7 @@ import { isQuotaAmount } from "./ai-rule";
 import { QUOTA_PERIODS, type QuotaPeriod } from "@/modules/shared/quota-shared";
 import { monitoringSubhead } from "./monitoring-subhead";
 import { monitoringRange } from "./monitoring-toolbar";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useState, type ReactNode } from "react";
 import { Sparkle } from "@phosphor-icons/react";
 import type { AiStatistics } from "@/modules/ai/ai-statistics";
@@ -39,7 +40,7 @@ export function AiStatisticsSection() {
   // Refreshed every minute while visible (the counts are written per minute).
   const live = useLive<AiStatistics>(`/api/admin/monitoring?view=ai&days=${days}`, 60_000);
   const s = live.data;
-  const money = (n: number | null) => (n === null ? "–" : n.toLocaleString(undefined, { style: "currency", currency: s?.currency || "EUR", maximumFractionDigits: n < 10 ? 2 : 0 }));
+  const money = (n: number | null) => (n === null ? "–" : n.toLocaleString(LOCALE_TAG, { style: "currency", currency: s?.currency || "EUR", maximumFractionDigits: n < 10 ? 2 : 0 }));
   const failed = (r: Row) => (r.errors || r.timeouts ? `${counted(t, "errors", r.errors)} · ${r.timeouts === 1 ? t("1 Zeitüberschr.", "1 timeout") : t(`${num(r.timeouts)} Zeitüberschr.`, `${num(r.timeouts)} timeouts`)}` : "–");
   const share = (r: Row) => (r.requests ? percent((r.errors + r.timeouts) / r.requests) : "–");
   const common = <R extends Row & { key: string }>(label: (r: R) => ReactNode) => [

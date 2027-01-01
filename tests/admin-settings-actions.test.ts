@@ -111,7 +111,13 @@ async function mount(t: TestContext, { extraPanels = false, directoryFailure }: 
 
 test("report decisions, AI rules and workflow limits keep the reason for a refused change", async (t) => {
   const { act, doc, errors } = await mount(t, { extraPanels: true })
+  const confirm = t.mock.fn((message: string) => {
+    assert.match(message, /Dismiss the report/)
+    return true
+  })
+  Object.defineProperty(window, "confirm", { configurable: true, value: confirm })
   await act(async () => doc.querySelector<HTMLButtonElement>(".content-report-actions button:last-child")!.click())
+  assert.equal(confirm.mock.callCount(), 1)
   assert.deepEqual(errors, ["This report has already been decided."])
   const model = doc.querySelector<HTMLSelectElement>(".ai-rule select")!
   await act(async () => {

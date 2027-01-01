@@ -6,6 +6,7 @@
 // the IndexedDB stores the editor and the whiteboard keep their content in.
 import { offlineRowGeneration } from "@/modules/shared/offline-generation";
 import { z } from "zod";
+import { documentStoreNames as storesOf } from "@/modules/shared/document-format";
 import type { InkItem } from "@/modules/shared/ink/model";
 
 const DB = "flowplan-offline-uploads";
@@ -66,9 +67,10 @@ export async function keptUploads(userId: string): Promise<Stored[]> {
 // The editor's IndexedDB store of a document (modules/screens/ui/editor.tsx; a new
 // document's generation is "1", modules/platform/db.ts) and the whiteboard's of a board
 // made offline.
-export const documentStore = (userId: string, pageId: string) => `flowplan:${userId}:${pageId}:page:1`;
-export const rowDocumentStore = (userId: string, pageId: string, rowId: string) =>
-  `flowplan:${userId}:${pageId}:${rowId}:${offlineRowGeneration(rowId)}`;
+// First the name this editor uses, then those of older editors
+// (modules/shared/document-format.ts): written offline before an update, sent after it.
+export const documentStores = (userId: string, pageId: string) => storesOf(userId, pageId, undefined, "1");
+export const rowDocumentStores = (userId: string, pageId: string, rowId: string) => storesOf(userId, pageId, rowId, offlineRowGeneration(rowId));
 export const OFFLINE_BOARD_GENERATION = "offline";
 export const boardStore = (userId: string, pageId: string) => `flowplan:${userId}:${pageId}:whiteboard:${OFFLINE_BOARD_GENERATION}`;
 

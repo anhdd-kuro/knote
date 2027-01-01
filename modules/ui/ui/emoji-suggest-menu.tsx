@@ -14,6 +14,7 @@ import { exactEmoji, rankEmojis, readEmojiRecents, readEmojiTone, rememberEmoji 
 import type { EmojiTrigger } from "@/modules/ui/emoji-trigger";
 import { placeAtCaret } from "@/modules/ui/caret-popover";
 import { followScroll, stopFollowing } from "@/modules/ui/scroll-follow";
+import { takeTextEscape } from "./layer-host";
 import { popoverArea } from "@/modules/ui/ui/keyboard-area";
 import type { EmojiSuggestController } from "@/modules/ui/ui/emoji-suggest-controller";
 import { useListOwner } from "@/modules/ui/ui/use-list-owner";
@@ -63,6 +64,7 @@ export default function EmojiSuggestMenu({
   const selected = items[chosen];
   const nameOf = (entry: EmojiEntry) => (locale === "de" ? entry.label : entry.labelEn);
   // The editor keeps the focus and names the chosen emoji.
+  useSubscription(() => takeTextEscape(() => controller.view, () => count > 0), [controller, count]);
   useListOwner(selected ? controller.view?.dom : null, listbox, `${id}-${chosen}`);
   // What the editor's keys reach (the extension takes ←/→, Enter, Tab and
   // Escape only while the row shows emojis).
@@ -132,11 +134,11 @@ export default function EmojiSuggestMenu({
       onMouseDown={(event) => event.preventDefault()}
     >
       <div
+        id={`${id}-list`}
         className="emoji-suggest-list gap-fixed-2 p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-6)_theme(--spacing-fixed-2)] overflow-x-auto overscroll-x-contain scrollbar-none"
         role="listbox"
         aria-orientation="horizontal"
         ref={listbox}
-        id={`${id}-list`}
         aria-label={t("Emoji-Vorschläge", "Emoji suggestions")}
       >
         {items.map((entry, index) => (
@@ -156,7 +158,8 @@ export default function EmojiSuggestMenu({
           </button>
         ))}
       </div>
-      <p className="emoji-suggest-name flex gap-fixed-8 items-baseline m-[0] p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-10)_theme(--spacing-fixed-7)] [font-size:var(--text-sm)] text-muted-foreground whitespace-nowrap overflow-hidden text-ellipsis" aria-live="polite">
+      {/* No live line: the chosen entry is announced with its name. */}
+      <p className="emoji-suggest-name flex gap-fixed-8 items-baseline m-[0] p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-10)_theme(--spacing-fixed-7)] [font-size:var(--text-sm)] text-muted-foreground whitespace-nowrap overflow-hidden text-ellipsis">
         <span>{nameOf(selected)}</span>
         {selected.shortcodes[0] && <code>:{selected.shortcodes[0]}:</code>}
       </p>

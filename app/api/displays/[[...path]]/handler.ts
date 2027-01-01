@@ -23,7 +23,7 @@
 import { z } from "zod";
 import { checkOrigin, cookieName, hash, sessionIdentityFromRequest } from "@/modules/auth/auth";
 import { HttpError } from "@/modules/platform/http-error";
-import { onShutdown } from "@/modules/platform/cluster/runtime";
+import { eventStream } from "@/modules/platform/event-stream";
 import { withRequestLocale } from "@/modules/platform/content-locale";
 import { readTextLimited } from "@/modules/platform/request-body";
 import { noteRequestCaller, serverError } from "@/modules/platform/request-context";
@@ -65,36 +65,21 @@ const body = async (req: Request, limit = 4_000): Promise<JsonValue> => JSON.par
 const PING_MS = 20_000;
 async function events(req: Request, who: Presenter, id: string) {
   await remoteState(who, id, false);
-  const encoder = new TextEncoder();
-  let stop = () => {};
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      const send = (chunk: string) => controller.enqueue(encoder.encode(chunk));
-      const ping = setInterval(() => {
-        try {
-          send(": ping\n\n");
-        } catch {
-          stop();
-        }
-      }, PING_MS);
-      const close = openDisplayStream(remoteChannel(id), { send, stop: () => stop() });
-      const forget = onShutdown(() => stop());
-      stop = () => {
-        clearInterval(ping);
-        close();
-        forget();
-        try {
-          controller.close();
-        } catch {}
-      };
-      req.signal.addEventListener("abort", () => stop());
-      send(": connected\n\n");
-    },
-    cancel() {
-      stop();
-    },
+  return eventStream(req, ({ send, stop }) => {
+    const ping = setInterval(() => {
+      try {
+        send(": ping\n\n");
+      } catch {
+        stop();
+      }
+    }, PING_MS);
+    const close = openDisplayStream(remoteChannel(id), { send, stop });
+    send(": connected\n\n");
+    return () => {
+      clearInterval(ping);
+      close();
+    };
   });
-  return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" } });
 }
 
 export const GET = withRequestLocale(async (req: Request, { params }: Context) => {

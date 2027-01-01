@@ -106,8 +106,8 @@ const dayNumber = (size: "size-5.5" | "size-6", today: boolean, picked: boolean)
     ? `${DAY_NUMBER} ${size} bg-primary font-semibold text-primary-foreground`
     : picked
       ? `${DAY_NUMBER} ${size} bg-hover font-semibold text-foreground inset-ring-[0.09375rem] inset-ring-primary`
-      : `${DAY_NUMBER} ${size} group-hover-any:bg-hover`;
-const FOOT_LINK = "inline-flex min-h-6 items-center gap-1.25 text-sm text-muted-foreground no-underline hover-any:text-foreground";
+      : `${DAY_NUMBER} ${size} group-hover:bg-hover`;
+const FOOT_LINK = "inline-flex min-h-6 items-center gap-1.25 text-sm text-muted-foreground no-underline hover:text-foreground";
 
 export default function SidebarCalendar({
   workspaceId,
@@ -457,7 +457,7 @@ export default function SidebarCalendar({
         <div className="mb-0.5 flex items-center gap-0.5">
           <button
             type="button"
-            className="sidebar-month-name inline-flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[0.3125rem] [border:0] [background:none] px-1 py-0.75 text-left font-inherit text-md font-semibold whitespace-nowrap text-foreground capitalize hover-any:bg-hover"
+            className="sidebar-month-name inline-flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[0.3125rem] [border:0] [background:none] px-1 py-0.75 text-left font-inherit text-md font-semibold whitespace-nowrap text-foreground capitalize hover:bg-hover"
             aria-expanded={monthOpen}
             aria-controls="sidebar-calendar-dates"
             onClick={toggleMonth}

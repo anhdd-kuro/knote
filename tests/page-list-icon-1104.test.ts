@@ -14,6 +14,7 @@ const css = read("app/globals.css").replace(/\/\*[\s\S]*?\*\//g, "");
 // The containers whose links draw their own icon, and where they are drawn.
 const OWN_ICON: [string, string][] = [
   ["page-list", "modules/documents/ui/page-blocks-view.tsx"],
+  ["library-nav-block", "modules/documents/ui/library-nav.tsx"],
   ["query-block-results", "modules/documents/ui/query-block-view.tsx"],
   ["page-embed-head", "modules/documents/ui/page-embed-view.tsx"],
   ["synced-block-bar", "modules/documents/ui/synced-block.tsx"],

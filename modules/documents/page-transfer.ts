@@ -4,7 +4,7 @@
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
-import { audit, one } from "@/modules/platform/db";
+import { all, audit, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { aiAccessRulesTable } from "@/modules/platform/db-schema/ai-access-rules";
 import { aiBlocksTable } from "@/modules/platform/db-schema/ai-blocks";
@@ -24,6 +24,7 @@ import { rowTrashTable } from "@/modules/platform/db-schema/row-trash";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { snapshotsTable } from "@/modules/platform/db-schema/snapshots";
 import { todayFavoritesTable } from "@/modules/platform/db-schema/today-favorites";
+import { storedLinkConfig } from "./page-property-links";
 import { HttpError } from "@/modules/platform/http-error";
 import { enforceQuota } from "@/modules/instance/workspace-quota";
 import { hasFieldAccess } from "@/modules/record-access/field-access";
@@ -102,6 +103,20 @@ export async function transferPages(
         );
       }
     }
+  }
+  // So would relations of pages that stay (#1972); those of the moved pages
+  // are part of the choice what becomes of their properties.
+  for (const link of await all<{ page_id: string; name: string; config: string | null }>(
+    "SELECT v.page_id,d.name,d.config FROM page_property_values v JOIN page_property_defs d ON d.id=v.property_id WHERE d.workspace_id=? AND d.type='relation'",
+    fromWorkspace,
+  )) {
+    const target = storedLinkConfig(link.config).relationPage;
+    if (!target || moving.has(link.page_id) || !moving.has(target)) continue;
+    const database = await one<{ title: string }>("SELECT title FROM pages WHERE id=?", target);
+    throw new HttpError(
+      409,
+      `„${database?.title || "Datenbank"}“ ist über die Seiteneigenschaft „${link.name}“ mit Seiten verknüpft, die nicht mitverschoben werden. Leere sie dort, bevor du in einen anderen Arbeitsbereich verschiebst.`,
+    );
   }
   // The files come along into the other workspace's quota, with their
   // earlier versions (#1659).

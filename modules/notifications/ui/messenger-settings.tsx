@@ -22,6 +22,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { useInterval } from "@/modules/ui/ui/browser-effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { api, friendlyError } from "@/modules/ui/ui/ui";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { StatusBadge, Switch } from "@/modules/ui/ui/form-primitives";
@@ -156,7 +157,10 @@ export function MessengerSettings({ overview, onChange }: { overview: MessengerO
               className="button compact"
               disabled={disabled}
               aria-label={t(`${messengerNames[target.service]} trennen`, `Disconnect ${messengerNames[target.service]}`)}
-              onClick={() => act(target.id, { action: "remove", id: target.id })}
+              onClick={async () => {
+                const name = messengerNames[target.service];
+                if (await confirmDanger(t(`${name} trennen? Benachrichtigungen kommen dort nicht mehr an.`, `Disconnect ${name}? Notifications no longer arrive there.`), t("Trennen", "Disconnect"))) await act(target.id, { action: "remove", id: target.id });
+              }}
             >
               <Trash size={15} aria-hidden /> {t("Trennen", "Disconnect")}
             </button>
@@ -298,7 +302,7 @@ function ConnectForm({
   onLinked: (next: MessengerOverview) => void;
 }) {
   const t = useT();
-  const [fields, setFields] = useState<Fields>({ auth: "none" });
+  const [fields, setFields] = useState<Fields>({ auth: "none", ...existing?.fields });
   const [error, setError] = useState("");
   const pending = useRef(false);
   const doneRef = useLiveRef(onDone);
@@ -391,7 +395,7 @@ function ConnectForm({
             <label>
               {t("Zugriffstoken", "Access token")}
               <input type="password" autoComplete="off" placeholder="tk_…" value={fields.token || ""} onChange={set("token")} />
-              {kept && <small>{kept}</small>}
+              {kept && existing?.fields.auth === "token" && <small>{kept}</small>}
             </label>
           )}
           {fields.auth === "basic" && (
@@ -403,7 +407,7 @@ function ConnectForm({
               <label>
                 {t("Passwort", "Password")}
                 <input type="password" autoComplete="new-password" value={fields.password || ""} onChange={set("password")} />
-                {kept && <small>{kept}</small>}
+                {kept && existing?.fields.auth === "basic" && <small>{kept}</small>}
               </label>
             </>
           )}

@@ -55,6 +55,7 @@ export function Item({
   return (
     <Dropdown.Item
       className={danger ? "dropdown-item danger" : "dropdown-item"}
+      {...(checked === undefined ? {} : { role: "menuitemradio", "aria-checked": checked })}
       disabled={disabled}
       onSelect={(event) => {
         if (keep) event.preventDefault();
@@ -64,7 +65,7 @@ export function Item({
       {icon}
       <span className="dropdown-item-label">{children}</span>
       {hint && <span className="dropdown-shortcut tabular-nums">{hint}</span>}
-      {checked && <Check size={14} className="dropdown-check" aria-hidden />}
+      {checked && <Check size={14} className="dropdown-check" data-state="checked" aria-hidden />}
     </Dropdown.Item>
   );
 }

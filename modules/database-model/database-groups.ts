@@ -4,7 +4,7 @@ import { toPlain } from "@/modules/shared/inline-markdown";
 import { tr } from "@/modules/i18n/locale-tag";
 import { orderedGroupRows } from "@/modules/database-model/row-order";
 import type { Field, Row, View, User } from "@/modules/shared/types";
-import { isRequired } from "@/modules/database-model/field-required";
+import { alwaysRequired } from "./field-required";
 import { cellLabel, type CellLabelContext } from "./cell-label";
 import { isMultiPerson, personIds } from "@/modules/database-model/person-values";
 export type DatabaseGroup = {
@@ -36,7 +36,8 @@ export function databaseGroups(
   const groups = new Map<string, DatabaseGroup>();
   // Grouped by a required property (#443, modules/database-model/field-required.ts): the empty
   // group only while records are still empty, named for what they need.
-  const required = isRequired(field);
+  // Required only under conditions (#1953): others may be empty, so as always.
+  const required = alwaysRequired(field);
   function add(value: Row["cells"][string], row?: Row, listed = false) {
     const empty = value === null || value === undefined || value === "";
     const key = groupKey(value);

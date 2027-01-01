@@ -23,7 +23,7 @@ export const touchInput = () => globalThis.window !== undefined && !!window.matc
 // it (the picker does) and keeps the dialog open.
 export function searchHoldsEscape(event: KeyboardEvent | globalThis.KeyboardEvent) {
   const target = event.target;
-  if (target instanceof HTMLInputElement && target.closest(".move-target-picker") && target.value) event.preventDefault();
+  if (target instanceof HTMLInputElement && target.closest(".move-target-search") && target.value) event.preventDefault();
 }
 
 const ICONS = { space: FolderSimple, page: FileText, database: Table, record: Rows, journal: CalendarCheck, folder: Folder } as const;

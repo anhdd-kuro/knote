@@ -41,7 +41,7 @@ const WAYS: Ways = {
   ja: { date: "yyyy/mm/dd", money: `"¥"#,##0`, asian: "Yu Gothic" },
   ko: { date: "yyyy-mm-dd", money: `"₩"#,##0`, asian: "Malgun Gothic" },
   pl: { date: "dd.mm.yyyy", money: `${PLAIN}\\ "zł"` },
-  pt: { date: DAY_FIRST, money: PLAIN },
+  pt: { date: DAY_FIRST, money: `${PLAIN}\\ "€"` },
   "pt-BR": { date: DAY_FIRST, money: `"R$"\\ ${PLAIN}` },
   ru: { date: "dd.mm.yyyy", money: `${PLAIN}\\ "₽"` },
   zh: { date: "yyyy/mm/dd", money: `"¥"${PLAIN}`, asian: "Microsoft YaHei" },

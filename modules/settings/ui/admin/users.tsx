@@ -47,7 +47,8 @@ import { moduleLabels } from "@/modules/feature-modules/feature-block-texts";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { ApiError, Avatar, Modal, showNotice } from "@/modules/ui/ui/ui";
-import { Select } from "@/modules/ui/ui/select";
+import { Select, putBack } from "@/modules/ui/ui/select";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { SettingsGroup, SettingsRow, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
 import { confirmOf, EmptyState, NumberField, SaveState, StatusBadge, useSaveButton, type Tone } from "@/modules/ui/ui/form-primitives";
 import { AiUserSwitch } from "@/modules/ai/ui/ai-settings";
@@ -65,6 +66,7 @@ import { ago, duration, mbText } from "./format";
 import { activityState, type UserActivity } from "@/modules/admin/user-activity-state";
 import { activeSince, activityCounts, isLive, midnightIn } from "@/modules/admin/user-activity-counts";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { settingsHash } from "@/modules/settings-kit/settings-sections";
 import { explainStorage } from "@/modules/admin/limit-explain";
 import { MAX_UPLOAD_MB } from "@/modules/instance/upload-limit";
 import { MAX_RECORDING_MINUTES } from "@/modules/shared/transcription";
@@ -117,7 +119,7 @@ const limitText = (mb: number) => (mb ? sizeText(mb * 1024 * 1024) : "∞");
 
 // A notification's link to one account (modules/auth/dormant-accounts.ts):
 // #settings/instance/users/user/<id>.
-const linkedUser = () => (globalThis.location === undefined ? null : (/\/users\/user\/([\w-]+)$/.exec(location.hash)?.[1] ?? null));
+const linkedUser = () => /\/users\/user\/([\w-]+)$/.exec(location.hash)?.[1] ?? null;
 
 const userRequestError: typeof adminRequestError = (error, t) => {
   if (error instanceof ApiError && /https?:\/\/|\S+@\S+|[?&#](?:code|token|key)=/i.test(error.message))
@@ -154,7 +156,7 @@ function useUserAction() {
 
 export default function UsersSection() {
   const t = useT();
-  const { data, mutate, load, onError } = useAdminData("base", "people");
+  const { data, mutate, load, ensure, onError } = useAdminData("base", "people");
   const session = useQuerySession();
   const act = useUserAction();
   const [query, setQuery] = useState(""),
@@ -163,7 +165,9 @@ export default function UsersSection() {
     [page, setPage] = useState(1),
     [perPage, setPerPage] = useState(25),
     [selected, setSelected] = useState<Set<string>>(new Set()),
-    [open, setOpen] = useState<string | null>(linkedUser),
+    [open, setOpen] = useState<string | null>(null),
+    // The account a link led to, until the search has found it.
+    [linked, setLinked] = useState<string | null>(null),
     [bulk, setBulk] = useState(false),
     [creating, setCreating] = useState(false),
     // "Zur Löschung vormerken …" (#436): the accounts the dialog is for.
@@ -171,15 +175,33 @@ export default function UsersSection() {
   const [snapshot, setSnapshot] = useState<{ data: AdminData | null; now: number }>(() => ({ data: null, now: Date.now() }));
   const live = useLiveActivity();
   const scroll = useEdgeShadows();
-  if (snapshot.data !== data) {
-    setSnapshot(() => ({ data, now: Date.now() }));
-    // Opened from a notification's link to one account: the search finds it.
-    if (!snapshot.data && data && open === linkedUser()) {
-      const user = data.users.find((u) => u.id === open);
-      if (user) setQuery(user.email || user.name);
-    }
-  }
+  if (snapshot.data !== data) setSnapshot(() => ({ data, now: Date.now() }));
   const now = snapshot.now;
+  // A link followed while the section shows opens its account as well, with
+  // its state of now. The account leaves the address at once: the same link
+  // works again, and "back" does not open it a second time – with a
+  // hashchange, so that the tabs do not keep the old address as their step.
+  useSubscription(() => {
+    const follow = () => {
+      const id = linkedUser();
+      if (!id) return;
+      setOpen(id);
+      setLinked(id);
+      ensure("base", "people");
+      location.replace(settingsHash({ area: "admin", section: "users" }));
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [ensure]);
+  // … and the search finds it.
+  const found = linked ? data?.users.find((u) => u.id === linked) : undefined;
+  if (found) {
+    setLinked(null);
+    setQuery(found.email || found.name);
+    setFilter("all");
+    setPage(1);
+  }
   if (!data) return <AdminLoading />;
   // The live times (every 30 s) over the ones the page was loaded with.
   const activityOf = (u: User): Activity => live.users.get(u.id) ?? { openAt: u.last_open_at ?? null, activeAt: u.last_active_at ?? null };
@@ -272,7 +294,7 @@ export default function UsersSection() {
     }
   };
   const block = async (u: User) => {
-    if (await confirmDanger(t(`${u.name} sperren? Alle Sitzungen enden; die Person kann sich nicht mehr anmelden.`, `Block ${u.name}? All sessions end; the person can no longer sign in.`), t("Sperren", "Block||account")))
+    if (await confirmAsk(t(`${u.name} sperren? Alle Sitzungen enden; die Person kann sich nicht mehr anmelden.`, `Block ${u.name}? All sessions end; the person can no longer sign in.`), t("Sperren", "Block||account")))
       await act({ action: "admin.user", userId: u.id, disabled: true });
   };
   const signOut = async (u: User) => {
@@ -449,7 +471,11 @@ export default function UsersSection() {
         {chosen.length > 0 && (
           <div className="admin-bulk flex flex-wrap items-center gap-fixed-8 [border-top:theme(--spacing-fixed-1)_solid_var(--border)] [background:var(--blue-light)]" role="region" aria-label={t("Aktionen für die Auswahl", "Actions for the selection")}>
             <strong>{chosen.length === 1 ? t("1 ausgewählt", "1 selected") : t(`${chosen.length} ausgewählt`, `${chosen.length} selected`)}</strong>
-            <button type="button" className="button" disabled={bulk} onClick={() => runBulk((u) => ({ action: "admin.revoke", userId: u.id }))}>
+            <button type="button" className="button" disabled={bulk} onClick={async () => {
+              const n = chosen.length;
+              if (n === 1 || (await confirmAsk(t(`Sitzungen von ${n} Personen beenden? Alle müssen sich neu anmelden.`, `End the sessions of ${n} people? They all have to sign in again.`), t("Sitzungen beenden", "End sessions"))))
+                void runBulk((u) => ({ action: "admin.revoke", userId: u.id }));
+            }}>
               {t("Sitzungen beenden", "End sessions")}
             </button>
             {chosen.some((u) => u.disabled) && (
@@ -460,11 +486,11 @@ export default function UsersSection() {
             {chosen.some((u) => !u.disabled) && (
               <button
                 type="button"
-                className="button danger"
+                className="button"
                 disabled={bulk}
                 onClick={async () => {
                   const n = chosen.filter((u) => !u.disabled).length;
-                  if (await confirmDanger(t(`${n} Konten sperren? Ihre Sitzungen enden, sie können sich nicht mehr anmelden.`, `Block ${n} accounts? Their sessions end and they can no longer sign in.`), t("Sperren", "Block||account")))
+                  if (await confirmAsk(t(`${n} Konten sperren? Ihre Sitzungen enden, sie können sich nicht mehr anmelden.`, `Block ${n} accounts? Their sessions end and they can no longer sign in.`), t("Sperren", "Block||account")))
                     await runBulk((u) =>
                       u.disabled
                         ? null
@@ -569,6 +595,8 @@ export default function UsersSection() {
           onClose={() => setOpen(null)}
           onMark={markable.has(person.id) ? () => setMarking([person]) : undefined}
           onCancelMark={() => cancelMark(person)}
+          onBlock={() => void block(person)}
+          onConfirm={() => void confirmEmail(person)}
         />
       )}
       {marking && (
@@ -623,8 +651,9 @@ function CreateAccountDialog({ mail, onClose }: { mail: boolean; onClose: () => 
     [created, setCreated] = useState<(z.infer<typeof accountCreated> & { confirmed: boolean }) | null>(null);
   // Follows the name until it is edited.
   const workspaceName = workspace ?? workspaceNameFor(name, t);
+  const changed = useChanged([name, email, role, withWorkspace, workspace, confirmed]);
   return (
-    <Modal open sheet className="ws-sheet" title={t("Konto erstellen", "Create account")} onClose={() => !busy && onClose()}>
+    <Modal open dirty={changed && !created && !busy} sheet className="ws-sheet" title={t("Konto erstellen", "Create account")} onClose={() => !busy && onClose()}>
       {created ? (
         <div className="ws-form display-grid gap-fixed-14">
           {created.mailed ? (
@@ -1173,7 +1202,7 @@ function UserRow({
                   </Dropdown.Item>
                 )
               )}
-              <Dropdown.Item className={`dropdown-item${u.disabled ? "" : " danger"}`} onSelect={onBlock}>
+              <Dropdown.Item className="dropdown-item" onSelect={onBlock}>
                 {u.disabled ? <LockOpen size={16} aria-hidden /> : <Prohibit size={16} aria-hidden />} {u.disabled ? t("Entsperren", "Unblock") : t("Sperren …", "Block …")}
               </Dropdown.Item>
             </MenuContent>
@@ -1255,6 +1284,8 @@ function UserDrawer({
   onClose,
   onMark,
   onCancelMark,
+  onBlock,
+  onConfirm,
 }: {
   user: User;
   data: AdminData;
@@ -1264,6 +1295,8 @@ function UserDrawer({
   onClose: () => void;
   onMark?: () => void;
   onCancelMark: () => void;
+  onBlock: () => void;
+  onConfirm: () => void;
 }) {
   const t = useT();
   const { mutate, load } = useAdminData("base", "people");
@@ -1420,7 +1453,7 @@ function UserDrawer({
   const more = [t("Grenzen", "limits"), t("Neuigkeiten", "what’s new"), t("Einstellungsstufe", "settings level"), t("Funktionen", "features"), ai ? t("KI-Zugang", "AI access") : null, local?.totp ? "2FA" : null, t("Anmeldemethoden", "sign-in methods"), t("Zusammenführen", "merging")].filter(Boolean).join(", ");
   const storageMb = usage?.effective.storageMb ?? 0;
   return (
-    <Modal open onClose={onClose} title={u.name} className="modal-side ux-drawer" sheet>
+    <Modal open onClose={onClose} dirty={limitsChanged || !!newEmail?.trim() || (newName !== null && newName.trim() !== u.name)} title={u.name} className="modal-side ux-drawer" sheet>
       <header className="ux-drawer-head flex items-start gap-fixed-12 [border-bottom:theme(--spacing-fixed-1)_solid_var(--border)]">
         <Avatar name={u.name} userId={u.id} />
         <span className="ux-drawer-who display-grid flex-1 gap-fixed-2 min-w-[0]">
@@ -1509,7 +1542,13 @@ function UserDrawer({
           hint={local ? t("Admins verwalten die ganze Instanz.", "Admins manage the whole instance.") : t(`Vergeben über die Gruppe „${data.adminGroup}“ der Anmeldung.`, `Given by the sign-in group “${data.adminGroup}”.`)}
         >
           {local ? (
-            <Select id={`role-${u.id}`} className="ux-select" value={local.admin ? "admin" : "member"} onChange={(e) => run({ action: "admin.localAdmin", userId: u.id, admin: e.target.value === "admin" })}>
+            <Select id={`role-${u.id}`} className="ux-select" value={local.admin ? "admin" : "member"} onChange={async (e) => {
+              const select = e.target;
+              const admin = select.value === "admin";
+              const ask = t(`${u.name} zum Admin machen? Admins verwalten die ganze Instanz, auch alle Konten und Einstellungen.`, `Make ${u.name} an admin? Admins manage the whole instance, all accounts and settings included.`);
+              if (admin && !(await confirmAsk(ask, t("Zum Admin machen", "Make admin")))) return putBack(select, "member");
+              await run({ action: "admin.localAdmin", userId: u.id, admin });
+            }}>
               <option value="member">{t("Mitglied", "Member")}</option>
               <option value="admin">{t("Admin", "Admin")}</option>
             </Select>
@@ -1700,7 +1739,7 @@ function UserDrawer({
         )}
         {local && !local.verified && (
           <PanelRow label={t("E-Mail-Adresse", "E-mail address")} hint={confirmedMeaning(t)}>
-            <button type="button" className="button compact" onClick={() => run({ action: "admin.confirmEmail", userId: u.id })}>
+            <button type="button" className="button compact" onClick={onConfirm}>
               {t("Als bestätigt markieren", "Mark as confirmed")}
             </button>
           </PanelRow>
@@ -1988,7 +2027,7 @@ function UserDrawer({
           label={u.disabled ? t("Konto entsperren", "Unblock account") : t("Konto sperren", "Block account")}
           hint={u.disabled ? t("Die Person kann sich wieder anmelden.", "The person can sign in again.") : t("Beendet alle Sitzungen, lässt sich rückgängig machen.", "Ends all sessions, can be undone.")}
         >
-          <button type="button" className="button compact" onClick={() => act({ action: "admin.user", userId: u.id, disabled: !u.disabled })}>
+          <button type="button" className="button compact" onClick={() => (u.disabled ? act({ action: "admin.user", userId: u.id, disabled: false }) : onBlock())}>
             {u.disabled ? <LockOpen size={15} aria-hidden /> : <Prohibit size={15} aria-hidden />} {u.disabled ? t("Entsperren", "Unblock") : t("Sperren", "Block||account")}
           </button>
         </PanelRow>

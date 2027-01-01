@@ -8,6 +8,7 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { copyItems, itemBounds, recolorItems, unionBox } from "@/modules/notebooks/ink/geometry";
 import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from "@/modules/notebooks/ink/history";
+import { remoteChange } from "@/modules/notebooks/ink/merge";
 import { cleanTextLook, withPage, type InkDoc, type InkItem, type InkRec } from "@/modules/shared/ink/model";
 import { stampNewItems } from "@/modules/notebooks/ink/audio-sync";
 import { inkClipboard, setInkClipboard, subscribeInkClipboard } from "@/modules/notebooks/ink/clipboard";
@@ -137,14 +138,21 @@ export function useInkEditor(initial: InkDoc, { active = true }: { active?: bool
     if (next !== items) commit(withPage(docRef.current, page, next));
   }, [commit]);
   // Ink of others merged in (saves, changes followed from the server): no
-  // undo step, the person's own steps stay.
+  // undo step, the person's own steps stay. They keep whole states: the
+  // change goes into each, or undoing one would take the others' ink along.
   const applyRemote = useCallback((page: string, items: InkItem[]) => {
-    const now = docRef.current;
-    if ((now.pages[page] || []) === items) return;
+    const now = docRef.current,
+      before = now.pages[page];
+    if ((before || []) === items) return;
     const next = withPage(now, page, items);
     docRef.current = next;
     setDocState(next);
-  }, []);
+    const { past, future } = historyRef.current;
+    if (!past.length && !future.length) return;
+    const theirs = remoteChange(before || [], items);
+    const take = (state: InkDoc) => withPage(state, page, state.pages[page] === before ? items : theirs(state.pages[page] || []));
+    setHistory({ past: past.map(take), future: future.map(take) });
+  }, [setHistory]);
   const step = (direction: "undo" | "redo") => {
     const result = (direction === "undo" ? undoStep : redoStep)(historyRef.current, docRef.current);
     if (!result) return;
@@ -510,7 +518,7 @@ export function useInkShortcuts(editor: InkEditor | null, enabled: boolean, { to
   useEventListener(enabled ? globalThis.window : null, "keydown", (event) => {
     const ed = editor;
     if (!enabled || !ed || panelInk !== panel) return;
-    if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true], [role=dialog]")) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
     const mod = event.metaKey || event.ctrlKey;
     const k = shortcutLetter(event);
     if (mod && k === "z") {

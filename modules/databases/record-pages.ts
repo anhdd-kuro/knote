@@ -51,7 +51,8 @@ export async function recordSubTree(databaseId: string, rowId: string, deleted =
 
 // ---- With the record into the trash and back ----
 
-export type TrashedSubPages = { ids: string[]; deletedAt: string };
+import type { TrashedSubPages } from "@/modules/workspaces/row-trash-head";
+export type { TrashedSubPages };
 // Called by trashRow before the record leaves rows (its role still counts).
 export async function trashRecordSubPages(user: Identity, database: Page, rowId: string, deletedAt: string): Promise<TrashedSubPages | undefined> {
   const ids: string[] = [];

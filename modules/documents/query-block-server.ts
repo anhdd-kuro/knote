@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
-import { all } from "@/modules/platform/db";
+import { all, sql as dialect } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { docTasksTable } from "@/modules/platform/db-schema/doc-tasks";
 import { membersTable } from "@/modules/platform/db-schema/members";
@@ -36,7 +36,7 @@ import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { workspaceTags, workspaceTaxonomy } from "./page-properties-server";
 import { foldName } from "@/modules/shared/fold-name";
 import { tagIdsWithinName } from "@/modules/shared/tag-paths";
-import { ISO_DAY, inDueRange } from "@/modules/shared/due-range";
+import { type DueRange, ISO_DAY, inDueRange, addDays } from "@/modules/shared/due-range";
 import { compareTasks, dueGroup } from "@/modules/database-model/task-order";
 import { archivedPageIds } from "@/modules/document-model/page-archive";
 import { taskStatusOf } from "@/modules/document-model/task-status";
@@ -253,6 +253,24 @@ async function subtree(pageId: string) {
   );
 }
 
+// The conditions on tasks written in documents (doc_tasks t, pages p) as SQL.
+function docTaskConditions(f: { due: DueRange | null; from?: string; to?: string; today: string; person?: string; unassigned: boolean; space: string | null; pages: (Set<string> | null)[] }) {
+  const t = docTasksTable;
+  const parts = [];
+  if (f.space) parts.push(eq(pagesTable.space_id, f.space));
+  for (const pages of f.pages) if (pages) parts.push(sql`${t.page_id} IN ${sql.raw(dialect.jsonValues().split("?")[0])}${JSON.stringify([...pages])}${sql.raw(dialect.jsonValues().split("?")[1])}`);
+  if (f.unassigned) parts.push(isNull(t.assignee));
+  if (f.person) parts.push(sql`EXISTS (SELECT 1 FROM doc_tasks a WHERE a.page_id=doc_tasks.page_id AND a.row_id=doc_tasks.row_id AND a.idx=doc_tasks.idx AND a.assignee=${f.person})`);
+  if (f.due === "undated") parts.push(isNull(t.due));
+  else if (f.due === "overdue") parts.push(sql`${t.due}<${f.today} AND ${t.checked}=0`);
+  else if (f.due === "today") parts.push(sql`(${t.due}=${f.today} OR (${t.due}<${f.today} AND ${t.checked}=0))`);
+  else if (f.due === "week") parts.push(sql`(${t.due} BETWEEN ${f.today} AND ${addDays(f.today, 7)} OR (${t.due}<${f.today} AND ${t.checked}=0))`);
+  else if (f.due !== "any") parts.push(sql`${t.due} IS NOT NULL`);
+  if (!f.due && f.from) parts.push(sql`${t.due}>=${f.from}`);
+  if (!f.due && f.to) parts.push(sql`${t.due}<=${f.to}`);
+  return and(...parts);
+}
+
 async function runTasks(user: Identity, host: Page, config: QueryBlockConfig, limit: number, today: string, zone?: string): Promise<QueryBlockResult> {
   const f = config.tasks;
   const wid = host.workspace_id;
@@ -281,8 +299,8 @@ async function runTasks(user: Identity, host: Page, config: QueryBlockConfig, li
   const dueOk = (due: string | null, done: boolean) =>
     range ? inDueRange(due, done, range, today) : !!due && (!f.from || due >= f.from) && (!f.to || due <= f.to);
   const statusOk = (done: boolean) => f.status === "all" || (f.status === "done") === done;
-  const assigneeOk = (people: string[]) =>
-    f.assignee === "any" ? true : f.assignee === "none" ? !people.length : people.includes(f.assignee === "me" ? user.id : f.assignee);
+  const person = f.assignee === "any" || f.assignee === "none" ? undefined : f.assignee === "me" ? user.id : f.assignee;
+  const assigneeOk = (people: string[]) => (f.assignee === "none" ? !people.length : !person || people.includes(person));
   const placeOk = (pageId: string, spaceId: string) => (!scopePages || scopePages.has(pageId)) && (!scopeSpace || scopeSpace === spaceId) && (!tagged || tagged.has(pageId));
   const priorityOk = (rank: number | null) =>
     f.priority === "any" || (rank !== null && (f.priority === "high" ? rank <= 1 : f.priority === "medium" ? rank === 2 : rank >= 3));
@@ -311,6 +329,7 @@ async function runTasks(user: Identity, host: Page, config: QueryBlockConfig, li
       .where(
         and(
           eq(t.workspace_id, wid),
+          docTaskConditions({ due: range, from: f.from, to: f.to, today, person, unassigned: f.assignee === "none", space: scopeSpace, pages: [scopePages, tagged] }),
           isNull(pagesTable.deleted_at),
           isNull(pagesTable.archived_at),
           or(
@@ -366,14 +385,24 @@ async function runTasks(user: Identity, host: Page, config: QueryBlockConfig, li
   // Records of task databases.
   if (f.sources !== "documents") {
     const archived = await archivedPageIds(wid);
-    const records = await crossRecords(user, wid, { mine: false, open: f.status === "open", due: "any", tasks: true, today, zone }, 1000);
+    // Given to nobody: also to someone whose account is gone.
+    const accounts = f.assignee === "none" ? new Set((await all<{ id: string }>("SELECT id FROM users")).map((u) => u.id)) : null;
+    // All of the block's conditions before the limit.
+    const records = await crossRecords(user, wid, { mine: false, open: f.status === "open", due: range ?? "any", tasks: true, today, zone }, 1000, {
+      only: {
+        page: (page) => !archived.has(page.id) && placeOk(page.id, page.space_id),
+        record: (r) => statusOk(r.done) && dueOk(r.due, r.done) && assigneeOk(accounts ? r.people.filter((p) => accounts.has(p)) : r.people) && priorityOk(r.priority),
+        assignee: person,
+        dated: !range,
+        ...(!range && f.to ? { until: f.to } : {}),
+      },
+    });
     if (records.limited) capped = true;
     const databases = new Map<string, Page>();
     for (const part of chunks([...new Set(records.records.map((r) => r.pageId))]))
       for (const page of await all<Page>(`SELECT * FROM pages WHERE id IN (${part.map(() => "?").join(",")})`, ...part)) databases.set(page.id, page);
     for (const r of records.records) {
       const ids = r.people.map((p) => p.id);
-      if (archived.has(r.pageId) || !statusOk(r.done) || !dueOk(r.due, r.done) || !assigneeOk(ids) || !placeOk(r.pageId, r.spaceId) || !priorityOk(r.priority)) continue;
       const page = databases.get(r.pageId);
       const role = page ? await roleOf(page) : null;
       if (!page || !role) continue;

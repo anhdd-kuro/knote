@@ -1,3 +1,4 @@
+import { memoized } from "@/modules/platform/read-memo";
 // The instance's stored AI settings (Administration → KI) and what the
 // environment sets until an administrator saves (FLOWPLAN_AI*, see
 // modules/ai/settings.ts for the list): read by the administration's
@@ -129,7 +130,7 @@ function envDefaults(): AiInstanceSettings {
 
 const ai = aiInstanceTable;
 export const instanceRow = async (): Promise<AiRow | undefined> =>
-  (await orm.select({ config: ai.config, key_cipher: ai.key_cipher, key_hint: ai.key_hint, provider_id: ai.provider_id, provider_name: ai.provider_name }).from(ai).where(eq(ai.id, 1)).limit(1))[0];
+  await memoized("ai-instance", async () => (await orm.select({ config: ai.config, key_cipher: ai.key_cipher, key_hint: ai.key_hint, provider_id: ai.provider_id, provider_name: ai.provider_name }).from(ai).where(eq(ai.id, 1)).limit(1))[0]);
 // Read on every use (route handlers run as separate module instances).
 export const instanceAiSettings = async (): Promise<AiInstanceSettings> => parseInstance((await instanceRow()) ?? null);
 export function parseInstance(row: AiRow | null): AiInstanceSettings {

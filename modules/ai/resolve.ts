@@ -18,6 +18,7 @@ import { featureAllowed, instanceAi, instanceAiSettings, sameEndpoint, userAi, u
 import { savedProviderKey } from "./saved-providers";
 import { checkAiUrl } from "./transport";
 import { privateAddress } from "@/modules/platform/safe-fetch";
+import { localName } from "./local-provider";
 import { isIP } from "node:net";
 import { mapAsync } from "@/modules/shared/each-async";
 import { tokenAiAllowed } from "./token-access";
@@ -25,6 +26,12 @@ import { moduleOff } from "@/modules/feature-modules/instance-modules";
 import { workspaceModulesOff } from "@/modules/feature-modules/workspace-modules";
 
 const workspaceAiOff = async (workspaceId?: string) => !!workspaceId && (await workspaceModulesOff(workspaceId)).includes("ai");
+// Whether anyone in the workspace can have AI at all, on the server or on
+// their device – whatever this person's own switches say.
+export async function aiInWorkspace(workspaceId: string) {
+  const instance = await instanceAiSettings();
+  return (instance.enabled || instance.device) && !(await moduleOff("ai")) && !(await workspaceAiOff(workspaceId));
+}
 import { modelChoiceView, modelPolicyFor } from "./model-policy";
 import type { ModelPolicy } from "@/modules/shared/quota-shared";
 
@@ -196,7 +203,7 @@ export function isLocalProvider(config: { kind: string; baseUrl: string }) {
     return false;
   }
   if (isIP(host)) return privateAddress(host);
-  return host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") || !host.includes(".");
+  return !!host && localName(host);
 }
 // Ollama or a local server: the features send smaller inputs.
 export const localModel = (config: { kind: string; baseUrl: string }) => config.kind === "ollama" || isLocalProvider(config);

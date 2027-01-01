@@ -210,7 +210,7 @@ export function CodeLanguagePicker({
                         aria-selected={selected}
                         className={`code-language-option items-center justify-between gap-fixed-12 cursor-pointer${i === active ? " active" : ""}${selected ? " selected" : ""}`}
                         onPointerDown={(e) => e.preventDefault()}
-                        onPointerEnter={() => setActive(i)}
+                        onPointerEnter={(e) => e.pointerType === "mouse" && setActive(i)}
                         onClick={() => choose(language)}
                       >
                         <span>{language.name}</span>

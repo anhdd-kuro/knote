@@ -62,7 +62,7 @@ function mount(t: TestContext) {
     root.render(h(QueryBoundary, { accountId: "member", children }));
   });
   const props = {
-    pageId: "journal", editable: true, onClose() {}, onChanged() {}, onOpen() {},
+    pageId: "journal", editable: true, properties: [], onClose() {}, onChanged() {}, onOpen() {},
     onError: (message: string) => errors.push(message),
   };
   return { render, errors, props };

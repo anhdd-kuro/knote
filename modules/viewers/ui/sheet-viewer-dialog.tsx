@@ -17,13 +17,14 @@
 // does not say so).
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
-import { useCallback, useDeferredValue, useRef, useState } from "react";
+import { useMemo, useCallback, useDeferredValue, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Database, DownloadSimple, FileCsv, FileXls, Info, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { OfficeEditLink } from "@/modules/files/ui/office-edit-link";
 import { useViewerDialog } from "@/modules/ui/ui/use-viewer-dialog";
 import { sheetAsDatabase } from "@/modules/files/ui/sheet-as-database";
 import { localeTag } from "@/modules/i18n/i18n";
+import { cellNumber } from "@/modules/shared/cell-number";
 import { columnName, filterRows, sheetKindOf, sheetPreviewUrl, sortRows, type SheetPreview } from "@/modules/files/sheet-files";
 import { cn } from "@/modules/ui/cn";
 import { ViewerBar, ViewerDialog, ViewerMessage, ViewerNote, ViewerProblem, ViewerStage, ViewerTool, previewProblem, type PreviewProblem } from "@/modules/ui/ui/viewer-parts";
@@ -45,6 +46,13 @@ const STICKY = "position-sticky z-1 bg-surface text-secondary-text font-medium";
 const NUMBER_CELL = "left-0 py-0 px-1.5 text-sm leading-6.75 text-right";
 // The rows not rendered: spacers of the height of those above and below (--sheet-before, --sheet-after).
 const SPACER = "h-0 p-0 border-0 border-none border-current text-foreground [tr:hover>&]:bg-hover";
+
+// A cell as the spreadsheet shows it: a number in its format.
+const shownCell = (data: SheetPreview, row: number, column: number, locale: string) => {
+  const text = data.rows[row]?.[column] ?? "";
+  const mark = text ? data.cellFormats?.[row]?.[column] : 0;
+  return mark ? cellNumber(text, data.formats?.[mark - 1] ?? "", locale) : text;
+};
 
 // A column's width from its longest text among the first rows: 56–320 px.
 function widths(rows: string[][], columns: number) {
@@ -94,8 +102,10 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
 
   // Keys, focus in and back to the opener, the page held (#727).
   const dialog = useViewerDialog((event) => {
-    if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.key !== "Escape") return;
-    event.preventDefault();
+    if (event.metaKey || event.ctrlKey || event.altKey || event.key !== "Escape") return;
+    // Escape in a filled filter empties it first.
+    const field = event.target as HTMLInputElement | null;
+    if (field?.classList?.contains("sheet-viewer-search") && field.value) return;
     onClose();
   });
 
@@ -104,11 +114,16 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
   const columns = data?.columns ?? 0;
   const first = header && rows.length > 1 ? 1 : 0;
   // The rows shown, as indices into `rows`: filtered, then sorted.
-  const order = (() => {
-    const kept = filterRows(rows, deferred, first);
+  const order = useMemo(() => {
+    // Found by what is shown; sorted by the number itself.
+    const shown = deferred.trim() && data?.formats ? rows.map((row, r) => row.map((_, c) => shownCell(data, r, c, locale))) : rows;
+    const kept = filterRows(shown, deferred, first);
     return sort ? sortRows(rows, kept, sort.column, sort.descending) : kept;
-  })();
-  const colWidths = widths(rows, columns);
+  }, [rows, deferred, first, sort, data, locale]);
+  const colWidths = useMemo(
+    () => widths(data?.formats ? rows.slice(0, 400).map((row, r) => row.map((_, c) => shownCell(data, r, c, locale))) : rows, columns),
+    [rows, columns, data, locale],
+  );
 
   // The rows in view: from the scroll position, the body's offset (the
   // sticky header rows above it) and the stage's height.
@@ -161,12 +176,16 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
       <DownloadSimple size={18} />
     </a>
   );
-  const cell = (text: string | undefined, key: number) => (
-    <td key={key} className={cn(CELL, "text-foreground [tr:hover>&]:bg-hover", text && NUMBER.test(text) && "text-right")} title={text && text.length > 24 ? text : undefined}>
-      {text}
-    </td>
-  );
-  const cells = (count: number, row: string[]) => Array.from({ length: count }, (_, c) => cell(row[c], c));
+  const cells = (count: number, row: number) =>
+    Array.from({ length: count }, (_, c) => {
+      const raw = rows[row]?.[c];
+      const text = data ? shownCell(data, row, c, locale) : raw;
+      return (
+        <td key={c} className={cn(CELL, "text-foreground [tr:hover>&]:bg-hover", raw && NUMBER.test(raw) && "text-right")} title={text && text.length > 24 ? text : undefined}>
+          {text}
+        </td>
+      );
+    });
 
   return (
     // `sheet-viewer`, `sheet-viewer-filter`, `sheet-viewer-search`, `sheet-viewer-scroll`, `sheet-grid`,
@@ -203,6 +222,13 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
               className="sheet-viewer-search flex-1 min-w-0 h-full p-0 border-0 border-none border-current rounded-none bg-transparent shadow-off text-foreground text-base outline-none"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setQuery("");
+                }
+              }}
               placeholder={t("Zeilen filtern …", "Filter rows …")}
               aria-label={t("Zeilen filtern", "Filter rows")}
             />
@@ -271,11 +297,14 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
                       <th className={cn(CELL, STICKY, NUMBER_CELL, "sheet-number top-7 z-3 border-b-border-strong")} scope="row">
                         1
                       </th>
-                      {Array.from({ length: columns }, (_, c) => (
-                        <th key={c} className={cn(CELL, STICKY, "top-7 z-2 text-foreground font-semibold border-b-border-strong")} scope="col" title={rows[0][c] && rows[0][c].length > 24 ? rows[0][c] : undefined}>
-                          {rows[0][c]}
-                        </th>
-                      ))}
+                      {Array.from({ length: columns }, (_, c) => {
+                        const text = data ? shownCell(data, 0, c, locale) : "";
+                        return (
+                          <th key={c} className={cn(CELL, STICKY, "top-7 z-2 text-foreground font-semibold border-b-border-strong")} scope="col" title={text.length > 24 ? text : undefined}>
+                            {text}
+                          </th>
+                        );
+                      })}
                     </tr>
                   )}
                 </thead>
@@ -288,7 +317,7 @@ export default function SheetViewerDialog({ src, title, onClose }: { src: string
                       <th className={cn(CELL, STICKY, NUMBER_CELL, "sheet-number")} scope="row">
                         {index + 1}
                       </th>
-                      {cells(columns, rows[index])}
+                      {cells(columns, index)}
                     </tr>
                   ))}
                   <tr className="sheet-spacer h-auto" aria-hidden>

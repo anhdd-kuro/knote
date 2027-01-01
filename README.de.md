@@ -457,7 +457,7 @@ Gestrichelte Linien sind optional. Alles, was Flowplan speichert, liegt in einem
 | **Datenbank** | SQLite im Container; optional PostgreSQL 16 oder neuer ([PostgreSQL](https://docs.flowplan.org/de/postgresql)) |
 | **Personen** | Ein Container mit SQLite trägt etwa 20 gleichzeitig arbeitende Personen, mit PostgreSQL etwa 30; darüber kommen Instanzen im Cluster-Modus dazu ([Dimensionierung](https://docs.flowplan.org/de/sizing)) |
 | **Netz** | Eine Domain mit HTTPS über einen Reverse Proxy; `http://` reicht zum Testen im eigenen Netz ([ohne HTTPS](https://docs.flowplan.org/de/installation#ohne-https)) |
-| **Browser** | Aktuelle Versionen von Chrome, Edge und Firefox (ab 111) sowie Safari ab 16.4 |
+| **Browser** | Chrome und Edge ab 111, Firefox ab 113 und Safari ab 16.4 |
 | **Ohne Docker** | Node.js 24 oder neuer (das Image nutzt Node 26) |
 
 Mit SQLite läuft pro Datenverzeichnis **genau ein** Container – SQLite wird nicht zwischen Replikaten geteilt. Mehrere Instanzen brauchen den [Cluster-Modus](https://docs.flowplan.org/de/cluster) mit PostgreSQL, Redis und S3.
@@ -619,20 +619,20 @@ Deutsch und Englisch stehen direkt im Code; jede weitere Sprache ist ein JSON-Ka
 <!-- i18n:start -->
 | Sprache | Code | Übersetzt | Stand |
 | --- | --- | ---: | --- |
-| 🇩🇪 Deutsch (im Code) | `de` | 24.263 / 24.263 | ![100 %](https://img.shields.io/badge/100%25-2ea44f?style=flat-square) |
-| 🇬🇧 English (im Code) | `en` | 24.263 / 24.263 | ![100 %](https://img.shields.io/badge/100%25-2ea44f?style=flat-square) |
-| 🇺🇸 English (US) (im Code) | `en-US` | 24.263 / 24.263 | ![100 %](https://img.shields.io/badge/100%25-2ea44f?style=flat-square) |
-| 🇪🇸 Español | `es` | 23.922 / 24.263 | [![Español](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=es)](https://translate.flowplan.org/c/flowplan-web/es) |
-| 🇫🇷 Français | `fr` | 23.922 / 24.263 | [![Français](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=fr)](https://translate.flowplan.org/c/flowplan-web/fr) |
-| 🇮🇳 हिन्दी | `hi` | 23.922 / 24.263 | [![हिन्दी](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=hi)](https://translate.flowplan.org/c/flowplan-web/hi) |
-| 🇰🇷 한국어 | `ko` | 23.911 / 24.263 | [![한국어](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=ko)](https://translate.flowplan.org/c/flowplan-web/ko) |
-| 🇵🇱 Polski | `pl` | 23.922 / 24.263 | [![Polski](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=pl)](https://translate.flowplan.org/c/flowplan-web/pl) |
-| 🇵🇹 Português (Portugal) | `pt` | 23.967 / 24.263 | [![Português (Portugal)](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=pt)](https://translate.flowplan.org/c/flowplan-web/pt) |
-| 🇧🇷 Português (Brasil) | `pt-BR` | 23.911 / 24.263 | [![Português (Brasil)](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=pt-BR)](https://translate.flowplan.org/c/flowplan-web/pt-BR) |
-| 🇨🇳 简体中文 | `zh` | 23.922 / 24.263 | [![简体中文](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=zh)](https://translate.flowplan.org/c/flowplan-web/zh) |
-| 🇷🇺 Русский | `ru` | 23.922 / 24.263 | [![Русский](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=ru)](https://translate.flowplan.org/c/flowplan-web/ru) |
-| 🇯🇵 日本語 | `ja` | 24.126 / 24.263 | [![日本語](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=ja)](https://translate.flowplan.org/c/flowplan-web/ja) |
-| 🇹🇼 繁體中文 | `zh-Hant` | 23.922 / 24.263 | [![繁體中文](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=zh-Hant)](https://translate.flowplan.org/c/flowplan-web/zh-Hant) |
+| 🇩🇪 Deutsch (im Code) | `de` | 24.710 / 24.710 | ![100 %](https://img.shields.io/badge/100%25-2ea44f?style=flat-square) |
+| 🇬🇧 English (im Code) | `en` | 24.710 / 24.710 | ![100 %](https://img.shields.io/badge/100%25-2ea44f?style=flat-square) |
+| 🇺🇸 English (US) (im Code) | `en-US` | 24.710 / 24.710 | ![100 %](https://img.shields.io/badge/100%25-2ea44f?style=flat-square) |
+| 🇪🇸 Español | `es` | 24.364 / 24.710 | [![Español](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=es)](https://translate.flowplan.org/c/flowplan-web/es) |
+| 🇫🇷 Français | `fr` | 24.364 / 24.710 | [![Français](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=fr)](https://translate.flowplan.org/c/flowplan-web/fr) |
+| 🇮🇳 हिन्दी | `hi` | 24.364 / 24.710 | [![हिन्दी](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=hi)](https://translate.flowplan.org/c/flowplan-web/hi) |
+| 🇰🇷 한국어 | `ko` | 24.353 / 24.710 | [![한국어](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=ko)](https://translate.flowplan.org/c/flowplan-web/ko) |
+| 🇵🇱 Polski | `pl` | 24.364 / 24.710 | [![Polski](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=pl)](https://translate.flowplan.org/c/flowplan-web/pl) |
+| 🇵🇹 Português (Portugal) | `pt` | 24.409 / 24.710 | [![Português (Portugal)](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=pt)](https://translate.flowplan.org/c/flowplan-web/pt) |
+| 🇧🇷 Português (Brasil) | `pt-BR` | 24.353 / 24.710 | [![Português (Brasil)](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=pt-BR)](https://translate.flowplan.org/c/flowplan-web/pt-BR) |
+| 🇨🇳 简体中文 | `zh` | 24.364 / 24.710 | [![简体中文](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=zh)](https://translate.flowplan.org/c/flowplan-web/zh) |
+| 🇷🇺 Русский | `ru` | 24.364 / 24.710 | [![Русский](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=ru)](https://translate.flowplan.org/c/flowplan-web/ru) |
+| 🇯🇵 日本語 | `ja` | 24.220 / 24.710 | [![日本語](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=ja)](https://translate.flowplan.org/c/flowplan-web/ja) |
+| 🇹🇼 繁體中文 | `zh-Hant` | 24.364 / 24.710 | [![繁體中文](https://translate.flowplan.org/api/badge?component=flowplan-web&lang=zh-Hant)](https://translate.flowplan.org/c/flowplan-web/zh-Hant) |
 
 Hilf beim Übersetzen auf [translate.flowplan.org](https://translate.flowplan.org) – mit deinem GitHub-Konto, jede Änderung kommt als Pull Request.
 

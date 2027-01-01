@@ -18,6 +18,7 @@ import { PasswordInput } from "@/modules/ui/ui/password-input";
 import { Select } from "@/modules/ui/ui/select";
 import { Modal } from "@/modules/ui/ui/ui";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Button } from "@/modules/ui/ui/ui-kit";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
 import { RecoveryKeyBox, StrengthMeter } from "./vault-screens";
@@ -27,6 +28,7 @@ import { devicePrefs, setDevicePrefs } from "./background";
 import { setAccountWatch, useDesktopWatch } from "./desktop-watch";
 import { desktopKind, desktopMailWatch, type MailWatchState } from "@/modules/mail/mail-desktop-watch";
 import { AppWatchSettings } from "./app-watch";
+import { ServerFetchSection } from "./server-fetch-settings";
 
 const SnippetsEditor = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.SnippetsEditor }))));
 const ContactsSetting = lazy(() => loadView(() => import("./compose-helpers").then((m) => ({ default: m.ContactsSetting }))));
@@ -87,6 +89,30 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
         setPending((p) => settled(p, patch));
       }
     });
+  };
+  const clearSenders = () =>
+    run("senders", async () => {
+      const before = settings.remoteSenders;
+      await runtime.updateSettings({ remoteSenders: [] });
+      // Joined with those allowed since.
+      showUndo(t("Liste geleert.", "List cleared."), () => runtime.updateSettings({ remoteSenders: [...new Set([...before, ...runtime.getSnapshot().settings.remoteSenders])] }).catch((e) => ctx.notifyError(mailErrorText(e, t))));
+    });
+  const removePasskeys = async () => {
+    const n = snapshot.passkeys.length;
+    const ask = n === 1 ? t("1 Passkey entfernen? Er entsperrt Mail danach nicht mehr.", "Remove 1 passkey? It will no longer unlock Mail.") : t(`${n} Passkeys entfernen? Sie entsperren Mail danach nicht mehr.`, `Remove ${n} passkeys? They will no longer unlock Mail.`);
+    if (await confirmDanger(ask, t("Entfernen", "Remove"))) await run("passkeys", () => runtime.removePasskeys());
+  };
+  const removeDevice = async (d: { id: string; label: string }) => {
+    const name = d.label || t("App", "App");
+    if (!(await confirmDanger(t(`„${name}“ entfernen? Die App entsperrt Mail danach nicht mehr mit Biometrie.`, `Remove “${name}”? The app will no longer unlock Mail with biometrics.`), t("Entfernen", "Remove")))) return;
+    await run(`app-${d.id}`, async () => {
+      await runtime.removeAppDevice(d.id);
+      setDeviceVersion((v) => v + 1);
+    });
+  };
+  const renewRecovery = async () => {
+    const ask = t("Neuen Wiederherstellungsschlüssel erstellen? Der bisherige gilt danach nicht mehr.", "Create a new recovery key? The previous one will no longer work.");
+    if (await confirmDanger(ask, t("Neu erstellen", "Create new"))) await run("recovery", async () => setRecoveryKey(await runtime.renewRecovery()));
   };
   const changePrefs = (patch: Partial<DevicePrefs>) => {
     const next = { ...prefs, ...patch };
@@ -156,11 +182,12 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
         <p className="muted">{t("Absender und Betreff stellt dein Browser zusammen; nichts davon geht an den Server.", "Your browser puts sender and subject together; none of it goes to the server.")}</p>
         {desktopMailWatch() && <DesktopWatchSection runtime={runtime} accounts={snapshot.accounts} />}
         <AppWatchSettings />
-        <SiteIconsSection accounts={snapshot.accounts} on={settings.iconAccounts} onChange={(iconAccounts) => change("icons", { iconAccounts })} />
+        {runtime.boot.fetch && <ServerFetchSection accounts={snapshot.accounts.filter((a) => !snapshot.shares[a.id])} workspaceId={ctx.workspaceId} />}
+        <SiteIconsSection allowed={ctx.boot.icons} accounts={snapshot.accounts} on={settings.iconAccounts} onChange={(iconAccounts) => change("icons", { iconAccounts })} />
         {settings.remoteSenders.length > 0 && (
           <p>
             {t(`Bilder werden immer geladen für ${settings.remoteSenders.length} Absender.`, `Images always load for ${settings.remoteSenders.length} sender(s).`)}{" "}
-            <button type="button" className="text-button" onClick={() => start("senders", () => runtime.updateSettings({ remoteSenders: [] }))}>
+            <button type="button" className="text-button" onClick={() => { clearSenders().catch(warnFailure("Mail: sender list not cleared")); }}>
               {t("Liste leeren", "Clear the list")}
             </button>
           </p>
@@ -211,7 +238,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
             </Button>
           )}
           {snapshot.passkeys.length > 0 && (
-            <Button variant="ghost" loading={busy === "passkeys"} onClick={() => start("passkeys", () => runtime.removePasskeys())}>
+            <Button variant="ghost" loading={busy === "passkeys"} onClick={() => { removePasskeys().catch(warnFailure("Mail: passkeys not removed")); }}>
               {t(`Passkeys entfernen (${snapshot.passkeys.length})`, `Remove passkeys (${snapshot.passkeys.length})`)}
             </Button>
           )}
@@ -238,16 +265,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
                   {shownDevice(d.label) || t("App", "App")}
                   {d.id === thisApp && device ? ` · ${t("dieses Gerät", "this device")}` : ""}
                 </span>
-                <Button
-                  variant="ghost"
-                  loading={busy === `app-${d.id}`}
-                  onClick={() =>
-                    start(`app-${d.id}`, async () => {
-                      await runtime.removeAppDevice(d.id);
-                      setDeviceVersion((v) => v + 1);
-                    })
-                  }
-                >
+                <Button variant="ghost" loading={busy === `app-${d.id}`} onClick={() => { removeDevice(d).catch(warnFailure("Mail: device not removed")); }}>
                   {t("Entfernen", "Remove")}
                 </Button>
               </li>
@@ -259,7 +277,7 @@ export function MailSettingsDialog({ onClose, onPrefs, focus, onRules }: { onClo
             <Button icon={<Key size={16} />} onClick={() => setPassphrase({ open: true, value: "", repeat: "" })}>
               {t("Passphrase ändern", "Change passphrase")}
             </Button>
-            <Button loading={busy === "recovery"} onClick={() => start("recovery", async () => setRecoveryKey(await runtime.renewRecovery()))}>
+            <Button loading={busy === "recovery"} onClick={() => { renewRecovery().catch(warnFailure("Mail: recovery key not renewed")); }}>
               {t("Neuer Wiederherstellungsschlüssel", "New recovery key")}
             </Button>
           </div>
@@ -356,13 +374,14 @@ function watchErrorText(error: string | undefined, t: T): string {
 
 // Website icons beside the messages (#1903), per account and off until
 // switched on: says what the server and the websites learn.
-function SiteIconsSection({ accounts, on, onChange }: { accounts: MailAccount[]; on: string[]; onChange: (accounts: string[]) => void }) {
+// `allowed`: not switched off for the whole instance (#1995); the person's choice stays.
+function SiteIconsSection({ allowed, accounts, on, onChange }: { allowed: boolean; accounts: MailAccount[]; on: string[]; onChange: (accounts: string[]) => void }) {
   const t = useT();
   if (!accounts.length) return null;
   const label = t("Website-Symbole neben den Mails zeigen", "Show website icons beside messages");
   const row = (account: MailAccount, text: string) => (
     <label key={account.id} className="checkbox-label mail-check">
-      <input type="checkbox" checked={on.includes(account.id)} onChange={(e) => onChange(e.target.checked ? [...on, account.id] : on.filter((id) => id !== account.id))} />
+      <input type="checkbox" disabled={!allowed} aria-describedby="mail-site-icons-hint" checked={allowed && on.includes(account.id)} onChange={(e) => onChange(e.target.checked ? [...on, account.id] : on.filter((id) => id !== account.id))} />
       {text}
     </label>
   );
@@ -376,11 +395,13 @@ function SiteIconsSection({ accounts, on, onChange }: { accounts: MailAccount[];
           {accounts.map((account) => row(account, accountLabel(account)))}
         </>
       )}
-      <p className="muted">
-        {t(
-          "Dein K-Note-Server fragt dafür die Website des Absenders (in „Gesendet“: des Empfängers) nach ihrem Symbol. Sie sieht eine Anfrage vom Server, nicht von dir, und weder die Adresse noch die Mail. Der Server erfährt die Domains der angezeigten Mails.",
-          "For this, your K-Note server asks the sender's website (in “Sent”: the recipient's) for its icon. The website sees a request from the server, not from you, and neither the address nor the mail. The server learns the domains of the messages shown.",
-        )}
+      <p className="muted" id="mail-site-icons-hint">
+        {allowed
+          ? t(
+              "Dein K-Note-Server fragt dafür die Website des Absenders (in „Gesendet“: des Empfängers) nach ihrem Symbol. Sie sieht eine Anfrage vom Server, nicht von dir, und weder die Adresse noch die Mail. Der Server erfährt die Domains der angezeigten Mails.",
+              "For this, your K-Note server asks the sender's website (in “Sent”: the recipient's) for its icon. The website sees a request from the server, not from you, and neither the address nor the mail. The server learns the domains of the messages shown.",
+            )
+          : t("Nicht verfügbar: Die Administration hat Website-Symbole für alle auf dieser Instanz ausgeschaltet.", "Not available: the administrators have switched website icons off for everyone on this instance.")}
       </p>
     </div>
   );

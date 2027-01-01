@@ -36,7 +36,7 @@ import { forEachAsync } from "@/modules/shared/each-async";
 import { copyRecordings, recordingsArchive, recordingsArchiveSchema, restoreRecordings } from "./notebook-audio";
 import { cleanLinks, cleanOutline, mergePdfOutline, parseLinks, parseTapes } from "./notebook-organize-model";
 import { organizeCommand, ORGANIZE_ACTIONS, trashSheets, type OrganizeResult } from "./notebook-organize";
-import { backgroundSchema, parsePaper, SHEET_COLUMNS } from "./notebook-read";
+import { backgroundSchema, notebookUpdatedAt, parsePaper, SHEET_COLUMNS, touchNotebook } from "./notebook-read";
 import {
   createNotebook,
   insertSheet,
@@ -124,6 +124,8 @@ export const remapAttachments = (ids: string[], files: Map<string, string>) =>
   });
 
 export async function notebookData(user: Identity, page: Page): Promise<NotebookPayload> {
+  // Read first: what follows is at least as new as it says.
+  const updatedAt = await notebookUpdatedAt(page.id);
   const inks = await pageInkDocs(page.id);
   const sheets = await notebookSheets(page.id);
   return {
@@ -135,6 +137,7 @@ export async function notebookData(user: Identity, page: Page): Promise<Notebook
     canEdit: await mayEditInk(user, page),
     outline: await notebookOutline(page.id, sheets),
     attachments: await notebookAttachments(page.id),
+    updatedAt,
   };
 }
 
@@ -171,7 +174,6 @@ const upsertPaper = async (pageId: string, paper: string) =>
 export async function notebookCommand(user: Identity, page: Page, action: string, b: Parameters<CommandRunner>[1]) {
   if (page.kind !== "notebook") throw new HttpError(400, "Kein Notizbuch.");
   await createNotebook(page.id);
-  const touch = async () => await orm.update(notebooksTable).set({ updated_at: Date.now() }).where(eq(notebooksTable.page_id, page.id));
   const known = async (sid: string) => {
     if (!(await sheetOf(page.id, sid))) throw new HttpError(404, "Blatt nicht gefunden.");
     return sid;
@@ -315,9 +317,9 @@ export async function notebookCommand(user: Identity, page: Page, action: string
       if (!ORGANIZE_ACTIONS.has(action)) throw new HttpError(400, "Unbekannte Aktion.");
       Object.assign(result, await organizeCommand(user, page, action, b));
   }
-  await touch();
+  const updatedAt = await touchNotebook(page.id);
   const sheets = await notebookSheets(page.id);
-  return { ...result, paper: await notebookPaper(page.id), sheets, outline: await notebookOutline(page.id, sheets), attachments: await notebookAttachments(page.id) };
+  return { ...result, paper: await notebookPaper(page.id), sheets, outline: await notebookOutline(page.id, sheets), attachments: await notebookAttachments(page.id), updatedAt };
 }
 
 // ---- Copies, archives, exports ----

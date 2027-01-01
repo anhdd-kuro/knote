@@ -1,5 +1,6 @@
 import type { Recurrence } from "@/modules/shared/recurrence";
-import { DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN } from "@/modules/shared/meeting-rules";
+import { ALL_DAY_REMIND, type MeetingProblem, DEFAULT_REMIND, MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN } from "@/modules/shared/meeting-rules";
+export { ALL_DAY_REMIND, type MeetingProblem } from "@/modules/shared/meeting-rules";
 
 // "Meeting planen" as steps (modules/scheduling/ui/meeting-wizard.tsx): what
 // the wizard holds before anything is made, its defaults, what is still
@@ -35,14 +36,17 @@ export type MeetingDraft = {
   // Where the agenda and minutes page goes; "": none.
   spaceId: string;
   agenda: string;
-  // Minutes before; 0: no reminder.
+  // Minutes before; 0: no reminder. A whole day has its own (ALL_DAY_REMIND),
+  // so that switching "All day" on and off loses neither.
   remind: number;
+  dayRemind: number;
   // A meeting room for its times (#1472); `partly`: only where it is free.
   room: { id: string; name: string; show: boolean; notes: boolean; partly: boolean } | null;
 };
 
 export const DEFAULT_DURATION = 30;
 export const REMIND_CHOICES = [0, 5, 10, 15, 30, 60] as const;
+export const ALL_DAY_REMIND_CHOICES = [0, ALL_DAY_REMIND.morning, ALL_DAY_REMIND.evening] as const;
 const DEFAULT_PROPOSALS = 3;
 const DAY_MIN = 24 * 60;
 
@@ -99,6 +103,7 @@ export function defaultMeetingDraft(o: { start: string; zone: string; spaceId?: 
     spaceId: o.allDay ? "" : (o.spaceId ?? ""),
     agenda: "",
     remind: DEFAULT_REMIND,
+    dayRemind: 0,
     room: null,
   };
 }
@@ -133,10 +138,9 @@ const LOCAL = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/;
 // Each proposal once, in order, only complete ones.
 export const pollSlots = (slots: readonly string[]) => [...new Set(slots.filter((s) => LOCAL.test(s)))].sort();
 
-export type MeetingProblem = "title" | "start" | "duration" | "slots" | "until";
 // What still keeps the wizard from creating, with the step it belongs to
-// (0 "Was", 1 "Wann").
-export function meetingProblems(draft: MeetingDraft): { problem: MeetingProblem; step: number }[] {
+// (0 "Was", 1 "Wann"); editing a meeting checks the same.
+export function meetingProblems(draft: Pick<MeetingDraft, "kind" | "title" | "start" | "duration" | "allDay" | "freq" | "until" | "slots">): { problem: MeetingProblem; step: number }[] {
   const out: { problem: MeetingProblem; step: number }[] = [];
   if (!draft.title.trim()) out.push({ problem: "title", step: 0 });
   if (isAllDay(draft)) {
@@ -188,7 +192,7 @@ export function meetingPayload(draft: MeetingDraft, o: { workspaceId: string; ca
     members: [...new Set(draft.members)].slice(0, MEETING_LIMITS.members),
     // Addresses only where the instance sends mail.
     emails: o.mail ? draft.emails.slice(0, MEETING_LIMITS.emails) : [],
-    remindMin: allDay ? 0 : draft.remind,
+    remindMin: allDay ? draft.dayRemind : draft.remind,
     spaceId: draft.spaceId || null,
     ...(!!o.calendar && { calendar: o.calendar }),
     ...(draft.guestLink && o.guestLinks && !allDay && { guestLink: true as const }),

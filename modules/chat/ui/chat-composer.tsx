@@ -401,6 +401,7 @@ function DraftComposer({
   return (
     <div
       data-toast-above
+      data-takes-files
       className={cn(
         "chat-composer",
         place === "conversation" && cn(BOX, DROPPING, "mx-4 mt-0 mb-3 chat-narrow:mx-2 chat-narrow:mb-2"),
@@ -576,13 +577,13 @@ function DraftComposer({
         <span className={cn("flex flex-1 gap-0.5", DOCKED_TOOLS, place === "call" && "-ms-1.5")} role="group" aria-label={t("Formatieren und einfügen", "Format and insert")}>
           {tools === "all" && (
             <>
-              <button type="button" className="icon-button" disabled={disabled} aria-label={t("Fett", "Bold")} title={t("Fett", "Bold")} onClick={() => wrap("**")}>
+              <button type="button" className="icon-button chat-format" disabled={disabled} aria-label={t("Fett", "Bold")} title={t("Fett", "Bold")} onClick={() => wrap("**")}>
                 <TextB size={16} />
               </button>
-              <button type="button" className="icon-button" disabled={disabled} aria-label={t("Kursiv", "Italic")} title={t("Kursiv", "Italic")} onClick={() => wrap("_")}>
+              <button type="button" className="icon-button chat-format" disabled={disabled} aria-label={t("Kursiv", "Italic")} title={t("Kursiv", "Italic")} onClick={() => wrap("_")}>
                 <TextItalic size={16} />
               </button>
-              <button type="button" className="icon-button" disabled={disabled} aria-label={t("Code", "Code")} title={t("Code", "Code")} onClick={() => wrap("`")}>
+              <button type="button" className="icon-button chat-format" disabled={disabled} aria-label={t("Code", "Code")} title={t("Code", "Code")} onClick={() => wrap("`")}>
                 <Code size={16} />
               </button>
             </>

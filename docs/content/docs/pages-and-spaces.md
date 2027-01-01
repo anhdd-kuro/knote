@@ -32,7 +32,7 @@ Unterseiten unter Seite oder Eintrag: **Einstellungen → Darstellung & Sprache 
 
 ## Seitenaktionen
 
-Das Menü `…` oben rechts auf jeder Seite beginnt wie das Menü im Seitenbaum (Rechtsklick, langes Drücken): Favorit, Teilen, Umbenennen, Verschieben, Duplizieren, Exportieren {since=0.17.0}. Darunter stehen **Darstellung** (ein Untermenü), **Bearbeiten**, **Teilen & Export**, **Ansicht** und **Verwaltung**, {since=0.11.3} am Handy hinter **Darstellung …** und **Mehr …** {since=0.17.0}:
+Das Menü `…` oben rechts auf jeder Seite beginnt wie das Menü im Seitenbaum (Rechtsklick, langes Drücken): Favorit, Teilen, Umbenennen, Verschieben, Duplizieren, Exportieren {since=0.17.0}. Es endet mit **Darstellung**, **Mehr** (**Bearbeiten**, **Teilen & Export**, **Ansicht**, **Verwaltung**) und **In den Papierkorb**. {since=0.18.0}
 
 {{screenshot:page-menu-desktop}}
 
@@ -42,7 +42,7 @@ Das Menü `…` oben rechts auf jeder Seite beginnt wie das Menü im Seitenbaum 
 | Volle Breite | Inhalt nutzt die ganze Fensterbreite – für alle. Mit [Seiten in voller Breite anzeigen](/offline-and-apps#hell-und-dunkel) unter **Einstellungen → Darstellung & Sprache → Editor** siehst du jede Seite so; dann steht hier „Deine Einstellung“. {since=0.9.6} |
 | Schrift wechseln | Standard, Serif oder Mono für diese Seite. |
 | Schreibgeschützt | Schützt vor versehentlichen Änderungen, bis es jemand ausschaltet ([Details](/workspaces-and-permissions#seiten-sperren-und-schuetzen)). |
-| Duplizieren | Kopie samt Unterseiten, Datenbanken und Dateien; interne Links zeigen auf die Kopien. |
+| Duplizieren | Kopie samt Unterseiten, [Datenbanken](/templates#datenbank-duplizieren) und Dateien; interne Links zeigen auf die Kopien. |
 | Verschieben | Unter eine andere Seite, in einen anderen Bereich oder Arbeitsbereich. |
 | Als Vorlage speichern | Siehe [Vorlagen](/templates). |
 | Exportieren, Drucken / PDF | Siehe [Import, Export und Versionen](/import-export-versions). |
@@ -55,7 +55,7 @@ Das Menü `…` oben rechts auf jeder Seite beginnt wie das Menü im Seitenbaum 
 
 Ein Klick auf das Symbol einer Seite öffnet die Auswahl für Emoji, Symbol oder eigenes Bild; **Icon hinzufügen**, **Cover hinzufügen** und **Kommentar hinzufügen** erscheinen, wenn der Mauszeiger über dem Titel steht (auf dem Handy immer). Unter **Einstellungen → Darstellung & Sprache → Seitensymbol** setzt **Neben dem Titel** das Symbol klein neben den Titel statt groß darüber, **Cover hinzufügen** dann in eine schmale Zeile darüber. Die Größe (klein, mittel, groß) gilt über dem Titel; daneben ist das Symbol zeilenhoch. Gedruckt wird, was du siehst.
 
-**Alte Coverbilder entfernen**: Ein ersetztes oder entferntes Cover bleibt unter **Cover ändern → Vorhandenes Bild** wählbar. Bilder, die nirgends im Arbeitsbereich mehr vorkommen, tragen dort **Nicht verwendet** und den Knopf **Entfernen**: Nach einer Rückfrage landet das Bild im [Papierkorb](#papierkorb) unter **Gelöschte Dateien** – wie in den [Medien](/media-and-files#medien-loeschen), für alle, die die Seite bearbeiten dürfen. In [verschlüsselten Bereichen](/encrypted-spaces) gibt es keine Cover. {since=0.11.0}
+**Alte Coverbilder entfernen**: Ein ersetztes oder entferntes Cover bleibt unter **Cover ändern → Vorhandenes Bild** wählbar. Bilder, die nirgends im Arbeitsbereich mehr vorkommen, tragen dort **Nicht verwendet** und den Knopf **In den Papierkorb**: Das Bild landet im [Papierkorb](#papierkorb) unter **Gelöschte Dateien**, **Rückgängig** holt es zurück – wie in den [Medien](/media-and-files#medien-loeschen), für alle, die die Seite bearbeiten dürfen. In [verschlüsselten Bereichen](/encrypted-spaces) gibt es keine Cover. {since=0.11.0}
 
 **Bilder aus der Bildbibliothek**: Ist die [Bildbibliothek](/configuration-integrations#bildbibliothek) eingerichtet, sucht **Cover ändern** im Reiter **Bildbibliothek** Bilder (oder **Zufällig** passend zum Titel). {since=0.13.0} Anbieter: Openverse, Pixabay oder Pexels; die Namensnennung steht auf dem Cover. {since=0.15.0}
 
@@ -63,7 +63,7 @@ Ein Klick auf das Symbol einer Seite öffnet die Auswahl für Emoji, Symbol oder
 
 ### Rechtsklick in der Seitenleiste
 
-Ein Rechtsklick auf eine Seite im Seitenbaum oder unter Favoriten – auf dem Smartphone langes Drücken – öffnet ihre Aktionen direkt, gruppiert: **Zu Favoriten**; **Link kopieren**, **Duplizieren**, **Unterseite hinzufügen**, **Verschieben**, **In den Papierkorb**; **In neuem Tab öffnen**, **In geteilter Ansicht öffnen**, **Mehr** (**Teilen**, **Icon ändern**, **Exportieren**, **Schreibgeschützt**, **Archivieren**) und zuletzt, wann die Seite bearbeitet wurde. Das **+** an einer Seite oder einem Bereich legt eine Seite ohne Titel sofort an; <kbd>Alt</kbd>-Klick fragt zuerst nach der Art. Gehört die Seite zu einer Auswahl, gelten die Aktionen für alle ausgewählten Seiten. {since=0.9.6}
+Ein Rechtsklick auf eine Seite im Seitenbaum oder unter Favoriten – auf dem Smartphone langes Drücken – öffnet ihre Aktionen in derselben Reihenfolge wie `…` auf der Seite; unter **Mehr** stehen auch **In neuem Tab öffnen**, **In geteilter Ansicht öffnen** und **Unterseite hinzufügen**. {since=0.18.0} Aktionen mit Dialog öffnen die Seite vorher. Gehört die Seite zu einer Auswahl, gelten sie für alle ausgewählten Seiten. {since=0.9.6}
 
 ### Seiten filtern
 
@@ -98,9 +98,9 @@ Der Stern in der Kopfzeile (auf dem Telefon **Favorit** im Menü `⋯`) legt ein
 
 {{screenshot:space-manager-desktop}}
 
-Über `…` neben einem Bereich → **Bereich bearbeiten …** oder **Einstellungen → Bereiche**:
+Bereiche und Unterbereiche haben dasselbe Menü: `…` neben dem Namen, Rechtsklick oder langes Drücken; Selteneres steht unter **Mehr**, **In den Papierkorb …** am Ende. {since=0.18.0} **Bereichseinstellungen …** darin oder **Einstellungen → Bereiche**:
 
-- umbenennen, ein Emoji oder ein Symbol aus der Symbolbibliothek {since=0.12.4} und eine von neun Farben vergeben oder ein eigenes Bild: **Bild hochladen** neben **Symbol auswählen** schneidet ein PNG, JPEG, WebP oder GIF quadratisch zu (wie beim Bild des Arbeitsbereichs); nur wer den Bereich sehen darf, bekommt es, und **Entfernen** führt zurück zum Standard-Ordnersymbol,
+- umbenennen, ein Emoji oder ein Symbol aus der Symbolbibliothek {since=0.12.4} und eine von neun Farben vergeben oder ein eigenes Bild: **Bild hochladen** neben **Symbol auswählen** schneidet ein PNG, JPEG, WebP oder GIF quadratisch zu; nur wer den Bereich sehen darf, bekommt es, und **Entfernen** führt zurück zum Standard-Ordnersymbol,
 - Sichtbarkeit zwischen öffentlich (alle Mitglieder) und privat wechseln,
 - **Wer hat Zugriff** (für Eigentümer des Arbeitsbereichs): Gruppen und Personen mit eigenen Rechten hinzufügen, zwischen **Ansehen** und **Bearbeiten** wechseln oder entfernen – wie unter [Gruppen & Rechte](/workspaces-and-permissions#gruppen); Rechte vergibt nur, wer den Bereich sieht, {since=0.13.0}
 - **Bereich duplizieren**: unabhängige Kopie aller aktiven Seiten, Einträge und Anhänge; Kommentare, Versionen und Freigaben werden nicht übernommen,
@@ -114,7 +114,7 @@ Der Stern in der Kopfzeile (auf dem Telefon **Favorit** im Menü `⋯`) legt ein
 Eigentümer des Arbeitsbereichs legen die Reihenfolge der Bereiche in der Seitenleiste fest, für alle Mitglieder gleich:
 
 - **Ziehen**: einen Bereich an seiner Kopfzeile (Name und Symbol) fassen und über oder unter einem anderen Bereich ablegen. Eine blaue Linie zeigt, wo er landet.
-- **Tastatur und Smartphone**: `…` neben dem Bereich → **Nach oben** oder **Nach unten**. Ein Bildschirmleser sagt die neue Position an.
+- **Tastatur und Smartphone**: **Nach oben** oder **Nach unten** im Menü des Bereichs. Ein Bildschirmleser sagt die neue Position an.
 - **Einstellungen → Bereiche** zeigt die Bereiche in derselben Reihenfolge, mit Pfeilen zum Verschieben.
 
 Andere sehen sie nach Sekunden; jede Bereichsliste folgt ihr.
@@ -131,7 +131,7 @@ Ein Klick auf den Namen eines Bereichs klappt seine Seiten zu oder wieder auf, e
 Flowplan merkt sich, was du auf- und zugeklappt hast – in deinem Konto, je Arbeitsbereich, geräteübergreifend: Seiten, Bereiche, Favoriten, Sammlungen und die Jahres- und Monatsordner von Journalen. Andere sehen deine Auswahl nicht.
 
 - **Geöffnete Seite:** Ihr Bereich und die Seiten darüber klappen auf, anderes klappt nicht zu. Das gilt nur für den Besuch.
-- **Alle aufklappen / Alle zuklappen:** im Menü **…** eines Bereichs.
+- **Alle aufklappen / Alle zuklappen:** im Menü **…** eines Bereichs unter **Mehr**.
 - Beim Filtern des Seitenbaums ist alles mit Treffern offen.
 - Gelöschte Seiten und Bereiche fallen aus der gemerkten Auswahl heraus.
 

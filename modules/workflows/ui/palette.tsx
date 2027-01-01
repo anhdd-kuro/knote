@@ -12,7 +12,7 @@ import { cn } from "@/modules/ui/cn";
 
 // The node to add: hovered or chosen by the keys; the chosen one keeps its
 // ring only while the palette has the focus (wf-palette marks it).
-const ITEM = cn("flex cursor-grab items-center gap-2 rounded-control px-2 py-1.5 text-md-plus select-none hover-any:[background:var(--hover)]");
+const ITEM = cn("flex cursor-grab items-center gap-2 rounded-control px-2 py-1.5 text-md-plus select-none hover:[background:var(--hover)]");
 const ITEM_ACTIVE = cn("[background:var(--hover)] shadow-wf-ring-inset [.wf-palette:not(:focus-within)_&:not(:hover)]:[background:none] [.wf-palette:not(:focus-within)_&:not(:hover)]:shadow-off");
 
 export const DRAG_TYPE = "application/x-flowplan-node";

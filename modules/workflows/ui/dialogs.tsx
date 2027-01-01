@@ -23,7 +23,7 @@ import { cn } from "@/modules/ui/cn";
 import { CHECK, DIALOG, FIELD, FIELD_LABEL, INLINE_BADGE, ISSUE, ISSUE_ERROR, ISSUES, NOTE_BOX, WARNING_BOX } from "./styles";
 
 // What the activation will do, as a list.
-const SUMMARY = cn("m-0 flex flex-col gap-1 ps-4.5 text-md-plus");
+const SUMMARY = cn("m-0 flex flex-col gap-1 ps-4.5 text-md-plus pointer-coarse:[&_li]:min-h-(--control-touch)");
 
 function IssueList({ issues, labels, onPick }: { issues: Issue[]; labels: Map<string, string>; onPick?: (nodeId: string) => void }) {
   const t = useStableT();

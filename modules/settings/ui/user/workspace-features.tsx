@@ -14,6 +14,9 @@ import { listDelta } from "@/modules/shared/list-delta";
 import { setWorkspaceModulesOff, useFeatureModules, useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { api } from "@/modules/ui/ui/ui";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { putBack, Select } from "@/modules/ui/ui/select";
+import { deletesSooner } from "@/modules/chat/chat-rules";
 import { FeatureCards, useFeatureCounts } from "@/modules/feature-modules/ui/feature-cards";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { SaveState } from "@/modules/ui/ui/form-primitives";
@@ -97,9 +100,16 @@ function RetentionSetting({ workspaceId }: { workspaceId: string }) {
     days % 365 === 0 ? (days === 365 ? t("1 Jahr", "1 year") : t(`${days / 365} Jahre`, `${days / 365} years`)) : t(`${days} Tage`, `${days} days`);
   const choices: number[] = [...RETENTION_CHOICES];
   if (state.retentionDays !== null && !choices.includes(state.retentionDays)) choices.push(state.retentionDays);
-  const change = (value: string) => {
-    const days = value === "" ? null : Number(value);
+  const kept = String(state.retentionDays ?? "");
+  const change = async (select: HTMLSelectElement) => {
+    const days = select.value === "" ? null : Number(select.value);
     const before = state;
+    // The worker deletes what is older for good at its next run.
+    if (
+      deletesSooner(before.retentionDays, days) &&
+      !(await confirmDanger(t(`Aufbewahrung auf ${label(days!)} verkürzen? Ältere Nachrichten werden in allen Kanälen und Direktnachrichten mit ihren Dateien endgültig gelöscht.`, `Shorten how long messages are kept to ${label(days!)}? Older messages in all channels and direct messages are deleted for good, with their files.`), t("Verkürzen", "Shorten||retention")))
+    )
+      return putBack(select, kept);
     setState({ ...state, retentionDays: days });
     run(async () => {
       try {
@@ -118,12 +128,11 @@ function RetentionSetting({ workspaceId }: { workspaceId: string }) {
         "K-Note deletes older messages automatically – with the files uploaded into them. Only the workspace's owners can change this.",
       )}
     >
-      <select
-        className="input"
+      <Select
         aria-label={t("Chatnachrichten aufbewahren", "Keep chat messages")}
-        value={state.retentionDays === null ? "" : String(state.retentionDays)}
+        value={kept}
         disabled={!state.mayChange}
-        onChange={(e) => change(e.target.value)}
+        onChange={(e) => void change(e.target)}
       >
         <option value="">{t("Unbegrenzt", "Unlimited")}</option>
         {choices
@@ -133,7 +142,7 @@ function RetentionSetting({ workspaceId }: { workspaceId: string }) {
               {label(days)}
             </option>
           ))}
-      </select>
+      </Select>
       <SaveState status={status} />
     </SettingRow>
   );

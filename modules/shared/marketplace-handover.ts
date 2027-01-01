@@ -19,6 +19,12 @@ import { PACKAGE_LIMITS } from "./marketplace-format";
 
 export const MAX_PACKAGE_BYTES = PACKAGE_LIMITS.packageBytes;
 export const PACKAGE_EXTENSION = ".flowplan-template";
+// One package file among the chosen or dropped ones. Several files at once
+// are never an installation.
+export const packageFile = <F extends { name: string }>(files: Iterable<F>): F | null => {
+  const list = [...files];
+  return list.length === 1 && list[0].name.toLowerCase().endsWith(PACKAGE_EXTENSION) ? list[0] : null;
+};
 export const IMPORT_HASH = "#marketplace-import";
 
 export const SUBMIT_READY = "flowplan-marketplace-ready";

@@ -13,6 +13,7 @@ import { applyMentionColor } from "@/modules/document-model/mention-colors";
 import { destroyLinkIcon, linkColorFor, linkIconElement, linkIconFor, shownLinkText, subscribeLinkTargets } from "./page-link-icons-store";
 import { shownSlice } from "@/modules/document-model/shown-slice";
 import { z } from "zod";
+export { tabIconOptions } from "./page-link-icons-store";
 
 // A page link as a chip (#466, modules/document-model/page-chip.ts): the <a> it is stored as,
 // with the target's icon in front of its text, both kept up to date. The

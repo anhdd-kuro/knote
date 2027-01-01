@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { onPhone, openRecord, recordAction } from "./phone-record";
+import { onPhone, openRecord, recordMenuItem } from "./phone-record";
 
 // Issue #449: the record layout's "Position der Unterseiten" – "Über dem
 // Inhalt" puts a record's sub-pages above its document, directly below the
@@ -58,7 +58,7 @@ test("sub-pages above the record's document: dialog, side panel, page, empty lis
   await page.goto(`/#page=${db.id}&row=${record.id}`);
   const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   await expect(entry.locator(".row-document")).toContainText("Absatz 40");
-  if (onPhone(page)) await recordAction(page, entry, "Layout anpassen");
+  if (onPhone(page)) await recordMenuItem(page, entry, "Layout anpassen");
   else {
     await entry.getByRole("button", { name: "Weitere Aktionen" }).click();
     await page.getByRole("menuitem", { name: "Darstellung und Layout" }).click();

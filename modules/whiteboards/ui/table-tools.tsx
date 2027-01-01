@@ -10,9 +10,8 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { fillColors, type WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { cellFill, setFill, tableOwnColors, tableGrid } from "@/modules/whiteboards/whiteboard-tables";
-import { fitBarMenu } from "./item-tools";
+import { useBarPopover } from "./item-tools";
 import { BoardColorPicker } from "./board-color-picker";
-import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 type Cell = { r: number; c: number };
 type Target = `row:${number}` | `col:${number}`;
@@ -53,7 +52,7 @@ export function TableTools({
   const t = useT();
   const { cells, cols } = tableGrid(item);
   const [open, setOpen] = useState(false);
-  useBackLayer(open, () => setOpen(false));
+  const popover = useBarPopover(open, () => setOpen(false));
   const [chosen, setChosen] = useState(0);
   listen();
   // The cell last edited or clicked picks the row (its column stays one
@@ -99,6 +98,7 @@ export function TableTools({
       </button>
       <span className={ARRANGE_ANCHOR}>
         <button
+          ref={popover.trigger}
           aria-label={t("Farbe von Zeile oder Spalte", "Colour of row or column")}
           title={t("Zeilen und Spalten färben", "Colour rows and columns")}
           aria-expanded={open}
@@ -107,7 +107,7 @@ export function TableTools({
           <PaintBucket size={16} />
         </button>
         {open && (
-          <span ref={fitBarMenu} className={ARRANGE_TABLE_MENU} role="dialog" aria-label={t("Tabellenfarben", "Table colours")}>
+          <span {...popover.panel} className={ARRANGE_TABLE_MENU} role="dialog" aria-label={t("Tabellenfarben", "Table colours")}>
             <small>{t("Färben", "Colour")}</small>
             <Select aria-label={t("Zeile oder Spalte", "Row or column")} value={`${kind}:${index}`} onChange={(e) => {
               const [axis, position] = e.target.value.split(":");

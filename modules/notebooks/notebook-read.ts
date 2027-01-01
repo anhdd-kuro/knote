@@ -3,7 +3,7 @@
 // verbatim so the ink pictures (modules/notebooks/ink-pictures.ts) need no
 // notebook commands.
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { notebooksTable } from "@/modules/platform/db-schema/notebooks";
 import { notebookSheetsTable } from "@/modules/platform/db-schema/notebook-sheets";
@@ -70,4 +70,14 @@ export async function notebookSheets(pageId: string): Promise<NotebookSheet[]> {
       ...(!!tapes.length && { tapes }),
     };
   });
+}
+
+export async function notebookUpdatedAt(pageId: string) {
+  const [row] = await orm.select({ updated: notebooksTable.updated_at }).from(notebooksTable).where(eq(notebooksTable.page_id, pageId));
+  return Number(row?.updated ?? 0);
+}
+export async function touchNotebook(pageId: string) {
+  const now = Date.now();
+  await orm.update(notebooksTable).set({ updated_at: sql`CASE WHEN updated_at>=${now} THEN updated_at+1 ELSE ${now} END` }).where(eq(notebooksTable.page_id, pageId));
+  return await notebookUpdatedAt(pageId);
 }

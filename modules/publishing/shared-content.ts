@@ -1,7 +1,11 @@
+import { withoutConditionalRules, withoutHiddenRules } from "@/modules/database-model/field-required";
+import { knowsFormat, newerLayouts } from "@/modules/shared/document-format";
+import { OLDER_EDITOR } from "@/modules/auth/document-format-guard";
 import { withoutPickerFilters } from "@/modules/database-model/relation-default-filter";
 import { withFlowletData } from "@/modules/document-model/flowlet-copy";
 import { isTagField } from "@/modules/shared/tag-field";
 import { embedPageId } from "@/modules/document-model/page-embed";
+import { publishedLibraryBlocks } from "@/modules/documents/page-blocks-server";
 import { parseAliases } from "@/modules/documents/page-aliases";
 import {
   applyHtml,
@@ -9,6 +13,7 @@ import {
   loadLive,
   newProjection,
   saveLive,
+  touchLive,
 } from "@/modules/document-model/shared-live";
 import { numberCell } from "@/modules/database-model/field-format";
 import { createHash } from "node:crypto";
@@ -195,7 +200,7 @@ const shareFileColumns = {
 async function sharedContentOf(token: string, pageId?: string, rowId?: string) {
   const s = await source(token, pageId, rowId);
   if (s.record) return await sharedRecordContent(token, s, s.record);
-  const fields = withoutPickerFilters(guestFields(s.fields, s.pages));
+  const fields = withoutConditionalRules(withoutPickerFilters(guestFields(s.fields, s.pages)));
   // Choices for relations: records of shared databases (title only).
   const related: Record<string, { id: string; cells: { title: string } }[]> =
     {};
@@ -245,7 +250,7 @@ async function sharedContentOf(token: string, pageId?: string, rowId?: string) {
     title: s.page.title,
     // Editors get placeholders for what they cannot see, so saving keeps it.
     html: await publishedHtml(
-      s.doc?.html || "",
+      s.role === "editor" ? s.doc?.html || "" : publishedLibraryBlocks(s.doc?.html || "", s.page.id, s.pages),
       token,
       s.pages,
       s.role === "editor" ? new Map() : undefined,
@@ -292,7 +297,7 @@ async function sharedContentOf(token: string, pageId?: string, rowId?: string) {
   };
 }
 async function sharedRecordContent(token: string, s: Awaited<ReturnType<typeof source>>, scope: RecordScope) {
-  const fields = withoutPickerFilters(recordWritableFields(scope));
+  const fields = withoutConditionalRules(withoutPickerFilters(recordWritableFields(scope)));
   const related: Record<string, { id: string; cells: { title: string } }[]> = {};
   // Only the files this record uses (modules/publishing/record-share.ts recordFile).
   const files = await flatMapAsync([...(await recordFileIds(scope))].slice(0, 500), async (fid) => {
@@ -337,7 +342,8 @@ async function validatedCells(
   fields: Field[],
   current: Row["cells"],
   // `allowed`: a shared record names the properties guests may write.
-  share: { token: string; pages: { id: string }[]; pageId: string; allowed?: Set<string> },
+  // `ruled`: the properties with the "Pflichtfeld" rules that count here.
+  share: { token: string; pages: { id: string }[]; pageId: string; allowed?: Set<string>; ruled: Field[] },
 ) {
   const patch = cellPatch.parse(input);
   const cells = { ...current };
@@ -431,7 +437,7 @@ async function validatedCells(
     }
   }
   // A required property keeps its value (#443).
-  const cleared = clearedRequired(fields, cells, current);
+  const cleared = clearedRequired(share.ruled, cells, current);
   if (cleared) throw new HttpError(400, requiredMessage(cleared));
   return cells;
 }
@@ -589,7 +595,14 @@ const guestCells = async (rowId: string, cells: Row["cells"], content?: string) 
     .update(rowsTable)
     .set({ cells: JSON.stringify(cells), ...(content !== undefined && { content }), version: sql`${rowsTable.version} + 1`, updated_at: nowText(), updated_by: null })
     .where(eq(rowsTable.id, rowId));
+// A rule with a condition on a property the link does not show (#1953) does
+// not count for its guests: a refusal would tell its value.
+function ruledForGuests(s: Source) {
+  const shown = new Set((s.record ? [s.record.titleField, ...s.record.shown] : guestFields(s.fields, s.pages)).flatMap((f) => (f ? [f.id] : [])));
+  return withoutHiddenRules(s.fields, new Set(s.fields.filter((f) => !shown.has(f.id)).map((f) => f.id)));
+}
 const cellShare = (token: string, s: Source) => ({
+  ruled: ruledForGuests(s),
   token,
   pages: s.pages,
   pageId: s.page.id,
@@ -605,7 +618,7 @@ const mutationInput = z.object({
 }).passthrough();
 export async function mutateSharedContent(token: string, input: Parameters<typeof mutationInput.parse>[0]) {
   const b = mutationInput.parse(input);
-  return await transaction(async () => {
+  const answer = await transaction(async () => {
     const s = await source(token, b.pageId, b.rowId);
     if (s.role === "viewer" || (b.action !== "comment" && s.role !== "editor"))
       throw new HttpError(403, "Dieser Link erlaubt diese Aktion nicht.");
@@ -630,7 +643,7 @@ export async function mutateSharedContent(token: string, input: Parameters<typeo
         id: rid,
         page_id: s.page.id,
         // Properties without a value get their default (#411); a guest is nobody's "Ersteller".
-        cells: JSON.stringify(withDefaults(s.fields, cells, { creator: null })),
+        cells: JSON.stringify(withDefaults(ruledForGuests(s), cells, { creator: null })),
         position: sql`(select coalesce(max(${rowsTable.position}), 0) + 1 from ${rowsTable} where ${rowsTable.page_id} = ${s.page.id})`,
         created_by: null,
         updated_by: null,
@@ -727,8 +740,13 @@ export async function mutateSharedContent(token: string, input: Parameters<typeo
     }
     return await sharedContent(token, b.pageId, b.rowId);
   });
+  // What the guest wrote is saved; the text goes only to an editor that knows it.
+  if (answer === OLDER_GUEST) throw new HttpError(409, OLDER_EDITOR);
+  return answer;
 }
 
+// The answer for a guest editor of before an update (modules/shared/document-format.ts).
+const OLDER_GUEST = Symbol("older editor");
 // Live editing (see modules/document-model/shared-live.ts). Without `update` it only pulls.
 async function liveSync(
   token: string,
@@ -745,6 +763,8 @@ async function liveSync(
       pgen: z.string().max(100).optional(),
       update: z.string().max(8_000_000).optional(),
       vector: z.string().max(100_000).optional(),
+      // What blocks the guest's editor knows (modules/shared/document-format.ts).
+      format: z.number().optional(),
     })
     .parse(input);
   const pages = linkTargets(s);
@@ -762,6 +782,9 @@ async function liveSync(
   const stored = await loadLive(key);
   const projected = async () => await publishedHtml(member.html, token, s.pages, new Map());
   let doc: Y.Doc, pgen: string;
+  // Whether the projection is as it is stored: an exchange that only asks
+  // then saves nothing.
+  let asStored = false;
   // A projection that has grown fat with the history of guest edits (Yjs
   // keeps what was deleted) starts afresh; guests simply resynchronise.
   // A new generation of the members' document (a version restored) keeps
@@ -774,7 +797,8 @@ async function liveSync(
     Y.applyUpdate(doc, stored.state);
     pgen = stored.pgen;
     // Member changes since the last exchange flow into the projection.
-    if (stored.source_html !== member.html || stored.generation !== member.generation) applyHtml(doc, await projected());
+    asStored = stored.source_html === member.html && stored.generation === member.generation;
+    if (!asStored) applyHtml(doc, await projected());
   }
   let sourceHtml = member.html;
   try {
@@ -794,6 +818,7 @@ async function liveSync(
         doc = new Y.Doc();
         Y.applyUpdate(doc, kept);
       } else {
+        asStored = false;
         // A link may grow a document only so far; what members wrote may
         // stay larger (the check is on growth, not on size).
         if (after.length > MAX_GUEST_DOCUMENT && after.length > before.length)
@@ -838,12 +863,15 @@ async function liveSync(
         }
       }
     }
-    await saveLive(key, {
-      state: Y.encodeStateAsUpdate(doc),
-      source_html: sourceHtml,
-      generation: member.generation,
-      pgen,
-    });
+    if (stored && asStored) await touchLive(key, stored);
+    else
+      await saveLive(key, {
+        state: Y.encodeStateAsUpdate(doc),
+        source_html: sourceHtml,
+        generation: member.generation,
+        pgen,
+      });
+    if (!knowsFormat(b.format) && newerLayouts(stateHtml(doc))) return OLDER_GUEST;
     const reset = !!b.pgen && b.pgen !== pgen;
     return {
       pgen,

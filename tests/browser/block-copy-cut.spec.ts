@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { blockMenuLevel } from "./block-menu";
 
 // "Kopieren" and "Ausschneiden" in the block menu (#263), for one block and
 // for chosen blocks, with their shortcuts and in the menu's search; the
@@ -46,7 +47,7 @@ test("copy and cut from the block menu, pasted as blocks into another page (#263
   await editor.getByText("Alpha").hover();
   await page.getByRole("button", { name: "Blockaktionen: Absatz · Alpha", exact: true }).click();
   // Copy and cut sit in the "Mehr" level.
-  await page.getByRole("menuitem", { name: "Mehr", exact: true }).click();
+  await blockMenuLevel(page);
   const copy = page.getByRole("menuitem", { name: "Kopieren", exact: true });
   const cut = page.getByRole("menuitem", { name: "Ausschneiden", exact: true });
   await expect(copy).toBeVisible();
@@ -73,8 +74,8 @@ test("copy and cut from the block menu, pasted as blocks into another page (#263
   await page.keyboard.type("copy");
   await expect(menu.getByRole("searchbox")).toHaveValue("copy");
   // A match from the "Mehr" level names it.
-  // (Duplizieren, a first-level match, comes first.)
-  await page.getByRole("menuitem", { name: "Kopieren · Mehr", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Kopieren · Mehr" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Kopieren · Mehr" }).click();
   await expect(toast(page, "3 Blöcke kopiert")).toBeVisible();
   data = await clipboard(page);
   expect(data.text.trim().split(/\s+/)).toEqual(["Titel", "Alpha", "Eins", "Zwei"]);
@@ -124,7 +125,7 @@ test("copy and cut from the block menu, pasted as blocks into another page (#263
   await editor.getByText("Bravo").hover();
   await page.getByRole("button", { name: "Blockaktionen: Absatz · Bravo", exact: true }).click();
   await page.getByRole("searchbox", { name: "Aktionen und Blocktypen suchen" }).fill("ausschneiden");
-  await page.getByRole("menuitem", { name: "Ausschneiden · Mehr", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Ausschneiden · Mehr/ }).click();
   await expect(toast(page, "1 Block ausgeschnitten")).toBeVisible();
   await expect(editor.getByText("Bravo")).toHaveCount(0);
   await expect(page.locator(".document-block-marked")).toHaveCount(0);
@@ -151,7 +152,7 @@ test("touch: the selection bar copies, its ⋯ menu copies and cuts (#263)", asy
   await editor.getByText("Titel").tap();
   await page.getByRole("button", { name: "Blockaktionen: Überschrift · Titel", exact: true }).tap();
   // The sheet has both entries too, in its "Mehr" level.
-  await page.getByRole("menuitem", { name: "Mehr", exact: true }).tap();
+  await blockMenuLevel(page);
   await expect(page.getByRole("menuitem", { name: "Kopieren", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Ausschneiden", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Mehrere auswählen", exact: true }).tap();
@@ -161,12 +162,31 @@ test("touch: the selection bar copies, its ⋯ menu copies and cuts (#263)", asy
   await bar.getByRole("button", { name: "Kopieren" }).tap();
   await expect(toast(page, "2 Blöcke kopiert")).toBeVisible();
   expect((await clipboard(page)).text).toContain("Alpha");
-  // ⋯ → Ausschneiden: both go.
+  // ⋯ → Ausschneiden: both go. The confirmation lies over the sheet's end.
+  await expect(toast(page, "2 Blöcke kopiert")).toHaveCount(0);
   await bar.getByRole("button", { name: "Weitere Aktionen" }).tap();
-  await page.getByRole("menuitem", { name: "Mehr", exact: true }).tap();
+  await blockMenuLevel(page);
   await page.getByRole("menuitem", { name: "Ausschneiden", exact: true }).tap();
   await expect(toast(page, "2 Blöcke ausgeschnitten")).toBeVisible();
   await expect(editor.getByText("Titel")).toHaveCount(0);
   await expect(editor.getByText("Alpha")).toHaveCount(0);
   await expect(editor.getByText("Bravo")).toBeVisible();
+});
+
+test("text selected across a list keeps its markers in plain text (#1949)", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse and keyboard.");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const source = await document(page, `Markieren ${Date.now()}`, "<p>Alpha</p><p>Bravo:</p><ul><li><p>Eins</p></li><li><p>Zwei</p></li></ul><ol><li><p>Drei</p></li><li><p>Vier</p></li></ol>");
+  await page.goto(`/#page=${source.id}`);
+  const editor = page.getByLabel("Dokumentinhalt", { exact: true });
+  await expect(editor.getByText("Vier")).toBeVisible({ timeout: 20_000 });
+  await editor.getByText("Alpha").click();
+  await page.keyboard.press("Home");
+  const last = (await editor.getByText("Vier").boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.click(last.x + last.width - 1, last.y + last.height / 2);
+  await page.keyboard.press("End");
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect.poll(async () => (await clipboard(page)).text.replace(/\r\n/g, "\n")).toBe("Alpha\n\nBravo:\n\n- Eins\n- Zwei\n\n1. Drei\n2. Vier");
 });

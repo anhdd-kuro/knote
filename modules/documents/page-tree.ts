@@ -7,14 +7,20 @@ import { visibleRows } from "@/modules/record-access/row-access";
 import { mapFileCell } from "@/modules/database-model/file-cells";
 import { quotaCheckpoint } from "@/modules/instance/workspace-quota";
 import { remapViewReferences } from "@/modules/database-model/view-references";
+import { hiddenFieldsFor, ruledFields } from "@/modules/record-access/field-access";
+import { copiedFields, copyDatabaseSettings, copyPdfTemplates, viewsWithout } from "@/modules/databases/database-copy";
+import { cleanRecordLayout, parseRecordLayout } from "@/modules/database-model/record-layout";
+import { copiedRequiredRules } from "@/modules/database-model/field-required";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
 import { readablePickerFilters } from "@/modules/database-model/relation-default-filter-server";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
 import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import { remapFlowletBindings } from "@/modules/document-model/flowlet-copy";
+import { remapLibraryNav } from "@/modules/document-model/page-blocks";
 import { movedViews } from "@/modules/shared/flowlet-surfaces";
-import { copyFileSync, mkdirSync, unlinkSync } from "node:fs";
+import { copyFileSync, mkdirSync, renameSync, unlinkSync } from "node:fs";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -36,7 +42,7 @@ import { linkFile } from "@/modules/files/file-links";
 import { pageUsesFile } from "@/modules/workspaces/file-usage";
 import { createPage } from "@/modules/workspaces/page-create";
 import { hiddenRecordPageIds } from "@/modules/databases/record-pages";
-import { cleanHtml, storedDocument } from "../document-model/document-server";
+import { cleanHtml, storedCleanDocument } from "@/modules/document-model/document-server";
 import { relationPairs, insertRelationPair } from "@/modules/database-model/relation-sync";
 import { copyDashboard, dashboardTiles } from "@/modules/document-model/dashboard-tiles";
 import { copyNotebook } from "@/modules/notebooks/notebook";
@@ -47,7 +53,8 @@ import { readableTemplateCells } from "@/modules/record-access/template-cells";
 import type { Identity, Page, Field, Row, View } from "@/modules/shared/types";
 import { flatMapAsync, forEachAsync } from "@/modules/shared/each-async";
 import { localUpload, publishUpload } from "@/modules/platform/storage";
-import { registerDuplicatePages } from "@/modules/workspaces/duplicate-pages";
+export { copyPlans, plannedId, type CopyPlan, type CopyPlans } from "@/modules/workspaces/duplicate-pages";
+import { copyPlans, plannedId, registerDuplicatePages } from "@/modules/workspaces/duplicate-pages";
 
 // duplicateSpace (modules/workspaces/workspace-lifecycle.ts) copies
 // through this registration instead of importing this module, so loading
@@ -60,12 +67,12 @@ const pageId = sql.placeholder("pageId");
 const pageFileIds = prepared(() => orm.select({ id: filesTable.id }).from(filesTable).where(eq(filesTable.page_id, pageId)).prepare("page_file_ids"));
 const pageFiles = prepared(() =>
   orm
-    .select({ id: filesTable.id, name: filesTable.name, mime: filesTable.mime, size: filesTable.size, in_folder: filesTable.in_folder })
+    .select({ id: filesTable.id, name: filesTable.name, mime: filesTable.mime, size: filesTable.size, content_key: filesTable.content_key, in_folder: filesTable.in_folder })
     .from(filesTable)
     .where(eq(filesTable.page_id, pageId))
     .prepare("page_files"),
 );
-const documentHtml = prepared(() => orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, pageId)).limit(1).prepare("document_html"));
+const documentHtml = prepared(() => orm.select({ html: documentsTable.html, state: documentsTable.state }).from(documentsTable).where(eq(documentsTable.page_id, pageId)).limit(1).prepare("document_html"));
 const setDocument = prepared(() =>
   orm
     .update(documentsTable)
@@ -76,14 +83,17 @@ const setDocument = prepared(() =>
 const setPosition = prepared(() =>
   orm.update(pagesTable).set({ position: sql`${sql.placeholder("position")}` }).where(eq(pagesTable.id, sql.placeholder("id"))).prepare("page_position"),
 );
+// A page and everything below it, the page first.
+export const pageTree = async (rootId: string) =>
+  await all<Page & { depth: number }>(
+    `WITH RECURSIVE tree(id,depth) AS (SELECT id,0 FROM pages WHERE id=? UNION ALL SELECT p.id,t.depth+1 FROM pages p JOIN tree t ON p.parent_id=t.id WHERE p.deleted_at IS NULL) SELECT p.*,t.depth FROM pages p JOIN tree t ON p.id=t.id ORDER BY t.depth,p.position`,
+    rootId,
+  );
 // Called inside the command transaction. Permission-check the complete source
 // tree before copying anything; never silently copy a restricted descendant.
 export async function duplicatePageTree(user: Identity, root: Page) {
   // Raw: WITH RECURSIVE, whole pages (they are copied column by column).
-  const tree = await all<Page & { depth: number }>(
-    `WITH RECURSIVE tree(id,depth) AS (SELECT id,0 FROM pages WHERE id=? UNION ALL SELECT p.id,t.depth+1 FROM pages p JOIN tree t ON p.parent_id=t.id WHERE p.deleted_at IS NULL) SELECT p.*,t.depth FROM pages p JOIN tree t ON p.id=t.id ORDER BY t.depth,p.position`,
-    root.id,
-  );
+  const tree = await pageTree(root.id);
   const copied = await duplicatePages(
     user,
     tree,
@@ -145,51 +155,38 @@ async function placeCopies(placements: CopyPlacement[]) {
     });
   }
 }
-// All roots share one reference map, so links and relations between roots also copy.
-// The caller owns the destination and SQL transaction; every source is read-checked.
-// `owner` is who the copy belongs to in the destination (the copier unless
-// someone else's starter content is copied, modules/workspaces/starter-content.ts): pages,
-// records, files and tags are made by them, while every source is still
-// read-checked as `user`.
-export async function duplicatePages(
+// What is read of the pages before anything is copied: which records, files
+// and properties come along as this person sees them, the ids their copies
+// get, and the texts with every reference pointing to the copies.
+// `newId`: the id of a page's, record's or file's copy; `each`: runs for
+// every page before its records are read (duplicatePages creates the copy).
+export async function readSources(
   user: Identity,
   tree: Page[],
   workspaceId: string,
-  spaceId: string,
-  root?: Page,
-  owner: Identity = user,
+  options: { root?: Page; spaces?: ReadonlyMap<string, string>; newId?: (source: string) => string; each?: (p: Page, copy: string) => Promise<void> },
 ) {
+  const { root, spaces, newId = () => id(), each } = options;
   // Pages below records hidden from the copier stay out with their records (#231).
   const hiddenBelow = await hiddenRecordPageIds(user, tree);
   if (hiddenBelow.size) tree = tree.filter((p) => p.id === root?.id || !hiddenBelow.has(p.id));
   // Every page must be readable, journals behind a PIN unlocked.
   await forEachAsync(tree, async (p) => await requireUnlocked(user, await requirePage(user, p.id)));
   const hiddenFiles = new Set(await flatMapAsync(tree, async (p) => [...await hiddenFileIds(user, p)]));
-  const quota = await quotaCheckpoint(workspaceId);
   const pageIds = new Map<string, string>(),
     rowIds = new Map<string, string>(),
-    fileIds = new Map<string, string>(),
-    createdFiles: string[] = [];
+    fileIds = new Map<string, string>();
   const sourceRows = new Map<
     string,
     (Omit<Row, "cells"> & { cells: string })[]
   >();
   const sourceFields = new Map<string, Field[]>();
+  // Properties the copier does not see stay out (#1992, modules/databases/database-copy.ts).
+  const hiddenFields = new Map<string, Set<string>>();
   for (const p of tree) {
-    pageIds.set(
-      p.id,
-      await createPage(
-        workspaceId,
-        spaceId,
-        owner.id,
-        p.id === root?.id ? `${p.title} ${ct("(Kopie)", "(copy)")}` : p.title,
-        p.kind,
-      ),
-    );
-    // Tags and property values (modules/documents/page-properties-server.ts).
-    await copyPageMeta(owner, p.id, { id: pageIds.get(p.id)!, workspace_id: workspaceId, space_id: spaceId });
-    if (p.journal_date)
-      await orm.update(pagesTable).set({ journal_date: p.journal_date }).where(eq(pagesTable.id, pageIds.get(p.id)!));
+    const copy = newId(p.id);
+    pageIds.set(p.id, copy);
+    await each?.(p, copy);
     if (p.kind === "database") {
       // Records hidden from the copier are not copied.
       const rs = await visibleRows(
@@ -202,14 +199,22 @@ export async function duplicatePages(
         ),
       );
       sourceRows.set(p.id, rs);
-      for (const r of rs) rowIds.set(r.id, id());
+      for (const r of rs) rowIds.set(r.id, newId(r.id));
+      // Views name record templates too (#2004).
+      for (const t of await all<{ id: string }>("SELECT id FROM row_templates WHERE page_id=?", p.id)) rowIds.set(t.id, newId(t.id));
       // For linked views of it in the copied documents (read ahead: the
       // HTML is rewritten synchronously below).
       const [d] = await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, p.id)).limit(1);
-      if (d) sourceFields.set(p.id, JSON.parse(d.fields));
+      if (d) {
+        const fields = storedFieldsSchema.parse(JSON.parse(d.fields));
+        sourceFields.set(p.id, fields);
+        const hidden = await hiddenFieldsFor(user, p, fields);
+        hidden.delete(fields[0]?.id);
+        hiddenFields.set(p.id, hidden);
+      }
     }
     for (const f of await pageFileIds().execute({ pageId: p.id }))
-      if (!hiddenFiles.has(f.id)) fileIds.set(f.id, id());
+      if (!hiddenFiles.has(f.id)) fileIds.set(f.id, newId(f.id));
   }
   // Files of other pages the copied ones show (#947, modules/files/file-links.ts): a
   // picture that was already in the workspace. The copy shows the same file,
@@ -222,7 +227,7 @@ export async function duplicatePages(
       if (hiddenFiles.has(f.id) || !(await pageUsesFile(p.workspace_id, p.id, f.id))) continue;
       if (!fileIds.has(f.id)) {
         const own = workspaceId !== p.workspace_id;
-        fileIds.set(f.id, own ? id() : f.id);
+        fileIds.set(f.id, own ? newId(f.id) : f.id);
         if (own) {
           adopted.set(f.id, p.id);
           continue;
@@ -238,10 +243,12 @@ export async function duplicatePages(
       .replace(/(\/?#page=)([\w-]+)/g, (match, prefix, pid) =>
         pageIds.has(pid) ? prefix + pageIds.get(pid) : match,
       );
+  // `fields`: the copy's properties; a cell of none of them (hidden from the
+  // copier) stays out, and the state of a clock the copy does not have.
   const rewriteCells = (value: string, fields: Field[]) =>
     JSON.stringify(
       Object.fromEntries(
-        Object.entries(JSON.parse(value)).map(([key, cell]) => {
+        Object.entries(JSON.parse(value)).filter(([key]) => fields.some((f) => f.id === key && f.type !== "sla")).map(([key, cell]) => {
           const field = fields.find((f) => f.id === key);
           if (field?.type === "relation" && Array.isArray(cell))
             return [key, cell.map((rid) => rowIds.get(rid) || rid)];
@@ -262,11 +269,55 @@ export async function duplicatePages(
         },
       );
       remapFlowletBindings(attribs, pageIds);
+      remapLibraryNav(attribs, pageIds, spaces);
       remapRecordValue(attribs, pageIds, rowIds);
       for (const key of ["href", "src"])
         if (attribs[key]) attribs[key] = rewrite(attribs[key]);
       return { tagName, attribs };
     });
+  // What the rewritten texts depend on: with the same print, the same text
+  // is rewritten the same way.
+  const print = () =>
+    createHash("sha256")
+      .update(JSON.stringify([pageIds, rowIds, fileIds, sourceFields, spaces ?? new Map()].map((m) => [...m])))
+      .digest("hex");
+  return { tree, hiddenFiles, pageIds, rowIds, fileIds, sourceRows, sourceFields, hiddenFields, links, adopted, rewrite, rewriteCells, rewriteHtml, print };
+}
+// All roots share one reference map, so links and relations between roots also copy.
+// The caller owns the destination and SQL transaction; every source is read-checked.
+// `owner` is who the copy belongs to in the destination (the copier unless
+// someone else's starter content is copied, modules/workspaces/starter-content.ts): pages,
+// records, files and tags are made by them, while every source is still
+// read-checked as `user`.
+export async function duplicatePages(
+  user: Identity,
+  tree: Page[],
+  workspaceId: string,
+  spaceId: string,
+  root?: Page,
+  owner: Identity = user,
+  // With a whole space copied: the copied spaces, for blocks that name one.
+  spaces?: ReadonlyMap<string, string>,
+) {
+  const plan = copyPlans.getStore()?.trees.get(root?.id ?? tree[0]?.space_id ?? "");
+  const quota = await quotaCheckpoint(workspaceId);
+  const createdFiles: string[] = [];
+  const source = await readSources(user, tree, workspaceId, {
+    root,
+    spaces,
+    newId: plan ? (from) => plannedId(plan.ids, from) : undefined,
+    each: async (p, copy) => {
+      await createPage(workspaceId, spaceId, owner.id, p.id === root?.id ? `${p.title} ${ct("(Kopie)", "(copy)")}` : p.title, p.kind, null, "tasks", copy);
+      // Tags and property values (modules/documents/page-properties-server.ts).
+      await copyPageMeta(owner, p.id, { id: copy, workspace_id: workspaceId, space_id: spaceId });
+      if (p.journal_date) await orm.update(pagesTable).set({ journal_date: p.journal_date }).where(eq(pagesTable.id, copy));
+    },
+  });
+  const { hiddenFiles, pageIds, rowIds, fileIds, sourceRows, hiddenFields, links, adopted, rewrite, rewriteCells } = source;
+  tree = source.tree;
+  // Texts made ready ahead, as long as they would still turn out the same.
+  const texts = plan?.texts.size && plan.print === source.print() ? plan.texts : undefined;
+  const rewriteHtml = (value: string) => texts?.get(value) ?? source.rewriteHtml(value);
   onTransactionRollback(() => {
     for (const path of createdFiles) {
       try {
@@ -305,7 +356,7 @@ export async function duplicatePages(
           // In no folder of its own page here.
           files.push(
             ...(await orm
-              .select({ id: filesTable.id, name: filesTable.name, mime: filesTable.mime, size: filesTable.size, in_folder: sql<number>`0` })
+              .select({ id: filesTable.id, name: filesTable.name, mime: filesTable.mime, size: filesTable.size, content_key: filesTable.content_key, in_folder: sql<number>`0` })
               .from(filesTable)
               .where(eq(filesTable.id, file))),
           );
@@ -315,8 +366,13 @@ export async function duplicatePages(
           dir = resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
         mkdirSync(dir, { recursive: true });
         const destination = resolve(dir, fid);
+        const ready = plan?.files.get(f.id);
+        if (ready && ready.key === (f.content_key ?? f.id)) {
+          renameSync(ready.path, destination);
+          plan!.files.delete(f.id);
+        }
         // Through the storage layer: the source may live only in the bucket.
-        copyFileSync((await localUpload(f.id)) ?? resolve(dir, f.id), destination);
+        else copyFileSync((await localUpload(f.id)) ?? resolve(dir, f.id), destination);
         createdFiles.push(destination);
         await publishUpload(fid);
         await orm.insert(filesTable).values({ id: fid, page_id: target, name: f.name, mime: f.mime, size: f.size, created_by: owner.id, in_folder: f.in_folder || 0 });
@@ -341,7 +397,10 @@ export async function duplicatePages(
         // Folders (#1658) are their files, copied above.
       } else if (p.kind === "document" || p.kind === "journal") {
         const [source] = await documentHtml().execute({ pageId: p.id });
-        const stored = storedDocument(rewriteHtml(source?.html || ""));
+        const html = rewriteHtml(source?.html || "");
+        // Nothing in it points to what is copied: its state as it is, else
+        // the one made ahead, else made now.
+        const stored = source?.state && html === source.html ? { html, state: source.state } : (plan?.documents.get(html) ?? storedCleanDocument(html));
         await setDocument().execute({ html: stored.html, state: stored.state, pageId: target });
         // Drawing blocks keep their ids: the copy gets their ink.
         await copyPageInk(p.id, target, undefined, owner.id, fileIds);
@@ -353,18 +412,26 @@ export async function duplicatePages(
             .where(eq(databasesTable.page_id, p.id))
             .limit(1)
         )[0]!;
-        await orm.update(databasesTable).set({ record_layout: source.record_layout || "{}" }).where(eq(databasesTable.page_id, target));
-        const fields = storedFieldsSchema.parse(JSON.parse(source.fields));
+        const hidden = hiddenFields.get(p.id) ?? new Set<string>();
+        const stored = storedFieldsSchema.parse(JSON.parse(source.fields));
+        const fields = copiedFields(stored, hidden);
+        await orm.update(databasesTable).set({
+          record_layout: hidden.size ? JSON.stringify(cleanRecordLayout(parseRecordLayout(JSON.parse(source.record_layout || "{}")), fields)) : source.record_layout || "{}",
+        }).where(eq(databasesTable.page_id, target));
         // Picker filters (#1709) without what the copier does not see.
-        const copied = (await readablePickerFilters(user, fields)).map((f) =>
-          f.relationPage ? copiedPickerFilter({ ...f, relationPage: pageIds.get(f.relationPage) || f.relationPage }, pageIds.has(f.relationPage) ? rowIds : undefined) : f,
+        // "Pflichtfeld" conditions (#1953) likewise.
+        const copied = copiedRequiredRules(
+          (await readablePickerFilters(user, copiedFields(await ruledFields(user, p, stored), hidden))).map((f) =>
+            f.relationPage ? copiedPickerFilter({ ...f, relationPage: pageIds.get(f.relationPage) || f.relationPage }, pageIds.has(f.relationPage) ? rowIds : undefined) : f,
+          ),
+          rowIds,
         );
         await orm.update(databasesTable).set({
           fields: JSON.stringify(copied),
           views: JSON.stringify(
             remapViewReferences(
-              movedViews<View>(JSON.parse(source.views), pageIds),
-              JSON.parse(source.fields),
+              viewsWithout(movedViews<View>(JSON.parse(source.views), pageIds), hidden),
+              fields,
               rowIds,
               sourceRows.get(p.id) || [],
             ),
@@ -399,10 +466,12 @@ export async function duplicatePages(
           // Drawing blocks of the record's document keep their ids (#812).
           await copyRecordInk({ page: p.id, row: r.id }, { page: target, row: rowIds.get(r.id)! }, null, owner.id, fileIds);
         }
+        const templates = new Map<string, string>();
         const rt = rowTemplatesTable;
-        for (const t of await orm.select({ name: rt.name, cells: rt.cells, html: rt.html, is_default: rt.is_default }).from(rt).where(eq(rt.page_id, p.id)))
+        for (const t of await orm.select({ id: rt.id, name: rt.name, cells: rt.cells, html: rt.html, is_default: rt.is_default }).from(rt).where(eq(rt.page_id, p.id)).orderBy(asc(rt.created_at))) {
+          templates.set(t.id, rowIds.get(t.id) || id());
           await orm.insert(rt).values({
-            id: id(),
+            id: templates.get(t.id)!,
             page_id: target,
             name: t.name,
             // Without the values of properties hidden from the copier.
@@ -411,6 +480,24 @@ export async function duplicatePages(
             is_default: t.is_default,
             created_by: owner.id,
           });
+        }
+        // Its settings (#1992) and PDF templates; what connects or shares it stays behind.
+        await copyDatabaseSettings({
+          source: p.id,
+          target,
+          owner: owner.id,
+          fields,
+          hidden,
+          otherWorkspace: workspaceId !== p.workspace_id,
+          spaces: new Map([[p.space_id, spaceId]]),
+          templates,
+          cells: (cells) => JSON.parse(rewriteCells(JSON.stringify(cells), fields)),
+        });
+        await copyPdfTemplates(p.id, target, workspaceId, owner.id, (logo) => {
+          const file = /^\/api\/files\/([\w-]+)$/.exec(logo)?.[1];
+          if (!file) return logo;
+          return fileIds.has(file) ? rewrite(logo) : hiddenFiles.has(file) || workspaceId !== p.workspace_id ? "" : logo;
+        });
         // Copied into another workspace: tag-backed properties use its tags (#79).
         if (workspaceId !== p.workspace_id) await reconcileTagFields(owner, target);
         const [form] = await orm
@@ -424,9 +511,14 @@ export async function duplicatePages(
             .values({ page_id: target, token: id(), enabled: 0, internal: form.internal, anonymous: form.anonymous, config: form.config });
       }
     }
+    // Relations of the pages to databases copied along (#1972): in this
+    // workspace the property and its database stay the same.
+    for (const p of tree)
+      if (p.workspace_id !== workspaceId)
+        await copyPageMeta(owner, p.id, { id: pageIds.get(p.id)!, workspace_id: workspaceId, space_id: spaceId }, { pages: pageIds, rows: rowIds });
     for (const link of links) await linkFile(fileIds.get(link.file)!, pageIds.get(link.page)!, owner.id);
     for (const pair of await relationPairs())
-      if (pageIds.has(pair.left_page) && pageIds.has(pair.right_page)) {
+      if (pageIds.has(pair.left_page) && pageIds.has(pair.right_page) && !hiddenFields.get(pair.left_page)?.has(pair.left_field) && !hiddenFields.get(pair.right_page)?.has(pair.right_field)) {
         const copied = {
           ...pair,
           id: id(),

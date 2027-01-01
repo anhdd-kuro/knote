@@ -35,24 +35,25 @@ The top right shows where the capture goes. You can choose:
 | a **database** | a new record; its default template applies, shorthand fills its properties |
 | a **journal** | appended to **today's entry** – if the day does not exist yet, Flowplan creates it |
 | a **page** | appended at its end, as a paragraph or a task – into the task list it ends with {since=0.14.3} |
+| a **book** or **chapter** | a [new page](/library#capture-into-a-book) {since=0.18.0} |
 | an existing **record** | the same in its text, found by title (server 0.17.1, next app) |
 
-The list only shows where you may write. Recently used targets come first; per profile the app starts with the last one.
+The list only shows where you may write, recent targets first; per profile the app starts with the last one.
 
 > [!NOTE]
 > **End-to-end encrypted spaces are not in the list.** The server cannot write into them, and the capture window has no keys. The list says how many pages are missing for that reason. For those, capture in the Flowplan window. Journals behind a PIN are left out too.
 
 **As a task** turns the first line into an open task, assigned to you or to the person from the text. It shows up at once under **My tasks**.
 
-It gets **no due date of its own** – only a date in the text (`today`, `tomorrow 3pm`) makes it due, shown as a **📅 Due** chip. Targets ticked before keep making tasks, no longer due today. {since=0.14.2}
+It gets **no due date of its own** – only a date in the text (`today`, `tomorrow 3pm`) makes it due, shown as a **📅 Due** chip. {since=0.14.2}
 
 The app remembers **As a task** per target, shown by *(remembered)*: tick it once for the journal and every capture there is a task until you untick it.
 
-Everything you capture into your own page **Tasks** of My tasks is a task, with the box ticked or not. There the box is ticked and greyed out, with *(always here)*. {since=0.12.5}
+Everything you capture into your own page **Tasks** of My tasks is a task: the box there is ticked and greyed out, with *(always here)*. {since=0.12.5}
 
 ## Shorthand in the text
 
-Flowplan reads what you type as you type and shows it as **chips** below the text – for example for “Write offer tomorrow 3pm #client @anna !high”:
+Flowplan shows what it reads as **chips** below the text, for “Write offer tomorrow 3pm #client @anna !high”:
 
 `Due: Tue, Oct 27, 3:00 PM` · `Tags: Client` · `Assignee: Anna Schmidt` · `Priority: High`
 
@@ -74,12 +75,13 @@ What a chip takes over disappears from the title. The **×** on a chip keeps the
 | Priority | `!hoch`, `!niedrig` · `!high`, `!urgent`, `!low` · `!haute`, `!basse` · `!1`–`!4`, `!!!`, `!!` | an option of a “Priority” select (or one with priority options) |
 | Linked record | `>094 - Højkant`, `>Højkant`, `>Project: 094 - Højkant` | a record of a relation that you may read {since=0.13.0} |
 
+Korean works too: `내일 15시`, `다음 주 월요일`, `12월 5일`. {since=0.18.0}
+
 A day without a time (`tomorrow`) also fills the end date of the calendar or timeline view with that day: an all-day entry, in calendar sync too. {since=0.14.1}
 
 - The due date goes into the first date property (first one named “Due”, “Fällig”, “Échéance” …). A time counts in your computer's time zone, also when the record is only sent later from the queue.
 - `#27` is a number, not a tag; `name@example.org` stays an e-mail address; an exclamation mark at the end of a sentence stays one, `!` and `!30m` are never priority.
 - Offline the window shows no chips; the shorthand is read when the capture is sent – with the day and time zone of capturing.
-- The server reads the shorthand, for all apps alike.
 
 ### Linking records with >
 

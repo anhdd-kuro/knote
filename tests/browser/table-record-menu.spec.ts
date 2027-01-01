@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 // A table row's right-click menu: "Symbol hinzufügen" (the record icon
 // dialog), "Eigenschaft bearbeiten" (a cell of that row opens in place) and
-// the row's keys beside "Duplizieren" and "Löschen": ⌘D / Ctrl+D and Delete
+// the row's keys beside "Duplizieren" and "In den Papierkorb": ⌘D / Ctrl+D and Delete
 // on the focused row. Also the "+" beside the view tabs with a name, the
 // "…" after the header's "+" (visible properties), "Neu"'s caret (templates,
 // empty record) and the select search's wording.
@@ -61,7 +61,7 @@ test("row menu: icon, edit a property in place, keys to duplicate and delete", a
   const duplicate = menu.getByRole("menuitem", { name: "Duplizieren", exact: true });
   await expect(duplicate).toHaveAttribute("aria-keyshortcuts", /D$/);
   await expect(duplicate.locator("kbd")).toHaveText(/D$/);
-  await expect(menu.getByRole("menuitem", { name: "Löschen", exact: true })).toHaveAttribute("aria-keyshortcuts", "Delete Backspace");
+  await expect(menu.getByRole("menuitem", { name: "In den Papierkorb", exact: true })).toHaveAttribute("aria-keyshortcuts", "Delete Backspace");
   await page.screenshot({ path: `test-results/table-record-menu-${info.project.name}.png` });
 
   // "Eigenschaft bearbeiten" → "Kurz": that cell's editor opens in the row.

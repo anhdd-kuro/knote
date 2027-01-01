@@ -8,7 +8,9 @@
 //   those of readable records whose sides the person may read.
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { inTransaction, transaction } from "@/modules/platform/db";
+import { parseDatabaseSettings } from "@/modules/shared/database-settings-schema";
+import { and, eq, exists, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
@@ -128,53 +130,111 @@ export async function cardsOfRows(settings: StudySettings, fields: Field[], rows
   return new Map(parsed.map(({ row, cells }) => [row.id, deriveCards(settings, fields, cells, needsDocument(settings, cells) ? documentHtml(row, docs.get(row.id)) : null)]));
 }
 // Brings the card index of a deck up to date with the records changed since
-// (or all of them after a change of the mapping).
-// An error puts the claimed marks back, so the next read tries again (no
-// transaction: a whole deck's rebuild would hold the writes of the instance).
+// (or all of them after a change of the mapping): in parts, each with its
+// marks in one transaction – an interrupted one leaves its marks for the
+// next reader, and whoever reads the deck meanwhile helps with the rest
+// instead of taking a half-filled index for the whole. Returns the number of
+// records read.
+const DRAIN_ROWS = 500;
 export async function drainStudyCards(pageId: string) {
-  const claimed = await orm.delete(studyDirtyTable).where(eq(studyDirtyTable.page_id, pageId)).returning({ row_id: studyDirtyTable.row_id });
-  if (!claimed.length) return 0;
-  try {
-    return await rebuild(pageId, claimed);
-  } catch (error) {
-    for (const part of chunks(claimed, 500))
-      await orm
-        .insert(studyDirtyTable)
-        .values(part.map((c) => ({ page_id: pageId, row_id: c.row_id })))
-        .onConflictDoNothing();
-    throw error;
+  for (let read = 0; ; ) {
+    const [next] = await orm.select({ row_id: studyDirtyTable.row_id }).from(studyDirtyTable).where(eq(studyDirtyTable.page_id, pageId)).orderBy(studyDirtyTable.row_id).limit(1);
+    if (!next) return read;
+    if (read) await nextTurn();
+    // The mark "" stands for the whole deck.
+    read += next.row_id === "" ? await wholeDeck(pageId) : await transaction(() => drainPart(pageId));
   }
 }
-async function rebuild(pageId: string, claimed: { row_id: string }[]) {
+// Others get a turn between the parts of a large deck.
+async function nextTurn() {
+  if (!inTransaction()) await new Promise((resolve) => setImmediate(resolve));
+}
+async function drainPart(pageId: string) {
+  // Locked in order (PostgreSQL): a second reader waits for the same records
+  // and finds them done.
+  const marked = (await orm.select({ row_id: studyDirtyTable.row_id }).from(studyDirtyTable)
+    .where(and(eq(studyDirtyTable.page_id, pageId), ne(studyDirtyTable.row_id, "")))
+    .orderBy(studyDirtyTable.row_id).limit(DRAIN_ROWS).for("update")).map((m) => m.row_id);
+  if (marked.length) await indexRecords(pageId, marked);
+  return marked.length;
+}
+// Every record of the deck, and those that only have a card left. The deck's
+// mark goes last, so that whoever reads it meanwhile, or after a restart,
+// starts here as well. The records get no marks of their own for it: a save
+// of several records would wait for some of them, and this for the save's
+// (PostgreSQL then ends one of the two).
+async function drainWhole(pageId: string) {
+  const [deck] = await orm.select({ settings: databasesTable.settings }).from(databasesTable).where(eq(databasesTable.page_id, pageId));
+  const settings = deck?.settings;
+  const records = await orm.select({ id: rowsTable.id }).from(rowsTable).where(eq(rowsTable.page_id, pageId));
+  const cards = await orm.selectDistinct({ id: studyCardsTable.row_id }).from(studyCardsTable).where(eq(studyCardsTable.page_id, pageId));
+  const ids = [...new Set([...records, ...cards].map((r) => r.id))].sort();
+  const whole = and(eq(studyDirtyTable.page_id, pageId), eq(studyDirtyTable.row_id, ""));
+  const marked = async () => (await orm.select({ id: studyDirtyTable.row_id }).from(studyDirtyTable).where(whole).for("update"))[0];
+  let read = 0;
+  do {
+    const part = ids.slice(read, read + DRAIN_ROWS);
+    const current = await transaction(async () => {
+      if (!(await marked())) return false;
+      if (part.length) await orm.select({ id: studyDirtyTable.row_id }).from(studyDirtyTable)
+        .where(and(eq(studyDirtyTable.page_id, pageId), inArray(studyDirtyTable.row_id, part)))
+        .orderBy(studyDirtyTable.row_id).for("update");
+      return await indexRecords(pageId, part, settings);
+    });
+    // Done by another process, or the mapping changed: whatever is still
+    // marked from the start.
+    if (!current) return read;
+    read += part.length;
+    await nextTurn();
+  } while (read < ids.length);
+  await transaction(async () => {
+    await marked();
+    const [now] = await orm.select({ settings: databasesTable.settings }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).for("update");
+    if (now?.settings === settings) await orm.delete(studyDirtyTable).where(whole);
+  });
+  return read;
+}
+// Readers of the same deck share one pass (not inside a transaction: on
+// SQLite the pass would wait for it).
+const passes = new Map<string, Promise<number>>();
+function wholeDeck(pageId: string) {
+  if (inTransaction()) return drainWhole(pageId);
+  const pass = passes.get(pageId) ?? drainWhole(pageId).finally(() => passes.delete(pageId));
+  passes.set(pageId, pass);
+  return pass;
+}
+// The cards of these records, in one transaction with their marks.
+// `expected`: only while these are the database's settings, else false.
+async function indexRecords(pageId: string, ids: string[], expected?: string) {
   const now = Date.now();
-  const [page] = await orm.select({ workspace_id: pagesTable.workspace_id }).from(pagesTable).where(eq(pagesTable.id, pageId)).limit(1);
-  const settings = page ? await deckSettings(pageId) : undefined;
-  const [raw] = await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).limit(1);
+  const [page] = await orm.select({ workspace_id: pagesTable.workspace_id }).from(pagesTable).where(eq(pagesTable.id, pageId));
+  const [raw] = await orm.select({ fields: databasesTable.fields, settings: databasesTable.settings }).from(databasesTable).where(eq(databasesTable.page_id, pageId));
+  if (expected !== undefined && raw?.settings !== expected) return false;
+  const settings = page && raw ? parseDatabaseSettings(raw.settings).study : undefined;
   if (!page || !settings || !raw) {
+    await orm.delete(studyDirtyTable).where(eq(studyDirtyTable.page_id, pageId));
     await orm.delete(studyCardsTable).where(eq(studyCardsTable.page_id, pageId));
     await orm
       .update(cardStatesTable)
       .set({ orphaned_at: now })
       .where(and(eq(cardStatesTable.page_id, pageId), isNull(cardStatesTable.orphaned_at)));
-    return claimed.length;
+    return true;
   }
-  const whole = claimed.some((c) => c.row_id === "");
-  const ids = whole ? undefined : [...new Set(claimed.map((c) => c.row_id))];
-  const rows = await rowsOf(pageId, ids);
+  if (!ids.length) return true;
+  await orm.delete(studyDirtyTable).where(and(eq(studyDirtyTable.page_id, pageId), inArray(studyDirtyTable.row_id, ids)));
+  // A record whose cells cannot be read has no cards; it must not keep the
+  // others of the deck from theirs.
+  const rows = (await rowsOf(pageId, ids)).filter((r) => {
+    try {
+      return !!JSON.parse(r.cells || "{}");
+    } catch {
+      return false;
+    }
+  });
   const derived = await cardsOfRows(settings, JSON.parse(raw.fields), rows);
-  const indexed = { row_id: studyCardsTable.row_id, sub: studyCardsTable.sub, kind: studyCardsTable.kind, content_hash: studyCardsTable.content_hash };
-  const existing = whole
-    ? await orm.select(indexed).from(studyCardsTable).where(eq(studyCardsTable.page_id, pageId))
-    : (
-        await Promise.all(
-          chunks(ids!, 500).map((part) =>
-            orm
-              .select(indexed)
-              .from(studyCardsTable)
-              .where(and(eq(studyCardsTable.page_id, pageId), inArray(studyCardsTable.row_id, part))),
-          ),
-        )
-      ).flat();
+  const existing = await orm.select({ row_id: studyCardsTable.row_id, sub: studyCardsTable.sub, kind: studyCardsTable.kind, content_hash: studyCardsTable.content_hash, position: studyCardsTable.position })
+    .from(studyCardsTable).where(and(eq(studyCardsTable.page_id, pageId), inArray(studyCardsTable.row_id, ids)));
+  const changed: (typeof studyCardsTable.$inferInsert)[] = [];
   const before = new Map(existing.map((e) => [cardKey(e.row_id, e.sub), e]));
   const position = new Map(rows.map((r) => [r.id, r.position]));
   const kept = new Set<string>();
@@ -187,45 +247,28 @@ async function rebuild(pageId: string, claimed: { row_id: string }[]) {
       const old = before.get(key);
       // The kind is not in the hash: a new card type with the same sides
       // must still reach the index (the weights of its part depend on it).
-      if (old?.content_hash !== hash || old.kind !== card.kind)
-        await orm
-          .insert(studyCardsTable)
-          .values({ page_id: pageId, row_id: rowId, sub: card.sub, kind: card.kind, position: at, content_hash: hash, created_at: now })
-          .onConflictDoUpdate({
-            target: [studyCardsTable.page_id, studyCardsTable.row_id, studyCardsTable.sub],
-            set: { kind: sql`excluded.kind`, position: sql`excluded.position`, content_hash: sql`excluded.content_hash` },
-          });
-      else
-        await orm
-          .update(studyCardsTable)
-          .set({ position: at })
-          .where(and(eq(studyCardsTable.page_id, pageId), eq(studyCardsTable.row_id, rowId), eq(studyCardsTable.sub, card.sub), ne(studyCardsTable.position, at)));
-      // A card that is back (restored from the trash, moved here, its
-      // sides filled again) finds its learning state again – within the
-      // page's workspace (a page without one has no state to find).
-      if (page.workspace_id !== null)
-        await orm
-          .update(cardStatesTable)
-          .set({ orphaned_at: null, page_id: pageId })
-          .where(
-            and(
-              eq(cardStatesTable.row_id, rowId),
-              eq(cardStatesTable.sub, card.sub),
-              eq(cardStatesTable.workspace_id, page.workspace_id),
-              or(isNotNull(cardStatesTable.orphaned_at), ne(cardStatesTable.page_id, pageId)),
-            ),
-          );
+      if (old?.content_hash !== hash || old.kind !== card.kind || old.position !== at)
+        changed.push({ page_id: pageId, row_id: rowId, sub: card.sub, kind: card.kind, position: at, content_hash: hash, created_at: now });
     }
-  for (const e of existing) {
-    if (kept.has(cardKey(e.row_id, e.sub))) continue;
-    await orm.delete(studyCardsTable).where(and(eq(studyCardsTable.page_id, pageId), eq(studyCardsTable.row_id, e.row_id), eq(studyCardsTable.sub, e.sub)));
-    // The state rests (§3.4): back within the deck, it lives on.
-    await orm
-      .update(cardStatesTable)
-      .set({ orphaned_at: now })
-      .where(and(eq(cardStatesTable.page_id, pageId), eq(cardStatesTable.row_id, e.row_id), eq(cardStatesTable.sub, e.sub), isNull(cardStatesTable.orphaned_at)));
+  for (const part of chunks(changed, 200))
+    await orm.insert(studyCardsTable).values(part).onConflictDoUpdate({
+      target: [studyCardsTable.page_id, studyCardsTable.row_id, studyCardsTable.sub],
+      set: { kind: sql`excluded.kind`, position: sql`excluded.position`, content_hash: sql`excluded.content_hash` },
+    });
+  for (const part of chunks(existing.filter((e) => !kept.has(cardKey(e.row_id, e.sub))), 200)) {
+    await orm.delete(studyCardsTable).where(and(eq(studyCardsTable.page_id, pageId),
+      or(...part.map((e) => and(eq(studyCardsTable.row_id, e.row_id), eq(studyCardsTable.sub, e.sub))))));
+    await orm.update(cardStatesTable).set({ orphaned_at: now }).where(and(eq(cardStatesTable.page_id, pageId), isNull(cardStatesTable.orphaned_at),
+      or(...part.map((e) => and(eq(cardStatesTable.row_id, e.row_id), eq(cardStatesTable.sub, e.sub))))));
   }
-  return claimed.length;
+  if (page.workspace_id !== null)
+    await orm.update(cardStatesTable).set({ orphaned_at: null, page_id: pageId }).where(and(
+      eq(cardStatesTable.workspace_id, page.workspace_id), inArray(cardStatesTable.row_id, ids),
+      or(isNotNull(cardStatesTable.orphaned_at), ne(cardStatesTable.page_id, pageId)),
+      exists(orm.select({ sub: studyCardsTable.sub }).from(studyCardsTable).where(and(
+        eq(studyCardsTable.page_id, pageId), eq(studyCardsTable.row_id, cardStatesTable.row_id), eq(studyCardsTable.sub, cardStatesTable.sub)))),
+    ));
+  return true;
 }
 export const chunks = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 // Records of the deck hidden from the person (others' private records).

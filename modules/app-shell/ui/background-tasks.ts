@@ -1,15 +1,10 @@
-import { reportError, deviceOffline, isTransient } from "@/modules/ui/ui/ui";
+import { deviceOffline, isTransient } from "@/modules/ui/ui/ui";
 import { loadDatabaseView, loadEditor, CATALOG_LOCALE } from "./lazy-views";
 import { parsePageLocation } from "@/modules/ui/page-location";
 import { loadCatalog } from "@/modules/templates/template-catalog-client";
 import { takeOverDeviceChoice } from "@/modules/document-model/discovery-panels-prefs";
 import { registerServiceWorker, checkOfflineOwner } from "@/modules/offline/ui/offline";
-export function runWorkspaceAction(action: Promise<unknown>) {
-  action.catch((cause) => {
-    if (cause instanceof Error && cause.name === "AbortError") return;
-    reportError(cause);
-  });
-}
+export { runWorkspaceAction } from "./workspace-action";
 
 export function backgroundFailure(operation: "refresh" | "preload" | "study sync" | "offline setup" | "discovery preferences" | "space key preload") {
   return (cause: unknown) => {

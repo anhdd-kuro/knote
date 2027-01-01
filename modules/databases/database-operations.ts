@@ -7,9 +7,10 @@ import { createHash } from "node:crypto";
 import { one, run, id, nowText, sql } from "@/modules/platform/db";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
-import { assertFieldsWritable } from "@/modules/record-access/field-access";
+import { assertFieldsWritable, ruledFields } from "@/modules/record-access/field-access";
 import { parentField } from "@/modules/database-model/subtasks";
 import { HttpError } from "@/modules/platform/http-error";
+import { mapRecordValues, recordValueHtml } from "@/modules/document-model/record-value-node";
 import { replaceRowDocument } from "@/modules/document-model/row-document";
 import { colorOptions } from "@/modules/database-model/option-colors";
 import type { CommandRunner } from "@/modules/platform/command-runner";
@@ -217,10 +218,17 @@ export async function bulkRows(
     operation === "update"
       ? (await validateCellPatch(user, page, fields, input.cells))
       : null;
-  const snapshotId = await databaseSnapshot(user, page),
-    mapping = new Map(source.map((r) => [r.id, id()]));
+  // Several records at once: a version of the database to go back to. One
+  // record – Delete and Duplicate in its menu – as row.update and row.delete
+  // do it: a version per editing session, the record itself is in the trash.
+  const snapshotId = source.length > 1 ? await databaseSnapshot(user, page) : undefined;
+  if (source.length <= 1) await autoDatabaseSnapshot(user, page);
+  const mapping = new Map(source.map((r) => [r.id, id()]));
   // Required properties (#443): none of the records loses its value.
-  if (patch) for (const row of source) assertRequiredKept(fields, patch, JSON.parse(row.cells));
+  if (patch) {
+    const ruled = await ruledFields(user, page, fields);
+    for (const row of source) assertRequiredKept(ruled, patch, JSON.parse(row.cells));
+  }
   for (const row of source) {
     if (operation === "update") {
       const cells = { ...JSON.parse(row.cells), ...patch };
@@ -275,7 +283,13 @@ export async function bulkRows(
           "",
       );
       // Its drawing blocks (#812) get ids of their own with a copy of the ink.
-      const { html, ids } = rekeyInkBlocks(original, newDrawBlockId);
+      const { html: rekeyed, ids } = rekeyInkBlocks(original, newDrawBlockId);
+      // Its own values in the text (#2006) are the copy's; those of another
+      // record duplicated along are that copy's, as relations are.
+      const html = mapRecordValues(rekeyed, (ref) => {
+        const copy = ref && mapping.get(ref.rowId);
+        return copy ? recordValueHtml({ ...ref, pageId, rowId: copy }) : null;
+      });
       await replaceRowDocument(rid, html, user.id);
       if (ids.size) await copyRecordInk({ page: pageId, row: row.id }, { page: pageId, row: rid }, ids, user.id);
     }
@@ -289,7 +303,7 @@ export async function bulkRows(
       : [];
   return {
     count: source.length,
-    snapshotId,
+    ...(!!snapshotId && { snapshotId }),
     ...(operation === "duplicate" && { ids: copies.map((copy) => copy.id), copies }),
   };
 }

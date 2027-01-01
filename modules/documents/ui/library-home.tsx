@@ -17,8 +17,9 @@ import { PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { SpaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { relativeTime } from "@/modules/ui/ui/format";
-import { BookCard, Snippet, WhoCanSee } from "./library-view";
+import { Snippet, WhoCanSee } from "./library-view";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
+import { BookCard } from "./library-parts";
 import { SearchFailed } from "@/modules/ui/ui/load-state";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { bookNavigation, libraryHash, libraryShelves, readingNow, type LibraryShelf } from "@/modules/document-model/library";
@@ -116,8 +117,8 @@ export default function LibraryHome({
           icon={<Books />}
           title={t("Noch keine Regale", "No shelves yet")}
           text={t(
-            "Stelle einen Bereich unter „Bereich bearbeiten …“ auf „Als Bibliothek anzeigen“: Er wird hier ein Regal, seine Seiten oben im Bereich sind die Bücher.",
-            "Switch a space to “Show as library” in “Edit space …”: it becomes a shelf here, the pages at the top of the space are its books.",
+            "Stelle einen Bereich unter „Bereichseinstellungen …“ auf „Als Bibliothek anzeigen“: Er wird hier ein Regal, seine Seiten oben im Bereich sind die Bücher.",
+            "Switch a space to “Show as library” in “Space settings …”: it becomes a shelf here, the pages at the top of the space are its books.",
           )}
         />
       )}

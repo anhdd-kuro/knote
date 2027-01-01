@@ -1,4 +1,5 @@
 "use client";
+import { RecordOverHost } from "@/modules/screens/ui/record-over-host";
 declare global {
   interface Window { __flowplanWorkspaceRenders?: number }
 }
@@ -43,6 +44,7 @@ import {
   PresentHost,
   Presentation,
   UiThemeStyle,
+  TabSetsMenu,
 } from "./lazy-views";
 import { FlowletEditorHost } from "@/modules/flowlets/ui/flowlet-editor-host";
 import { showOnDisplay } from "@/modules/ui/ui/show-on-display";
@@ -254,7 +256,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
     return out;
   }, [boot.pages, screen, pageId]);
   const treeFolds = useTreeFolds({ core, env, view, revealedRecords });
-  const sidebarPlaces = useSidebarPlaces({ core, dialogs, env, frames, navigation, places, prefs, sidebarTabState, view });
+  const sidebarPlaces = useSidebarPlaces({ showChatWorkspace: addressNav.showChatWorkspace, core, dialogs, env, frames, navigation, places, prefs, sidebarTabState, view });
   const treeBranchState = useTreeBranch({ core, env, preload, spaceOrder, treeFolds, treeUi, view });
   const { branchPage, branchRef } = treeBranchState;
   branchRef.current = branchPage ? branchPage.id : null;
@@ -472,6 +474,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
           >
         {tabBars && tabs.layout && (
           <TabBar
+            end={<TabSetsMenu tabs={tabs} workspaceId={boot.workspace.id} sets={boot.tabSets ?? []} act={act} />}
             tabs={tabs}
             frame={tabs.layout.frames[0]}
             index={0}
@@ -572,6 +575,7 @@ export default function WorkspaceApp(props: WorkspaceAppProps) {
     </DatabaseLabelsContext.Provider>
     </TagOptionsContext.Provider>
     <FlowletEditorHost />
+    <RecordOverHost onChanged={refresh} onError={notifyError} userId={boot.user.id} members={boot.members} pages={activePages} ai={uiAi} favoriteRows={boot.favoriteRows} />
     </AiProvider>
     </WorkspaceQueryScope>
   );

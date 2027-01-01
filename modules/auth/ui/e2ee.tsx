@@ -9,6 +9,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { LockKey, LockKeyOpen, Printer, DownloadSimple, Warning } from "@phosphor-icons/react";
 import { Modal, download, reportError } from "@/modules/ui/ui/ui";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, StatusBadge } from "@/modules/ui/ui/form-primitives";
@@ -23,7 +24,7 @@ import {
   decryptedTitle,
   loadIdentity,
   lockSoon,
-  newRecoveryKey,
+  prepareRecoveryKey,
   openSpace,
   openedSpace,
   prepareIdentity,
@@ -60,14 +61,56 @@ function recoverySheet(key: string, t: (de: string, en: string) => string) {
     ),
   ].join("\n");
 }
+// The recovery key is shown this once: kept (downloaded, printed) and
+// ticked first, only then does the button store anything.
+function RecoveryKeyStep({ recoveryKey, warning, text, button, busy, error, onStored }: { recoveryKey: string; warning: string; text: string; button: string; busy: boolean; error?: string; onStored: () => void }) {
+  const t = useT();
+  const [kept, setKept] = useState(false);
+  const print = () => {
+    const win = window.open("", "_blank", "noopener=no,width=640,height=480");
+    if (!win) return;
+    const pre = win.document.createElement("pre");
+    pre.style.cssText = "font:16px/1.6 monospace;white-space:pre-wrap;padding:24px";
+    pre.textContent = recoverySheet(recoveryKey, t);
+    win.document.body.append(pre);
+    win.print();
+  };
+  return (
+    <div className="e2ee-form">
+      <p className="e2ee-warning" role="alert">
+        <Warning size={18} weight="fill" />
+        {warning}
+      </p>
+      <p>{text}</p>
+      <code className="e2ee-recovery" data-testid="recovery-key">
+        {recoveryKey}
+      </code>
+      <div className="e2ee-actions">
+        <button type="button" className="button" onClick={() => download("flowplan-recovery-key.txt", recoverySheet(recoveryKey, t))}>
+          <DownloadSimple size={16} /> {t("Herunterladen", "Download")}
+        </button>
+        <button type="button" className="button" onClick={print}>
+          <Printer size={16} /> {t("Drucken", "Print")}
+        </button>
+      </div>
+      <label className="checkbox-label">
+        <input type="checkbox" checked={kept} onChange={(e) => setKept(e.target.checked)} />
+        {t("Ich habe den Wiederherstellungsschlüssel sicher aufbewahrt.", "I have stored the recovery key safely.")}
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="button primary" disabled={!kept || busy} onClick={onStored}>
+        {button}
+      </button>
+    </div>
+  );
+}
 export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone?: () => void }) {
   const t = useT();
   const [passphrase, setPassphrase] = useState(""),
     [repeat, setRepeat] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareIdentity>> | null>(null),
-    [kept, setKept] = useState(false);
+    [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareIdentity>> | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -75,19 +118,9 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
       setPassphrase("");
       setRepeat("");
       setPrepared(null);
-      setKept(false);
       setError("");
     }
   }
-  const print = (key: string) => {
-    const win = window.open("", "_blank", "noopener=no,width=640,height=480");
-    if (!win) return;
-    const pre = win.document.createElement("pre");
-    pre.style.cssText = "font:16px/1.6 monospace;white-space:pre-wrap;padding:24px";
-    pre.textContent = recoverySheet(key, t);
-    win.document.body.append(pre);
-    win.print();
-  };
   return (
     <Modal sheet open={open} onClose={onClose} title={t("Verschlüsselung einrichten", "Set up encryption")}>
       {!prepared ? (
@@ -135,49 +168,29 @@ export function E2eeSetupDialog({ open, onClose, onDone }: { open: boolean; onCl
           </button>
         </form>
       ) : (
-        <div className="e2ee-form flex flex-col gap-fixed-12">
-          <p className="e2ee-warning flex gap-fixed-8 items-start m-[0] p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)] rounded-[theme(--spacing-fixed-8)]" role="alert">
-            <Warning size={18} weight="fill" />
-            {t(
-              "Wenn du Passphrase und Wiederherstellungsschlüssel verlierst, sind deine verschlüsselten Daten verloren. Niemand kann sie wiederherstellen.",
-              "If you lose both the passphrase and the recovery key, your encrypted data is lost. Nobody can restore it.",
-            )}
-          </p>
-          <p>{t("Dein Wiederherstellungsschlüssel:", "Your recovery key:")}</p>
-          <code className="e2ee-recovery block p-fixed-12 [background:var(--surface)] [font-family:var(--font-mono)] [font-size:var(--text-base)] [letter-spacing:0.04em] break-all [user-select:all]" data-testid="recovery-key">
-            {prepared.recoveryKey}
-          </code>
-          <div className="e2ee-actions flex flex-wrap gap-fixed-8">
-            <button type="button" className="button" onClick={() => download("flowplan-recovery-key.txt", recoverySheet(prepared.recoveryKey, t))}>
-              <DownloadSimple size={16} /> {t("Herunterladen", "Download")}
-            </button>
-            <button type="button" className="button" onClick={() => print(prepared.recoveryKey)}>
-              <Printer size={16} /> {t("Drucken", "Print")}
-            </button>
-          </div>
-          <label className="checkbox-label">
-            <input type="checkbox" checked={kept} onChange={(e) => setKept(e.target.checked)} />
-            {t("Ich habe den Wiederherstellungsschlüssel sicher aufbewahrt.", "I have stored the recovery key safely.")}
-          </label>
-          {error && <p className="form-error text-danger [font-size:var(--text-md)] wrap-anywhere" role="alert">{error}</p>}
-          <button
-            className="button primary"
-            disabled={!kept || busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await prepared.commit();
-                onClose();
-                onDone?.();
-              } catch (err) {
-                setError(accountMessage(err));
-              }
+        <RecoveryKeyStep
+          recoveryKey={prepared.recoveryKey}
+          warning={t(
+            "Wenn du Passphrase und Wiederherstellungsschlüssel verlierst, sind deine verschlüsselten Daten verloren. Niemand kann sie wiederherstellen.",
+            "If you lose both the passphrase and the recovery key, your encrypted data is lost. Nobody can restore it.",
+          )}
+          text={t("Dein Wiederherstellungsschlüssel:", "Your recovery key:")}
+          button={t("Einrichtung abschließen", "Finish setup")}
+          busy={busy}
+          error={error}
+          onStored={async () => {
+            setBusy(true);
+            try {
+              await prepared.commit();
+              onClose();
+              onDone?.();
+            } catch (err) {
+              setError((err as Error).message);
+            } finally {
               setBusy(false);
-            }}
-          >
-            {t("Einrichtung abschließen", "Finish setup")}
-          </button>
-        </div>
+            }
+          }}
+        />
       )}
     </Modal>
   );
@@ -232,6 +245,7 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
   const t = useT();
   const [mode, setMode] = useState<"passphrase" | "recovery">("passphrase"),
     [passphrase, setPassphrase] = useState(""),
+    [repeat, setRepeat] = useState(""),
     [recovery, setRecovery] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -241,6 +255,7 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
     setWasOpen(open);
     if (!open) {
       setPassphrase("");
+      setRepeat("");
       setRecovery("");
       setError("");
       setMode("passphrase");
@@ -262,6 +277,7 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
               else {
                 if (passphrase.length < MIN_PASSPHRASE)
                   throw new AuthNotice(t(`Die Passphrase braucht mindestens ${MIN_PASSPHRASE} Zeichen.`, `The passphrase needs at least ${MIN_PASSPHRASE} characters.`));
+                if (passphrase !== repeat) throw new Error(t("Die Passphrasen stimmen nicht überein.", "The passphrases do not match."));
                 await recover(recovery, passphrase, change);
               }
             };
@@ -291,6 +307,12 @@ export function E2eeUnlockDialog({ open, onClose, onDone }: { open: boolean; onC
               required
             />
           </label>
+          {mode === "recovery" && (
+            <label>
+              {t("Passphrase wiederholen", "Repeat passphrase")}
+              <PasswordInput autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
+            </label>
+          )}
           <p className="muted">
             {t(
               `Entsperrt bleibt es nur in diesem Tab und sperrt sich nach ${autoLockMinutes()} Minuten ohne Aktivität.`,
@@ -403,9 +425,13 @@ export function EncryptedSpaceMembers({ spaceId, userId, open, onClose, onChange
                   <button
                     className="text-button danger"
                     disabled={busy}
-                    onClick={() =>
-                      run(() => removeMember(spaceId, h.userId))
-                    }
+                    onClick={async () => {
+                      const me = h.userId === userId;
+                      const ask = me
+                        ? t("Bereich verlassen? Du kannst seine Inhalte danach nicht mehr lesen; hinein kommst du nur, wenn dich jemand neu aufnimmt.", "Leave the space? You can no longer read its content afterwards; you only get back in when someone adds you again.")
+                        : t(`${h.name} aus dem Bereich entfernen? Die Person kann seine Inhalte danach nicht mehr öffnen.`, `Remove ${h.name} from the space? The person can no longer open its content afterwards.`);
+                      if (await confirmDanger(ask, me ? t("Verlassen", "Leave") : t("Entfernen", "Remove"))) await run(() => removeMember(spaceId, h.userId));
+                    }}
                   >
                     {h.userId === userId ? t("Bereich verlassen", "Leave space") : t("Entfernen", "Remove")}
                   </button>
@@ -476,7 +502,8 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
   const [dialog, setDialog] = useState<"setup" | "unlock" | "passphrase" | "recovery" | null>(null),
     [current, setCurrent] = useState(""),
     [next, setNext] = useState(""),
-    [recoveryKey, setRecoveryKey] = useState(""),
+    [repeat, setRepeat] = useState(""),
+    [prepared, setPrepared] = useState<Awaited<ReturnType<typeof prepareRecoveryKey>> | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [change, changeDialog] = useIdentityChange();
@@ -486,7 +513,13 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
     setDialog(null);
     setCurrent("");
     setNext("");
-    setRecoveryKey("");
+    setRepeat("");
+    setPrepared(null);
+  };
+  // Closed after the new key was shown: whoever wrote it down has to know.
+  const closeRecovery = () => {
+    if (prepared) setMessage(t("Nichts geändert: Der bisherige Wiederherstellungsschlüssel gilt weiter.", "Nothing changed: the previous recovery key still works."));
+    close();
   };
   const act = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -570,6 +603,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
           onSubmit={(e) => {
             e.preventDefault();
             if (next.length < MIN_PASSPHRASE) return onError(t(`Die Passphrase braucht mindestens ${MIN_PASSPHRASE} Zeichen.`, `The passphrase needs at least ${MIN_PASSPHRASE} characters.`));
+            if (next !== repeat) return onError(t("Die Passphrasen stimmen nicht überein.", "The passphrases do not match."));
             return act(async () => {
               await changePassphrase(current, next, change);
               setMessage(t("Die Passphrase wurde geändert.", "The passphrase was changed."));
@@ -585,22 +619,31 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             {t("Neue Passphrase", "New passphrase")}
             <PasswordInput autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />
           </label>
+          <label>
+            {t("Passphrase wiederholen", "Repeat passphrase")}
+            <PasswordInput autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
+          </label>
           <button className="button primary" disabled={busy}>
             {t("Ändern", "Change")}
           </button>
         </form>
       </Modal>
-      <Modal sheet open={dialog === "recovery"} onClose={close} title={t("Neuer Wiederherstellungsschlüssel", "New recovery key")}>
-        {recoveryKey ? (
-          <div className="e2ee-form flex flex-col gap-fixed-12">
-            <code className="e2ee-recovery block p-fixed-12 [background:var(--surface)] [font-family:var(--font-mono)] [font-size:var(--text-base)] [letter-spacing:0.04em] break-all [user-select:all]">{recoveryKey}</code>
-            <button type="button" className="button" onClick={() => download("flowplan-recovery-key.txt", recoverySheet(recoveryKey, t))}>
-              <DownloadSimple size={16} /> {t("Herunterladen", "Download")}
-            </button>
-            <button className="button primary" onClick={close}>
-              {t("Fertig", "Done")}
-            </button>
-          </div>
+      <Modal sheet open={dialog === "recovery"} onClose={closeRecovery} title={t("Neuer Wiederherstellungsschlüssel", "New recovery key")}>
+        {prepared ? (
+          <RecoveryKeyStep
+            recoveryKey={prepared.recoveryKey}
+            warning={t("Erst mit „Schlüssel ersetzen“ gilt der neue Schlüssel; der bisherige funktioniert danach nicht mehr.", "The new key only counts once you choose “Replace the key”; the previous one no longer works afterwards.")}
+            text={t("Dein neuer Wiederherstellungsschlüssel:", "Your new recovery key:")}
+            button={t("Schlüssel ersetzen", "Replace the key")}
+            busy={busy}
+            onStored={() =>
+              void act(async () => {
+                await prepared.commit(change);
+                setMessage(t("Der Wiederherstellungsschlüssel wurde ersetzt.", "The recovery key was replaced."));
+                close();
+              })
+            }
+          />
         ) : (
           <form
             method="post"
@@ -608,7 +651,7 @@ export function E2eeKeySettings({ userId, onError }: { userId: string; onError: 
             className="e2ee-form flex flex-col gap-fixed-12"
             onSubmit={(e) => {
               e.preventDefault();
-              return act(async () => setRecoveryKey(await newRecoveryKey(current, change)));
+              return act(async () => setPrepared(await prepareRecoveryKey(current)));
             }}
           >
             <label>

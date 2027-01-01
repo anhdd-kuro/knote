@@ -2,10 +2,12 @@
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { observeOfflineRead } from "./offline-read";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { ANDROID_APK_URL, APP_STORE_URL, DOWNLOAD_URL } from "@/modules/shared/app-links";
 import { friendlyError } from "@/modules/ui/ui/ui";
 import { useId, useRef, useState, type ReactNode } from "react";
+import { anyChatDrafts } from "@/modules/chat/chat-drafts";
 import { forgetChatDrafts } from "@/modules/shared/chat-device-texts";
 import { CircleNotch } from "@phosphor-icons/react";
 import { ago } from "@/modules/ui/ui/format";
@@ -244,6 +246,11 @@ export function OfflineSettings({
     await follow();
   }
   async function disable() {
+    const ask = t(
+      "Offline-Kopien entfernen? Chat-Nachrichten, die auf diesem Gerät noch nicht gesendet sind, gehen dabei verloren.",
+      "Remove the offline copies? Chat messages not yet sent from this device are lost with them.",
+    );
+    if (anyChatDrafts() && !(await confirmDanger(ask, t("Entfernen", "Remove")))) return;
     setBusy(true);
     try {
       await disableOffline();
@@ -642,8 +649,8 @@ export function OfflineSettings({
             <SettingRow
               label={t("Offline-Kopien entfernen", "Remove offline copies")}
               description={t(
-                "Löscht die Kopien auf diesem Gerät. Du kannst sie jederzeit neu laden.",
-                "Deletes the copies on this device. You can load them again at any time.",
+                "Löscht die Kopien auf diesem Gerät und Chat-Nachrichten, die hier noch nicht gesendet sind. Die Kopien kannst du jederzeit neu laden.",
+                "Deletes the copies on this device and chat messages not yet sent from here. You can load the copies again at any time.",
               )}
             >
               <button

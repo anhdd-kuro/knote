@@ -5,7 +5,6 @@
 // database page stays as small as it was. Which entries it has decides
 // modules/databases/column-fit.ts headerMenuOptions; the actions are the view's own
 // (modules/screens/ui/database-view.tsx).
-import { useSubscription } from "@/modules/ui/ui/effects";
 import {
   ArrowsClockwise, ArrowsOutLineHorizontal, ArrowLineLeft, ArrowLineRight, Copy, EyeSlash, Funnel, PencilSimple, PushPin, PushPinSlash, Rows, SortAscending,
   SortDescending, Sigma, Table, Trash,
@@ -86,16 +85,6 @@ export default function ColumnHeaderMenu({
   onClose: () => void;
 }) {
   const t = useT();
-  // Back to the header (or wherever the focus was) when the menu closes
-  // without moving it, e.g. with Escape.
-  useSubscription(() => {
-    const before = document.activeElement;
-    return () => {
-      requestAnimationFrame(() => {
-        if (before?.isConnected && (before instanceof HTMLElement || (globalThis.SVGElement && before instanceof SVGElement)) && (!document.activeElement || document.activeElement === document.body)) before.focus({ preventScroll: true });
-      });
-    };
-  }, []);
   const can = headerMenuOptions({ fieldChanges, viewEditable, canHide });
   const items: ContextMenuItem[] = [];
   const group = (list: ContextMenuItem[]) => {

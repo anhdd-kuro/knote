@@ -27,7 +27,7 @@ import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { imageFileId } from "@/modules/ui/page-appearance";
 import { formatDateValue } from "@/modules/shared/date-values";
-import { contextOf, isComputedProperty, isEmptyValue, propertyText, type PagePropertyDef, type PageTag, type WorkspaceTaxonomy } from "@/modules/document-model/page-properties";
+import { contextOf, isInfoProperty, isLinkProperty, isEmptyValue, propertyText, type PagePropertyDef, type PageTag, type WorkspaceTaxonomy } from "@/modules/document-model/page-properties";
 import {
   cardDate,
   cardFieldsOf,
@@ -40,11 +40,13 @@ import {
   spaceAncestors,
   spaceDescendants,
   SUBSPACE_DEPTH,
+  subspaceHash,
   wikiLists,
   type CardFields,
   type ListSort,
   type Overview,
 } from "@/modules/workspaces/subspace-tree";
+import { libraryHash } from "@/modules/document-model/library";
 import type { Page, Space } from "@/modules/shared/types";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import type { JsonValue } from "@/modules/shared/json-value";
@@ -131,7 +133,7 @@ export default function SubspaceOverview({ space, spaces, pages, taxonomy, membe
             ))}
           </div>
           {(canManage || canEdit) && (
-            <button type="button" className="icon-button" title={t("Unterbereich bearbeiten …", "Edit sub-space …")} aria-label={t("Unterbereich bearbeiten …", "Edit sub-space …")} onClick={onSettings}>
+            <button type="button" className="icon-button" title={t("Bereichseinstellungen …", "Space settings …")} aria-label={t("Bereichseinstellungen …", "Space settings …")} onClick={onSettings}>
               <GearSix size={18} />
             </button>
           )}
@@ -241,7 +243,7 @@ function Wiki({ pinned, children, top, pages, space, spaces, canEdit, pinnedSet,
                     <section key={child.id} className="subspace-card p-[theme(--spacing-fixed-14)_theme(--spacing-fixed-16)] [background:var(--surface)]" aria-label={child.name}>
                       <a
                         className="subspace-card-head flex items-center gap-fixed-8 [font-weight:600] [text-decoration:none]"
-                        href={`#space/${child.id}`}
+                        href={`#${child.library ? libraryHash(child.id) : subspaceHash(child.id)}`}
                         onClick={(e) => {
                           e.preventDefault();
                           onOpenSpace(child.id);
@@ -329,7 +331,7 @@ function Cards({
   // What the cards show (#858): the sub-space's choice, at once while it saves.
   const [chosen, setChosen] = useState<CardFields | null>(null);
   const fields = chosen ?? cardFieldsOf(space.card_fields);
-  const defs = useMemo(() => contextOf(taxonomy?.properties ?? [], space.id).filter((d) => !isComputedProperty(d.type)), [taxonomy, space.id]);
+  const defs = useMemo(() => contextOf(taxonomy?.properties ?? [], space.id).filter((d) => !isInfoProperty(d.type)), [taxonomy, space.id]);
   const shownDefs = fields.properties.flatMap((id) => defs.filter((d) => d.id === id));
   const tagsById = useMemo(() => new Map((taxonomy?.tags ?? []).map((tag) => [tag.id, tag])), [taxonomy]);
   // Asked again when the choice or a page changes.
@@ -354,7 +356,8 @@ function Cards({
   const shownPages = top.filter((p) => filter === "all" || (filter === "documents" && p.kind === "document") || (filter === "databases" && p.kind === "database"));
   const shownFolders = filter === "all" || filter === "folders" ? children : [];
   const valueOf = <T,>(def: PagePropertyDef, value: T) =>
-    def.type === "date" ? formatDateValue(value) : def.type === "checkbox" ? def.name : propertyText(def, value, people);
+    // Relations and rollups come as text (modules/workspaces/subspaces.ts).
+    isLinkProperty(def.type) ? String(value ?? "") : def.type === "date" ? formatDateValue(value) : def.type === "checkbox" ? def.name : propertyText(def, value, people);
   return (
     <>
       <div className="subspace-cards-bar flex items-center justify-between gap-fixed-10 flex-wrap mt-fixed-22">

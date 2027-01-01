@@ -23,7 +23,7 @@ import {
 } from "@/modules/document-model/comment-extras";
 import { z } from "zod";
 import { and, asc, count, countDistinct, eq, getTableColumns, inArray, isNotNull, sql } from "drizzle-orm";
-import { id, nowText } from "@/modules/platform/db";
+import { all, id, nowText } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { inlineThreadsTable } from "@/modules/platform/db-schema/inline-threads";
 import { inlineMessagesTable } from "@/modules/platform/db-schema/inline-messages";
@@ -88,6 +88,24 @@ async function scope(user: Identity, pageId: string, rowId?: string) {
 async function requireAuthorOrEditor(user: Identity, page: Page, thread: { author_id: string | null }, refusal: string) {
   if (thread.author_id !== user.id && (await pageRole(user, page)) === "viewer") throw new HttpError(403, refusal);
 }
+type StoredThread = Omit<InlineThread, "anchor" | "messages" | "canResolve" | "color"> & {
+  anchor: string;
+  color: string | null;
+};
+type StoredMessage = Omit<InlineThread["messages"][number], "reactions" | "name"> & {
+  thread_id: string;
+  rich_body: string | null;
+  author_name: string;
+};
+function groupBy<T>(rows: T[], key: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
+  }
+  return groups;
+}
 export async function inlineThreads(
   user: Identity,
   pageId: string,
@@ -98,78 +116,93 @@ export async function inlineThreads(
   const page = await scope(user, pageId, rowId),
     canEdit = (await pageRole(user, page)) !== "viewer",
     present = commentPresenter(user, page.workspace_id);
-  return await mapAsync(await orm
-    .select()
-    .from(inlineThreadsTable)
-    .where(threadsOf(pageId, rowId))
-    .orderBy(asc(inlineThreadsTable.created_at), asc(inlineThreadsTable.id)), async (t) => {
-    // A summary: the first message, shortened, without reactions.
-    const brief = summaries && t.id !== detailId;
-    const anchor = JSON.parse(t.anchor);
-    return {
-      ...t,
-      // Set by the column's default, never NULL.
-      created_at: z.string().parse(t.created_at),
-      color: storedCommentColor(t.color),
-      anchor: { ...anchor, quote: anchor.quote.slice(0, brief ? 240 : 4000) },
-      messageCount: await messageCount(t.id),
-      complete: !brief,
-      canResolve: canEdit || t.author_id === user.id,
-      messages: await mapAsync(await threadMessages(t.id, brief), async (m) => {
-        const reactions = brief
-          ? []
-          : await orm
-              .select({ emoji: inlineReactionsTable.emoji, user_id: inlineReactionsTable.user_id, name: usersTable.name })
-              .from(inlineReactionsTable)
-              .innerJoin(usersTable, eq(usersTable.id, inlineReactionsTable.user_id))
-              .where(eq(inlineReactionsTable.message_id, m.id))
-              .orderBy(asc(inlineReactionsTable.emoji), asc(usersTable.name));
-        const imported = (brief ? [] : (z.array(z.object({ emoji: z.string(), names: z.array(z.string()) })).parse(JSON.parse(m.imported_reactions)))).map((r) => ({
-          ...r,
-          emoji: emojiPresentation(r.emoji),
-        }));
-        // Page mentions with the titles this reader may see (#450): also the
-        // plain text of a summary.
-        const shown = m.deleted
-          ? { content: null, body: "" }
-          : await present(m.rich_body ? richCommentSchema.parse(JSON.parse(m.rich_body)) : null, m.body);
-        return {
-          id: m.id,
-          content: brief ? null : shown.content,
-          ...(brief && !!shown.content?.attrs?.attachments?.length && { attachmentCount: shown.content.attrs.attachments.length }),
-          author_id: m.author_id,
-          name: m.name,
-          body: shown.body.slice(0, brief ? 160 : MAX_COMMENT_TEXT),
-          version: m.version,
-          deleted: m.deleted,
-          created_at: z.string().parse(m.created_at),
-          edited_at: m.edited_at,
-          reactions: Array.from(new Set([...reactions.map((r) => r.emoji), ...imported.map((r) => r.emoji)])).map((emoji) => {
-            const members = reactions.filter((r) => r.emoji === emoji);
-            const historic = imported.filter((r) => r.emoji === emoji).flatMap((r) => r.names);
-            return {
-              emoji,
-              count: members.length + historic.length,
-              mine: members.some((r) => r.user_id === user.id),
-              names: [...members.map((r) => r.name), ...historic.map((n) => `Import · ${n}`)].slice(0, 30),
-            };
-          }),
-        };
-      }),
-    };
-  });
-}
-// A thread's messages with the author's current name (the stored one for a
-// deleted account), oldest first; only the first for a summary.
-function threadMessages(threadId: string, firstOnly: boolean) {
-  const query = orm
-    .select({ ...getTableColumns(inlineMessagesTable), name: sql<string>`coalesce(${usersTable.name}, ${inlineMessagesTable.author_name})` })
-    .from(inlineMessagesTable)
-    .leftJoin(usersTable, eq(usersTable.id, inlineMessagesTable.author_id))
-    .where(eq(inlineMessagesTable.thread_id, threadId))
-    .orderBy(asc(inlineMessagesTable.created_at), asc(inlineMessagesTable.seq))
-    .$dynamic();
-  return firstOnly ? query.limit(1) : query;
+  const threads = await orm.select().from(inlineThreadsTable).where(threadsOf(pageId, rowId)).orderBy(asc(inlineThreadsTable.created_at), asc(inlineThreadsTable.id));
+  if (!threads.length) return [];
+  // The messages and reactions of all threads in one query each. A summary
+  // has its thread's first message, `total` counts them all.
+  const whole = (threadId: string) => !summaries || threadId === detailId;
+  const messages = groupBy(
+    await all<StoredMessage & { name: string; imported_reactions: string; total: number }>(
+      `SELECT m.*,COALESCE(u.name,m.author_name) name FROM (
+         SELECT m.*,ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY m.created_at,m.seq) nr,COUNT(*) OVER (PARTITION BY m.thread_id) total
+         FROM inline_messages m JOIN inline_threads t ON t.id=m.thread_id WHERE t.page_id=? AND t.row_id IS NOT DISTINCT FROM ?
+       ) m LEFT JOIN users u ON u.id=m.author_id ${summaries ? "WHERE m.nr=1 OR m.thread_id=?" : ""} ORDER BY m.thread_id,m.nr`,
+      pageId,
+      rowId || null,
+      ...(summaries ? [detailId ?? null] : []),
+    ),
+    (m) => m.thread_id,
+  );
+  const reactionsOf = groupBy(
+    summaries && !detailId
+      ? []
+      : await all<{ message_id: string; emoji: string; user_id: string; name: string }>(
+          `SELECT r.message_id,r.emoji,r.user_id,u.name FROM inline_threads t JOIN inline_messages m ON m.thread_id=t.id JOIN inline_reactions r ON r.message_id=m.id JOIN users u ON u.id=r.user_id
+           WHERE t.page_id=? AND t.row_id IS NOT DISTINCT FROM ? ${summaries ? "AND t.id=?" : ""} ORDER BY r.emoji,u.name`,
+          pageId,
+          rowId || null,
+          ...(summaries ? [detailId!] : []),
+        ),
+    (r) => r.message_id,
+  );
+  return await mapAsync(threads, async (t) => ({
+    ...t,
+    created_at: z.string().parse(t.created_at),
+    color: storedCommentColor(t.color),
+    anchor: {
+      ...JSON.parse(t.anchor),
+      quote: JSON.parse(t.anchor).quote.slice(0, whole(t.id) ? 4000 : 240),
+    },
+    messageCount: Number(messages.get(t.id)?.[0].total || 0),
+    complete: whole(t.id),
+    canResolve: canEdit || t.author_id === user.id,
+    messages: await mapAsync(messages.get(t.id) || [], async (m) => {
+      const reactions = reactionsOf.get(m.id) || [];
+      const imported = (whole(t.id) ? z.array(z.object({ emoji: z.string(), names: z.array(z.string()) })).parse(JSON.parse(m.imported_reactions)) : []).map((r) => ({
+        ...r,
+        emoji: emojiPresentation(r.emoji),
+      }));
+      // Page mentions with the titles this reader may see (#450): also the
+      // plain text of a summary.
+      const shown = m.deleted
+        ? { content: null, body: "" }
+        : await present(m.rich_body ? richCommentSchema.parse(JSON.parse(m.rich_body)) : null, m.body);
+      return {
+        id: m.id,
+        content: summaries && t.id !== detailId ? null : shown.content,
+        ...(summaries && t.id !== detailId && shown.content?.attrs?.attachments?.length
+          ? { attachmentCount: shown.content.attrs.attachments.length }
+          : {}),
+        author_id: m.author_id,
+        name: m.name,
+        body: shown.body.slice(0, summaries && t.id !== detailId ? 160 : 5000),
+        version: m.version,
+        deleted: m.deleted,
+        created_at: m.created_at,
+        edited_at: m.edited_at,
+        reactions: Array.from(
+          new Set([
+            ...reactions.map((r) => r.emoji),
+            ...imported.map((r) => r.emoji),
+          ]),
+        ).map((emoji) => {
+          const members = reactions.filter((r) => r.emoji === emoji);
+          const historic = imported
+            .filter((r) => r.emoji === emoji)
+            .flatMap((r) => r.names);
+          return {
+            emoji,
+            count: members.length + historic.length,
+            mine: members.some((r) => r.user_id === user.id),
+            names: [
+              ...members.map((r) => r.name),
+              ...historic.map((n) => `Import · ${n}`),
+            ].slice(0, 30),
+          };
+        }),
+      };
+    }),
+  }));
 }
 export async function inlineMentionCandidates(
   user: Identity,

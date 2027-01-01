@@ -1,4 +1,5 @@
 import { remapRecordValue } from "@/modules/document-model/record-value-node";
+import { pageLinks } from "@/modules/documents/page-property-links";
 import { reconcileTagFields } from "@/modules/databases/tag-fields";
 import { reindexRowTasks } from "@/modules/tasks/doc-tasks";
 import { hiddenRowIds } from "@/modules/record-access/row-access";
@@ -7,11 +8,13 @@ import { templateCategoryIds, type TemplateCategory } from "@/modules/platform/t
 import { quotaCheckpoint } from "@/modules/instance/workspace-quota";
 import { applyAppearance } from "@/modules/document-model/page-covers";
 import { remapViewReferences } from "@/modules/database-model/view-references";
+import { copiedRequiredRules } from "@/modules/database-model/field-required";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
 import { templateFlowlets } from "@/modules/document-model/flowlet-copy";
 import { instantiateTemplateFiles } from "./template-files";
 import {
   applyPortableMeta,
+  broughtConfig,
   canManageTaxonomy,
   cleanOptions,
   contextProperties,
@@ -271,8 +274,8 @@ export async function applyPageTemplate(
         400,
         "Doppelte Eigenschaft, Ansicht oder Datensatz-ID in Vorlage.",
       );
-    const rowMap = new Map(source.rows.map((r) => [r.id, id()]));
-    const nextFields = await mapAsync(fields, async (f): Promise<Field> => {
+    const rowMap = new Map([...source.rows, ...(source.rowTemplates || [])].flatMap((r) => (r.id ? [[r.id, id()] as const] : [])));
+    const nextFields = copiedRequiredRules(await mapAsync(fields, async (f): Promise<Field> => {
       if (!f.relationPage) return f;
       if (f.relationPage === source.database.page_id)
         return copiedPickerFilter({ ...f, relationPage: page.id }, rowMap);
@@ -288,7 +291,7 @@ export async function applyPageTemplate(
         if (!(error instanceof HttpError)) throw error;
       }
       return copiedPickerFilter({ ...f, relationPage: undefined });
-    });
+    }), rowMap);
     const rewriteHtml = (html: string) =>
       cleanHtml(html, (tagName, attribs) => {
         const attrs = { ...attribs };
@@ -413,7 +416,7 @@ export async function applyPageTemplate(
       const isDefault: boolean = t.is_default === 1 && !defaultUsed;
       defaultUsed ||= isDefault;
       await orm.insert(rowTemplatesTable).values({
-        id: id(),
+        id: (t.id && rowMap.get(t.id)) || id(),
         page_id: page.id,
         name: t.name,
         cells: JSON.stringify(t.cells),
@@ -664,7 +667,12 @@ export async function pageTemplateProperties(user: Identity, input: TemplateComm
     // Neither there nor created for the page: applying leaves it out.
     if (!stored && !copy) continue;
     if (stored && isComputedProperty(stored.type)) continue;
-    let def: PagePropertyDef = stored ?? { id: "", name, type: property.type, options: [], position: 0 };
+    let def: PagePropertyDef = stored ?? { id: name, name, type: property.type, options: [], position: 0 };
+    if (!stored && property.type === "relation") {
+      const config = await broughtConfig(user, workspaceId, spaceId, property);
+      if (!config) continue;
+      def = { ...def, ...config };
+    }
     // A copy gets the options its value needs.
     if (copy && ["select", "multiselect"].includes(def.type)) {
       const wanted = [...(property.options || []), ...(Array.isArray(property.value) ? property.value : [property.value])].flatMap((entry) => {
@@ -680,7 +688,10 @@ export async function pageTemplateProperties(user: Identity, input: TemplateComm
       // A value that does not fit is left out, as when applying.
     }
     const key = stored?.id ?? name;
-    fields.set(key, { key, id: stored?.id ?? null, name: def.name, type: def.type, options: def.options, value });
+    fields.set(key, { key, id: stored?.id ?? null, name: def.name, type: def.type, options: def.options, value, ...(def.type === "relation" ? { relationPage: def.relationPage } : {}) });
+    // The names of the records the person may read (#1972).
+    const links = def.type === "relation" ? await pageLinks(user, workspaceId, [def], [{ id: "", values: { [def.id]: value } }]) : null;
+    if (links) Object.assign(fields.get(key)!, links.forClient({ [def.id]: value }));
   }
   return { properties: [...fields.values()] };
 }

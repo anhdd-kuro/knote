@@ -30,6 +30,7 @@ import { cleanRecognizedMap, parseRecognizedMap } from "@/modules/shared/ink/rec
 import { archivedEntries, archivedEntrySchema, importEntries, type ArchivedEntry } from "@/modules/databases/record-entries";
 import type { Field, Row } from "@/modules/shared/types";
 import { remapBindings, remapFlowletBindings } from "@/modules/document-model/flowlet-copy";
+import { remapLibraryNav } from "@/modules/document-model/page-blocks";
 
 // The value of the row an upsert would have inserted.
 const excluded = (column: string) => sql`excluded.${sql.identifier(column)}`;
@@ -155,7 +156,7 @@ type Maps = { pages: Map<string, string>; rows: Map<string, string>; spaces: Map
 
 // Page references inside block attributes that the link rewriting does not
 // cover; unknown references stay as they are (they show as missing).
-export function remapBlockAttributes(attrs: Record<string, string>, pages: Map<string, string>) {
+export function remapBlockAttributes(attrs: Record<string, string>, pages: Map<string, string>, spaces?: Map<string, string>) {
   for (const key of ["data-whiteboard", "data-synced-block", "data-ink-page"])
     if (attrs[key] && pages.has(attrs[key])) attrs[key] = pages.get(attrs[key])!;
   if (attrs["data-ink-from"]) {
@@ -167,6 +168,7 @@ export function remapBlockAttributes(attrs: Record<string, string>, pages: Map<s
     if (metric === null) throw new TypeError("Cannot read properties of null (reading 'source')");
     if (z.util.isObject(metric) && isText(metric.source) && pages.has(metric.source)) attrs["data-metric"] = JSON.stringify({ ...metric, source: pages.get(metric.source) });
   }
+  remapLibraryNav(attrs, pages, spaces);
   // A Flowlet's data sources (#1318): imported databases, others cleared.
   return remapFlowletBindings(attrs, pages);
 }

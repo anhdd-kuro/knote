@@ -13,7 +13,7 @@ import {
   chatBadgeTotal,
   chatHash,
   conversationTitle,
-  firstUnread,
+  countSince,
   matchPeople,
   mentionsOf,
   CHAT_LIMITS,
@@ -24,11 +24,18 @@ import {
   readMark,
   restoreTokens,
   runsOn,
+  scrollToMessage,
   toComposer,
   toTokens,
   triggerAt,
+  withLatest,
+  withNewer,
+  withOlder,
+  withWritten,
   wrapSelection,
   type ChatMessage,
+  unreadLine,
+  unreadLineOlder,
 } from "../modules/chat/chat-client";
 
 const A = "11111111-1111-4111-8111-111111111111",
@@ -78,12 +85,71 @@ test("pages of messages merge by id and number, the newer copy wins", () => {
   assert.equal(readMark([msg(4)], 4), null);
 });
 
+// The part of a conversation around a linked message far back: without a hole
+// up to the newest message, whatever comes in on the way there.
+test("a part further back takes only the pages next to it until the newest messages are there", () => {
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => msg(from + i));
+  const seqs = (s: { messages: ChatMessage[] }) => s.messages.map((m) => m.seq);
+  const part = { messages: range(11, 60), hasOlder: true, hasNewer: true };
+  // The latest page (a live signal) says only what changed; the linked message stays.
+  const signal = withLatest(part, { messages: [{ ...msg(60), text: "edited" }, ...range(151, 200)], hasOlder: true });
+  assert.deepEqual(seqs(signal), seqs(part));
+  assert.equal(signal.messages.at(-1)!.text, "edited");
+  assert.equal(signal.hasNewer, true);
+  // Down to the newest, page by page.
+  const next = withNewer(part, { messages: range(61, 110), hasNewer: true }, 60);
+  assert.deepEqual([next.messages.length, next.hasNewer], [100, true]);
+  assert.equal(withNewer(next, { messages: range(61, 110), hasNewer: true }, 60), next, "an answer for a place left since");
+  const end = withNewer(next, { messages: range(111, 120), hasNewer: false }, 110);
+  assert.deepEqual(seqs(end), seqs({ messages: range(11, 120) }));
+  assert.equal(end.hasNewer, false);
+  // From there on the latest page joins on, as ever.
+  assert.equal(withLatest(end, { messages: range(80, 121), hasOlder: true }).messages.at(-1)!.seq, 121);
+  assert.deepEqual(seqs(withLatest(end, { messages: range(200, 249), hasOlder: true })), seqs({ messages: range(200, 249) }));
+});
+
+test("a message written from further back stands at the end, and never hides those before it", () => {
+  const part = { messages: [msg(1), msg(2)], hasOlder: false, hasNewer: true };
+  const pending = msg(PENDING_SEQ + 1, { id: "mine", pending: true });
+  const stored = msg(90, { id: "mine" });
+  const sent = withWritten(withWritten(part, [pending]), [stored]);
+  assert.deepEqual(sent.messages.map((m) => m.id), ["m1", "m2", "mine"]);
+  assert.equal(!!sent.messages[2].pending, false);
+  // The next page is still the one after message 2, not after one's own.
+  const next = withNewer(sent, { messages: [msg(3), msg(4)], hasNewer: true }, 2);
+  assert.deepEqual(next.messages.map((m) => m.id), ["m1", "m2", "m3", "m4", "mine"]);
+  // On to the newest messages: the latest page alone, with it in its place.
+  const latest = { messages: [msg(88), msg(89), stored], hasOlder: true };
+  const there = withLatest(sent, latest, true);
+  assert.deepEqual([there.messages.map((m) => m.seq), there.hasNewer, there.hasOlder], [[88, 89, 90], false, true]);
+  // The page was read before the message was stored: it stays all the same.
+  assert.deepEqual(withLatest(withWritten(part, [pending]), { messages: [msg(88), msg(89)], hasOlder: true }, true).messages.map((m) => m.id), ["m88", "m89", "mine"]);
+  // An older page asked for before the jump is not put in front of it.
+  assert.equal(withOlder(there, { messages: [msg(0)] }, 1), there);
+});
+
 test("the Neu line goes above the oldest of the unread messages that count", () => {
   const list = [msg(1), msg(2, { author: { id: B, name: "Ben" } }), msg(3), msg(4, { deleted: true }), msg(5), msg(6, { threadId: "x" })];
-  assert.equal(firstUnread(list, 2, B), "m3");
-  assert.equal(firstUnread(list, 0, B), null);
-  // More unread than loaded: the oldest that counts.
-  assert.equal(firstUnread(list, 10, B), "m1");
+  assert.deepEqual(unreadLine(list, 2, B), { at: "m3", left: 0 });
+  assert.deepEqual(unreadLine(list, 0, B), { at: null, left: 0 });
+  // More unread than loaded: the oldest that counts, the rest still to come.
+  assert.deepEqual(unreadLine(list, 10, B), { at: "m1", left: 7 });
+});
+
+test("with more unread than loaded the Neu line moves up as older messages come", () => {
+  const all = Array.from({ length: 60 }, (_, i) => msg(i + 1));
+  const opened = unreadLine(all.slice(10), 58, B);
+  assert.deepEqual(opened, { at: "m11", left: 8 });
+  assert.deepEqual(unreadLineOlder(opened, all, B), { at: "m3", left: 0 });
+  // In steps too, and not moved by newer messages or one deleted below it.
+  const step = unreadLineOlder(opened, all.slice(6), B);
+  assert.deepEqual(step, { at: "m7", left: 4 });
+  const there = unreadLineOlder(step, all, B);
+  assert.equal(there.at, "m3");
+  assert.equal(unreadLineOlder(there, [...all.map((m) => (m.id === "m40" ? { ...m, deleted: true } : m)), msg(61)], B), there);
+  // Nothing older yet, or another part of the conversation loaded.
+  assert.equal(unreadLineOlder(opened, all.slice(10), B), opened);
+  assert.equal(unreadLineOlder(opened, all.slice(40), B), opened);
 });
 
 test("one person's messages run on within five minutes, not across days or threads", () => {
@@ -176,4 +242,24 @@ test("the chat's code loads with the chat only and sets no inline styles", () =>
     assert.doesNotMatch(source, /\bstyle=\{/, `${file}: no style attributes (CSP)`);
     assert.doesNotMatch(source, /dangerouslySetInnerHTML/, `${file}: never HTML`);
   }
+});
+
+test("opening with unread messages: the \"Neu\" line is in the picture, and only the list scrolls", () => {
+  const box = { top: 100, height: 600 };
+  // The line stands above its message: it comes to the top with a little room.
+  assert.equal(scrollToMessage(box, { top: 1130, height: 40 }, { top: 1108 }, false), 1000);
+  // Without a line the message itself, a linked one in the middle.
+  assert.equal(scrollToMessage(box, { top: 1100, height: 40 }, null, false), 1000);
+  assert.equal(scrollToMessage(box, { top: 1100, height: 40 }, null, true), 720);
+  // One taller than the list starts at its top.
+  assert.equal(scrollToMessage(box, { top: 1100, height: 900 }, null, true), 1000);
+  // scrollIntoView() also moves the frames around the list.
+  assert.doesNotMatch(readFileSync(join(import.meta.dirname, "../modules/chat/ui/chat-conversation.tsx"), "utf8"), /scrollIntoView\(/);
+});
+
+test("while reading further up, the messages of others below are counted", () => {
+  const message = (seq: number, author: string, more: Partial<ChatMessage> = {}) => ({ id: String(seq), seq, author: { id: author, name: author }, deleted: false, threadId: null, alsoChannel: false, ...more }) as ChatMessage;
+  const list = [message(1, "du"), message(2, "du"), message(3, "ich"), message(4, "du", { deleted: true }), message(5, "du", { threadId: "1" }), message(6, "du", { threadId: "1", alsoChannel: true }), message(PENDING_SEQ + 1, "ich", { pending: true })];
+  assert.equal(countSince(list, 1, "ich"), 2);
+  assert.equal(countSince(list, 6, "ich"), 0);
 });

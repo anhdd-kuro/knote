@@ -10,15 +10,16 @@
 // and the import then uses the kept upload with the mapping chosen here.
 // Optionally the person's own learning state comes along (Anki's review log
 // replayed through FSRS, for them only; suspended cards stay suspended).
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { isOneOf } from "@/modules/shared/is-one-of";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { FileArrowUp, Warning } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, needsConnection, offlineNotice } from "@/modules/ui/ui/ui";
 import { ChoiceCards, DialogFooter, SettingsBlock, SettingsGroup, SettingsRow, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
 import { Select } from "@/modules/ui/ui/select";
-import { sendImport, waitForJob, warningText } from "@/modules/files/ui/import-client";
+import { importEnded, importFailed, importGoesOn, sendImport, waitForJob, warningText } from "@/modules/files/ui/import-client";
 import { browserZone } from "@/modules/shared/date-values";
 import { parseClozeText } from "@/modules/study/study-cloze";
 import { ANKI_MAX_DATABASES, ANKI_ROLES, type AnkiPreview, type AnkiRole, type NotetypeMapping } from "@/modules/study/anki-mapping";
@@ -48,7 +49,7 @@ type Outcome = z.infer<typeof importResult> & { decks: number };
 // Sizes as the media library shows them: KB below a megabyte (a no-break
 // space before the unit, so "KB" never stands alone on a phone).
 const size = (bytes: number) =>
-  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024)).toLocaleString()}\u00a0KB` : `${(bytes / 1024 / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })}\u00a0MB`;
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024)).toLocaleString(LOCALE_TAG)}\u00a0KB` : `${(bytes / 1024 / 1024).toLocaleString(LOCALE_TAG, { maximumFractionDigits: 1 })}\u00a0MB`;
 
 // A field's example as the card shows it: Anki's cloze syntax
 // ({{c1::answer::hint}}) as a gap ("[…]" or "[hint]") or, revealed, as the
@@ -113,6 +114,7 @@ export function StudyAnkiImport({
     [error, setError] = useState(""),
     [done, setDone] = useState<Outcome | null>(null);
   const upload = useRef<string | undefined>(undefined);
+  const closed = useRef(false);
   const discard = () => {
     if (upload.current) {
       sendImport(new URLSearchParams({ upload: upload.current, discard: "1" }), null, () => {}).catch((error) => {
@@ -121,8 +123,25 @@ export function StudyAnkiImport({
     }
     upload.current = undefined;
   };
+  useEffect(() => {
+    if (!open) return;
+    closed.current = false;
+    setFile(null);
+    setPreview(null);
+    setMapping({});
+    setState(false);
+    setSubdecks("property");
+    setError("");
+    setDone(null);
+    setSpace(spaceId || spaces[0]?.id || "");
+    if (initialFile) void check(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const close = () => {
-    if (!done) discard();
+    closed.current = true;
+    // The import goes on without its window; the job drops the upload then.
+    if (progress && preview) importGoesOn();
+    else if (!done) discard();
     onClose();
   };
   const run = async (query: URLSearchParams, body: File | null) => {
@@ -147,6 +166,7 @@ export function StudyAnkiImport({
     try {
       const result = previewResult.parse(await run(new URLSearchParams({ workspaceId, spaceId: space, source: "anki", name: chosen.name, dryRun: "1" }), chosen));
       upload.current = result.upload;
+      if (closed.current) return discard();
       setPreview(result);
       setMapping(Object.fromEntries(result.anki.notetypes.map((n) => [n.id, n.mapping])));
     } catch (e) {
@@ -168,12 +188,23 @@ export function StudyAnkiImport({
       if (upload.current) query.set("upload", upload.current);
       const result = importResult.parse(await run(query, upload.current ? null : file));
       upload.current = undefined;
-      setDone({ ...result, decks: separate ? preview.anki.databases : preview.anki.decks.length });
+      const outcome = { ...result, decks: separate ? preview.anki.databases : preview.anki.decks.length };
+      if (!closed.current) return setDone(outcome);
+      importEnded(importedText(outcome), outcome.rootIds[0]);
+      window.dispatchEvent(new Event("flowplan:pages-changed"));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setError(message === "network" ? t("Keine Verbindung zum Server.", "No connection to the server.") : message);
+      const reason = message === "network" ? t("Keine Verbindung zum Server.", "No connection to the server.") : message;
+      if (closed.current) importFailed(reason);
+      else setError(reason);
     }
   };
+  const importedText = (o: Outcome) =>
+    o.rows === 1
+      ? t("1 Notiz importiert.", "1 note imported.")
+      : (o.decks ?? o.rootIds.length) === 1
+        ? t(`${o.rows} Notizen in einen Stapel importiert.`, `${o.rows} notes imported into one deck.`)
+        : t(`${o.rows} Notizen in ${o.decks ?? o.rootIds.length} Stapeln importiert.`, `${o.rows} notes imported into ${o.decks ?? o.rootIds.length} decks.`);
   const busy = !!progress;
   const roleNames = {
     front: t("Vorderseite", "Front"),
@@ -204,12 +235,8 @@ export function StudyAnkiImport({
       <div className={`${IMPORT_BODY} [&_.sd-row:not(.wide)>.sd-row-control>.fp-select]:min-w-55`}>
         {done ? (
           <div className="study-anki-done" role="status">
-            <p className="mx-0 mt-0 mb-2">
-              {done.rows === 1
-                ? t("1 Notiz importiert.", "1 note imported.")
-                : done.decks === 1
-                  ? t(`${done.rows} Notizen in einen Stapel importiert.`, `${done.rows} notes imported into one deck.`)
-                  : t(`${done.rows} Notizen in ${done.decks} Stapeln importiert.`, `${done.rows} notes imported into ${done.decks} decks.`)}
+            <p>
+              {importedText(done)}
               {done.reviews !== undefined && ` ${t(`${done.reviews} Wiederholungen als dein Lernstand übernommen.`, `${done.reviews} reviews taken over as your learning state.`)}`}
             </p>
             {done.report && onOpenPage && (

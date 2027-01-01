@@ -7,7 +7,7 @@ import { personIds } from "@/modules/database-model/person-values";
 import { requireModule } from "@/modules/feature-modules/instance-modules";
 import { z } from "zod";
 import { hiddenRowIds, visibleRows } from "@/modules/record-access/row-access";
-import { HIDDEN_FIELD_MESSAGE, fieldWriteMessage, publicWritable } from "@/modules/record-access/field-access";
+import { HIDDEN_FIELD_MESSAGE, fieldWriteMessage, publicWritable, publicHiddenFieldIds } from "@/modules/record-access/field-access";
 import { and, asc, eq, getTableColumns, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { one, id, nowText } from "@/modules/platform/db";
@@ -31,6 +31,7 @@ import {
   EMPTY_FORM_ANSWER,
   emptyFormAnswer,
   formConfigSchema,
+  formRules,
   orderedFormFields,
   suggestionList,
   validateFormValues,
@@ -46,6 +47,7 @@ import { translate } from "@/modules/i18n/i18n";
 import { mailConfig, queueFormConfirmationMail } from "@/modules/notifications/mail";
 import { allow, mailAllowed } from "@/modules/platform/action-limits";
 import { withDefaults } from "@/modules/database-model/field-defaults";
+import { withoutHiddenRules } from "@/modules/database-model/field-required";
 import { cleanHtml, escaped as escapedHtml, htmlState } from "@/modules/document-model/document-server";
 import { formSettings, type FormSettings } from "./form-settings-read";
 
@@ -90,7 +92,8 @@ export async function getForm(token: string, user: Identity | null) {
   const guest = internal && await isGuest(user!, f.workspace_id);
   // Properties with a read or write rule are never asked in a form
   // (modules/record-access/field-access.ts).
-  const questions = orderedFormFields(fields, config, internal).filter((q) =>
+  // Conditions of required properties (#1953) name only questions asked here.
+  const questions = orderedFormFields(askedRules(fields, config, internal), config, internal).filter((q) =>
     publicWritable(q, fields),
   );
   return {
@@ -141,6 +144,10 @@ async function requireDatabaseFields(pageId: string) {
   if (!fields) throw new Error(`The database of form page ${pageId} is missing.`);
   return fields;
 }
+// The rules a form follows (modules/database-model/form-settings.ts formRules): whoever answers
+// counts as someone without an account, as for everything a form asks.
+const askedRules = (fields: Field[], config: FormConfig, internal: boolean) =>
+  formRules(withoutHiddenRules(fields, publicHiddenFieldIds(fields)), config, internal, (f) => publicWritable(f, fields));
 async function relationChoices(user: Identity, fields: Field[]) {
   const related: Record<string, { id: string; cells: { title: string } }[]> =
     {};
@@ -201,7 +208,8 @@ export async function saveFormSubmission(
   // A property that got a read or write rule is no longer asked, so it is
   // no longer required either.
   // Required properties of the database (#443) are required questions too.
-  const asked = withRequiredProperties(fields, config);
+  // Those with conditions (#1953) where these answers match them.
+  const asked = withRequiredProperties(askedRules(fields, config, internal), config, values, internal);
   const result = validateFormValues(
     fields,
     {
@@ -280,7 +288,7 @@ export async function saveFormSubmission(
     : "";
   // Questions hidden or left empty get the property's default (#411); "Ersteller"
   // is the person who sends it (nobody for an anonymous answer).
-  const stored = withDefaults(fields, escaped, { creator: form?.anonymous ? null : user?.id || null });
+  const stored = withDefaults(withoutHiddenRules(fields, publicHiddenFieldIds(fields)), escaped, { creator: form?.anonymous ? null : user?.id || null });
   await orm.insert(rowsTable).values({
     id: rid,
     page_id: pageId,

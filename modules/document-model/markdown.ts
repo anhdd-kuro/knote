@@ -24,6 +24,7 @@ import { repeatPhrase } from "./task-repeat-parse";
 import { blockColorComment, cellColorsComment } from "@/modules/document-model/block-colors";
 import { badgeText } from "@/modules/document-model/page-blocks-node";
 import { embedSyntax } from "@/modules/document-model/page-embed";
+import { discoveryBlockOf } from "./page-blocks-node";
 import { columnsDepth, formatAttributes } from "./markdown-directives";
 import { fileBlockDisplay, isFileCardKind } from "@/modules/files/file-blocks";
 import { HEX_COLOR, highlightColorByHex, textColorByHex } from "@/modules/shared/text-colors";
@@ -32,6 +33,7 @@ import { TAG_MENTION, isTagId, tagMentionText } from "@/modules/document-model/t
 import { recentConfig, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
 import { chipIso, cleanDateChip } from "@/modules/document-model/date-chip";
 import { RECORD_VALUE, RECORD_VALUE_TEXT, recordValueOfNode, type RecordValueRef } from "./record-value-node";
+import { libraryNavConfig } from "./page-blocks";
 // Captions (modules/document-model/block-captions.ts) in Markdown: an image's as its title,
 // ![Alt](<file.png> "Caption"); a table's as Pandoc writes it, a line
 // "Table: Caption" right below; a code block's likewise "Listing: Caption".
@@ -298,6 +300,14 @@ function markHtml(mark: Mark) {
   const [open, close] = html.split("\u0000");
   return close === undefined ? null : { open, close };
 }
+// "Verlinkt von" and "Nicht verlinkte Erwähnungen" (#2011) are lists of
+// the block "recentPages".
+const blockLabel = (node: Node) => {
+  const list = node.type.name === "recentPages" && discoveryBlockOf(node.attrs.config);
+  if (list) return list === "backlinks" ? tr("Verlinkt von", "Linked from") : tr("Nicht verlinkte Erwähnungen", "Unlinked mentions");
+  const name = node.type.name;
+  return (hasBlockLabel(name) && blockLabels[name]()) || name;
+};
 const blockLabels = {
   linkedDatabase: () => tr("Verknüpfte Datenbank", "Linked database"),
   syncedBlock: () => tr("Synchronisierter Block", "Synced block"),
@@ -313,6 +323,7 @@ const blockLabels = {
   tocBlock: () => tr("Inhaltsverzeichnis", "Table of contents"),
   subPages: () => tr("Unterseiten", "Sub-pages"),
   recentPages: () => tr("Zuletzt geändert", "Recently updated"),
+  libraryNav: () => tr("Buch oder Regal", "Book or shelf"),
   pageEmbed: () => tr("Eingebettete Seite", "Embedded page"),
   pluginBlock: () => tr("Erweiterung", "Extension"),
   workflowButton: () => tr("Workflow-Knopf", "Workflow button"),
@@ -423,8 +434,7 @@ export function htmlToMarkdown(
       (node.type.name === "image" && !!(node.attrs.width || node.attrs.height || node.attrs.annotations || node.attrs.occlusion || node.attrs.title || node.attrs.align || node.attrs.crop || node.attrs.rotate || node.attrs.flip));
     if (!keep) return null;
     const index = source.blocks.length;
-    const name = node.type.name;
-    const label = (hasBlockLabel(name) && blockLabels[name]() || name).replace(/-{2,}|>/g, " ");
+    const label = blockLabel(node).replace(/-{2,}|>/g, " ");
     source.blocks.push({
       html: jsonHtml({ type: "doc", content: [node.toJSON()] }),
       label,
@@ -695,7 +705,7 @@ export function htmlToMarkdown(
         const file = /^\/api\/files\/([a-f0-9-]+)$/.exec(src)?.[1];
         const title = String(attrs.title || "");
         const width = Number(attrs.width) || 100;
-        if (file) return `::file${title ? label(title) : ""}${formatAttributes({ id: file, display: isFileCardKind(attrs.kind) ? fileBlockDisplay(attrs.display) : "", width: width === 100 ? "" : width })}`;
+        if (file) return `::file${title ? label(title) : ""}${formatAttributes({ id: file, display: isFileCardKind(attrs.kind) ? fileBlockDisplay(attrs.display, attrs.kind) : "", width: width === 100 ? "" : width })}`;
         return ["embed", "nextcloud"].includes(String(attrs.kind)) && src ? `::embed${title ? label(title) : ""}${formatAttributes({ url: src })}` : null;
       }
       case "columns": {
@@ -715,7 +725,12 @@ export function htmlToMarkdown(
       }
       case "recentPages": {
         const config = recentConfig(attrs.config);
+        if (config.list) return config.list === "backlinks" ? "::backlinks" : "::mentions";
         return `::recent${formatAttributes({ scope: config.scope, limit: config.limit, journal: config.journal ? "true" : "" })}`;
+      }
+      case "libraryNav": {
+        const config = libraryNavConfig(attrs.config);
+        return `::library${formatAttributes({ shelf: config.shelf || "", book: config.book || "", view: config.view })}`;
       }
       // The page by its id (with its title, when the reader may read it),
       // the section by its heading's block id and text.
@@ -926,7 +941,7 @@ export function htmlToMarkdown(
       // (modules/document-model/tabs-markdown.ts), read back by modules/import-export/markdown-html.ts.
       case "tabs": {
         const tabs: MarkdownTab[] = [];
-        node.forEach((tab) => tabs.push({ title: tabTitle(tab.attrs.title), body: children(tab, inTable) }));
+        node.forEach((tab) => tabs.push({ title: tabTitle(tab.attrs.title), icon: tab.attrs.icon, color: tab.attrs.color, body: children(tab, inTable) }));
         return tabsMarkdown(tabs);
       }
       // A mail card (modules/document-model/mail-card.ts): a quote with subject, sender and date.
@@ -966,11 +981,12 @@ export function htmlToMarkdown(
         return text ? `${head}\n\n${markdownText(text)}` : head;
       }
       // Knowledge-base blocks (#807) not turned into lists before
-      // (modules/document-model/page-blocks-server.ts does it for the download): a note.
+      // (modules/documents/page-blocks-server.ts does it for the download): a note.
       case "tocBlock":
       case "subPages":
       case "recentPages":
-        return `*${markdownText(`${blockLabels[node.type.name]()} (${ct("nur in K-Note", "only in K-Note")})`)}*`;
+      case "libraryNav":
+        return `*${markdownText(`${blockLabel(node)} (${ct("nur in K-Note", "only in K-Note")})`)}*`;
       // The button cannot work in Markdown: its label as a note.
       case "workflowButton":
         return `*${markdownText(`${ct("Workflow-Knopf", "Workflow button")}: ${String(node.attrs.label || "")}`.trim())}*`;

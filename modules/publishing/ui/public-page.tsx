@@ -613,7 +613,7 @@ async function renderPublishedPage({
       ) : d && !record && activeView?.type === "timeline" ? (
         await PublicTimeline({ pageId: page.id, records, fields: d.fields, view: activeView, recordLink: (r) => rowHref(r.id), sprints: reader.sprints })
       ) : d && !record && activeView?.type === "feed" ? (
-        <div className="public-feed display-grid gap-fixed-28">
+        <div className={activeView.feed?.columns === 2 ? "public-feed two-columns" : "public-feed display-grid gap-fixed-28"}>
           {await mapAsync(records.slice(0, 50), async (r) => {
             const body = String(
               (await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", r.id))?.html || r.content || "",
@@ -673,7 +673,7 @@ async function renderPublishedPage({
               >
                 {image && (
                   <span className="gallery-cover">
-                    <img src={image} alt="" />
+                    <img src={image} alt="" loading="lazy" decoding="async" />
                   </span>
                 )}
                 <strong>

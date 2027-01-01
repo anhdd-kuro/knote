@@ -16,7 +16,7 @@ import { legacyCreate } from "../apply-template-once";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { flushRelationChanges } from "@/modules/database-model/relation-sync";
 import { assertRowAccess, visibleRows } from "@/modules/record-access/row-access";
-import { assertFieldsWritable, hiddenFieldsFor, stripCells, unwritableFieldIds } from "@/modules/record-access/field-access";
+import { assertFieldsWritable, hiddenFieldsFor, ruledFields, stripCells, unwritableFieldIds } from "@/modules/record-access/field-access";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { behindJournalPin } from "@/modules/workspaces/lock-ancestors";
 import { computedCells, sortsEmpty } from "@/modules/database-model/database";
@@ -35,7 +35,7 @@ import { dateOnly } from "@/modules/shared/date-values";
 import { personCell, personIds } from "@/modules/database-model/person-values";
 import { databaseFields, isNumericCell, isWorkflowText, recordValue, refId } from "./data";
 import { dryRun, SAMPLE_RECORD, SAMPLE_TEXT, StepError, type NodeImpl, type NodeRun } from "./types";
-import { clearedRequired, requiredMessage } from "@/modules/database-model/field-required";
+import { clearedRequired, requiredMessage, withoutHiddenRules } from "@/modules/database-model/field-required";
 import { registeredCommandRunner, type CommandRunner } from "@/modules/platform/command-runner";
 
 const withStatus = z.object({ status: z.number() });
@@ -188,7 +188,10 @@ export const recordUpdate: NodeImpl = async (ctx) => {
     if (own?.size) values = Object.fromEntries(Object.entries(values).filter(([k]) => !own.has(k)));
     if (c.onlyEmpty) values = Object.fromEntries(Object.entries(values).filter(([k]) => isEmpty({ ...batch.row.cells, ...batch.patch }[k])));
     // A required property keeps its value (#443), as with row.update.
-    const cleared = clearedRequired(batch.fields, values, { ...batch.row.cells, ...batch.patch });
+    // Rules on properties hidden from the rule's or workflow's person do not
+    // count for what it changes (#1953).
+    const ruled = ctx.legacy ? withoutHiddenRules(batch.fields, ctx.legacy.rights?.hidden ?? new Set()) : await ruledFields(ctx.runner, batch.databasePage, batch.fields);
+    const cleared = clearedRequired(ruled, values, { ...batch.row.cells, ...batch.patch });
     if (cleared) throw new StepError(requiredMessage(cleared));
     const before = Object.fromEntries(Object.keys(values).map((k) => [k, { ...batch.row.cells, ...batch.patch }[k] ?? null]));
     Object.assign(batch.patch, values);

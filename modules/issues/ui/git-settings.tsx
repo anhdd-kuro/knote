@@ -6,6 +6,7 @@ import { ChatCircleText, GitBranch } from "@phosphor-icons/react";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { ISSUE_PROVIDER_NAMES, ProviderServerFields } from "./issue-provider";
 import type { IssueProvider as Provider } from "@/modules/shared/issue-types";
@@ -132,6 +133,11 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
                 className="button"
                 disabled={busy}
                 onClick={async () => {
+                  const ask = t(
+                    "Neue Adresse und neues Secret erstellen? Die bisherigen gelten danach nicht mehr; trage die neuen in jedem Repository ein.",
+                    "Create a new address and secret? The current ones stop working; enter the new ones in every repository.",
+                  );
+                  if (!(await confirmDanger(ask, t("Neu erstellen", "Create new")))) return;
                   setBusy(true);
                   const work = async () => {
                     if (await act({ action: "git.setup" })) await load();
@@ -147,6 +153,11 @@ function PageGitSettings<Result>({ pageId, hasIds, editable, act }: GitSettingsP
                 className="button danger"
                 disabled={busy}
                 onClick={async () => {
+                  const ask = t(
+                    "Git-Anbindung ausschalten? Adresse, Secret und Zugangstoken werden gelöscht. Was schon an den Einträgen steht, bleibt.",
+                    "Switch off the Git connection? The address, secret and access token are deleted. What is already on the records stays.",
+                  );
+                  if (!(await confirmDanger(ask, t("Ausschalten", "Switch off")))) return;
                   setBusy(true);
                   const work = async () => {
                     if (await act({ action: "git.disable" })) setConfig(null);
@@ -238,7 +249,9 @@ function BackLinkSettings<Result>({
             {access ? t("Token ersetzen", "Replace token") : t("Zugangstoken hinterlegen", "Add access token")}
           </button>
           {access && (
-            <button type="button" className="button danger" disabled={busy} onClick={() => run({ remove: true })}>
+            <button type="button" className="button danger" disabled={busy} onClick={async () => {
+                if (await confirmDanger(t("Zugangstoken entfernen? K-Note schreibt dann keine Rückverweise mehr in Pull Requests.", "Remove the access token? K-Note then no longer writes back-links on pull requests."), t("Entfernen", "Remove"))) await run({ remove: true });
+              }}>
               {t("Token entfernen", "Remove token")}
             </button>
           )}

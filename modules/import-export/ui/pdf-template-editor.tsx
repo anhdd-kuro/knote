@@ -19,7 +19,7 @@ import {
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { loadPdfFile, renderPage } from "@/modules/ui/ui/pdf-loader";
 import { serverMessage } from "@/modules/i18n/server-message";
 
@@ -223,6 +223,16 @@ export function PdfTemplateEditor({
     !draft?.id ||
     templates.find((template) => template.id === draft.id)?.canEdit !== false;
   const changed = !!draft && JSON.stringify(draft) !== saved;
+  // Another template in place of a changed one, and "Schließen": asked first,
+  // as when the dialog closes in any other way.
+  const leave = async (then: () => void) => {
+    if (!changed || (await confirmDiscard())) then();
+  };
+  const show = (next: Draft) =>
+    leave(() => {
+      setDraft(next);
+      setSaved(JSON.stringify(next));
+    });
   async function save() {
     if (!draft) return;
     setBusy(true);
@@ -294,6 +304,7 @@ export function PdfTemplateEditor({
       open
       wide
       onClose={onClose}
+      dirty={changed}
       title={t("PDF-Vorlagen", "PDF templates")}
       className="pdf-template-editor"
     >
@@ -330,8 +341,8 @@ export function PdfTemplateEditor({
               type="button"
               className="pdf-template-entry"
               aria-current={draft?.id === template.id || undefined}
-              onClick={() => {
-                const next = {
+              onClick={() =>
+                void show({
                   id: template.id,
                   name: template.name,
                   source: template.source,
@@ -339,10 +350,8 @@ export function PdfTemplateEditor({
                   isDefault: template.isDefault,
                   version: template.version,
                   databaseId: template.databaseId,
-                };
-                setDraft(next);
-                setSaved(JSON.stringify(next));
-              }}
+                })
+              }
             >
               {template.isDefault && (
                 <Star
@@ -357,17 +366,15 @@ export function PdfTemplateEditor({
           <button
             type="button"
             className="text-button"
-            onClick={() => {
-              const next: Draft = {
+            onClick={() =>
+              void show({
                 name: t("Neue Vorlage", "New template"),
                 source: starter,
                 logo: "",
                 isDefault: !!databaseId && !list.length,
                 databaseId,
-              };
-              setDraft(next);
-              setSaved("");
-            }}
+              })
+            }
           >
             <Plus size={14} aria-hidden /> {t("Neue Vorlage", "New template")}
           </button>
@@ -507,7 +514,11 @@ export function PdfTemplateEditor({
                   <Trash size={15} aria-hidden /> {t("Löschen", "Delete")}
                 </button>
               )}
-              <button type="button" className="button" onClick={onClose}>
+              <button
+                type="button"
+                className="button"
+                onClick={() => void leave(onClose)}
+              >
                 {t("Schließen", "Close")}
               </button>
               {editable && (

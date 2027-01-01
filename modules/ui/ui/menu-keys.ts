@@ -3,7 +3,8 @@
 // that hangs from a button, as in the page menu (modules/documents/ui/page-menu.tsx):
 // it takes the focus when it opens, Up/Down (and Left/Right for a menu laid
 // out in rows) move between the entries, Home and End to the first and
-// last, Escape closes it and gives the focus back to its button (#770).
+// last, Escape closes it and gives the focus back to its button (#770), Tab
+// closes it and goes on from there.
 // Keys it handles don't reach the shortcuts around it (the whiteboard's).
 import { nodeOf } from "@/modules/ui/dom-target";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
@@ -13,7 +14,7 @@ import { useBackLayer } from "./use-back-layer";
 
 const ITEMS = "[role^='menuitem']:not([aria-disabled='true']):not(:disabled)";
 
-function menuItems(menu: Element) {
+export function menuItems(menu: Element) {
   return [...menu.querySelectorAll<HTMLElement>(ITEMS)];
 }
 
@@ -79,6 +80,13 @@ export function useMenuKeys<T extends HTMLElement = HTMLElement>({
       event.stopPropagation();
       close();
       trigger.current?.focus({ preventScroll: true });
+      return;
+    }
+    // From an entry only: a field inside the menu keeps its Tab.
+    if (event.key === "Tab" && (event.target as Element).closest(ITEMS)) {
+      event.stopPropagation();
+      trigger.current?.focus({ preventScroll: true });
+      close();
       return;
     }
     // Enter and Space press the focused entry (a button); the board around

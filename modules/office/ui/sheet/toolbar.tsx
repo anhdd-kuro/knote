@@ -43,6 +43,7 @@ import {
 import { BorderStyle, BorderType } from "@ironcalc/wasm";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { useMedia } from "@/modules/ui/ui/use-media";
 import { showNotice } from "@/modules/ui/ui/ui";
 import { menuHost } from "../menu-host";
 import { Swatches, Tinted } from "../tool-colours";
@@ -142,6 +143,26 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
     ["ROUND", t("Runden", "Round||number")],
     ["TODAY", t("Heutiges Datum", "Today's date")],
   ];
+  const touch = useMedia("(pointer: coarse)");
+  const dataMenu = (
+    <ToolMenu label={t("Daten", "Data")} icon={<Funnel />}>
+      <SortItems view={view} t={t} />
+      <Line />
+      <Item icon={<PaintBrush />} onSelect={() => show("rules")}>
+        {t("Bedingte Formatierung …", "Conditional formatting …")}
+      </Item>
+      <Item icon={<ListChecks />} onSelect={() => show("list")}>
+        {t("Auswahlliste …", "Dropdown list …")}
+      </Item>
+      <Line />
+      <Item icon={<ChartBar />} onSelect={() => show("chart")}>
+        {t("Diagramm einfügen …", "Insert chart …")}
+      </Item>
+      <Item icon={<Database />} onSelect={() => show("database")}>
+        {t("K-Note-Datenbank einfügen …", "Insert K-Note database …")}
+      </Item>
+    </ToolMenu>
+  );
   const groups: ToolGroup[] = [
     {
       id: "undo",
@@ -325,23 +346,7 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
               </Item>
             ))}
           </ToolMenu>
-          <ToolMenu label={t("Daten", "Data")} icon={<Funnel />}>
-            <SortItems view={view} t={t} />
-            <Line />
-            <Item icon={<PaintBrush />} onSelect={() => show("rules")}>
-              {t("Bedingte Formatierung …", "Conditional formatting …")}
-            </Item>
-            <Item icon={<ListChecks />} onSelect={() => show("list")}>
-              {t("Auswahlliste …", "Dropdown list …")}
-            </Item>
-            <Line />
-            <Item icon={<ChartBar />} onSelect={() => show("chart")}>
-              {t("Diagramm einfügen …", "Insert chart …")}
-            </Item>
-            <Item icon={<Database />} onSelect={() => show("database")}>
-              {t("K-Note-Datenbank einfügen …", "Insert K-Note database …")}
-            </Item>
-          </ToolMenu>
+          {!touch && dataMenu}
         </>
       ),
     },
@@ -416,7 +421,12 @@ export function Toolbar({ view, grid, show, find }: { view: SheetView; grid: Gri
       id: "find",
       rank: 0,
       side: "end",
-      tools: <Tool leaves icon={<MagnifyingGlass />} label={t("Suchen und ersetzen", "Find and replace")} keys={`${modifier}F`} onPress={find} />,
+      tools: (
+        <>
+          {touch && dataMenu}
+          <Tool leaves icon={<MagnifyingGlass />} label={t("Suchen und ersetzen", "Find and replace")} keys={`${modifier}F`} onPress={find} />
+        </>
+      ),
     },
   ];
   return <ToolBar label={t("Werkzeuge der Tabelle", "Spreadsheet tools")} way={{ press: grid.settle, back: grid.focus, container: menuHost() }} groups={groups} />;

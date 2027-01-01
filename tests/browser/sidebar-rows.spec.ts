@@ -2,7 +2,7 @@ import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { switchOn } from "./workspace-modules";
 import { customizeSidebar, doneCustomizing } from "./sidebar-customize";
-import { searchPageMenu } from "./page-top-bar";
+import { menuLevel, searchPageMenu } from "./page-top-bar";
 
 // Editing the rows of a sidebar tab (modules/app-shell/ui/sidebar/sidebar-rows.tsx):
 // adding a shortcut (a place and a page), removing one, moving rows by
@@ -126,6 +126,12 @@ test("shortcuts: add a place and a page, remove one, move by Alt + arrows and by
   expect(order.filter((row) => row !== "library").slice(0, 3)).toEqual(["page", "graph", "tasks"]);
 });
 
+async function openSpacesSectionMenu(page: Page) {
+  await page.locator('aside.sidebar [data-section-kind="spaces"] .nav-section-title').first().click({ button: "right" });
+  await menuLevel(page);
+  await page.getByRole("menuitem", { name: "Menü des Abschnitts", exact: true }).click();
+}
+
 test("sections: Show N, moved to the Meetings tab, added again; kept after a reload", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "The desktop sidebar.");
   const boot = await setUp(page);
@@ -139,8 +145,7 @@ test("sections: Show N, moved to the Meetings tab, added again; kept after a rel
   await expect(sidebar.getByRole("button", { name: "Abschnitt hinzufügen" })).toHaveCount(0);
 
   // Show 3 for the spaces, from the row menu of their heading (right click).
-  const spaces = sidebar.locator('[data-section-kind="spaces"]');
-  await spaces.locator(".nav-section-title").first().click({ button: "right" });
+  await openSpacesSectionMenu(page);
   const menu = page.getByRole("menu", { name: "Alle Bereiche: Menü" });
   await expect(menu.getByRole("menuitem", { name: "Seitenleiste anpassen" })).toBeVisible();
   await menu.getByRole("menuitem", { name: /Anzeigen/ }).click();
@@ -175,7 +180,7 @@ test("sections: Show N, moved to the Meetings tab, added again; kept after a rel
 
   await page.reload();
   await expect(sidebar.locator('[data-section-kind="collections"]')).toBeVisible({ timeout: 30_000 });
-  await spaces.locator(".nav-section-title").first().click({ button: "right" });
+  await openSpacesSectionMenu(page);
   await expect(page.getByRole("menu", { name: "Alle Bereiche: Menü" }).getByRole("menuitem", { name: /Anzeigen/ })).toContainText("3");
 });
 
@@ -280,7 +285,7 @@ test("Show N of the spaces lists every space and that many top pages of each, th
   const all = await names.count();
   expect(all).toBeGreaterThanOrEqual(7);
   const show = async (n: string) => {
-    await spaces.locator(".nav-section-title").first().click({ button: "right" });
+    await openSpacesSectionMenu(page);
     await page.getByRole("menu", { name: "Alle Bereiche: Menü" }).getByRole("menuitem", { name: /Anzeigen/ }).click();
     await page.getByRole("menuitemradio", { name: n }).click();
   };

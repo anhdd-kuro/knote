@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { escapeViewSettings, openGroupSettings } from "./database-controls";
 import type { JsonValue } from "../../modules/shared/json-value";
+import { arrived, press } from "./phone-bar";
 
 test("tables and lists nest subgroups that collapse, create and move entries on both levels", async ({
   page,
@@ -139,8 +140,8 @@ test("tables and lists nest subgroups that collapse, create and move entries on 
     .getByTitle("Eintrag in Done / Hoch hinzufügen", { exact: true })
     .click();
   const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
-  await expect(entry).toBeVisible();
-  await entry.getByRole("button", { name: "Schließen", exact: true }).click();
+  await arrived(entry);
+  await press(entry.getByRole("button", { name: "Schließen", exact: true }));
   await expect
     .poll(async () =>
       (await read()).rows
@@ -171,11 +172,12 @@ test("tables and lists nest subgroups that collapse, create and move entries on 
     expect((await find(ids[1])).version).toBe(2);
   } else {
     await open.locator(".title-cell").filter({ hasText: "Beta" }).tap();
+    await arrived(entry);
     // The option search (#423).
-    await entry.getByRole("button", { name: /^Priorität: / }).click();
-    await page.getByRole("listbox", { name: "Optionen von Priorität" }).getByRole("option", { name: "Hoch", exact: true }).click();
+    await press(entry.getByRole("button", { name: /^Priorität: / }));
+    await press((await arrived(page.getByRole("listbox", { name: "Optionen von Priorität" }))).getByRole("option", { name: "Hoch", exact: true }));
     await expect.poll(async () => (await find(ids[1])).cells.prio).toBe("Hoch");
-    await entry.getByRole("button", { name: "Schließen", exact: true }).click();
+    await press(entry.getByRole("button", { name: "Schließen", exact: true }));
   }
   await page.screenshot({
     path: `test-results/subgroups-verification/${testInfo.project.name}-table.png`,
@@ -317,7 +319,7 @@ test("board swimlanes group cards by a second property and move them across both
     .click();
   const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
   await expect(entry).toBeVisible();
-  await entry.getByRole("button", { name: "Schließen", exact: true }).click();
+  await press(entry.getByRole("button", { name: "Schließen", exact: true }));
   await expect
     .poll(async () =>
       (await read()).rows

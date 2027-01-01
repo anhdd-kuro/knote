@@ -47,6 +47,7 @@ import {
   parseTapes,
   TRASH_DAYS,
 } from "./notebook-organize-model";
+import { touchNotebook } from "./notebook-read";
 import {
   createNotebook,
   insertSheet,
@@ -488,11 +489,8 @@ export async function transferSheets(user: Identity, b: Parameters<CommandRunner
     }
     await writeOrder(source.id, await order(source.id));
   }
-  const now = Date.now();
-  await orm
-    .update(notebooksTable)
-    .set({ updated_at: now })
-    .where(inArray(notebooksTable.page_id, [source.id, target.id]));
+  const updatedAt = await touchNotebook(source.id);
+  await touchNotebook(target.id);
   const sheets = await notebookSheets(source.id);
   return {
     target: { id: target.id, title: target.title },
@@ -500,5 +498,6 @@ export async function transferSheets(user: Identity, b: Parameters<CommandRunner
     paper: fromPaper,
     sheets,
     outline: await notebookOutline(source.id, sheets),
+    updatedAt,
   };
 }

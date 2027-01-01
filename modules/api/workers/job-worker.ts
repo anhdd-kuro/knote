@@ -1,14 +1,16 @@
 // A worker thread of modules/platform/worker-pool.ts: runs one job of modules/api/worker-jobs.ts
 // at a time and answers with its result (or its error, serialised). It
 // reads the database on a read-only connection of its own (workerData
-// flowplanDbReader, modules/platform/db-driver/context.ts); its audit entries go back
-// with the result, the request thread writes them.
+// flowplanDbReader, modules/platform/db-driver/context.ts); its audit entries and the
+// databases whose record previews it made go back with the result, the
+// request thread writes them.
 import { parentPort } from "node:worker_threads";
 import { workerJobs } from "../worker-jobs";
 import { collectingAudits, noteUnknownWrite } from "@/modules/platform/db";
 import { withContentLocale } from "@/modules/platform/content-locale";
 import { ensureCatalog } from "@/modules/i18n/i18n-catalogs-server";
 import { withReadMemo } from "@/modules/platform/read-memo";
+import { takeUnkeptPreviews } from "@/modules/databases/record-previews";
 import { serializeError, transferables, type JobMessage, type ResultMessage } from "@/modules/platform/worker-pool";
 import type { Locale } from "@/modules/i18n/i18n";
 // A job may write a record and with it run the inline part of a workflow
@@ -64,7 +66,7 @@ port.on("message", async <Name extends keyof Jobs>(message: RequestFor<Name>) =>
     // This thread has catalogues of its own: loaded before the first text.
     await ensureCatalog(message.locale);
     const { value, audits } = await collectingAudits(() => withContentLocale(message.locale, () => withReadMemo(() => job(...message.args))));
-    answer = { id: message.id, value, audits };
+    answer = { id: message.id, value, audits, unkept: takeUnkeptPreviews() };
   } catch (error) {
     answer = { id: message.id, error: serializeError(error) };
   }

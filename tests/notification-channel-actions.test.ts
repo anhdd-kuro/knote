@@ -382,7 +382,7 @@ test("failed inbox commands keep older rows unread and let the reader retry once
 
 const overview = {
   services: ["telegram", "gotify"], bot: { username: "test" }, admin: true, preview: false, ops: false, allowedHosts: [],
-  targets: [{ id: "target", service: "telegram", mode: "own", detail: "chat", hasSecret: true, secretHint: "", enabled: true,
+  targets: [{ id: "target", service: "telegram", mode: "own", detail: "chat", fields: { chatId: "chat", apiUrl: "" }, hasSecret: true, secretHint: "", enabled: true,
     disabledReason: null, lastError: null, lastOkAt: null, blocked: false }],
 } satisfies import("../modules/notifications/messenger-services").MessengerOverview;
 

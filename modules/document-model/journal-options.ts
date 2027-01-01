@@ -4,6 +4,7 @@
 // completed list, modules/ai/journal-completed.ts) need not load the
 // journal's PIN, template and calendar machinery; journal-extras imports
 // the block back and re-exports it for its other callers.
+import { MAX_LIST_PROPERTIES } from "@/modules/shared/journal-overview";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
@@ -15,6 +16,8 @@ import { treeChangedOnCommit } from "@/modules/workspaces/workspace-live";
 import { DEFAULT_SIDEBAR_MODE, SIDEBAR_MODES, sidebarMode, type SidebarMode } from "@/modules/shared/journal-nav";
 import { DAY_TITLE_FORMATS, MAX_DAY_TITLE_PATTERN, type DayTitleFormat } from "./journal-title";
 import type { Page } from "@/modules/shared/types";
+import type { PagePropertyDef } from "@/modules/shared/page-properties";
+import { contextProperties } from "./page-meta-read";
 
 export const trackerSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -74,6 +77,23 @@ export const journalOptionsSchema = z.object({
     .record(z.string().min(1).max(80), z.string().min(1).max(80))
     .refine((value) => Object.keys(value).length <= 1000)
     .default({}),
+  // "Übersicht" (#2015, modules/shared/journal-overview.ts): the parts of the journal's
+  // own page …
+  showStreak: z.boolean().default(true),
+  showCounts: z.boolean().default(true),
+  showHeatmap: z.boolean().default(true),
+  showMemories: z.boolean().default(true),
+  showTrends: z.boolean().default(true),
+  // … what each day shows in the list, with trackers and page properties
+  // (ids) on top …
+  listExcerpt: z.boolean().default(true),
+  listPlace: z.boolean().default(true),
+  listMood: z.boolean().default(true),
+  listPhoto: z.boolean().default(true),
+  listTrackers: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/)).max(12).default([]),
+  listProperties: z.array(z.string().min(1).max(80)).max(MAX_LIST_PROPERTIES).default([]),
+  // … and the heatmap above each day, folded.
+  dayOverview: z.boolean().default(false),
 });
 // The id of the journal's iCal calendar in `eventsOff`.
 export const EVENTS_ICS = "ics";
@@ -98,10 +118,21 @@ export async function journalSettings(journalId: string) {
     options,
   };
 }
+// Those of the ids that pages of the journal's space can have (a deleted
+// property, or one of another space after a move, drops out).
+export async function listableProperties(journal: Pick<Page, "workspace_id" | "space_id">, ids: readonly string[]): Promise<PagePropertyDef[]> {
+  if (!ids.length) return [];
+  const defs = new Map((await contextProperties(journal.workspace_id, journal.space_id ?? null)).map((d) => [d.id, d]));
+  return [...new Set(ids)].flatMap((id) => defs.get(id) ?? []);
+}
+
 export async function setJournalOptions(journal: Page, input: Parameters<typeof journalOptionsSchema.parse>[0]) {
   await ensureSettings(journal.id);
   const changes = z.util.isObject(input) ? input : {};
   const options = journalOptionsSchema.parse({ ...(await journalSettings(journal.id)).options, ...changes });
+  // Only what the days can have; a deleted property leaves with the next change.
+  if (options.listProperties.length)
+    options.listProperties = (await listableProperties(journal, options.listProperties)).map((d) => d.id);
   await orm.update(journalSettingsTable).set({ options: JSON.stringify(options) }).where(eq(journalSettingsTable.page_id, journal.id));
   treeChangedOnCommit(journal.workspace_id);
 }

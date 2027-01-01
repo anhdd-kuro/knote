@@ -118,7 +118,7 @@ export function PdfPageLinks({
             className={cn(
               "pdf-link absolute top-(--pdf-link-y) left-(--pdf-link-x) m-0 h-(--pdf-link-h) w-(--pdf-link-w) cursor-pointer rounded-[0.1875rem] border-none p-0 [background:transparent] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
               active
-                ? "pointer-events-auto hover:bg-pdf-link-hover hover:bg-position-[initial] hover:shadow-pdf-link touch-hover:bg-pdf-link-hover touch-hover:bg-position-[initial] touch-hover:shadow-pdf-link"
+                ? "pointer-events-auto hover:bg-pdf-link-hover hover:bg-position-[initial] hover:shadow-pdf-link"
                 : "pointer-events-none",
               !isPlace(target) && "is-external",
             )}
@@ -181,7 +181,7 @@ export function PdfOutlineList({ items, current, onPick, label }: { items: PdfOu
               className={cn(
                 "flex w-full cursor-pointer items-baseline gap-2.5 px-3.5 py-1.75 text-left text-base leading-[1.35]",
                 OUTLINE_INDENT[Math.min(item.level, 5)],
-                i === marked ? "bg-surface bg-position-[initial] font-semibold" : "hover:bg-hover hover:bg-position-[initial] touch-hover:bg-hover touch-hover:bg-position-[initial]",
+                i === marked ? "bg-surface bg-position-[initial] font-semibold" : "hover:bg-hover hover:bg-position-[initial]",
                 item.level === 0 && "font-semibold",
               )}
               aria-current={i === marked ? "location" : undefined}

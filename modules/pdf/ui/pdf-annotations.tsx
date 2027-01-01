@@ -6,9 +6,11 @@
 // may edit the page the file belongs to (not in encrypted spaces or on
 // locked pages: the server says `canEdit`). Both show the same annotations;
 // there is no second store.
+import { jumpedTo } from "@/modules/pdf/pdf-current-page";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { formatDateTime } from "@/modules/ui/clock";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Check, ClockCounterClockwise, FloppyDisk, X } from "@phosphor-icons/react";
+import { Check, ClockCounterClockwise, FloppyDisk, X, FileArrowDown } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
 import { errorMessage } from "@/modules/platform/error-message";
@@ -18,7 +20,7 @@ import { useNearOnce } from "@/modules/ui/ui/observer-effects";
 import { api, ApiError, downloadBlob } from "@/modules/ui/ui/ui";
 import { InkLayer } from "@/modules/notebooks/ui/ink/ink-layer";
 import { InkToolbar } from "@/modules/notebooks/ui/ink/ink-toolbar";
-import { useMenuPlacement } from "@/modules/notebooks/ui/ink/menu-placement";
+import { InkMenu } from "@/modules/notebooks/ui/ink/ink-menu";
 import { useInkEditor, type InkEditor } from "@/modules/notebooks/ui/ink/use-ink-editor";
 import { convertSelection } from "@/modules/notebooks/ui/ink/convert";
 import { fileSubAddress } from "@/modules/shared/file-address";
@@ -32,7 +34,8 @@ import type { PdfPlace } from "@/modules/shared/pdf-links";
 import { emptyInk, hasInk, parseInk, type InkDoc } from "@/modules/shared/ink/model";
 import { moduleShown } from "@/modules/feature-modules/feature-modules-client";
 import { recognitionAvailable, recognitionId, recognitionRequest, recognizeInk } from "@/modules/notebooks/ink/recognition";
-import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+
+export { useFirstPageSize } from "@/modules/ui/ui/pdf-page-size";
 
 // What the pages need to show ink and, while annotating, to take it.
 export type PageInk = {
@@ -47,27 +50,6 @@ export type PageInk = {
 
 const loadPdfExport = () => import("@/modules/notebooks/ink/pdf-export");
 const aspectOf = (size: PageSize | null | undefined) => (size ? `${size.width} / ${size.height}` : undefined);
-
-// Page 1's size (PDF points), once the document is there: the pages not
-// drawn yet take its proportions (#728) rather than a canvas's default
-// 2:1, so the pages above a jump do not grow after it and pages coming
-// near do not all grow at once. Most PDFs have one page size throughout.
-// undefined while it is asked for, null when it could not be read.
-export function useFirstPageSize(doc: PdfDocument | null): PageSize | null | undefined {
-  const [size, setSize] = useState<{ doc: PdfDocument; size: PageSize | null } | null>(null);
-  const readSize = useCallback(async () => {
-    if (!doc) return null;
-    const page = await doc.getPage(1);
-    const { width, height } = page.getViewport({ scale: 1 });
-    return { doc, size: width > 0 && height > 0 ? { width, height } : null };
-  }, [doc]);
-  useAbortableTask(readSize, {
-    onSuccess: (result) => { if (result) setSize(result); },
-    onError: () => { if (doc) setSize({ doc, size: null }); },
-  });
-  if (!doc) return null;
-  return size && size.doc === doc ? size.size : undefined;
-}
 
 // One page; drawn once it comes near the visible area. The ink lies over
 // it in page units (PDF points), whatever the zoom. `overlay` lies above
@@ -363,6 +345,7 @@ export function usePdfAnnotations(src: string, title: string, annotating: boolea
     setNotice,
     versions,
     showVersions,
+    closeVersions: () => setVersions(null),
     loadVersion,
     save,
     saveOrDiscard,
@@ -378,28 +361,26 @@ export type PdfAnnotations = ReturnType<typeof usePdfAnnotations>;
 export function AnnotateBar({ ann, onDone }: { ann: PdfAnnotations; onDone?: () => void }) {
   const t = useT();
   const keyHints = useKeyboardHints();
-  const placeMenu = useMenuPlacement();
   const { editor, versions } = ann;
-  useBackLayer(!!versions, () => { ann.showVersions().catch(() => console.warn("PDF annotation action failed")); });
   return (
     <InkToolbar editor={editor}>
       <span className="ink-status text-sm whitespace-nowrap" role="status">
         {ann.saving ? t("Wird gespeichert …", "Saving …") : editor.dirty ? t("Nicht gespeichert", "Not saved") : t("Gespeichert", "Saved")}
       </span>
       <div className="ink-menu-anchor relative">
-        <button type="button" aria-label={t("Versionen", "Versions")} title={t("Versionen", "Versions")} aria-expanded={!!versions} onClick={() => { ann.showVersions().catch(() => console.warn("PDF annotation action failed")); }}>
+        <button type="button" aria-label={t("Versionen", "Versions")} title={t("Versionen", "Versions")} aria-haspopup="menu" aria-expanded={!!versions} onClick={() => { ann.showVersions().catch(() => console.warn("PDF annotation action failed")); }}>
           <ClockCounterClockwise size={19} />
         </button>
         {versions && (
-          <div ref={placeMenu} className="ink-menu ink-versions max-h-half-screen overflow-y-auto" role="menu" aria-label={t("Versionen", "Versions")}>
-            {!versions.length && <span className="ink-menu-hint -mt-fixed-4 mr-0 mb-fixed-4 ml-fixed-26">{t("Noch keine gespeicherte Version.", "No saved version yet.")}</span>}
+          <InkMenu label={t("Versionen", "Versions")} className="ink-versions max-h-half-screen overflow-y-auto" close={ann.closeVersions}>
+            {!versions.length && <span className="ink-menu-hint">{t("Noch keine gespeicherte Version.", "No saved version yet.")}</span>}
             {versions.map((v) => (
               <button key={v.version} type="button" role="menuitem" onClick={() => { ann.loadVersion(v.version).catch(() => console.warn("PDF annotation action failed")); }}>
                 <strong>{t(`Version ${v.version}`, `Version ${v.version}`)}</strong>
-                <span>{[v.by, formatDateTime(new Date(v.at), undefined), t(`${v.items} Elemente`, `${v.items} items`)].filter(Boolean).join(" · ")}</span>
+                <span>{[v.by, formatDateTime(new Date(v.at), LOCALE_TAG), t(`${v.items} Elemente`, `${v.items} items`)].filter(Boolean).join(" · ")}</span>
               </button>
             ))}
-          </div>
+          </InkMenu>
         )}
       </div>
       <button type="button" aria-label={t("Speichern", "Save")} title={t("Speichern", "Save") + keyHints.suffix("Mod+S")} disabled={ann.saving || !editor.dirty} onClick={() => { ann.save().catch(() => console.warn("PDF annotation action failed")); }}>
@@ -412,6 +393,19 @@ export function AnnotateBar({ ann, onDone }: { ann: PdfAnnotations; onDone?: () 
         </button>
       )}
     </InkToolbar>
+  );
+}
+
+// "Mit Anmerkungen herunterladen" beside the plain download, once there are
+// annotations: in the viewer's bar and in the side panel's (#1993).
+export function AnnotatedDownload({ ann, doc, size = 18, className = "icon-button" }: { ann: PdfAnnotations; doc: PdfDocument | null; size?: number; className?: string }) {
+  const t = useT();
+  if (!ann.annotated || !doc) return null;
+  const label = t("Mit Anmerkungen herunterladen", "Download with annotations");
+  return (
+    <button type="button" className={className} aria-label={label} title={label} disabled={ann.exporting} onClick={() => void ann.downloadAnnotated(doc)}>
+      <FileArrowDown size={size} />
+    </button>
   );
 }
 
@@ -443,19 +437,12 @@ const pageElement = (scroller: HTMLElement | null, number: number) =>
 // Where a page's top lands when jumped to: a little below the area's top.
 const PAGE_MARGIN = 12;
 
-// The page of `scroller` a third down from its top.
-export function currentPageOf(scroller: HTMLElement | null) {
-  if (!scroller) return 1;
-  const pages = [...scroller.querySelectorAll<HTMLElement>(PAGE_SELECTOR)];
-  const middle = scroller.scrollTop + scroller.clientHeight / 3;
-  const page = pages.findLast((p) => p.offsetTop <= middle);
-  return Number(page?.dataset.page || 1);
-}
 // Scrolls `scroller` to the top of page `number` once it is laid out.
 export function scrollToPage(scroller: HTMLElement | null, number: number, behavior: ScrollBehavior = "auto") {
   const page = pageElement(scroller, number);
   if (!scroller || !page) return false;
   scroller.scrollTo({ top: Math.max(0, page.offsetTop - PAGE_MARGIN), behavior });
+  jumpedTo(scroller, number);
   return true;
 }
 // Scrolls to a place a link names: the page, and the height on it (in
@@ -472,5 +459,6 @@ export async function scrollToPlace(scroller: HTMLElement | null, doc: PdfDocume
   if (!scroller || !page) return false;
   const offset = share ? share * page.clientHeight - 40 : 0;
   scroller.scrollTo({ top: Math.max(0, page.offsetTop - PAGE_MARGIN + Math.max(0, offset)), behavior: "auto" });
+  jumpedTo(scroller, place.page);
   return true;
 }

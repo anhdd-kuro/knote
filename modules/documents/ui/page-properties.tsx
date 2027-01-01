@@ -18,9 +18,11 @@ import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useQuerySession } from "@/modules/ui/ui/query-boundary";
 import { documentFailed } from "./document-action";
 import { useId, useRef, useState, useSyncExternalStore, type ReactNode, useMemo } from "react";
+import dynamic from "@/modules/ui/ui/lazy-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import {
+  ArrowUpRight,
   CalendarBlank,
   CaretRight,
   CheckSquare,
@@ -29,6 +31,7 @@ import {
   Hash,
   Link as LinkIcon,
   ListBullets,
+  MagnifyingGlass,
   Plus,
   Tag as TagIcon,
   TextT,
@@ -40,6 +43,8 @@ import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { CellInput } from "@/modules/databases/ui/cell-input";
 import { LinkValue } from "@/modules/databases/ui/link-cell";
 import { Modal, api } from "@/modules/ui/ui/ui";
+import { loadView } from "@/modules/ui/ui/load-view";
+import type { RecordHost } from "./page-property-links";
 import { Select } from "@/modules/ui/ui/select";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { formatDateValue, sqlTimestampToIso } from "@/modules/shared/date-values";
@@ -58,12 +63,15 @@ import {
   matchesTypeQuery,
   isComputedProperty,
   isEmptyValue,
+  isLinkProperty,
+  linkConfig,
   PAGE_PROPERTY_TYPES,
   propertyCountLabel,
   SUMMARY_TAGS,
   SUMMARY_TAGS_NARROW,
   summaryTags,
   visibleProperties,
+  type LinkConfig,
   type PageMeta,
   type PagePropertyDef,
   type PagePropertyType,
@@ -76,6 +84,10 @@ import { docsLanguage } from "@/modules/i18n/i18n";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { useLinkedDatabasesOf } from "@/modules/databases/ui/linked-database-registry";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
+
+// Relations and rollups (#1972): most pages have none.
+const LinkedValue = dynamic(() => loadView(() => import("./page-property-links").then((m) => m.LinkedValue)), { ssr: false });
+const LinkSettings = dynamic(() => loadView(() => import("./page-property-links").then((m) => m.LinkSettings)), { ssr: false });
 
 type Act = (b: z.core.$loose["in"]) => Promise<CommandAnswer>;
 type Member = Pick<User, "id" | "name"> & Partial<User>;
@@ -91,6 +103,8 @@ export const TYPE_ICONS = {
   url: LinkIcon,
   email: LinkIcon,
   phone: LinkIcon,
+  relation: ArrowUpRight,
+  rollup: MagnifyingGlass,
   created_at: Clock,
   updated_at: Clock,
   created_by: UserIcon,
@@ -108,6 +122,8 @@ export function typeLabel(type: PagePropertyType, t: (de: string, en: string) =>
     url: t("URL", "URL"),
     email: t("E-Mail", "Email"),
     phone: t("Telefon", "Phone"),
+    relation: t("Relation", "Relation"),
+    rollup: t("Rollup", "Rollup"),
     created_at: t("Erstellt am", "Created at"),
     updated_at: t("Geändert am", "Edited at"),
     created_by: t("Erstellt von", "Created by"),
@@ -150,8 +166,11 @@ export function PagePropertyBar({
   editable,
   act,
   spaces = [],
+  records,
 }: {
   page: Page;
+  // For opening the records of a relation (#1972).
+  records?: RecordHost;
   // The spaces, for the scope badges (#136).
   spaces?: { id: string; name: string }[];
   taxonomy: WorkspaceTaxonomy | undefined;
@@ -205,8 +224,9 @@ export function PagePropertyBar({
     setFold({ ...fold, collapsed: isBarCollapsed(stored, visibleCount), choice: stored });
   if (!taxonomy || !meta) return null;
   const tags = meta.tags.map((tid) => everything!.tags.find((x) => x.id === tid)).filter((x): x is PageTag => !!x);
-  const shown = taxonomy.properties.filter((p) => isComputedProperty(p.type) || !isEmptyValue(meta.values[p.id]) || added.includes(p.id));
-  const addable = taxonomy.properties.filter((p) => !shown.includes(p));
+  const shown = visibleProperties(taxonomy.properties, meta.values, added);
+  // A rollup comes with its relation (#1972).
+  const addable = taxonomy.properties.filter((p) => !shown.includes(p) && p.type !== "rollup");
   const propertyLabel = <><Plus size={13} aria-hidden /> {t("Eigenschaft", "Property")}</>;
   if (!editable && !tags.length && !shown.length) return null;
   // A new tag belongs to the page's space unless chosen for the whole
@@ -374,6 +394,9 @@ export function PagePropertyBar({
                 <PropertyRow
                   key={def.id}
                   def={def}
+                  defs={taxonomy.properties}
+                  workspaceId={page.workspace_id}
+                  records={records}
                   value={meta.values[def.id]}
                   meta={meta}
                   members={members}
@@ -397,6 +420,7 @@ export function PagePropertyBar({
           onCloseAutoFocus={() => propertyTrigger.current?.focus({ preventScroll: true })}
           onSaved={(propertyId) => setAdded((list) => [...list, propertyId])}
           pageId={page.id}
+          defs={taxonomy.properties}
           scope={{ spaceId: page.space_id, spaceName, space: manageHere, workspace: !!taxonomy.manage }}
         />
       )}
@@ -406,6 +430,9 @@ export function PagePropertyBar({
 
 function PropertyRow({
   def,
+  defs,
+  workspaceId,
+  records,
   value,
   meta,
   members,
@@ -414,6 +441,9 @@ function PropertyRow({
   onRemove,
 }: {
   def: PagePropertyDef;
+  defs: PagePropertyDef[];
+  workspaceId: string;
+  records?: RecordHost;
   value: unknown;
   meta: PageMeta;
   members: Member[];
@@ -440,7 +470,9 @@ function PropertyRow({
         <span>{def.name}</span>
       </dt>
       <dd aria-labelledby={labelId}>
-        {shown !== undefined ? (
+        {isLinkProperty(def.type) ? (
+          <LinkedValue def={def} defs={defs} value={value} meta={meta} members={members} editable={editable} workspaceId={workspaceId} records={records} onChange={onChange} />
+        ) : shown !== undefined ? (
           <span className="page-property-value">{shown || <span className="muted">{t("Leer", "Empty")}</span>}</span>
         ) : (
           <CellInput
@@ -491,9 +523,9 @@ function PropertyValue({ def, value, members }: { def: PagePropertyDef; value: u
 }
 
 // The type of a page property: a list with a search (#853). At its end a
-// note that formulas, relations and rollups are properties of databases,
+// note that formulas are properties of databases,
 // with the docs and – for each database linked in the page – a button that
-// opens that database's properties; searching for one of them shows the
+// opens that database's properties; searching for one shows the
 // note instead of an empty list.
 function PropertyTypePicker({
   value,
@@ -524,7 +556,7 @@ function PropertyTypePicker({
     onChange(next);
     list.current?.querySelector<HTMLElement>(`[data-type="${next}"]`)?.focus();
   };
-  const hint = t("Formeln, Relationen und Rollups sind Eigenschaften von Datenbanken.", "Formulas, relations and rollups are properties of databases.");
+  const hint = t("Formeln sind Eigenschaften von Datenbanken.", "Formulas are properties of databases.");
   return (
     <div className="field-group property-type-field" role="group" aria-labelledby={labelId}>
       <span id={labelId}>{t("Typ", "Type")}</span>
@@ -618,10 +650,13 @@ export function PropertyDialog({
   scope,
   spaces,
   pageId,
+  defs = [],
 }: {
   workspaceId: string;
+  // The definitions there are: a rollup calculates over a relation (#1972).
+  defs?: PagePropertyDef[];
   // The page whose "+ Eigenschaft" opened it: its linked databases are
-  // offered for formulas, relations and rollups (#853).
+  // offered for formulas (#853).
   pageId?: string;
   def?: PagePropertyDef;
   act: Act;
@@ -636,7 +671,10 @@ export function PropertyDialog({
   const [name, setName] = useState(def?.name ?? ""),
     [type, setType] = useState<PagePropertyType>(def?.type ?? "text"),
     [options, setOptions] = useState((def?.options ?? []).join("\n")),
+    [config, setConfig] = useState<LinkConfig>(def ? linkConfig(def) : {}),
     [busy, setBusy] = useState(false);
+  const linkType = type === "relation" || type === "rollup" ? type : null;
+  const complete = type === "relation" ? !!config.relationPage : type !== "rollup" || !!config.relationField;
   const choices = type === "select" || type === "multiselect";
   const save = async () => {
     setBusy(true);
@@ -648,6 +686,9 @@ export function PropertyDialog({
         name,
         type,
         ...(choices && { options: options.split(/\n|,/).map((o) => o.trim()).filter(Boolean) }),
+        ...(linkType ? linkConfig({ type, ...config }) : {}),
+        // Off is said as well: what is missing stays as it was.
+        ...(type === "relation" ? { showWithSubPages: !!config.showWithSubPages } : {}),
       })).data;
       if (result?.id) {
         onSaved?.(result.id);
@@ -700,7 +741,11 @@ export function PropertyDialog({
           <span>{t("Name", "Name")}</span>
           <input value={name} maxLength={80} required autoFocus onChange={(e) => setName(e.target.value)} />
         </label>
-        <PropertyTypePicker value={type} onChange={setType} pageId={pageId} onLeave={onClose} />
+        <PropertyTypePicker value={type} onChange={(next) => {
+            setType(next);
+            if (next !== type) setConfig(def?.type === next ? linkConfig(def) : {});
+          }} pageId={pageId} onLeave={onClose} />
+        {linkType && <LinkSettings type={linkType} config={config} onConfig={setConfig} workspaceId={workspaceId} defs={defs.filter((d) => d.id !== def?.id)} spaceId={spaceId} />}
         {def && def.type !== type && (
           <p className="muted" role="note">
             {t("Werte, die nicht zum neuen Typ passen, werden entfernt.", "Values that do not fit the new type are removed.")}
@@ -716,7 +761,7 @@ export function PropertyDialog({
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
           </button>
-          <button className="button primary" disabled={busy || !name.trim()}>
+          <button className="button primary" disabled={busy || !name.trim() || !complete}>
             {t("Speichern", "Save")}
           </button>
         </div>

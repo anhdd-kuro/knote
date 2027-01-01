@@ -16,7 +16,7 @@ import { graphDiff, diffSize, typeName, type GraphDiff, type Person, useStableT,
 import { cn } from "@/modules/ui/cn";
 
 // A version in the list; the chosen one stays blue when hovered.
-const VERSION = cn("flex w-full flex-col gap-0.5 px-3 py-2.25 text-start text-md [background:var(--bg)] hover-any:[background:var(--hover)]");
+const VERSION = cn("flex w-full flex-col gap-0.5 px-3 py-2.25 text-start text-md [background:var(--bg)] hover:[background:var(--hover)]");
 // The +, − or ~ before a changed step.
 const MARK = cn("inline-block w-4 font-bold");
 
@@ -93,7 +93,7 @@ export function VersionsView({
       <ol className="m-0 max-h-[calc(100dvh-15rem)] list-none [align-self:start] overflow-x-hidden overflow-y-auto rounded-md border border-border p-0 [&>li+li]:border-t [&>li+li]:border-t-border">
         {entries.map((e) => (
           <li key={e.id}>
-            <button type="button" className={cn(VERSION, open === e.id && "chosen [background:var(--blue-light)] hover-any:[background:var(--blue-light)]")} aria-pressed={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
+            <button type="button" className={cn(VERSION, open === e.id && "chosen [background:var(--blue-light)] hover:[background:var(--blue-light)]")} aria-pressed={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
               <strong>{e.title}</strong>
               <span className="muted">
                 {Number.isFinite(e.at) ? displayDateTime(e.at) : ""}

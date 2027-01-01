@@ -35,7 +35,7 @@ import {
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, ApiError, downloadBlob, isTransient, Modal } from "@/modules/ui/ui/ui";
-import { useMenuPlacement } from "./ink/menu-placement";
+import { InkMenu } from "./ink/ink-menu";
 import type { InkEditor } from "./ink/use-ink-editor";
 import { addChunk, pendingSessions, removeSession, saveSession, sessionBlob, type StoredSession } from "./audio-store";
 import { clientToPage } from "@/modules/shared/ink/coords";
@@ -57,7 +57,7 @@ import {
 } from "@/modules/notebooks/ink/audio-sync";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
-import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 
 type Info = { recordings: NotebookRecording[]; canEdit: boolean; room: number | null; chunkBytes: number };
 type Live = {
@@ -124,7 +124,6 @@ export function useNotebookAudio({
   onError: (message: string) => void;
 }) {
   const t = useT();
-  const placeMenu = useMenuPlacement();
   const scope = useMemo(() => ({ userId, pageId, off }), [userId, pageId, off]);
   const activeRef = useLiveRef(scope);
   const [displayed, setDisplayed] = useState(scope);
@@ -553,6 +552,9 @@ export function useNotebookAudio({
   }, [scope]);
 
   const discard = async (session: StoredSession) => {
+    // The only copy: neither the account nor the trash has it.
+    const length = formatClock(session.durationMs);
+    if (!(await confirmDiscard(t(`Aufnahme „${session.name}“ (${length}) verwerfen? Sie ist nur auf diesem Gerät und geht verloren.`, `Discard the recording “${session.name}” (${length})? It is only on this device and will be lost.`)))) return;
     await removeSession(session.id);
     if (!stillOwner()) return;
     setPending((list) => list.filter((item) => item.id !== session.id));
@@ -700,15 +702,6 @@ export function useNotebookAudio({
   }, [scrollerRef, seekMode]);
 
   // ---- The menu ----
-  useEventListener(menu ? globalThis.document : null, "pointerdown", (event) => {
-    if (!(event.target instanceof Element && event.target.closest(".notebook-audio-anchor"))) setMenu(false);
-  }, true);
-  useEventListener(menu ? globalThis.window : null, "keydown", (event) => {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    setMenu(false);
-  }, true);
-  useBackLayer(menu, () => setMenu(false));
   const download = async (recording: NotebookRecording) => {
     setMenu(false);
     const fetchBlob = async () => {
@@ -770,7 +763,7 @@ export function useNotebookAudio({
         <Microphone size={18} weight={recordingNow ? "fill" : "regular"} />
       </button>
       {menu && (
-        <div ref={placeMenu} className="ink-menu notebook-menu notebook-menu-end notebook-audio-menu max-h-[min(theme(--spacing-fixed-420),70dvh)] overflow-y-auto" role="menu" aria-label={t("Aufnahmen", "Recordings")}>
+        <InkMenu label={t("Aufnahmen", "Recordings")} className="notebook-menu notebook-menu-end notebook-audio-menu max-h-[min(theme(--spacing-fixed-420),70dvh)] overflow-y-auto" orientation="both" close={() => setMenu(false)}>
           {mayRecord && (
             <button type="button" role="menuitem" className="notebook-audio-record" disabled={status.kind !== "idle" && status.kind !== "failed"} onClick={() => {
               start().catch((cause) => {
@@ -784,9 +777,9 @@ export function useNotebookAudio({
           {recordings.length === 0 ? (
             <p className="notebook-audio-empty m-[theme(--spacing-fixed-4)_theme(--spacing-fixed-10)_theme(--spacing-fixed-6)] text-secondary-text [font-size:var(--text-md)] [line-height:1.4]">{t("Noch keine Aufnahmen. Während einer Aufnahme Geschriebenes erscheint beim Abspielen im Takt.", "No recordings yet. What you write during a recording appears in step when it plays.")}</p>
           ) : (
-            <ul className="notebook-audio-list display-grid gap-fixed-2 m-[0] p-[0] [list-style:none]" aria-label={t("Aufnahmen dieses Notizbuchs", "Recordings of this notebook")}>
+            <ul className="notebook-audio-list display-grid gap-fixed-2 m-[0] p-[0] [list-style:none]" role="group" aria-label={t("Aufnahmen dieses Notizbuchs", "Recordings of this notebook")}>
               {recordings.map((r) => (
-                <li key={r.id} className={current?.id === r.id ? "is-current" : undefined}>
+                <li key={r.id} role="none" className={current?.id === r.id ? "is-current" : undefined}>
                   <button type="button" role="menuitem" className="notebook-audio-item" onClick={() => open(r)}>
                     <Play size={15} weight="fill" />
                     <span className="notebook-audio-name display-grid min-w-[0]">
@@ -797,13 +790,14 @@ export function useNotebookAudio({
                     </span>
                   </button>
                   <span className="notebook-audio-actions flex flex-none">
-                    <button type="button" className="icon-button" aria-label={t(`„${r.name}“ herunterladen`, `Download “${r.name}”`)} title={t("Herunterladen", "Download")} onClick={() => { download(r).catch(reportFailure); }}>
+                    <button type="button" role="menuitem" className="icon-button" aria-label={t(`„${r.name}“ herunterladen`, `Download “${r.name}”`)} title={t("Herunterladen", "Download")} onClick={() => { download(r).catch(reportFailure); }}>
                       <DownloadSimple size={15} />
                     </button>
                     {mayRecord && (
                       <>
                         <button
                           type="button"
+                          role="menuitem"
                           className="icon-button"
                           aria-label={t(`„${r.name}“ umbenennen`, `Rename “${r.name}”`)}
                           title={t("Umbenennen", "Rename")}
@@ -811,7 +805,7 @@ export function useNotebookAudio({
                         >
                           <PencilSimple size={15} />
                         </button>
-                        <button type="button" className="icon-button danger" aria-label={t(`„${r.name}“ löschen`, `Delete “${r.name}”`)} title={t("Löschen", "Delete")} onClick={() => (setMenu(false), setDeleting(r))}>
+                        <button type="button" role="menuitem" className="icon-button danger" aria-label={t(`„${r.name}“ löschen`, `Delete “${r.name}”`)} title={t("Löschen", "Delete")} onClick={() => (setMenu(false), setDeleting(r))}>
                           <Trash size={15} />
                         </button>
                       </>
@@ -821,7 +815,7 @@ export function useNotebookAudio({
               ))}
             </ul>
           )}
-        </div>
+        </InkMenu>
       )}
     </div>
   ) : null;

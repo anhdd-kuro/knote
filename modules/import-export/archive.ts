@@ -43,6 +43,7 @@ import {
 } from "@/modules/ui/page-appearance";
 import { validateCover, validateIcon } from "@/modules/document-model/page-covers";
 import { remapViewReferences } from "@/modules/database-model/view-references";
+import { copiedRequiredRules } from "@/modules/database-model/field-required";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
 import { readablePickerFilters } from "@/modules/database-model/relation-default-filter-server";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
@@ -57,6 +58,7 @@ import {
   insertRelationPair,
   validateRelationGraph,
 } from "@/modules/database-model/relation-sync";
+import { exportTabSets, importTabSets } from "@/modules/workspaces/tab-sets-server";
 import { formConfigSchema } from "@/modules/database-model/form-settings";
 import { indexPageTasks } from "@/modules/tasks/doc-tasks";
 import {
@@ -86,8 +88,6 @@ import { zipEntryMethod, zipEntryMismatch, zipError } from "./zip-errors";
 import { createHash } from "node:crypto";
 import {
   closeSync,
-  constants as fsConstants,
-  copyFileSync,
   createWriteStream,
   mkdirSync,
   openSync,
@@ -96,9 +96,9 @@ import {
   statSync,
   unlinkSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { writeFile } from "node:fs/promises";
+import { basename, resolve } from "node:path";
 import { z } from "zod";
 import { MAX_TEMPLATE_PAYLOAD } from "@/modules/shared/template-rules";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
@@ -126,21 +126,24 @@ import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
 import { SPACE_ORDER } from "@/modules/workspaces/space-order";
 import { requireMember, pageRole, spaceRole, isGuest } from "@/modules/workspaces/permissions";
 import { canSeeScopedTemplate } from "@/modules/documents/meta-scope-server";
-import { applyPortableMeta, canManageTaxonomy, importTaxonomy, portableMeta, portableMetaSchema, workspaceProperties, workspaceTags } from "@/modules/documents/page-properties-server";
+import { applyPortableMeta, canManageTaxonomy, importTaxonomy, portableMeta, portableMetaSchema, workspaceProperties, workspaceTags, movedLinks, portableLinkConfig } from "@/modules/documents/page-properties-server";
 import { PAGE_PROPERTY_TYPES } from "@/modules/document-model/page-properties";
+import { isLinkProperty } from "@/modules/shared/page-properties";
 import { HttpError } from "@/modules/platform/http-error";
 import { ARCHIVE_LIMIT, EXPANDED_LIMIT, MANIFEST_LIMIT, MANIFEST_TOO_LARGE, writeZip, zipFile, type ArchiveEntry, type Spooled, type ZipEntry } from "@/modules/platform/zip-write";
 export { ARCHIVE_LIMIT, writeZip, type ArchiveEntry, type Spooled };
 import { field, view } from "@/modules/databases/database-schema";
-import { cleanHtml, htmlState, storedDocument } from "@/modules/document-model/document-server";
+import { cleanHtml, htmlState, storedDocument, type StoredHtml } from "@/modules/document-model/document-server";
 import { packVersion, versionHtml } from "@/modules/document-model/version-payload";
 import type { Identity, Page, Field, Space } from "@/modules/shared/types";
 import { MAX_ARCHIVE_ROWS } from "./archive-limits";
 import { filterAsync, flatMapAsync, forEachLimited, mapAsync } from "@/modules/shared/each-async";
-import { contentSource, publishUpload, uploadPath } from "@/modules/platform/storage";
+import { contentSource, publishUpload, uploadPath, openUpload, withUploadFile } from "@/modules/platform/storage";
 import { ABORTED_MESSAGE, offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
 import { sha256File } from "@/modules/files/file-hashes";
 import { withOptionColors } from "@/modules/database-model/option-colors";
+import { storeFile } from "@/modules/admin/move-file";
+import { preparedDocument } from "./document-import";
 import { stripLocation, stripLocationFile } from "@/modules/files/upload-safety";
 import { FORMER_NAMES_MAX, formerNames } from "@/modules/files/file-live-names";
 import { labelsFor } from "@/modules/document-model/link-labels-server";
@@ -264,13 +267,15 @@ export const archiveSchema = z.object({
         .max(2000)
         .default([]),
       properties: z
-        .array(z.object({ name: z.string().max(1000), type: z.enum(PAGE_PROPERTY_TYPES), options: z.array(z.string().max(1000)).max(500).optional(), spaceId: uid.optional() }))
+        .array(z.object({ name: z.string().max(1000), type: z.enum(PAGE_PROPERTY_TYPES), options: z.array(z.string().max(1000)).max(500).optional(), ...portableLinkConfig, spaceId: uid.optional() }))
         .max(500)
         .default([]),
     })
     .optional(),
   // The exporter's start page of the workspace (modules/shared/home-layout-schema.ts).
   home: z.custom<JsonValue>().optional(),
+  // The exporter's tab sets (#1961, modules/workspaces/tab-sets-server.ts).
+  tabSets: z.custom<JsonValue>().optional(),
   // The workspace's look (#196, modules/appearance/workspace-fonts.ts): its theme and the
   // faces its owners uploaded (fonts/<id>). Taken over on import by an owner
   // into a workspace with Flowplan's own look. Checked there like the
@@ -621,10 +626,15 @@ async function snapshotFor(user: Identity, wid: string): Promise<ArchiveSnapshot
             ...(!!t.spaceId && { spaceId: t.spaceId }),
           }));
         })(),
-        properties: (await filterAsync(await workspaceProperties(wid), async (d) => await canOpenSpace(d.spaceId))).map((d) => ({ name: d.name, type: d.type, ...(!!d.options.length && { options: d.options }), ...(!!d.spaceId && { spaceId: d.spaceId }) })),
+        properties: await (async () => {
+              const all = await workspaceProperties(wid);
+              const relationNames = new Map(all.map((d) => [d.id, d.name]));
+              return (await filterAsync(all, async (d) => await canOpenSpace(d.spaceId))).map((d) => ({ name: d.name, type: d.type, ...(!!d.options.length && { options: d.options }), ...(d.type === "relation" ? { relationPage: d.relationPage, ...(d.showWithSubPages ? { showWithSubPages: true } : {}) } : {}), ...(d.type === "rollup" ? { relation: relationNames.get(d.relationField ?? ""), rollupField: d.rollupField, aggregate: d.aggregate } : {}), ...(d.spaceId && { spaceId: d.spaceId }) }));
+            })(),
       },
     }),
     ...(await exportHomeLayout(user.id, wid)),
+    ...(await exportTabSets(user, wid, pages)),
     // The look, for members (guests export only what their pages carry).
     ...(await (async () => {
       if (await isGuest(user, wid)) return {};
@@ -1436,6 +1446,25 @@ export async function importArchive(
     rmSync(spool, { recursive: true, force: true });
   }
 }
+// The stored form of the archive's documents and their versions, by the page
+// or version it belongs to: milliseconds each, which add up to minutes for a
+// large archive. Other requests get their turn after each one. Kept in
+// memory until the transaction: about as much again as flowplan.json
+// (MANIFEST_LIMIT).
+async function preparedDocuments(pages: z.infer<typeof archiveSchema>["pages"], rewriteHtml: (html: string) => string) {
+  const prepared = new Map<object, StoredHtml>();
+  for (const p of pages) {
+    if (p.kind === "database" || p.kind === "whiteboard") continue;
+    for (const source of [p, ...(p.kind === "document" || p.kind === "journal" ? p.snapshots : [])]) {
+      const html = rewriteHtml(source.html!);
+      const stored = await preparedDocument(cleanHtml(html));
+      // A version keeps the text it came with.
+      prepared.set(source, source === p ? stored : { html, state: stored.state });
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  }
+  return prepared;
+}
 async function importEntries(
   user: Identity,
   wid: string,
@@ -1475,146 +1504,151 @@ async function importEntries(
   for (const f of data.files) await strip(`files/${f.id}`, f);
   for (const f of data.templates.flatMap((template) => template.files)) await strip(`template-files/${f.id}`, f);
   try {
+    const pageMap = new Map(data.pages.map((p) => [p.id, id()])),
+      rowMap = new Map(
+        data.pages.flatMap(
+          (p) => p.database?.rows.map((r) => [r.id, id()] as const) || [],
+        ),
+      ),
+      fileMap = new Map(data.files.map((f) => [f.id, id()])),
+      spaceMap = new Map(data.spaces.map((s) => [s.id, id()]));
+    const pairIds = new Map<string, string>();
+    const remapPairs = (input: typeof data.relationPairs) =>
+      z
+        .array(relationPairSchema)
+        .max(20000)
+        .parse(input)
+        .filter((p) => pageMap.has(p.left_page) && pageMap.has(p.right_page))
+        .map((p) => {
+          if (!pairIds.has(p.id)) pairIds.set(p.id, id());
+          return {
+            ...p,
+            id: pairIds.get(p.id)!,
+            left_page: pageMap.get(p.left_page)!,
+            right_page: pageMap.get(p.right_page)!,
+          };
+        });
+    for (const p of data.pages)
+      if (p.kind === "database")
+        for (const snapshot of p.snapshots) {
+          let payload;
+          try {
+            payload = z
+              .object({
+                database: z.object({
+                  fields: z.array(field),
+                  views: z.array(view),
+                }),
+                rows: z
+                  .array(
+                    z.object({
+                      id: uid,
+                      cells,
+                      position: z.number().finite().default(0),
+                      content: html.optional(),
+                    }),
+                  )
+                  .max(MAX_ARCHIVE_ROWS),
+              })
+              .parse(JSON.parse(snapshot.html));
+          } catch {
+            throw new HttpError(400, "Ungültige Datenbankversion im Archiv.");
+          }
+          for (const row of payload.rows)
+            if (!rowMap.has(row.id)) rowMap.set(row.id, id());
+        }
+    const members = new Set(
+      (await orm.select({ user_id: membersTable.user_id }).from(membersTable).where(eq(membersTable.workspace_id, wid))).map((m) => m.user_id),
+    );
+    // An archive from elsewhere: the exporter's own references (their
+    // assignments, mentions) become the importer's. Within the same
+    // workspace they stay with the exporter.
+    const foreign = data.exportedBy && !members.has(data.exportedBy) ? data.exportedBy : null;
+    if (foreign) members.add(foreign);
+    const person = (value: string) => (value === foreign ? user.id : value);
+    let omittedRelations = 0;
+    const rewriteUrl = (value: string) =>
+      value
+        .replace(/(\/api\/files\/)([\w-]+)/g, (match, prefix, fid) =>
+          fileMap.has(fid) ? prefix + fileMap.get(fid) : match,
+        )
+        .replace(/(\/?#page=)([\w-]+)/g, (match, prefix, pid) =>
+          pageMap.has(pid) ? prefix + pageMap.get(pid) : match,
+        )
+        // Links to a record: "#page=…&row=…".
+        .replace(/(#page=[\w-]+&(?:amp;)?row=)([\w-]+)/g, (match, prefix, rid) =>
+          rowMap.has(rid) ? prefix + rowMap.get(rid) : match,
+        );
+    const rewriteHtml = (value: string) =>
+      cleanHtml(value, (tagName, attribs) => {
+        const attrs = remapLinkedAttributes(
+          { ...attribs },
+          pageMap,
+          rowMap,
+          (source) => data.pages.find((p) => p.id === source)?.database,
+        );
+        for (const key of ["href", "src", "data-pdf", "data-model"])
+          if (attrs[key]) attrs[key] = rewriteUrl(attrs[key]);
+        remapBlockAttributes(attrs, pageMap);
+        remapRecordValue(attrs, pageMap, rowMap);
+        if (attrs["data-mention"] && !members.has(attrs["data-mention"]))
+          delete attrs["data-mention"];
+        else if (attrs["data-mention"]) attrs["data-mention"] = person(attrs["data-mention"]);
+        return { tagName, attribs: attrs };
+      });
+    const rewriteFields = (fields: Field[]) =>
+      copiedRequiredRules(fields.map((f) => (f.relationPage ? copiedPickerFilter({ ...f, relationPage: pageMap.get(f.relationPage) }, rowMap) : f)), rowMap);
+    const isText = (value: z.infer<typeof cells>[string]): value is string => z.util.getParsedType(value) === "string";
+    const rewriteCells = (values: z.infer<typeof cells>, fields: Field[]) =>
+      Object.fromEntries(
+        Object.entries(values).map(([key, value]) => {
+          const f = fields.find((f) => f.id === key);
+          if (f?.type === "relation") {
+            const ids = Array.isArray(value)
+              ? value
+              : isText(value)
+                ? [value]
+                : [];
+            const mapped = ids
+              .map((v) => rowMap.get(String(v)))
+              .filter(Boolean);
+            omittedRelations += ids.length - mapped.length;
+            return [key, mapped];
+          }
+          // Several people (#535): each one that is a member.
+          if (f?.type === "person" && Array.isArray(value))
+            return [key, value.filter((v): v is string => isText(v) && members.has(v)).map((v) => person(v))];
+          if (f?.type === "person")
+            return [
+              key,
+              isText(value) && members.has(value) ? person(value) : "",
+            ];
+          if (f?.type === "files")
+            return [key, mapFileCell(value, rewriteUrl)];
+          if (!data.formattedText && isText(value) && isFormattedText(f, fields))
+            return [key, escapeInline(value)];
+          return [key, value];
+        }),
+      );
+    // What takes long goes before the transaction, which holds up everybody's
+    // requests on SQLite: the documents get their editor state and, right
+    // before it, the files their place (moved from the unpacked archive).
+    await transaction(async () => await enforceUserStorage(user, importedBytes));
+    const prepared = await preparedDocuments(data.pages, rewriteHtml);
+    const dir = resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
+    mkdirSync(dir, { recursive: true });
+    for (const f of data.files) {
+      const path = resolve(dir, fileMap.get(f.id)!);
+      const entry = entries.get(`files/${f.id}`)!;
+      written.push(path);
+      if (Buffer.isBuffer(entry)) await writeFile(path, entry, { flag: "wx" });
+      else await storeFile(entry.path, path);
+    }
     return await transaction(async () => {
       await requireMember(user, wid, "editor");
       const quota = await quotaCheckpoint(wid);
       await enforceUserStorage(user, importedBytes);
-      const pageMap = new Map(data.pages.map((p) => [p.id, id()])),
-        rowMap = new Map(
-          data.pages.flatMap(
-            (p) => p.database?.rows.map((r) => [r.id, id()] as const) || [],
-          ),
-        ),
-        fileMap = new Map(data.files.map((f) => [f.id, id()])),
-        spaceMap = new Map(data.spaces.map((s) => [s.id, id()]));
-      const pairIds = new Map<string, string>();
-      const remapPairs = (input: typeof data.relationPairs) =>
-        z
-          .array(relationPairSchema)
-          .max(20000)
-          .parse(input)
-          .filter((p) => pageMap.has(p.left_page) && pageMap.has(p.right_page))
-          .map((p) => {
-            if (!pairIds.has(p.id)) pairIds.set(p.id, id());
-            return {
-              ...p,
-              id: pairIds.get(p.id)!,
-              left_page: pageMap.get(p.left_page)!,
-              right_page: pageMap.get(p.right_page)!,
-            };
-          });
-      for (const p of data.pages)
-        if (p.kind === "database")
-          for (const snapshot of p.snapshots) {
-            let payload;
-            try {
-              payload = z
-                .object({
-                  database: z.object({
-                    fields: z.array(field),
-                    views: z.array(view),
-                  }),
-                  rows: z
-                    .array(
-                      z.object({
-                        id: uid,
-                        cells,
-                        position: z.number().finite().default(0),
-                        content: html.optional(),
-                      }),
-                    )
-                    .max(MAX_ARCHIVE_ROWS),
-                })
-                .parse(JSON.parse(snapshot.html));
-            } catch {
-              throw new HttpError(400, "Ungültige Datenbankversion im Archiv.");
-            }
-            for (const row of payload.rows)
-              if (!rowMap.has(row.id)) rowMap.set(row.id, id());
-          }
-      const members = new Set(
-        (await orm.select({ user_id: membersTable.user_id }).from(membersTable).where(eq(membersTable.workspace_id, wid))).map((m) => m.user_id),
-      );
-      // An archive from elsewhere: the exporter's own references (their
-      // assignments, mentions) become the importer's. Within the same
-      // workspace they stay with the exporter.
-      const foreign = data.exportedBy && !members.has(data.exportedBy) ? data.exportedBy : null;
-      if (foreign) members.add(foreign);
-      const person = (value: string) => (value === foreign ? user.id : value);
-      let omittedRelations = 0;
-      const rewriteUrl = (value: string) =>
-        value
-          .replace(/(\/api\/files\/)([\w-]+)/g, (match, prefix, fid) =>
-            fileMap.has(fid) ? prefix + fileMap.get(fid) : match,
-          )
-          .replace(/(\/?#page=)([\w-]+)/g, (match, prefix, pid) =>
-            pageMap.has(pid) ? prefix + pageMap.get(pid) : match,
-          )
-          // Links to a record: "#page=…&row=…".
-          .replace(/(#page=[\w-]+&(?:amp;)?row=)([\w-]+)/g, (match, prefix, rid) =>
-            rowMap.has(rid) ? prefix + rowMap.get(rid) : match,
-          );
-      const rewriteHtml = (value: string) =>
-        cleanHtml(value, (tagName, attribs) => {
-          const attrs = remapLinkedAttributes(
-            { ...attribs },
-            pageMap,
-            rowMap,
-            (source) => data.pages.find((p) => p.id === source)?.database,
-          );
-          for (const key of ["href", "src", "data-pdf", "data-model"])
-            if (attrs[key]) attrs[key] = rewriteUrl(attrs[key]);
-          remapBlockAttributes(attrs, pageMap);
-          remapRecordValue(attrs, pageMap, rowMap);
-          if (attrs["data-mention"] && !members.has(attrs["data-mention"]))
-            delete attrs["data-mention"];
-          else if (attrs["data-mention"]) attrs["data-mention"] = person(attrs["data-mention"]);
-          return { tagName, attribs: attrs };
-        });
-      const rewriteFields = (fields: Field[]) =>
-        fields.map((f) => (f.relationPage ? copiedPickerFilter({ ...f, relationPage: pageMap.get(f.relationPage) }, rowMap) : f));
-      const isText = (value: z.infer<typeof cells>[string]): value is string => z.util.getParsedType(value) === "string";
-      const rewriteCells = (values: z.infer<typeof cells>, fields: Field[]) =>
-        Object.fromEntries(
-          Object.entries(values).map(([key, value]) => {
-            const f = fields.find((f) => f.id === key);
-            if (f?.type === "relation") {
-              const ids = Array.isArray(value)
-                ? value
-                : isText(value)
-                  ? [value]
-                  : [];
-              const mapped = ids
-                .map((v) => rowMap.get(String(v)))
-                .filter(Boolean);
-              omittedRelations += ids.length - mapped.length;
-              return [key, mapped];
-            }
-            // Several people (#535): each one that is a member.
-            if (f?.type === "person" && Array.isArray(value))
-              return [key, value.filter((v): v is string => isText(v) && members.has(v)).map((v) => person(v))];
-            if (f?.type === "person")
-              return [
-                key,
-                isText(value) && members.has(value) ? person(value) : "",
-              ];
-            if (f?.type === "files")
-              return [key, mapFileCell(value, rewriteUrl)];
-            if (!data.formattedText && isText(value) && isFormattedText(f, fields))
-              return [key, escapeInline(value)];
-            return [key, value];
-          }),
-        );
-      const dir = resolve(process.env.FLOWPLAN_DATA_DIR || "./data", "uploads");
-      mkdirSync(dir, { recursive: true });
-      for (const f of data.files) {
-        const path = resolve(dir, fileMap.get(f.id)!);
-        const entry = entries.get(`files/${f.id}`)!;
-        if (Buffer.isBuffer(entry)) writeFileSync(path, entry, { flag: "wx" });
-        else copyFileSync(entry.path, path, fsConstants.COPYFILE_EXCL);
-        written.push(path);
-        await publishUpload(fileMap.get(f.id)!);
-      }
+      for (const f of data.files) await publishUpload(fileMap.get(f.id)!);
       // Imported spaces go to the end of the workspace in the archive's
       // order (modules/workspaces/space-order.ts; the insert trigger places each last).
       const spacesInOrder = data.spaces.every((s) => s.position !== undefined)
@@ -1670,14 +1704,18 @@ async function importEntries(
       // Tags and property definitions (#70): definitions only by workspace
       // owners, tags by members who may create them.
       const manageTaxonomy = await canManageTaxonomy(user, wid);
-      await importTaxonomy(user, wid, data.pageTaxonomy, manageTaxonomy, spaceMap);
+      // Relations of pages (#1972) point to the databases and records as
+      // they were made here.
+      const linksHere = <P extends Parameters<typeof movedLinks>[0][number]>(properties: P[], count = false) =>
+        movedLinks(properties, (pid) => pageMap.get(pid), (rid) => rowMap.get(rid), count ? (n) => (omittedRelations += n) : undefined);
+      await importTaxonomy(user, wid, data.pageTaxonomy && { ...data.pageTaxonomy, properties: linksHere(data.pageTaxonomy.properties) }, manageTaxonomy, spaceMap);
       for (const p of data.pages) {
         const pid = pageMap.get(p.id)!;
         if (p.review_at || p.review_every_days)
           await updatePage(pid, { review_at: p.review_at ?? null, review_every_days: p.review_every_days ?? null });
         if (p.archived_at) await updatePage(pid, { archived_at: p.archived_at });
         if (p.aliases?.length) await updatePage(pid, { aliases: storedAliases(aliasList(p.aliases)) });
-        await applyPortableMeta(user, { id: pid, workspace_id: wid, space_id: spaceMap.get(p.space_id)! }, p.meta, { createDefinitions: manageTaxonomy, definitionsScope: "marked" });
+        await applyPortableMeta(user, { id: pid, workspace_id: wid, space_id: spaceMap.get(p.space_id)! }, p.meta && { ...p.meta, properties: p.meta.properties?.filter((x) => !isLinkProperty(x.type)) }, { createDefinitions: manageTaxonomy, definitionsScope: "marked" });
         if (p.form && p.kind === "database")
           await orm.insert(formsTable).values({
             page_id: pid,
@@ -1747,7 +1785,7 @@ async function importEntries(
           }
           const templateIds = new Map<string, string>();
           for (const t of d.templates) {
-            const tid = id();
+            const tid = (t.id && rowMap.get(t.id)) || id();
             if (t.id) templateIds.set(t.id, tid);
             await orm.insert(rowTemplatesTable).values({
               id: tid,
@@ -1772,7 +1810,7 @@ async function importEntries(
             rowMap,
           );
         } else {
-          const stored = storedDocument(rewriteHtml(p.html!));
+          const stored = prepared.get(p)!;
           await orm.insert(documentsTable).values({ page_id: pid, ...stored, generation: id() });
           // Tasks in the text show up in "My tasks" right away.
           if ((p.kind === "document" || p.kind === "journal") && !p.deleted_at && stored.html.includes('data-type="taskItem"')) await indexPageTasks(pid, false);
@@ -1820,8 +1858,7 @@ async function importEntries(
           let html = snap.html,
             state: Uint8Array | null = null;
           if (p.kind === "document" || p.kind === "journal") {
-            html = rewriteHtml(html);
-            state = htmlState(html);
+            ({ html, state } = prepared.get(snap)!);
           } else {
             try {
               const payload = JSON.parse(html);
@@ -1873,6 +1910,7 @@ async function importEntries(
                   .parse(payload.rowTemplates)
                   .map((t) => ({
                     ...t,
+                    id: t.id && rowMap.get(t.id),
                     cells: rewriteCells(t.cells, fields),
                     html: rewriteHtml(t.html),
                   }));
@@ -2003,6 +2041,8 @@ async function importEntries(
             );
             for (const row of parsed.rows)
               if (!rowMap.has(row.id)) rowMap.set(row.id, id());
+            for (const t of parsed.rowTemplates || [])
+              if (t.id && !rowMap.has(t.id)) rowMap.set(t.id, id());
             // A template can survive its source page. Keep a virtual source ID
             // so self-relations can still be rebound when it is applied later.
             const sourcePage = parsed.database.page_id;
@@ -2021,10 +2061,17 @@ async function importEntries(
               appearance: rewrittenAppearance,
               database: {
                 page_id: templatePage,
-                fields: rewriteFields(fields).map((f, i) =>
-                  fields[i].relationPage === sourcePage && sourcePage
-                    ? copiedPickerFilter({ ...fields[i], relationPage: templatePage }, rowMap)
-                    : f,
+                // Conditions of "Pflichtfeld" (#1953) after the relations to
+                // the template itself are bound again.
+                fields: copiedRequiredRules(
+                  fields.map((f) =>
+                    f.relationPage && f.relationPage === sourcePage
+                      ? copiedPickerFilter({ ...f, relationPage: templatePage }, rowMap)
+                      : f.relationPage
+                        ? copiedPickerFilter({ ...f, relationPage: pageMap.get(f.relationPage) }, rowMap)
+                        : f,
+                  ),
+                  rowMap,
                 ),
                 views: remapViewReferences(
                   parsed.database.views,
@@ -2041,6 +2088,7 @@ async function importEntries(
               })),
               rowTemplates: parsed.rowTemplates?.map((t) => ({
                 ...t,
+                id: t.id && rowMap.get(t.id),
                 cells: rewriteCells(t.cells, fields),
                 html: templateHtml(t.html),
               })),
@@ -2077,9 +2125,16 @@ async function importEntries(
             data: entryBytes(entries.get(`template-files/${f.id}`)!),
           });
       }
+      // The relations of pages now that the records are there (#1972).
+      for (const p of data.pages) {
+        const links = linksHere((p.meta?.properties ?? []).filter((x) => isLinkProperty(x.type)), true);
+        if (links.length)
+          await applyPortableMeta(user, { id: pageMap.get(p.id)!, workspace_id: wid, space_id: spaceMap.get(p.space_id)! }, { properties: links }, { createDefinitions: manageTaxonomy, definitionsScope: "marked" });
+      }
       for (const pair of remapPairs(data.relationPairs))
         await insertRelationPair(pair);
       await importHomeLayout(user.id, wid, data.home, { pages: pageMap, rows: rowMap, spaces: spaceMap, rewriteUrl });
+      await importTabSets(user.id, wid, data.tabSets, [pageMap, rowMap, spaceMap]);
       // The workspace's look, when an owner imports into a workspace that
       // has none yet (modules/appearance/workspace-fonts.ts importLook), and its link
       // rules, added to the workspace's own (modules/editor-kit/auto-link-rules.ts).

@@ -22,6 +22,7 @@ import { z } from "zod";
 import { allow } from "@/modules/platform/action-limits";
 import { one, run } from "@/modules/platform/db";
 import { scanHtml } from "@/modules/shared/html-tokens";
+import { instanceSettings } from "@/modules/instance/instance-settings";
 import { rasterKind, reencodePicture } from "@/modules/whiteboards/link-pictures";
 import { localName, normalHost } from "@/modules/instance/mail-relay-filter";
 import { RefusedAddress, safeGet } from "@/modules/platform/safe-fetch";
@@ -208,7 +209,9 @@ async function keep(key: string, user: string, found: Found, now: number) {
   if (total > ICONS_TOTAL) await run("DELETE FROM mail_icons WHERE domain_key IN (SELECT domain_key FROM mail_icons ORDER BY expires_at LIMIT ?)", total - ICONS_TOTAL);
 }
 
+// Switched on by the person, and allowed on this instance (#1995).
 export async function mailIconsOn(user: string): Promise<boolean> {
+  if (!(await instanceSettings()).mailClientIcons) return false;
   return !!(await one("SELECT 1 FROM mail_vault WHERE user_id=? AND icons=1", user));
 }
 // Saved with the vault (modules/mail/mail-vault-server.ts); switched off, what was
@@ -230,7 +233,8 @@ function entry(user: string, domain: string, deps: IconDeps): Promise<Found> {
     const stored = await kept(key, user, clock());
     if (stored) return stored;
     if (!allow(`mail-icon-fetch:${user}`, ICON_FETCHES_PER_HOUR, 3_600_000)) return LATER;
-    const found = await turn(user, domain, () => (deps.fetch ?? fetchDomainIcon)(domain));
+    // Asked again when its turn comes: it may have waited while they were switched off.
+    const found = await turn(user, domain, async () => ((await mailIconsOn(user)) ? (deps.fetch ?? fetchDomainIcon)(domain) : null));
     if (!found) return LATER;
     // Switched off in the meantime: nothing is kept.
     if (await mailIconsOn(user)) await keep(key, user, found, clock());

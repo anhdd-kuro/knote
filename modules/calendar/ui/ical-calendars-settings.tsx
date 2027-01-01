@@ -16,7 +16,7 @@ import { api, reportError } from "@/modules/ui/ui/ui";
 import { errorMessage } from "@/modules/platform/error-message";
 import type { IcalSubscriptionView } from "@/modules/calendar/calendar-sync-view";
 
-export function IcalCalendarRows({ subscriptions, load, onError }: { subscriptions: IcalSubscriptionView[]; load: () => void; onError: (message: string) => void }) {
+export function IcalCalendarRows({ subscriptions, load, onError }: { subscriptions: IcalSubscriptionView[]; load: () => unknown; onError: (message: string) => void }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   if (!subscriptions.length) return null;

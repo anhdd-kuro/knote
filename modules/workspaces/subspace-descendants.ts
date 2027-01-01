@@ -27,9 +27,10 @@ export async function storedDescendants(spaceId: string): Promise<Space[]> {
 
 // `ids` with every sub-space below a space among them: what is closed to
 // the AI for a space (ai_blocks) is closed in its sub-spaces too.
-export async function withSubspaces(ids: Set<string>): Promise<Set<string>> {
+export async function withSubspaces(ids: Set<string>, moved?: Pick<Space, "id" | "parent_id">): Promise<Set<string>> {
   const out = new Set(ids);
-  const children = await orm.select({ id: spacesTable.id, parent_id: spacesTable.parent_id }).from(spacesTable).where(isNotNull(spacesTable.parent_id));
+  let children = await orm.select({ id: spacesTable.id, parent_id: spacesTable.parent_id }).from(spacesTable).where(isNotNull(spacesTable.parent_id));
+  if (moved) children = [...children.filter((c) => c.id !== moved.id), ...(moved.parent_id ? [{ id: moved.id, parent_id: moved.parent_id }] : [])];
   for (let grew = true, round = 0; grew && round <= SUBSPACE_DEPTH + 1; round++) {
     grew = false;
     for (const c of children)

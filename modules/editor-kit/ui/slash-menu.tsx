@@ -12,6 +12,7 @@ import { useListOwner } from "@/modules/ui/ui/use-list-owner";
 import { followShift, sameSnapshot, scrollSnapshot, useFollowScroll, type ScrollSnapshot } from "@/modules/ui/scroll-follow";
 import { Modal } from "@/modules/ui/ui/ui";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { useSuggestAria } from "@/modules/ui/ui/suggest-aria";
 
 export type SlashItem = SlashCommand & {
   id: string;
@@ -136,6 +137,8 @@ function SlashPopover({
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, []);
+  const count = sections.reduce((sum, section) => sum + section.items.length, 0);
+  useSuggestAria(search === undefined ? scrollAnchor : null, `${id}-list`, count ? `${id}-option-${active}` : undefined);
   // Beside the caret it belongs to the typing; with its own field it is a layer.
   useBackLayer(search !== undefined, onClose);
   // Placed inside the part of the screen the person sees (modules/ui/caret-popover.ts):
@@ -263,6 +266,8 @@ function SlashPopover({
       style={style}
       // A swipe on it near the left edge is not the sidebar's swipe.
       data-no-edge-swipe=""
+      // Escape in its field closes it, not a dialog around the text.
+      data-layer=""
       // With its own search field the menu is a small dialog; next to the
       // caret it is just the list, the editor keeps the focus.
       role={search !== undefined ? "dialog" : undefined}
@@ -401,10 +406,13 @@ function SlashMenuBody({
             );
           })
         ) : (
-          // Notion's: only the footer stays; screen readers still hear it.
-          <p className="sr-only" role="status">{t("Keine Ergebnisse", "No results")}</p>
+          null
         )}
       </div>
+      {/* There from the start, so its text is announced when it changes. */}
+      <p className="slash-menu-empty sr-only" role="status">
+        {count ? "" : t("Kein passender Block", "No matching block")}
+      </p>
     </>
   );
 }

@@ -137,6 +137,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
           key={data.page.id}
           page={data.page}
           images={data.images || []}
+          restoreImage={(fileId) => mutate({ action: "file.restore", fileId })}
           removeImage={(fileId) => mutate({ action: "file.delete", fileIds: [fileId], unusedOnly: true })}
           onClose={() => setCoverPicker(false)}
           onSave={async (appearance, base) =>
@@ -324,6 +325,7 @@ export function PageDialogs({ shell }: { shell: ShellModel }) {
         showsWide={showsWide}
         wideFromAbove={wideFromAbove}
         writesIn={writesIn}
+        writesPage={view.writesPage}
         protectPage={pageProtector({ boot, mutate, notifyError, openProtection: (space) => setSpaceManager({ space, protection: true }), t })}
       />
       {metaMove && (

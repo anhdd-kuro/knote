@@ -113,6 +113,7 @@ export function mailErrorText(cause: unknown, t: T, boot?: Pick<MailClientBoot, 
         return t("Senden fehlgeschlagen.", "Sending failed.");
     }
   }
+  if (cause instanceof Error && cause.message === "no-drafts") return t("Dieses Konto hat keinen Entwürfe-Ordner.", "This account has no Drafts folder.");
   if (cause instanceof OAuthError) return t("Die Anmeldung beim Anbieter ist fehlgeschlagen oder abgelaufen. Bitte erneut anmelden.", "Signing in with the provider failed or expired. Sign in again.");
   // Face ID in the app (modules/ui/app-biometric.ts, runtime.unlockWithApp).
   if (cause instanceof Error && cause.message === "cancelled") return t("Abgebrochen.", "Cancelled.");

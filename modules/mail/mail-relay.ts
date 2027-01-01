@@ -51,6 +51,7 @@ import { isMailRelayRequest } from "./mail-relay-path";
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 export const MAX_FRAME_BYTES = 1024 * 1024;
 const MAX_HELLO_BYTES = 1024;
+const MAX_HELLO_PIECES = 64;
 export const RELAY_TIMEOUTS = { hello: 15_000, connect: 15_000, idle: 30 * 60_000, recheck: 5 * 60_000 };
 
 export type RelayErrorCode =
@@ -96,7 +97,7 @@ function noneOnFailure<T>(promise: Promise<T>, message: string): Promise<T | nul
 // ---- Test hooks (never in production) ----
 
 type Lookup = (host: string) => Promise<string[]>;
-type TestOptions = { allowLoopback?: boolean; ports?: number[]; lookup?: Lookup; timeouts?: Partial<typeof RELAY_TIMEOUTS> };
+type TestOptions = { allowLoopback?: boolean; ports?: number[]; lookup?: Lookup; timeouts?: Partial<typeof RELAY_TIMEOUTS>; ca?: string };
 let testOptions: TestOptions = {};
 // Lets tests reach a local echo server (loopback, another port) and answer
 // DNS without the network. Refused in a production build, where nothing
@@ -272,36 +273,42 @@ export function encodeFrame(opcode: number, payload: Buffer) {
   }
   return [header, payload] as const;
 }
+const NOTHING = Buffer.alloc(0);
 type Frame = { fin: boolean; opcode: number; payload: Buffer };
-// Reads masked client frames from a stream of chunks.
+// Reads masked client frames from a stream of chunks. What has arrived of a
+// frame lies in one buffer of its own: a chunk kept as it came holds on to
+// the memory of its whole read, however few bytes it brought.
 export class FrameReader {
-  private chunks: Buffer[] = [];
-  private length = 0;
-  constructor(private readonly max = MAX_FRAME_BYTES) {}
+  private buffer: Buffer = NOTHING;
+  private start = 0;
+  private end = 0;
+  // Whether `buffer` is the reader's own; a caller's chunk is only read.
+  private own = false;
+  constructor(public max = MAX_FRAME_BYTES) {}
   push(chunk: Buffer) {
-    this.chunks.push(chunk);
-    this.length += chunk.length;
-  }
-  private peek(n: number) {
-    if (this.chunks[0].length < n) {
-      const all = Buffer.concat(this.chunks, this.length);
-      this.chunks = [all];
+    const held = this.end - this.start;
+    if (!held) return this.hold(chunk, chunk.length, false);
+    if (!this.own || this.end + chunk.length > this.buffer.length) {
+      // Twice the room needed, so each byte is moved about once.
+      const needed = held + chunk.length;
+      const to = this.own && needed * 2 <= this.buffer.length ? this.buffer : Buffer.allocUnsafeSlow(needed * 2);
+      this.buffer.copy(to, 0, this.start, this.end);
+      this.hold(to, held, true);
     }
-    return this.chunks[0];
+    chunk.copy(this.buffer, this.end);
+    this.end += chunk.length;
   }
-  private take(n: number) {
-    const all = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks, this.length);
-    const out = all.subarray(0, n);
-    const rest = all.subarray(n);
-    this.chunks = rest.length ? [rest] : [];
-    this.length -= n;
-    return out;
+  private hold(buffer: Buffer, length: number, own: boolean) {
+    this.buffer = buffer;
+    this.start = 0;
+    this.end = length;
+    this.own = own;
   }
   // The next whole frame, null when more bytes are needed; throws a close
   // code (1002 protocol error, 1009 too big) for a frame the relay refuses.
   next(): Frame | null {
-    if (this.length < 2) return null;
-    const b = this.peek(Math.min(this.length, 14));
+    const b = this.buffer.subarray(this.start, this.end);
+    if (b.length < 2) return null;
     const fin = (b[0] & 0x80) !== 0;
     if (b[0] & 0x70) throw 1002;
     const opcode = b[0] & 0x0f;
@@ -309,11 +316,11 @@ export class FrameReader {
     let len = b[1] & 0x7f;
     let offset = 2;
     if (len === 126) {
-      if (this.length < 4) return null;
+      if (b.length < 4) return null;
       len = b.readUInt16BE(2);
       offset = 4;
     } else if (len === 127) {
-      if (this.length < 10) return null;
+      if (b.length < 10) return null;
       const big = b.readBigUInt64BE(2);
       if (big > BigInt(this.max)) throw 1009;
       len = Number(big);
@@ -321,11 +328,13 @@ export class FrameReader {
     }
     if (len > this.max) throw 1009;
     if (opcode >= 8 && (len > 125 || !fin)) throw 1002;
-    if (this.length < offset + 4 + len) return null;
-    const frame = this.take(offset + 4 + len);
-    const mask = frame.subarray(offset, offset + 4);
-    const payload = Buffer.from(frame.subarray(offset + 4));
+    const size = offset + 4 + len;
+    if (b.length < size) return null;
+    const mask = b.subarray(offset, offset + 4);
+    const payload = Buffer.from(b.subarray(offset + 4, size));
     for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
+    this.start += size;
+    if (this.start === this.end) this.hold(NOTHING, 0, false);
     return { fin, opcode, payload };
   }
 }
@@ -333,13 +342,16 @@ export class FrameReader {
 // ---- One relayed connection ----
 
 class Relay {
-  private reader = new FrameReader();
+  // Until it is connected, no frame is longer than the first message.
+  private reader = new FrameReader(MAX_HELLO_BYTES);
   private state: "hello" | "connecting" | "open" | "closed" = "hello";
   private tcp: Socket | null = null;
   private message: { opcode: number; parts: Buffer[]; size: number } | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private idle: ReturnType<typeof setTimeout> | null = null;
   private counted = false;
+  // Reading waits until the client has fetched the answers to its pings.
+  private pongsWaiting = false;
 
   constructor(
     private readonly ws: Duplex,
@@ -353,7 +365,12 @@ class Relay {
     this.ws.on("close", () => this.shutdown());
     this.ws.on("end", () => this.shutdown());
     this.ws.on("error", () => this.shutdown());
-    this.ws.on("drain", () => this.tcp?.resume());
+    this.ws.on("drain", () => {
+      this.tcp?.resume();
+      if (!this.pongsWaiting) return;
+      this.pongsWaiting = false;
+      if (!this.tcp?.writableNeedDrain) this.ws.resume();
+    });
     this.timers.push(setTimeout(() => this.state === "hello" && this.fail("bad_request"), timeout("hello")));
     const check = setInterval(() => {
       this.recheck()
@@ -395,6 +412,7 @@ class Relay {
     try {
       for (let frame = this.reader.next(); frame; frame = this.isClosed() ? null : this.reader.next()) this.onFrame(frame);
     } catch (code) {
+      if (code === 1009 && this.state === "hello") return this.fail("bad_request");
       this.close(thrownCloseCode.parse(code));
     }
   }
@@ -408,6 +426,10 @@ class Relay {
     }
     if (opcode === 0x9) {
       this.send(0xa, payload);
+      if (this.ws.writableNeedDrain) {
+        this.pongsWaiting = true;
+        this.ws.pause();
+      }
       return;
     }
     if (opcode === 0xa) return;
@@ -424,7 +446,7 @@ class Relay {
     const message = this.message ?? { opcode: type, parts: [], size: 0 };
     message.parts.push(payload);
     message.size += payload.length;
-    if (message.size > MAX_HELLO_BYTES) return this.fail("bad_request");
+    if (message.size > MAX_HELLO_BYTES || message.parts.length > MAX_HELLO_PIECES) return this.fail("bad_request");
     if (!fin) {
       this.message = message;
       return;
@@ -491,6 +513,7 @@ class Relay {
     if (!(tcp instanceof Socket)) return this.fail(tcp);
     this.tcp = tcp;
     this.state = "open";
+    this.reader.max = MAX_FRAME_BYTES;
     stats.opened++;
     tcp.setNoDelay(true);
     tcp.on("data", (chunk: Buffer) => {
@@ -499,7 +522,9 @@ class Relay {
       if (!this.count(chunk.length)) return;
       if (!this.send(0x2, chunk)) tcp.pause();
     });
-    tcp.on("drain", () => this.ws.resume());
+    tcp.on("drain", () => {
+      if (!this.pongsWaiting) this.ws.resume();
+    });
     tcp.on("end", () => this.close(1000));
     tcp.on("close", () => this.close(1000));
     tcp.on("error", () => this.close(1011));
@@ -543,6 +568,63 @@ class Relay {
       else active.delete(this.userId);
     }
   }
+}
+
+// ---- The server's own connection (#1981, modules/mail/mail-fetch.ts) ----
+
+// For an account whose sign-in a person handed to the server: the same
+// ports, host lists, address checks and per-person limits as the relay, and
+// also connected to exactly the address that was checked. `count` takes the
+// bytes that pass (false: the daily limit is used up), `release` ends it.
+// `ca`: the tests' certificate authority, never set in production.
+export type MailServerConnection = { socket: Socket; host: string; ca?: string; count: (bytes: number) => boolean; release: () => void };
+export async function openMailServer(userId: string, policy: MailClientPolicy, rawHost: string, port: number): Promise<MailServerConnection | RelayErrorCode> {
+  if (!isMailRelayPort(port)) return "port_not_allowed";
+  const host = normalHost(rawHost);
+  // The certificate is checked for a name, so no bare address here.
+  if (!host || isIP(host) || (localName(host) && !testOptions.allowLoopback)) return "host_invalid";
+  // Counted beside the browser's own, so a check never takes a connection
+  // the open mail client needs.
+  const key = `server:${userId}`;
+  if ((active.get(key) || 0) >= policy.connections) return "limit_connections";
+  if (policy.dailyBytes && usedToday(userId) >= policy.dailyBytes) return "limit_bytes";
+  active.set(key, (active.get(key) || 0) + 1);
+  let held = true;
+  const release = () => {
+    if (!held) return;
+    held = false;
+    const n = (active.get(key) || 1) - 1;
+    if (n > 0) active.set(key, n);
+    else active.delete(key);
+  };
+  const refused = (code: RelayErrorCode) => {
+    release();
+    return code;
+  };
+  const fake = e2eMailRoutes()?.[host]?.[String(port)] ?? null;
+  let addresses: string[];
+  try {
+    addresses = fake ? ["127.0.0.1"] : await resolve(host);
+  } catch {
+    return refused("dns_failed");
+  }
+  const verdict = judgeHost(host, addresses, policy, { allowLoopback: testOptions.allowLoopback || !!fake });
+  if (!verdict.ok) return refused(verdict.code);
+  const socket = await connectFirst(verdict.addresses, fake ?? testOptions.ports?.[0] ?? port, timeout("connect"));
+  if (typeof socket === "string") return refused(socket);
+  return {
+    socket,
+    host,
+    ca: testOptions.ca,
+    count: (bytes) => {
+      const used = addUsage(userId, bytes);
+      return !policy.dailyBytes || used <= policy.dailyBytes;
+    },
+    release: () => {
+      socket.destroy();
+      release();
+    },
+  };
 }
 
 async function resolve(host: string): Promise<string[]> {

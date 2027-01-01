@@ -30,6 +30,9 @@
 //                ::embed[Video]{url="https://…"}    an outside embed this text holds (kept as
 //                                                   stored; new ones only in the editor)
 //                ::toc{depth=3}   ::subpages{depth=1 sort=tree}   ::recent{scope=space limit=10}
+//                ::backlinks   ::mentions   (this page's "Verlinkt von" and "Nicht verlinkte Erwähnungen")
+//                ::library{book=<page id> view=covers}   ::library{shelf=<space id>}
+//                                                   a book or shelf (without either: the page's own book)
 //                ::synced{id=<synced block id>}     a synced block (phase 2): one that exists
 //                ::query[Title]{mode=items query="…" display=table …}
 //                                                   a query block (modules/document-model/query-block-directive.ts)
@@ -65,6 +68,7 @@ import { z } from "zod";
 import { isOneOf } from "@/modules/shared/is-one-of";
 import type { Node } from "@tiptap/pm/model";
 import type { Token, Tokens, TokenizerAndRendererExtension } from "marked";
+import { MAX_COLUMNS, MAX_COLUMN_LEVELS, columnLevels } from "./columns-block";
 import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from "@/modules/document-model/column-widths";
 import { inlineStart } from "./marked-start";
 import { chipFromIso, chipIso } from "@/modules/document-model/date-chip";
@@ -73,7 +77,7 @@ import { HEX_COLOR, highlightColorById, textColorById } from "@/modules/shared/t
 import { isRecordValueField, recordValueHtml } from "./record-value-node";
 
 export const INLINE_DIRECTIVES = ["mention", "badge", "spoiler", "date", "value"] as const;
-export const LEAF_DIRECTIVES = ["linkcard", "embed", "file", "toc", "subpages", "recent", "synced", "query", "database"] as const;
+export const LEAF_DIRECTIVES = ["linkcard", "embed", "file", "toc", "subpages", "recent", "backlinks", "mentions", "library", "synced", "query", "database"] as const;
 export const CONTAINER_DIRECTIVES = ["columns", "column", "synced"] as const;
 // Placeholders: the node type a kept block has, by directive name.
 const keptPairs = [
@@ -233,14 +237,7 @@ export function keepKey(node: Node) {
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0").slice(0, 4);
 }
 // The number of columns blocks nested in a node (the colons its fence needs).
-export function columnsDepth(node: Node): number {
-  let depth = 0;
-  node.descendants((child) => {
-    if (child.type.name === "columns") depth = Math.max(depth, 1 + columnsDepth(child));
-    return child.type.name !== "columns";
-  });
-  return depth;
-}
+export const columnsDepth = (node: Node) => columnLevels(node) - (node.type.name === "columns" ? 1 : 0);
 
 // ---- Reading Markdown (the import's extensions) ----
 
@@ -357,7 +354,8 @@ type Extension = TokenizerAndRendererExtension;
 type Settings = {
   toc: (raw: string) => number;
   subPages: (raw: { depth: number; sort?: string; tag?: string }) => string;
-  recent: (raw: { scope?: string; limit: number; journal: boolean }) => string;
+  recent: (raw: { scope?: string; limit?: number; journal?: boolean; list?: string }) => string;
+  library: (raw: unknown) => string;
   embed: (page: { pageId: string; blockId: string; heading: string }) => Record<string, string>;
   parseEmbed: (text: string) => { title: string; heading: string } | null;
 };
@@ -370,7 +368,8 @@ function isColumn(token: Token): token is Tokens.Generic & { type: "flowContaine
 export function directiveExtensions(lookup: DirectiveLookup, escaped: Escape, settings: Settings): Extension[] {
   const label = (parser: { parseInline: (tokens: Token[]) => string }, tokens: Token[] | undefined) => plainLabel(parser.parseInline(tokens || []));
   // New blocks of this text, counted in their order (the same in every pass).
-  let count = 0;
+  let count = 0,
+    level = 0;
   // Synced, query and linked database blocks (#920, phase 2).
   const blockDirective = (name: string, title: string, attrs: Record<string, string>): Record<string, string> | null => {
     if (name === "synced") {
@@ -495,7 +494,7 @@ export function directiveExtensions(lookup: DirectiveLookup, escaped: Escape, se
           for (const key of Object.keys(attrs))
             if (!["id", "display", "width"].includes(key)) throw new DirectiveError(`Unbekanntes Attribut „${key}“ in ::file (erlaubt: id, display, width).`);
           if (!isId(attrs.id ?? "")) throw new DirectiveError("::file braucht id=<Datei-ID> (die ID aus /api/files/<ID>).");
-          if (attrs.display !== undefined && !["full", "compact"].includes(attrs.display)) throw new DirectiveError(`Ungültiger Wert „${attrs.display.slice(0, 40)}“ für display in ::file (erlaubt: full, compact).`);
+          if (attrs.display !== undefined && !["full", "compact", "pages"].includes(attrs.display)) throw new DirectiveError(`Ungültiger Wert „${attrs.display.slice(0, 40)}“ für display in ::file (erlaubt: full, compact, pages).`);
           if (attrs.width !== undefined && !["25", "50", "75", "100"].includes(attrs.width)) throw new DirectiveError(`Ungültiger Wert „${attrs.width.slice(0, 40)}“ für width in ::file (erlaubt: 25, 50, 75, 100).`);
           const file = lookup("file", attrs.id.toLowerCase(), text(), attrs.display ?? "", attrs.width ?? "");
           return file ? `${file.html}\n` : "";
@@ -529,6 +528,12 @@ export function directiveExtensions(lookup: DirectiveLookup, escaped: Escape, se
           return `<div data-sub-pages="${escaped(settings.subPages({ depth: Number(attrs.depth) || 1, sort: attrs.sort, tag: attrs.tag }))}"></div>\n`;
         case "recent":
           return `<div data-recent-pages="${escaped(settings.recent({ scope: attrs.scope, limit: Number(attrs.limit) || 10, journal: attrs.journal === "true" }))}"></div>\n`;
+        // "Verlinkt von" and "Nicht verlinkte Erwähnungen" (#2011).
+        case "backlinks":
+        case "mentions":
+          return `<div data-recent-pages="${escaped(settings.recent({ list: String(token.name) }))}"></div>\n`;
+        case "library":
+          return `<div data-library-nav="${escaped(settings.library({ shelf: attrs.shelf, book: attrs.book, view: attrs.view }))}"></div>\n`;
         default: {
           // A placeholder of phase 1: the block it names, as stored in this text.
           if (attrs.keep) {
@@ -565,13 +570,16 @@ export function directiveExtensions(lookup: DirectiveLookup, escaped: Escape, se
       }
       if (token.name === "column") throw new DirectiveError("Eine :::column gehört in einen ::::columns-Block.");
       const columns = (token.tokens || []).filter((t) => t.type !== "space");
-      if (!columns.every(isColumn) || columns.length < 2 || columns.length > 3)
-        throw new DirectiveError("Ein ::::columns-Block enthält zwei oder drei :::column-Blöcke und sonst nichts.");
+      if (!columns.every(isColumn) || columns.length < 2 || columns.length > MAX_COLUMNS)
+        throw new DirectiveError("Ein ::::columns-Block enthält zwei bis vier :::column-Blöcke und sonst nichts.");
+      if (level >= MAX_COLUMN_LEVELS) throw new DirectiveError("Ein ::::columns-Block in einer Spalte nimmt keinen weiteren auf: Spalten in Spalten gehen nur eine Ebene tief.");
+      level++;
       const inner = columns.map((column) => {
         const width = columnWidthValue(directiveAttributes.parse(column.attrs ?? {}).width);
         const body = this.parser.parse(column.tokens || []).trim();
         return `<div data-column="true"${width ? ` data-width="${width}"` : ""}>${body || "<p></p>"}</div>`;
       });
+      level--;
       return `<div data-columns="true">${inner.join("")}</div>\n`;
     },
   };

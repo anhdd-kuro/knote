@@ -13,9 +13,11 @@ import {
 } from "@/modules/shared/error-kinds";
 import { tr } from "@/modules/i18n/locale-tag";
 import { noticeBuild } from "@/modules/platform/stale-copy";
+import { formatHeaders } from "@/modules/shared/document-format";
 import { nativeApp, nativeRefresh, nativeSaveFile } from "@/modules/ui/native-app";
 import { noteOwnAction } from "@/modules/ui/own-action";
 import { appCopyUnreachable } from "@/modules/ui/offline-store";
+import { confirmDiscard } from "./confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { LibraryIcon } from "./library-icons";
 import { ViewSkeletonBody, type SkeletonViewType } from "./skeleton";
@@ -31,6 +33,7 @@ import { usingKeyboard } from "./input-modality";
 import { Dialog } from "@base-ui/react/dialog";
 import { keepKeysGoing, useEscapeLayer, useOutsidePressArmed, useUnmountOnClose } from "./escape-layers";
 import { useAboveModalMenus } from "./modal-menu";
+import { markFocus, returnFocus, type FocusMark } from "./dialog-focus";
 import {
   X,
   Cards,
@@ -157,6 +160,20 @@ export const viewIcons = {
 // Where a Modal with `sheet` is a bottom sheet (app/mobile-ux.css, "Sheets").
 import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 export { SHEET_MEDIA };
+// The element that last had the focus in each dialog, or was about to get
+// it: an open dialog keeps the focus until the one above it has mounted, so
+// it takes back what a field there gets from autoFocus. Radix does so on
+// "focusin", or already on the "focusout" before it, which names the field
+// (browsers then never send its "focusin").
+const focusedIn = new WeakMap<Element, HTMLElement>();
+if (typeof document !== "undefined") {
+  const remember = (target: EventTarget | null) => {
+    const dialog = target instanceof HTMLElement && target.closest(".modal");
+    if (dialog && dialog !== target) focusedIn.set(dialog, target);
+  };
+  document.addEventListener("focusin", (event) => remember(event.target), true);
+  document.addEventListener("focusout", (event) => remember(event.relatedTarget), true);
+}
 const swallow = (event: SyntheticEvent) => {
   event.preventDefault();
   event.stopPropagation();
@@ -178,6 +195,9 @@ export function Modal({
   subtitle,
   bare = false,
   closeFirst = false,
+  dirty = false,
+  discardText,
+  question,
 }: {
   className?: string;
   // The heading holds only the actions (the title stays as the dialog's
@@ -185,6 +205,10 @@ export function Modal({
   // button is the first of them, as "»" (a panel at the edge).
   bare?: boolean;
   closeFirst?: boolean;
+  // Asks before something is lost for good, like confirmDanger (modules/ui/ui/
+  // confirm-dialog.tsx), with more to show than its one line: the id of the
+  // text that asks. An alert dialog, the focus on its first button (Cancel).
+  question?: string;
   // Quieter words after the title ("Blatt 3"); not part of the dialog's name.
   subtitle?: string;
   actions?: ReactNode;
@@ -195,6 +219,11 @@ export function Modal({
   sheet?: boolean;
   open: boolean;
   onClose: () => void;
+  // It holds input that is not saved: Escape, the X, a click beside it,
+  // swiping down and the phone's back ask first (`discardText` where naming
+  // the loss says more). Its own buttons call onClose themselves.
+  dirty?: boolean;
+  discardText?: string;
   title: string;
   // The dialog's name for screen readers, where the heading says only what
   // it is ("Eintrag") and not which one.
@@ -222,15 +251,33 @@ export function Modal({
     [notice, setNotice] = useState<{ text: string; copy?: string } | null>(null),
     content = useRef<HTMLDivElement>(null),
     alertRef = useRef<HTMLDivElement>(null),
-    overlay = useRef<HTMLDivElement>(null);
+    overlay = useRef<HTMLDivElement>(null),
+    opener = useRef<FocusMark>([]),
+    pressedInside = useRef(false);
+  // Noted as it happens: what was pressed may be gone with the click.
+  useSubscription(() => {
+    if (!open) return () => {};
+    const press = (event: PointerEvent) => {
+      pressedInside.current = event.target instanceof Node && !!content.current?.contains(event.target);
+    };
+    document.addEventListener("pointerdown", press, true);
+    return () => document.removeEventListener("pointerdown", press, true);
+  }, [open]);
   // The content element as state too: the drag attaches once it is there.
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const contentRef = (node: HTMLDivElement | null) => {
     content.current = node;
+    // Here already: with a field that has autoFocus, onOpenAutoFocus is
+    // never called.
+    if (node) opener.current = markFocus(node);
     setElement(node);
     if (node) restoreFocusLikeRadix(node);
   };
-  useSheetDrag(element, sheet && open, { onDismiss: onClose, media: SHEET_MEDIA, backdrop: () => overlay.current });
+  const requestClose = () => {
+    if (!dirty) return onClose();
+    confirmDiscard(discardText).then((discard) => { if (discard) onClose(); }).catch(reportError);
+  };
+  useSheetDrag(element, sheet && open, { onDismiss: requestClose, media: SHEET_MEDIA, backdrop: () => overlay.current });
   useSubscription(() => {
     if (!open) return () => {};
     const sink: DialogSink = {
@@ -292,19 +339,18 @@ export function Modal({
   // - opening: nothing when the focus is inside already (autoFocus), else
   //   onOpenAutoFocus, else the first focusable element that is no link,
   //   else the dialog;
-  // - closing: onCloseAutoFocus, and no focus return of its own (Radix
-  //   returns it only to a Dialog.Trigger, which a Modal has none of).
+  // - closing: onCloseAutoFocus may take over returning focus to the opener.
   useEscapeLayer(open, (event) => {
     onEscapeKeyDown?.(event);
     if (!event.defaultPrevented) keepDialogForLayer(content.current, event);
     if (event.defaultPrevented) return;
     event.preventDefault();
-    onClose();
+    requestClose();
   });
   const unmount = useUnmountOnClose(open);
   const outsidePressCounts = useOutsidePressArmed(open);
   useAboveModalMenus(open);
-  const initialFocus = (): HTMLDivElement | false | null => {
+  const initialFocus = (): HTMLElement | false | null => {
     // An autoFocus field took it already: Radix then neither asks nor moves.
     if (content.current?.contains(document.activeElement)) return false;
     const event = new CustomEvent("focusScope.autoFocusOnMount", { cancelable: true });
@@ -314,6 +360,12 @@ export function Modal({
       content.current?.dispatchEvent(event);
     }
     if (event.defaultPrevented) return false;
+    if (question) return content.current?.querySelector<HTMLElement>(".modal-actions .button") ?? content.current;
+    const field = content.current && focusedIn.get(content.current);
+    if (field?.isConnected) {
+      field.focus({ preventScroll: true });
+      return false;
+    }
     if (!usingKeyboard()) {
       // Opened by a tap or click: the dialog itself takes the focus (its
       // name is announced, Tab reaches ✕ next) instead of ✕ with a focus
@@ -347,11 +399,13 @@ export function Modal({
     // opens the keyboard only then), unlike Radix's timeout.
     const event = new CustomEvent("focusScope.autoFocusOnUnmount", { cancelable: true });
     const closed = content.current;
-    if (onCloseAutoFocus)
-      queueMicrotask(() => {
+    const mark = opener.current;
+    queueMicrotask(() => {
         // Opened again by then ("@", Escape, "@"), the focus belongs to the
         // new one: taken from it, what is typed went into the page.
-        if (!content.current || content.current === closed) onCloseAutoFocus(event);
+        if (content.current && content.current !== closed) return;
+        onCloseAutoFocus?.(event);
+        if (!event.defaultPrevented) returnFocus(mark, closed);
       });
     return false;
   };
@@ -366,19 +420,20 @@ export function Modal({
         // A toast action (such as undoing a timer start) leaves the record open.
         const target = details.event.target;
         if (details.reason === "escape-key" || details.reason === "focus-out" ||
-          (details.reason === "outside-press" && (!outsidePressCounts(details.event) || (target instanceof Element && target.closest(".toast"))))) {
+          (details.reason === "outside-press" && (pressedInside.current || !outsidePressCounts(details.event) || (target instanceof Element && target.closest(".toast"))))) {
           details.cancel();
           details.allowPropagation();
           return;
         }
-        onClose();
+        requestClose();
       }}
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="modal-overlay" ref={overlay} forceRender data-state={open ? "open" : "closed"} />
         <Dialog.Popup
+          role={question ? "alertdialog" : "dialog"}
           className={`modal ${wide ? "modal-wide" : ""}${sheet ? " modal-sheet" : ""} ${className}`}
-          aria-describedby={undefined}
+          aria-describedby={question}
           aria-labelledby={undefined}
           aria-label={name}
           aria-modal="true"
@@ -496,7 +551,8 @@ function activeDialog() {
   const el = sink?.el();
   if (!sink || !el || typeof document === "undefined") return null;
   const focus = document.activeElement;
-  return !focus || focus === document.body || el.contains(focus) ? sink : null;
+  // In a file viewer drawn in the dialog the message would stand behind it.
+  return !focus || focus === document.body || (el.contains(focus) && focus.closest('[aria-modal="true"]') === el) ? sink : null;
 }
 // `background`: a request the reader did not ask for (a revalidation, a
 // refresh): when it failed only because the device is offline, the offline
@@ -854,7 +910,7 @@ export function conditionalGet<T>() {
   return async (url: string, headers: Record<string, string> = {}): Promise<T> => {
     const known = tagged.get(url);
     if (heldBySession(url)) throw new ApiError(signedOutMessage(), 401);
-    const r = await fetch(url, { cache: "no-store", headers: { ...headers, ...(!!known && { "If-None-Match": known.tag }) } });
+    const r = await fetch(url, { cache: "no-store", headers: { ...formatHeaders, ...headers, ...(!!known && { "If-None-Match": known.tag }) } });
     if (r.status === 304 && known) {
       noticeBuild(r.headers);
       return known.data;
@@ -881,11 +937,11 @@ export async function api<T = Record<string, JsonValue | undefined>>(
   const init: RequestInit = body
     ? {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(!!key && { [IDEMPOTENCY_HEADER]: key }), ...headers },
+        headers: { "Content-Type": "application/json", ...formatHeaders, ...(!!key && { [IDEMPOTENCY_HEADER]: key }), ...headers },
         body: JSON.stringify(body),
         signal,
       }
-    : { cache: "no-store", headers };
+    : { cache: "no-store", headers: { ...formatHeaders, ...headers } };
   if (signal) init.signal = signal;
   if (heldBySession(url)) throw new ApiError(signedOutMessage(), 401);
   // A change of one's own: a rule or workflow it sets off makes no sound

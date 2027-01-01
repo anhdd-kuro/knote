@@ -219,7 +219,7 @@ export function useTreeDrag({ core, dialogs, env, pageSelection, selection, tree
   // Touch: holding a page for half a second opens its menu (phones have no
   // right click); moving the finger scrolls instead.
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; opened: boolean } | null>(null);
-  const pressMenu = (p: Page, today?: boolean) => pressOpen((x, y) => setPageMenu({ page: p, x, y, today }));
+  const pressMenu = (p: Page, today?: boolean) => pressOpen((x, y) => setPageMenu({ page: p, x, y, today, favorite: true }));
   // The same long press for any row: `open` shows its menu at the finger.
   const pressOpen = (open: (x: number, y: number) => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -228,7 +228,7 @@ export function useTreeDrag({ core, dialogs, env, pageSelection, selection, tree
       // showed it did nothing, #1082).
       clearTimeout(press.current?.timer);
       press.current = null;
-      if (e.pointerType !== "touch" || elementOf(e.target)?.closest(".nav-drag, .nav-add, .nav-more, .tree-toggle")) return;
+      if (e.pointerType !== "touch" || elementOf(e.target)?.closest(".nav-drag, .nav-add, .nav-more, .tree-toggle, .nav-section-tools")) return;
       const { clientX: x, clientY: y } = e;
       press.current = {
         x,

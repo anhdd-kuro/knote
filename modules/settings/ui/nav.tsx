@@ -38,10 +38,10 @@ const GROUP_LIST = cn(
 );
 const LINK = cn(
   "flex min-h-(--sidebar-list-height) items-center gap-(--sidebar-list-gap) rounded-(--sidebar-list-radius) px-2.25 py-1 text-base font-medium text-(--sidebar-list-text) no-underline",
-  "[&>svg:first-child]:size-(--sidebar-list-icon-size) [&>svg:first-child]:shrink-0 [&>svg:first-child]:text-(--sidebar-list-icon) hover-any:not-aria-[current=page]:bg-(--sidebar-list-hover) aria-[current=page]:bg-(--sidebar-list-active) aria-[current=page]:font-semibold aria-[current=page]:text-foreground",
+  "[&>svg:first-child]:size-(--sidebar-list-icon-size) [&>svg:first-child]:shrink-0 [&>svg:first-child]:text-(--sidebar-list-icon) hover:not-aria-[current=page]:bg-(--sidebar-list-hover) aria-[current=page]:bg-(--sidebar-list-active) aria-[current=page]:font-semibold aria-[current=page]:text-foreground",
   "main-narrow:min-h-14 main-narrow:rounded-none main-narrow:px-3 main-narrow:py-2 main-narrow:text-lg main-narrow:text-foreground main-narrow:[&>svg:first-child]:text-primary main-narrow:aria-[current=page]:[background:none] main-narrow:aria-[current=page]:font-normal main-narrow:aria-[current=page]:text-foreground",
 );
-const GROUP_SMALL = "main-narrow:block main-narrow:truncate";
+const GROUP_SMALL = "main-narrow:line-clamp-2 main-narrow:whitespace-normal";
 const CARET = "hidden main-narrow:inline-flex main-narrow:text-muted-foreground";
 
 // A small picture of a section's facts on phones: a trend or a meter.
@@ -218,7 +218,7 @@ export function SettingsNav({
                 {shown.length > 1 && (
                   <button
                     type="button"
-                    className="sv-side-fold-all size-8 flex-none rounded-control p-0 text-secondary-text hover-any:text-foreground main-narrow:size-11"
+                    className="sv-side-fold-all size-8 flex-none rounded-control p-0 text-secondary-text hover:text-foreground main-narrow:size-11"
                     aria-label={foldAllLabel} title={foldAllLabel} onClick={() => change(setAllGroups(folds, shown, !allOpen))}>
                     {allOpen ? <ArrowsInLineVertical size={16} aria-hidden /> : <ArrowsOutLineVertical size={16} aria-hidden />}
                   </button>
@@ -264,7 +264,7 @@ export function SettingsNav({
                   <h3 id={`settings-nav-${key}`} className="mx-0 mt-2 mb-0.5 text-sm font-semibold text-foreground main-narrow:mt-3 main-narrow:mb-1">
                     <button
                       type="button"
-                      className="flex min-h-(--sidebar-list-height) w-full items-center justify-between gap-1 rounded-(--sidebar-list-radius) px-2 py-1 text-left hover-any:enabled:bg-(--sidebar-list-hover) tracking-[inherit] text-inherit [font:inherit] [text-transform:inherit] disabled:cursor-default disabled:opacity-100 disabled:hover-any:[background:none] main-narrow:min-h-11 main-narrow:px-1 main-narrow:py-1.5"
+                      className="flex min-h-(--sidebar-list-height) w-full items-center justify-between gap-1 rounded-(--sidebar-list-radius) px-2 py-1 text-left hover:enabled:bg-(--sidebar-list-hover) tracking-[inherit] text-inherit [font:inherit] [text-transform:inherit] disabled:cursor-default disabled:opacity-100 disabled:hover:[background:none] main-narrow:min-h-11 main-narrow:px-1 main-narrow:py-1.5"
                       aria-expanded={open}
                       aria-controls={`settings-nav-list-${key}`}
                       disabled={locked}

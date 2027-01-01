@@ -88,8 +88,10 @@
   font-weight: 600;
   cursor: pointer;
 }
-.consent-embed-load:hover {
-  background: var(--accent-strong);
+@media (hover: hover) {
+  .consent-embed-load:hover {
+    background: var(--accent-strong);
+  }
 }
 .consent-embed-open {
   display: inline-flex;
@@ -99,8 +101,10 @@
   font-size: 13px;
   text-decoration: none;
 }
-.consent-embed-open:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .consent-embed-open:hover {
+    text-decoration: underline;
+  }
 }
 /* "Always load": a checkbox row (.checkbox-label) on its own line under the
    buttons, the box beside its text – none of a form label's column layout

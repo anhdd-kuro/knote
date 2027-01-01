@@ -6,6 +6,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useState } from "react";
 import { CalendarPlus } from "@phosphor-icons/react";
 import { Modal, api } from "@/modules/ui/ui/ui";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { canInstallProfile, installProfile } from "./caldav-profile-install";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
@@ -62,7 +63,14 @@ function Subscription({ pageId, viewId }: { pageId: string; viewId: string }) {
     },
     onError: (e) => setMessage(calendarError(e)),
   });
-  const act = async (action: string) => {
+  const act = async (action: "calendar.feed" | "calendar.feed.revoke") => {
+    if (
+      active &&
+      !(action === "calendar.feed"
+        ? await confirmDanger(t("Neuen Link erzeugen? Der bisherige gilt dann nicht mehr: Jeder Kalender, der ihn abonniert hat, braucht den neuen.", "Create a new link? The current one stops working: every calendar subscribed to it needs the new one."), t("Neuen Link erzeugen", "Create new link"))
+        : await confirmDanger(t("Abo beenden? Kalender, die den Link abonniert haben, bekommen nichts mehr.", "End the subscription? Calendars subscribed to the link get nothing any more."), t("Abo beenden", "End subscription")))
+    )
+      return;
     setBusy(true);
     setMessage("");
     try {
@@ -125,7 +133,14 @@ function CalDavSync({ pageId, viewId, active, onChange }: { pageId: string; view
   const [access, setAccess] = useState<{ server: string; calendar: string; username: string; password: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const run = async (action: string) => {
+  const run = async (action: "calendar.caldav" | "calendar.caldav.revoke") => {
+    if (
+      active &&
+      !(action === "calendar.caldav"
+        ? await confirmDanger(t("Neues Passwort erzeugen? Das bisherige gilt dann nicht mehr: Jedes Gerät mit diesem Kalender braucht das neue.", "Create a new password? The current one stops working: every device with this calendar needs the new one."), t("Neues Passwort erzeugen", "Create new password"))
+        : await confirmDanger(t("Zugang beenden? Jedes Gerät mit diesem Kalender verliert die Verbindung.", "End the access? Every device with this calendar loses its connection."), t("Zugang beenden", "End access")))
+    )
+      return;
     setBusy(true);
     setError("");
     try {

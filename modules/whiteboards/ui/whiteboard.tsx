@@ -1,10 +1,12 @@
 "use client";
+import { useEffect } from "react";
 import { boardItem, boardMessage } from "../whiteboard-item-schema";
 import { ZOOM_DOCK, ZOOM_PRESENT, ZOOM_RESET, ZOOM_SEPARATOR, ZOOM_STATUS } from "./zoom-styles";
 import { ARRANGE_ANCHOR, ARRANGE_MENU, ARRANGE_ROW } from "./arrange-styles";
 import { postUpload } from "@/modules/ui/upload-progress";
 import { enterFullscreen, leaveFullscreen } from "@/modules/shared/fullscreen";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { caretScroll, visibleBand } from "@/modules/ui/keyboard-caret";
 import { useHiddenModules } from "@/modules/feature-modules/feature-modules-client";
 import { diagramDock, dockToKeep, type RightDock } from "@/modules/whiteboards/whiteboard-dock";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -103,6 +105,7 @@ import {
   Graph,
 } from "@phosphor-icons/react";
 import { Modal, PageIcon, api, reportError, requireConnection, sessionEnded, isTransient } from "@/modules/ui/ui/ui";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useNotSaved } from "@/modules/ui/ui/not-saved";
 import { boardRecordHits, boardRecordSearchUrl, type BoardRecordHit, type RecordSearchHit } from "@/modules/whiteboards/board-record-search";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
@@ -253,7 +256,8 @@ import { exportWholeBoard } from "./board-export";
 import { trimFills } from "@/modules/whiteboards/whiteboard-tables";
 import { RACK_DRAG_TYPE, RackInspector, RackStyleControls, RackWorld, dropRackItem, rackItemClass, rackKey, setRackFocus } from "./rack-panels";
 import { shortcutLetter } from "@/modules/ui/keymap";
-import { placeStyleBar, type ScreenRect } from "@/modules/whiteboards/whiteboard-style-bar";
+import { placeDockBar, placeStyleBar, type ScreenRect } from "@/modules/whiteboards/whiteboard-style-bar";
+import { alongElement, drawnBounds, keepOpposite, rotationOf, turnedHandle } from "@/modules/whiteboards/whiteboard-turned";
 import { BoardColors, DARK_CANVAS_CLASS } from "./board-colors";
 import { boardPalette } from "@/modules/whiteboards/whiteboard-display-colors";
 // Pen and highlighter, own colours, collapsible frames (#455).
@@ -274,6 +278,7 @@ import { boardFontClass, textArea } from "@/modules/whiteboards/whiteboard-text-
 import { isUndoSink } from "@/modules/ui/system-undo";
 import { useSystemUndo } from "./system-undo";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
+import { LiveSource, refusedAccess } from "@/modules/ui/ui/live-source";
 import { keepLinkTexts } from "@/modules/editor-kit/ui/page-link-icons-store";
 
 const EmojiPicker = dynamic(() => loadView(() => import("@/modules/ui/ui/emoji-picker")), {
@@ -759,6 +764,8 @@ export default function Whiteboard({
     penWidth = penSettings[penSettings.mode].width;
   const plusButton = useRef<HTMLButtonElement>(null),
     moderationButton = useRef<HTMLButtonElement>(null),
+    moreButton = useRef<HTMLButtonElement>(null),
+    actionsButton = useRef<HTMLButtonElement>(null),
     arrangeButton = useRef<HTMLButtonElement>(null),
     figureButton = useRef<HTMLButtonElement>(null);
   // The arrange menu and the shapes take the arrow keys, Home and End;
@@ -1009,6 +1016,36 @@ export default function Whiteboard({
     const before = leftText.current;
     leftText.current = editing;
     if (before && before !== editing) texts.current?.settle(before);
+  }, [editing]);
+  // A device turned while writing: the board moves so the open field stays
+  // above the on-screen keyboard. One's own panning is left alone.
+  useEffect(() => {
+    if (!editing) return;
+    let width = window.innerWidth;
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const reveal = () => {
+      const el = container.current,
+        field = el?.querySelector<HTMLElement>("textarea.wb-editor"),
+        vv = window.visualViewport;
+      if (!el || !field || !vv || vv.scale > 1.01) return;
+      const board = el.getBoundingClientRect(),
+        box = field.getBoundingClientRect();
+      const dy = caretScroll(box, visibleBand(board, vv));
+      const dx = caretScroll({ top: box.left, bottom: box.right }, { top: board.left, bottom: board.right });
+      if (dx || dy) setView((v) => ({ ...v, x: v.x + dx / v.zoom, y: v.y + dy / v.zoom }));
+    };
+    const turned = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      timers.forEach(clearTimeout);
+      // iOS tells the keyboard's new size late.
+      timers = [300, 700, 1100].map((ms) => setTimeout(reveal, ms));
+    };
+    window.addEventListener("resize", turned);
+    return () => {
+      timers.forEach(clearTimeout);
+      window.removeEventListener("resize", turned);
+    };
   }, [editing]);
   // Start with the whole board in view (or the last view on this device).
   const restoreView = useEffectEvent(() => {
@@ -1281,9 +1318,13 @@ export default function Whiteboard({
       others.set(c.userId, { user_id: c.userId, name: c.name, x: c.x, y: c.y, laser: c.laser, view: c.view });
       if (c.laser) addTrail(c.userId, { x: c.x, y: c.y });
     };
-    let source: EventSource | null = null,
+    let source: LiveSource | null = null,
       poll: ReturnType<typeof setInterval> | null = null,
       failures = 0;
+    const stopPolling = () => {
+      if (poll) clearInterval(poll);
+      poll = null;
+    };
     const startPolling = () => {
       if (poll) return;
       let issued = 0, applied = 0;
@@ -1299,7 +1340,9 @@ export default function Whiteboard({
           others.clear();
           list.forEach(take);
           publish();
-        } catch {}
+        } catch (e) {
+          if (refusedAccess(e)) stopPolling();
+        }
       }, 700);
     };
     // Guests have the stream only (no list to poll).
@@ -1307,7 +1350,7 @@ export default function Whiteboard({
       if (!guest) startPolling();
     } else {
       syncClient.current = syncClient.current || crypto.randomUUID();
-      source = new EventSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}&client=${syncClient.current}`);
+      source = new LiveSource(guest ? `${shareBoardUrl(guest)}?pageId=${pageId}&client=${guest.clientId}` : `/api/whiteboards/${pageId}/cursors?account=${encodeURIComponent(openedBy)}&client=${syncClient.current}`);
       source.onopen = () => {
         // Anything missed while the channel was down: one exchange now.
         boardLive.current = true;
@@ -1315,6 +1358,7 @@ export default function Whiteboard({
       };
       source.onmessage = (event) => {
         failures = 0;
+        stopPolling();
         boardLive.current = true;
         const data = JSON.parse(event.data);
         if (data.type === "changed") {
@@ -1341,17 +1385,14 @@ export default function Whiteboard({
         // Who else is there is not known while the stream is down.
         audience.current = true;
         failures += 1;
-        if (failures >= 3) {
-          source?.close();
-          if (!guest) startPolling();
-        }
+        if (failures >= 3 && !guest) startPolling();
       };
     }
     return () => {
       boardLive.current = false;
       audience.current = true;
       source?.close();
-      if (poll) clearInterval(poll);
+      stopPolling();
       poll = null;
       if (sendTimer.current) clearTimeout(sendTimer.current);
       sendTimer.current = null;
@@ -1553,7 +1594,7 @@ export default function Whiteboard({
   // while dragging there is no bar.
   const styleBar = useRef<HTMLDivElement | null>(null),
     styleBarObserver = useRef<ResizeObserver | null>(null);
-  const [barSize, setBarSize] = useState<{ w: number; h: number; boardW: number; boardH: number; fieldH: number } | null>(null);
+  const [barSize, setBarSize] = useState<{ w: number; h: number; boardW: number; boardH: number; free: number; dockTop: number | null; fieldH: number } | null>(null);
   const measureBar = useCallback(() => {
     const bar = styleBar.current,
       el = container.current;
@@ -1563,16 +1604,21 @@ export default function Whiteboard({
     const field = el.querySelector<HTMLElement>("textarea.wb-editor");
     // Down to the view bar at the bottom (undo, zoom, actions): the bar
     // does not cover it.
-    const viewBar = el.querySelector<HTMLElement>(":scope > .wb-zoom");
+    // The compact layout has its tools there instead, and the bar's own
+    // place below the corner buttons (app/globals.css: 56 px, they 8 px).
+    const viewBar = el.querySelector<HTMLElement>(":scope > .wb-zoom, :scope > .wb-toolbar.wb-dock");
+    const corner = el.querySelector<HTMLElement>(":scope > .wb-corner-start");
     const next = {
       w: bar.offsetWidth,
       h: bar.offsetHeight,
       boardW: el.clientWidth,
       boardH: viewBar ? Math.min(el.clientHeight, viewBar.offsetTop) : el.clientHeight,
+      free: el.querySelector<HTMLElement>(":scope > .wb-side-panel")?.offsetLeft ?? el.clientWidth,
+      dockTop: corner ? corner.offsetTop + 48 : null,
       fieldH: field?.offsetHeight ?? 0,
     };
     setBarSize((s) =>
-      s && s.w === next.w && s.h === next.h && s.boardW === next.boardW && s.boardH === next.boardH && s.fieldH === next.fieldH
+      s && s.w === next.w && s.h === next.h && s.boardW === next.boardW && s.boardH === next.boardH && s.free === next.free && s.dockTop === next.dockTop && s.fieldH === next.fieldH
         ? s
         : next,
     );
@@ -1640,7 +1686,7 @@ export default function Whiteboard({
       e.stopPropagation();
       close();
       // Back to the button that opened the popover, as with menus.
-      const trigger = plusOpen ? plusButton.current : moderationOpen ? moderationButton.current : null;
+      const trigger = (plusOpen ? plusButton : moderationOpen ? moderationButton : actionsOpen ? actionsButton : moreButton).current;
       (trigger || container.current)?.focus({ preventScroll: true });
     };
     target?.addEventListener("pointerdown", down, true);
@@ -1835,7 +1881,7 @@ export default function Whiteboard({
     const { x, y, w, h } = { x: presenterCursor?.view?.x, y: presenterCursor?.view?.y, w: presenterCursor?.view?.w, h: presenterCursor?.view?.h };
     if (x === undefined || y === undefined || w === undefined || h === undefined || amPresenter || !following) return;
     followPresenterView({ x, y, w, h }, svg.current?.getBoundingClientRect(), stopCamera.current);
-  }, [presenterCursor?.view?.x, presenterCursor?.view?.y, presenterCursor?.view?.w, presenterCursor?.view?.h, following, amPresenter]);
+  }, [presenterCursor?.view?.x, presenterCursor?.view?.y, presenterCursor?.view?.w, presenterCursor?.view?.h, following, amPresenter, frameReady]);
   // Database records on the board stay current.
   const rowRefs = items
     .filter((i) => i.type === "card" && i.rowId && i.pageId)
@@ -1946,6 +1992,17 @@ export default function Whiteboard({
     if (commentOpen && item && !(item.toJSON().messages || []).length)
       change(() => itemsMap.delete(commentOpen));
     setCommentOpen(null);
+  }
+  // The whole thread, with what others wrote: it can be brought back. A
+  // guest's page shows no toast, so there it asks.
+  async function removeComment(id: string) {
+    const was = itemsMap.get(id)?.toJSON();
+    const written = !!was?.messages?.length;
+    if (guest && written && !(await confirmDanger(t("Kommentar mit allen Antworten löschen?", "Delete the comment with all its replies?"), t("Löschen", "Delete")))) return;
+    undo.stopCapturing();
+    change(() => itemsMap.delete(id));
+    setCommentOpen(null);
+    if (was && written && !guest) mind.removedToast(1, [{ ...was, id } as WhiteboardItem], t("Kommentar gelöscht", "Comment deleted"));
   }
   // Over every element: votes inside collapsed frames count too (#892).
   const myVotes = allItems.filter((i) => i.votes?.[userId]).length;
@@ -2874,8 +2931,10 @@ export default function Whiteboard({
       });
     } else if (g.kind === "resize") {
       const { origin, handle } = g;
-      const dx = p.x - g.start.x,
-        dy = p.y - g.start.y;
+      const item = byId.get(g.id);
+      // A turned element is resized along its own edges (#1988).
+      const rotation = item ? rotationOf(item) : 0;
+      const { x: dx, y: dy } = alongElement({ x: p.x - g.start.x, y: p.y - g.start.y }, rotation);
       let { x, y, w, h } = origin;
       if (handle.includes("e")) w = origin.w + dx;
       if (handle.includes("s")) h = origin.h + dy;
@@ -2887,7 +2946,6 @@ export default function Whiteboard({
         h = origin.h - dy;
         y = origin.y + dy;
       }
-      const item = byId.get(g.id);
       // Racks and devices change their height in whole units (#90).
       if (item?.type === "rack" || item?.type === "device") {
         const top = handle.includes("n");
@@ -2951,7 +3009,7 @@ export default function Whiteboard({
         if (handle.includes("n")) y = origin.y + origin.h - h;
       }
       fitKeepBottom.current = handle.includes("n");
-      change(() => setProps(g.id, clampResize(origin, handle, { x, y, w, h })));
+      change(() => setProps(g.id, keepOpposite(origin, clampResize(origin, handle, { x, y, w, h }), rotation)));
       fitKeepBottom.current = false;
     } else if (g.kind === "rotate") {
       let angle =
@@ -3753,7 +3811,11 @@ export default function Whiteboard({
   const frames = items.filter((i) => i.type === "frame"),
     others = items.filter((i) => i.type !== "frame");
   const single = selected.length === 1 ? selected[0] : null;
-  const selectionBox = selected.length ? contentBounds(selected, byId) : null;
+  // One element: its own box, turned with it (#1988); several: the box
+  // around them as they are drawn.
+  const selectionBox = single ? contentBounds([single], byId) : drawnBounds(selected, byId);
+  const turnedBy = single ? rotationOf(single) : 0;
+  const turnSelection = single && turnedBy ? `rotate(${turnedBy} ${single.x + single.w / 2} ${single.y + single.h / 2})` : undefined;
   // The arrow handles around a single selected shape or note (#942).
   const connectHandles = editable && !!single && !editing && presenting === null && connectsFrom(single) && !isMindTopic(single);
   const editingItem = editing ? byId.get(editing) : undefined;
@@ -3768,7 +3830,7 @@ export default function Whiteboard({
     <rect
       key={name}
       data-ui
-      className={`wb-handle wb-handle-${name}`}
+      className={`wb-handle wb-handle-${turnedHandle(name, rotationOf(item))}`}
       x={x - 5 / view.zoom}
       y={y - 5 / view.zoom}
       width={10 / view.zoom}
@@ -3871,25 +3933,38 @@ export default function Whiteboard({
       // and the text field while one is edited.
       const field = editingItem ? screenRect(editorBox(editingItem), 2) : null;
       if (field && barSize) field.bottom = Math.max(field.bottom, field.top + 4 + barSize.fieldH);
+      const turned = drawnBounds(selected, byId) ?? selectionBox;
       // Topics of a mind map: the bar keeps clear of the whole map.
-      const avoid = screenRect(mind.barBox(selected) ?? selectionBox, 6);
+      const avoid = screenRect(mind.barBox(selected) ?? turned, 6);
+      // The elements alone, where there is no room outside their handles.
+      const element = screenRect(turned, 4);
       const rotateHandle =
         single && !single.locked && !editing && !["connector", "pen", "comment", "frame", "rack", "device"].includes(single.type);
       // The arrow handles around a shape stay free too (#942).
       avoid.top -= Math.max(connectHandles ? 44 : rotateHandle ? 30 : 0, selected.some((i) => i.type === "frame") ? 28 * view.zoom : 0);
+      // Turned, the rotate handle can be on any side.
+      if (turnedBy && rotateHandle && !connectHandles) Object.assign(avoid, { left: avoid.left - 30, right: avoid.right + 30, bottom: avoid.bottom + 30 });
       if (connectHandles) Object.assign(avoid, { left: avoid.left - 44, right: avoid.right + 44, bottom: avoid.bottom + 44 });
       if (field)
-        Object.assign(avoid, {
-          left: Math.min(avoid.left, field.left),
-          top: Math.min(avoid.top, field.top),
-          right: Math.max(avoid.right, field.right),
-          bottom: Math.max(avoid.bottom, field.bottom),
-        });
+        for (const box of [avoid, element])
+          Object.assign(box, {
+            left: Math.min(box.left, field.left),
+            top: Math.min(box.top, field.top),
+            right: Math.max(box.right, field.right),
+            bottom: Math.max(box.bottom, field.bottom),
+          });
       // Measured after the first render (styleBarRef); until then where a
       // one-row bar would go.
       const place = barSize
-        ? placeStyleBar({ w: barSize.w, h: barSize.h }, { w: barSize.boardW, h: barSize.boardH }, avoid, field)
+        ? placeStyleBar({ w: barSize.w, h: barSize.h }, { w: barSize.boardW, h: barSize.boardH, free: barSize.free }, avoid, field, element)
         : { left: Math.max(8, avoid.left), top: Math.max(8, avoid.top - 44) };
+      // The compact layout: in its row at the top (app/globals.css) unless it
+      // would cover the selection there (#1958). While writing on a touch
+      // screen it stays: the keyboard may cover the room below.
+      const dockBar =
+        layout.dock && barSize?.dockTop != null && !(editing && matchMedia("(pointer: coarse)").matches)
+          ? placeDockBar({ w: barSize.w, h: barSize.h, top: barSize.dockTop }, { w: barSize.boardW, h: barSize.boardH }, avoid, element)
+          : null;
       const types = new Set(selected.map((i) => i.type));
       const first = selected[0];
       const cablesOnly = selected.every(isCable);
@@ -3911,12 +3986,13 @@ export default function Whiteboard({
           role="toolbar"
           aria-label={t("Element gestalten", "Style element")}
           ref={styleBarRef}
-          style={{ left: place.left, top: place.top }}
+          data-moved={dockBar === null ? undefined : ""}
+          style={{ left: place.left, top: dockBar ?? place.top }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* Phones: one row that scrolls sideways (app/globals.css); the
               menus of its buttons hang from the bar, outside the scroller. */}
-          <div className="wb-style-scroll">
+          <div className="wb-style-scroll wb-dock:pointer-coarse:[&_:is(button:not(.wb-swatch,.wb-own-color-button),.fp-select)]:min-w-(--control-touch) wb-dock:pointer-coarse:[&_:is(button:not(.wb-swatch,.wb-own-color-button),.fp-select)]:min-h-(--control-touch) wb-dock:pointer-coarse:[&_:is(.wb-swatch,.wb-own-color-button)]:m-2 wb-dock:pointer-coarse:[&_:is(.wb-swatch,.wb-own-color-button)]:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))]">
           {/* Topics of mind maps: the map's actions; their format after
               "Format" (mindmap.tsx, spec §5). */}
           {mind.bar(selected)}
@@ -4305,19 +4381,23 @@ export default function Whiteboard({
               <LockSimple size={16} />
             )}
           </button>
-          <button
-            aria-label={t("Löschen", "Delete")}
-            title={t("Löschen", "Delete") + keyHints.suffix("Delete")}
-            onClick={() => {
-              removeSelected();
-              setSelection(new Set());
-            }}
-          >
-            <Trash size={16} />
-          </button>
           </>
           )}
           </div>
+          {/* Outside the scroller: in view on phones without swiping. */}
+          {(layout.dock || !mind.hidesStyle(selected)) && (
+            <button
+              className="wb-style-delete"
+              aria-label={t("Löschen", "Delete")}
+              title={t("Löschen", "Delete") + keyHints.suffix("Delete")}
+              onClick={() => {
+                removeSelected();
+                setSelection(new Set());
+              }}
+            >
+              <Trash size={16} />
+            </button>
+          )}
         </div>
       );
     })();
@@ -4817,6 +4897,7 @@ export default function Whiteboard({
   };
   const actionsToggle = (
     <button
+      ref={actionsButton}
       className={`wb-actions-toggle${actionsOpen ? " active" : ""}`}
       aria-label={t("Ansicht und Aktionen", "View and actions")}
       title={t("Ansicht und Aktionen", "View and actions")}
@@ -4835,7 +4916,11 @@ export default function Whiteboard({
   // The tools sheet goes away with a swipe down as well.
   const [moreSheet, setMoreSheet] = useState<HTMLDivElement | null>(null);
   useSheetDrag(moreSheet, moreOpen, { onDismiss: closeMore });
-  const closeActions = () => setActionsOpen(false);
+  const closeActions = () => {
+    setActionsOpen(false);
+    // Not lost with the chosen entry; what the entry opens takes it from here.
+    actionsButton.current?.focus({ preventScroll: true });
+  };
   // The "+" panel and the phone sheet: a search field, then the sections.
   // Enter takes the first match. A pick closes the panel and gives the
   // keyboard back to the board (dialogs it opens take it from there).
@@ -4934,10 +5019,14 @@ export default function Whiteboard({
       {moderationActive && <i className="wb-live-dot" aria-hidden />}
     </button>
   );
-  // The menu takes the keyboard when it opens.
+  // The menu takes the keyboard when it opens; so do the view and actions,
+  // which stand before their button in the document.
   useLayoutSync(() => {
     if (moderationOpen) container.current?.querySelector<HTMLButtonElement>(".wb-moderation > button")?.focus({ preventScroll: true });
   }, [moderationOpen]);
+  useEffect(() => {
+    if (actionsOpen) container.current?.querySelector<HTMLButtonElement>(".wb-actions button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [actionsOpen]);
   // Frame by frame through the board without presenting (bottom bar).
   const goFrame = (step: number) => {
     if (!slides.length) return;
@@ -5115,6 +5204,7 @@ export default function Whiteboard({
             <rect
               data-ui
               className="wb-selection"
+              transform={turnSelection}
               x={selectionBox.x - 4 / view.zoom}
               y={selectionBox.y - 4 / view.zoom}
               width={selectionBox.w + 8 / view.zoom}
@@ -5130,7 +5220,7 @@ export default function Whiteboard({
             single.type !== "pen" &&
             single.type !== "comment" &&
             !editing && (
-              <g data-ui>
+              <g data-ui transform={turnSelection}>
                 {single.type === "rack" || single.type === "device" ? (
                   // Racks and devices: only their height changes (in units).
                   <>
@@ -5485,10 +5575,7 @@ export default function Whiteboard({
                 edit: (messageId, text, content) => editMessage(item.id, messageId, text, content),
                 removeMessage: (messageId) => deleteMessage(item.id, messageId),
                 resolve: () => change(() => setProps(item.id, { resolved: !item.resolved })),
-                remove: () => {
-                  change(() => itemsMap.delete(item.id));
-                  setCommentOpen(null);
-                },
+                remove: () => void removeComment(item.id),
                 setColor: (color) => change(() => setProps(item.id, { commentColor: color })),
                 close: closeComment,
                 flush: flushBoard,
@@ -5823,6 +5910,7 @@ export default function Whiteboard({
             {dockKeys.map(railButton)}
             {panelSections.length > 0 && (
               <button
+                ref={moreButton}
                 className={`wb-more${moreOpen || panelTool ? " active" : ""}`}
                 aria-label={t("Weitere Werkzeuge", "More tools")}
                 title={panelTool ? panelTool.label : t("Weitere Werkzeuge", "More tools")}

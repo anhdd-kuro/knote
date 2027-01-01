@@ -7,7 +7,7 @@ import { and, asc, eq, gte } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { schedGuestsTable } from "@/modules/platform/db-schema/sched-guests";
 import { registerCallExtras } from "./call-extras-registry";
-import { mediaSchema, STALE_MS } from "./media-schema";
+import { mediaSchema, staleBefore } from "./media-schema";
 
 registerCallExtras("guests", {
   list: async (callId) =>
@@ -15,7 +15,7 @@ registerCallExtras("guests", {
       await orm
         .select({ id: schedGuestsTable.id, name: schedGuestsTable.name, media: schedGuestsTable.media, created_at: schedGuestsTable.created_at })
         .from(schedGuestsTable)
-        .where(and(eq(schedGuestsTable.call_id, callId), eq(schedGuestsTable.state, "incall"), gte(schedGuestsTable.seen_at, Date.now() - STALE_MS)))
+        .where(and(eq(schedGuestsTable.call_id, callId), eq(schedGuestsTable.state, "incall"), gte(schedGuestsTable.seen_at, staleBefore())))
         .orderBy(asc(schedGuestsTable.created_at))
     ).map((g) => {
       let media = { mic: false, cam: false, screen: false };

@@ -57,6 +57,7 @@ const ACTION_NAME = "text-md font-[550]";
 const ACTION_HINT = "truncate text-xs-plus text-muted-foreground";
 const SUB = "display-grid [align-content:start] gap-1";
 const CHIPS = "no-select flex flex-wrap gap-1 px-2.25 pt-0 pb-1";
+import { escapeForLayer, takeEscape } from "@/modules/ui/ui/layer-host";
 
 export type AiWriterRequest =
   // Actions on selected text (or the current line).
@@ -316,6 +317,15 @@ export function AiWriter({
   useLayoutSync(() => {
     if (phase === "choose" && placed) input.current?.focus();
   }, [phase, placed]);
+  // Each step takes away the button that led to it: the focus stays in the
+  // panel, on what the answer offers first once it is there. Not out of the
+  // text, where someone went on meanwhile.
+  useLayoutSync(() => {
+    const el = box.current,
+      now = document.activeElement;
+    if (phase === "choose" || !placed || !el || (now && now !== document.body && !el.contains(now))) return;
+    ((phase === "running" ? null : el.querySelector<HTMLElement>(".ai-writer-buttons button")) ?? el).focus({ preventScroll: true });
+  }, [phase, placed]);
 
   const close = useCallback(() => {
     controller.current?.abort();
@@ -325,15 +335,26 @@ export function AiWriter({
   // As Escape: the first one only stops a running answer.
   useBackLayer(!actions, () => (phase === "running" ? controller.current?.abort() : close()));
   useSubscription(() => {
+    if (actions) return () => {};
+    const escape = () => (phase === "running" ? controller.current?.abort() : close());
+    // In the panel its open list closes first; a dialog around the text (a
+    // record) leaves Escape to it (data-layer).
     const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || actions) return;
+      if (event.key !== "Escape" || (event.defaultPrevented && !escapeForLayer(event))) return;
       event.preventDefault();
-      if (phase === "running") controller.current?.abort();
-      else close();
+      escape();
     };
     document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  }, [close, phase, actions]);
+    // With the focus in the text: before that dialog hears it.
+    const untake = takeEscape((event) => {
+      if (event.target !== document.body && (editor.isDestroyed || !editor.view.dom.contains(event.target as Node))) return false;
+      escape();
+    });
+    return () => {
+      document.removeEventListener("keydown", key);
+      untake();
+    };
+  }, [close, phase, actions, editor]);
 
   function insert(mode: AiInsertMode) {
     if (editor.isDestroyed) return;
@@ -386,6 +407,8 @@ export function AiWriter({
       aria-hidden={actions ? true : undefined}
       style={style}
       role="dialog"
+      data-layer=""
+      tabIndex={-1}
       aria-label={t("KI-Schreibassistent", "AI writing assistant")}
       onMouseDown={(event) => {
         // Buttons keep the editor's state; fields take the focus.
@@ -441,11 +464,11 @@ export function AiWriter({
             </>
           ) : (
             <>
-            <div className="ai-writer-actions display-grid grid-cols-2 gap-0.5 ai-narrow:grid-cols-[1fr]" role="menu" aria-label={t("KI-Aktionen", "AI actions")}>
+            <div className="ai-writer-actions display-grid grid-cols-2 gap-0.5 ai-narrow:grid-cols-[1fr]" role="group" aria-label={t("KI-Aktionen", "AI actions")}>
               {WRITE_ACTIONS.map(([id, de, en, hintDe, hintEn]) =>
                 id === "tone" ? (
                   <div key={id} className={SUB}>
-                    <button type="button" className={ACTION} role="menuitem" aria-expanded={toneOpen} onClick={() => setToneOpen((v) => !v)}>
+                    <button type="button" className={cn("ai-writer-action", ACTION)} aria-expanded={toneOpen} onClick={() => setToneOpen((v) => !v)}>
                       <strong className={ACTION_NAME}>{t(de, en)}</strong>
                       <small className={ACTION_HINT}>{t(hintDe, hintEn)}</small>
                     </button>
@@ -461,7 +484,7 @@ export function AiWriter({
                   </div>
                 ) : id === "translate" ? (
                   <div key={id} className={cn(SUB, "[&_:is(.fp-select,select)]:mx-2.25 [&_:is(.fp-select,select)]:mt-0 [&_:is(.fp-select,select)]:mb-1 [&_:is(.fp-select,select)]:text-sm")}>
-                    <button type="button" className={ACTION} role="menuitem" onClick={() => write("translate", { language }, `${t(de, en)}`)}>
+                    <button type="button" className={cn("ai-writer-action", ACTION)} onClick={() => write("translate", { language }, `${t(de, en)}`)}>
                       <strong className={ACTION_NAME}>{t(de, en)}</strong>
                       <small className={ACTION_HINT}>{t(hintDe, hintEn)}</small>
                     </button>
@@ -477,14 +500,14 @@ export function AiWriter({
                     </Select>
                   </div>
                 ) : (
-                  <button key={id} type="button" className={ACTION} role="menuitem" onClick={() => write(id, {}, t(de, en))}>
+                  <button key={id} type="button" className={cn("ai-writer-action", ACTION)} onClick={() => write(id, {}, t(de, en))}>
                     <strong className={ACTION_NAME}>{t(de, en)}</strong>
                     <small className={ACTION_HINT}>{t(hintDe, hintEn)}</small>
                   </button>
                 ),
               )}
               <div className={SUB}>
-                <button type="button" className={ACTION} role="menuitem" aria-expanded={turnOpen} onClick={() => setTurnOpen((v) => !v)}>
+                <button type="button" className={cn("ai-writer-action", ACTION)} aria-expanded={turnOpen} onClick={() => setTurnOpen((v) => !v)}>
                   <strong className={ACTION_NAME}>{t("Umwandeln in", "Turn into")}</strong>
                   <small className={ACTION_HINT}>{t("Aufgaben oder Liste – ohne KI", "Tasks or a list – without AI")}</small>
                 </button>

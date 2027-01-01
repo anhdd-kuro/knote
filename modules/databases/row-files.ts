@@ -2,8 +2,8 @@ import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-acces
 import { all, database as driver, one, sql } from "@/modules/platform/db";
 import { withMemoAside } from "@/modules/platform/read-memo";
 import { hiddenRowIds, rowRoleResolver } from "@/modules/record-access/row-access";
-import { pageRole } from "@/modules/workspaces/permissions";
-import { trashedRole, type Payload } from "./trashed-role";
+import { pageRole, storedRoleResolver } from "@/modules/workspaces/permissions";
+import { trashHead } from "@/modules/workspaces/row-trash-head";
 import { trashedFileIds } from "@/modules/files/file-containers";
 import { isCellText } from "@/modules/database-model/empty-value";
 import type { Identity, Page, Row } from "@/modules/shared/types";
@@ -101,17 +101,19 @@ export async function hiddenRowFileIds(user: Identity, page: FilePage): Promise<
     if (refs) meetingFiles.set(m.row_id, `${meetingFiles.get(m.row_id) || ""}${refs}`);
   }
   // Records in the trash keep their permissions too.
+  let trashedRole: Awaited<ReturnType<typeof storedRoleResolver>> | undefined;
   for (const trashed of await all<{ id: string; payload: string }>(
     "SELECT id,payload FROM row_trash WHERE page_id=? AND (payload LIKE '%/api/files/%' OR id IN (SELECT row_id FROM meetings WHERE page_id=? AND audio<>'[]'))",
     page.id,
     page.id,
   )) {
-    const payload: Payload = JSON.parse(trashed.payload);
-    if (await trashedRole(user, database, payload)) continue;
+    const { row, grants } = trashHead(JSON.parse(trashed.payload));
+    trashedRole ??= await storedRoleResolver(user, database);
+    if (trashedRole(row, grants)) continue;
     for (const id of ids(`${trashed.payload} ${meetingFiles.get(trashed.id) || ""}`)) {
       const entry = use(id);
-      if (payload.row?.created_by) entry.users.add(String(payload.row.created_by));
-      for (const grant of payload.grants || []) {
+      if (row.created_by) entry.users.add(row.created_by);
+      for (const grant of grants) {
         if (grant.user_id) entry.users.add(grant.user_id);
         if (grant.group_id) entry.groups.add(grant.group_id);
       }
@@ -232,16 +234,18 @@ async function hiddenInSnapshot(user: Identity, page: FilePage, fileId: string):
   const hiddenRow = (use: FileUse) => use.access === "private" && !resolve({ id: use.row_id, access: use.access, created_by: use.created_by });
   const entry: HiddenUse = { users: new Set(), groups: new Set(), always: false };
   const hiddenRows: string[] = [];
+  let trashedRole: Awaited<ReturnType<typeof storedRoleResolver>> | undefined;
   const usedHidden = async () => {
     let hidden = false;
     for (const use of uses) {
       if (use.payload !== null) {
         if (!shows(use)) continue;
-        const payload: Payload = JSON.parse(use.payload);
-        if (await trashedRole(user, database, payload)) continue;
+        const { row, grants } = trashHead(JSON.parse(use.payload));
+        trashedRole ??= await storedRoleResolver(user, database);
+        if (trashedRole(row, grants)) continue;
         hidden = true;
-        if (payload.row?.created_by) entry.users.add(String(payload.row.created_by));
-        for (const grant of payload.grants || []) {
+        if (row.created_by) entry.users.add(row.created_by);
+        for (const grant of grants) {
           if (grant.user_id) entry.users.add(grant.user_id);
           if (grant.group_id) entry.groups.add(grant.group_id);
         }

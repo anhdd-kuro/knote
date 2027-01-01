@@ -2,7 +2,7 @@
 import { nodeOf } from "@/modules/ui/dom-target";
 import { useLiveRef } from "./use-live-ref";
 import { useSubscription, useLayoutSync } from "./effects";
-import { useCallback, useImperativeHandle, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useEffectEvent, useCallback, useImperativeHandle, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useEscapeLayer } from "./escape-layers";
 import { safeInsets } from "./safe-area";
@@ -112,6 +112,13 @@ export function listPlacement(el: HTMLElement): ListPlacement {
     scroll: scrollSnapshot(el),
   };
 }
+// A choice that a question refused goes back at once, not only after GRACE
+// below. The event does not bubble: the shown label follows it (#745), the
+// owner's onChange hears nothing.
+export function putBack(select: HTMLSelectElement, value: string) {
+  select.value = value;
+  select.dispatchEvent(new Event("change"));
+}
 // Drop-in replacement for <select> with a styled list. The native element
 // stays in place (invisible) as the form control: it keeps the value,
 // labels, forms and keyboard focus; the list only sets its value and fires
@@ -131,8 +138,13 @@ export function Select({
   value,
   defaultValue,
   onChange,
+  autoOpen = false,
   ...props
-}: ComponentProps<"select">) {
+}: ComponentProps<"select"> & {
+  // Opens its list as soon as it is shown: a row just added (a date's
+  // reminder in a record, #2080).
+  autoOpen?: boolean;
+}) {
   const native = useRef<HTMLSelectElement | null>(null),
     list = useRef<HTMLDivElement | null>(null),
     wrapper = useRef<HTMLSpanElement | null>(null);
@@ -168,11 +180,14 @@ export function Select({
     setLabelFont(option?.dataset.font || undefined);
   }, [latestRef]);
   useImperativeHandle<HTMLSelectElement | null, HTMLSelectElement | null>(ref, () => native.current, []);
-  // Keep the native picker in charge while it has focus.
+  // A changed controlled value must also reach a focused native picker.
+  const given = useRef(value);
   useLayoutSync(() => {
     const el = native.current;
     if (!el) return;
-    if (value != null && document.activeElement !== el && el.value !== String(value)) return syncLabel("apply");
+    const changed = given.current !== value;
+    given.current = value;
+    if (value != null && (changed || document.activeElement !== el) && el.value !== String(value)) return syncLabel("apply");
     const option = el.options[el.selectedIndex];
     if (selected !== el.selectedIndex || label !== (option?.label || option?.text || "") || labelFont !== (option?.dataset.font || undefined))
       syncLabel();
@@ -221,6 +236,13 @@ export function Select({
     setOpen(true);
     el.focus({ preventScroll: true });
   };
+  // A frame later: the panel it was added from has closed by then.
+  const openAfterMount = useEffectEvent(show);
+  useSubscription(() => {
+    if (!autoOpen) return () => {};
+    const frame = requestAnimationFrame(openAfterMount);
+    return () => cancelAnimationFrame(frame);
+  }, [autoOpen]);
   const choose = (index: number) => {
     const el = native.current,
       choice = el?.options[index];
@@ -268,8 +290,8 @@ export function Select({
   };
   const keyDown = (e: KeyboardEvent<HTMLSelectElement>) => {
     onKeyDown?.(e);
-    // Inside a panel in a dialog, Escape comes marked for the innermost
-    // layer: the open list.
+    // Inside a dialog, Escape comes marked for the innermost layer: the
+    // open list.
     const forList = open && e.key === "Escape" && escapeForLayer(e.nativeEvent);
     if (e.defaultPrevented && !forList) return;
     if (!open) {
@@ -320,6 +342,9 @@ export function Select({
       className={`fp-select${props.disabled ? " disabled" : ""}${open ? " open" : ""} ${className}`}
       style={style}
       aria-disabled={props.disabled || undefined}
+      // Escape closes the open list, not the dialog around it
+      // (modules/ui/ui/layer-host.ts).
+      data-layer={open ? "" : undefined}
       onPointerDown={(e) => {
         // Events from the list arrive here through the portal.
         if (e.button !== 0 || list.current?.contains(nodeOf(e.target))) return;
@@ -407,7 +432,7 @@ export function Select({
                     c.disabled && "disabled",
                     selected === i && "selected",
                   ].filter(Boolean).join(" ")}
-                  onPointerEnter={() => !c.disabled && setActive(i)}
+                  onPointerEnter={(e) => e.pointerType === "mouse" && !c.disabled && setActive(i)}
                   onClick={() => choose(i)}
                 >
                   <span style={c.font ? { fontFamily: c.font } : undefined}>{c.label || " "}</span>

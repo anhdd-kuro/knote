@@ -12,10 +12,11 @@ import { newIdempotencyKey } from "@/modules/platform/idempotency-key";
 import { LANGUAGES, LOCALES } from "@/modules/i18n/i18n";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { Segmented, SettingsBlock, SettingsDialog, SettingsFooter, SettingsGroup, SettingsNote, SettingsRow, SettingsSection, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
 import { confirmOf, SaveState, StatusBadge, useSaveButton, useSaveState } from "@/modules/ui/ui/form-primitives";
+import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { showNotice } from "@/modules/ui/ui/ui";
 import { ItemForm, type ItemDraft } from "./item-form";
 import { itemName, kindNames, platformNames, roomOpenTo, typeNames } from "./names";
@@ -37,10 +38,13 @@ export function DisplayEditor({ display, view, endpoint, post, onClose }: { disp
   const [tab, setTab] = useState<Tab>(display.items.length ? "general" : "content");
   const [general, setGeneral] = useState<General | null>(null);
   const [content, setContent] = useState<Content | null>(null);
+  // Something the open section holds that is not in the drafts yet.
+  const [typed, setTyped] = useState(false);
   const [status, run] = useSaveButton();
   const shownGeneral = general ?? generalOf(display);
   const shownContent = content ?? contentOf(display);
   const dirty = !!general || !!content;
+  const differs = (draft: object | null, stored: object) => !!draft && JSON.stringify(draft) !== JSON.stringify(stored);
   const save = () =>
     run(async () => {
       if (general) {
@@ -64,8 +68,11 @@ export function DisplayEditor({ display, view, endpoint, post, onClose }: { disp
       title={display.name}
       subtitle={[view.own ? "" : kindNames(t)[display.kind], display.workspace?.name].filter(Boolean).join(" · ")}
       onClose={onClose}
+      dirty={typed || differs(general, generalOf(display)) || differs(content, contentOf(display))}
       section={tab}
-      onSection={setTab}
+      onSection={async (next) => {
+        if (next !== tab && (!typed || (await confirmDiscard()))) setTab(next);
+      }}
       sections={[
         { id: "general", label: t("Allgemein", "General"), icon: SlidersHorizontal },
         { id: "content", label: t("Inhalte", "Content"), icon: PlayCircle },
@@ -105,9 +112,9 @@ export function DisplayEditor({ display, view, endpoint, post, onClose }: { disp
       }
     >
       {tab === "general" && <GeneralTab value={shownGeneral} onChange={(patch) => setGeneral({ ...shownGeneral, ...patch })} display={display} view={view} />}
-      {tab === "content" && <ContentTab value={shownContent} onChange={(patch) => setContent({ ...shownContent, ...patch })} display={display} view={view} endpoint={endpoint} />}
+      {tab === "content" && <ContentTab value={shownContent} onChange={(patch) => setContent({ ...shownContent, ...patch })} display={display} view={view} endpoint={endpoint} onTyped={setTyped} />}
       {tab === "times" && <TimesTab value={shownContent} zone={shownGeneral.zone} onChange={(patch) => setContent({ ...shownContent, ...patch })} />}
-      {tab === "actions" && <ActionsTab display={display} view={view} post={post} onClose={onClose} />}
+      {tab === "actions" && <ActionsTab display={display} view={view} post={post} onClose={onClose} onTyped={setTyped} />}
     </SettingsDialog>
   );
 }
@@ -221,7 +228,7 @@ function GeneralTab({ value, onChange, display, view }: { value: General; onChan
   );
 }
 
-function ContentTab({ value, onChange, display, view, endpoint }: { endpoint: string; value: Content; onChange: (patch: Partial<Content>) => void; display: AdminDisplay; view: AdminDisplays }) {
+function ContentTab({ value, onChange, onTyped, display, view, endpoint }: { endpoint: string; onTyped: (typed: boolean) => void; value: Content; onChange: (patch: Partial<Content>) => void; display: AdminDisplay; view: AdminDisplays }) {
   const t = useT();
   const id = useId();
   const names = typeNames(t);
@@ -246,6 +253,7 @@ function ContentTab({ value, onChange, display, view, endpoint }: { endpoint: st
           workspaceId={display.workspace?.id ?? ""}
           rooms={view.rooms.filter((r) => roomOpenTo(r, display.workspace?.id))}
           initial={editing.item}
+          onTyped={onTyped}
           onCancel={() => setEditing(null)}
           onDone={(draft: ItemDraft) => {
             const item = editing.item;
@@ -341,7 +349,9 @@ function ContentTab({ value, onChange, display, view, endpoint }: { endpoint: st
               min={5}
               max={3600}
               defaultValue={value.rotateSeconds}
+              onChange={(e) => onTyped(e.target.value !== String(value.rotateSeconds))}
               onBlur={(e) => {
+                onTyped(false);
                 const seconds = Math.min(3600, Math.max(5, Math.round(Number(e.target.value)) || 30));
                 e.target.value = String(seconds);
                 if (seconds !== value.rotateSeconds) onChange({ rotateSeconds: seconds });
@@ -443,10 +453,11 @@ function TimesTab({ value, zone, onChange }: { value: Content; zone: string; onC
   );
 }
 
-function ActionsTab({ display, view, post, onClose }: { display: AdminDisplay; view: AdminDisplays; post: Post; onClose: () => void }) {
+function ActionsTab({ display, view, post, onClose, onTyped }: { display: AdminDisplay; view: AdminDisplays; post: Post; onClose: () => void; onTyped: (typed: boolean) => void }) {
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
+  useReportDirty(!!text.trim(), onTyped);
   const [level, setLevel] = useState<"info" | "urgent">("info");
   const [minutes, setMinutes] = useState("10");
   const [status, run] = useSaveState();

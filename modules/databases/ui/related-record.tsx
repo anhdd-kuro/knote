@@ -86,8 +86,8 @@ export function useRelatedRecord() {
   return { target, open, close, openInDatabase };
 }
 
-type DatabaseViewProps = Parameters<Hosts["databaseView"]["default"]>[0];
-type RecordData = DatabaseData & {
+export type DatabaseViewProps = Parameters<Hosts["databaseView"]["default"]>[0];
+export type RecordData = DatabaseData & {
   page: Page;
   role: Role;
   locked?: { journalId: string; canReset?: boolean; passkey?: boolean; appUnlock?: import("@/modules/auth/ui/app-unlock").AppUnlockInfo; protected?: import("@/modules/page-locks/ui/protected-lock").ProtectedLockInfo };
@@ -108,8 +108,12 @@ function RelatedRecordBody({
   pages,
   ai,
   favoriteRows,
+  stay,
 }: {
   target: RelatedTarget;
+  // Whether the record shows here once its database is loaded; otherwise it
+  // opens in its database (modules/screens/ui/record-over-host.tsx).
+  stay?: (data: RecordData) => boolean;
   onClose: () => void;
   onOpenInDatabase: (full?: boolean) => void;
   // The view behind it shows titles, icons and rollups of this record.
@@ -127,11 +131,15 @@ function RelatedRecordBody({
     [failed, setFailed] = useState<unknown>(null);
   const pageId = target.pageId;
   const start = useLatestRequest(pageId);
+  const first = useRef({ stay, leave: onOpenInDatabase, done: false });
   const reload = useCallback(async () => {
     const current = start();
     try {
       const next = await api<RecordData>(`/api/pages/${pageId}`);
       if (!current()) return;
+      const { stay, leave, done } = first.current;
+      first.current.done = true;
+      if (!done && stay && !stay(next)) return leave();
       setData(next);
       setFailed(null);
     } catch (error) {

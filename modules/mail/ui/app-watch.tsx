@@ -1,4 +1,5 @@
 "use client";
+import { useSubscription } from "@/modules/ui/ui/effects";
 // "Neue Mails im Hintergrund prüfen (nur auf diesem Gerät)": a section of
 // the mail settings, only in the iPhone, iPad and Android app
 // (window.FlowplanApp.mailWatch, modules/mail/mail-app/app-watch.ts). Per account the
@@ -26,6 +27,22 @@ export function AppWatchSettings() {
     return answer.ok ? { available: answer.available !== false, permission: answer.permission ?? "undetermined", accounts: answer.accounts ?? [] } : null;
   }, [bridge]);
   useAbortableTask(load, { onSuccess: setStatus, onError: warnFailure("Mail: app watch status not read") });
+  // The first check runs a moment after the switch, later ones while the
+  // settings stay open: look again, sooner while one was not checked yet.
+  const waiting = !!status?.accounts.some((a) => !a.checkedAt && !a.error);
+  const watching = !!status?.accounts.length;
+  useSubscription(() => {
+    if (!watching) return () => {};
+    const look = () => {
+      if (document.visibilityState === "visible") load().then((latest) => { if (latest) setStatus(latest); }).catch(warnFailure("Mail: app watch status not read"));
+    };
+    const every = setInterval(look, waiting ? 3000 : 30_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [load, waiting, watching]);
   if (!bridge || !status || !status.available || !snapshot.accounts.length) return null;
 
   const watched = new Map(status.accounts.map((a) => [a.accountId, a]));

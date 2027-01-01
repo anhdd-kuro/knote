@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { errorText } from "../../../modules/platform/error-message";
 import { FLOWLET_PROTOCOL, LIVE_PER_SECOND, MAX_LIVE_BYTES, blockSources, type FlowletManifest, type RecordQuery } from "../../../modules/shared/flowlet-manifest";
+import { sampleColors } from "../../../modules/flowlets/flowlet-samples";
 import { applyStatePatch, flowletPermissionError, openableUrl, parseFlowletMessage } from "../../../modules/flowlets/flowlet-protocol";
 import { actionValues, fitsType, noValue, own, valuesProblem, type FlowletValue, type ValueSpec } from "../../../modules/flowlets/flowlet-values";
 import { MAX_BLOCK_DATA, byteLength, clampFrameHeight, createNonce } from "../../../modules/shared/plugin-protocol";
@@ -121,7 +122,8 @@ function query(source: string, properties: Record<string, ValueSpec>, q: RecordQ
   }
   const offset = Number(q.cursor || 0);
   const limit = q.limit ?? 50;
-  return { records: structuredClone(found.slice(offset, offset + limit)), total: found.length, cursor: offset + limit < found.length ? String(offset + limit) : null };
+  const page = structuredClone(found.slice(offset, offset + limit));
+  return { records: page, total: found.length, cursor: offset + limit < found.length ? String(offset + limit) : null, colors: sampleColors(properties, records.get(source) || [], page) };
 }
 function write(source: string, properties: Record<string, ValueSpec>, values: Record<string, FlowletValue>, recordId?: string) {
   const list = records.get(source)!;

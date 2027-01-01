@@ -697,6 +697,8 @@ function worker({ network, stored }: { network: (path: string) => Response | Err
     URL,
     Request,
     Response,
+    setTimeout,
+    clearTimeout,
   };
   runInNewContext(readFileSync("public/sw.js", "utf8"), context);
   return async (path: string, mode: RequestMode = "no-cors") => {

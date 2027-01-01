@@ -1,3 +1,4 @@
+import { inTreeOrder } from "@/modules/workspaces/subspace-tree";
 // The pages of a space as a library that the asking person may read
 // (modules/documents/library-server.ts shows the shelves and searches
 // them): no titles of journals behind a PIN not entered or of encrypted
@@ -35,11 +36,9 @@ export async function spaceLibraryPages(user: Identity, space: Space) {
 export async function libraryPages(user: Identity, workspaceId: string) {
   await requireMember(user, workspaceId);
   const nav = await workspaceNavigation(workspaceId);
-  const spaces = spacesAsShown(
-    await all<Space>(`SELECT * FROM spaces WHERE workspace_id=? AND deleted_at IS NULL${nav.library ? "" : " AND library=1"} ORDER BY ${SPACE_ORDER}`, workspaceId),
-    nav,
-  );
-  if (!spaces.length) return { spaces, pages: [] };
+  const stored = spacesAsShown(await all<Space>(`SELECT * FROM spaces WHERE workspace_id=? AND deleted_at IS NULL ORDER BY ${SPACE_ORDER}`, workspaceId), nav);
+  const spaces = inTreeOrder(stored).filter((s) => s.library);
+  if (!spaces.length) return { spaces, pages: Array<Page>(), stored };
   const pages = await readable(
     user,
     workspaceId,
@@ -51,5 +50,5 @@ export async function libraryPages(user: Identity, workspaceId: string) {
   const withPages = new Set(pages.map((p) => p.space_id));
   const shown = await filterAsync(spaces, async (s) => withPages.has(s.id) || !!(await spaceRole(user, s)));
   const ids = new Set(shown.map((s) => s.id));
-  return { spaces: shown, pages: pages.filter((p) => ids.has(p.space_id)) };
+  return { spaces: shown, pages: pages.filter((p) => ids.has(p.space_id)), stored };
 }

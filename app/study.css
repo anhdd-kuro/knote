@@ -178,6 +178,10 @@
 /* ---- Card actions, card list, deck options (#811) ---- */
 /* Dialogs of the card actions open above the focus mode (z-index 1000;
    its menu: modules/study/ui/focus-core.tsx). */
+/* The menu's second level ("Markierung"), over the menu itself. */
+body:has(.dropdown.study-over) .dropdown.page-menu-sub {
+  z-index: 1004;
+}
 .modal.study-over {
   z-index: 1002;
 }

@@ -7,10 +7,13 @@
 // of other databases that link it, and the tasks in its content with a
 // due date (modules/mail/record-history.ts). Above them its last contact and next
 // step; below "Anruf", "Treffen", "Notiz" note one by hand.
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ArrowBendDownRight, CalendarBlank, ChatsCircle, CheckSquare, LockSimple, Note, PaperPlaneTilt, PencilSimple, Phone, Square, Trash, UsersThree } from "@phosphor-icons/react";
+import { confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { showNotice } from "@/modules/ui/ui/ui";
+import { reportError } from "@/modules/ui/ui/ui";
+import { useReportDirty } from "@/modules/ui/ui/settings-draft";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { formatDateTime } from "@/modules/ui/clock";
@@ -33,6 +36,11 @@ const KIND_NAMES = {
   meeting: ["Treffen", "Meeting"],
   note: ["Notiz", "Note"],
 } satisfies Record<Kind, [string, string]>;
+// An entry with its day, for the names of its buttons and the question.
+const entryName = (e: RecordEntry, t: T) => {
+  const at = formatDateTime(new Date(e.at), LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" });
+  return e.kind === "call" ? t(`Anruf vom ${at}`, `call of ${at}`) : e.kind === "meeting" ? t(`Treffen vom ${at}`, `meeting of ${at}`) : t(`Notiz vom ${at}`, `note of ${at}`);
+};
 const KIND_ICONS = { call: Phone, meeting: UsersThree, note: Note };
 
 // A date value as an instant on the timeline: a day alone at noon, here.
@@ -83,6 +91,14 @@ export default function RecordHistory({
   const { data, failed } = useRecordHistory(pageId, rowId, refreshKey);
   const live = useLiveMails(addresses);
   const [form, setForm] = useState<{ kind: Kind; entry?: RecordEntry } | null>(null);
+  // What the open form says about unsaved text.
+  const unsaved = useRef(false);
+  const report = useCallback((dirty: boolean) => { unsaved.current = dirty; }, []);
+  const openForm = useCallback(async (next: { kind: Kind; entry?: RecordEntry }) => {
+    // The same entry again, or a new one of another kind: the text stays.
+    const same = form?.entry?.id === next.entry?.id;
+    if (same || !unsaved.current || (await confirmDiscard())) setForm(next);
+  }, [form]);
 
   const items = useMemo(() => {
     const list: FeedItem[] = [...base];
@@ -99,6 +115,11 @@ export default function RecordHistory({
       if (e.kind === "mail") continue;
       const kind = e.kind;
       const Icon = KIND_ICONS[kind];
+      const name = entryName(e, t);
+      const remove = async () => {
+        if (!(await confirmDanger(t(`${name} löschen? Das lässt sich nicht rückgängig machen.`, `Delete the ${name}? This cannot be undone.`), t("Löschen", "Delete")))) return;
+        await changeRecordEntries({ action: "delete", pageId, rowId, entryId: e.id }).catch(reportError);
+      };
       list.push({
         ...place,
         node: (
@@ -110,13 +131,8 @@ export default function RecordHistory({
             </Line>
             {editable && (
               <span className="history-actions">
-                <IconButton size="sm" icon={<PencilSimple aria-hidden />} label={t("Bearbeiten", "Edit")} onClick={() => setForm({ kind, entry: e })} />
-                <IconButton
-                  size="sm"
-                  icon={<Trash aria-hidden />}
-                  label={t("Löschen", "Delete")}
-                  onClick={() => changeRecordEntries({ action: "delete", pageId, rowId, entryId: e.id }).catch((error) => showNotice(error instanceof Error ? error.message : String(error)))}
-                />
+                <IconButton size="sm" icon={<PencilSimple aria-hidden />} label={t(`${name} bearbeiten`, `Edit ${name}`)} onClick={() => openForm({ kind, entry: e }).catch(reportError)} />
+                <IconButton size="sm" icon={<Trash aria-hidden />} label={t(`${name} löschen`, `Delete ${name}`)} onClick={() => remove().catch(reportError)} />
               </span>
             )}
           </div>
@@ -181,7 +197,7 @@ export default function RecordHistory({
       });
     }
     return list;
-  }, [base, data, live, addresses, editable, pageId, rowId, t]);
+  }, [base, data, live, addresses, editable, pageId, rowId, openForm, t]);
 
   return (
     <div className="record-history">
@@ -224,23 +240,24 @@ export default function RecordHistory({
           {KINDS.map((kind) => {
             const Icon = KIND_ICONS[kind];
             return (
-              <Button key={kind} size="sm" icon={<Icon aria-hidden />} aria-pressed={form?.kind === kind && !form.entry} onClick={() => setForm({ kind })}>
+              <Button key={kind} size="sm" icon={<Icon aria-hidden />} aria-pressed={form?.kind === kind && !form.entry} onClick={() => openForm({ kind }).catch(reportError)}>
                 {t(...KIND_NAMES[kind])}
               </Button>
             );
           })}
         </div>
       )}
-      {form && <EntryForm key={form.entry?.id ?? form.kind} pageId={pageId} rowId={rowId} kind={form.kind} entry={form.entry} t={t} onDone={() => setForm(null)} />}
+      {form && <EntryForm key={form.entry?.id ?? "new"} onDirty={report} pageId={pageId} rowId={rowId} kind={form.kind} entry={form.entry} t={t} onDone={() => setForm(null)} />}
     </div>
   );
 }
 
-function EntryForm({ pageId, rowId, kind, entry, t, onDone }: { pageId: string; rowId: string; kind: Kind; entry?: RecordEntry; t: T; onDone: () => void }) {
+function EntryForm({ onDirty, pageId, rowId, kind, entry, t, onDone }: { onDirty: (dirty: boolean) => void; pageId: string; rowId: string; kind: Kind; entry?: RecordEntry; t: T; onDone: () => void }) {
   const [when, setWhen] = useState(() => localNow(entry ? Date.parse(entry.at) : undefined));
   const [text, setText] = useState(entry?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useReportDirty(useChanged({ when, text }) && !busy, onDirty);
   const save = async () => {
     const at = new Date(when);
     if (Number.isNaN(at.getTime())) return setError(t("Bitte Datum und Uhrzeit prüfen.", "Please check the date and time."));

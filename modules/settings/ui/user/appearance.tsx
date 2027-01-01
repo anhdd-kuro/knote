@@ -32,12 +32,13 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { LANGUAGES, LOCALES, isLocale } from "@/modules/i18n/i18n";
 import { clearLocale, setLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
-import { SECTION_TABS } from "@/modules/settings/settings-tabs";
+import { SECTION_TABS } from "@/modules/ui/settings-tabs";
 import { SettingsTabs } from "../settings-tabs";
 import { PillSelect, SettingGroup, SettingRow, SwitchRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, SaveState, Switch } from "@/modules/ui/ui/form-primitives";
 import { setLineNumbersByDefault, useLineNumbersByDefault } from "@/modules/documents/code-block-prefs";
 import { setBlockHandlesAlways, useBlockHandlesAlways } from "@/modules/documents/block-handle-prefs";
+import { DiscoveryListSettings } from "./discovery-lists";
 import { saveOwnDiscoveryPanels, setOwnDiscoveryPanel, useDiscoveryPanelsState } from "@/modules/document-model/discovery-panels-prefs";
 import { setEdgeSwipePref, useEdgeSwipeChoosable, useEdgeSwipePref, useForwardSwipeHere } from "@/modules/ui/edge-swipe-pref";
 import { settingsHandler, useSettingsSave, useUserSettings, type UserSettingsProps } from "../user-context";
@@ -1014,6 +1015,8 @@ export default function AppearanceSection() {
                 checked={discovery.shown.mentions}
                 onChange={(on) => runDiscovery(() => setOwnDiscoveryPanel(mutate, "mentions", on))}
               />
+              {/* What the three leave out and how they show the rest (#2011). */}
+              <DiscoveryListSettings />
               <SettingRow
                 anchor="subpage-list"
                 label={t("Unterseiten-Liste", "Sub-page list")}

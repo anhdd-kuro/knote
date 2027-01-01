@@ -206,8 +206,10 @@
   display: inline-grid;
   border-radius: 50%;
 }
-.comment-color-choice:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .comment-color-choice:hover {
+    background: var(--hover);
+  }
 }
 .comment-color-choice[aria-checked="true"] {
   box-shadow: inset 0 0 0 2px var(--comment-line, var(--blue));
@@ -258,8 +260,10 @@
     opacity: 0;
   }
 }
-.comment-preview:hover {
-  border-color: var(--comment-line, #dab234);
+@media (hover: hover) {
+  .comment-preview:hover {
+    border-color: var(--comment-line, #dab234);
+  }
 }
 .comment-preview-author strong {
   overflow: hidden;

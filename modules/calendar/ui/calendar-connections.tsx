@@ -9,6 +9,7 @@
 // with server address, username and app password (no sign-in page); a new
 // connection is made in "Kalender verbinden" (modules/calendar/ui/calendar-wizard.tsx).
 import { useWindowListener } from "@/modules/ui/ui/browser-effects";
+import { useSyncFollow, type SyncBefore } from "./calendar-sync-status";
 import { calendarError } from "./calendar-error";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useState } from "react";
@@ -20,7 +21,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { DeviceCalendarRows, useDeviceCalendars } from "./device-calendars-settings";
 import { IcalCalendarRows } from "./ical-calendars-settings";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { api } from "@/modules/ui/ui/ui";
 import { CALENDAR_CHANGED_EVENT, connectCalendar } from "./calendar-wizard-event";
 import { MappingStatus, syncedAt } from "./calendar-mapping-status";
@@ -51,7 +52,7 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
   const devices = useDeviceCalendars();
   const [reload, setReload] = useState(0);
   const load = () => setReload((n) => n + 1);
-  const readStatus = useCallback((signal: AbortSignal) => api<CalendarSyncStatus>("/api/calendar-sync/status", undefined, {}, signal), []);
+  const readStatus = useCallback((signal?: AbortSignal) => api<CalendarSyncStatus>("/api/calendar-sync/status", undefined, {}, signal), []);
   useAbortableTask(readStatus, {
     reload,
     onSuccess: (result) => {
@@ -65,12 +66,21 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
   });
   // "Kalender verbinden" (modules/calendar/ui/calendar-wizard.tsx) closed: connections may have changed.
   useWindowListener(CALENDAR_CHANGED_EVENT, load);
+  const follow = useSyncFollow(status, async () => {
+    try {
+      const next = await readStatus();
+      setStatus(next);
+      return next;
+    } catch {
+      return null;
+    }
+  });
   if (!status) return null;
   const configured = status.providers.filter((p) => p.configured);
-  const act = async (body: Record<string, JsonValue | undefined>, path = "/api/command") => {
+  const act = async (body: Record<string, JsonValue | undefined>) => {
     setActing(true);
     try {
-      await api(path, body);
+      await api("/api/command", body);
     } catch (e) {
       onError(calendarError(e instanceof Error ? e : undefined));
     }
@@ -78,7 +88,16 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
     setRefreshing(true);
     load();
   };
-  const run = (body: { id: string }) => act(body, "/api/calendar-sync/run");
+  // The sync runs on the server; the list shows how far it is.
+  const run = async (body: { id: string }) => {
+    try {
+      const end = await follow(body.id, await api<SyncBefore>("/api/calendar-sync/run", body));
+      if (end?.end === "failed" && end.error) onError(serverMessage(end.error));
+    } catch (e) {
+      onError(calendarError(e instanceof Error ? e : undefined));
+      load();
+    }
+  };
   const empty = !status.connections.length && !status.subscriptions?.length && !devices.links?.length;
   return (
     <SettingGroup
@@ -123,9 +142,9 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
                   const view = `${m.pageTitle}${m.viewName ? ` · ${m.viewName}` : ""}`;
                   return [
                     ...(mappingState(m) !== "paused"
-                      ? [{ icon: <ArrowsClockwise size={16} />, label: mappings.length > 1 ? `${t("Jetzt synchronisieren", "Sync now")}: ${view}` : t("Jetzt synchronisieren", "Sync now"), run: async () => { await run({ id: m.id }); } }]
+                      ? [{ icon: <ArrowsClockwise size={16} />, label: mappings.length > 1 ? `${t("Jetzt synchronisieren", "Sync now")}: ${view}` : t("Jetzt synchronisieren", "Sync now"), disabled: !!m.syncing, run: async () => { await run({ id: m.id }); } }]
                       : []),
-                    { icon: <StopCircle size={16} />, label: mappings.length > 1 ? `${t("Synchronisierung beenden", "Stop syncing")}: ${view}` : t("Synchronisierung beenden", "Stop syncing"), run: async () => { await act({ action: "calendarSync.unmap", id: m.id }); } },
+                    { icon: <StopCircle size={16} />, label: mappings.length > 1 ? `${t("Synchronisierung beenden", "Stop syncing")}: ${view}` : t("Synchronisierung beenden", "Stop syncing"), run: async () => { if (await confirmAsk(t("Synchronisierung beenden? Ansicht und Kalender gleichen sich nicht mehr ab; was schon da ist, bleibt auf beiden Seiten.", "Stop syncing? The view and the calendar are no longer kept in step; what is already there stays on both sides."), t("Synchronisierung beenden", "Stop syncing"))) await act({ action: "calendarSync.unmap", id: m.id }); } },
                   ];
                 }),
                 ...(mappings.length ? ["separator" as const] : []),
@@ -169,7 +188,7 @@ export function CalendarConnections({ onError }: { onError: (message: string) =>
                         <li key={m.id} className="block">
                           <Plugs size={12} aria-hidden /> {m.pageTitle}
                           {m.viewName && ` · ${m.viewName}`} → {m.calendarName || m.calendarId}
-                          {mappingState(m) === "ok" && !unsyncedCount(m) && <span className="muted"> · {syncedAt(m.lastSyncAt)}</span>}
+                          {mappingState(m) === "ok" && !m.syncing && !unsyncedCount(m) && <span className="muted"> · {syncedAt(m.lastSyncAt)}</span>}
                           <MappingStatus mapping={m} />
                         </li>
                       ))}

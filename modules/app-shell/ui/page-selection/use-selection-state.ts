@@ -6,7 +6,7 @@ export function useSelectionState() {
   // Sidebar multi-selection (Ctrl/⌘/Shift-click or selection mode on touch).
   const [selectedPages, setSelectedPages] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
-  const [bulkDialog, setBulkDialog] = useState<"move" | "delete" | null>(null);
+  const [bulkDialog, setBulkDialog] = useState<"move" | null>(null);
   const [bulkTarget, setBulkTarget] = useState("");
   // Into a database (#926): the pages become records (default) or sub-pages.
   const [bulkAsRecords, setBulkAsRecords] = useState(true);

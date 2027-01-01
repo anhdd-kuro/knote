@@ -369,6 +369,67 @@
         ]
       },
       {
+        "id": "backlinks",
+        "group": "advanced",
+        "name": [
+          "Verlinkt von",
+          "Linked from"
+        ],
+        "keywords": [
+          "backlinks",
+          "rückverweise",
+          "verknüpft von",
+          "linked from",
+          "verlinkt"
+        ],
+        "description": [
+          "Seiten und Einträge, die hierher verlinken, immer aktuell",
+          "Pages and records that link here, always up to date"
+        ]
+      },
+      {
+        "id": "unlinked-mentions",
+        "group": "advanced",
+        "name": [
+          "Nicht verlinkte Erwähnungen",
+          "Unlinked mentions"
+        ],
+        "keywords": [
+          "erwähnungen",
+          "mentions",
+          "unlinked",
+          "backlinks",
+          "nennungen"
+        ],
+        "description": [
+          "Texte, die den Titel nennen, ohne zu verlinken",
+          "Texts that mention the title without linking to it"
+        ]
+      },
+      {
+        "id": "library-nav",
+        "group": "advanced",
+        "name": [
+          "Buch oder Regal",
+          "Book or shelf"
+        ],
+        "keywords": [
+          "bibliothek",
+          "library",
+          "buch",
+          "book",
+          "regal",
+          "shelf",
+          "kapitel",
+          "chapters",
+          "navigation"
+        ],
+        "description": [
+          "Kapitel und Seiten eines Buchs oder die Bücher eines Regals zum Navigieren",
+          "A book's chapters and pages or a shelf's books, to navigate"
+        ]
+      },
+      {
         "id": "status",
         "group": "inline",
         "name": [
@@ -2513,6 +2574,7 @@
     "FLOWPLAN_LOCAL_LOGIN",
     "FLOWPLAN_LOG_FILE",
     "FLOWPLAN_MAIL_CLIENT",
+    "FLOWPLAN_MAIL_FETCH",
     "FLOWPLAN_MARKETPLACE_KEYS",
     "FLOWPLAN_MARKETPLACE_URL",
     "FLOWPLAN_MAX_DOCUMENT_MB",

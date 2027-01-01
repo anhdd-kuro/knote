@@ -16,10 +16,11 @@
 // Only database pages and only the opening (a visit): refreshes stay on
 // the request thread, where their answer is kept for the cheap 304
 // (modules/platform/kept-answers.ts). A journal lock or an encrypted space are built as
-// before; no free thread, or work that would write on the way (a record
-// preview made anew): the same function on the request thread. The links
-// table of the backlinks, which typing elsewhere keeps marking, is brought
-// up to date here first (modules/document-model/text-links.ts).
+// before; no free thread, or work that would write on the way: the same
+// function on the request thread. The links table of the backlinks, which
+// typing elsewhere keeps marking, is brought up to date here first
+// (modules/document-model/text-links.ts); record previews the worker had to make are kept
+// afterwards (modules/databases/record-previews.ts, for every job modules/platform/worker-pool.ts).
 import { z } from "zod";
 import { registeredPageDataReader, type PageDataSlot, type PageRowsOptions } from "@/modules/platform/page-data-reader";
 import { requirePage } from "@/modules/workspaces/permissions";
@@ -30,7 +31,7 @@ import { underProtection } from "@/modules/workspaces/lock-ancestors";
 import { isEncryptedPage } from "@/modules/auth/e2ee-server";
 import { contentTag } from "@/modules/platform/etag";
 import { offThread } from "@/modules/platform/worker-pool";
-import { drainTextLinks } from "@/modules/document-model/text-links";
+import { refreshTextLinks } from "@/modules/document-model/text-links";
 import type { Identity } from "@/modules/shared/types";
 
 // `body`: the JSON as UTF-8 – encoded in the worker, and moved to the
@@ -43,7 +44,11 @@ type PageAnswer = Awaited<ReturnType<PageDataSlot["read"]>>;
 type VisitedPage = Extract<Awaited<ReturnType<typeof withActivity>>, { following: boolean }>;
 export function rowsKind(data: PageAnswer): RowsKind | null {
   if (!(z.util.isObject(data) || Array.isArray(data)) || !("rowsCursor" in data)) return null;
-  return "rowsDelta" in data ? "delta" : "rowsPaged" in data ? "window" : "all";
+  // Every record, but not those of a related database the tab has: a part
+  // of the page as well, not one to keep for offline use.
+  const { related = {}, relatedTags = {} } = data;
+  const part = Object.keys(relatedTags).some((id) => !(id in related));
+  return "rowsDelta" in data ? "delta" : "rowsPaged" in data ? "window" : part ? "delta" : "all";
 }
 // `present`: who is on the page; `activity`: the fields withActivity() adds.
 // null: not the plain answer of a database after all.
@@ -76,6 +81,6 @@ export async function openDatabase(user: Identity, pageId: string, presence: boo
   const { page: _page, ...activity } = await withActivity(user, { page }, true);
   // The backlinks' table brought up to date here (it writes; the worker
   // takes it as it is).
-  await drainTextLinks();
+  await refreshTextLinks();
   return await offThread("page.database", [user, pageId, present, activity, rows], () => openedDatabaseJson(user, pageId, present, activity, rows), { ifFree: true });
 }

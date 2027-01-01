@@ -11,7 +11,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { instanceSettings } from "@/modules/instance/instance-settings";
 import { pageRole, requireMember, requirePage } from "@/modules/workspaces/permissions";
 import { journalLocked, requireUnlocked } from "@/modules/page-locks/page-locks";
-import { listRowTrash, purgeTrashedRow, ROW_TRASH_DAYS } from "@/modules/databases/row-trash";
+import { ROW_TRASH_DAYS, purgeableRecords, purgeRecords } from "@/modules/databases/row-trash";
 import { expireTrashedFiles, listFileTrash, purgeFiles } from "@/modules/files/file-trash";
 import { canManageSpace, purgePages, purgeSpace } from "@/modules/workspaces/workspace-lifecycle";
 import type { Identity, Page, Space } from "@/modules/shared/types";
@@ -148,15 +148,9 @@ export async function emptyTrash(user: Identity, input: { workspaceId?: unknown;
   await purgePages(workspaceId, pages);
   const files = await listFileTrash(user, workspaceId);
   await purgeFiles(files.map((f) => ({ id: f.id, page_id: f.pageId })));
-  let records = 0;
-  for (const entry of await listRowTrash(user, workspaceId))
-    try {
-      await purgeTrashedRow(user, { trashId: entry.id });
-      records++;
-    } catch (error) {
-      // Read-only for this person: stays.
-      if (!(error instanceof HttpError)) throw error;
-    }
+  const trashed = await purgeableRecords(user, workspaceId);
+  await purgeRecords(trashed);
+  const records = trashed.length;
   await audit(
     user.id,
     "trash.emptied",
@@ -180,7 +174,7 @@ export async function trashCounts(user: Identity, workspaceId: string) {
   return {
     pages,
     spaces,
-    records: (await listRowTrash(user, workspaceId)).length,
+    records: (await purgeableRecords(user, workspaceId)).length,
     files: (await listFileTrash(user, workspaceId)).length,
   };
 }

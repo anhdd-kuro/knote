@@ -1,5 +1,5 @@
 import { activeFilterCount, effectiveFilterGroup } from "@/modules/database-model/database-filters";
-import type { RecordLayout, RecordOpenMode } from "@/modules/database-model/record-layout";
+export { viewRecordOpenMode } from "@/modules/database-model/record-layout";
 import type { Field, FilterGroup, View } from "@/modules/shared/types";
 
 // The database toolbar: what its chips say, which view tabs are shown and
@@ -96,15 +96,6 @@ export function visibleViewTabs<V extends { id: string }>(
   const active = views.find((v) => v.id === activeId);
   if (active && !shown.includes(active)) shown[max - 1] = active;
   return { shown, more: views.filter((v) => !shown.includes(v)) };
-}
-
-// How the records of a view open: the view's own choice, else the
-// database-wide default of the record layout.
-export function viewRecordOpenMode(
-  view: Pick<View, "recordOpen">,
-  layout: Pick<RecordLayout, "open">,
-): RecordOpenMode {
-  return view.recordOpen || layout.open;
 }
 
 // The title property (the first field) cannot be hidden in a view (#710):

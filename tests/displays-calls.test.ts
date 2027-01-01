@@ -32,6 +32,7 @@ const { createWorkspace } = await import("../modules/workspaces/seed");
 const { setWorkspaceModules } = await import("../modules/feature-modules/workspace-modules");
 const { saveInstanceSettings } = await import("../modules/instance/instance-settings");
 const store = await import("../modules/calls/store");
+const loaded = Date.now();
 const media = await import("../modules/calls/media");
 const recording = await import("../modules/calls/recording");
 const livekit = await import("../modules/calls/livekit");
@@ -288,10 +289,20 @@ test("a recording needs the room's consent: 428 to join, asked while it is in th
   assert.equal(await status(third), "recording");
 });
 
+test("a server that was away does not take the room out before its display is back", async () => {
+  const s = await setting("After the update");
+  const { callId, client } = await started(s.meeting);
+  assert.equal((await api(s.tv.token, "call/join", { booking: s.slot })).status, 200);
+  await run("UPDATE call_rooms SET seen_at=? WHERE call_id=?", loaded - 100_000, callId);
+  await store.keepalive(mara, callId, client, loaded + 30_000);
+  assert.ok(await one("SELECT 1 FROM call_rooms WHERE call_id=? AND room_id=?", callId, s.roomId));
+  await store.leaveCall(mara, callId, client);
+});
+
 test("the room is out: silent, display removed, room changed, given back, over, the call ended", async () => {
   const cases: [string, (s: Awaited<ReturnType<typeof setting>>, callId: string) => Promise<void>][] = [
     ["silent", async (s, callId) => {
-      await run("UPDATE call_rooms SET seen_at=? WHERE call_id=?", Date.now() - store.STALE_MS - 1000, callId);
+      await run("UPDATE call_rooms SET seen_at=? WHERE call_id=?", Date.now() - 10 * 60_000, callId);
     }],
     ["given back", async (s) => {
       await run("UPDATE room_slots SET state='ended',end_ms=? WHERE id=?", Date.now(), s.slot);

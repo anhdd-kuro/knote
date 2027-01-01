@@ -27,6 +27,7 @@ import { ArrowArcLeft, ArrowArcRight, Circle, Cursor, ExcludeSquare, Eye, Info, 
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal } from "@/modules/ui/ui/ui";
 import { MaskShape, OCCLUSION_FRAME, OCCLUSION_IMAGE, OCCLUSION_LAYER, OcclusionImage, OcclusionTextShape } from "./occlusion-image";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { shortcutLetter } from "@/modules/ui/keymap";
 import {
@@ -97,6 +98,7 @@ export function OcclusionEditor({ src, alt, value, onSave, onClose }: { src: str
     [altText, setAltText] = useState(alt),
     [preview, setPreview] = useState<{ revealed: boolean } | null>(null),
     [status, setStatus] = useState("");
+  const changed = useChanged({ masks, mode, texts, altText }) || !!polygon;
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
   // Let go right after a move, the last drawing does not have it yet.
@@ -369,6 +371,7 @@ export function OcclusionEditor({ src, alt, value, onSave, onClose }: { src: str
       wide
       title={t("Bildverdeckung bearbeiten", "Edit image occlusion")}
       onClose={onClose}
+      dirty={changed}
       className="occlusion-editor-dialog"
       onEscapeKeyDown={(event) => {
         // Escape ends a polygon or the selection before the dialog.

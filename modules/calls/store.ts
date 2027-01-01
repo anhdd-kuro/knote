@@ -13,6 +13,8 @@
 // moves the read memo and the live signal's comparison, modules/platform/db.ts). A tab
 // that closes leaves at once (modules/calls/ui/call-session.ts sends the
 // leave); one that vanished (a crash, no network) drops out after STALE_MS.
+// A tab whose stream ended opens it again and first hears the call as it is
+// now (followCall).
 //
 // With the media server (#954, modules/instance/media-config.ts) the same state
 // runs the call: who is in it, who speaks, raised hands. The media goes
@@ -75,25 +77,26 @@ import { bestEffort, deviceIdentity, identityMetadata, livekitToken, roomName } 
 import { ADMITTED, LISTENS, isModerator, joinNeedsConsent, orderQuestions, speakerLevel, type RecordingStatus } from "./media-rules";
 import { contextAccess, contextRight, CALL_CONTEXT_KINDS, type CallContext, type CallRight } from "./rights";
 import { delivered, isDirect, overBudget, refusal, signalSchema } from "./signal";
-import { deliver } from "./hub";
+import { deliver, watchCall } from "./hub";
 import { iceConfig, type IceConfig } from "@/modules/instance/turn";
 import { boardOf, boardOptions } from "./breakout-board-options";
 import { extraDevices, extraParticipants, extraScreens, loadExtras } from "./extras";
 import { silencedPeople } from "@/modules/notifications/do-not-disturb";
 import { endRings, noteRings, ringsOpen } from "./ring-end";
 import { revokeCallTokens } from "./app-token-revoke";
-import { mediaSchema, STALE_MS } from "./media-schema";
+import { mediaSchema, staleBefore } from "./media-schema";
 import { contextOf } from "./row-context";
 import { sharePeopleChanged } from "./page-share-state";
 import { callRow, coModeratorsOf, participantIds } from "./call-row";
 import { ringHooks, rung } from "./ring-hooks";
-export { mediaSchema, STALE_MS } from "./media-schema";
+export { mediaSchema, STALE_MS, staleBefore } from "./media-schema";
 export { contextOf } from "./row-context";
 export { callRow, coModeratorsOf } from "./call-row";
 export { registerCallRingHook, type RingHook } from "./ring-hooks";
 
 export const KEEPALIVE_MS = 15_000;
 export const SEEN_EVERY_MS = 30_000;
+
 
 const NO_MEDIA: CallMedia = { mic: false, cam: false, screen: false };
 const contextSchema = z.object({ kind: z.enum(CALL_CONTEXT_KINDS), id: z.uuid() });
@@ -346,11 +349,12 @@ async function announcePromotions(callId: string, promoted: Promotion[]) {
 // (announcePromotions) once the caller's transaction went through.
 // Reads first: nothing is written while everyone is there.
 async function sweep(row: CallRow, now = Date.now()) {
+  const since = staleBefore(now);
   const stale = await orm
     .select({ user_id: callMembersTable.user_id, client_id: callMembersTable.client_id })
     .from(callMembersTable)
-    .where(and(eq(callMembersTable.call_id, row.id), lt(callMembersTable.seen_at, now - STALE_MS)));
-  const staleDevices = and(eq(callDevicesTable.call_id, row.id), lt(callDevicesTable.seen_at, now - STALE_MS));
+    .where(and(eq(callMembersTable.call_id, row.id), lt(callMembersTable.seen_at, since)));
+  const staleDevices = and(eq(callDevicesTable.call_id, row.id), lt(callDevicesTable.seen_at, since));
   const [staleDevice] = await orm.select({ x: sql`1` }).from(callDevicesTable).where(staleDevices).limit(1);
   const goneDevices = staleDevice ? await changes(orm.delete(callDevicesTable).where(staleDevices)) : 0;
   const promoted: Promotion[] = [];
@@ -361,7 +365,7 @@ async function sweep(row: CallRow, now = Date.now()) {
       promoted.push(p);
       // The vanished device's call token ends with it (#955) – only that one.
       await revokeCallTokens(row.id, m.user_id, m.client_id);
-    } else if (await changes(orm.delete(callMembersTable).where(and(memberOf(row.id, m.user_id), eq(callMembersTable.client_id, m.client_id), lt(callMembersTable.seen_at, now - STALE_MS))))) {
+    } else if (await changes(orm.delete(callMembersTable).where(and(memberOf(row.id, m.user_id), eq(callMembersTable.client_id, m.client_id), lt(callMembersTable.seen_at, since))))) {
       left.push(m.user_id);
     }
   }
@@ -408,13 +412,34 @@ export async function callViewOf(callId: string) {
   const row = await callRow(callId);
   return row ? await view(row) : null;
 }
+// A tab's event stream: "ready", then the call as it is now (who came or
+// left while the stream was away), unless a newer state is there already.
+// Returns the function that ends it.
+export function followCall(callId: string, userId: string, clientId: string, send: (event: string) => void) {
+  let told = false;
+  const unwatch = watchCall(callId, userId, clientId, (event) => {
+    if (event.startsWith('data: {"type":"state"')) told = true;
+    send(event);
+  });
+  send(`data: ${JSON.stringify({ type: "ready" })}\n\n`);
+  callViewOf(callId)
+    .then((call) => {
+      if (call && !told) send(`data: ${JSON.stringify({ type: "state", call })}\n\n`);
+    })
+    // Closed meanwhile; otherwise the next change brings the state.
+    .catch(() => {});
+  return () => {
+    told = true;
+    unwatch();
+  };
+}
 export async function runningCall(context: CallContext) {
   const row = await one<CallRow>("SELECT * FROM calls WHERE context_kind=? AND context_id=?", context.kind, context.id);
   if (!row) return null;
   const [n] = await orm
     .select({ n: sql<number>`count(*)` })
     .from(callMembersTable)
-    .where(and(eq(callMembersTable.call_id, row.id), gte(callMembersTable.seen_at, Date.now() - STALE_MS)));
+    .where(and(eq(callMembersTable.call_id, row.id), gte(callMembersTable.seen_at, staleBefore())));
   return Number(n?.n) ? { id: row.id } : null;
 }
 
@@ -449,7 +474,7 @@ export async function myCalls(user: Identity, workspaceId: string | null, now = 
   if (user.apiScope) return [];
   const { isGuest, memberRole } = await import("@/modules/workspaces/permissions");
   if (!(await memberRole(user, wid)) || (await isGuest(user, wid))) return [];
-  const since = now - STALE_MS;
+  const since = staleBefore(now);
   // Raw: the whole row (SELECT * FROM calls), like callRow.
   const rows = await all<CallRow>(
     `SELECT c.* FROM calls c WHERE c.workspace_id=?
@@ -504,6 +529,9 @@ export type JoinOptions = {
   // The app installation that joins (a call token's, #955): the others of
   // the person stop ringing, this one knows already.
   deviceId?: string | null;
+  // Only this running call: a tab that dropped out while it was away comes
+  // back by itself, and never starts a new one.
+  call?: string;
 };
 export const ALREADY_IN_CALL = "Du bist schon auf einem anderen Gerät in diesem Anruf.";
 export const TOO_MANY_DEVICES = "Du bist schon mit 3 Geräten in diesem Anruf.";
@@ -533,6 +561,7 @@ export async function joinCall(user: Identity, context: CallContext, clientId: s
       promoted = swept.promoted;
       if (swept.ended) row = undefined;
     }
+    if (options.call && row?.id !== options.call) throw new HttpError(404, "Dieser Anruf ist beendet.");
     if (!row) {
       if (access.right !== "speak") throw new HttpError(403, "Einen Anruf starten kann, wer hier kommentieren darf.");
       if (access.start === false) throw new HttpError(403, "In dieser Unterhaltung darfst du keinen Anruf starten.");

@@ -160,6 +160,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
             page={data.page}
             pages={activePages}
             recordParents={boot.recordParents}
+            linkedOf={{ taxonomy: boot.taxonomy, meta: data.properties, members: boot.members, records: { userId: boot.user.id, pages: activePages, ai: uiAi, onChanged: refresh, onError: notifyError } }}
             onOpen={(id) => runWorkspaceAction(openPage(id))}
             onAdd={editable && writesIn(data.page.space_id) ? () => addPage("document", data.page.id, data.page.space_id) : undefined}
           />
@@ -235,6 +236,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
               {data.journalDay && !data.locked && (
                 // A day page: previous and next entry, today, a month picker (#49).
                 <JournalDayNav
+                  overview={data.journalDay.options?.dayOverview}
                   date={data.journalDay.date}
                   today={localDay()}
                   days={(treeIndex.get(data.journalDay.journalId) || []).filter((p) => p.journal_date)}
@@ -317,7 +319,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
               ) : (
                 <>
                   {/* Review, tags and properties (#70). */}
-                  {!compactHead && <PageMetaBar page={data.page} taxonomy={boot.taxonomy} meta={data.properties} collapsedChoice={data.propertiesCollapsed} members={boot.members} editable={editable} act={act} spaces={boot.spaces} userId={boot.user.id} />}
+                  {!compactHead && <PageMetaBar page={data.page} taxonomy={boot.taxonomy} meta={data.properties} collapsedChoice={data.propertiesCollapsed} members={boot.members} editable={editable} act={act} spaces={boot.spaces} userId={boot.user.id} records={{ userId: boot.user.id, pages: activePages, ai: uiAi, onChanged: refresh, onError: notifyError }} />}
                   {/* "Seitenkommentare: über dem Text" (#1282). */}
                   {commentsAbove && commentsShown && !data.encrypted && (
                     <PageCommentsInline
@@ -437,6 +439,8 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
                   spaceId={data.page.space_id}
                   days={data.journal.days}
                   settings={data.journal.settings}
+                  properties={contextOf(boot.taxonomy?.properties ?? [], data.page.space_id)}
+                  members={boot.members}
                   editable={editable}
                   onOpen={(id) => runWorkspaceAction(openPage(id))}
                   onCreateDay={canCreate ? (date) => runWorkspaceAction(openJournalDate(data.page.id, date)) : undefined}
@@ -606,7 +610,7 @@ export function PageScreen({ shell }: { shell: ShellModel }) {
                       onTitleState={titleState}
                     />
                   }
-                  more={<PageMetaBar page={data.page} taxonomy={boot.taxonomy} meta={data.properties} collapsedChoice={data.propertiesCollapsed} members={boot.members} editable={editable} act={act} spaces={boot.spaces} userId={boot.user.id} />}
+                  more={<PageMetaBar page={data.page} taxonomy={boot.taxonomy} meta={data.properties} collapsedChoice={data.propertiesCollapsed} members={boot.members} editable={editable} act={act} spaces={boot.spaces} userId={boot.user.id} records={{ userId: boot.user.id, pages: activePages, ai: uiAi, onChanged: refresh, onError: notifyError }} />}
                   links={pageFoot}
                 />
               )}

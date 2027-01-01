@@ -1,7 +1,7 @@
 import { PageEdgeDrop } from "../split-edge";
 import { SPLIT_MIN, splitLimits } from "@/modules/app-shell/split-layout";
 import { FrameDrop, MIN_FRAME_HEIGHT, MIN_FRAME_WIDTH, TabBar, boxVars, pageOfPlace } from "../frame-tabs";
-import { placeOf, tabOf } from "@/modules/app-shell/frame-tabs";
+import { placeOf, tabOf } from "@/modules/settings-kit/frame-tabs";
 import { parseChatHash } from "@/modules/chat/chat-client";
 import { SplitPane, SplitDivider, SplitUnsupported, ChatView } from "../lazy-views";
 import { runWorkspaceAction } from "../background-tasks";

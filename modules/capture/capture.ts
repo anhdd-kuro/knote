@@ -22,7 +22,7 @@ import { fillNewRecord } from "@/modules/databases/record-template-apply";
 import { rowCreated } from "@/modules/workflows/automations";
 import { indexRowTasks } from "@/modules/tasks/doc-tasks";
 import { autoDatabaseSnapshot } from "@/modules/databases/database-operations";
-import { stripCells, unwritableFieldIds } from "@/modules/record-access/field-access";
+import { ruledFields, stripCells, unwritableFieldIds } from "@/modules/record-access/field-access";
 import { ct } from "@/modules/platform/content-locale";
 import type { Field, Identity, Row } from "@/modules/shared/types";
 import { captureTargets, targetWhere } from "@/modules/databases/capture-targets";
@@ -143,7 +143,7 @@ export async function captureRecord(user: Identity, raw: Parameters<typeof captu
     id: rid,
     page_id: page.id,
     // Properties without a value get their default (#411).
-    cells: JSON.stringify(withDefaults(fields, values, { creator: user.id })),
+    cells: JSON.stringify(withDefaults(await ruledFields(user, page, fields), values, { creator: user.id })),
     position: Date.now(),
     created_by: user.id,
     updated_by: user.id,

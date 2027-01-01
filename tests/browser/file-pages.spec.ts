@@ -2,6 +2,7 @@ import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 import { namedBootstrapEntry } from "../helpers/bootstrap-result";
+import { menuLevel } from "./page-top-bar";
 
 // Files uploaded straight into a space (#569): files dragged from the
 // computer onto a page in the sidebar become sub-pages of it, onto the
@@ -100,6 +101,7 @@ test("files dropped on a space land at its top level; the space menu uploads thr
   await expect.poll(() => childTitles(page, null, space.id)).toContain("Notizen");
   await page.getByRole("button", { name: `Bereich ${space.name} verwalten` }).click();
   const chooser = page.waitForEvent("filechooser");
+  await menuLevel(page);
   await page.getByRole("menuitem", { name: "Datei hochladen …" }).click();
   await (await chooser).setFiles([{ name: "Foto vom Whiteboard.png", mimeType: "image/png", buffer: png }]);
   await expect.poll(() => childTitles(page, null, space.id)).toContain("Foto vom Whiteboard");

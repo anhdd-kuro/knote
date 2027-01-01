@@ -1,3 +1,4 @@
+import { leavesUnsaved, mayLeave } from "@/modules/ui/leave-guard";
 import { tr } from "@/modules/i18n/locale-tag";
 import { transitionView } from "@/modules/app-shell/view-transition";
 import { localPage as localPageOf, type LocalState } from "@/modules/offline/offline-create";
@@ -53,6 +54,7 @@ export function useOpenPage({ core, dialogs, env, frames, journalDay, newPageDra
   }, [currentIdRef, openPageRef]);
   const openPage = useCallback(
     async (id: string, target?: PageLocation, keepNav = false) => {
+      if (leavesUnsaved(`page=${id}`) && !(await mayLeave(`page=${id}`))) return;
       // A book or chapter of a library opens as its overview (#329); its
       // own text in the editor with "&edit=1" or a link into it.
       const overview = !target || Object.keys(target).length === 1 ? overviewHash(bootRef.current.pages, bootRef.current.spaces, id) : null;

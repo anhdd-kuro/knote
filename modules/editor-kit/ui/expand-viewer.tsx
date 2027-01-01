@@ -52,6 +52,7 @@ import {
   actualView,
   clampPan,
   fitView,
+  opensOriginal,
   overflows,
   percent,
   pinchView,
@@ -460,9 +461,11 @@ export default function ExpandViewer({
           <div className="expand-viewer-group flex items-center gap-fixed-2">
             {item.kind === "image" ? (
               <>
-                <a className={buttonClass} href={item.src} target="_blank" rel="noopener" aria-label={t("Original öffnen", "Open original")} title={t("Original öffnen", "Open original")}>
-                  <ArrowSquareOut size={16} />
-                </a>
+                {opensOriginal(item) && (
+                  <a className={buttonClass} href={item.src} target="_blank" rel="noopener" aria-label={t("Original öffnen", "Open original")} title={t("Original öffnen", "Open original")}>
+                    <ArrowSquareOut size={16} />
+                  </a>
+                )}
                 {/* Cropped or turned (#1139): the unchanged file, as "Open original" says. */}
                 <ViewerButton label={item.view ? t("Original herunterladen", "Download original") : t("Herunterladen", "Download")} onClick={() => save(item.src, imageFileName(item))}><DownloadSimple size={16} /></ViewerButton>
                 {renamable?.canRename && (

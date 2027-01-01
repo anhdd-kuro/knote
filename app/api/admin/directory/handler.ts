@@ -9,8 +9,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { requireAdmin } from "@/modules/workspaces/permissions";
 import { createScimToken, revokeScimToken, scimOverview, ScimError } from "@/modules/auth/scim";
 import { ldapStatus, syncLdapAccounts, testLdapConnection } from "@/modules/auth/ldap-auth";
-import { contactsLdapConfig, contactsLdapStatus, saveContactsLdapSettings } from "@/modules/contacts/contacts-ldap-settings";
-import { ldapTest } from "@/modules/auth/ldap";
+import { testContactsLdap, contactsLdapStatus, saveContactsLdapSettings } from "@/modules/contacts/contacts-ldap-settings";
 import { proxyAuthStatus } from "@/modules/auth/proxy-auth";
 import { withRequestLocale } from "@/modules/platform/content-locale";
 
@@ -55,14 +54,12 @@ export const POST = withRequestLocale(async (req: Request) => {
       case "ldap.sync":
         return Response.json({ sync: await syncLdapAccounts(), ...(await overview()) });
       // Contacts from the directory (modules/contacts/contacts-ldap-settings.ts): base DN, filter,
-      // interval and on/off; the connection test uses that base.
+      // interval and on/off; the connection test uses what the form holds.
       case "contacts.ldap.save":
         await saveContactsLdapSettings(user, body.settings);
         return Response.json(await overview());
-      case "contacts.ldap.test": {
-        const config = await contactsLdapConfig();
-        return Response.json({ test: config ? { ...(await ldapTest(config, { userFilter: false })), at: Date.now() } : { ok: false, ms: 0, error: "LDAP is not configured", at: Date.now() }, ...(await overview()) });
-      }
+      case "contacts.ldap.test":
+        return Response.json({ test: await testContactsLdap(body.settings), ...(await overview()) });
       default:
         throw new HttpError(400, "Unbekannte Aktion.");
     }

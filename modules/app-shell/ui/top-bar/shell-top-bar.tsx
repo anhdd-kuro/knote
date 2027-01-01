@@ -123,7 +123,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
   const { hasSubPages, setTreeBranch } = treeBranchState;
   const { connectionBack } = services;
   const { branchId } = atRender;
-  const { editable, librarySpace, openingTitle, recordFull, recordView, showsWide, sourceOpen, titledPages, todayJournal, wideFromAbove } = view;
+  const { mayWrite, editable, librarySpace, openingTitle, recordFull, recordView, showsWide, sourceOpen, titledPages, todayJournal, wideFromAbove } = view;
   const [outlineOpen, setOutline] = useOutlineOpen();
   const smallText = useSmallTextPages().has(data?.page.id ?? "");
   const starred = !!data && boot.favorites.includes(data.page.id);
@@ -216,7 +216,12 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
         />
         {/* Offline: a small icon instead of a banner over the page (#296),
             after a few seconds offline (#1354). */}
-        <OfflineStatus online={online} onBack={connectionBack} />
+        <OfflineStatus
+          online={online}
+          onBack={connectionBack}
+          saving={screen === "page" && data?.page.kind === "document" && !data.offlineNew && !data.draft && !recordView && ["editor", "owner"].includes(data.role) ? saveStatus : null}
+          waiting={unsent.length}
+        />
         {/* What is only on this device (#1561), on every screen. */}
         <UnsentNote
           userId={boot.user.id}
@@ -433,7 +438,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   {t("Umbenennen …", "Rename …")}
                 </PageMenu.Item>
               )}
-              {!data.encrypted && (
+              {mayWrite && !data.encrypted && (
                 <PageMenu.Item
                   className="dropdown-item"
                   onSelect={async () => {
@@ -448,11 +453,13 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   {t("Duplizieren", "Duplicate")}
                 </PageMenu.Item>
               )}
-              <PageMenu.Item className="dropdown-item" disabled={!!data.page.locked} onSelect={() => setMove(true)}>
-                <ArrowRight />
-                {t("Verschieben", "Move")}
-                {readOnlyHint(data.page, t)}
-              </PageMenu.Item>
+              {mayWrite && (
+                <PageMenu.Item className="dropdown-item" disabled={!!data.page.locked} onSelect={() => setMove(true)}>
+                  <ArrowRight />
+                  {t("Verschieben", "Move")}
+                  {readOnlyHint(data.page, t)}
+                </PageMenu.Item>
+              )}
               {!sheetMenus && editEntries}
               {!data.encrypted && commentsShown && (
                 <PageMenu.Item className="dropdown-item" shortcut={shortcut("comments")} onSelect={() => (comments ? setComments(false) : showCommentsPanel())}>
@@ -464,6 +471,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
               </PageMenu.First>
               <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />} blocked={readOnlyHint(data.page, t)}>
                 <PageMenu.Heading>{t("Schriftart", "Font style")}</PageMenu.Heading>
+                {mayWrite && (<>
                 <PageMenu.Group className="page-menu-tiles">
                   {(
                     [
@@ -487,6 +495,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   ))}
                 </PageMenu.Group>
                 <PageMenu.Separator className="dropdown-separator" />
+                </>)}
                 {canRead && (
                   <PageMenu.SwitchItem checked={reading} onChange={toggleReading} title={t("Lesemodus", "Reading mode") + hint("readMode")}>
                     <BookOpen />
@@ -503,23 +512,25 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                     page is wide for this person: the page's own switch
                     shows as on and locked, and says why. It still
                     applies for everyone else. */}
-                <PageMenu.SwitchItem
-                  checked={showsWide(data.page)}
-                  disabled={allPagesWide || wideFromAbove.has(data.page.id)}
-                  title={
-                    allPagesWide
-                      ? t(
-                          "Deine Einstellung „Seiten in voller Breite anzeigen“ zeigt alle Seiten in voller Breite (Einstellungen → Darstellung & Sprache).",
-                          "Your setting “Show pages at full width” shows every page at full width (Settings → Appearance & language).",
-                        )
-                      : undefined
-                  }
-                  onChange={() => act({ action: "page.update", pageId, patch: { full_width: !data.page.full_width } })}
-                >
-                  <ArrowsOutLineHorizontal />
-                  {t("Volle Breite", "Full width")}
-                  {allPagesWide ? <small className="dropdown-hint">{t("Deine Einstellung", "Your setting")}</small> : wideFromAbove.has(data.page.id) && <small className="dropdown-hint">{t("Vom Ordner darüber", "From the folder above")}</small>}
-                </PageMenu.SwitchItem>
+                {mayWrite && (
+                  <PageMenu.SwitchItem
+                    checked={showsWide(data.page)}
+                    disabled={allPagesWide || wideFromAbove.has(data.page.id)}
+                    title={
+                      allPagesWide
+                        ? t(
+                            "Deine Einstellung „Seiten in voller Breite anzeigen“ zeigt alle Seiten in voller Breite (Einstellungen → Darstellung & Sprache).",
+                            "Your setting “Show pages at full width” shows every page at full width (Settings → Appearance & language).",
+                          )
+                        : undefined
+                    }
+                    onChange={() => act({ action: "page.update", pageId, patch: { full_width: !data.page.full_width } })}
+                  >
+                    <ArrowsOutLineHorizontal />
+                    {t("Volle Breite", "Full width")}
+                    {allPagesWide ? <small className="dropdown-hint">{t("Deine Einstellung", "Your setting")}</small> : wideFromAbove.has(data.page.id) && <small className="dropdown-hint">{t("Vom Ordner darüber", "From the folder above")}</small>}
+                  </PageMenu.SwitchItem>
+                )}
                 {/* "Auch in Unterordnern" (#1899). */}
                 {data.page.kind === "folder" && mayEdit && (
                   <PageMenu.SwitchItem
@@ -537,7 +548,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                     {t("Inhaltsverzeichnis", "Table of contents")}
                   </PageMenu.SwitchItem>
                 )}
-                {data.page.kind === "document" && !data.encrypted && (
+                {mayWrite && data.page.kind === "document" && !data.encrypted && (
                   <PageMenu.SwitchItem checked={!!data.page.caption_numbers} onChange={() => act({ action: "page.update", pageId, patch: { caption_numbers: !data.page.caption_numbers } })}>
                     <ListNumbers />
                     {t("Beschriftungen nummerieren", "Number captions")}
@@ -576,12 +587,14 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 </PageMenu.Sub>
               )}
               <PageMenu.First>
-              <PageMenu.SwitchItem checked={!!data.page.locked} onChange={(locked) => act({ action: "page.update", pageId, patch: { locked } })}>
-                <Lock />
-                {t("Schreibgeschützt", "Read-only")}
-              </PageMenu.SwitchItem>
+              {mayWrite && (
+                <PageMenu.SwitchItem checked={!!data.page.locked} onChange={(locked) => act({ action: "page.update", pageId, patch: { locked } })}>
+                  <Lock />
+                  {t("Schreibgeschützt", "Read-only")}
+                </PageMenu.SwitchItem>
+              )}
               {/* Not while reading (#1837): back to editing first. */}
-              {!reading && (
+              {mayWrite && !reading && (
                 <PageMenu.Item
                   className="dropdown-item danger"
                   disabled={!!data.page.locked}
@@ -690,7 +703,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                     {readOnlyHint(data.page, t)}
                   </PageMenu.Item>
                 )}
-                {data.page.kind !== "database" && !data.page.journal_date && !data.encrypted && (
+                {mayWrite && data.page.kind !== "database" && !data.page.journal_date && !data.encrypted && (
                   <PageMenu.Item className="dropdown-item" disabled={!!data.page.locked} onSelect={() => setToRecord({ pageId: data.page.id })}>
                     <Table />
                     {t("In Datenbank verschieben …", "Move into database …")}
@@ -700,7 +713,7 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                 {data.page.kind === "document" && editable && !data.locked && !data.encrypted && !data.draft && !data.offlineNew && (
                   <TasksMenuItem readHtml={readHtml} onSelect={() => setTasksToDatabase(true)} />
                 )}
-                {!data.encrypted && (
+                {mayWrite && !data.encrypted && (
                   <PageMenu.Item className="dropdown-item" onSelect={() => openPageAliases(data.page.id)}>
                     <AliasIcon />
                     {t("Aliasse …", "Aliases …")}
@@ -726,13 +739,13 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   </PageMenu.Item>
                 )}
                 {/* Icon and cover not while reading (#1836). */}
-                {!reading && (
+                {mayWrite && !reading && (
                   <PageMenu.Item className="dropdown-item" onSelect={() => setIconPicker(true)}>
                     <Flag />
                     {t("Icon ändern", "Change icon")}
                   </PageMenu.Item>
                 )}
-                {!data.encrypted && !reading && (
+                {mayWrite && !data.encrypted && !reading && (
                   <PageMenu.Item className="dropdown-item" onSelect={() => setCoverPicker(true)}>
                     <ImageIcon />
                     {t("Cover ändern", "Change cover")}
@@ -871,15 +884,17 @@ export function ShellTopBar({ shell }: { shell: ShellModel }) {
                   ))}
                 {/* Archive (#806): out of the tree and the search, the
                     page stays open with its banner. */}
-                <PageMenu.Item
-                  className="dropdown-item"
-                  disabled={!!data.page.locked && !data.page.archived_at}
-                  onSelect={() => runWorkspaceAction(act({ action: data.page.archived_at ? "page.unarchive" : "page.archive", pageId: data.page.id }))}
-                >
-                  <Archive />
-                  {data.page.archived_at ? t("Aus dem Archiv holen", "Restore from archive") : t("Archivieren", "Archive")}
-                  {!data.page.archived_at && readOnlyHint(data.page, t)}
-                </PageMenu.Item>
+                {mayWrite && (
+                  <PageMenu.Item
+                    className="dropdown-item"
+                    disabled={!!data.page.locked && !data.page.archived_at}
+                    onSelect={() => runWorkspaceAction(act({ action: data.page.archived_at ? "page.unarchive" : "page.archive", pageId: data.page.id }))}
+                  >
+                    <Archive />
+                    {data.page.archived_at ? t("Aus dem Archiv holen", "Restore from archive") : t("Archivieren", "Archive")}
+                    {!data.page.archived_at && readOnlyHint(data.page, t)}
+                  </PageMenu.Item>
+                )}
               </PageMenu.Sub>
             </PageMenu.Root>
             </>)}

@@ -130,16 +130,18 @@ export function RecordMenu({
     if (onCopyLink) first.push({ icon: <LinkIcon />, label: t("Link kopieren", "Copy link"), run: onCopyLink });
     if (editable) first.push({ icon: <CopySimple />, label: t("Duplizieren", "Duplicate"), run: onDuplicate, shortcut: keys?.duplicate });
     if (editable && onDuplicateBelow) first.push({ icon: <TreeStructure />, label: t("Als Untereintrag duplizieren", "Duplicate as sub-record"), run: onDuplicateBelow });
+    if (onRemind) first.push({ icon: <BellRinging />, label: t("Erinnern …", "Remind me …"), run: onRemind });
     if (editable) first.push({ icon: <ArrowsLeftRight />, label: t("Verschieben nach …", "Move to …"), run: () => onTransfer("move") });
-    const more: ContextMenuItem[] = [{ icon: <Copy />, label: t("Kopieren nach …", "Copy to …"), run: () => onTransfer("copy") }];
+    first.push({ icon: <Copy />, label: t("Kopieren nach …", "Copy to …"), run: () => onTransfer("copy") });
+    const more: ContextMenuItem[] = [];
     if (onQr) more.push({ icon: <QrCode />, label: t("QR-Code", "QR code"), run: onQr });
-    if (onRemind) more.push({ icon: <BellRinging />, label: t("Erinnern …", "Remind me …"), run: onRemind });
-    if (onUnschedule) more.push({ icon: <CalendarX />, label: t("Termin entfernen", "Unschedule"), run: onUnschedule });
-    if (editable && onToPage) more.push({ icon: <NotePencil />, label: t("In Seite umwandeln …", "Turn into page …"), run: onToPage });
     if (editable && onApplyTemplate) more.push({ icon: <SquaresFour />, label: t("Vorlage anwenden …", "Apply template …"), run: onApplyTemplate });
-    const list: ContextMenuItem[] = [...first, { icon: <DotsThree />, label: t("Mehr", "More"), run: () => {}, submenu: more }];
-    if (editable) list.push("separator", { icon: <Trash />, label: t("Löschen", "Delete"), run: onDelete, danger: true, shortcut: keys?.delete });
+    if (editable && onToPage) more.push({ icon: <NotePencil />, label: t("In Seite umwandeln …", "Turn into page …"), run: onToPage });
+    if (onUnschedule) more.push({ icon: <CalendarX />, label: t("Termin entfernen", "Unschedule"), run: onUnschedule });
+    const list = [...first];
+    if (more.length) list.push({ icon: <DotsThree />, label: t("Mehr", "More"), run: () => {}, submenu: more });
     if (lastEdited) list.push("separator", { icon: <Clock />, label: t(`Zuletzt bearbeitet: ${lastEdited}`, `Last edited: ${lastEdited}`), run: () => {}, disabled: true });
+    if (editable) list.push("separator", { icon: <Trash />, label: t("In den Papierkorb", "Move to trash"), run: onDelete, danger: true, shortcut: keys?.delete });
     return <ContextMenu x={x} y={y} label={t("Eintrag", "Record||database noun")} items={list} onClose={onClose} />;
   }
   const items: ContextMenuItem[] = [];
@@ -156,7 +158,7 @@ export function RecordMenu({
       ...(onToPage && !many ? [{ icon: <NotePencil />, label: t("In Seite umwandeln …", "Turn into page …"), run: onToPage }] : []),
       ...(onApplyTemplate && !many ? [{ icon: <SquaresFour />, label: t("Vorlage anwenden …", "Apply template …"), run: onApplyTemplate }] : []),
       "separator",
-      { icon: <Trash />, label: many ? t(`${count} löschen`, `Delete ${count}`) : t("Löschen", "Delete"), run: onDelete, danger: true },
+      { icon: <Trash />, label: many ? t(`${count} in den Papierkorb`, `Move ${count} to trash`) : t("In den Papierkorb", "Move to trash"), run: onDelete, danger: true },
     );
   return <ContextMenu x={x} y={y} label={t("Eintrag", "Record||database noun")} items={items} onClose={onClose} />;
 }
@@ -180,7 +182,7 @@ function TransferDialogBody({
   initialMode: "copy" | "move";
   canMove: boolean;
   act: Parameters<Hosts["databaseView"]["default"]>[0]["mutate"];
-  onDone: (message: string, targetId: string) => void;
+  onDone: (message: string, targetId: string, mode: "copy" | "move") => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -226,7 +228,7 @@ function TransferDialogBody({
             const count = result instanceof Object && "count" in result ? result.count : undefined;
             const what = count === 1 ? t("1 Eintrag", "1 record") : t(`${String(count)} Einträge`, `${String(count)} records`);
             const done = mode === "move" ? t(`${what} nach „${name}“ verschoben.`, `${what} moved to “${name}”.`) : t(`${what} nach „${name}“ kopiert.`, `${what} copied to “${name}”.`);
-            onDone(`${done} ${leftOverMessage(leftOverCounts.catch({}).parse(result), t)}`.trim(), target);
+            onDone(`${done} ${leftOverMessage(leftOverCounts.catch({}).parse(result), t)}`.trim(), target, mode);
           });
         }}
       >

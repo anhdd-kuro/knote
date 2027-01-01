@@ -8,7 +8,7 @@ import { orm } from "@/modules/platform/orm";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { visibleFields } from "@/modules/database-model/visible-fields";
-import { relatedData } from "@/modules/database-model/related-data";
+import { relatedForQuery } from "@/modules/database-model/related-data";
 import { computedCells } from "@/modules/database-model/database";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { ct } from "@/modules/platform/content-locale";
@@ -57,11 +57,12 @@ export async function eventDecor(user: Identity, page: Page, fields: Field[], vi
   const readable = new Set((await visibleFields(user, page, fields)).map((f) => f.id));
   const chosen = eventTextFields(config, fields, readable);
   const used = [...chosen.title, ...chosen.description];
+  const wanted = new Set(used.map((f) => f.id));
   const ctx: CellLabelContext = { fields, zone, t: ct };
   let related: Record<string, Row[]> = {},
     schemas: Record<string, Field[]> = {};
   if (used.some((f) => f.type === "relation" || f.type === "rollup" || f.type === "formula")) {
-    ({ related, relatedSchemas: schemas } = await relatedData(user, page));
+    ({ related, relatedSchemas: schemas } = await relatedForQuery(user, page, fields, wanted));
     ctx.schemas = schemas;
     ctx.related = Object.fromEntries(
       Object.entries(related).map(([pid, rows]) => {
@@ -82,7 +83,7 @@ export async function eventDecor(user: Identity, page: Page, fields: Field[], vi
   const cells = (row: Row) => {
     let c = cellsOf.get(row);
     if (!c) {
-      c = computes ? computedCells(row, fields, related, schemas) : row.cells;
+      c = computes ? computedCells(row, fields, related, schemas, undefined, wanted) : row.cells;
       cellsOf.set(row, c);
     }
     return c;

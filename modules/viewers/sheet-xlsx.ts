@@ -11,7 +11,9 @@
 // together share one budget. A sheet larger than its cap is read up to the
 // cap – enough for the rows the preview shows – and the answer says it is
 // cut; any other part over its cap refuses the preview.
+import { open as openZip, type ZipFile } from "yauzl";
 import { HttpError } from "@/modules/platform/http-error";
+import { builtinCode } from "@/modules/shared/cell-number";
 import { ct } from "@/modules/platform/content-locale";
 import { decode } from "@/modules/shared/xml-entities";
 import { attributes, el, isType, isZip, mainPart, relationships, relsOf, zipParts } from "./ooxml-zip";
@@ -95,7 +97,9 @@ export function isDateFormat(id: number, code?: string) {
     .replace(/_.|\*./g, "");
   return /[dmyhs]/i.test(bare) && !/^general$/i.test(bare.trim());
 }
-export function dateStyles(xml: string) {
+export const dateStyles = (xml: string) => cellStyles(xml).map((style) => style.date);
+// Per cell style: a date or time, else its number format's code.
+export function cellStyles(xml: string) {
   const codes = new Map<number, string>();
   for (const m of xml.matchAll(new RegExp(`<${el("numFmt")}\\b([^<>]*?)\\/?>`, "g"))) {
     const a = attributes(m[1]);
@@ -104,7 +108,7 @@ export function dateStyles(xml: string) {
   const xfs = new RegExp(`<${el("cellXfs")}\\b[^<>]*>([\\s\\S]*?)<\\/${el("cellXfs")}>`).exec(throughLastClose(xml, "cellXfs"))?.[1] ?? "";
   return [...xfs.matchAll(new RegExp(`<${el("xf")}\\b([^<>]*?)\\/?>`, "g"))].map((m) => {
     const id = Number(attributes(m[1]).numFmtId || 0);
-    return isDateFormat(id, codes.get(id));
+    return { date: isDateFormat(id, codes.get(id)), code: codes.get(id) ?? builtinCode(id) };
   });
 }
 
@@ -129,7 +133,7 @@ const isoCell = (text: string) => {
   return `${m[1]} ${m[2]}${m[3] && m[3] !== ":00" ? m[3] : ""}`;
 };
 
-type Context = { strings: string[]; dates: boolean[]; date1904: boolean };
+type Context = { strings: string[]; dates: boolean[]; codes?: string[]; date1904: boolean };
 const ROW = new RegExp(`<${el("row")}\\b([^<>]*?)(?:\\/>|>([\\s\\S]*?)<\\/${el("row")}>)`, "g");
 const CELL = new RegExp(`<${el("c")}\\b([^<>]*?)(?:\\/>|>([\\s\\S]*?)<\\/${el("c")}>)`, "g");
 const VALUE = new RegExp(`<${el("v")}\\b[^<>]*>([^<]*)<\\/${el("v")}>`);
@@ -158,6 +162,10 @@ export function sheetRows(xml: string, ctx: Context, limits: Pick<XlsxLimits, "r
   const start = xml.search(new RegExp(`<${el("sheetData")}\\b`));
   const data = start < 0 ? "" : throughLastClose(xml.slice(start), "row");
   const rows: string[][] = [];
+  // The number formats used, and per number cell its place in them + 1.
+  const formats: string[] = [],
+    cellFormats: number[][] = [],
+    known = new Map<string, number>();
   let truncated = false,
     next = 0,
     width = 0;
@@ -166,6 +174,7 @@ export function sheetRows(xml: string, ctx: Context, limits: Pick<XlsxLimits, "r
     const index = r && /^\d+$/.test(r) ? Number(r) - 1 : next;
     next = index + 1;
     const cells: string[] = [];
+    const marks: number[] = [];
     let col = 0;
     for (const cell of throughLastClose(row[2] ?? "", "c").matchAll(CELL)) {
       const attrs = attributes(cell[1]);
@@ -180,6 +189,13 @@ export function sheetRows(xml: string, ctx: Context, limits: Pick<XlsxLimits, "r
       }
       while (cells.length < c) cells.push("");
       cells[c] = text;
+      const style = Number(attrs.s || 0);
+      if (ctx.codes && (attrs.t || "n") === "n" && !ctx.dates[style]) {
+        const code = ctx.codes[style] ?? "General";
+        if (!known.has(code)) known.set(code, formats.push(code));
+        while (marks.length < c) marks.push(0);
+        marks[c] = known.get(code)!;
+      }
     }
     if (!cells.length) continue;
     if (index >= limits.rows) {
@@ -188,9 +204,13 @@ export function sheetRows(xml: string, ctx: Context, limits: Pick<XlsxLimits, "r
     }
     while (rows.length < index) rows.push([]);
     rows[index] = cells;
+    if (ctx.codes) {
+      while (cellFormats.length < index) cellFormats.push([]);
+      cellFormats[index] = marks;
+    }
     width = Math.max(width, cells.length);
   }
-  return { rows, columns: width, truncated };
+  return { rows, columns: width, truncated, ...(formats.length ? { formats, cellFormats } : {}) };
 }
 
 /* ---------- The workbook ---------- */
@@ -220,9 +240,11 @@ export async function readXlsx(bytes: Buffer, sheet: number, limits: XlsxLimits 
   const chosen = sheets[Math.min(Math.max(0, sheet), sheets.length - 1)];
   const strings = rels.find((r) => isType(r.type, "sharedStrings"))?.target ?? "xl/sharedStrings.xml";
   const styles = rels.find((r) => isType(r.type, "styles"))?.target ?? "xl/styles.xml";
+  const looks = cellStyles(text(styles) ?? "");
   const ctx: Context = {
     strings: sharedStrings(text(strings) ?? ""),
-    dates: dateStyles(text(styles) ?? ""),
+    dates: looks.map((look) => look.date),
+    codes: looks.map((look) => look.code),
     date1904,
   };
   meta.clear();

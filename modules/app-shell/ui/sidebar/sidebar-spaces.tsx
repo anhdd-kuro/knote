@@ -1,20 +1,19 @@
+import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 // The pages of the sidebar (moved out of shell-sidebar.tsx, unchanged):
 // the always-shown filter above the lists (#1082) and the spaces section –
 // the selection bar, a focused branch (#318), every space with its tree and
 // tools, the live region and "Bereich hinzufügen". Rendered through the
 // sections of the person's layout (sidebar-home.tsx).
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { elementOf, nodeOf } from "@/modules/ui/dom-target";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { SpaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { libraryHash } from "@/modules/document-model/library";
-import { CaretRight, ArrowUp, ArrowUpRight, ArrowDown, CheckSquare, Plus, GearSix, DotsThree, Lock, DownloadSimple, FolderSimplePlus, FunnelSimple, ArrowsInSimple, ArrowsOutSimple, UploadSimple, Archive, Books, Broom, CloudCheck, LockKey, SlidersHorizontal, Globe, ListDashes } from "@phosphor-icons/react";
+import { CaretRight, Plus, DotsThree, Lock, FunnelSimple, Books, LockKey } from "@phosphor-icons/react";
 import { dropSpace, moveSpaceBy } from "@/modules/workspaces/space-moves";
 import { Collapse } from "@/modules/ui/ui/motion";
-import { MenuSwitch } from "@/modules/ui/ui/menu-switch";
-import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { MenuContent } from "@/modules/ui/ui/menu-sheet";
-import { childSpaces, rootSpaces } from "@/modules/workspaces/subspace-tree";
+import { SpaceMenu } from "../lazy-views";
+import { childSpaces, rootSpaces, subspaceHash } from "@/modules/workspaces/subspace-tree";
 import { carriesFiles } from "@/modules/files/file-page-uploads";
 import { takeDropped } from "@/modules/files/dropped-files";
 import { canPickFolders } from "@/modules/folders/folder-client";
@@ -89,6 +88,7 @@ export function SidebarPagesFilter({ shell }: { shell: ShellModel }) {
 export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { shell: ShellModel; only?: string; among?: ReadonlySet<string>; exclude?: ReadonlySet<string>; limit?: number; branch?: boolean }) {
   "use no memo";
   const openSectionMenu = useContext(SectionMenuContext);
+  const [menuSpace, setMenuSpace] = useState<{ id: string; x: number; y: number; button: boolean } | null>(null);
   const { addPageFlow, core, dialogs, docListPlace, env, frames, offlineSetup, pageSelection, places, selection, spaceOrder: spaceOrderState, spaceTree, treeBranchState, treeFolds, treeUi, view } = shell;
   const { addPage, createLibraryPage, fileDrop, pickFilePages, pickFolderTree, setFileDrop, subPageCreator, uploadFilePages } = addPageFlow;
   const { boot, screen } = core;
@@ -137,8 +137,27 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
           spaceClosed = !filterMatches && folded,
           spaceOrder = rootSpaces(boot.spaces).map((s) => s.id),
           reorderable = canReorderSpaces && !filterMatches,
+          manage = view.manageableSpaces.has(space.id) || boot.workspace.role === "owner" || (canCreate && space.owner_id === boot.user.id),
+          place = library ? libraryHash(space.id) : subspaceHash(space.id),
           stop = treeStop(space.id),
           shownTop = previewLevel(space.id, pageLimit, stop);
+        const menuAt = (x: number, y: number, button = false) => setMenuSpace({ id: space.id, x, y, button });
+        const hold = shell.treeDrag.pressOpen(menuAt);
+        const writes = writesIn(space.id);
+        const foldLabel = spaceClosed ? t(`${space.name} aufklappen`, `Expand ${space.name}`) : t(`${space.name} zuklappen`, `Collapse ${space.name}`);
+        const spaceName = (
+          <>
+            {library && !space.icon ? <Books size={16} aria-hidden /> : <SpaceIcon icon={space.icon} color={space.icon_color} />}
+            {space.encrypted ? (
+              <LockKey size={12} weight="fill" className="e2ee-space-icon" aria-label={t("Verschlüsselter Bereich", "Encrypted space")} />
+            ) : space.visibility === "private" && (
+              <Lock size={12} aria-label={t("Privater Bereich", "Private space")} />
+            )}{" "}
+            <span className="space-name" title={space.name}>
+              {space.name}
+            </span>
+          </>
+        );
         // A Shift range selects only the pages listed here (use-page-selection.tsx).
         if (shownTop) previewTops.current.set(space.id, new Set(shownTop.map((p) => p.id)));
         else previewTops.current.delete(space.id);
@@ -150,7 +169,7 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
         onDragOver={(e) => {
           // Files from the computer (#569): pages at the top level.
           if (carriesFiles(e.dataTransfer.types)) {
-            if (!canCreate) return;
+            if (!writesIn(space.id)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
             if (fileDrop !== `s:${space.id}`) setFileDrop(`s:${space.id}`);
@@ -174,7 +193,7 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
             e.preventDefault();
             e.stopPropagation();
             setFileDrop(null);
-            uploadFilePages(takeDropped(e.dataTransfer), space.id, null);
+            if (writesIn(space.id)) uploadFilePages(takeDropped(e.dataTransfer), space.id, null);
             return;
           }
           const source = e.dataTransfer.getData("application/x-flowplan-space");
@@ -189,7 +208,24 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
         <div
           className="nav-section-title"
           data-drop-space={space.id}
-          draggable={reorderable}
+          draggable={reorderable && !env.coarsePointer}
+          onContextMenu={(e) => {
+            if (elementOf(e.target)?.closest(".nav-section-tools")) return;
+            e.preventDefault();
+            menuAt(e.clientX, e.clientY);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const box = e.currentTarget.getBoundingClientRect();
+            menuAt(box.left, box.bottom);
+          }}
+          {...hold}
+          onPointerDown={(event) => {
+            if (event.pointerType === "touch") event.stopPropagation();
+            hold.onPointerDown(event);
+          }}
           onDragStart={(e) => {
             if (!reorderable || elementOf(e.target)?.closest(".nav-section-tools")) {
               e.preventDefault();
@@ -202,23 +238,27 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
         >
           <button
             type="button"
-            className="space-toggle"
+            className={library ? "space-toggle space-fold min-w-0 flex-none w-fixed-22" : "space-toggle"}
+            aria-label={library ? foldLabel : undefined}
             aria-expanded={!spaceClosed}
             aria-controls={`space-tree-${space.id}`}
-            title={spaceClosed ? t(`${space.name} aufklappen`, `Expand ${space.name}`) : t(`${space.name} zuklappen`, `Collapse ${space.name}`)}
+            title={foldLabel}
             onClick={() => foldSpace(space.id, !folded)}
           >
             <CaretRight size={10} className="space-caret" aria-hidden="true" />
-            <SpaceIcon icon={space.icon} color={space.icon_color} />
-            {space.encrypted ? (
-              <LockKey size={12} weight="fill" className="e2ee-space-icon" aria-label={t("Verschlüsselter Bereich", "Encrypted space")} />
-            ) : space.visibility === "private" && (
-              <Lock size={12} aria-label={t("Privater Bereich", "Private space")} />
-            )}{" "}
-            <span className="space-name" title={space.name}>
-              {space.name}
-            </span>
+            {!library && spaceName}
           </button>
+          {library && (
+            <a
+              className={`space-toggle space-open no-underline${screen === "library" && libraryPlace?.spaceId === space.id ? " selected" : ""}`}
+              href={`#${place}`}
+              draggable={false}
+              aria-current={screen === "library" && libraryPlace?.spaceId === space.id && !libraryPlace.bookId ? "page" : undefined}
+              onClick={() => setMobile(false)}
+            >
+              {spaceName}
+            </a>
+          )}
           {/* The tools wrap under a long name instead of squeezing it; Export
               is in the … menu (#674), one icon fewer to wrap. */}
           <span className="nav-section-tools" data-space-tools={space.id}>
@@ -250,200 +290,67 @@ export function SidebarSpaces({ shell, only, among, exclude, limit, branch }: { 
                 <Plus size={14} />
               </button>
             )}
-              <Dropdown.Root>
-                <Dropdown.Trigger
-                  className="icon-button"
-                  aria-label={t(`Bereich ${space.name} verwalten`, `Manage space ${space.name}`)}
-                >
-                  <DotsThree size={16} />
-                </Dropdown.Trigger>
-                <Dropdown.Portal>
-                  <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown sidebar-row-menu" align="end">
-                    {canCreate && (
-                      <>
-                        <Dropdown.Item className="dropdown-item" onSelect={() => (selecting ? clearSelection() : setSelecting(true))}>
-                          <CheckSquare />
-                          {selecting ? t("Auswahl beenden", "Stop selecting") : t("Seiten auswählen", "Select pages")}
-                        </Dropdown.Item>
-                      </>
-                    )}
-                    <Dropdown.Item className="dropdown-item" onSelect={openPagesFilter}>
-                      <FunnelSimple />
-                      {t("Seiten filtern", "Filter pages")}
-                    </Dropdown.Item>
-                    {/* The whole space, a level at a time (#browse/all/<space>). */}
-                    <Dropdown.Item
-                      className="dropdown-item"
-                      onSelect={() => {
-                        setMobile(false);
-                        location.hash = browseHash({ tab: "all", spaceId: space.id });
-                      }}
-                    >
-                      <ArrowUpRight />
-                      {t("Im Seitenbrowser öffnen", "Open in the page browser")}
-                    </Dropdown.Item>
-                    <Dropdown.Separator className="dropdown-separator" />
-                    {(boot.workspace.role === "owner" || (canCreate && space.owner_id === boot.user.id)) && (
-                      <>
-                        <Dropdown.Item className="dropdown-item" onSelect={() => setSpaceManager({ space })}>
-                          <GearSix />
-                          {t("Bereich bearbeiten …", "Edit space …")}
-                        </Dropdown.Item>
-                        <Dropdown.Separator className="dropdown-separator" />
-                      </>
-                    )}
-                    {/* As in a sub-space's menu (#909); encrypted spaces have none. */}
-                    {writesIn(space.id) && !space.encrypted && (
-                      <>
-                        <Dropdown.Item className="dropdown-item" onSelect={() => setNewSubspace({ id: space.id, name: space.name })}>
-                          <FolderSimplePlus />
-                          {t("Unterbereich hinzufügen", "Add sub-space")}
-                        </Dropdown.Item>
-                        <Dropdown.Separator className="dropdown-separator" />
-                      </>
-                    )}
-                    {/* The space's archive for everyone, its upkeep for who manages it (#806). */}
-                    <Dropdown.Item className="dropdown-item" onSelect={() => setContentManager({ spaceId: space.id, filter: "archived", archiveOnly: true })}>
-                      <Archive />
-                      {t("Archiv", "Archive")}
-                    </Dropdown.Item>
-                    {(boot.workspace.role === "owner" || (canCreate && space.owner_id === boot.user.id)) && (
-                      <Dropdown.Item className="dropdown-item" onSelect={() => setContentManager({ spaceId: space.id })}>
-                        <Broom />
-                        {t("Inhaltspflege …", "Content upkeep …")}
-                      </Dropdown.Item>
-                    )}
-                    {/* The space's pages in the document list (#1010), only on request (#1374). */}
-                    <Dropdown.Item className="dropdown-item" onSelect={() => showDocList({ kind: "space", id: space.id })}>
-                      <ListDashes />
-                      {t("Alle Seiten anzeigen", "Show all pages")}
-                    </Dropdown.Item>
-                    <Dropdown.Separator className="dropdown-separator" />
-                    {/* Folding every page of the space (#97). */}
-                    <Dropdown.Item className="dropdown-item" onSelect={() => foldAll(space.id, true)}>
-                      <ArrowsOutSimple />
-                      {t("Alle aufklappen", "Expand all")}
-                    </Dropdown.Item>
-                    <Dropdown.Item className="dropdown-item" onSelect={() => foldAll(space.id, false)}>
-                      <ArrowsInSimple />
-                      {t("Alle zuklappen", "Collapse all")}
-                    </Dropdown.Item>
-                    {/* The space export lives here, not as a fourth icon in the
-                        header, so the tools fit next to the name (#674).
-                        Encrypted spaces cannot be exported (docs/e2ee-design.md). */}
-                    {!space.encrypted && (
-                      <>
-                        <Dropdown.Separator className="dropdown-separator" />
-                        <Dropdown.Item className="dropdown-item" onSelect={() => setSpaceExport(space.id)}>
-                          <DownloadSimple />
-                          {t("Als Markdown exportieren …", "Export as Markdown …")}
-                        </Dropdown.Item>
-                        {/* The whole space as a website; who may write in it. */}
-                        {writesIn(space.id) && featureShown("publishing") && (
-                          <Dropdown.Item className="dropdown-item" onSelect={() => setSpacePublish(space.id)}>
-                            <Globe />
-                            {t("Im Web veröffentlichen …", "Publish on the web …")}
-                          </Dropdown.Item>
-                        )}
-                      </>
-                    )}
-                    {/* Each file a page of its own (#569). */}
-                    {canCreate && (
-                      <>
-                        <Dropdown.Separator className="dropdown-separator" />
-                        <Dropdown.Item className="dropdown-item" onSelect={() => pickFilePages(space.id, null)}>
-                          <UploadSimple />
-                          {t("Datei hochladen …", "Upload file …")}
-                        </Dropdown.Item>
-                        {/* With its subfolders, as folders (#1660). */}
-                        {canPickFolders() && featureShown("folders") && (
-                          <Dropdown.Item className="dropdown-item" onSelect={() => pickFolderTree(space.id)}>
-                            <FolderSimplePlus />
-                            {t("Ordner hochladen …", "Upload folder …")}
-                          </Dropdown.Item>
-                        )}
-                      </>
-                    )}
-                    {/* Its record contents and files on this device too (#417). */}
-                    {offlineKeep.enabled && (
-                      <>
-                        <Dropdown.Separator className="dropdown-separator" />
-                        {space.encrypted ? (
-                          <Dropdown.Item className="dropdown-item" disabled>
-                            <CloudCheck />
-                            {t("Offline behalten", "Keep offline")}
-                            <small className="dropdown-hint">{t("Verschlüsselte Bereiche bleiben nur online.", "Encrypted spaces stay online-only.")}</small>
-                          </Dropdown.Item>
-                        ) : (
-                          <Dropdown.CheckboxItem
-                            className="dropdown-item"
-                            checked={offlineKeep.kept({ kind: "space", id: space.id })}
-                            onSelect={() => runWorkspaceAction(offlineKeep.toggle({ kind: "space", id: space.id }, !offlineKeep.kept({ kind: "space", id: space.id })))}
-                          >
-                            <CloudCheck />
-                            {t("Offline behalten", "Keep offline")}
-                            <MenuSwitch on={offlineKeep.kept({ kind: "space", id: space.id })} />
-                          </Dropdown.CheckboxItem>
-                        )}
-                      </>
-                    )}
-                    {reorderable && (
-                      <>
-                        <Dropdown.Separator className="dropdown-separator" />
-                        <Dropdown.Item
-                          className="dropdown-item"
-                          disabled={spaceOrder.indexOf(space.id) === 0}
-                          onSelect={() => runWorkspaceAction(reorderSpaces(moveSpaceBy(spaceOrder, space.id, -1), space.id))}
-                        >
-                          <ArrowUp />
-                          {t("Nach oben", "Move up")}
-                        </Dropdown.Item>
-                        <Dropdown.Item
-                          className="dropdown-item"
-                          disabled={spaceOrder.indexOf(space.id) === spaceOrder.length - 1}
-                          onSelect={() => runWorkspaceAction(reorderSpaces(moveSpaceBy(spaceOrder, space.id, 1), space.id))}
-                        >
-                          <ArrowDown />
-                          {t("Nach unten", "Move down")}
-                        </Dropdown.Item>
-                      </>
-                    )}
-                    <Dropdown.Separator className="dropdown-separator" />
-                    {/* The section's own menu (Move up, Move to tab, Remove) for who
-                        has no right-click or long press at hand. */}
-                    {openSectionMenu && (
-                      <Dropdown.Item
-                        className="dropdown-item"
-                        onSelect={() =>
-                          setTimeout(() => {
-                            const tools = document.querySelector<HTMLElement>(`[data-space-tools="${CSS.escape(space.id)}"]`);
-                            if (tools) openSectionMenu(tools);
-                          })
-                        }
-                      >
-                        <DotsThree />
-                        {t("Menü des Abschnitts", "Section menu")}
-                      </Dropdown.Item>
-                    )}
-                    <Dropdown.Item className="dropdown-item" onSelect={openSidebarCustomize}>
-                      <SlidersHorizontal />
-                      {t("Seitenleiste anpassen", "Customise sidebar")}
-                    </Dropdown.Item>
-                  </MenuContent>
-                </Dropdown.Portal>
-              </Dropdown.Root>
+            <button
+              type="button"
+              className="icon-button"
+              data-space-menu={space.id}
+              aria-label={t(`Bereich ${space.name} verwalten`, `Manage space ${space.name}`)}
+              aria-haspopup="menu"
+              aria-expanded={menuSpace?.id === space.id}
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                if (menuSpace?.id === space.id) setMenuSpace(null);
+                else menuAt(box.left, box.bottom, true);
+              }}
+            >
+              <DotsThree size={16} />
+            </button>
           </span>
         </div>
-        {library && !filterMatches && (
-          <a
-            className={`favorite-nav flex justify-start library-nav${screen === "library" && libraryPlace?.spaceId === space.id ? " selected" : ""}`}
-            href={`#${libraryHash(space.id)}`}
-            aria-current={screen === "library" && libraryPlace?.spaceId === space.id && !libraryPlace.bookId ? "page" : undefined}
-            onClick={() => setMobile(false)}
-          >
-            <Books size={16} aria-hidden />
-            <span>{t("Bibliothek öffnen", "Open library")}</span>
-          </a>
+        {menuSpace?.id === space.id && (
+          <SpaceMenu
+            key={`${space.id}:${menuSpace.x}:${menuSpace.y}`}
+            sheet={env.sheetMenus}
+            id={space.id}
+            name={space.name}
+            x={menuSpace.x}
+            y={menuSpace.y}
+            place={reorderable && spaceOrder.length > 1 ? { at: spaceOrder.indexOf(space.id), of: spaceOrder.length } : null}
+            offline={offlineKeep.enabled ? { kept: offlineKeep.kept({ kind: "space", id: space.id }), encrypted: !!space.encrypted } : undefined}
+            onOpen={() => { setMobile(false); location.hash = place; }}
+            onSettings={manage ? () => setSpaceManager({ space }) : undefined}
+            onNewPage={writes ? () => addPage("document", null, space.id) : undefined}
+            onNewSubspace={writes && !space.encrypted ? () => setNewSubspace({ id: space.id, name: space.name }) : undefined}
+            onMove={(delta) => runWorkspaceAction(reorderSpaces(moveSpaceBy(spaceOrder, space.id, delta), space.id))}
+            onCopyLink={async () => {
+              if (await copyOrShow(`${location.origin}${location.pathname}#${place}`)) core.notify(t("Link kopiert", "Link copied"));
+            }}
+            selection={canCreate ? { active: selecting, toggle: () => selecting ? clearSelection() : setSelecting(true) } : undefined}
+            onFilter={openPagesFilter}
+            onBrowse={() => { setMobile(false); location.hash = browseHash({ tab: "all", spaceId: space.id }); }}
+            onFold={(open) => foldAll(space.id, open)}
+            onShowAll={() => showDocList({ kind: "space", id: space.id })}
+            onArchive={() => setContentManager({ spaceId: space.id, filter: "archived", archiveOnly: true })}
+            onUpkeep={manage ? () => setContentManager({ spaceId: space.id }) : undefined}
+            onUploadFile={writes ? () => pickFilePages(space.id, null) : undefined}
+            onUploadFolder={writes && canPickFolders() && featureShown("folders") ? () => pickFolderTree(space.id) : undefined}
+            onOffline={(keep) => runWorkspaceAction(offlineKeep.toggle({ kind: "space", id: space.id }, keep))}
+            onExport={space.encrypted ? undefined : () => setSpaceExport(space.id)}
+            onPublish={!space.encrypted && writes && featureShown("publishing") ? () => setSpacePublish(space.id) : undefined}
+            onSectionMenu={openSectionMenu ? () => setTimeout(() => {
+              const tools = document.querySelector<HTMLElement>(`[data-space-tools="${CSS.escape(space.id)}"]`);
+              if (tools) openSectionMenu(tools);
+            }) : undefined}
+            onCustomize={openSidebarCustomize}
+            onDelete={manage ? () => setSpaceManager({ space, remove: true }) : undefined}
+            onClose={() => setMenuSpace(null)}
+            onRestoreFocus={() => requestAnimationFrame(() => {
+              if (document.activeElement && document.activeElement !== document.body) return;
+              const trigger = document.querySelector<HTMLElement>(`[data-space-menu="${CSS.escape(space.id)}"]`);
+              const target = menuSpace.button ? trigger : trigger?.closest(".nav-section-title")?.querySelector<HTMLElement>(".space-toggle");
+              target?.focus();
+            })}
+          />
         )}
         {/* Folding keeps the tree mounted only while open. */}
         <Collapse open={!spaceClosed} className="space-tree">

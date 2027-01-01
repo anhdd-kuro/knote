@@ -14,6 +14,8 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { useSendAsTyped } from "@/modules/ui/ui/use-send-as-typed";
+import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
+import { NativeUndo } from "@/modules/document-model/native-undo";
 import StarterKit from "@tiptap/starter-kit";
 import { SafeCommands } from "@/modules/document-model/safe-commands";
 import { Node, Extension, isAndroid, isiOS } from "@tiptap/core";
@@ -241,6 +243,8 @@ export function CommentComposer({
   const editor = useEditor({
     extensions: [
       SafeCommands,
+      PlainTextCopy,
+      NativeUndo,
       StarterKit.configure({
         heading: false,
         horizontalRule: false,
@@ -704,6 +708,31 @@ export function CommentComposer({
         },
       ]
     : [];
+  const closeLink = () => {
+    setLink(null);
+    setError("");
+    editor?.commands.focus();
+  };
+  const applyLink = () => {
+    if (!editor || link === null) return;
+    if (!safeCommentLink(link)) {
+      setError(
+        t("Bitte einen gültigen HTTP-, HTTPS- oder E-Mail-Link eingeben.", "Please enter a valid HTTP, HTTPS or e-mail link."),
+      );
+      return;
+    }
+    const chain = editor.chain().focus();
+    if (editor.state.selection.empty && !editor.isActive("link"))
+      chain.insertContent({
+        type: "text",
+        text: link,
+        marks: [{ type: "link", attrs: { href: link } }],
+      });
+    else chain.extendMarkRange("link").setLink({ href: link });
+    chain.run();
+    setLink(null);
+    setError("");
+  };
   const mentionButton = (
     <button
       type="button"
@@ -795,7 +824,18 @@ export function CommentComposer({
       </div>
       )}
       {link !== null && (
-        <div className="comment-link-editor">
+        // Escape is its own: neither the comment around it closes nor the
+        // dialog around that one.
+        <div
+          className="comment-link-editor"
+          data-own-escape=""
+          data-layer=""
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            closeLink();
+          }}
+        >
           <label>
             {t("Linkadresse", "Link address")}
             <input
@@ -804,35 +844,16 @@ export function CommentComposer({
               onChange={(e) => setLink(e.target.value)}
               autoFocus
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") e.preventDefault();
-                if (e.key === "Escape") setLink(null);
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                applyLink();
               }}
             />
           </label>
           <button
             type="button"
             className="button compact"
-            onClick={() => {
-              if (!editor) return;
-              if (!safeCommentLink(link)) {
-                setError(
-                  t("Bitte einen gültigen HTTP-, HTTPS- oder E-Mail-Link eingeben.", "Please enter a valid HTTP, HTTPS or e-mail link."),
-                );
-                return;
-              }
-              const chain = editor.chain().focus();
-              if (editor.state.selection.empty && !editor.isActive("link"))
-                chain.insertContent({
-                  type: "text",
-                  text: link,
-                  marks: [{ type: "link", attrs: { href: link } }],
-                });
-              else chain.extendMarkRange("link").setLink({ href: link });
-              chain.run();
-              setLink(null);
-              setError("");
-            }}
+            onClick={applyLink}
           >
             {t("Link übernehmen", "Apply link")}
           </button>
@@ -849,7 +870,7 @@ export function CommentComposer({
           <button
             type="button"
             className="text-button"
-            onClick={() => setLink(null)}
+            onClick={closeLink}
           >
             {t("Abbrechen", "Cancel")}
           </button>

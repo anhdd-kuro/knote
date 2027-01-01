@@ -17,6 +17,7 @@ import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { browserZone } from "@/modules/shared/date-values";
 import { conditionReady, conditionTimeZone, effectiveFilterGroup, filterCount, hasRelativeFilters, operatorsFor } from "@/modules/database-model/database-filters";
 import { filterChipText } from "@/modules/database-model/database-phone";
+import { conditionOperators, recordNames } from "@/modules/database-model/rollup-records";
 import { filterChipLabel } from "@/modules/databases/view-toolbar";
 import { MAX_PERSONAL_FILTERS, replacePersonalRule } from "@/modules/database-model/personal-filters";
 import type { Field, FilterGroup, FilterNode, Row, User, View } from "@/modules/shared/types";
@@ -24,7 +25,9 @@ import type { Field, FilterGroup, FilterNode, Row, User, View } from "@/modules/
 export function PersonalFilterBar({
   view,
   fields,
+  rows,
   related,
+  relatedSchemas,
   members,
   personal,
   onChange,
@@ -32,7 +35,9 @@ export function PersonalFilterBar({
 }: {
   view: View;
   fields: Field[];
+  rows: Row[];
   related: Record<string, Row[]>;
+  relatedSchemas?: Record<string, Field[]>;
   members: Pick<User, "id" | "name">[];
   // The person's filters; undefined where they cannot be kept (then only
   // the view's own filters show).
@@ -52,9 +57,10 @@ export function PersonalFilterBar({
   const saved = filterChipLabel(view, t);
   const savedCount = filterCount(effectiveFilterGroup(view));
   const filterable = fields.filter((f) => operatorsFor(f).length > 0);
+  const records = { fields, related, schemas: relatedSchemas };
   const add = (field: Field) => {
     if (!personal || !onChange) return;
-    const op = operatorsFor(field)[0];
+    const op = conditionOperators(field, records)[0];
     const timeZone = conditionTimeZone({ op }, field, browserZone());
     const condition: FilterNode = { kind: "condition", field: field.id, op, value: "" };
     if (timeZone) condition.timeZone = timeZone;
@@ -99,7 +105,7 @@ export function PersonalFilterBar({
           );
         }
         const condition = rule;
-        const label = filterChipText({ index, field: condition.field, condition }, fields, t, members);
+        const label = filterChipText({ index, field: condition.field, condition }, fields, t, members, recordNames(condition.field, records, t));
         return (
           <span key={index} className="personal-filter-badge">
             <ChipPopover
@@ -122,7 +128,9 @@ export function PersonalFilterBar({
                     compact
                     node={condition}
                     fields={fields}
+                    rows={rows}
                     related={related}
+                    relatedSchemas={relatedSchemas}
                     members={members}
                     zones={zones}
                     filterNow={filterNow}

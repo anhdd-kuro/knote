@@ -17,6 +17,7 @@ import { SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { SaveState, StatusBadge, useSaveState } from "@/modules/ui/ui/form-primitives";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import { aiError } from "./ai-error";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 
 type Entry = { id: string; name: string; provider: Provider; key: KeyInfo; rev: string };
 export type ProvidersView = { max: number; active: { id: string | null; name: string; rev: string }; others: Entry[] };
@@ -200,10 +201,11 @@ function ProviderDialog({ entry, own, modelsUrl, onClose, onSave }: { entry: Ent
   const [name, setName] = useState(entry?.name ?? ""),
     [provider, setProvider] = useState<Provider>(entry?.provider ?? blankProvider("openai")),
     [keyChange, setKeyChange] = useState<KeyChange>({});
+  const changed = useChanged([name, provider, keyChange]);
   const [status, run] = useSaveState();
   const saving = status.state === "saving";
   return (
-    <Modal open onClose={() => !saving && onClose()} title={entry ? t("Anbieter bearbeiten", "Edit provider") : t("Anbieter hinzufügen", "Add provider")} sheet>
+    <Modal open dirty={changed && !saving} onClose={() => !saving && onClose()} title={entry ? t("Anbieter bearbeiten", "Edit provider") : t("Anbieter hinzufügen", "Add provider")} sheet>
       <form
         onSubmit={async (e) => {
           e.preventDefault();

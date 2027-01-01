@@ -1,3 +1,4 @@
+import { ruleFieldIds, withoutHiddenRules } from "./required-rules";
 import { and, eq, sql } from "drizzle-orm";
 import { one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
@@ -120,6 +121,34 @@ export async function hiddenFieldsFor(
     fields,
     await remoteResolver(user, fields),
   );
+}
+// The properties with the "Pflichtfeld" rules that count for this person's
+// changes (null: someone without an account): not those with a condition on a
+// property they may not read (#1953, modules/database-model/field-required.ts), whose value a
+// refusal or a filled-in option would tell. For checks and defaults, never
+// to be stored.
+export async function ruledFields(user: Identity | null, page: Page, fields: Field[]): Promise<Field[]> {
+  if (!fields.some((f) => f.requiredWhen)) return fields;
+  return withoutHiddenRules(fields, user ? await hiddenFieldsFor(user, page, fields) : publicHiddenFieldIds(fields));
+}
+// database.update: a rule with a condition on a property hidden from this
+// person stays as stored (they do not see it), and a new condition on one is
+// refused in the words of a property that does not exist. Changes `next` in
+// place.
+export async function keepRequiredRules(user: Identity, page: Page, next: Field[], previous: Field[]) {
+  if (![...next, ...previous].some((f) => f.requiredWhen)) return;
+  const hidden = await hiddenFieldsFor(user, page, previous);
+  const known = new Set([...next, ...previous].map((f) => f.id));
+  const names = (f: Field | undefined, ids: ReadonlySet<string>) => !!f?.requiredWhen && [...ruleFieldIds(f)].some((id) => ids.has(id));
+  for (const f of next) {
+    if (hidden.has(f.id)) continue;
+    const old = previous.find((p) => p.id === f.id);
+    if (names(old, hidden)) {
+      f.required = old!.required;
+      f.requiredWhen = old!.requiredWhen;
+    } else if ([...ruleFieldIds(f)].some((id) => hidden.has(id) || !known.has(id)))
+      throw new HttpError(400, "Eine Bedingung für das Pflichtfeld verweist auf eine unbekannte Eigenschaft.");
+  }
 }
 // Ids of the properties not everyone with access to the database reads, with
 // what is worked out from them, also in related databases: left out where

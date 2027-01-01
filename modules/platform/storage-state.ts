@@ -2,7 +2,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 type StorageState = {
   flowplanStorage?: {
-    draining: boolean;
+    loops: number;
+    working: Map<string, Promise<void>>;
+    waitingLarge: number;
     again: boolean;
     // modules/platform/storage.ts kickStorage(), which needs the database itself.
     kick: () => void;

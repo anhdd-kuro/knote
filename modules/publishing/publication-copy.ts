@@ -1,6 +1,7 @@
 import { ct } from "@/modules/platform/content-locale";
 import { withoutFlowletData } from "@/modules/document-model/flowlet-copy";
 import { embedPageId } from "@/modules/document-model/page-embed";
+import { libraryNavAttribute, libraryNavConfig } from "@/modules/document-model/page-blocks";
 import { copyFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { quotaCheckpoint } from "@/modules/instance/workspace-quota";
 import { resolve } from "node:path";
@@ -20,6 +21,7 @@ import { requireMember, spaceRole } from "@/modules/workspaces/permissions";
 import { publicFile, publicTree } from "./publication";
 import { publicField } from "@/modules/record-access/public-fields";
 import { publicHiddenFieldIds } from "@/modules/record-access/field-access";
+import { withoutHiddenRules } from "@/modules/database-model/field-required";
 import { cleanHtml, cleanHtmlAsync, storedDocument } from "@/modules/document-model/document-server";
 import { ensureRowDocument } from "@/modules/document-model/row-document";
 import { createPage } from "@/modules/workspaces/seed";
@@ -179,6 +181,11 @@ export async function copyPublication(user: Identity, input: { token?: string; w
           delete attrs["data-embed-heading"];
         }
       }
+      // A library block (#1980): of a copied book, the copy; else nothing.
+      if (attrs["data-library-nav"]) {
+        const { book, view } = libraryNavConfig(attrs["data-library-nav"]);
+        attrs["data-library-nav"] = libraryNavAttribute({ view, book: book && pageIds.get(book) });
+      }
       // A record's property (#1885) says "Not available" in the copy: the
       // record is not named.
       if ("data-record-value" in attrs) {
@@ -321,8 +328,9 @@ export async function copyPublication(user: Identity, input: { token?: string; w
     // readers (an AI, progress or time property reading a restricted one).
     const defined: Field[] = JSON.parse(stored.fields);
     const hiddenByRule = publicHiddenFieldIds(defined);
-    const fields = defined.filter((f) => publicField(f) && !hiddenByRule.has(f.id));
-    const kept = new Set(fields.map((f) => f.id));
+    const kept = new Set(defined.filter((f) => publicField(f) && !hiddenByRule.has(f.id)).map((f) => f.id));
+    // A "Pflichtfeld" rule on a property left out (#1953) stays out as well.
+    const fields = withoutHiddenRules(defined, new Set(defined.filter((f) => !kept.has(f.id)).map((f) => f.id))).filter((f) => kept.has(f.id));
     // Layouts may reference removed properties; the copy starts with a table.
     const views: View[] = [
       {

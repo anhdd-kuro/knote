@@ -7,6 +7,7 @@ import { lazy } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { HTML } from "./viewer-kinds";
+import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
 
 const HtmlViewerDialog = lazy(() => loadView(() => import("./html-viewer-dialog"), { viewer: true }));
 

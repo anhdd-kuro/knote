@@ -1,4 +1,5 @@
 "use client";
+import { htmlElementOf } from "@/modules/ui/dom-target";
 // The themed question before a destructive action (#696): deleting,
 // removing, discarding or ending something – and, in the same look, any
 // other question (confirmAsk: the confirming button is the primary one)
@@ -19,14 +20,15 @@
 // (`{ dismiss }`, e.g. "Weiter importieren"); when the action itself is
 // called "Abbrechen", the safe button says "Zurück" – never two buttons
 // with the same name (#1088).
-import { htmlElementOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { Dialog } from "@base-ui/react/dialog";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { fullscreenElement, watchFullscreen } from "@/modules/shared/fullscreen";
 import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { keepKeysGoing, useOutsidePressArmed, useUnmountOnClose } from "@/modules/ui/ui/escape-layers";
 import { useAboveModalMenus } from "@/modules/ui/ui/modal-menu";
+import { markFocus, returnFocus, type FocusMark } from "./dialog-focus";
 
 // "danger": the confirming button red; "ask": the primary one; "prompt": a
 // text field above the buttons, its value the answer (null: cancelled).
@@ -39,7 +41,7 @@ type Kind = "danger" | "ask" | "prompt" | "which";
 // `choices`: a few ways to make what is named, the first one chosen; each
 // with the name it suggests, taken over as long as nothing was typed.
 type Choices = { label: string; list: { name: string; value: string }[]; onChoose: (index: number) => void };
-type Question = { id: number; kind: Kind; text: string; confirm: string; dismiss?: string; values?: { label: string; text: string }[]; value: string; maxLength?: number; suffix?: string; check?: (value: string) => string | null; choices?: Choices; resolve: (answer: string | null) => void; returnTo: HTMLElement | null };
+type Question = { id: number; kind: Kind; text: string; confirm: string; dismiss?: string; values?: { label: string; text: string }[]; value: string; maxLength?: number; suffix?: string; check?: (value: string) => string | null; choices?: Choices; resolve: (answer: string | null) => void; returnTo: FocusMark };
 // The safe button's label: the question's own, else "Abbrechen" – or
 // "Zurück" when the confirming button is already called "Abbrechen".
 export function dismissLabel(confirm: string, dismiss: string | undefined, t: (de: string, en: string) => string) {
@@ -51,13 +53,13 @@ export function dismissLabel(confirm: string, dismiss: string | undefined, t: (d
 let current: Question | null = null;
 // Where the focus goes once the dialog has closed (the dialog itself
 // returns it nowhere, as Radix did without a Dialog.Trigger).
-let returnTo: HTMLElement | null = null;
+let returnTo: FocusMark = [];
 // Read and cleared outside the component: the React Compiler (oxc-transform-react
 // 0.156) turns `const target = returnTo; returnTo = null;` inside a component
 // into `returnTo = null;` and then reads null (tests/react-compiler-module-let.test.ts).
 const takeReturnTo = () => {
   const target = returnTo;
-  returnTo = null;
+  returnTo = [];
   return target;
 };
 let serial = 0;
@@ -68,18 +70,6 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-
-// What had the focus when the question was asked – for an entry of a
-// dropdown (which closes now), the dropdown's trigger.
-function focusOrigin() {
-  const active = htmlElementOf(document.activeElement);
-  const menu = active?.closest<HTMLElement>("[role=menu], [data-fp-menu-content]");
-  if (menu) {
-    const trigger = menu.getAttribute("aria-labelledby");
-    return trigger ? document.getElementById(trigger) : null;
-  }
-  return active && active !== document.body ? active : null;
-}
 
 // Escape while a question is open cancels it, heard on the window before
 // anyone else. Radix adds the question's layer only a render after the
@@ -121,7 +111,7 @@ function ask(kind: Kind, text: string, confirm: string, value = "", maxLength?: 
   if (current?.kind === "which") return which.then(() => ask(kind, text, confirm, value, maxLength, dismiss, extra));
   settle(false);
   return new Promise<string | null>((resolve) => {
-    current = { id: ++serial, kind, text, confirm, dismiss, value, maxLength, ...extra, resolve, returnTo: focusOrigin() };
+    current = { id: ++serial, kind, text, confirm, dismiss, value, maxLength, ...extra, resolve, returnTo: markFocus() };
     // Added while the Escape that asked is still on its way: listeners added
     // to the window then do not hear that one, only the next.
     window.addEventListener("keydown", escape, true);
@@ -142,6 +132,12 @@ export function confirmDanger(text: string, confirm: string, options: { dismiss?
 export function confirmAsk(text: string, confirm: string, options: { dismiss?: string } = {}): Promise<boolean> {
   if (!hosts) return Promise.resolve(typeof window !== "undefined" && window.confirm(text));
   return ask("ask", text, confirm, "", undefined, options.dismiss).then((answer) => answer !== null);
+}
+
+// Closing something that still holds what was typed, drawn or recorded:
+// true when it may go. `text` names what is lost where that says more.
+export function confirmDiscard(text = tr("Verwerfen? Was du eingegeben hast, geht verloren.", "Discard? What you entered will be lost.")): Promise<boolean> {
+  return confirmDanger(text, tr("Verwerfen", "Discard"), { dismiss: tr("Weiter bearbeiten", "Continue editing") });
 }
 
 // Somebody else changed a value while this person typed another: which one
@@ -179,6 +175,10 @@ export function promptText(
 export function ConfirmHost() {
   const t = useT();
   const question = useSyncExternalStore(subscribe, () => current, () => null);
+  // In the browser's full screen (a call) the top layer covers everything
+  // outside that element, as with the toast. Followed: a call that ends takes
+  // the element with it, and the question must not go and leave the page locked.
+  const within = useSyncExternalStore(watchFullscreen, () => htmlElementOf(fullscreenElement(document)), () => null);
   const cancel = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -214,7 +214,7 @@ export function ConfirmHost() {
   const finalFocus = () => {
     if (current) return false;
     const target = takeReturnTo();
-    if (target?.isConnected) target.focus({ preventScroll: true });
+    returnFocus(target, popup.current);
     return false;
   };
   // Said only once something was typed: an empty start shows no error.
@@ -235,7 +235,7 @@ export function ConfirmHost() {
         if (question?.kind === "which") return details.cancel();
         cancelAfterEvent();
       }}>
-      <Dialog.Portal>
+      <Dialog.Portal container={within}>
         <Dialog.Backdrop className="modal-overlay confirm-overlay" forceRender data-state={question ? "open" : "closed"} />
         {/* A question: role="alertdialog"; a prompt: role="dialog". */}
         <Dialog.Popup

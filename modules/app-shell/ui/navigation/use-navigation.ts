@@ -1,3 +1,4 @@
+import { leavesUnsaved, mayLeave } from "@/modules/ui/leave-guard";
 import { z } from "zod";
 import { elementOf } from "@/modules/ui/dom-target";
 import { syncThemeColor } from "@/modules/appearance/theme";
@@ -81,6 +82,10 @@ export function useNavigation({ core, dialogs, env, frames, pageOpening, places 
     if (s === "inbox" && !isPhoneLayout()) {
       setInboxPanel(true);
       if (!keepNav) setMobile(false);
+      return;
+    }
+    if (leavesUnsaved(s)) {
+      runWorkspaceAction(mayLeave(s).then((leave) => { if (leave) go(s, keepNav); }));
       return;
     }
     screenRef.current = s;

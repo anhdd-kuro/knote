@@ -2614,7 +2614,7 @@
         "modules/study/study-params.ts",
         "modules/document-model/study-content.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (study tables in modules/study/db-schema but review_log, which offline/offline-changes.ts reads too, the others in modules/platform/db-schema); PrefsRow and LogRow are gone (inferred rows), StoredRow allows the null page_id and position the schema has. Raw: studyReviews' SELECT * FROM pages (read as a Page). Port an upstream SQL change into the query; the column names are the SQL's. Untangle (study, 2026-12-10): study.ts was cut into study-state (card_states, ratings, card_events), study-deck (deck, card index, saveStudySettings), study-personal (study_prefs: clockOf, dailyLimits, effective), study-session (queue: studyQueue = allowSessionRead + queueOf, overviewOf without the rate limit for commands that changed state), study-review (ratings, undo, offline ratings, Anki history; the batch cap is study-offline.ts REVIEWS_PER_CALL and the time cap MAX_DURATION_MS), study-optimize (history, params, server optimiser, recomputeMemory), study-export, with the reoptimise note in study-params (optimizerNote) and the shown card types in study-content; suspendNew is ensureRow(…, 1) in study-state; the card key is study-queue's cardKey(rowId, sub). Fixes: drainStudyCards puts the claimed dirty marks back when the rebuild fails and also compares the card kind; recomputeMemory skips the ratings before the last reset; importStudyHistory keeps a suspended card suspended when no review was logged. For saveStudySettings, studyable, type stored row cells, commands and the blocked result while retaining hidden-field and row checks. For studyExport, studyAnkiExport, use the export input schema, check string subdecks and replace the same filename characters without a control-character regex. For studyReminder, studyPrefs, studyCommand, use the command payload and inferred preference types, preserving missing, reset and override semantics. For deckGroups, historyFor, studyParams, keep rating-share tuple lengths, row cells, training cards, command schemas and the shared optimization counter. Share the study zone input contract and use the stored limits and row cell types. Share the bounded rating parser across individual and batch commands. Preserve input errors, replay order, conflicts and undo marks. For contentOf, studyQueue, studyOffline, type queue cards with optional study marks and use record cells and session schemas. For studyReviews, validate stored ratings in ratingsOf, extracted from the batch review history read. For studyUndo, validate stored ratings in ratingsOf, extracted from the undo history read. For foldEvents, check stored states and log ratings separately from request validation. Type fold events and snapshots and preserve event serialization and rollback."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (study tables in modules/study/db-schema but review_log, which offline/offline-changes.ts reads too, the others in modules/platform/db-schema); PrefsRow and LogRow are gone (inferred rows), StoredRow allows the null page_id and position the schema has. Raw: studyReviews' SELECT * FROM pages (read as a Page). Port an upstream SQL change into the query; the column names are the SQL's. Untangle (study, 2026-12-10): study.ts was cut into study-state (card_states, ratings, card_events), study-deck (deck, card index, saveStudySettings), study-personal (study_prefs: clockOf, dailyLimits, effective), study-session (queue: studyQueue = allowSessionRead + queueOf, overviewOf without the rate limit for commands that changed state), study-review (ratings, undo, offline ratings, Anki history; the batch cap is study-offline.ts REVIEWS_PER_CALL and the time cap MAX_DURATION_MS), study-optimize (history, params, server optimiser, recomputeMemory), study-export, with the reoptimise note in study-params (optimizerNote) and the shown card types in study-content; suspendNew is ensureRow(…, 1) in study-state; the card key is study-queue's cardKey(rowId, sub). Fixes: drainStudyCards clears dirty marks in the same transaction as each indexed batch and also compares the card kind; recomputeMemory skips the ratings before the last reset; importStudyHistory keeps a suspended card suspended when no review was logged. For saveStudySettings, studyable, type stored row cells, commands and the blocked result while retaining hidden-field and row checks. For studyExport, studyAnkiExport, use the export input schema, check string subdecks and replace the same filename characters without a control-character regex. For studyReminder, studyPrefs, studyCommand, use the command payload and inferred preference types, preserving missing, reset and override semantics. For deckGroups, historyFor, studyParams, keep rating-share tuple lengths, row cells, training cards, command schemas and the shared optimization counter. Share the study zone input contract and use the stored limits and row cell types. Share the bounded rating parser across individual and batch commands. Preserve input errors, replay order, conflicts and undo marks. For contentOf, studyQueue, studyOffline, type queue cards with optional study marks and use record cells and session schemas. For studyReviews, validate stored ratings in ratingsOf, extracted from the batch review history read. For studyUndo, validate stored ratings in ratingsOf, extracted from the undo history read. For foldEvents, check stored states and log ratings separately from request validation. Type fold events and snapshots and preserve event serialization and rollback."
     },
     {
       "from": "modules/study/study-cards.ts",
@@ -3571,19 +3571,19 @@
       "to": [
         "modules/record-access/row-access.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). access<>'inherit' (partial index rows_restricted) is the literal restrictedRows() of record-access-indexes.ts. restrictedGrants and roleWithGrants use groupsOf() in modules/workspaces/permissions.ts. Port an upstream SQL change into the query."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). access<>'inherit' (partial index rows_restricted) is the literal restrictedRows() of record-access-indexes.ts. restrictedGrants and storedRoleResolver use groupsOf() in modules/workspaces/permissions.ts. Port an upstream SQL change into the query."
     },
     {
       "from": "modules/record-access/row-access.ts",
       "names": [
         "restrictedGrants",
-        "roleWithGrants",
+        "storedRoleResolver",
         "subPageRecordRole"
       ],
       "to": [
         "modules/workspaces/permissions.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). access<>'inherit' (partial index rows_restricted) is the literal restrictedRows() – of workspaces-indexes.ts in modules/workspaces/permissions.ts, with the same SQL. restrictedGrants and roleWithGrants use groupsOf() there. Port an upstream SQL change into the query. Platform SCC cut moved these declarations to modules/workspaces/permissions.ts (pageRole() needs subPageRecordRole()); modules/record-access/row-access.ts re-exports them. Project the grant role and type the stored trash payload. Preserve restricted row decisions, including owner, creator, readonly and inherited access."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts). access<>'inherit' (partial index rows_restricted) is the literal restrictedRows() – of workspaces-indexes.ts in modules/workspaces/permissions.ts, with the same SQL. restrictedGrants and storedRoleResolver use groupsOf() there. Port an upstream SQL change into the query. Platform SCC cut moved these declarations to modules/workspaces/permissions.ts (pageRole() needs subPageRecordRole()); modules/record-access/row-access.ts re-exports them. Project the grant role and type the stored trash payload. Preserve restricted row decisions, including owner, creator, readonly and inherited access."
     },
     {
       "from": "modules/calendar/calendar-feed.ts",
@@ -3695,7 +3695,6 @@
         "applyRemote",
         "pushLocal",
         "syncCalendarMapping",
-        "syncOwnMapping",
         "syncDueCalendars",
         "caldavAddresses"
       ],
@@ -4656,7 +4655,8 @@
         "processSearchIndex"
       ],
       "to": [
-        "modules/search/search-index.ts"
+        "modules/search/search-index.ts",
+        "modules/search/index-maintenance.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema (search_meta in modules/search/db-schema, the others in modules/platform/db-schema); spaceOf (new) is the SELECT space_id FROM pages of indexPage and indexExtra, ranOnce and markRan (new) read and write search_meta; the string concatenations of indexExtra are sql`` fragments; withIcons reads rows with inArray() instead of sql.jsonValues(); indexPage, indexRow and the file entry of indexExtra keep the old row types by assertion. Raw: the INSERT INTO search_dirty … SELECT statements of ensureSearchIndex (bulk data steps), every statement on search_index (FTS: termMatches, the candidates and snippets of searchWorkspace), searchWorkspace's and recentlyVisited's SELECT * / p.* FROM pages (read as a Page). Port an upstream SQL change into the query; the column names are the SQL's; processSearchIndex reads search_dirty raw (bound LIMIT: a negative limit keeps each database's answer)."
     },
@@ -7104,13 +7104,13 @@
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema. Raw: liveSubtree (WITH RECURSIVE, p.*), restoreArchivedPage's and parentGone's SELECT * FROM pages (read as Pages). Port an upstream SQL change into the query; the column names are the SQL's."
     },
     {
-      "from": "modules/document-model/page-blocks-server.ts",
+      "from": "modules/documents/page-blocks-server.ts",
       "names": [
         "subPageList",
         "recentPageList"
       ],
       "to": [
-        "modules/document-model/page-blocks-server.ts"
+        "modules/documents/page-blocks-server.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over the generated schema. Raw: the SELECT * FROM pages of both lists (read as Pages for pageRole()). Port an upstream SQL change into the query; the column names are the SQL's."
     },
@@ -7656,7 +7656,8 @@
         "spaceCardValues"
       ],
       "to": [
-        "modules/workspaces/subspaces.ts"
+        "modules/workspaces/subspaces.ts",
+        "modules/documents/space-card-values.ts"
       ],
       "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts); spaceProperty() and setParent() (new) are the repeated page_property_defs check and parent_id/version update. Raw: every SELECT * FROM spaces and pages (read as Spaces and Pages; storedDescendants' sql.jsonValues() list). Port an upstream SQL change into the query; the column names are the SQL's. emptyIntoParent is cut verbatim into modules/workspaces/subspace-empty.ts and storedDescendants into modules/workspaces/subspace-descendants.ts (redirects.json); subspaces.ts re-exports both and imports storedDescendants back for its own walks. emptyIntoParent's protected-pages check reads requireProtectedMovable from modules/workspaces/protected-move.ts. emptyIntoParent maps the tags and properties of the moved pages through the same registry (mapForeignMeta in modules/api/space-content-steps.ts: moveForeignMeta, then applyMovePlan with the plan \"auto\", in this order), so subspace-empty.ts does not import meta-scope-server. Use schema inputs, check encryption on the queried rows and type property JSON. Keep hierarchy, access and lock checks in place."
     },
@@ -17128,7 +17129,6 @@
       "from": "modules/scheduling/ui/meeting-wizard.tsx",
       "names": [
         "FreeBusy",
-        "remindText",
         "ZoneSelect",
         "Line",
         "WhenStep",
@@ -17165,16 +17165,6 @@
         "modules/scheduling/ui/meeting-answers.tsx"
       ],
       "note": "Invitation is the type publicInvitation returns (import type); ask is meet-page.ts's, shared with guest-meeting.tsx; the answer buttons and the vote select are meeting-answers.tsx."
-    },
-    {
-      "from": "modules/scheduling/ui/guest-meeting.tsx",
-      "names": [
-        "ask"
-      ],
-      "to": [
-        "modules/scheduling/ui/meet-page.ts"
-      ],
-      "note": "ask is meet-page.ts's, shared with invitation-answer.tsx."
     },
     {
       "from": "modules/scheduling/commands.ts",
@@ -17364,7 +17354,6 @@
         "readDocx",
         "PREVIEWED",
         "readOffice",
-        "fileBytes",
         "previewable",
         "imagesOf",
         "officePreviewResponse",
@@ -17375,7 +17364,7 @@
         "modules/viewers/stored-preview.ts",
         "modules/viewers/ooxml-zip.ts"
       ],
-      "note": "Untangle (viewers): as html-preview.ts (previewLimit/readStored/PREVIEW_HEADERS); the kinds the preview shows are checked once (previewedKind, which replaces PREVIEWED and previewable); the main part is mainPart of ooxml-zip.ts; the recent-pictures cache is written once (remember); the byte caps are no longer exported (nothing outside reads them)."
+      "note": "Use the shared preview limits, headers and file-kind check. Read individual images directly from the stored file with the bounded OOXML reader."
     },
     {
       "from": "modules/viewers/sheet-xlsx.ts",
@@ -44936,14 +44925,14 @@
       "note": "Validate quota role IDs with isOneOf in the shared model and quota target check."
     },
     {
-      "from": "modules/app-shell/frame-tabs.ts",
+      "from": "modules/settings-kit/frame-tabs.ts",
       "names": [
         "isGroupColor",
         "groupName",
         "restore"
       ],
       "to": [
-        "modules/app-shell/frame-tabs.ts"
+        "modules/settings-kit/frame-tabs.ts"
       ],
       "note": "Compare the input directly with each entry in GROUP_COLORS using strict equality without a cast. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
     },
@@ -54799,8 +54788,7 @@
       "from": "modules/calendar/calendar-sync.ts",
       "names": [
         "connectCalDav",
-        "listExternalCalendars",
-        "syncOwnMapping"
+        "listExternalCalendars"
       ],
       "to": [
         "modules/calendar/calendar-sync.ts"
@@ -59775,8 +59763,7 @@
     {
       "from": "modules/databases/row-trash.ts",
       "names": [
-        "Payload",
-        "trashedRole"
+        "Payload"
       ],
       "to": [
         "modules/databases/trashed-role.ts"
@@ -76382,7 +76369,7 @@
         "modules/app-shell/ui/frame-tabs.tsx",
         "modules/app-shell/ui/sidebar-tools.tsx",
         "modules/app-shell/ui/page-context-menu.tsx",
-        "modules/workspaces/ui/subspace-menu.tsx"
+        "modules/app-shell/ui/space-menu.tsx"
       ],
       "note": "Tailwind: this rule was re-implemented as utilities in the listed components.",
       "inlineUtilities": true
@@ -76987,12 +76974,12 @@
       "note": "Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
     },
     {
-      "from": "modules/app-shell/split-tree.ts",
+      "from": "modules/shared/split-tree.ts",
       "names": [
         "parseTree"
       ],
       "to": [
-        "modules/app-shell/split-tree.ts"
+        "modules/shared/split-tree.ts"
       ],
       "note": "Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof)."
     },
@@ -82073,13 +82060,13 @@
       "note": "The fork updates feedback to check declared types at their source."
     },
     {
-      "from": "modules/app-shell/frame-tabs.ts",
+      "from": "modules/settings-kit/frame-tabs.ts",
       "names": [
         "tabSteps",
         "restore"
       ],
       "to": [
-        "modules/app-shell/frame-tabs.ts"
+        "modules/settings-kit/frame-tabs.ts"
       ],
       "note": "The fork updates frame-tabs to use inferred types and checked values at the assertion sites."
     },
@@ -82117,12 +82104,12 @@
       "note": "The fork updates pane-scroll to use inferred types and checked values at the assertion sites."
     },
     {
-      "from": "modules/app-shell/split-tree.ts",
+      "from": "modules/shared/split-tree.ts",
       "names": [
         "parseTree"
       ],
       "to": [
-        "modules/app-shell/split-tree.ts"
+        "modules/shared/split-tree.ts"
       ],
       "note": "The fork updates split-tree to validate values before consuming them."
     },
@@ -109662,16 +109649,6 @@
       "note": "Sync fd6f308e: Lint: rows are typed as Row."
     },
     {
-      "from": "modules/workspaces/ui/subspace-menu.tsx",
-      "names": [
-        "SubspaceMenu"
-      ],
-      "to": [
-        "modules/workspaces/ui/subspace-menu.tsx"
-      ],
-      "note": "Sync fd6f308e: Tailwind: the anchor is utilities."
-    },
-    {
       "from": "modules/workspaces/workspace-live.ts",
       "names": [
         "watchers"
@@ -116972,7 +116949,7 @@
       "note": "Use the file type inferred from readableFile and pick output metadata from StoredFile."
     },
     {
-      "from": "modules/documents/block-plain-text.ts",
+      "from": "modules/document-model/block-plain-text.ts",
       "names": [
         "itemText",
         "rowText",
@@ -116981,7 +116958,7 @@
         "chosenBlocksText"
       ],
       "to": [
-        "modules/documents/block-plain-text.ts"
+        "modules/document-model/block-plain-text.ts"
       ],
       "note": "Only keyboard shortcuts add generated bullet markers in plain text. Preserve authored hyphens, ordered and task markers, and indentation."
     },
@@ -117213,6 +117190,3081 @@
         "modules/ui/ui/file-content.ts"
       ],
       "note": "Takes w=640 off when it adds the version mark, so a replaced photo is loaded as the original: a service worker of a release without small pictures then updates or removes the kept copy."
+    },
+    {
+      "from": "modules/api/api.ts",
+      "names": [
+        "pageCommentReactions"
+      ],
+      "to": [
+        "modules/api/page-data.ts"
+      ],
+      "note": "Drizzle: page reactions batched for visible comments with the users join in the page-data split."
+    },
+    {
+      "from": "modules/api/row-window.ts",
+      "names": [
+        "viewOrder"
+      ],
+      "to": [
+        "modules/databases/view-rows.ts"
+      ],
+      "note": "Use the fork’s shared view query, including searchIn and typed labels, for the worker and PDF."
+    },
+    {
+      "from": "modules/databases/database-settings.ts",
+      "names": [
+        "parsedSettings"
+      ],
+      "to": [
+        "modules/shared/database-settings-schema.ts"
+      ],
+      "note": "Re-export the same parser already used by database-settings-store."
+    },
+    {
+      "from": "modules/database-model/field-required.ts",
+      "names": [
+        "withRule"
+      ],
+      "to": [
+        "modules/record-access/required-rules.ts"
+      ],
+      "note": "Remove hidden condition fields by copying typed properties. Avoid an upward import from record permissions."
+    },
+    {
+      "from": "modules/databases/ui/record-template-menu.tsx",
+      "names": [
+        "RecordTemplateMenu"
+      ],
+      "to": [
+        "modules/databases/ui/record-template-menu.tsx"
+      ],
+      "note": "Keep K-Note’s New template and sidebar shortcut actions in the menu footer."
+    },
+    {
+      "from": "modules/databases/ui/checklist-input.tsx",
+      "names": [
+        "ChecklistInput",
+        "ItemText"
+      ],
+      "to": [
+        "modules/databases/ui/checklist-input.tsx"
+      ],
+      "note": "Keep checklist row keys in state and retain the last submitted value through the fork’s subscription hooks."
+    },
+    {
+      "from": "modules/workspaces/row-trash-head.ts",
+      "names": [
+        "trashHead",
+        "readTrashHead"
+      ],
+      "to": [
+        "modules/workspaces/row-trash-head.ts"
+      ],
+      "note": "Use typed stored row metadata and the same sub-page data as the access checks."
+    },
+    {
+      "from": "modules/api/space-move.ts",
+      "names": [
+        "changeOf"
+      ],
+      "to": [
+        "modules/api/space-move.ts"
+      ],
+      "note": "Use the fork’s write generation for priming membership reads so stale results are skipped."
+    },
+    {
+      "from": "modules/api/openapi.ts",
+      "names": [
+        "shareSchemas",
+        "operation",
+        "openApiDocument"
+      ],
+      "to": [
+        "modules/api/openapi.ts"
+      ],
+      "note": "Deduplicate JSON schemas inside operations while retaining the typed OpenAPI paths and schema map used by the API docs."
+    },
+    {
+      "from": "modules/databases/ui/record-transfer.tsx",
+      "names": [
+        "RecordMenu"
+      ],
+      "to": [
+        "modules/databases/ui/record-transfer.tsx"
+      ],
+      "note": "Keep the table actions and keyboard hints with the shared order for reminder, copy, move and trash."
+    },
+    {
+      "from": "modules/calls/store.ts",
+      "names": [
+        "staleBefore",
+        "STARTED_AT"
+      ],
+      "to": [
+        "modules/calls/media-schema.ts"
+      ],
+      "note": "Use the typed process-global start time in the shared media schema so guest participants can apply the same cutoff without importing the call store."
+    },
+    {
+      "from": "modules/calls/ui/call-panel.tsx",
+      "names": [
+        "CallMenu"
+      ],
+      "to": [
+        "modules/calls/ui/call-panel.tsx"
+      ],
+      "note": "Keep the desktop popover and phone sheet spacing as utilities in the shared call menu."
+    },
+    {
+      "from": "modules/calendar/calendar-sync.ts",
+      "names": [
+        "takeTurn",
+        "renewTurn",
+        "giveBack",
+        "madeFrom",
+        "syncOnce",
+        "startOwnSync"
+      ],
+      "to": [
+        "modules/calendar/calendar-sync.ts"
+      ],
+      "note": "Drizzle: the mapping lease and progress are updated only for their run id. Keep the per-view retry rule."
+    },
+    {
+      "from": "modules/calendar/ui/calendar-sync-status.tsx",
+      "names": [
+        "SyncProgress"
+      ],
+      "to": [
+        "modules/calendar/ui/calendar-mapping-status.tsx"
+      ],
+      "note": "Keep the status and progress bar together with the import progress utilities."
+    },
+    {
+      "from": "modules/scheduling/ui/guest-answer.ts",
+      "names": [
+        "ask"
+      ],
+      "to": [
+        "modules/scheduling/ui/guest-answer.ts"
+      ],
+      "note": "Let the guest page cancel the request when the room changes."
+    },
+    {
+      "from": "modules/ui/ui/settings-draft.tsx",
+      "names": [
+        "DraftConflict",
+        "useReportDirty"
+      ],
+      "to": [
+        "modules/ui/ui/settings-draft.tsx"
+      ],
+      "note": "Keep the conflict panel spacing as utilities and notify the dialog using the fork’s subscription hook."
+    },
+    {
+      "from": "modules/files/ui/file-menu.tsx",
+      "names": [
+        "readableFile"
+      ],
+      "to": [
+        "modules/files/ui/file-menu.tsx"
+      ],
+      "note": "Display a generic copy failure without exposing URL details in the file menu."
+    },
+    {
+      "from": "modules/settings/ui/space-parent.tsx",
+      "names": [
+        "SpaceParentRow"
+      ],
+      "to": [
+        "modules/settings/ui/space-parent.tsx"
+      ],
+      "note": "Cancel requests for the previous space through useAbortableTask."
+    },
+    {
+      "from": "modules/calendar/ui/calendar-sync-status.tsx",
+      "names": [
+        "useSyncFollow"
+      ],
+      "to": [
+        "modules/calendar/ui/calendar-sync-status.tsx"
+      ],
+      "note": "Use the live ref and subscription hooks for the calendar signal."
+    },
+    {
+      "from": "modules/mail/mail-fetch.ts",
+      "names": [
+        "attachmentFolder"
+      ],
+      "to": [
+        "modules/mail/mail-fetch.ts"
+      ],
+      "note": "Create attachments through the registered command runner and validate its response with Zod."
+    },
+    {
+      "from": "modules/mail/ui/server-fetch.ts",
+      "names": [
+        "installServerFetchSync"
+      ],
+      "to": [
+        "modules/mail/ui/server-fetch.ts"
+      ],
+      "note": "Narrow the server response before installation."
+    },
+    {
+      "from": "modules/import-export/ui/record-export.tsx",
+      "names": [
+        "useRecordExports"
+      ],
+      "to": [
+        "modules/import-export/ui/record-export.tsx"
+      ],
+      "note": "Accept a local RecordExportItem so the export module does not import its caller."
+    },
+    {
+      "names": [
+        "sources",
+        "withCopiesAhead",
+        "copiesAhead"
+      ],
+      "to": [
+        "modules/api/copy-ahead.ts"
+      ],
+      "note": "Type the copy planner and command body with CommandRunner and the fork’s page-tree copy plans.",
+      "from": "modules/api/copy-ahead.ts"
+    },
+    {
+      "names": [
+        "filterRule",
+        "sharedSchemas"
+      ],
+      "to": [
+        "modules/api/openapi.ts"
+      ],
+      "note": "Use the fork’s Zod filter and toolbar schemas, with typed JSON Schema properties and required fields.",
+      "from": "modules/api/openapi.ts"
+    },
+    {
+      "names": [
+        "stateKey",
+        "orders",
+        "keptOrder"
+      ],
+      "to": [
+        "modules/api/row-window.ts"
+      ],
+      "note": "Build the cache key from typed page and view inputs, using the shared viewOrder arguments and the fork’s worker interface.",
+      "from": "modules/api/row-window.ts"
+    },
+    {
+      "names": [
+        "spaceMoveCheck"
+      ],
+      "to": [
+        "modules/api/space-move.ts"
+      ],
+      "note": "Validate the command as a Zod input before checking the destination and access changes.",
+      "from": "modules/api/space-move.ts"
+    },
+    {
+      "names": [
+        "fromGoogle",
+        "pushPlan",
+        "removeEvent"
+      ],
+      "to": [
+        "modules/calendar/calendar-sync.ts"
+      ],
+      "note": "Read records through Drizzle, use the fork’s syncedFieldsIn helper, and keep Google’s optional plain description.",
+      "from": "modules/calendar/calendar-sync.ts"
+    },
+    {
+      "names": [
+        "FirstSync",
+        "DoneView"
+      ],
+      "to": [
+        "modules/calendar/ui/calendar-wizard.tsx"
+      ],
+      "note": "Show sync progress with K-Note text, Tailwind layout and subscription cleanup when the wizard closes.",
+      "from": "modules/calendar/ui/calendar-wizard.tsx"
+    },
+    {
+      "names": [
+        "fields"
+      ],
+      "to": [
+        "modules/calls/meetings.ts"
+      ],
+      "note": "Use the shared meeting limits and allow the all-day morning reminder in the meeting schema.",
+      "from": "modules/calls/meetings.ts"
+    },
+    {
+      "names": [
+        "followCall",
+        "myCalls"
+      ],
+      "to": [
+        "modules/calls/store.ts"
+      ],
+      "note": "Use the typed call view response and handle errors when sending initial state to a reconnected client.",
+      "from": "modules/calls/store.ts"
+    },
+    {
+      "names": [
+        "OtherDeviceCall"
+      ],
+      "to": [
+        "modules/calls/ui/other-device-call.tsx"
+      ],
+      "note": "Use the existing call subscription and cleanup, and enlarge the close button’s touch area.",
+      "from": "modules/calls/ui/other-device-call.tsx"
+    },
+    {
+      "names": [
+        "listFields"
+      ],
+      "to": [
+        "modules/database-model/card-fields.ts"
+      ],
+      "note": "Use the record’s cell type when choosing visible card properties.",
+      "from": "modules/database-model/card-fields.ts"
+    },
+    {
+      "names": [
+        "conditions"
+      ],
+      "to": [
+        "modules/record-access/required-rules.ts"
+      ],
+      "note": "The condition walker stays with ruleFieldIds so access checks can remove hidden rules without loading the database model.",
+      "from": "modules/database-model/field-required.ts"
+    },
+    {
+      "names": [
+        "requiredIn",
+        "changeRequiredRules",
+        "copiedRequiredRules",
+        "cleanRequired",
+        "settledRules"
+      ],
+      "to": [
+        "modules/database-model/field-required.ts"
+      ],
+      "note": "Use typed record cells, preserve the field subtype during rule changes, and check conditional rules before settling them.",
+      "from": "modules/database-model/field-required.ts"
+    },
+    {
+      "names": [
+        "withRequiredProperties",
+        "surveyRequired",
+        "answeredCells"
+      ],
+      "to": [
+        "modules/database-model/form-settings.ts"
+      ],
+      "note": "Preserve the form configuration type and validate the number cell before evaluating survey rules.",
+      "from": "modules/database-model/form-settings.ts"
+    },
+    {
+      "names": [
+        "parsed"
+      ],
+      "to": [
+        "modules/database-model/related-data.ts"
+      ],
+      "note": "Parse stored cells into the fork’s typed Row before applying visibility checks.",
+      "from": "modules/database-model/related-data.ts"
+    },
+    {
+      "names": [
+        "Context",
+        "comparesText",
+        "listedIds",
+        "rollupChoices",
+        "recordTitle"
+      ],
+      "to": [
+        "modules/database-model/rollup-records.ts"
+      ],
+      "note": "Accept slim linked records and only use text IDs from relation cells for rollup choices and titles.",
+      "from": "modules/database-model/rollup-records.ts"
+    },
+    {
+      "names": [
+        "CollectionEditor",
+        "OPS"
+      ],
+      "to": [
+        "modules/database-model/ui/collection-editor.tsx"
+      ],
+      "note": "Use the fork’s typed collection command and preview handling, and narrow the property kind before looking up operators.",
+      "from": "modules/database-model/ui/collection-editor.tsx"
+    },
+    {
+      "names": [
+        "withPageRows"
+      ],
+      "to": [
+        "modules/database-model/ui/page-rows.ts"
+      ],
+      "note": "Merge related records through the typed page response and remove a consumed delta without mutating the response.",
+      "from": "modules/database-model/ui/page-rows.ts"
+    },
+    {
+      "names": [
+        "Copy",
+        "SETTINGS",
+        "NEEDS_FIELD",
+        "copiedRule",
+        "copyDatabaseSettings",
+        "viewsWithout"
+      ],
+      "to": [
+        "modules/databases/database-copy.ts"
+      ],
+      "note": "Use the typed database settings and cell remapper when copying rules and removing inaccessible fields from views.",
+      "from": "modules/databases/database-copy.ts"
+    },
+    {
+      "names": [
+        "updateRecords"
+      ],
+      "to": [
+        "modules/databases/import-update.ts"
+      ],
+      "note": "Use typed record cells for the previous values and a copy of the submitted cells during imports.",
+      "from": "modules/databases/import-update.ts"
+    },
+    {
+      "names": [
+        "pageValues"
+      ],
+      "to": [
+        "modules/databases/page-to-record-values.ts"
+      ],
+      "note": "Check the document content before reading carried lists and keep typed property values for conversion to a record.",
+      "from": "modules/databases/page-to-record-values.ts"
+    },
+    {
+      "names": [
+        "runtime",
+        "background"
+      ],
+      "to": [
+        "modules/databases/record-previews.ts"
+      ],
+      "note": "Keep the preview queue on a typed process global, shared by all module copies, without a separate runtime alias.",
+      "from": "modules/databases/record-previews.ts"
+    },
+    {
+      "names": [
+        "recordBacklinks"
+      ],
+      "to": [
+        "modules/databases/relation-backlinks.ts"
+      ],
+      "note": "Omit a missing record ID when reporting backlinks to a page.",
+      "from": "modules/databases/relation-backlinks.ts"
+    },
+    {
+      "names": [
+        "Place",
+        "places",
+        "sortData"
+      ],
+      "to": [
+        "modules/databases/row-order-server.ts"
+      ],
+      "note": "Read only the columns needed for sorting and use the typed row projection for the permission check.",
+      "from": "modules/databases/row-order-server.ts"
+    },
+    {
+      "names": [
+        "bulkRows"
+      ],
+      "to": [
+        "modules/databases/row-queue.ts"
+      ],
+      "note": "Check the bulk command’s rows before applying per-record queueing.",
+      "from": "modules/databases/row-queue.ts"
+    },
+    {
+      "names": [
+        "SprintForm"
+      ],
+      "to": [
+        "modules/databases/ui/database-sprints.tsx"
+      ],
+      "note": "Use the fork’s form layout and pass unsaved sprint edits to the dialog’s dirty state.",
+      "from": "modules/databases/ui/database-sprints.tsx"
+    },
+    {
+      "names": [
+        "FieldRequiredEditor",
+        "RequiredWhen"
+      ],
+      "to": [
+        "modules/databases/ui/field-required.tsx"
+      ],
+      "note": "Use member profiles, a complete filter view and Tailwind controls for editing required-property conditions.",
+      "from": "modules/databases/ui/field-required.tsx"
+    },
+    {
+      "names": [
+        "fileMenu"
+      ],
+      "to": [
+        "modules/files/ui/file-menu.tsx"
+      ],
+      "note": "Keep the common file menu in files with typed context menu items and explicit handling of action objects.",
+      "from": "modules/files/ui/file-menu.tsx"
+    },
+    {
+      "names": [
+        "refused"
+      ],
+      "to": [
+        "modules/databases/ui/linked-database.tsx"
+      ],
+      "note": "Distinguish permanent API refusals from transient failures using ApiError.",
+      "from": "modules/databases/ui/linked-database.tsx"
+    },
+    {
+      "names": [
+        "OptionColorList"
+      ],
+      "to": [
+        "modules/databases/ui/option-color-list.tsx"
+      ],
+      "note": "Use the list item for keyboard reordering and preserve the existing color controls and layout utilities.",
+      "from": "modules/databases/ui/option-color-list.tsx"
+    },
+    {
+      "names": [
+        "RecordData"
+      ],
+      "to": [
+        "modules/databases/ui/related-record.tsx"
+      ],
+      "note": "Use the fork’s app unlock and protected page lock types when opening a linked record.",
+      "from": "modules/databases/ui/related-record.tsx"
+    },
+    {
+      "names": [
+        "useTicketPreview"
+      ],
+      "to": [
+        "modules/databases/ui/ticket-numbers.tsx"
+      ],
+      "note": "Cancel superseded ticket previews and avoid restarting a request for an unchanged source.",
+      "from": "modules/databases/ui/ticket-numbers.tsx"
+    },
+    {
+      "names": [
+        "useTimelineFrame"
+      ],
+      "to": [
+        "modules/databases/ui/timeline-frame.tsx"
+      ],
+      "note": "Use the fork’s live refs and layout hooks for scrolling, zoom and DOM measurements.",
+      "from": "modules/databases/ui/timeline-frame.tsx"
+    },
+    {
+      "names": [
+        "remindedPeople",
+        "remind",
+        "allDayReminders"
+      ],
+      "to": [
+        "modules/scheduling/reminders.ts"
+      ],
+      "note": "Use Drizzle to read recipients, insert typed notifications, and reserve the recipient’s local day once per meeting.",
+      "from": "modules/scheduling/reminders.ts"
+    },
+    {
+      "names": [
+        "MailClientSettings"
+      ],
+      "to": [
+        "modules/settings/ui/admin/mail-client.tsx"
+      ],
+      "note": "Keep the administration links’ wrapping and spacing utilities.",
+      "from": "modules/settings/ui/admin/mail-client.tsx"
+    },
+    {
+      "from": "modules/document-model/document-server.ts",
+      "names": [
+        "savedHtml",
+        "stateHtml"
+      ],
+      "to": [
+        "modules/document-model/document-server.ts"
+      ],
+      "note": "Cache only block arrays from Yjs and type the copied fragments as strings. Fall back to cleaning the full document for other inputs."
+    },
+    {
+      "from": "modules/document-model/markdown.ts",
+      "names": [
+        "blockLabel"
+      ],
+      "to": [
+        "modules/document-model/markdown.ts"
+      ],
+      "note": "Check the node name against own label entries before looking up the Markdown fallback. Keep distinct labels for both discovery lists."
+    },
+    {
+      "from": "modules/document-model/page-blocks-text.ts",
+      "names": [
+        "blockOnly"
+      ],
+      "to": [
+        "modules/document-model/page-blocks-text.ts"
+      ],
+      "note": "Use the K-Note product name for placeholders when an export cannot render a live navigation block."
+    },
+    {
+      "from": "modules/document-model/page-blocks.ts",
+      "names": [
+        "libraryNavConfig"
+      ],
+      "to": [
+        "modules/document-model/page-blocks.ts"
+      ],
+      "note": "Parse library block settings with the shared Zod blockSettings reader."
+    },
+    {
+      "from": "modules/document-model/shared-live.ts",
+      "names": [
+        "touchLive"
+      ],
+      "to": [
+        "modules/document-model/shared-live.ts"
+      ],
+      "note": "Update the live share timestamp with the Drizzle shareLiveTable query."
+    },
+    {
+      "from": "modules/document-model/tab-look.ts",
+      "names": [
+        "tabColor"
+      ],
+      "to": [
+        "modules/document-model/tab-look.ts"
+      ],
+      "note": "Resolve tab colours by matching the shared palette, which also narrows the stored value."
+    },
+    {
+      "from": "modules/document-model/tabs-view.ts",
+      "names": [
+        "tabNodeView"
+      ],
+      "to": [
+        "modules/document-model/tabs-view.ts"
+      ],
+      "note": "Check that the rendered tab is an element before inserting a custom icon."
+    },
+    {
+      "from": "modules/document-model/text-links.ts",
+      "names": [
+        "runtime"
+      ],
+      "to": [
+        "modules/document-model/text-links.ts"
+      ],
+      "note": "Keep the shared drain promise on the typed globalThis object used by the fork."
+    },
+    {
+      "from": "modules/document-model/toggle-view.ts",
+      "names": [
+        "undoInTitle"
+      ],
+      "to": [
+        "modules/document-model/toggle-view.ts"
+      ],
+      "note": "Guard focus restoration after native undo by checking that the restored title is an HTML element."
+    },
+    {
+      "from": "modules/document-model/block-plain-text.ts",
+      "names": [
+        "selectionText"
+      ],
+      "to": [
+        "modules/document-model/block-plain-text.ts"
+      ],
+      "note": "Walk the selected ProseMirror fragment with forEach to collect plain-text rows."
+    },
+    {
+      "from": "modules/documents/code-highlight-plugin.ts",
+      "names": [
+        "codeHighlightPlugin"
+      ],
+      "to": [
+        "modules/documents/code-highlight-plugin.ts"
+      ],
+      "note": "Clear the pending grammar request and report a failed editor refresh without leaving an unhandled rejection."
+    },
+    {
+      "from": "modules/documents/discovery-lists-server.ts",
+      "names": [
+        "stored",
+        "linkedInProperties"
+      ],
+      "to": [
+        "modules/documents/discovery-lists-server.ts"
+      ],
+      "note": "Type stored discovery preferences as JSON. Validate database fields and cell maps before looking for linked records."
+    },
+    {
+      "from": "modules/documents/page-graph.ts",
+      "names": [
+        "pageGraph",
+        "storedFields",
+        "recordTitles"
+      ],
+      "to": [
+        "modules/documents/page-graph.ts"
+      ],
+      "note": "Use storedFieldsSchema and the fork’s JSON value schema to read fields and record titles. Retain whole page rows for permission checks."
+    },
+    {
+      "from": "modules/documents/page-properties-server.ts",
+      "names": [
+        "pageValue",
+        "portableMeta"
+      ],
+      "to": [
+        "modules/documents/page-properties-server.ts"
+      ],
+      "note": "Read a page property with Drizzle. Preserve the portable metadata types and optional tag and relation settings."
+    },
+    {
+      "from": "modules/documents/page-property-links.ts",
+      "names": [
+        "pseudoPage",
+        "pageLinks",
+        "titleOnly",
+        "linkableRecords"
+      ],
+      "to": [
+        "modules/documents/page-property-links.ts"
+      ],
+      "note": "Give page and row projections the required fields with neutral defaults. Return only the permitted title cells and parse stored cell maps before checking visibility."
+    },
+    {
+      "from": "modules/documents/page-tree.ts",
+      "names": [
+        "readSources"
+      ],
+      "to": [
+        "modules/documents/page-tree.ts"
+      ],
+      "note": "Read database fields through Drizzle and storedFieldsSchema. Keep full stored rows for copying after the access check."
+    },
+    {
+      "from": "modules/documents/query-block-server.ts",
+      "names": [
+        "docTaskConditions"
+      ],
+      "to": [
+        "modules/documents/query-block-server.ts"
+      ],
+      "note": "Express task filters with the fork’s Drizzle table and column definitions."
+    },
+    {
+      "from": "modules/documents/ui/discovery-groups.tsx",
+      "names": [
+        "DiscoveryGroups"
+      ],
+      "to": [
+        "modules/documents/ui/discovery-groups.tsx"
+      ],
+      "note": "Keep the K-Note related-pages toggle utilities for grouped discovery lists."
+    },
+    {
+      "from": "modules/documents/ui/format-menus.tsx",
+      "names": [
+        "FormatMenuContent",
+        "ColourItems"
+      ],
+      "to": [
+        "modules/documents/ui/format-menus.tsx"
+      ],
+      "note": "Check the event target before handling a selected action and keep the K-Note colour menu utilities."
+    },
+    {
+      "from": "modules/documents/ui/graph-layout-worker.ts",
+      "names": [
+        "scope"
+      ],
+      "to": [
+        "modules/documents/ui/graph-layout-worker.ts"
+      ],
+      "note": "Type the worker message payload directly on self.onmessage and send the positions through self.postMessage."
+    },
+    {
+      "from": "modules/documents/ui/graph-options.tsx",
+      "names": [
+        "GraphOptions",
+        "PlaceList"
+      ],
+      "to": [
+        "modules/documents/ui/graph-options.tsx"
+      ],
+      "note": "Use the fork’s Select control, validate the journal day mode and preserve graph filter label utilities."
+    },
+    {
+      "from": "modules/documents/ui/library-nav.tsx",
+      "names": [
+        "LibraryNavView",
+        "LibraryNavSettings"
+      ],
+      "to": [
+        "modules/documents/ui/library-nav.tsx"
+      ],
+      "note": "Set the block title before paint, subscribe to library settings loads and retain the fork’s book list utilities."
+    },
+    {
+      "from": "modules/documents/ui/library-parts.tsx",
+      "names": [
+        "BookCard",
+        "Contents",
+        "ContentsPage"
+      ],
+      "to": [
+        "modules/documents/ui/library-parts.tsx"
+      ],
+      "note": "Keep the fork’s book cover, contents list and page count utilities alongside the upstream navigation behavior."
+    },
+    {
+      "from": "modules/documents/ui/library-view.tsx",
+      "names": [
+        "Subspaces",
+        "WhoCanSee"
+      ],
+      "to": [
+        "modules/documents/ui/library-view.tsx"
+      ],
+      "note": "Use K-Note subspace card and visibility note utilities."
+    },
+    {
+      "from": "modules/documents/ui/linked-sub-pages.tsx",
+      "names": [
+        "SubPageFold"
+      ],
+      "to": [
+        "modules/documents/ui/linked-sub-pages.tsx"
+      ],
+      "note": "Preserve the related-pages toggle and heading utilities on collapsible linked records."
+    },
+    {
+      "from": "modules/documents/ui/page-blocks-node.tsx",
+      "names": [
+        "blockView"
+      ],
+      "to": [
+        "modules/documents/ui/page-blocks-node.tsx"
+      ],
+      "note": "Delegate the node view’s event boundary to the fork’s nodeViewStopsEvent helper."
+    },
+    {
+      "from": "modules/documents/ui/page-graph.tsx",
+      "names": [
+        "keptPlaces",
+        "LegendLine"
+      ],
+      "to": [
+        "modules/documents/ui/page-graph.tsx"
+      ],
+      "note": "Validate stored graph choices before filtering ids and keep the legend stroke independent of zoom."
+    },
+    {
+      "from": "modules/documents/ui/page-linked-sub-pages.tsx",
+      "names": [
+        "PageLinkedSubPages"
+      ],
+      "to": [
+        "modules/documents/ui/page-linked-sub-pages.tsx"
+      ],
+      "note": "Supply the profile fields needed by the fork’s related-record dialog when opening a linked sub-page."
+    },
+    {
+      "from": "modules/documents/ui/page-property-links.tsx",
+      "names": [
+        "useTarget",
+        "ids",
+        "LinkedValue",
+        "RecordChoice",
+        "LinkSettings"
+      ],
+      "to": [
+        "modules/documents/ui/page-property-links.tsx"
+      ],
+      "note": "Use a subscription for the target load, validate relation ids and aggregates, and pass JSON changes to the fork’s property editors."
+    },
+    {
+      "from": "modules/documents/ui/subspace-overview.tsx",
+      "names": [
+        "Wiki"
+      ],
+      "to": [
+        "modules/documents/ui/subspace-overview.tsx"
+      ],
+      "note": "Retain the fork’s wiki subspace card utilities."
+    },
+    {
+      "from": "modules/documents/ui/tabs-tools.tsx",
+      "names": [
+        "TabsTools"
+      ],
+      "to": [
+        "modules/documents/ui/tabs-tools.tsx"
+      ],
+      "note": "Subscribe to the typed tab menu event and synchronize its owner before paint. Use the fork’s BlockMenu and icon picker."
+    },
+    {
+      "from": "modules/documents/ui/unlinked-mentions.tsx",
+      "names": [
+        "MentionList"
+      ],
+      "to": [
+        "modules/documents/ui/unlinked-mentions.tsx"
+      ],
+      "note": "Report linking errors with documentError and keep the unlinked mention label utilities."
+    },
+    {
+      "from": "modules/document-model/native-undo.ts",
+      "names": [
+        "keepNativeRedo",
+        "NativeUndo"
+      ],
+      "to": [
+        "modules/document-model/native-undo.ts"
+      ],
+      "note": "Access the editor observer through an optional typed property and narrow input targets before routing browser undo."
+    },
+    {
+      "from": "modules/journal/ui/journal-heatmap.tsx",
+      "names": [
+        "JournalHeatmap"
+      ],
+      "to": [
+        "modules/journal/ui/journal-heatmap.tsx"
+      ],
+      "note": "Reset the shown period and focus when the open day changes. Measure scrolling before paint and guard the keyboard target."
+    },
+    {
+      "from": "modules/journal/ui/journal-list.tsx",
+      "names": [
+        "JournalList",
+        "propertyValue",
+        "DayRow"
+      ],
+      "to": [
+        "modules/journal/ui/journal-list.tsx"
+      ],
+      "note": "Use layout synchronization to focus a jump destination. Render typed property values and preserve K-Note day row utilities."
+    },
+    {
+      "from": "modules/journal/ui/journal-overview-settings.tsx",
+      "names": [
+        "JournalOverviewPanel"
+      ],
+      "to": [
+        "modules/journal/ui/journal-overview-settings.tsx"
+      ],
+      "note": "Use the fork’s settings controls and source list utilities for per-journal overview choices."
+    },
+    {
+      "from": "modules/notebooks/notebook.ts",
+      "names": [
+        "notebookData"
+      ],
+      "to": [
+        "modules/notebooks/notebook.ts"
+      ],
+      "note": "Return recognized handwriting only when present and read the notebook revision through notebook-read."
+    },
+    {
+      "from": "modules/notebooks/ui/ink/ink-menu.tsx",
+      "names": [
+        "InkMenu"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-menu.tsx"
+      ],
+      "note": "Use the fork’s subscription hook to release menu focus. Keyboard handling stays with useMenuKeys."
+    },
+    {
+      "from": "modules/pdf/ui/pdf-annotations.tsx",
+      "names": [
+        "AnnotatedDownload"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-annotations.tsx"
+      ],
+      "note": "Allow the viewer and the side panel to provide different button utilities for annotated downloads."
+    },
+    {
+      "from": "modules/ui/ui/pdf-page-size.ts",
+      "names": [
+        "useFirstPageSize"
+      ],
+      "to": [
+        "modules/ui/ui/pdf-page-size.ts"
+      ],
+      "note": "Pair a page-size request with its cleanup through the shared subscription hook."
+    },
+    {
+      "from": "modules/ui/ui/pdf-pages.tsx",
+      "names": [
+        "PdfPages",
+        "StackedPage"
+      ],
+      "to": [
+        "modules/ui/ui/pdf-pages.tsx"
+      ],
+      "note": "Use subscriptions for intersection observation, print and rendering cleanup, restore focus before paint and use the extracted PDF renderer and scroll parent."
+    },
+    {
+      "from": "modules/pdf/ui/pdf-panel.tsx",
+      "names": [
+        "PdfPanel"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-panel.tsx"
+      ],
+      "note": "Keep rename and version actions guarded by the fork’s viewer lifecycle and error handling."
+    },
+    {
+      "from": "modules/pdf/ui/pdf-viewer.tsx",
+      "names": [
+        "PdfViewerHost"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer.tsx"
+      ],
+      "note": "Use the fork’s subscription and effect event hooks to decorate static PDF blocks with the active locale."
+    },
+    {
+      "from": "modules/workspaces/permissions.ts",
+      "names": [
+        "primePeople",
+        "CallShare",
+        "primePageRoles",
+        "PageLink"
+      ],
+      "to": [
+        "modules/workspaces/permissions.ts"
+      ],
+      "note": "Use the fork’s workspace-scoped grant keys, SQL dialect and generation-aware read memo. Match nullable stored page kinds and the local call-share role type."
+    },
+    {
+      "from": "modules/workspaces/subspaces.ts",
+      "names": [
+        "requireMovableSpace"
+      ],
+      "to": [
+        "modules/workspaces/subspaces.ts"
+      ],
+      "note": "Check the stored encryption flag on spaces before permitting a move."
+    },
+    {
+      "from": "modules/workspaces/workspace-lifecycle.ts",
+      "names": [
+        "copyableSpace"
+      ],
+      "to": [
+        "modules/workspaces/workspace-lifecycle.ts"
+      ],
+      "note": "Validate the command’s space id and version with Zod before duplicate-space access checks."
+    },
+    {
+      "from": "app/api/mail/fetch/handler.ts",
+      "names": [
+        "failure",
+        "handleGET",
+        "handlePOST"
+      ],
+      "to": [
+        "app/api/mail/fetch/handler.ts"
+      ],
+      "note": "Use K-Note's session, limited JSON reader and localized request handling, and register the command runner for private attachment folders."
+    },
+    {
+      "from": "modules/workspaces/tab-sets-server.ts",
+      "names": [
+        "tabSetCreateInput",
+        "tabSetUpdateInput",
+        "parse",
+        "stored",
+        "createTabSet",
+        "updateTabSet",
+        "deleteTabSet",
+        "archived",
+        "importTabSets"
+      ],
+      "to": [
+        "modules/workspaces/tab-sets-server.ts"
+      ],
+      "note": "Validate layouts as JSON values and check page access in the workspace before saving or restoring a tab set."
+    },
+    {
+      "from": "modules/settings-kit/tab-sets.ts",
+      "names": [
+        "cleanTabSet",
+        "shapeOf",
+        "contents",
+        "openTabSet"
+      ],
+      "to": [
+        "modules/settings-kit/tab-sets.ts"
+      ],
+      "note": "Use typed stored layouts, with arrangement preserving split directions and tab order for comparisons."
+    },
+    {
+      "from": "modules/app-shell/ui/app-quiet.ts",
+      "names": [
+        "reportQuietToApp"
+      ],
+      "to": [
+        "modules/app-shell/ui/app-quiet.ts"
+      ],
+      "note": "Report background mail quiet hours on status and visibility changes with an observed promise."
+    },
+    {
+      "from": "modules/app-shell/ui/frame-tabs.tsx",
+      "names": [
+        "readStored"
+      ],
+      "to": [
+        "modules/app-shell/ui/frame-tabs.tsx"
+      ],
+      "note": "Read the optional active tab set alongside the fork's stored split layout."
+    },
+    {
+      "from": "modules/app-shell/ui/space-menu.tsx",
+      "names": [
+        "SpaceMenu"
+      ],
+      "to": [
+        "modules/app-shell/ui/space-menu.tsx",
+        "modules/app-shell/ui/sidebar/sidebar-spaces.tsx"
+      ],
+      "note": "Preserve the fork's menu anchor utilities, sidebar selection, filter and customization actions while sharing space and sub-space commands."
+    },
+    {
+      "from": "modules/app-shell/ui/tab-sets.tsx",
+      "names": [
+        "TabSetsContext",
+        "saveTabSet",
+        "openTabSet",
+        "updateTabSet",
+        "deleteTabSet",
+        "TabSetsMenu"
+      ],
+      "to": [
+        "modules/app-shell/ui/tab-sets.tsx"
+      ],
+      "note": "Validate created ids and handle asynchronous menu actions through the shell's action error handler."
+    },
+    {
+      "from": "modules/app-shell/ui/workspace-app.tsx",
+      "names": [
+        "NO_TAB_SETS"
+      ],
+      "to": [
+        "modules/app-shell/ui/workspace-app.tsx",
+        "modules/app-shell/ui/palette-actions.ts"
+      ],
+      "note": "Supply the empty tab set list at each consumer in the shell and the command palette."
+    },
+    {
+      "from": "modules/import-export/ui/record-export.tsx",
+      "names": [
+        "useRecordExports"
+      ],
+      "to": [
+        "modules/import-export/ui/record-export.tsx"
+      ],
+      "note": "Give exported actions their own item type to avoid a dependency on the record screen."
+    },
+    {
+      "from": "modules/mail/ui/serial-mail-dialog.tsx",
+      "names": [
+        "ProgressView"
+      ],
+      "to": [
+        "modules/mail/ui/serial-mail-dialog.tsx"
+      ],
+      "note": "Announce serial mail progress in a layout sync and use the fork's error text utilities."
+    },
+    {
+      "from": "modules/mail/ui/server-fetch-settings.tsx",
+      "names": [
+        "stateText",
+        "ServerFetchSection"
+      ],
+      "to": [
+        "modules/mail/ui/server-fetch-settings.tsx"
+      ],
+      "note": "Use K-Note branding, form error utilities and explicit failure handlers for the server fetch controls."
+    },
+    {
+      "from": "modules/screens/ui/database-phone.tsx",
+      "names": [
+        "PhoneQuickAdd",
+        "PhoneRecordMenu"
+      ],
+      "to": [
+        "modules/screens/ui/database-phone.tsx"
+      ],
+      "note": "Keep K-Note form and sheet controls, focus the new menu level in a layout sync and retain phone-specific utilities."
+    },
+    {
+      "from": "modules/screens/ui/record-lists.tsx",
+      "names": [
+        "RelationBacklinks"
+      ],
+      "to": [
+        "modules/screens/ui/record-lists.tsx"
+      ],
+      "note": "Refresh the record's backlinks through useAbortableTask with the saved discovery settings as reload key."
+    },
+    {
+      "from": "modules/screens/ui/record-menu.tsx",
+      "names": [
+        "recordMenu",
+        "RecordContextMenu"
+      ],
+      "to": [
+        "modules/screens/ui/record-menu.tsx"
+      ],
+      "note": "Use the fork's open-as entries, dropdown adapter, focus restoration and context anchor utilities."
+    },
+    {
+      "from": "modules/screens/ui/record-over-host.tsx",
+      "names": [
+        "RecordOverHost"
+      ],
+      "to": [
+        "modules/screens/ui/record-over-host.tsx"
+      ],
+      "note": "Handle record events with useWindowListener, the shared member profiles and the fork's database refresh callback."
+    },
+    {
+      "from": "modules/ui/clock.ts",
+      "names": [
+        "reportDeviceZone"
+      ],
+      "to": [
+        "modules/ui/clock.ts"
+      ],
+      "note": "Report the device zone through a promise with an explicit rejection handler."
+    },
+    {
+      "from": "modules/ui/expand-viewer.ts",
+      "names": [
+        "imageItem"
+      ],
+      "to": [
+        "modules/ui/expand-viewer.ts"
+      ],
+      "note": "Carry an optional image MIME type using the fork's shared attachment viewer helpers."
+    },
+    {
+      "from": "modules/ui/ui/context-menu-sheet.tsx",
+      "names": [
+        "ContextMenuSheet"
+      ],
+      "to": [
+        "modules/ui/ui/context-menu-sheet.tsx"
+      ],
+      "note": "Use common action and level types, K-Note keyboard navigation and focus handling in the phone sheet."
+    },
+    {
+      "from": "modules/ui/ui/context-menu.tsx",
+      "names": [
+        "ContextMenuProps",
+        "SecondLevel"
+      ],
+      "to": [
+        "modules/ui/ui/context-menu.tsx"
+      ],
+      "note": "Support existing submenu and shortcut metadata alongside upstream menu levels and the fork's focus helpers."
+    },
+    {
+      "from": "modules/ui/ui/dialog-focus.ts",
+      "names": [
+        "returnFocus",
+        "useDialogFocus",
+        "ABOVE",
+        "useKeepFocus"
+      ],
+      "to": [
+        "modules/ui/ui/dialog-focus.ts"
+      ],
+      "note": "Keep typed editor focus restoration and subscribe to focus changes through the fork's effect helpers."
+    },
+    {
+      "from": "modules/ui/ui/layer-host.ts",
+      "names": [
+        "takeTextEscape"
+      ],
+      "to": [
+        "modules/ui/ui/layer-host.ts"
+      ],
+      "note": "Dispatch Escape to the editor's bound listeners without a cast of the callback receiver."
+    },
+    {
+      "from": "modules/ui/ui/live-source.ts",
+      "names": [
+        "browser"
+      ],
+      "to": [
+        "modules/ui/ui/live-source.ts"
+      ],
+      "note": "Adapt browser EventSource callbacks to the typed source interface."
+    },
+    {
+      "from": "modules/ui/ui/pdf-links.tsx",
+      "names": [
+        "PdfPageLinks",
+        "PdfOutlineList"
+      ],
+      "to": [
+        "modules/ui/ui/pdf-links.tsx"
+      ],
+      "note": "Use K-Note's utility classes for page links and PDF outline entries."
+    },
+    {
+      "from": "modules/ui/ui/print-page.ts",
+      "names": [
+        "printSource"
+      ],
+      "to": [
+        "modules/ui/ui/print-page.ts"
+      ],
+      "note": "Preserve K-Note's print and error handling while waiting for deferred PDF pages."
+    },
+    {
+      "from": "modules/ui/ui/print-ready.ts",
+      "names": [
+        "preparePrint",
+        "printReady"
+      ],
+      "to": [
+        "modules/ui/ui/print-ready.ts"
+      ],
+      "note": "Unregister print jobs through a cleanup callback and settle drawings with a time limit."
+    },
+    {
+      "from": "modules/ui/ui/reactions.tsx",
+      "names": [
+        "ReactionPicker"
+      ],
+      "to": [
+        "modules/ui/ui/reactions.tsx"
+      ],
+      "note": "Keep the fork's typed reactions and handle picker operations through the local UI helpers."
+    },
+    {
+      "from": "modules/ui/ui/step-dialog.tsx",
+      "names": [
+        "StepDialogProps"
+      ],
+      "to": [
+        "modules/ui/ui/step-dialog.tsx"
+      ],
+      "note": "Type asynchronous step submissions with the fork's shared command answer."
+    },
+    {
+      "from": "modules/ui/ui/suggest-aria.ts",
+      "names": [
+        "useAttribute"
+      ],
+      "to": [
+        "modules/ui/ui/suggest-aria.ts"
+      ],
+      "note": "Use the layout sync helper to keep the editor's active suggestion attributes up to date."
+    },
+    {
+      "from": "modules/ui/ui/toolbar-keys.ts",
+      "names": [
+        "useToolbarKeys"
+      ],
+      "to": [
+        "modules/ui/ui/toolbar-keys.ts"
+      ],
+      "note": "Attach toolbar key management with a typed callback ref."
+    },
+    {
+      "from": "modules/ui/ui/use-changed.ts",
+      "names": [
+        "useChanged"
+      ],
+      "to": [
+        "modules/ui/ui/use-changed.ts"
+      ],
+      "note": "Compare serialized form state against a snapshot that resets when the opening key changes."
+    },
+    {
+      "from": "modules/ui/ui/viewer-layer.tsx",
+      "names": [
+        "ViewerLayer"
+      ],
+      "to": [
+        "modules/ui/ui/viewer-layer.tsx"
+      ],
+      "note": "Mount viewers in the active modal with K-Note's focus restoration, layout sync and utility classes."
+    },
+    {
+      "from": "app/block-display.css",
+      "to": [
+        "app/block-display.css"
+      ],
+      "note": "Match the static fallback link after a filled inline PDF host for either display mode. Use the fork’s PDF shadow and white page colour. During printing suppress an empty canvas beside the prepared page image.",
+      "names": [
+        ".pdf-block:is([data-display=\"full\"], [data-display=\"pages\"]):has(.pdf-inline) > a",
+        ".pdf-stack-page",
+        ".pdf-stack-page[data-drawn]"
+      ]
+    },
+    {
+      "from": "app/columns-block.css",
+      "to": [
+        "app/columns-block.css"
+      ],
+      "note": "Retain the wider K-Note gutter for ordinary layouts and the editable focus outline. Four-column and nested layouts use the narrower gutter to keep all columns at normal page width.",
+      "names": [
+        ".editor-columns",
+        ".editor-column",
+        ".editor-columns:has(> .editor-column ~ .editor-column ~ .editor-column ~ .editor-column), .editor-columns:has(> .editor-columns-row > .editor-column ~ .editor-column ~ .editor-column ~ .editor-column)",
+        ".editor-column .editor-columns"
+      ]
+    },
+    {
+      "from": "app/tabs-block.css",
+      "to": [
+        "app/tabs-block.css"
+      ],
+      "note": "Use the configurable control radius on tabs. Tab actions use BlockMenu in TabsTools.",
+      "names": [
+        ".tabs-tab"
+      ]
+    },
+    {
+      "from": "app/page-properties.css",
+      "to": [
+        "app/page-properties.css"
+      ],
+      "note": "Use the K-Note control radius for inline tags.",
+      "names": [
+        ".tag-mention"
+      ]
+    },
+    {
+      "from": "app/page-blocks.css",
+      "to": [
+        "app/page-blocks.css"
+      ],
+      "note": "Apply the hover underline to both page links and the fork’s table of contents jump buttons on devices with hover.",
+      "names": [
+        "@media (hover: hover) › .page-list a:hover"
+      ]
+    },
+    {
+      "from": "app/database-phone.css",
+      "names": [
+        ".phone-tool-bar",
+        ".phone-tool-row",
+        ".phone-tool-pinned"
+      ],
+      "to": [
+        "app/database-phone.css",
+        "modules/screens/ui/database-phone.tsx"
+      ],
+      "note": "Use the K-Note action gap and utility classes for a scrolling flex row beside the pinned database menu."
+    },
+    {
+      "from": "modules/mail/ui/mail.css",
+      "names": [
+        ".mail-suggestions li[aria-selected=\"true\"]",
+        "@media (hover: hover) › .mail-suggestions li:hover"
+      ],
+      "to": [
+        "modules/mail/ui/mail.css"
+      ],
+      "note": "The fork's suggestion list uses div elements with option roles, including hover feedback only when hover is supported."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .icon-colors",
+        "@media (pointer: coarse) › .icon-color"
+      ],
+      "to": [
+        "modules/ui/ui/icon-library-picker.tsx"
+      ],
+      "note": "Use 32px swatches and 12px spacing on coarse pointers, with the hit area supplied by the global sheet."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .color-swatches",
+        "@media (pointer: coarse) › .toolbar-more .color-swatches"
+      ],
+      "to": [
+        "modules/documents/ui/format-menus.tsx",
+        "modules/documents/ui/text-menu.tsx",
+        "app/mobile-ux.css"
+      ],
+      "note": "Apply the touch grid to both palette components and allow five 44px swatches across the text menu."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .meeting-meta",
+        "@media (pointer: coarse) › .meeting-person button",
+        "@media (pointer: coarse) › .meeting-person button::after",
+        "@media (pointer: coarse) › .meeting-date input[type=\"date\"]",
+        "@media (pointer: coarse) › .meeting-tabs button",
+        "@media (pointer: coarse) › .meeting-bar-button"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx",
+        "app/mobile-ux.css"
+      ],
+      "note": "Keep the meeting chips compact and expand their hit areas, tabs, date input and transcript tools through pointer-coarse utilities."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .survey-outline li",
+        "@media (pointer: coarse) › .survey-outline-item",
+        "@media (pointer: coarse) › .survey-outline-actions",
+        "@media (pointer: coarse) › .survey-outline-actions .icon-button",
+        "@media (pointer: coarse) › .survey-accents"
+      ],
+      "to": [
+        "modules/forms/ui/survey-builder.tsx",
+        "app/mobile-ux.css"
+      ],
+      "note": "Wrap survey actions and accent colours with touch sizing in the utility-based builder."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .form-scale button"
+      ],
+      "to": [
+        "modules/forms/ui/form-questions.tsx"
+      ],
+      "note": "Use the touch control token on ordinary forms' scale buttons."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "names": [
+        "@media (pointer: coarse) › .journal-month-picker"
+      ],
+      "to": [
+        "modules/journal/ui/journal-nav.tsx"
+      ],
+      "note": "Size the journal picker with a coarse-pointer width utility constrained by the viewport."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) and (max-width: 600px) › .survey-scale"
+      ],
+      "to": [
+        "modules/forms/ui/survey-runner.tsx"
+      ],
+      "note": "The survey's grid utility reads the full scale count and switches to the half count on coarse pointers at sheet width."
+    },
+    {
+      "from": "modules/admin/recommendations.ts",
+      "names": [
+        "RecommendationInput",
+        "scaleUp",
+        "disk",
+        "memoryGrowth",
+        "restarts"
+      ],
+      "to": [
+        "modules/admin/recommendations.ts"
+      ],
+      "note": "Apply the typed monitoring snapshot and the fork’s resource limits when recommending changes."
+    },
+    {
+      "from": "modules/capture/library-capture.ts",
+      "names": [
+        "captureParent"
+      ],
+      "to": [
+        "modules/capture/library-capture.ts"
+      ],
+      "note": "Capture through the registered command runner to avoid importing the API from a feature."
+    },
+    {
+      "from": "modules/auth/ui/e2ee-store.ts",
+      "names": [
+        "prepareRecoveryKey"
+      ],
+      "to": [
+        "modules/auth/ui/e2ee-store.ts"
+      ],
+      "note": "Keep the fork’s recovery key state and typed response handling."
+    },
+    {
+      "from": "modules/auth/unconfirmed-deletion.ts",
+      "names": [
+        "warningMail"
+      ],
+      "to": [
+        "modules/auth/unconfirmed-deletion.ts"
+      ],
+      "note": "Use the fork’s mail sender and localized account warnings."
+    },
+    {
+      "from": "modules/chat/chat.ts",
+      "names": [
+        "reading"
+      ],
+      "to": [
+        "modules/chat/chat-access.ts"
+      ],
+      "note": "Read access is checked by mayReadChannel and the batch permission queries in chat-access."
+    },
+    {
+      "from": "modules/chat/ui/use-conversation.ts",
+      "names": [
+        "fetchLatest"
+      ],
+      "to": [
+        "modules/chat/ui/use-conversation.ts"
+      ],
+      "note": "Abort pagination when the conversation changes and preserve newer replies."
+    },
+    {
+      "from": "modules/encrypted-folders/ui/encrypted-folder-dialogs.tsx",
+      "names": [
+        "Preview",
+        "SecretPreview"
+      ],
+      "to": [
+        "modules/encrypted-folders/ui/encrypted-folder-dialogs.tsx"
+      ],
+      "note": "Show local previews in the existing viewer layer."
+    },
+    {
+      "from": "modules/encrypted-folders/ui/encrypted-folder.tsx",
+      "names": [
+        "EncryptedFolder"
+      ],
+      "to": [
+        "modules/encrypted-folders/ui/encrypted-folder.tsx"
+      ],
+      "note": "Use the fork viewer and folder actions for decrypted files."
+    },
+    {
+      "from": "modules/files/image-library.ts",
+      "names": [
+        "download"
+      ],
+      "to": [
+        "modules/files/image-library.ts"
+      ],
+      "note": "Keep the fork download limits and typed image response."
+    },
+    {
+      "from": "modules/files/media-library.ts",
+      "names": [
+        "mediaLibrary"
+      ],
+      "to": [
+        "modules/files/media-library.ts"
+      ],
+      "note": "Apply folder visibility through the registered file containers."
+    },
+    {
+      "from": "modules/files/ui/clip-recorder.tsx",
+      "names": [
+        "newLive"
+      ],
+      "to": [
+        "modules/files/ui/clip-recorder.tsx"
+      ],
+      "note": "Use the fork’s recorder lifecycle and media types."
+    },
+    {
+      "from": "modules/viewers/ui/local-file-viewer.tsx",
+      "names": [
+        "useLocalFileViewer"
+      ],
+      "to": [
+        "modules/viewers/ui/local-file-viewer.tsx"
+      ],
+      "note": "Host the viewer below its callers and keep preview actions in the viewer layer."
+    },
+    {
+      "from": "modules/forms/ui/form-flow.tsx",
+      "names": [
+        "takeFocus"
+      ],
+      "to": [
+        "modules/forms/ui/form-flow.tsx"
+      ],
+      "note": "Keep step focus under the fork’s dialog focus handling."
+    },
+    {
+      "from": "modules/forms/ui/form-logic-editor.tsx",
+      "names": [
+        "FormFollowUpSettings"
+      ],
+      "to": [
+        "modules/forms/ui/form-logic-editor.tsx"
+      ],
+      "note": "Use the existing form controls and typed follow-up settings."
+    },
+    {
+      "from": "modules/import-export/archive.ts",
+      "names": [
+        "NO_CHECKSUM",
+        "archiveHere",
+        "archiveEntries",
+        "openEntry"
+      ],
+      "to": [
+        "modules/import-export/archive.ts"
+      ],
+      "note": "Stream the archive with the fork’s snapshot worker, content checks and retry on a changed file."
+    },
+    {
+      "from": "modules/import-export/export-confluence.ts",
+      "names": [
+        "documentConfluence"
+      ],
+      "to": [
+        "modules/import-export/export-confluence.ts"
+      ],
+      "note": "Read document exports through the fork’s document conversion helpers."
+    },
+    {
+      "from": "modules/instance/instance-settings.ts",
+      "names": [
+        "parsedSettings"
+      ],
+      "to": [
+        "modules/instance/instance-settings.ts"
+      ],
+      "note": "Validate stored settings and the display time zone in the memoized prepared read."
+    },
+    {
+      "from": "modules/issues/issue-sync-mapping.ts",
+      "names": [
+        "currentMapping"
+      ],
+      "to": [
+        "modules/issues/issue-sync-mapping.ts"
+      ],
+      "note": "Validate the saved issue mapping before use."
+    },
+    {
+      "from": "modules/notifications/messengers.ts",
+      "names": [
+        "runtime",
+        "noteFailure"
+      ],
+      "to": [
+        "modules/notifications/messengers.ts"
+      ],
+      "note": "Keep delivery state in the fork’s shared runtime and its typed error handling."
+    },
+    {
+      "from": "modules/notifications/push.ts",
+      "names": [
+        "runtime"
+      ],
+      "to": [
+        "modules/notifications/push.ts"
+      ],
+      "note": "Use the fork’s process-wide push state."
+    },
+    {
+      "from": "modules/notifications/ui/notification-settings.tsx",
+      "names": [
+        "kindHints"
+      ],
+      "to": [
+        "modules/notifications/ui/notification-settings.tsx"
+      ],
+      "note": "Keep the notification hints with the fork’s localized controls."
+    },
+    {
+      "from": "modules/offline/ui/offline-queue.tsx",
+      "names": [
+        "currentDatabase",
+        "OfflineConflicts"
+      ],
+      "to": [
+        "modules/offline/ui/offline-queue.tsx"
+      ],
+      "note": "Display conflicts using the fork’s database reader and dialog controls."
+    },
+    {
+      "from": "modules/offline/ui/offline.ts",
+      "names": [
+        "scanRefs"
+      ],
+      "to": [
+        "modules/offline/ui/offline.ts"
+      ],
+      "note": "Walk the typed offline references with the fork’s storage helpers."
+    },
+    {
+      "from": "modules/platform/storage.ts",
+      "names": [
+        "LOOPS"
+      ],
+      "to": [
+        "modules/platform/storage.ts"
+      ],
+      "note": "Keep the work limit local to the verification loop and notify waiters when the queue settles."
+    },
+    {
+      "from": "modules/publishing/publication-meta.ts",
+      "names": [
+        "metadataOf"
+      ],
+      "to": [
+        "modules/publishing/publication-meta.ts"
+      ],
+      "note": "Read publication metadata through the fork’s typed projection."
+    },
+    {
+      "from": "modules/publishing/publication.ts",
+      "names": [
+        "pageTree",
+        "shownFiles"
+      ],
+      "to": [
+        "modules/publishing/publication.ts"
+      ],
+      "note": "Use the fork’s visibility checks for published pages and their files."
+    },
+    {
+      "from": "modules/publishing/share-canvas.ts",
+      "names": [
+        "guestBoardItems"
+      ],
+      "to": [
+        "modules/publishing/share-canvas.ts"
+      ],
+      "note": "Return only the permitted items on guest boards."
+    },
+    {
+      "from": "modules/shared/page-properties.ts",
+      "names": [
+        "isInfoProperty"
+      ],
+      "to": [
+        "modules/shared/page-properties.ts"
+      ],
+      "note": "Keep the shared property type guard with the fork’s supported kinds."
+    },
+    {
+      "from": "modules/study/study.ts",
+      "names": [
+        "drainPart",
+        "drainWhole",
+        "indexRecords"
+      ],
+      "to": [
+        "modules/study/study-deck.ts"
+      ],
+      "note": "Use Drizzle to lock, index and clear each batch atomically. Compare kind and position as well as the content hash."
+    },
+    {
+      "from": "modules/study/ui/card-menu.tsx",
+      "names": [
+        "CardMenuItems"
+      ],
+      "to": [
+        "modules/study/ui/card-menu.tsx"
+      ],
+      "note": "Keep the fork’s menu structure and actions for study cards."
+    },
+    {
+      "from": "modules/tasks/ui/move-to-menu.tsx",
+      "names": [
+        "useMoveMenu"
+      ],
+      "to": [
+        "modules/tasks/ui/move-to-menu.tsx"
+      ],
+      "note": "Use the fork’s nested menu and destination handling."
+    },
+    {
+      "from": "modules/unsent/ui/unsent-send.ts",
+      "names": [
+        "sendDocument"
+      ],
+      "to": [
+        "modules/unsent/ui/unsent-send.ts"
+      ],
+      "note": "Send the saved document through the typed command API."
+    },
+    {
+      "from": "modules/whiteboards/decoded-boards.ts",
+      "names": [
+        "BoardProps",
+        "boardProps"
+      ],
+      "to": [
+        "modules/whiteboards/decoded-boards.ts"
+      ],
+      "note": "Use the fork’s typed board projection."
+    },
+    {
+      "from": "modules/whiteboards/ui/connect-handles.tsx",
+      "names": [
+        "ConnectHandles"
+      ],
+      "to": [
+        "modules/whiteboards/ui/connect-handles.tsx"
+      ],
+      "note": "Retain the fork’s connection controls and hit areas."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard-style-bar.ts",
+      "names": [
+        "placeStyleBar"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard-style-bar.ts"
+      ],
+      "note": "Place the toolbar using the fork’s viewport rules."
+    },
+    {
+      "from": "modules/whiteboards/whiteboard.ts",
+      "names": [
+        "whiteboardArchive"
+      ],
+      "to": [
+        "modules/whiteboards/whiteboard.ts"
+      ],
+      "note": "Export the fork’s board shape and referenced content."
+    },
+    {
+      "from": "modules/workflows/automations.ts",
+      "names": [
+        "perDatabase"
+      ],
+      "to": [
+        "modules/workflows/automations.ts"
+      ],
+      "note": "Use the registered workflow hooks to collect per-database actions."
+    },
+    {
+      "from": "modules/workflows/ui/canvas.tsx",
+      "names": [
+        "InsertEdge"
+      ],
+      "to": [
+        "modules/workflows/ui/canvas.tsx"
+      ],
+      "note": "Keep insertion controls in the fork’s workflow canvas."
+    },
+    {
+      "from": "scripts/site-media/mail-clips.ts",
+      "names": [
+        "mailScene"
+      ],
+      "to": [
+        "scripts/site-media/mail-clips.ts"
+      ],
+      "note": "Use the fork’s mail UI in the media scene."
+    },
+    {
+      "from": "tests/browser/ios-keyboard.ts",
+      "names": [],
+      "to": [
+        "tests/browser/ios-keyboard.ts"
+      ],
+      "note": "Use the fork’s keyboard toolbar and phone layout."
+    },
+    {
+      "from": "tests/browser/phone-record.ts",
+      "names": [],
+      "to": [
+        "tests/browser/phone-record.ts"
+      ],
+      "note": "Use the fork’s record menu levels on desktop and phone."
+    },
+    {
+      "from": "tests/browser/record-menu.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-menu.spec.ts"
+      ],
+      "note": "Use K-Note’s record appearance submenu and touch controls."
+    },
+    {
+      "from": "tests/discovery-lists.test.ts",
+      "names": [],
+      "to": [
+        "tests/discovery-lists.test.ts"
+      ],
+      "note": "Name both the shared definitions and document discovery readers in the module layout."
+    },
+    {
+      "from": "tests/ink-remote-changes.test.ts",
+      "names": [],
+      "to": [
+        "tests/ink-remote-changes.test.ts"
+      ],
+      "note": "Use the fork’s typed ink editor fixtures."
+    },
+    {
+      "from": "tests/record-own-values-2006.test.ts",
+      "names": [],
+      "to": [
+        "tests/record-own-values-2006.test.ts"
+      ],
+      "note": "Use the fork’s typed database test setup and record access exports."
+    },
+    {
+      "from": "tests/rollup-record-filter.test.ts",
+      "names": [],
+      "to": [
+        "tests/rollup-record-filter.test.ts"
+      ],
+      "note": "Check the filters against the split database model."
+    },
+    {
+      "from": "tests/scheduling-all-day-reminders.test.ts",
+      "names": [],
+      "to": [
+        "tests/scheduling-all-day-reminders.test.ts"
+      ],
+      "note": "Use the shared reminder rules in the module layout."
+    },
+    {
+      "from": "tests/tab-sets-server.test.ts",
+      "names": [],
+      "to": [
+        "tests/tab-sets-server.test.ts"
+      ],
+      "note": "Exercise tab sets through the workspace server module."
+    },
+    {
+      "from": "tests/tab-sets.test.ts",
+      "names": [],
+      "to": [
+        "tests/tab-sets.test.ts"
+      ],
+      "note": "Check malformed layouts through the typed tab-set parser."
+    },
+    {
+      "from": "tests/whiteboard-follow-rooms.test.ts",
+      "names": [],
+      "to": [
+        "tests/whiteboard-follow-rooms.test.ts"
+      ],
+      "note": "Provide the page card component used by the fork’s whiteboard host."
+    },
+    {
+      "from": "app/admin-users.css",
+      "names": [
+        "@container main (max-width: 767.98px) › .ux-table .admin-who strong",
+        ".ux-drawer-who .presence:not(.presence-active) > i"
+      ],
+      "to": [
+        "modules/settings/ui/admin/users.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/comment-margin.css",
+      "names": [
+        "@media (hover: hover) › .comment-margin-card:not(.active):hover"
+      ],
+      "to": [
+        "modules/comments/ui/comment-margin.tsx",
+        "modules/comments/ui/comment-popover.tsx",
+        "modules/comments/ui/inline-comment-thread.tsx",
+        "modules/comments/ui/inline-comments.tsx",
+        "modules/comments/ui/comment-parts.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/comment-margin.css",
+      "names": [
+        "@media (hover: hover) › .comment-preview:hover"
+      ],
+      "to": [
+        "app/comment-margin.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/consent-embed.css",
+      "names": [
+        "@media (hover: hover) › .nextcloud-embed-close:hover"
+      ],
+      "to": [
+        "app/consent-embed.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/contacts.css",
+      "names": [
+        ".contact-action:focus-visible",
+        "@media (hover: hover) › .contact-action:hover",
+        "@media (hover: hover) › .contact-address:hover span",
+        "@media (hover: hover) › .ldap-person-list label:hover"
+      ],
+      "to": [
+        "modules/contacts/ui/contacts.tsx",
+        "modules/settings/ui/admin-contacts-ldap.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/flowlets.css",
+      "names": [
+        "@media (hover: hover) › .flowlet-files li:hover"
+      ],
+      "to": [
+        "app/flowlets.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .recent-card:hover",
+        ".home-page-row",
+        ".subpages > button, .subpage-group-list > button",
+        ".subpages > button > svg:last-child, .subpage-group-list > button > svg:last-child",
+        ".record-subpages .record-subpage, .linked-subpage",
+        "@media (hover: hover) › .column-calculation:hover",
+        "@media (hover: hover) › .record-card:hover",
+        "@media (pointer: coarse) › .timeline-link-handle::after",
+        "@media (hover: hover) › .document-editor[contenteditable=\"true\"] time.date-chip:hover",
+        "@media (hover: hover) › .record-card:hover, .recent-card:hover",
+        "@media (hover: hover) › .wb-timer button:hover",
+        "@media (hover: hover) › .board-column > .record-card-wrap .record-card:hover",
+        "@media (hover: hover) › .journal-today:not(:disabled):hover",
+        "@media (hover: hover) › .suggestion-actions button:first-child:hover",
+        "@media (hover: hover) › .suggestion-actions button:last-child:hover",
+        ".text-menu-reactions :is(button, [role=\"menuitemcheckbox\"]):is(:focus-visible, [data-highlighted])",
+        "@media (hover: hover) › .pdf-card:hover, .pdf-block:has(> canvas):hover",
+        "@media (hover: hover) › .model-card:hover, .model-block:not(:has(.model-card)) > a:hover",
+        "@media (hover: hover) › .html-block:not(:has(.model-card)) > a:hover",
+        "@media (hover: hover) › .sheet-block:not(:has(.model-card)) > a:hover",
+        "@media (hover: hover) › .office-block:not(:has(.model-card)) > a:hover",
+        "@media (hover: hover) › .ink-selection-bar button:hover",
+        "@media (pointer: coarse) › .ink-selection-bar button:not(:where(.ink-menu *))",
+        "@media (pointer: coarse) › .ink-selection-bar .ink-selection-style",
+        "@media (hover: hover) › .ink-toolbar .ink-preset:hover:not(:disabled)",
+        "@media (hover: hover) › .toast .toast-action:hover",
+        "html.keyboard-docked .app-shell.keyboard-open .main > .topbar",
+        "html.keyboard-docked .app-shell.keyboard-open .main:has(.comments-panel) > .topbar",
+        "html.keyboard-docked .app-shell.keyboard-open .main-scroll :is(.chat-main, .chat-thread)",
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open :is(.chat-main, .chat-thread) > .chat-header",
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within)",
+        "@media (orientation: landscape) and (max-height: 500px) › html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within",
+        ".notebook-menu button",
+        ".notebook-peers li button",
+        ".notebook-presentation",
+        ".notebook-presentation-bar button.active",
+        "@media (hover: hover) › [data-theme=\"dark\"] .toast:not(.toast-error) .toast-action:hover",
+        "@media (hover: hover) › .merge-candidate:hover",
+        "@media (hover: hover) › .breadcrumb a.breadcrumb-workspace:hover"
+      ],
+      "to": [
+        "app/globals.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".modal-heading h2:has(> .modal-subtitle), .modal-heading:has(> .modal-heading-actions > :is(.button, .ui-button)) > h2"
+      ],
+      "to": [
+        "modules/ui/ui/facade.css"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".offline-status-button[aria-expanded=\"true\"]",
+        "@media (hover: hover) › .offline-status-button:hover",
+        ":root[data-theme=\"dark\"] .offline-status-button[aria-expanded=\"true\"]",
+        "@media (hover: hover) › :root[data-theme=\"dark\"] .offline-status-button:hover"
+      ],
+      "to": [
+        "modules/offline/ui/offline-status.tsx",
+        "modules/offline/ui/offline-mark.tsx",
+        "modules/offline/ui/offline-queue.tsx",
+        "modules/offline/ui/offline-settings.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .unsent-note-button:hover"
+      ],
+      "to": [
+        "modules/unsent/ui/unsent-note.tsx",
+        "modules/unsent/ui/unsent-panel.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".relation-filter .toolbar-chip.open",
+        "@media (hover: hover) › .relation-filter .toolbar-chip:hover"
+      ],
+      "to": [
+        "modules/databases/ui/relation-filter-bar.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch, .wb-own-color-button), .fp-select)",
+        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)",
+        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)::after",
+        "@media (hover: hover) › .wb-arrange-menu > button:hover, .wb-arrange-row button:hover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/arrange-styles.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .settings-tile:hover",
+        ".settings-detail-head h1:focus, .trash-view h1:focus",
+        "@container main (max-width: 767.98px) › @media (hover: hover) › .settings-tile:hover"
+      ],
+      "to": [
+        "modules/settings/ui/shell.tsx",
+        "modules/settings/ui/start.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .my-tasks-active-filter:hover svg",
+        "@media (hover: hover) › .my-record-db.my-task-source:hover, .my-task-page.my-task-source:hover",
+        "@media (hover: hover) › .my-task-page:hover",
+        "@media (hover: hover) › .my-task-handle:hover",
+        ".my-task-move:focus-visible, .my-task-move[aria-expanded=\"true\"]",
+        "@media (hover: hover) › .my-task-move:hover",
+        "@media (hover: hover) › .task-date-suggest:hover",
+        "@media (hover: hover) › .my-tasks-similar li:hover",
+        "@media (hover: hover) › .my-task-card-title:hover",
+        ".my-task-card-move:focus-visible",
+        "@media (hover: hover) › .my-task-card-move:hover"
+      ],
+      "to": [
+        "modules/tasks/ui/my-tasks.tsx",
+        "modules/tasks/ui/my-tasks-data.ts",
+        "modules/tasks/ui/my-tasks-prefs.ts",
+        "modules/tasks/ui/my-tasks-actions.ts",
+        "modules/tasks/ui/my-tasks-add.tsx",
+        "modules/tasks/ui/my-tasks-search.tsx",
+        "modules/tasks/ui/my-tasks-filters.tsx",
+        "modules/tasks/ui/my-tasks-bulk.tsx",
+        "modules/tasks/ui/my-tasks-row.tsx",
+        "modules/tasks/ui/my-records.tsx",
+        "modules/tasks/ui/my-tasks-board.tsx",
+        "modules/tasks/ui/task-classes.ts",
+        "modules/tasks/ui/task-properties.tsx",
+        "modules/tasks/ui/task-bell.tsx",
+        "modules/tasks/ui/my-reminders.tsx",
+        "modules/tasks/ui/task-title-edit.tsx",
+        "modules/tasks/ui/task-date-suggest.tsx",
+        "modules/tasks/ui/my-task-menu.tsx",
+        "modules/tasks/ui/my-task-repeat-dialog.tsx",
+        "modules/tasks/ui/my-task-assign-dialog.tsx",
+        "modules/tasks/ui/tasks-to-database.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (min-width: 900px) › .public-feed.two-columns"
+      ],
+      "to": [
+        "modules/publishing/ui/public-page.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".wb-connect-picker button:focus-visible",
+        "@media (hover: hover) › .wb-connect-picker button:hover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/connect-handles.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .math-snippets button:hover",
+        "@media (hover: hover) › .math-calc button:hover"
+      ],
+      "to": [
+        "modules/math/ui/math-editor.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .pdf-viewer-actions .icon-button:hover",
+        "@media (hover: hover) › .pdf-viewer-annotate:hover"
+      ],
+      "to": [
+        "modules/pdf/ui/pdf-viewer-dialog.tsx",
+        "modules/pdf/ui/pdf-annotations.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .flow-toggle:hover",
+        "@media (hover: hover) › .metric-gear:hover",
+        ".slash-menu-back:focus-visible",
+        "@media (hover: hover) › .slash-menu-back:hover"
+      ],
+      "to": [
+        "modules/editor-kit/ui/slash-menu.tsx",
+        "modules/editor-kit/ui/flow-diagram-view.ts",
+        "modules/editor-kit/ui/metric-view.ts",
+        "modules/editor-kit/ui/workflow-button.ts",
+        "modules/flowlets/ui/plugin-block.ts",
+        "modules/flowlets/ui/flowlet-block.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .survey-choice:hover",
+        "@media (hover: hover) › .survey-outline li:hover",
+        "@media (hover: hover) › .survey-add button:hover",
+        ".survey-type-grid button:focus-visible",
+        "@media (hover: hover) › .survey-type-grid button:hover"
+      ],
+      "to": [
+        "modules/forms/ui/database-form.tsx",
+        "modules/forms/ui/form-client.tsx",
+        "modules/forms/ui/form-flow.tsx",
+        "modules/forms/ui/form-logic-editor.tsx",
+        "modules/forms/ui/form-proof.tsx",
+        "modules/forms/ui/form-questions.tsx",
+        "modules/forms/ui/form-spam-settings.tsx",
+        "modules/forms/ui/form-suggest-input.tsx",
+        "modules/forms/ui/survey-builder.tsx",
+        "modules/forms/ui/survey-question-editor.tsx",
+        "modules/forms/ui/survey-results.tsx",
+        "modules/forms/ui/survey-runner.tsx",
+        "modules/forms/ui/survey-parts.ts",
+        "modules/forms/ui/survey-accents.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .webhook-url:hover"
+      ],
+      "to": [
+        "modules/notifications/ui/inbox.tsx",
+        "modules/notifications/ui/messenger-settings.tsx",
+        "modules/notifications/ui/notification-settings.tsx",
+        "modules/notifications/ui/notification-sound-settings.tsx",
+        "modules/notifications/ui/notification-text.tsx",
+        "modules/notifications/ui/page-reminder.tsx",
+        "modules/notifications/ui/push-settings.tsx",
+        "modules/notifications/ui/push-test.tsx",
+        "modules/notifications/ui/webhook-settings.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".ai-model-list [role=\"option\"]:focus-visible",
+        "@media (hover: hover) › .ai-model-list [role=\"option\"]:hover",
+        ".ai-writer:focus-visible",
+        ".ai-writer-actions button.ai-writer-action",
+        ".ai-writer-actions button.ai-writer-action:focus-visible",
+        "@media (hover: hover) › .ai-writer-actions button.ai-writer-action:hover",
+        "@media (hover: hover) › .ai-title-option:hover",
+        "@media (prefers-reduced-motion: reduce) › .ai-writer-actions button.ai-writer-action",
+        ".ai-cite:focus-visible",
+        "@media (hover: hover) › .ai-cite:hover",
+        ".ai-ask-sources-toggle:focus-visible",
+        "@media (hover: hover) › .ai-ask-sources-toggle:hover"
+      ],
+      "to": [
+        "modules/ai/ui/ai-actions.tsx",
+        "modules/ai/ui/ai-ask.tsx",
+        "modules/ui/ui/ai-context.tsx",
+        "modules/ai/ui/ai-database-notes.tsx",
+        "modules/ai/ui/ai-database.tsx",
+        "modules/ui/ui/ai-model-choice.tsx",
+        "modules/ai/ui/ai-plan.tsx",
+        "modules/admin/ui/ai-quota.tsx",
+        "modules/ai/ui/ai-settings.tsx",
+        "modules/ai/ui/ai-summary.tsx",
+        "modules/ai/ui/ai-title-suggest.tsx",
+        "modules/ai/ui/ai-writer.tsx",
+        "modules/ai/ui/ai-parts.ts",
+        "modules/ai/ui/ai-action-parts.ts",
+        "modules/ai/ui/ai-writer-parts.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .issue-sync-chip:hover"
+      ],
+      "to": [
+        "modules/issues/ui/git-settings.tsx",
+        "modules/issues/ui/issue-sync-database.tsx",
+        "modules/issues/ui/issue-sync-settings.tsx",
+        "modules/forms/ui/ticket-client.tsx",
+        "modules/forms/ui/ticket-thread.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .maintenance-banner button:hover",
+        "@media (hover: hover) › .instance-banner-link:hover"
+      ],
+      "to": [
+        "modules/admin/ui/admin-operations.tsx",
+        "modules/admin/ui/admin-parts.ts",
+        "modules/admin/ui/admin-storage.tsx",
+        "modules/admin/ui/encryption-settings.tsx",
+        "modules/admin/ui/instance-banners.tsx",
+        "modules/admin/ui/limits-notice.tsx",
+        "modules/admin/ui/maintenance-banner.tsx",
+        "modules/auth/ui/plain-http-note.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".meeting-add-person[aria-expanded=\"true\"]",
+        "@media (hover: hover) › .meeting-add-person:hover",
+        "@media (hover: hover) › .meeting-bar-button:hover",
+        ".meeting-option.active, .meeting-option:focus-visible",
+        "@media (hover: hover) › .meeting-option:hover",
+        ".meeting-more:focus-visible",
+        "@media (hover: hover) › .meeting-more:hover"
+      ],
+      "to": [
+        "modules/meetings/ui/meeting-block.tsx",
+        "modules/meetings/ui/meeting-parts.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/new-page-dialog.css",
+      "names": [
+        "@media (hover: hover) › .np-type:hover"
+      ],
+      "to": [
+        "app/new-page-dialog.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/notebook-panels.css",
+      "names": [
+        ".ink-toolbar .ink-segmented button.active",
+        "[data-theme=\"dark\"] .ink-toolbar .ink-segmented button.active"
+      ],
+      "to": [
+        "app/notebook-panels.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/notebook-text-style.css",
+      "names": [
+        ".ink-selection-bar.has-text > .ink-text-bar",
+        ".ink-selection-bar .ink-text-toggle.active"
+      ],
+      "to": [
+        "app/notebook-text-style.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/onboarding-migrate.css",
+      "names": [
+        "@media (hover: hover) › .onboarding-theme-list label:hover"
+      ],
+      "to": [
+        "app/onboarding-migrate.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/study.css",
+      "names": [
+        "@media (hover: hover) › .study-rate:hover",
+        "body:has(.dropdown.study-over) .dropdown.page-menu-sub"
+      ],
+      "to": [
+        "modules/study/ui/focus-core.tsx",
+        "modules/study/ui/focus.tsx",
+        "modules/study/ui/card-parts.tsx",
+        "modules/study/ui/speak.tsx",
+        "modules/study/ui/scratchpad.tsx",
+        "modules/study/ui/pending.tsx",
+        "modules/study/ui/public-study.tsx",
+        "modules/study/ui/public-practice.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/study.css",
+      "names": [
+        "@media (hover: hover) › .study-deck-name:hover"
+      ],
+      "to": [
+        "modules/study/ui/screen.tsx",
+        "modules/study/ui/stats.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/study.css",
+      "names": [
+        ".study-list-sort.is-active",
+        "@media (hover: hover) › .study-list-sort:hover"
+      ],
+      "to": [
+        "modules/study/ui/database-study.tsx",
+        "modules/study/ui/card-list.tsx",
+        "modules/study/ui/card-dialogs.tsx",
+        "modules/study/ui/deck-options.tsx",
+        "modules/study/ui/custom-study.tsx",
+        "modules/study/ui/search-help.tsx",
+        "modules/study/ui/optimize.tsx",
+        "modules/study/ui/stats.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/timeline.css",
+      "names": [
+        ".timeline-unlink",
+        ".timeline-unlink:focus-visible"
+      ],
+      "to": [
+        "app/timeline.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/whiteboard-board.css",
+      "names": [
+        "@media (hover: hover) › .wb-embed-open:hover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/embed-item.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/whiteboard-board.css",
+      "names": [
+        "@media (hover: hover) › .wb-embed-bar button:hover:not(:disabled)",
+        "@media (hover: hover) › .wb-pdf .wb-embed-bar button:hover:not(:disabled)"
+      ],
+      "to": [
+        "modules/whiteboards/ui/pdf-board-page.tsx",
+        "modules/whiteboards/ui/embed-item.tsx",
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/whiteboard-board.css",
+      "names": [
+        "@media (hover: hover) › .wb-cell-play:hover",
+        "@media (hover: hover) › .wb-mind-control:hover .wb-mind-touch"
+      ],
+      "to": [
+        "app/whiteboard-board.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "app/whiteboard-diagrams.css",
+      "names": [
+        "@media (hover: hover) › .wb-lib-head button:hover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/shape-library.tsx",
+        "modules/whiteboards/ui/rack-panels.tsx",
+        "modules/whiteboards/ui/diagram-panels.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/whiteboard-diagrams.css",
+      "names": [
+        "@media (hover: hover) › .wb-lib-sets button:hover",
+        "@media (hover: hover) › .wb-lib-shape:hover",
+        "@media (hover: hover) › .wb-timeline-row button:hover:not(:disabled)"
+      ],
+      "to": [
+        "modules/whiteboards/ui/shape-library.tsx",
+        "modules/whiteboards/ui/diagram-panels.tsx",
+        "modules/whiteboards/ui/timeline-item.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/whiteboard-diagrams.css",
+      "names": [
+        ".wb-arrange-menu button:focus-visible",
+        "@media (hover: hover) › .wb-arrange-menu button:hover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/arrange-styles.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/whiteboard-diagrams.css",
+      "names": [
+        ".wb-player-bar button.active",
+        "@media (hover: hover) › .wb-player-bar button:hover:not(:disabled)",
+        ".wb-hotspot:focus-visible, .wb-player-stage.hint .wb-hotspot",
+        "@media (hover: hover) › .wb-hotspot:hover",
+        ".wb-player-stage.hint .wb-hotspot.broken",
+        "@media (hover: hover) › .wb-hotspot.broken:hover"
+      ],
+      "to": [
+        "modules/whiteboards/ui/prototype-player.tsx",
+        "modules/whiteboards/ui/player-dialog.tsx",
+        "modules/whiteboards/ui/player-styles.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/whiteboard-diagrams.css",
+      "names": [
+        "@media (hover: hover) › .wb-timeline.editable .wb-timeline-bar:hover .wb-timeline-grip"
+      ],
+      "to": [
+        "app/whiteboard-diagrams.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "modules/calls/ui/call-button.css",
+      "names": [
+        "@media (pointer: coarse) › .other-device-call-close",
+        "@media (pointer: coarse) › .other-device-call-close::after",
+        "@media (hover: hover) › .other-device-call-close:hover"
+      ],
+      "to": [
+        "modules/calls/ui/other-device-call.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "modules/chat/ui/chat.css",
+      "names": [
+        ".ui-section-header .chat-nav-count",
+        ".chat-nav-row.chat-nav-add:focus-visible",
+        ".chat-message:focus-within",
+        "html[data-modality=\"keyboard\"] .chat-message:focus-visible",
+        "@media (hover: hover) › .chat-message:hover",
+        "@media (hover: hover) › .chat-thread-link:hover",
+        "html.keyboard-docked:has(.hide-keyboard-fab) .chat-composer:focus-within .chat-composer-tools",
+        "@media (pointer: coarse) › .chat-header",
+        "@media (pointer: coarse) › .chat-header > :is(.icon-button, .chat-bookmark), .chat-composer-bar :is(.icon-button, .button), .chat-message-tools .icon-button",
+        "@media (pointer: coarse) › .chat-composer-tools",
+        "@media (pointer: coarse) › .chat-composer-tools > .chat-format",
+        "@media (pointer: coarse) › .chat-composer-bar > .chat-later"
+      ],
+      "to": [
+        "modules/chat/ui/chat-view.tsx",
+        "modules/chat/ui/chat-nav.tsx",
+        "modules/chat/ui/chat-conversation.tsx",
+        "modules/chat/ui/chat-message.tsx",
+        "modules/chat/ui/chat-composer.tsx",
+        "modules/chat/ui/chat-call.tsx",
+        "modules/chat/ui/typing.tsx",
+        "modules/chat/ui/chat-dialogs.tsx",
+        "modules/chat/ui/channel-settings.tsx",
+        "modules/chat/ui/chat-classes.ts"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "modules/chat/ui/chat.css",
+      "names": [
+        ".chat-latest",
+        ".chat-latest-button",
+        ".chat-latest-button > svg",
+        "@media (hover: hover) › .chat-latest-button:hover",
+        "@media (pointer: coarse) › .chat-latest-button"
+      ],
+      "to": [
+        "modules/chat/ui/chat-conversation.tsx"
+      ],
+      "note": "Tailwind: keep the channel’s jump control and page search items on the converted chat surface."
+    },
+    {
+      "from": "modules/chat/ui/chat.css",
+      "names": [
+        ".cs-page-results li",
+        ".cs-page-results li[aria-selected=\"true\"]",
+        "@media (hover: hover) › .cs-page-results li:hover",
+        "@media (pointer: coarse) › .cs-page-results li",
+        ".cs-page-search > .cs-empty"
+      ],
+      "to": [
+        "modules/chat/ui/channel-settings.tsx"
+      ],
+      "note": "Tailwind: keep the channel’s jump control and page search items on the converted chat surface."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        "@media (pointer: coarse) › .sheet-toolbar .sheet-tools-end :is(.sheet-opener, .ui-icon-button)"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx",
+        "modules/office/ui/sheet/menu.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/sheet/panel.tsx",
+        "modules/office/ui/sheet/rules-panel.tsx",
+        "modules/office/ui/sheet/chart-panel.tsx",
+        "modules/office/ui/sheet/chart-layer.tsx",
+        "modules/office/ui/sheet/overlay.tsx",
+        "modules/office/ui/sheet/tabs.tsx",
+        "modules/office/ui/sheet/list-arrow.tsx",
+        "modules/office/ui/sheet/find-bar.tsx",
+        "modules/office/ui/sheet-editor.tsx"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "modules/ui/ui/option-colors.css",
+      "names": [
+        "@media (pointer: coarse) › .option-color-button"
+      ],
+      "to": [
+        "modules/ui/ui/option-colors.css"
+      ],
+      "note": "Preserve the fork’s scoped layout, keyboard focus and touch behavior for these selectors."
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "names": [
+        "@media (hover: hover) › .wf-palette-item:hover",
+        ".wf-main:focus",
+        ".wf-edge-add:focus-visible",
+        "@media (hover: hover) › .wf-edge-add:hover",
+        ".wf-canvas .wf-edge-remove",
+        "@media (pointer: coarse) › .wf-edge-add::after",
+        "@media (pointer: coarse) › .wf-canvas .wf-edge-remove",
+        "@media (hover: hover) › .wf-card .react-flow__handle:hover",
+        ".many-ports .wf-port",
+        ".many-ports:has(.wf-port-tap)",
+        ".many-ports .wf-port:has(.wf-port-tap)",
+        "@media (pointer: coarse) › .wf-chips .icon-button",
+        "@media (hover: hover) › .wf-list-node:hover",
+        "@media (pointer: coarse) › .wf-summary li",
+        "@media (hover: hover) › .wf-run-list button:hover",
+        "@media (hover: hover) › .wf-version-list button:hover",
+        ".wf-port-tap::after"
+      ],
+      "to": [
+        "modules/workflows/ui/approvals.tsx",
+        "modules/workflows/ui/canvas.tsx",
+        "modules/workflows/ui/chips.tsx",
+        "modules/workflows/ui/config-form.tsx",
+        "modules/workflows/ui/dialogs.tsx",
+        "modules/workflows/ui/list-view.tsx",
+        "modules/workflows/ui/node-card.tsx",
+        "modules/workflows/ui/node-icon.tsx",
+        "modules/workflows/ui/node-panel.tsx",
+        "modules/workflows/ui/notify-message-input.tsx",
+        "modules/workflows/ui/palette.tsx",
+        "modules/workflows/ui/part-boundary.tsx",
+        "modules/workflows/ui/placeholder-picker.tsx",
+        "modules/workflows/ui/runs.tsx",
+        "modules/workflows/ui/start.tsx",
+        "modules/workflows/ui/styles.ts",
+        "modules/workflows/ui/template-input.tsx",
+        "modules/workflows/ui/versions.tsx",
+        "modules/workflows/ui/workflow-view.tsx",
+        "modules/ui/ui/tailwind.css"
+      ],
+      "note": "K-Note uses the component’s utilities for these interaction states and dimensions."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .relation-create:hover"
+      ],
+      "to": [
+        "modules/databases/ui/cell-input.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .my-task-record:hover"
+      ],
+      "to": [
+        "modules/tasks/ui/my-tasks-row.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        ".my-record-people-button[aria-expanded=\"true\"]"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (hover: hover) › .my-record-people-button:hover:not(:disabled)"
+      ],
+      "to": [
+        "modules/tasks/ui/my-records.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "modules/chat/ui/chat.css",
+      "names": [
+        "@media (hover: hover) › .chat-composer-image a:hover"
+      ],
+      "to": [
+        "modules/chat/ui/chat-composer.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        ".sheet-tools-scroll, .sheet-tools-end"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        ".sheet-tools-scroll"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        ".sheet-tools-end"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        "@media (max-width: 767.98px) › .sheet-tools-scroll"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx"
+      ],
+      "note": "Tailwind: follow the converted control’s layout and interaction states in this component."
+    },
+    {
+      "from": "modules/calls/ui/call-button.css",
+      "names": [
+        "@media (pointer: coarse) › .other-device-call-close",
+        "@media (pointer: coarse) › .other-device-call-close::after",
+        "@media (hover: hover) › .other-device-call-close:hover"
+      ],
+      "to": [
+        "modules/calls/ui/other-device-call.tsx"
+      ],
+      "note": "The close button expands its touch area with an absolute pseudo-element and limits hover feedback to devices with hover."
+    },
+    {
+      "from": "modules/ui/ui/option-colors.css",
+      "names": [
+        "@media (pointer: coarse) › .option-color-button"
+      ],
+      "to": [
+        "modules/databases/ui/option-color-list.tsx"
+      ],
+      "note": "The option color button sets its minimum height with a coarse-pointer utility."
+    },
+    {
+      "from": "modules/office/ui/office-sheet.css",
+      "names": [
+        ".sheet-tools-scroll, .sheet-tools-end",
+        ".sheet-tools-scroll",
+        ".sheet-tools-end",
+        "@media (pointer: coarse) › .sheet-toolbar .sheet-tools-end :is(.sheet-opener, .ui-icon-button)",
+        "@media (max-width: 767.98px) › .sheet-tools-scroll"
+      ],
+      "to": [
+        "modules/office/ui/sheet/toolbar.tsx",
+        "modules/office/ui/tools.tsx",
+        "modules/office/ui/sheet/tabs.tsx"
+      ],
+      "note": "Keep the responsive toolbar with its More menu. On touch screens Data joins Find in the fixed end group. The shared tools and sheet tabs already size their touch targets."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) › .timeline-link-handle::after"
+      ],
+      "to": [
+        "modules/databases/ui/database-timeline.tsx"
+      ],
+      "note": "Expand the timeline link handle outward with fixed-spacing pseudo-element utilities."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) › .ink-selection-bar button:not(:where(.ink-menu *))",
+        "@media (pointer: coarse) › .ink-selection-bar .ink-selection-style"
+      ],
+      "to": [
+        "modules/notebooks/ui/ink/ink-layer.tsx"
+      ],
+      "note": "Size selection controls on the shared ink layer and exclude nested menu choices."
+    },
+    {
+      "from": "app/globals.css",
+      "names": [
+        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch, .wb-own-color-button), .fp-select)",
+        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)",
+        "@media (pointer: coarse) › .whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)::after"
+      ],
+      "to": [
+        "modules/whiteboards/ui/whiteboard.tsx"
+      ],
+      "note": "Use the dock variant for touch-sized tools, swatch spacing and hit areas in the scrolling style bar."
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "names": [
+        ".wf-edge-add:focus-visible",
+        "@media (hover: hover) › .wf-edge-add:hover",
+        ".wf-canvas .wf-edge-remove",
+        "@media (pointer: coarse) › .wf-edge-add::after",
+        "@media (pointer: coarse) › .wf-canvas .wf-edge-remove"
+      ],
+      "to": [
+        "modules/workflows/ui/canvas.tsx"
+      ],
+      "note": "Reuse the add button styles for the remove action and separate the two enlarged touch areas with a larger margin."
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "names": [
+        ".many-ports .wf-port",
+        ".many-ports:has(.wf-port-tap)",
+        ".many-ports .wf-port:has(.wf-port-tap)",
+        ".wf-port-tap::after"
+      ],
+      "to": [
+        "modules/workflows/ui/node-card.tsx"
+      ],
+      "note": "Compute vertical positions from the actual output count and leave a full touch target between tappable ports."
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "names": [
+        "@media (pointer: coarse) › .wf-chips .icon-button",
+        "@media (pointer: coarse) › .wf-summary li"
+      ],
+      "to": [
+        "modules/workflows/ui/config-form.tsx",
+        "modules/workflows/ui/dialogs.tsx"
+      ],
+      "note": "Size removable chips and summary rows with coarse-pointer utilities."
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "names": [
+        "@media (hover: hover) › .wf-palette-item:hover",
+        "@media (hover: hover) › .wf-list-node:hover",
+        "@media (hover: hover) › .wf-run-list button:hover",
+        "@media (hover: hover) › .wf-version-list button:hover"
+      ],
+      "to": [
+        "modules/workflows/ui/palette.tsx",
+        "modules/workflows/ui/list-view.tsx",
+        "modules/workflows/ui/runs.tsx",
+        "modules/workflows/ui/versions.tsx"
+      ],
+      "note": "Use hover utilities that respect the input device for palette, list, run and version controls."
+    },
+    {
+      "from": "modules/workflows/ui/workflow.css",
+      "names": [
+        ".wf-main:focus"
+      ],
+      "to": [
+        "modules/workflows/ui/workflow-view.tsx"
+      ],
+      "note": "Remove the outline on the main region when focus moves there programmatically."
     }
   ]
 }

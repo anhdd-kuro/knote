@@ -261,6 +261,7 @@ export async function mcpMarkdownHtml(
           }
           block = uploadedFileBlock({ url, name: file.name, type: file.mime, alt: title || undefined });
         }
+        if (display === "pages" && block.attrs?.kind !== "pdf") throw refused("display=pages gibt es in ::file nur für PDFs.");
         const shown = block.type === "media" ? { ...block, attrs: { ...block.attrs, title: title || block.attrs?.title, ...(!!display && { display }), width: Number(width) || 100 } } : block;
         return { html: jsonHtml({ type: "doc", content: [shown] }) };
       }

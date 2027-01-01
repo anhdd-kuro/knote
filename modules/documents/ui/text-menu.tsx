@@ -90,13 +90,17 @@ import {
   ListChecks,
 } from "@phosphor-icons/react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { MenuContent } from "@/modules/ui/ui/menu-sheet";
+import { ColourItems, FormatMenuContent } from "./format-menus";
+import { menuItems } from "@/modules/ui/ui/menu-keys";
+import { nextMenuIndex } from "@/modules/ui/menu-keys";
+import { takeEscape } from "@/modules/ui/ui/layer-host";
+import { usingKeyboard } from "@/modules/ui/ui/input-modality";
 import { NodeSelection } from "@tiptap/pm/state";
 import { CellSelection } from "@tiptap/pm/tables";
 import { blockToMath, blockToToggle } from "@/modules/documents/block-turn";
 import { highlightColors, textColors } from "@/modules/document-model/text-marks";
-import { readRecentColors, rememberColor } from "@/modules/documents/recent-colors";
 import { blockColorLabels } from "@/modules/document-model/block-colors";
+import { readRecentColors, rememberColor } from "@/modules/documents/recent-colors";
 import { CLEARED_MARKS, currentTextBlock, sameKind, type TextBlockKind } from "@/modules/documents/text-menu-turn";
 import type { AiAvailability } from "@/modules/ui/ui/ai-context";
 import { hasLatexText } from "@/modules/shared/latex-pattern";
@@ -127,8 +131,9 @@ const loadMathAnalysis = () => import("@/modules/math/math-analysis");
 const reactions = ["👍", "❤️", "🎉", "😄", "👀", "✅", "🙏", "🔥"];
 // For a selection: x its middle, y its top, bottom its bottom. `touch`: for
 // a selection made by touch (#917) – below the handles, clear of the
-// system's selection bar (modules/documents/text-menu-placement.ts touchMenuTop).
-type Place = { x: number; y: number; bottom?: number; mode: "selection" | "context"; touch?: boolean };
+// system's selection bar (modules/documents/text-menu-placement.ts touchMenuTop). `enter`:
+// asked for with the keyboard, so the focus goes into the menu.
+type Place = { x: number; y: number; bottom?: number; mode: "selection" | "context"; touch?: boolean; enter?: boolean };
 // The space between a selection and the menu.
 const GAP = 10;
 
@@ -218,7 +223,6 @@ export function TextMenu({
   // the same `editor.view`, and "Check all" would skip a collaborator's task.
   "use no memo";
   const t = useT();
-  // The swatches' names, translated (#1294).
   const colorNames = blockColorLabels(t);
   const keyHints = useKeyboardHints();
   const locale = useLocale();
@@ -249,6 +253,7 @@ export function TextMenu({
   const menu = useRef<HTMLDivElement>(null);
   const close = () => setPlace(null);
   // Where a right click has the menu open now (not a long press).
+  const browserMenu = useRef(false);
   const contextAt = useLiveRef(place?.mode === "context" && !place.touch ? place : null);
   useSubscription(() => {
     if (!editor) return () => {};
@@ -263,7 +268,6 @@ export function TextMenu({
     // its spelling suggestions. The menu goes at the press already – where it
     // had to move over the pointer (at the window's edge) it would take the
     // click instead of the text.
-    let browserMenu = false;
     // A finger on the screen: a touch selection is still being made (#917).
     let touching = false;
     // A long press that asked for the menu (Android reports it as a right
@@ -291,9 +295,16 @@ export function TextMenu({
     // The browser reports a new selection shortly after the mouse or key is
     // released; the editor knows it only then.
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Where the page is busy that takes longer: until then the menu waits for
+    // the selection itself (onSelection), not past the next press or key.
+    let awaited = 0;
     const later = () => {
       clearTimeout(timer);
-      timer = setTimeout(showForSelection, 40);
+      timer = setTimeout(() => {
+        if (!mounted()) return;
+        if (editor.state.selection.empty) awaited = Date.now() + 3000;
+        else showForSelection();
+      }, 40);
     };
     // Touch: selecting by long press or dragging the handles sends no
     // mouseup; the menu follows the selection once it settles – unchanged
@@ -332,8 +343,8 @@ export function TextMenu({
     const inEditor = (event: Event) => mounted() && editor.view.dom.contains(nodeOf(event.target));
     const onPointerDown = (event: PointerEvent) => {
       const right = event.button === 2 || (event.button === 0 && event.ctrlKey);
-      browserMenu = right && pointerInput(event.pointerType, coarse) === "mouse" && sameSpot(contextAt.current, { x: event.clientX, y: event.clientY });
-      if (browserMenu) {
+      browserMenu.current = right && pointerInput(event.pointerType, coarse) === "mouse" && sameSpot(contextAt.current, { x: event.clientX, y: event.clientY });
+      if (browserMenu.current) {
         if (menu.current) menu.current.style.display = "none";
         setPlace(null);
       }
@@ -387,28 +398,55 @@ export function TextMenu({
         return null;
       }
     };
+    // With the keyboard: the context menu key and Shift + F10 (as the
+    // browser's contextmenu event), or Alt + F10, also where no such key is.
+    let menuKey = false;
+    const openByKey = (mode: Place["mode"]) => {
+      const box = selectionBox();
+      setSpelling(mode === "context" && canEdit() ? misspelledAt(editor.state.selection.from) : null);
+      setPlace(mode === "context" ? { x: box.x, y: box.bottom, mode, enter: true } : { ...box, mode, enter: true });
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      awaited = 0;
+      menuKey = event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+      if (event.key !== "F10" || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !inEditor(event)) return;
+      const { selection } = editor.state;
+      if (selection instanceof NodeSelection || selection instanceof CellSelection) return;
+      event.preventDefault();
+      openByKey(selection.empty ? "context" : "selection");
+    };
     const onContext = (event: MouseEvent) => {
       // A file card's right click opens its block's menu (#796).
-      if (event.shiftKey || event.defaultPrevented || !inEditor(event)) return;
+      const keyed = menuKey;
+      menuKey = false;
+      if ((event.shiftKey && !keyed) || event.defaultPrevented || !inEditor(event)) return;
       // Images, videos and embedded files keep the browser's own menu
       // (copy image, save image …).
       if (elementOf(event.target)?.closest("img, video, audio, canvas, iframe, object, embed")) return;
       // A long press (#917): the browser selects the word and shows its
       // handles and its own bar – nothing of that is prevented, and the
       // menu waits until the selection has settled (settle).
-      if (longPressContext("pointerType" in event ? z.string().safeParse(event.pointerType).data : undefined, lastInput)) {
+      if (!keyed && longPressContext("pointerType" in event ? z.string().safeParse(event.pointerType).data : undefined, lastInput)) {
         longPress = { x: event.clientX, y: event.clientY };
         setPlace(null);
         settle();
         return;
       }
       // The context menu key sends no press: the menu is still open then.
-      if (browserMenu || sameSpot(contextAt.current, { x: event.clientX, y: event.clientY })) {
-        browserMenu = false;
+      if (browserMenu.current || sameSpot(contextAt.current, { x: event.clientX, y: event.clientY })) {
+        browserMenu.current = false;
         setPlace(null);
         return;
       }
       event.preventDefault();
+      // A word selected just before (a busy page works off the clicks in one
+      // go): its menu is still to come and would take this one's place, and
+      // the editor has not heard of the selection yet. It reads it first, or
+      // the caret set below would take the word's selection away.
+      clearTimeout(timer);
+      const observed: typeof editor.view & { domObserver?: { flush?: () => void } } = editor.view;
+      observed.domObserver?.flush?.();
+      if (keyed) return openByKey("context");
       // Right click outside the selection moves the caret there first.
       const at = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
       const { from, to } = editor.state.selection;
@@ -417,7 +455,9 @@ export function TextMenu({
       setPlace({ x: event.clientX, y: event.clientY, mode: "context" });
     };
     const onSelection = () => {
-      if (editor.state.selection.empty) setPlace((p) => (p?.mode === "selection" || p?.touch ? null : p));
+      if (editor.state.selection.empty) return setPlace((p) => (p?.mode === "selection" || p?.touch ? null : p));
+      if (Date.now() < awaited) showForSelection();
+      awaited = 0;
     };
     const onSelectionChange = () => {
       if (!coarse && !longPress && lastInput !== "touch" && lastInput !== "pen") return;
@@ -437,6 +477,7 @@ export function TextMenu({
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("mousedown", onMouseDown, true);
     document.addEventListener("mouseup", onMouseUp);
+    document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("keyup", onKeyUp);
     document.addEventListener("contextmenu", onContext);
     editor.on("selectionUpdate", onSelection);
@@ -445,6 +486,7 @@ export function TextMenu({
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("mousedown", onMouseDown, true);
       document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("keyup", onKeyUp);
       document.removeEventListener("contextmenu", onContext);
       editor.off("selectionUpdate", onSelection);
@@ -462,6 +504,22 @@ export function TextMenu({
     floatingMenuOpened(dom, "text");
     return onOtherFloatingMenu(dom, "text", () => setPlace(null));
   }, [open, editor]);
+  const held = useRef(false);
+  useLayoutSync(() => {
+    if (place?.enter && menu.current) menuItems(menu.current)[0]?.focus({ preventScroll: true });
+  }, [place]);
+  useLayoutSync(() => {
+    if (open || !held.current) return;
+    held.current = false;
+    const frame = requestAnimationFrame(() => {
+      if (!usingKeyboard() || !editor || editor.isDestroyed) return;
+      // The focus went with the menu: to the page, or to the dialog around
+      // the text, which keeps it inside (a record).
+      const now = document.activeElement;
+      if (!now || (now !== editor.view.dom && now.contains(editor.view.dom))) editor.view.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, editor]);
   // Places the menu again after a scroll (set by the placement below).
   const measureRef = useRef<() => void>(() => {});
   useSubscription(() => {
@@ -472,7 +530,13 @@ export function TextMenu({
       // Its lists open beside it (modules/documents/ui/text-menu.tsx subMenu).
       if (!menu.current?.contains(nodeOf(event.target)) && !elementOf(event.target)?.closest(".text-menu-sub")) close();
     };
-    const key = (event: KeyboardEvent) => event.key === "Escape" && !elementOf(event.target)?.closest(".text-menu-sub") && close();
+    const unescape = takeEscape((event) => {
+      const target = nodeOf(event.target);
+      const text = !!editor && !editor.isDestroyed && editor.view.dom.contains(target);
+      if (!text && target !== document.body && !menu.current?.contains(target)) return false;
+      close();
+      if (text && !editor.view.dom.closest('[role="dialog"]')) return false;
+    });
     const typing = (event: KeyboardEvent) => {
       // Not for keys in the menu's own lists (their type-ahead).
       if (menu.current?.contains(nodeOf(event.target)) || elementOf(event.target)?.closest(".text-menu-sub")) return;
@@ -481,7 +545,6 @@ export function TextMenu({
     document.addEventListener("mousedown", outside, true);
     // A block handle cancels the press, so no mousedown follows it.
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", key);
     document.addEventListener("keydown", typing);
     // A selection menu follows its text (also the one a long press opened,
     // #917) – it moves with the document while it scrolls
@@ -497,7 +560,7 @@ export function TextMenu({
     return () => {
       document.removeEventListener("mousedown", outside, true);
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", key);
+      unescape();
       document.removeEventListener("keydown", typing);
       window.removeEventListener("scroll", moved, true);
       unwatch();
@@ -784,17 +847,16 @@ export function TextMenu({
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <MenuContent
+        <FormatMenuContent
           className="dropdown text-menu-sub"
           side="bottom"
           align="start"
           sideOffset={6}
           // Clear of the notch and the home indicator (#708).
           collisionPadding={safeCollisionPadding()}
-          onCloseAutoFocus={(event) => event.preventDefault()}
         >
           {props.children}
-        </MenuContent>
+        </FormatMenuContent>
       </Dropdown.Portal>
     </Dropdown.Root>
     );
@@ -968,7 +1030,7 @@ export function TextMenu({
           {recentColors.length > 0 && (
             <>
               <div className="color-menu-label mx-fixed-4 mt-fixed-6 mb-fixed-4 text-fixed-xs-plus text-muted-foreground first:mt-fixed-2">{t("Zuletzt verwendet", "Recently used")}</div>
-              <div className="color-swatches display-grid grid-cols-[repeat(5,_1fr)] gap-fixed-4">
+              <div className="color-swatches display-grid grid-cols-[repeat(5,_1fr)] gap-fixed-4 pointer-coarse:grid-cols-[repeat(5,var(--control-touch))] pointer-coarse:[.toolbar-more_&]:grid-cols-[repeat(auto-fill,minmax(var(--control-touch),1fr))]">
                 {recentColors.map((entry) =>
                   entry.kind === "text"
                     ? textSwatch(textColors.find(([, hex]) => hex.toLowerCase() === entry.color.toLowerCase())?.[0] ?? null, entry.color, `recent-text-${entry.color}`)
@@ -978,12 +1040,12 @@ export function TextMenu({
             </>
           )}
           <div className="color-menu-label mx-fixed-4 mt-fixed-6 mb-fixed-4 text-fixed-xs-plus text-muted-foreground first:mt-fixed-2">{t("Textfarbe", "Text colour")}</div>
-          <div className="color-swatches display-grid grid-cols-[repeat(5,_1fr)] gap-fixed-4">
+          <div className="color-swatches display-grid grid-cols-[repeat(5,_1fr)] gap-fixed-4 pointer-coarse:grid-cols-[repeat(5,var(--control-touch))] pointer-coarse:[.toolbar-more_&]:grid-cols-[repeat(auto-fill,minmax(var(--control-touch),1fr))]">
             {textSwatch(null, null, "text-default")}
             {textColors.map(([id, color]) => textSwatch(id, color, color))}
           </div>
           <div className="color-menu-label mx-fixed-4 mt-fixed-6 mb-fixed-4 text-fixed-xs-plus text-muted-foreground first:mt-fixed-2">{t("Hintergrund", "Background")}</div>
-          <div className="color-swatches display-grid grid-cols-[repeat(5,_1fr)] gap-fixed-4">
+          <div className="color-swatches display-grid grid-cols-[repeat(5,_1fr)] gap-fixed-4 pointer-coarse:grid-cols-[repeat(5,var(--control-touch))] pointer-coarse:[.toolbar-more_&]:grid-cols-[repeat(auto-fill,minmax(var(--control-touch),1fr))]">
             {backgroundSwatch(null, null, "bg-default")}
             {highlightColors.map(([id, color]) => backgroundSwatch(id, color, color))}
           </div>
@@ -1176,6 +1238,25 @@ export function TextMenu({
         </>
       ),
     });
+  // Its entries stand in rows: all four arrows go through them in order, and
+  // so does Tab, which leaves a menu only with Escape (the text takes it).
+  const menuKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // Not from its lists, which are elsewhere in the page.
+    if (event.defaultPrevented || !event.currentTarget.contains(nodeOf(event.target))) return;
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      // A second time: the browser's menu, as with the right button (#1689).
+      browserMenu.current = true;
+      close();
+      return editor.view.focus();
+    }
+    const items = menuItems(event.currentTarget);
+    const key = event.key === "Tab" ? (event.shiftKey ? "ArrowUp" : "ArrowDown") : event.key;
+    const next = nextMenuIndex(key, items.findIndex((item) => item === document.activeElement), items.length, "both");
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    items[next].focus();
+  };
   return (
     <div
       ref={menu}
@@ -1183,6 +1264,14 @@ export function TextMenu({
       className={`text-menu ${place.mode}${compact ? " compact-selection" : ""}${below ? " below" : ""}${place.touch ? " touch" : ""}`}
       role="menu"
       aria-label={t("Textmenü", "Text menu")}
+      // Also from its lists (React's tree): they belong to it.
+      onFocus={() => {
+        held.current = true;
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget) held.current = false;
+      }}
+      onKeyDown={menuKeys}
       onMouseDown={(e) => {
         if (!elementOf(e.target)?.closest("input")) e.preventDefault();
       }}

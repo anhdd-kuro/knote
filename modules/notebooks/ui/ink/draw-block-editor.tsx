@@ -18,7 +18,7 @@ import { useCallback, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isFunction, isNumber } from "@tiptap/core";
 import { useEventListener, useTimeout } from "@/modules/ui/ui/browser-effects";
-import { useSubscription } from "@/modules/ui/ui/effects";
+import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import type { NodeViewProps } from "@tiptap/react";
@@ -135,6 +135,9 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
   );
   const sync = useSurfaceSync(syncOptions);
   const [copied, setCopied] = useState(false);
+  // The id is another record's and the block was opened for reading: it takes
+  // an id of its own once it can be written on.
+  const [taken, setTaken] = useState(false);
   const { reset } = ink;
   const { prime } = sync;
 
@@ -165,12 +168,22 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
       reset(start);
       // A copy saves the ink it starts with as its own.
       setCopied(!!state.copied);
-      prime(id, state.version, state.copied ? [] : start.pages[id]);
+      if (!state.taken) prime(id, state.version, state.copied ? [] : start.pages[id]);
+      setTaken(!!state.taken);
       setCanEdit(state.canEdit);
       setLoaded(true);
     },
     onError: () => setLoaded(true),
   });
+
+  // Read first, then switched to editing: the id of its own now; the ink is
+  // loaded under it as a copy, and nothing is drawn or saved until then.
+  useLayoutSync(() => {
+    if (!taken || !writable) return;
+    setTaken(false);
+    setCanEdit(false);
+    updateAttributes({ id: newDrawBlockId(), from: `${pageId}/${id}` });
+  }, [taken, writable, id, pageId, updateAttributes]);
 
   // The block belongs to this page once its ink is here.
   const settled = useRef(false);
@@ -241,7 +254,7 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
   // covers the bottom), where its height is changed after Done (#324).
   const revealUntil = useRef(0);
   useSubscription(() => {
-    if (!loaded || !writable || !id) return () => {};
+    if (!loaded || !writable || taken || !id) return () => {};
     if (ready) settle();
     if (!takeDrawingStart(id)) return () => {};
     revealUntil.current = Date.now() + REVEAL_MS;
@@ -250,7 +263,7 @@ export default function DrawBlockEditor({ node, editor: doc, extension, updateAt
     return () => {
       revealUntil.current = 0;
     };
-  }, [loaded, writable, id, activate, ready]);
+  }, [loaded, writable, taken, id, activate, ready]);
   useTimeout(() => setTip(false), tip ? HEIGHT_TIP_MS : null);
   // The new block comes into view with its toolbar (#440) – again while the
   // keyboard goes and the window grows, until the person touches, scrolls

@@ -24,7 +24,7 @@ const count = (n: number) => n.toLocaleString(LOCALE_TAG);
 // The preview from the server: of a property (`fieldId`) or of the values
 // of an import (`numbers`). Null while it loads, "error" when it failed.
 export function useTicketPreview(pageId: string, source: { fieldId: string } | { numbers: (number | string | null)[] } | null) {
-  const key = source ? ("fieldId" in source ? `f:${source.fieldId}` : `n:${source.numbers.length}:${source.numbers.slice(0, 50).join(",")}`) : "";
+  const key = source ? JSON.stringify(source) : "";
   const [request, setRequest] = useState({ pageId, key, source });
   if (request.pageId !== pageId || request.key !== key) setRequest({ pageId, key, source });
   const [answer, setAnswer] = useState<Numbers | "error" | null>(null);

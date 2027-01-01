@@ -46,4 +46,4 @@ export type NotebookSheetData = NotebookSheet & { ink: InkDoc; version: number; 
 
 export type NotebookAttachment = { id: string; name: string };
 
-export type NotebookPayload = { paper: Paper; sheets: NotebookSheetData[]; canEdit: boolean; outline?: OutlineEntry[]; attachments?: NotebookAttachment[] };
+export type NotebookPayload = { paper: Paper; sheets: NotebookSheetData[]; canEdit: boolean; outline?: OutlineEntry[]; attachments?: NotebookAttachment[]; updatedAt?: number };

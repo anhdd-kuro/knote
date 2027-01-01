@@ -7,7 +7,9 @@ import { z } from "zod";
 import type { ImportedCounts } from "@/modules/i18n/counted";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { importRefusal } from "@/modules/files/import-limit";
+import { tr } from "@/modules/i18n/locale-tag";
 import { deviceOffline, OfflineNotice } from "@/modules/ui/ui/ui";
+import { showToast } from "@/modules/ui/ui/toast";
 import { uploading } from "./import-state";
 import { needsParts } from "@/modules/ui/upload-progress";
 import { explainFailure } from "@/modules/ui/unreadable-file";
@@ -39,6 +41,13 @@ export const refusal = (status: number, cause: unknown) => {
   const running = status === 409 ? busySchema.safeParse(cause).data?.running : undefined;
   return running ? new ImportBusy(refused.message, running) : refused;
 };
+
+// The window of a running import was closed: the import goes on, and a
+// message says how it ended.
+export const importGoesOn = () => showToast({ text: tr("Der Import läuft im Hintergrund weiter.", "The import goes on in the background."), tone: "note" });
+export const importEnded = (text: string, pageId?: string) =>
+  showToast({ text, duration: 15_000, action: pageId ? { label: tr("Öffnen", "Open"), run: () => void (location.hash = `#page=${pageId}`) } : undefined });
+export const importFailed = (reason: string) => showToast({ text: tr("Import fehlgeschlagen.", "Import failed."), detail: reason, tone: "error", duration: 15_000 });
 
 // Warnings carry a count ("… (3×)"); the text before it is translated.
 export const warningText = (warning: string) => {

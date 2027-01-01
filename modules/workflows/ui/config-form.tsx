@@ -6,6 +6,7 @@
 // something in the workspace get the matching picker (database, property,
 // page, space, person, record template), conditions their own editor.
 import { useWorkspaceChanges } from "@/modules/ui/ui/use-workspace-changes";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { formatDateTime } from "@/modules/ui/clock";
 import { useId, useRef, useState, type ReactNode, useMemo } from "react";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,8 @@ import type { Field } from "@/modules/shared/types";
 import { NotifyMessageInput } from "./notify-message-input";
 import { MovingDate } from "@/modules/databases/ui/moving-date";
 import { TemplateInput, type PickerContext } from "./template-input";
-import { isUuid, recipientName, displayContext, type Credential, type Resources, type T, type Workspace, type WorkflowLabels, useStableT } from "./model";
+import { isUuid, recipientName, displayContext, type Credential, type Resources, type T, type Workspace, type WorkflowLabels, useStableT, orderedNodes } from "./model";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import type { DatabaseInfo } from "./use-databases";
 import { useLocale } from "@/modules/i18n/ui/i18n";
@@ -41,7 +43,7 @@ import { CHECK, CHECKS, DIALOG, FIELD, FIELD_CAPTION, FIELD_ERROR, FIELD_LABEL, 
 const BOX = cn("flex gap-1.5 rounded-[0.5rem] border border-border p-2");
 const CHIPS = cn("no-select m-0 flex list-none flex-wrap gap-1.5 p-0");
 const CHIP = cn("inline-flex items-center gap-0.5 rounded-control border border-border bg-surface py-px pr-0.5 pl-2.25 text-sm-plus");
-const CHIP_REMOVE = cn("icon-button size-5.5 p-0.75");
+const CHIP_REMOVE = cn("icon-button size-5.5 p-0.75 pointer-coarse:size-(--control-touch)");
 const LIST_ITEM = cn("flex items-start gap-1.5 [&>:first-child]:min-w-0 [&>:first-child]:flex-1");
 
 type NodeConfig = WorkflowNode["config"];
@@ -385,7 +387,7 @@ function Property({ name, schema, value, onChange, ctx, config, required, t }: {
   }
   if (name === "field" && type === "ai.classify")
     return <Labeled id={id} label={label}><FieldSelect id={id} fields={(info?.fields || []).filter((f) => f.type === "select" || f.type === "multiselect")} value={String(value || "")} disabled={ctx.disabled} onChange={onChange} t={t} /></Labeled>;
-  if (name === "tags" && (type === "action.page.tag" || type === "trigger.page.tagged")) return <TagPicker label={keyLabel("tags", t).replace(/ \(IDs\)| \(ids\)/, "")} value={list(value)} ctx={ctx} onChange={onChange} t={t} />;
+  if (name === "tags" && (type === "action.page.tag" || type === "trigger.page.tagged")) return <TagPicker label={keyLabel("tags", t)} value={list(value)} ctx={ctx} onChange={onChange} t={t} />;
   if (name === "kinds") return <CheckList label={label} options={Object.entries(KIND_TEXT).map(([k, v]) => [k, t(v[0], v[1])])} value={list(value)} disabled={ctx.disabled} onChange={onChange} />;
   if (name === "people") return <CheckList label={label} options={ctx.ws.members.map((m) => [m.id, m.name])} value={list(value)} disabled={ctx.disabled} onChange={onChange} />;
   if (name === "weekday")
@@ -1216,6 +1218,7 @@ function CredentialSelect({ id, label, value, url, ctx, onChange, t }: { id: str
           disabled={ctx.disabled}
           selectionChanged={selection === null}
           signal={session.signal}
+          usedBy={!editing.credential ? [] : orderedNodes(ctx.picker.graph).filter((n) => n.config.credential === editing.credential?.id).map((n) => n.label)}
           host={host}
           onClose={() => setEditing(null)}
           onSaved={(cid) => {
@@ -1234,9 +1237,10 @@ function CredentialSelect({ id, label, value, url, ctx, onChange, t }: { id: str
     </Labeled>
   );
 }
-function CredentialDialog({ pageId, credential, disabled, selectionChanged, signal, host: suggested, onClose, onSaved, refresh, t }: {
+function CredentialDialog({ pageId, credential, usedBy, disabled, selectionChanged, signal, host: suggested, onClose, onSaved, refresh, t }: {
   pageId: string;
   credential: Credential | null;
+  usedBy: string[];
   disabled: boolean;
   selectionChanged: boolean;
   signal: AbortSignal;
@@ -1310,6 +1314,14 @@ function CredentialDialog({ pageId, credential, disabled, selectionChanged, sign
               className="button danger"
               disabled={pending}
               onClick={async () => {
+                const names = usedBy.join(", ");
+                const question = usedBy.length
+                  ? t(
+                      `Zugangsdaten „${credential.name}“ entfernen? Das Geheimnis wird endgültig gelöscht. Verwendet in: ${names}.`,
+                      `Remove the credential “${credential.name}”? The secret is deleted permanently. Used in: ${names}.`,
+                    )
+                  : t(`Zugangsdaten „${credential.name}“ entfernen? Das Geheimnis wird endgültig gelöscht.`, `Remove the credential “${credential.name}”? The secret is deleted permanently.`);
+                if (!(await confirmDanger(question, t("Entfernen", "Remove"))) || signal.aborted) return;
                 setPending(true);
                 try {
                   await api("/api/command", { action: "workflow.credential.remove", pageId, id: credential.id }, {}, signal);
@@ -1389,7 +1401,7 @@ function HookBox({ pageId, nodeId, t, mode }: { pageId: string; nodeId: string; 
             </div>
           )}
           <p className="muted small">
-            {hook.lastUsedAt ? t(`Zuletzt aufgerufen: ${formatDateTime(new Date(hook.lastUsedAt), undefined)}`, `Last called: ${formatDateTime(new Date(hook.lastUsedAt), undefined)}`) : t("Noch nicht aufgerufen.", "Not called yet.")}
+            {hook.lastUsedAt ? t(`Zuletzt aufgerufen: ${formatDateTime(new Date(hook.lastUsedAt), LOCALE_TAG)}`, `Last called: ${formatDateTime(new Date(hook.lastUsedAt), LOCALE_TAG)}`) : t("Noch nicht aufgerufen.", "Not called yet.")}
             {hook.lastError ? ` · ${hook.lastError}` : ""}
           </p>
           <button type="button" className="button compact" disabled={rotation.isPending} onClick={() => rotation.mutate()}>

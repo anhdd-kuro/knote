@@ -1,3 +1,4 @@
+import { offThread } from "@/modules/platform/worker-pool";
 // What the record view shows around a record, in one request
 // (GET /api/pages/:id/rows/:rowId/context, modules/databases/record-context.ts
 // names the parts): it asks the features that own each part.
@@ -20,7 +21,7 @@ export async function recordContext(user: Identity, pageId: string, rowId: strin
       const page = await requirePage(user, pageId);
       await requireUnlocked(user, page);
       await requireRow(user, page.id, rowId);
-      return { mentions: await unlinkedMentions(user, page, rowId) };
+      return { mentions: await offThread("page.mentions", [user, page, rowId], () => unlinkedMentions(user, page, rowId), { ifFree: true }) };
     },
     related: async () => await relatedPages(user, pageId, rowId),
     issue: async () => await issueLinkOf(user, pageId, rowId),

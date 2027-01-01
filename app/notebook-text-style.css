@@ -8,6 +8,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  min-width: 0;
 }
 .ink-selection-bar.has-text {
   flex-direction: column;
@@ -15,7 +16,10 @@
   gap: 4px;
 }
 .ink-selection-bar.has-text > .ink-text-bar {
-  padding-top: 4px;
+  margin-bottom: -4px;
+  padding-block: 4px;
+  overflow: auto hidden;
+  scrollbar-width: none;
   border-top: 1px solid #ffffff1f;
 }
 .ink-selection-bar.ink-text-float {
@@ -51,10 +55,15 @@
   font-weight: 500;
   opacity: 0.7;
 }
-.ink-selection-bar .ink-text-toggle.active,
-.ink-selection-bar .ink-text-toggle.active:hover {
+.ink-selection-bar .ink-text-toggle.active {
   background: #ecebf1;
   color: #1d1c23;
+}
+@media (hover: hover) {
+  .ink-selection-bar .ink-text-toggle.active:hover {
+    background: var(--paint-grey-95-2);
+    color: var(--bar-dark);
+  }
 }
 /* Mixed: some of the boxes have it. */
 .ink-selection-bar .ink-text-toggle.is-mixed {
@@ -82,8 +91,10 @@
   border-radius: var(--radius-control);
   color: var(--text);
 }
-.ink-selection-bar .ink-text-menu .ink-panel-fonts button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .ink-selection-bar .ink-text-menu .ink-panel-fonts button:hover {
+    background: var(--hover);
+  }
 }
 .ink-selection-bar .ink-text-menu .ink-panel-fonts button.active {
   border-color: var(--blue);
@@ -104,9 +115,11 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.ink-selection-bar .ink-text-menu .ink-segmented button:hover {
-  background: color-mix(in srgb, var(--bg) 45%, transparent);
-  color: var(--text);
+@media (hover: hover) {
+  .ink-selection-bar .ink-text-menu .ink-segmented button:hover {
+    background: color-mix(in srgb, var(--bg) 45%, transparent);
+    color: var(--text);
+  }
 }
 .ink-selection-bar .ink-text-menu .ink-segmented button.active {
   background: var(--bg);
@@ -191,9 +204,15 @@
   border-radius: var(--radius-control);
   color: var(--text);
 }
-.ink-toolbar .ink-panel .ink-text-toggle.active,
-.ink-toolbar .ink-panel .ink-text-toggle.active:hover:not(:disabled) {
+.ink-toolbar .ink-panel .ink-text-toggle.active {
   border-color: var(--blue);
   background: var(--blue-light);
   color: var(--blue);
+}
+@media (hover: hover) {
+  .ink-toolbar .ink-panel .ink-text-toggle.active:hover:not(:disabled) {
+    border-color: var(--blue);
+    background: var(--blue-light);
+    color: var(--blue);
+  }
 }

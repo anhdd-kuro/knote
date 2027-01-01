@@ -26,6 +26,7 @@ exec ${realSleep} "$@"`,
   // FAKE_NODE_EXIT, exits with that code after a moment.
   // The replica delete (scripts/litestream-replica-reset.mjs) logs and
   // exits with FAKE_DELETE_CODE (default 0).
+  // It says it runs only once SIGTERM reaches its trap: tests stop it then.
   node: `trap 'echo "node got TERM" >> "$LOG"; exit "\${FAKE_NODE_TERM_CODE:-0}"' TERM
 echo "node $* pid=$$" >> "$LOG"
 case "$1" in */litestream-replica-reset.mjs) exit "\${FAKE_DELETE_CODE:-0}" ;; esac

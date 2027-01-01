@@ -8,7 +8,7 @@ keywords: Vorschau, 3D, CAD, STL, STEP, OBJ, glTF, 3MF, IGES, DXF, DWG, Zeichnun
 
 ## Volle Breite oder kompakt {since=0.14.0}
 
-Neu hochgeladene Dateien – PDFs, 3D- und CAD-Dateien, HTML-Dateien, Tabellen, Präsentationen und Textdokumente – nehmen in einem Dokument die ganze Breite ein, mit gleichem Rand, gleichen Ecken und gleichem Abstand wie Bilder. So bleibt eine Seite ruhig und einheitlich. Wer lieber die kleine Karte möchte, wählt im Blockmenü der Datei **Kompakt**; noch einmal **Kompakt** macht sie wieder breit. Dateien, die schon vorher in einem Dokument standen, bleiben kompakt.
+Neu hochgeladene Dateien – PDFs, 3D- und CAD-Dateien, HTML-Dateien, Tabellen, Präsentationen und Textdokumente – nehmen in einem Dokument die ganze Breite ein, mit gleichem Rand, gleichen Ecken und gleichem Abstand wie Bilder. So bleibt eine Seite ruhig und einheitlich. Wer lieber die kleine Karte möchte, wählt im Blockmenü der Datei **Kompakt**; noch einmal **Kompakt** macht sie wieder breit. Bei PDFs steht das unter **Anzeige**, zusammen mit **Alle Seiten**: alle Seiten untereinander, siehe [Bilder und Dateien](/media-and-files#bilder-dateien-und-einbettungen). {since=0.18.0} Dateien, die schon vorher in einem Dokument standen, bleiben kompakt.
 
 ## Bilder und Diagramme vergrößern {since=0.14.2}
 
@@ -50,7 +50,7 @@ Eine hochgeladene **HTML-Datei** (`.html`, `.htm`) öffnest du mit **Vorschau ö
 
 ## Tabellen {since=0.11.0}
 
-Eine **CSV**- oder **Excel-Datei** (`.xlsx`) öffnest du mit **Vorschau öffnen** – in Dokumenten, den **Medien**, Dateien-Eigenschaften und veröffentlichten Seiten. Die Ansicht ist schreibgeschützt: Blätter als Reiter, ein Filter für Zeilen, Sortieren per Klick auf den Spaltenbuchstaben. Bis 5.000 Zeilen und 200 Spalten aus Dateien bis 20 MB (`FLOWPLAN_SHEET_PREVIEW_MB`); Formeln zeigen ihr gespeichertes Ergebnis. Alte `.xls`-Dateien lädst du herunter.
+Eine **CSV**- oder **Excel-Datei** (`.xlsx`) öffnest du mit **Vorschau öffnen** – in Dokumenten, den **Medien**, Dateien-Eigenschaften und veröffentlichten Seiten. Die Ansicht ist schreibgeschützt: Blätter als Reiter, ein Filter für Zeilen, Sortieren per Klick auf den Spaltenbuchstaben. Bis 5.000 Zeilen und 200 Spalten aus Dateien bis 20 MB (`FLOWPLAN_SHEET_PREVIEW_MB`); Formeln zeigen ihr gespeichertes Ergebnis. {since=0.17.1} Zahlen aus Excel stehen in ihrem Zahlenformat da, etwa `8.684,63 €`. Alte `.xls`-Dateien lädst du herunter.
 
 **Apple-Numbers**-Dateien (`.numbers`) gehen genauso: Jede Tabelle der Datei erscheint als eigenes Blatt, Datumswerte als Datum, von Formeln das gespeicherte Ergebnis. Numbers-Dateien mit Passwort und solche aus Numbers vor 2013 lädst du herunter. {since=0.12.4}
 

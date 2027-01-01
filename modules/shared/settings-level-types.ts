@@ -16,3 +16,5 @@ export type SettingsLevel = (typeof SETTINGS_LEVELS)[number];
 // What the bootstrap carries: the level that applies and whether it is the
 // person's own (false: the instance's default).
 export type SettingsLevelBoot = { level: SettingsLevel; own: boolean };
+
+export type SettingsArea = "settings" | "admin";

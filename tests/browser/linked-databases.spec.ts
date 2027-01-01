@@ -2,7 +2,7 @@ import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page } from "@playwright/test";
 import { openRecord } from "./record-open";
 import { addViewOfType } from "./database-controls";
-import { startWriting } from "./phone-bar";
+import { startWriting, arrived, press } from "./phone-bar";
 async function fixture(page: Page, suffix: string) {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
@@ -71,30 +71,32 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
       .click();
     // The phone's sheet has slid in: pressed on its way, the press and its
     // release can fall on two entries, which chooses none.
-    const menu = page.locator(".slash-menu");
-    await menu.waitFor();
-    // Not the animations without an end: a loading shimmer, a fade that follows the scrolling.
-    await menu.evaluate(async (el) => {
-      await Promise.allSettled((el.closest(".slash-sheet") ?? el).getAnimations({ subtree: true }).filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished));
-    });
-    await menu.getByRole("option", { name: /^Verknüpfte Datenbank/ }).first().click();
+    const menu = await arrived(page.locator(".slash-menu"));
+    await press(menu.getByRole("option", { name: /^Verknüpfte Datenbank/ }).first());
     const picker = page.getByRole("dialog", {
       name: "Datenbank verknüpfen",
       exact: true,
     });
-    // The search is as wide as the list below it.
-    const widths = await Promise.all([picker.getByLabel("Datenquelle suchen", { exact: true }), picker.locator(".linked-source-list")].map((x) => x.evaluate((el) => el.getBoundingClientRect().width)));
-    expect(Math.abs(widths[0] - widths[1])).toBeLessThanOrEqual(1);
+    // The search is as wide as the list below it: both measured at the same
+    // moment, the dialog grows while it opens.
+    const search = picker.getByLabel("Datenquelle suchen", { exact: true });
+    await expect(picker.locator(".linked-source-list")).toBeVisible();
+    const apart = await search.evaluate((el) => {
+      const width = (x: Element) => x.getBoundingClientRect().width;
+      return Math.abs(width(el) - width(el.closest("[role=dialog]")!.querySelector(".linked-source-list")!));
+    });
+    expect(apart).toBeLessThanOrEqual(1);
     await picker
       .getByLabel("Datenquelle suchen", { exact: true })
       .fill(f.source.title || "Linked source");
+    await arrived(picker);
     // The create response contains only the ID; pick the unique source by its current title.
-    await picker
-      .getByRole("button", {
+    await press(
+      picker.getByRole("button", {
         name: (await f.read(f.source.id)).page.title,
         exact: true,
-      })
-      .click();
+      }),
+    );
     await expect(picker).not.toBeVisible();
   };
   await insert();
@@ -120,19 +122,18 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
   const first = embeds.first(),
     second = embeds.nth(1);
   await first.getByRole("button", { name: /^Filtern/ }).click();
-  await first.getByRole("button", { name: "Erweitert …", exact: true }).click();
+  await press(await arrived(first.getByRole("button", { name: "Erweitert …", exact: true })));
   const filter = page.getByRole("dialog", {
     name: "Filter bearbeiten",
     exact: true,
   });
-  await filter
-    .getByRole("button", { name: "Bedingung hinzufügen", exact: true })
-    .click();
+  await arrived(filter);
+  await press(filter.getByRole("button", { name: "Bedingung hinzufügen", exact: true }));
   await filter
     .getByLabel("Filter-Eigenschaft", { exact: true })
     .selectOption("status");
   await filter.getByLabel("Filterwert", { exact: true }).selectOption("Done");
-  await filter.getByRole("button", { name: "Anwenden", exact: true }).click();
+  await press(filter.getByRole("button", { name: "Anwenden", exact: true }));
   await expect(filter).not.toBeVisible();
   await expect(first.locator(".title-cell")).toHaveText(["Beta", "Gamma"]);
   await expect(second.locator(".title-cell")).toHaveText([
@@ -142,9 +143,10 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
   ]);
   await openRecord(first, "Beta");
   const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
+  await arrived(entry);
   // The option search (#423).
-  await entry.getByRole("button", { name: /^Status: / }).click();
-  await page.getByRole("listbox", { name: "Optionen von Status" }).getByRole("option", { name: "Open", exact: true }).click();
+  await press(entry.getByRole("button", { name: /^Status: / }));
+  await press((await arrived(page.getByRole("listbox", { name: "Optionen von Status" }))).getByRole("option", { name: "Open", exact: true }));
   await expect
     .poll(
       async () =>
@@ -156,7 +158,7 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
   await entry
     .locator(".row-document .tiptap")
     .fill("Details from the linked view");
-  await entry.getByRole("button", { name: "Schließen", exact: true }).click();
+  await press(entry.getByRole("button", { name: "Schließen", exact: true }));
   await expect(first.locator(".title-cell")).toHaveText(["Gamma"]);
   await expect(second.locator(".title-cell")).toHaveText([
     "Alpha",
@@ -188,9 +190,8 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
     name: "Eintrag verschieben",
     exact: true,
   });
-  await move
-    .getByRole("button", { name: "An den Anfang", exact: true })
-    .click();
+  await arrived(move);
+  await press(move.getByRole("button", { name: "An den Anfang", exact: true }));
   await expect(second.locator(".title-cell")).toHaveText([
     "Gamma",
     "Alpha",
@@ -204,7 +205,8 @@ fixedToolbarTest("linked databases insert, filter independently, edit source rec
   await expect(entry.locator(".row-document .tiptap")).toContainText(
     "Details from the linked view",
   );
-  await entry.getByRole("button", { name: "Schließen", exact: true }).click();
+  await arrived(entry);
+  await press(entry.getByRole("button", { name: "Schließen", exact: true }));
   await first.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: `test-results/${info.project.name}-linked-databases.png`,
@@ -249,14 +251,13 @@ test("linked configuration conflicts retain drafts, source locks enforce rights 
   // The database view loads its code on demand (slow after a load).
   await expect(embed.locator(".title-cell")).toHaveCount(3, { timeout: 30_000 });
   await embed.getByRole("button", { name: /^Filtern/ }).click();
-  await embed.getByRole("button", { name: "Erweitert …", exact: true }).click();
+  await press(await arrived(embed.getByRole("button", { name: "Erweitert …", exact: true })));
   const filter = page.getByRole("dialog", {
     name: "Filter bearbeiten",
     exact: true,
   });
-  await filter
-    .getByRole("button", { name: "Bedingung hinzufügen", exact: true })
-    .click();
+  await arrived(filter);
+  await press(filter.getByRole("button", { name: "Bedingung hinzufügen", exact: true }));
   await filter.getByLabel("Filterwert", { exact: true }).fill("Local draft");
   const current = await linked();
   await f.command({
@@ -285,7 +286,7 @@ test("linked configuration conflicts retain drafts, source locks enforce rights 
   await expect(filter.getByLabel("Filterwert", { exact: true })).toHaveValue(
     "Local draft",
   );
-  await filter.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await press(filter.getByRole("button", { name: "Abbrechen", exact: true }));
   await f.command({
     action: "page.update",
     pageId: f.source.id,
@@ -345,4 +346,34 @@ test("linked configuration conflicts retain drafts, source locks enforce rights 
   );
   await page.goto("/#home");
   await f.command({ action: "page.delete", pageId: f.host.id });
+});
+
+test("an embed keeps what is open in it over failed refreshes, not over a refusal", async ({ page }, info) => {
+  const f = await fixture(page, `refresh ${info.project.name} ${Date.now()}`);
+  const { htmlState, escaped } = await import("../../modules/document-model/document-server");
+  const block = crypto.randomUUID();
+  const views = escaped(JSON.stringify((await f.read(f.source.id)).database.views));
+  const html = `<p>Oben.</p><div data-linked-database="${block}" data-linked-source="${f.source.id}" data-linked-version="1" data-linked-views="${views}">Linked</div><p>Unten.</p>`;
+  await f.command({ action: "document.sync", pageId: f.host.id, generation: (await f.read(f.host.id)).generation, update: Buffer.from(htmlState(html)).toString("base64") });
+  let status = 0,
+    failed = 0;
+  await page.context().route(`**/api/pages/${f.host.id}/linked/${block}*`, (route) => {
+    if (!status) return route.fallback();
+    failed++;
+    return route.fulfill(status === 502 ? { status, contentType: "text/html", body: "<h1>Bad Gateway</h1>" } : { status, json: { error: "Datenquelle nicht verfügbar." } });
+  });
+  await page.goto(`/#page=${f.host.id}`);
+  const embed = page.locator(".linked-database");
+  await embed.getByRole("button", { name: "Eintrag öffnen: Alpha" }).click({ timeout: 30_000 });
+  const record = page.getByRole("dialog", { name: /^Eintrag „/ });
+  const title = record.getByRole("textbox", { name: "Titel des Eintrags" });
+  await title.fill("Alpha halb");
+  status = 502;
+  await expect.poll(() => failed, { timeout: 15_000 }).toBeGreaterThan(1);
+  await expect(title).toHaveValue("Alpha halb");
+  await expect(page.locator(".load-failed")).toHaveCount(0);
+  // The access is gone: nothing of it stays.
+  status = 403;
+  await expect(record).toHaveCount(0, { timeout: 15_000 });
+  await expect(embed.locator(".load-failed")).toBeVisible();
 });

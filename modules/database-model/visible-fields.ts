@@ -1,3 +1,4 @@
+import { withoutHiddenRules } from "@/modules/record-access/required-rules";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { guestTagOptions } from "@/modules/record-access/guest-tags";
 import { withoutHiddenPoints } from "./database-settings-schema";
@@ -15,7 +16,7 @@ export async function visibleFields(user: Identity, page: Page, fields: Field[])
   const hidden = await hiddenFieldsFor(user, page, fields);
   // Filters of relation pickers (#1709): without conditions on properties of
   // the linked database that this person does not see.
-  return await readablePickerFilters(user, await guestTagOptions(user, page, hidden.size ? fields.filter((f) => !hidden.has(f.id)) : fields));
+  return await readablePickerFilters(user, await guestTagOptions(user, page, hidden.size ? withoutHiddenRules(fields, hidden).filter((f) => !hidden.has(f.id)) : fields));
 }
 export async function readableDatabase<D extends { fields: Field[]; settings?: DatabaseSettings }>(user: Identity, page: Page, d: D): Promise<D> {
   const settings = d.settings && (await shownVocabularySpaces(user, page, withoutHiddenPoints(d.settings, await hiddenFieldsFor(user, page, d.fields))));

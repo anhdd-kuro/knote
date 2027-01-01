@@ -13,8 +13,8 @@ import { securityKinds, isSecurityKind } from "@/modules/i18n/security-kinds";
 import { settingsHash } from "@/modules/settings-kit/settings-sections";
 import { shownDevice } from "@/modules/shared/device-name";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useSettingsResource } from "../panel-resource";
+import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, ResponsiveTable, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { settingsHandler, settingsError, useUserSettings, type SettingsCommand } from "../user-context";
@@ -32,12 +32,8 @@ export default function SecuritySection() {
   const { data } = query;
   const [busy, setBusy] = useState(false);
   // Closing a link or an access: the existing commands, then a fresh check.
-  // An empty question: nothing to confirm (forgetting is undone by allowing
-  // again); a destructive one as { text, confirm } (modules/ui/ui/confirm-dialog.tsx).
-  const act = settingsHandler(async (body: SettingsCommand, question: string | { text: string; confirm: string }) => {
-    if (question instanceof Object) {
-      if (!(await confirmDanger(question.text, question.confirm))) return;
-    } else if (question && !confirm(question)) return;
+  const act = settingsHandler(async (body: SettingsCommand, question?: { text: string; confirm: string }) => {
+    if (question && !(await confirmAsk(question.text, question.confirm))) return;
     setBusy(true);
     try {
       await mutate(body);
@@ -79,7 +75,7 @@ function HtmlScripts({ data, act, busy }: { data: MySecurity; act: Act; busy: bo
       )}
       actions={
         !!files.length && (
-          <button type="button" className="button" disabled={busy} onClick={() => act({ action: "profile.htmlScriptsClear" }, t("Für alle diese Dateien wieder fragen?", "Ask again for all of these files?"))}>
+          <button type="button" className="button" disabled={busy} onClick={() => act({ action: "profile.htmlScriptsClear" }, { text: t("Für alle diese Dateien wieder fragen?", "Ask again for all of these files?"), confirm: t("Alle entfernen", "Remove all") })}>
             {t("Alle entfernen", "Remove all")}
           </button>
         )
@@ -97,7 +93,7 @@ function HtmlScripts({ data, act, busy }: { data: MySecurity; act: Act; busy: bo
             key: "action",
             header: "",
             render: (f) => (
-              <button type="button" className="text-button danger" disabled={busy} onClick={() => act({ action: "profile.htmlScripts", fileId: f.fileId, allow: false }, "")}>
+              <button type="button" className="text-button danger" disabled={busy} onClick={() => act({ action: "profile.htmlScripts", fileId: f.fileId, allow: false })}>
                 {t("Nicht mehr zulassen", "Stop allowing")}
               </button>
             ),
@@ -243,7 +239,7 @@ function Checks({ data }: { data: MySecurity }) {
 
 /* ---------- What you shared ---------- */
 
-type Act = (body: SettingsCommand, question: string | { text: string; confirm: string }) => void;
+type Act = (body: SettingsCommand, question?: { text: string; confirm: string }) => void;
 
 // A short summary; the list with its filters and actions is Settings →
 // Freigaben (#1232, modules/settings/ui/user/sharing.tsx).

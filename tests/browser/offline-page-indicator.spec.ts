@@ -108,7 +108,7 @@ test("offline on an open page: one indicator, no connection toast (#332)", async
   );
   expect(visibleIcons).toBe(1);
   await expect(offlineIcon).toBeVisible();
-  await expect(topbar.getByRole("status").filter({ hasText: /^Offline$/ })).toHaveCount(1);
+  await expect(topbar.getByRole("status").filter({ hasText: /^Offline/ })).toHaveText(["Offline – Änderungen bleiben auf diesem Gerät"]);
   // The page actions leave less room than Home on a compact phone.
   if (info.project.name === "mobile") await page.setViewportSize({ width: 320, height: 844 });
   await offlineIcon.click();

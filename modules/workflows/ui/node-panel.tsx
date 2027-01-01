@@ -9,7 +9,7 @@ import { localizedMessage } from "@/modules/i18n/i18n-errors";
 import { Select } from "@/modules/ui/ui/select";
 import { isTrigger, nodeSpec } from "@/modules/workflows/catalog";
 import { ERROR_ACTION_KEY, errorActionSchema, isConfigText } from "@/modules/workflows/node-schema";
-import { labelSchema, type WorkflowGraph, type WorkflowNode } from "@/modules/workflows/graph";
+import { labelSchema, type WorkflowGraph, type WorkflowNode, nodePorts } from "@/modules/workflows/graph";
 import { BookingConfig } from "./booking-config";
 import { ConfigForm } from "./config-form";
 import { FlowletConfig } from "./flowlet-config";
@@ -32,7 +32,9 @@ export function NodePanel({
   values,
   editable,
   onChange,
+  onConnect,
   onDelete,
+  onBack,
   onClose,
 }: {
   pageId?: string;
@@ -46,7 +48,11 @@ export function NodePanel({
   values: Map<string, unknown>;
   editable: boolean;
   onChange: (node: WorkflowNode) => void;
+  // Opens the dialog that connects this node and takes connections away.
+  onConnect: () => void;
   onDelete: () => void;
+  // Escape: back to the node.
+  onBack: () => void;
   onClose: () => void;
 }) {
   const t = useStableT();
@@ -70,7 +76,16 @@ export function NodePanel({
   const triggerDatabase = graph.nodes.filter((n) => isTrigger(n.type)).map((n) => n.config.database).find(isConfigText) || null;
   const branch = !!spec && spec.ports(node.config).some((p) => p !== "out");
   return (
-    <aside className={cn("wf-panel flex min-h-0 flex-col border-s border-s-border bg-background wf-tablet:absolute wf-tablet:inset-y-0 wf-tablet:inset-e-0 wf-tablet:z-10 wf-tablet:w-[min(22.5rem,92%)] wf-tablet:shadow-raised", PANEL_FIELDS)} aria-labelledby={`${labelId}-title`}>
+    <aside
+      className={cn("wf-panel flex min-h-0 flex-col border-s border-s-border bg-background wf-tablet:absolute wf-tablet:inset-y-0 wf-tablet:inset-e-0 wf-tablet:z-10 wf-tablet:w-[min(22.5rem,92%)] wf-tablet:shadow-raised", PANEL_FIELDS)}
+      aria-labelledby={`${labelId}-title`}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onBack();
+      }}
+    >
       <header className="flex items-start gap-2.5 border-b border-b-border pt-3 pr-3 pb-2.5 pl-3.5">
         <NodeIcon type={node.type} />
         <div className="min-w-0 flex-1">
@@ -202,6 +217,11 @@ export function NodePanel({
               </>
             )}
           </details>
+        )}
+        {editable && nodePorts(node).length > 0 && (
+          <button type="button" className="button compact" onClick={onConnect}>
+            {t("Verbinden …", "Connect …")}
+          </button>
         )}
         {editable && (
           <button type="button" className="button compact danger" onClick={onDelete}>

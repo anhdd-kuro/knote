@@ -8,7 +8,7 @@
 // messages are encrypted and decrypted here with the space key.
 import { displayDateTime, displayWeekdayDate } from "@/modules/shared/display-date";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
-import { Fragment, useCallback, useId, useRef, useState, useMemo } from "react";
+import { useEffect, Fragment, useCallback, useId, useRef, useState, useMemo } from "react";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
@@ -17,23 +17,25 @@ import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import dynamic from "@/modules/ui/ui/lazy-view";
-import { ArrowLeft, Bell, BellSlash, BellSimpleRinging, GearSix, Hash, Lock, PushPin, UsersThree, X } from "@phosphor-icons/react";
+import { ArrowDown, ArrowLeft, Bell, BellSlash, BellSimpleRinging, GearSix, Hash, Lock, PushPin, UsersThree, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { classifyError } from "@/modules/shared/error-kinds";
 import { redactSecrets } from "@/modules/platform/redact";
 import { ApiError, PageIcon, api, deviceOffline, isTransient, reportError, showNotice } from "@/modules/ui/ui/ui";
 import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
-import { showToast } from "@/modules/ui/ui/toast";
+import { showToast, showUndo } from "@/modules/ui/ui/toast";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useE2ee, decryptChats, decryptedChat, encryptChat, openedSpace, openSpace } from "@/modules/auth/ui/e2ee-store";
 import { ChatMessageItem, type MessageActions } from "./chat-message";
 import { ChatComposer } from "./chat-composer";
+import { useMessageKeys } from "./message-keys";
 import { useConversation, useThread } from "./use-conversation";
 import { useChatWords } from "./chat-names";
 import { loadChatList, patchConversation, useChatList } from "./chat-store";
+import { ThreadMessages } from "./thread-messages";
 import { TypingLine, useTypers, useTypingSender } from "./typing";
 import type { ChatContext } from "@/modules/chat/ui/chat-context";
-import { PENDING_SEQ, chatHash, conversationTitle, dayKey, firstUnread, mentionsOf, readMark, runsOn, type ChatMessage } from "@/modules/chat/chat-client";
+import { PENDING_SEQ, chatHash, conversationTitle, dayKey, mentionsOf, readMark, runsOn, type ChatMessage, countSince, lastStoredSeq, scrollToMessage, unreadLine, unreadLineOlder, type UnreadLine } from "@/modules/chat/chat-client";
 import type { NotifyLevel } from "@/modules/chat/chat-access";
 import { chatDraftKey, forgetConversationDrafts } from "@/modules/chat/chat-drafts";
 import { dropUnsent, inOrder, keepUnsent, onUnsentChange, unsentOf } from "@/modules/chat/chat-outbox";
@@ -51,13 +53,24 @@ const MESSAGES = "min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-3";
 const LOADING = "muted px-5 py-4";
 const READONLY = "border-t border-t-border px-5 py-3 text-sm";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
+import { usingKeyboard } from "@/modules/ui/ui/input-modality";
 
 const ChannelSettingsDialog = dynamic(() => loadView(() => import("./channel-settings").then((m) => ({ default: m.ChannelSettingsDialog }))), { ssr: false });
 const MessageToDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.MessageToDialog }))), { ssr: false });
 const RemindDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.RemindDialog }))), { ssr: false });
 const E2eeUnlockDialog = dynamic(() => loadView(() => import("@/modules/auth/ui/e2ee").then((m) => ({ default: m.E2eeUnlockDialog }))), { ssr: false });
+const nearEnd = (box: HTMLElement) => box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+// How far below the list's top edge a message ends.
+const endOf = (box: HTMLElement, el: Element) => el.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+// What one reads: the first message in view, and where it ends.
+function reading(box: HTMLElement) {
+  const el = [...box.querySelectorAll("[data-chat-message]")].find((message) => endOf(box, message) > 0);
+  return el ? { id: el.getAttribute("data-chat-message"), end: endOf(box, el) } : null;
+}
 
 class ChatLockedError extends Error {}
+// One's own message to be sent later (GET /api/chat/scheduled).
+type Scheduled = { id: string; text: string | null; cipher: string | null; threadId: string | null; alsoChannel: boolean; mentions?: string[]; mentionsChannel?: boolean; attachments: string[]; sendAt: number };
 
 function reportChatFailure(cause: unknown) {
   if (cause instanceof Error && cause.name === "AbortError") return;
@@ -80,7 +93,7 @@ export function ChatConversation(props: ConversationProps) {
   return <OpenConversation key={`${props.ctx.me.id}:${props.ctx.workspaceId}:${props.channelId}`} {...props} />;
 }
 
-function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationProps) {
+function OpenConversation({ ctx, channelId, messageId, pane, onBack }: ConversationProps) {
   const t = useT();
   const me = ctx.me.id;
   const [thread, setThread] = useState<string | null>(null);
@@ -104,9 +117,14 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
     },
   });
   const target = link.target ?? NO_TARGET;
-  const conv = useConversation(channelId, messageId && !link.target ? -1 : target.seq);
+  const conv = useConversation(channelId, messageId && !link.target ? -1 : target.seq, me);
   const { list: chatList } = useChatList(ctx.workspaceId, me);
   const channel = conv.channel ?? chatList?.channels.find((item) => item.id === channelId) ?? chatList?.direct.find((item) => item.id === channelId) ?? null;
+  const home = conv.channel?.workspaceId;
+  const follow = useLiveRef(ctx);
+  useLayoutSync(() => {
+    if (!pane && home && home !== follow.current?.workspaceId) follow.current?.onOtherWorkspace?.(home);
+  }, [home, pane, follow]);
   const wordChannels = useMemo(() => (channel ? [channel] : []), [channel]);
   const words = useChatWords(wordChannels);
   const [settings, setSettings] = useState(false);
@@ -154,78 +172,174 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
   const announceId = useId();
   const closeAnnounce = () => setAnnounce(false);
 
-  // The "Neu" line: fixed when the conversation opens.
-  const [newSince, setNewSince] = useState<string | null | undefined>(undefined);
-  if (newSince === undefined && conv.loaded && conv.channel) setNewSince(firstUnread(conv.messages, conv.channel.unread, me));
+  // The "Neu" line: fixed when the conversation opens (at a linked message
+  // further back, once the newest ones are there to count from). With more
+  // unread than are loaded it moves up as the older ones come.
+  const [newLine, setNewLine] = useState<UnreadLine | undefined>(undefined);
+  const newSince = newLine?.at;
+  useEffect(() => setNewLine(undefined), [channelId]);
+  useEffect(() => {
+    if (newLine) setNewLine(unreadLineOlder(newLine, conv.messages, me));
+    else if (conv.loaded && !conv.hasNewer && conv.channel) setNewLine(unreadLine(conv.messages, conv.channel.unread, me));
+  }, [newLine, conv.loaded, conv.hasNewer, conv.channel, conv.messages, me]);
 
   // Scrolling: to the target or the "Neu" line first, else to the end; the
-  // end stays in view while one is there; older pages keep the place.
+  // end stays in view while one is there; older pages keep the place. The
+  // end is the newest message, not the last one loaded so far.
   const list = useRef<HTMLDivElement>(null);
+  const keys = useMessageKeys();
+  const listKeys = keys.ref;
+  const listRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      list.current = el;
+      const end = listKeys(el);
+      return () => {
+        list.current = null;
+        end?.();
+      };
+    },
+    [listKeys],
+  );
   const top = useRef<HTMLDivElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  const anchor = useRef<{ height: number; top: number; first: string | undefined } | null>(null);
+  // The newest message when the end was left (null: one is there), so the
+  // button back can say how many came since.
+  const [left, setLeft] = useState<number | null>(null);
+  const setAtEnd = (now: boolean) => {
+    atEnd.current = now;
+    // Further back, the newer ones still to load are not new.
+    setLeft((seq) => (now ? null : (seq ?? (conv.hasNewer && conv.channel ? conv.channel.lastSeq : lastStoredSeq(conv.messages)) ?? 0)));
+  };
+  const lastTop = useRef(0);
+  const anchor = useRef<{ answers: number; at: ReturnType<typeof reading> } | null>(null);
+  // Newer messages were still to load; something was written meanwhile.
+  const behind = useRef(false);
+  const toEnd = useRef(false);
   const placed = useRef<string | null>(null);
   useLayoutSync(() => {
     const box = list.current;
-    if (!box || !conv.loaded) return;
+    if (!box) return;
+    if (!conv.loaded) {
+      // Another part follows (a link, or the conversation without one): placed anew.
+      setAtEnd(true);
+      behind.current = toEnd.current = false;
+      placed.current = anchor.current = null;
+      return;
+    }
+    if (behind.current && !conv.hasNewer) {
+      setAtEnd(toEnd.current || nearEnd(box));
+      toEnd.current = false;
+    }
+    behind.current = conv.hasNewer;
     if (anchor.current) {
-      if (conv.messages[0]?.id === anchor.current.first) return;
-      box.scrollTop = box.scrollHeight - anchor.current.height + anchor.current.top;
+      // Newer messages came before the older ones: the place is still to keep.
+      if (conv.olderAnswers === anchor.current.answers) return;
+      // By the message, not by the list's height: newer ones can come along,
+      // and a browser may have kept the place already.
+      const { at } = anchor.current;
+      const el = at && box.querySelector(`[data-chat-message="${at.id}"]`);
+      if (el) box.scrollTop += endOf(box, el) - at.end;
       anchor.current = null;
       return;
     }
     const key = `${channelId}:${target.id ?? ""}`;
-    if (placed.current !== key && newSince !== undefined) {
+    if (placed.current !== key && (newSince !== undefined || conv.hasNewer)) {
       placed.current = key;
-      const goal = (target.id && !target.thread) || (target.id && target.thread === target.id) ? target.id : newSince;
+      // A linked reply further back: its thread's message.
+      const goal = target.id && (!target.thread || target.thread === target.id) ? target.id : conv.hasNewer ? target.thread : newSince;
       const el = goal ? box.querySelector<HTMLElement>(`[data-chat-message="${goal}"]`) : null;
       if (el) {
-        el.scrollIntoView({ block: goal === target.id ? "center" : "start" });
+        const line = goal === newSince ? box.querySelector(".chat-new-line") : null;
+        box.scrollTop += scrollToMessage(box.getBoundingClientRect(), el.getBoundingClientRect(), line?.getBoundingClientRect() ?? null, goal === target.id || goal !== newSince);
         if (goal === target.id) {
           el.focus({ preventScroll: true });
         }
       } else box.scrollTop = box.scrollHeight;
+      // Known at once, not only with the scroll event: the observer below
+      // would take a message in the middle for the end.
+      setAtEnd(!conv.hasNewer && nearEnd(box));
+      lastTop.current = box.scrollTop;
       return;
     }
     if (atEnd.current) box.scrollTop = box.scrollHeight;
-  }, [conv.messages, conv.loaded, channelId, target, newSince]);
-  // Older pages while the top is near.
-  const { hasOlder, loadOlder, loaded } = conv;
-  const firstRef = useLiveRef(conv.messages[0]?.id);
-  useSubscription(() => {
-    const el = top.current;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setAtEnd is new on every render and reads only what is listed here
+  }, [conv.messages, conv.loaded, conv.hasNewer, conv.olderAnswers, channelId, target, newSince]);
+  // Pictures and link previews get their height only once they are there,
+  // the box a smaller one with the keyboard: the end stays in view then too.
+  const count = conv.messages.length;
+  useEffect(() => {
     const box = list.current;
-    let observer: IntersectionObserver | undefined;
-    let frame: number | undefined;
-    let active = true;
-    if (el && box && loaded && hasOlder && globalThis.IntersectionObserver) {
-      observer = new IntersectionObserver(
-        ([entry]) => {
-          if (!active || !entry.isIntersecting || anchor.current) return;
-          const position = { height: box.scrollHeight, top: box.scrollTop, first: firstRef.current ?? undefined };
-          anchor.current = position;
-          loadOlder().finally(() => {
-            if (active) frame = requestAnimationFrame(() => {
-              if (anchor.current === position) anchor.current = null;
-            });
-          }).catch(chatRefreshFailed);
-        },
-        { root: box, rootMargin: "300px 0px 0px 0px" },
-      );
-      observer.observe(el);
+    if (!box || !conv.loaded || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (!atEnd.current || anchor.current) return;
+      box.scrollTop = box.scrollHeight;
+      // A higher box (the phone's bottom bar goes as the keyboard comes) moves
+      // the list up by itself: the event of that is nobody scrolling up.
+      lastTop.current = box.scrollTop;
+    });
+    observer.observe(box);
+    for (const child of box.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [conv.loaded, channelId, count]);
+  // Older pages while the top is near.
+  const answers = useRef(0);
+  answers.current = conv.olderAnswers;
+  useEffect(() => {
+    const el = top.current,
+      box = list.current;
+    if (!el || !box || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && conv.loadOlder()) anchor.current = { answers: answers.current, at: reading(box) };
+      },
+      { root: box, rootMargin: "300px 0px 0px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [conv.hasOlder, conv.loadOlder, conv.loaded]);
+  // Newer ones while the end of a part further back is near; looked at again
+  // with every page, the end can still be in view then.
+  useEffect(() => {
+    const el = bottom.current,
+      box = list.current;
+    if (!el || !box || !conv.hasNewer || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => entry.isIntersecting && void conv.loadNewer(), { root: box, rootMargin: "0px 0px 300px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- conv is a new object on every render; only these parts matter here
+  }, [conv.hasNewer, conv.loadNewer, conv.messages]);
+
+  const arrived = left === null ? 0 : countSince(conv.messages, left, me);
+  // From a part further back to the newest messages (the layout effect above
+  // scrolls once they are there); false: they could not be loaded.
+  const fromFurtherBack = async () => {
+    toEnd.current = true;
+    const there = await conv.toLatest();
+    if (!there) toEnd.current = false;
+    return there;
+  };
+  // The button goes: on to the message it led to (a finger would only bring
+  // up that message's tools).
+  const focusLatest = () => {
+    if (usingKeyboard()) [...(list.current?.querySelectorAll<HTMLElement>("[data-chat-message]") ?? [])].at(-1)?.focus({ preventScroll: true });
+  };
+  const toLatest = async () => {
+    const box = list.current;
+    if (!box) return;
+    if (conv.hasNewer) {
+      if (await fromFurtherBack()) requestAnimationFrame(focusLatest);
+      return;
     }
-    return () => {
-      active = false;
-      observer?.disconnect();
-      if (frame !== undefined) cancelAnimationFrame(frame);
-      anchor.current = null;
-    };
-  }, [hasOlder, loadOlder, loaded, firstRef]);
+    setAtEnd(true);
+    box.scrollTop = box.scrollHeight;
+    focusLatest();
+  };
 
   // Read marks: the newest message while the end is in view and the tab shown.
   const readSent = useRef(0);
   const markRead = useCallback(() => {
-    if (!atEnd.current || document.visibilityState !== "visible") return;
+    if (!atEnd.current || conv.hasNewer || document.visibilityState !== "visible") return;
     const seq = readMark(conv.messages, readSent.current);
     if (seq === null || (conv.channel && conv.channel.unread === 0 && readSent.current > 0)) return;
     readSent.current = seq;
@@ -234,7 +348,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
       if (readSent.current === seq) readSent.current = 0;
       chatRefreshFailed(cause);
     });
-  }, [conv.messages, conv.channel, ctx.workspaceId, channelId]);
+  }, [conv.messages, conv.hasNewer, conv.channel, ctx.workspaceId, channelId]);
   useSubscription(() => {
     const timer = window.setTimeout(markRead, 600);
     const shown = () => markRead();
@@ -258,7 +372,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
     const id = existing?.id ?? crypto.randomUUID();
     if (sendAt) {
       try {
-        await api("/api/command", { action: "chat.schedule", channelId, ...(await contentOf(id, text)), ...(!!threadId && { threadId, alsoChannel }), attachments: files.map((f) => f.id), sendAt });
+        await api("/api/command", { action: "chat.schedule", channelId, messageId: id, ...(await contentOf(id, text)), ...(!!threadId && { threadId, alsoChannel }), attachments: files.map((f) => f.id), sendAt });
         loadScheduled();
         showToast({ text: t(`Wird am ${displayDateTime(new Date(sendAt))} gesendet.`, `Will be sent on ${displayDateTime(new Date(sendAt))}.`) });
         return true;
@@ -296,8 +410,12 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
     };
     // Shown from there, also after leaving the conversation (modules/chat/chat-outbox.ts).
     keepUnsent(me, pending, keepsDrafts);
-    atEnd.current = true;
-    setNewSince(null);
+    if (!threadId || alsoChannel) {
+      setAtEnd(true);
+      // From further back: on to the newest messages, where it stands.
+      if (conv.hasNewer) void fromFurtherBack();
+    }
+    setNewLine({ at: null, left: 0 });
     try {
       const body = await contentOf(id, existing ? (existing.text ?? "") : text);
       const { message } = await inOrder(channelId, () =>
@@ -386,7 +504,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
   const threadState = useThread(channelId, thread);
   // One's own messages not confirmed yet: shown here again after leaving the
   // conversation or reloading, until they went out or were discarded.
-  const { put: putMessages, messages: shownMessages } = conv;
+  const { loaded, put: putMessages, messages: shownMessages } = conv;
   const { put: putReplies, replies: shownReplies, parent: threadParent } = threadState;
   useSubscription(() => {
     const show = () => {
@@ -410,7 +528,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
     return onUnsentChange(show);
   }, [me, channelId, keepsDrafts, loaded, conv.channel, shownMessages, shownReplies, thread, threadParent, putMessages, putReplies]);
   // One's own messages waiting to be sent later.
-  const [scheduled, setScheduled] = useState<{ id: string; text: string | null; sendAt: number }[]>([]);
+  const [scheduled, setScheduled] = useState<Scheduled[]>([]);
   const lastSeq = conv.channel?.lastSeq;
   const [scheduleRequest, setScheduleRequest] = useState({ lastSeq, revision: 0 });
   if (scheduleRequest.lastSeq !== lastSeq) setScheduleRequest({ lastSeq, revision: scheduleRequest.revision + 1 });
@@ -423,6 +541,27 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
     onError: chatRefreshFailed,
   });
 
+  const dontSend = async (s: Scheduled) => {
+    try {
+      await api("/api/command", { action: "chat.schedule.cancel", id: s.id });
+      showUndo(t("Nachricht wird nicht gesendet.", "Message will not be sent."), () =>
+        api("/api/command", {
+          action: "chat.schedule",
+          channelId,
+          messageId: s.id,
+          ...(s.cipher ? { cipher: s.cipher, mentions: s.mentions, mentionsChannel: s.mentionsChannel } : { text: s.text ?? "" }),
+          ...(s.threadId ? { threadId: s.threadId, alsoChannel: s.alsoChannel } : {}),
+          attachments: s.attachments,
+          // Due while the offer stood: a moment from now, the server takes nothing sooner.
+          sendAt: Math.max(s.sendAt, Date.now() + 45_000),
+        }).then(loadScheduled, reportError),
+      );
+    } catch (e) {
+      reportError(e);
+    }
+    loadScheduled();
+  };
+
   const setLevel = (level: NotifyLevel | null) => {
     api<{ notify: NotifyLevel; own: boolean }>("/api/command", { action: "chat.notify", channelId, level })
       .then((r) => {
@@ -431,6 +570,21 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
       })
       .catch(reportChatFailure);
   };
+
+  // Muted for a while (the channel's settings): shown at the bell, over when
+  // its time is – nothing comes from the server then.
+  const { setChannel } = conv;
+  const mutedUntil = channel?.mutedUntil ?? null;
+  const unmuted = useCallback(() => {
+    setChannel({ mutedUntil: null });
+    patchConversation(ctx.workspaceId, channelId, { mutedUntil: null });
+  }, [setChannel, ctx.workspaceId, channelId]);
+  useEffect(() => {
+    if (mutedUntil === null) return;
+    const timer = window.setTimeout(unmuted, Math.max(0, mutedUntil - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [mutedUntil, unmuted]);
+  const unmute = () => void api("/api/command", { action: "chat.notify", channelId, mutedUntil: null }).then(unmuted, reportError);
 
   const title = channel ? conversationTitle(channel, me, words) : "";
   const placeholder = channel
@@ -453,6 +607,10 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
     mentions: t("Nur Erwähnungen", "Mentions only"),
     muted: t("Stumm", "Muted"),
   } satisfies Record<NotifyLevel, string>;
+
+  const paused = mutedUntil !== null && channel?.notify !== "muted";
+  const pausedText = paused ? displayDateTime(new Date(mutedUntil)) : "";
+  const bellText = paused ? t(`Stumm bis ${pausedText}`, `Muted until ${pausedText}`) : channel ? levelLabel[channel.notify] : "";
 
   const renderList = (messages: ChatMessage[], inThread: boolean) => {
     let lastDay = "";
@@ -563,8 +721,8 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
           )}
           {channel && (
             <Dropdown.Root>
-              <Dropdown.Trigger className="icon-button" aria-label={t(`Benachrichtigungen: ${levelLabel[channel.notify]}`, `Notifications: ${levelLabel[channel.notify]}`)} title={levelLabel[channel.notify]}>
-                {channel.notify === "muted" ? <BellSlash size={18} /> : channel.notify === "all" ? <BellSimpleRinging size={18} /> : <Bell size={18} />}
+              <Dropdown.Trigger className="icon-button" aria-label={t(`Benachrichtigungen: ${bellText}`, `Notifications: ${bellText}`)} title={bellText}>
+                {paused || channel.notify === "muted" ? <BellSlash size={18} /> : channel.notify === "all" ? <BellSimpleRinging size={18} /> : <Bell size={18} />}
               </Dropdown.Trigger>
               <Dropdown.Portal>
                 <MenuContent className="dropdown pointer-coarse:[&_.dropdown-item]:min-h-11" data-chat-notify-menu="" align="end" sideOffset={4} collisionPadding={safeCollisionPadding()}>
@@ -578,13 +736,19 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
                       </Dropdown.RadioItem>
                     ))}
                   </Dropdown.RadioGroup>
-                  {channel.notifyOwn && (
+                  {(paused || channel.notifyOwn) && <Dropdown.Separator className="dropdown-separator" />}
+                  {paused && (
                     <>
-                      <Dropdown.Separator className="dropdown-separator" />
-                      <Dropdown.Item className="dropdown-item" onSelect={() => setLevel(null)}>
-                        {t("Standard", "Default")}
+                      <Dropdown.Label className="menu-label">{bellText}</Dropdown.Label>
+                      <Dropdown.Item className="dropdown-item" onSelect={unmute}>
+                        {t("Stummschaltung aufheben", "Unmute")}
                       </Dropdown.Item>
                     </>
+                  )}
+                  {channel.notifyOwn && (
+                    <Dropdown.Item className="dropdown-item" onSelect={() => setLevel(null)}>
+                      {t("Auf Standard zurücksetzen", "Reset to default")}
+                    </Dropdown.Item>
                   )}
                 </MenuContent>
               </Dropdown.Portal>
@@ -620,14 +784,23 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
         )}
         <div
           className={MESSAGES}
-          ref={list}
+          ref={listRef}
+          onKeyDown={keys.onKeyDown}
           role="log"
           aria-live="polite"
           aria-relevant="additions"
           aria-label={t("Nachrichten", "Messages")}
           onScroll={(e) => {
             const box = e.currentTarget;
-            atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+            const near = nearEnd(box);
+            // Only scrolling up leaves the end. A picture further up that
+            // got its height moves the end away as well, and this event can
+            // come before the observer above has followed it.
+            if (!near && atEnd.current && box.scrollTop >= lastTop.current) box.scrollTop = box.scrollHeight;
+            else if ((near && !conv.hasNewer) !== atEnd.current) setAtEnd(near && !conv.hasNewer);
+            lastTop.current = box.scrollTop;
+            // Scrolled on while older messages are on their way.
+            if (anchor.current) anchor.current.at = reading(box);
             if (atEnd.current) markRead();
           }}
         >
@@ -647,27 +820,34 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
           ) : (
             renderList(conv.messages, false)
           )}
-          {seenBy.length > 0 && (
+          {conv.hasNewer && (
+            <div ref={bottom}>
+              <p className="chat-loading muted">{t("Lädt …", "Loading…")}</p>
+            </div>
+          )}
+          {!conv.hasNewer && seenBy.length > 0 && (
             <p className="muted mt-0.5 mr-5 mb-0 ml-15.5 text-xs" data-chat-seen="">
               {(channel?.members?.length ?? 0) <= 2 ? t("Gesehen", "Seen") : t(`Gesehen von ${seenBy.join(", ")}`, `Seen by ${seenBy.join(", ")}`)}
             </p>
           )}
         </div>
+        {conv.loaded && left !== null && (
+          <div className="relative z-[1] h-0">
+            <button type="button" className="absolute bottom-2 left-1/2 inline-flex min-h-[var(--control-md)] max-w-[calc(100%-var(--space-6))] -translate-x-1/2 items-center gap-2 rounded-control border border-border [background:var(--raised)] px-3 text-sm font-medium whitespace-nowrap text-foreground [box-shadow:var(--shadow)] hover:[background:var(--hover)] pointer-coarse:min-h-[var(--control-touch)] [&>svg]:flex-none [&>svg]:text-primary" onClick={() => void toLatest()}>
+              <ArrowDown size={16} aria-hidden="true" />
+              {arrived === 0 ? t("Zur neuesten Nachricht", "To the latest message") : arrived === 1 ? t("1 neue Nachricht", "1 new message") : t(`${arrived} neue Nachrichten`, `${arrived} new messages`)}
+            </button>
+          </div>
+        )}
         {scheduled.length > 0 && (
           <details className="mx-4 mt-0 mb-1.5 text-sm text-secondary-text">
             <summary className="cursor-pointer">{scheduled.length === 1 ? t("1 Nachricht geplant", "1 message scheduled") : t(`${scheduled.length} Nachrichten geplant`, `${scheduled.length} messages scheduled`)}</summary>
             <ul className="mx-0 mt-1 mb-0 list-none p-0">
               {scheduled.map((s) => (
-                <li key={s.id} className="flex items-center gap-2 px-0 py-0.5">
+                <li key={s.id}>
                   <time>{displayDateTime(new Date(s.sendAt))}</time>
-                  <span className="min-w-0 flex-1 truncate">{s.text ?? t("Verschlüsselte Nachricht", "Encrypted message")}</span>
-                  <button
-                    type="button"
-                    className="button compact"
-                    onClick={() => {
-                      api("/api/command", { action: "chat.schedule.cancel", id: s.id }).then(loadScheduled).catch(reportChatFailure);
-                    }}
-                  >
+                  <span>{s.text ?? t("Verschlüsselte Nachricht", "Encrypted message")}</span>
+                  <button type="button" className="button compact" onClick={() => void dontSend(s)}>
                     {t("Nicht senden", "Don't send")}
                   </button>
                 </li>
@@ -729,7 +909,13 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
               <X size={18} />
             </button>
           </header>
-          <div className={MESSAGES} role="log" aria-label={t("Antworten", "Replies")}>
+          <ThreadMessages
+            key={thread}
+            label={t("Antworten", "Replies")}
+            last={threadState.parent ? (threadState.replies.at(-1)?.id ?? threadState.parent.id) : null}
+            writing={!!threadState.replies.at(-1)?.pending}
+            goal={target.thread === thread && target.id !== thread ? target.id : null}
+          >
             {threadState.parent ? (
               renderList([threadState.parent, ...threadState.replies], true)
             ) : (
@@ -737,7 +923,7 @@ function OpenConversation({ ctx, channelId, messageId, onBack }: ConversationPro
                 <p className={LOADING}>{t("Lädt …", "Loading…")}</p>
               </LoadState>
             )}
-          </div>
+          </ThreadMessages>
           <TypingLine ids={threadTypers} people={people} />
           {mayPost && channel?.mayReply !== false && (
             <ThreadComposer

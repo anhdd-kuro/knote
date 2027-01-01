@@ -13,7 +13,9 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingsBlock, SettingsFooter, SettingsGroup, SettingsRow } from "@/modules/settings-kit/ui/settings-dialog";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { api } from "@/modules/ui/ui/ui";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { EMPTY_QR, QrCodes, qrReady, type QrCode } from "../qr-codes";
 import { typeNames } from "./names";
 
@@ -27,6 +29,7 @@ export function ItemForm({
   workspaceId,
   rooms,
   initial,
+  onTyped,
   onDone,
   onCancel,
 }: {
@@ -35,6 +38,8 @@ export function ItemForm({
   workspaceId: string;
   rooms: { id: string; name: string }[];
   initial: AdminDisplayItem | null;
+  // Whether it holds something that is not taken over yet.
+  onTyped: (typed: boolean) => void;
   onDone: (draft: ItemDraft) => void;
   onCancel: () => void;
 }) {
@@ -48,6 +53,7 @@ export function ItemForm({
   const [welcome, setWelcome] = useState(start && "headline" in start ? { ...start, guests: start.guests.join("\n") } : { headline: t("Willkommen", "Welcome"), guests: "", text: "" });
   const [codes, setCodes] = useState<QrCode[]>(start && "items" in start ? start.items : [EMPTY_QR]);
   const [picking, setPicking] = useState(false);
+  useReportDirty(useChanged([target, roomIds, welcome, codes]), onTyped);
   const picture = "imageFileId" in welcome ? welcome.imageFileId : undefined;
   const byPage = !["roomPlan", "welcome", "qr"].includes(type);
   const byView = ["board", "calendar", "announcements"].includes(type);

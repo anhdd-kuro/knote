@@ -288,6 +288,11 @@ type Level = keyof typeof LEVEL_TEXT;
 // A member as the permission checks take them (they read the groups themselves).
 const person = (id: string): Identity => ({ id, name: "", email: "", created_at: "", disabled: 0, groups: [], isAdmin: false });
 
+// What a target stands at that people are told about. Missed at once: "at
+// risk" is no news any more.
+const levelsOf = (s: { missed: boolean; risk: boolean }): Level[] => (s.missed ? ["missed"] : s.risk ? ["risk"] : []);
+const announcedKey = (clock: SlaClock, target: SlaTarget, level: Level) => `${clock.startedAt}:${target}:${level}`;
+
 // Announces what the record crossed and was not announced yet.
 async function announce(ctx: Ctx, rowId: string, cells: Cells, clock: SlaClock, status: SlaStatus | null, now: number) {
   if (!status) return 0;
@@ -295,9 +300,7 @@ async function announce(ctx: Ctx, rowId: string, cells: Cells, clock: SlaClock, 
   for (const target of ["response", "resolution"] as const) {
     const s = status.targets[target];
     if (!s) continue;
-    const levels: Level[] = s.missed ? ["missed"] : s.risk ? ["risk"] : [];
-    for (const level of levels) {
-      // Missed at once: "at risk" is no news any more.
+    for (const level of levelsOf(s)) {
       if (level === "missed") await once(ctx.page.id, rowId, clock, target, "risk", now);
       if (!(await once(ctx.page.id, rowId, clock, target, level, now))) continue;
       fired++;
@@ -309,7 +312,7 @@ async function announce(ctx: Ctx, rowId: string, cells: Cells, clock: SlaClock, 
   return fired;
 }
 async function once(pageId: string, rowId: string, clock: SlaClock, target: SlaTarget, level: Level, now: number) {
-  return await workflowHooks().claim(pageId, rowId, `${clock.startedAt}:${target}:${level}`, now);
+  return await workflowHooks().claim(pageId, rowId, announcedKey(clock, target, level), now);
 }
 
 // The record's people (its person properties) and the database's owners,
@@ -361,9 +364,27 @@ async function emitSlaEvent(ctx: Ctx, rowId: string, clock: SlaClock, target: Sl
   });
 }
 
+// Whether a round has something to write for an open record: its state
+// differs from what the SLA property shows, or it crossed a threshold
+// nobody was told about (`told`: "<record> <key>").
+function slaDue(ctx: Ctx, raw: ClockRow & { cells: string }, told: ReadonlySet<string>, now: number) {
+  const clock = clockOf(raw);
+  const cells = JSON.parse(raw.cells) as Cells;
+  const { state, status } = cellState(ctx, clock, cells, now);
+  const field = slaField(ctx.fields);
+  if (field && (cells[field.id] ?? null) !== state) return true;
+  return (["response", "resolution"] as const).some((target) => {
+    const s = status?.targets[target];
+    return !!s && levelsOf(s).some((level) => !told.has(`${raw.row_id} ${announcedKey(clock, target, level)}`));
+  });
+}
+// Records are worked out for at most this long before requests get a turn.
+const TURN_MS = 20;
+
 // One round: every open record of every database with SLA tracking, its
-// state brought up to date and its thresholds announced. Each record in a
-// transaction of its own. Returns how many thresholds were announced.
+// state brought up to date and its thresholds announced. Most records stand
+// as they stood a minute ago: only where something changes a transaction is
+// opened, one per record. Returns how many thresholds were announced.
 export async function processSla(now = Date.now()) {
   const databases = await all<{ page_id: string }>(
     `SELECT d.page_id FROM databases d JOIN pages p ON p.id=d.page_id WHERE p.deleted_at IS NULL AND d.settings LIKE '%"sla"%'`,
@@ -376,8 +397,24 @@ export async function processSla(now = Date.now()) {
       "SELECT s.*,r.cells FROM row_sla s JOIN rows r ON r.id=s.row_id AND r.page_id=s.page_id WHERE s.page_id=? AND s.resolved_at IS NULL",
       page_id,
     );
+    if (!clocks.length) continue;
+    const told = new Set(
+      (
+        await all<{ row_id: string; key: string }>(
+          "SELECT a.row_id,a.key FROM automation_runs a JOIN row_sla s ON s.row_id=a.row_id AND s.page_id=? AND s.resolved_at IS NULL WHERE a.automation_id=?",
+          page_id,
+          `sla:${page_id}`,
+        )
+      ).map((a) => `${a.row_id} ${a.key}`),
+    );
+    let turn = Date.now();
     for (const raw of clocks) {
+      if (Date.now() - turn > TURN_MS) {
+        await new Promise((done) => setImmediate(done));
+        turn = Date.now();
+      }
       try {
+        if (!slaDue(ctx, raw, told, now)) continue;
         fired += await transaction(async () => {
           // Read again inside the transaction: a write may have moved it.
           const fresh = await loadClock(page_id, raw.row_id);

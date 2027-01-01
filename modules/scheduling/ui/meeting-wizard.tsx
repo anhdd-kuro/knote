@@ -61,7 +61,7 @@ import {
   type MeetingKind,
   type MeetingProblem,
 } from "@/modules/scheduling/meeting-wizard";
-import { browserZone, formatWhen, formatWholeDay, localOf, nextHalfHour, zonedMs } from "@/modules/ui/ui/meeting-format";
+import { meetingProblemText, remindText, browserZone, formatWhen, formatWholeDay, localOf, nextHalfHour, zonedMs } from "@/modules/ui/ui/meeting-format";
 import {
   AgendaField,
   AllDayField,
@@ -79,7 +79,6 @@ import {
   TIMES,
   TimeFields,
   ZoneSelect,
-  remindText,
   type MeetingDialogContext,
 } from "./plan-fields";
 import { useRooms } from "@/modules/rooms/ui/room-data";
@@ -89,15 +88,6 @@ import "@/modules/calendar/ui/scheduling-wizards.css";
 type T = (de: string, en: string) => string;
 type Change = (patch: Partial<MeetingDraft>) => void;
 
-function problemText(t: T, p: MeetingProblem) {
-  return {
-    title: t("Gib dem Meeting einen Titel.", "Give the meeting a title."),
-    start: t("Wähle Tag und Uhrzeit.", "Choose the day and time."),
-    duration: t("Ein Meeting dauert 5 Minuten bis 24 Stunden.", "A meeting lasts 5 minutes to 24 hours."),
-    slots: t("Schlag mindestens zwei Zeiten vor.", "Propose at least two times."),
-    until: t("Das Ende der Wiederholung liegt vor dem ersten Termin.", "The repeat ends before the first meeting."),
-  }[p];
-}
 function repeatText(t: T, rule: Recurrence | null) {
   if (!rule) return t("Einmalig", "Once");
   const n = rule.interval;
@@ -204,7 +194,7 @@ export function MeetingWizard({
           </p>
         ) : missing.length ? (
           <p className="step-dialog-failed m-0 py-fixed-10 px-fixed-12 [background:var(--danger-soft)] text-danger text-sm-plus" role="alert">
-            {missing.map((p) => problemText(t, p)).join(" ")}
+            {missing.map((p) => meetingProblemText(t, p)).join(" ")}
           </p>
         ) : null
       }
@@ -430,7 +420,7 @@ function ExtrasStep({ ctx, draft, change }: StepProps & { ctx: MeetingDialogCont
         </Select>
       </label>
       <AgendaField value={draft.agenda} onChange={(agenda) => change({ agenda })} />
-      {!isAllDay(draft) && <ReminderField value={draft.remind} onChange={(remind) => change({ remind })} />}
+      <ReminderField allDay={isAllDay(draft)} value={isAllDay(draft) ? draft.dayRemind : draft.remind} onChange={(remind) => change(isAllDay(draft) ? { dayRemind: remind } : { remind })} />
       {ctx.calls && !isAllDay(draft) && (
         <p className="m-0 flex items-start gap-2 rounded-[0.5rem] border border-border bg-surface px-3 py-2.5 text-sm-plus leading-body text-secondary-text">
           <RecordIcon size={16} className="mt-0.5 flex-none" aria-hidden="true" />
@@ -466,7 +456,7 @@ function Summary({ ctx, draft, calendar, full = false }: { ctx: MeetingDialogCon
     { key: "who", icon: <UsersThree size={15} />, label: t("Eingeladen", "Invited"), value: invited ? t(`${invited} Personen und du`, `${invited} people and you`) : t("Nur du – einladen kannst du auch später", "Only you – you can invite people later too") },
     ...(ctx.guestLinks && !allDay ? [{ key: "guest", icon: <LinkSimple size={15} />, label: t("Gastlink", "Guest link"), value: draft.guestLink ? t("Ja", "Yes") : t("Nein", "No") }] : []),
     { key: "page", icon: <FileText size={15} />, label: t("Agenda und Protokoll", "Agenda and minutes"), value: space ? t(`Seite in „${space}“`, `Page in “${space}”`) : t("Keine Seite", "No page") },
-    ...(allDay ? [] : [{ key: "remind", icon: <Bell size={15} />, label: t("Erinnerung", "Reminder"), value: remindText(t, draft.remind) }]),
+    { key: "remind", icon: <Bell size={15} />, label: t("Erinnerung", "Reminder"), value: remindText(t, allDay ? draft.dayRemind : draft.remind, allDay) },
   ];
   return (
     <aside className={`mw-summary display-grid gap-fixed-6 min-w-[0]${full ? " full" : ""}`} aria-label={full ? undefined : t("Vorschau des Meetings", "Preview of the meeting")}>

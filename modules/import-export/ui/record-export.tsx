@@ -1,14 +1,13 @@
 "use client";
-// Export menus for databases and single records: CSV of the current view,
-// Markdown (with frontmatter) as one file or as a ZIP with files, a PDF file
-// made by the server (#1205: the view's records or the chosen ones), and
-// for a record also Print / PDF.
+// The export menu of a database and the export entries of a record's menu:
+// CSV of the current view, Markdown (with frontmatter) as one file or as a
+// ZIP with files, a PDF file made by the server (#1205: the view's records
+// or the chosen ones), and for an open record also Print / PDF.
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent, MenuSubContent } from "@/modules/ui/ui/menu-sheet";
-import { Article, BellRinging, CaretRight, Check, DotsThree, DownloadSimple, FileCsv, FileDoc, FilePdf, FileText, FileZip, NotePencil, Printer, QrCode, Sparkle, SquaresFour } from "@phosphor-icons/react";
-import { openPageReminder } from "@/modules/notifications/ui/page-reminder-open";
-import { Fragment, useState, type ReactNode } from "react";
+import { Article, CaretRight, Check, DownloadSimple, FileCsv, FileDoc, FilePdf, FileText, FileZip, Printer, QrCode } from "@phosphor-icons/react";
+import { useState, type ReactNode } from "react";
 import { actionMessage } from "./action-error";
 import { checkResponse } from "@/modules/document-model/ui/export-fetch";
 import { flushOpenDocuments } from "@/modules/document-model/document-flush";
@@ -167,28 +166,23 @@ export function DatabaseExportMenu({
   );
 }
 
-export type RecordExportProps = {
+// One record: `printRoot` only while it is open, where there is something to print.
+type RecordExportItem = { id: string; icon: ReactNode; label: string; run: () => void; disabled?: boolean };
+
+export type RecordExports = {
   pageId: string;
   rowId: string;
   title: string;
-  printRoot: () => HTMLElement | null;
+  printRoot?: () => HTMLElement | null;
   onError: (message: string) => void;
-  onToPage?: () => void;
-  // "Vorlage anwenden …" (modules/databases/ui/apply-template.tsx).
-  onApplyTemplate?: () => void;
-  // The record's QR code (modules/documents/ui/item-qr.tsx, #448).
-  onQr?: () => void;
-  // "Titel mit KI vorschlagen" (#805, modules/ai/ui/ai-title-suggest.tsx).
-  onSuggestTitle?: () => void;
 };
-export type RecordMenuItem = { id: string; icon: ReactNode; label: string; run: () => void; disabled?: boolean; separator?: boolean };
 
-// The entries of the record's "Weitere Aktionen": the menu below, and the
-// ⋯ sheet of the full-screen record on phones (modules/screens/ui/database-phone.tsx).
-// `separator`: a line before the entry.
-export function useRecordExportItems({ pageId, rowId, title, printRoot, onError, onToPage, onApplyTemplate, onQr, onSuggestTitle }: RecordExportProps) {
+// The export entries of a record's menu (modules/screens/ui/record-menu.tsx).
+export function useRecordExports(record: RecordExports | undefined) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  if (!record) return { items: [], busy };
+  const { pageId, rowId, title, printRoot, onError } = record;
   const run = (format: "markdown" | "zip") => () => {
     downloadMarkdown(pageId, title, format, rowId).catch((e) => onError(actionMessage(e)));
   };
@@ -198,11 +192,11 @@ export function useRecordExportItems({ pageId, rowId, title, printRoot, onError,
       .catch((e) => onError(actionMessage(e)))
       .finally(() => setBusy(false));
   };
-  const items: RecordMenuItem[] = [
+  const items: RecordExportItem[] = [
     { id: "markdown", icon: <FileText />, label: t("Als Markdown exportieren (.md)", "Export as Markdown (.md)"), run: run("markdown") },
     { id: "zip", icon: <FileZip />, label: t("Markdown mit Dateien (.zip)", "Markdown with files (.zip)"), run: run("zip") },
-    { id: "word", icon: <FileDoc />, label: busy ? t("Word wird erstellt …", "Creating Word file …") : t("Als Word exportieren (DOCX)", "Export as Word (DOCX)"), run: word, disabled: busy },
-    { id: "print", icon: <Printer />, label: t("Drucken / PDF", "Print / PDF"), run: () => requestPrint({ kind: "page", run: (options) => printPage(printRoot() || undefined, options) }) },
+    { id: "word", icon: <FileDoc />, label: busy ? t("Word wird erstellt …", "Creating Word file …") : t("Als Word exportieren (.docx)", "Export as Word (.docx)"), run: word, disabled: busy },
+    ...(printRoot ? [{ id: "print", icon: <Printer />, label: t("Drucken / PDF", "Print / PDF"), run: () => requestPrint({ kind: "page", run: (options) => printPage(printRoot() || undefined, options) }) }] : []),
     // The record as a PDF file from the server (#1205).
     {
       id: "pdf",
@@ -216,43 +210,6 @@ export function useRecordExportItems({ pageId, rowId, title, printRoot, onError,
           run: (options, templateId) => downloadPdf({ pageId, rowId }, options, `${exportName(title)}.pdf`, templateId),
         }),
     },
-    ...(onQr ? [{ id: "qr", icon: <QrCode />, label: t("QR-Code", "QR code"), run: onQr }] : []),
-    // A reminder of this record for oneself (#810).
-    { id: "remind", icon: <BellRinging />, label: t("Erinnern …", "Remind me …"), run: () => openPageReminder({ pageId, rowId, title }) },
   ];
-  const more: RecordMenuItem[] = [
-    ...(onSuggestTitle ? [{ id: "suggest-title", icon: <Sparkle />, label: t("Titel mit KI vorschlagen", "Suggest a title with AI"), run: onSuggestTitle }] : []),
-    ...(onApplyTemplate ? [{ id: "template", icon: <SquaresFour />, label: t("Vorlage anwenden …", "Apply template …"), run: onApplyTemplate }] : []),
-    ...(onToPage ? [{ id: "to-page", icon: <NotePencil />, label: t("In Seite umwandeln …", "Turn into page …"), run: onToPage }] : []),
-  ];
-  if (more.length) more[0] = { ...more[0], separator: true };
-  return { items: [...items, ...more], busy };
-}
-
-// The record header: export one record or print it, or turn it into a page.
-export function RecordExportMenu(props: RecordExportProps) {
-  const t = useT();
-  const { items, busy } = useRecordExportItems(props);
-  return (
-    <Dropdown.Root>
-      <Dropdown.Trigger asChild>
-        <button type="button" className="icon-button" aria-label={t("Weitere Aktionen", "More actions")} title={t("Weitere Aktionen", "More actions")} aria-busy={busy || undefined}>
-          <DotsThree size={17} />
-        </button>
-      </Dropdown.Trigger>
-      <Dropdown.Portal>
-        <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown" align="end" sideOffset={4}>
-          {items.map((item) => (
-            <Fragment key={item.id}>
-              {item.separator && <Dropdown.Separator className="dropdown-separator" />}
-              <Dropdown.Item className="dropdown-item" disabled={item.disabled} onSelect={item.run}>
-                {item.icon}
-                {item.label}
-              </Dropdown.Item>
-            </Fragment>
-          ))}
-        </MenuContent>
-      </Dropdown.Portal>
-    </Dropdown.Root>
-  );
+  return { items, busy };
 }

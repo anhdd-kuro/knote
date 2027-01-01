@@ -146,7 +146,7 @@ test("Ask AI: greeting, suggestions that fit, the composer's pills and sending a
     await expect(details).toBeVisible();
     await expect(details).toContainText("OpenAI-kompatibel");
     await expect(details).toContainText("gpt-4.1-mini");
-    await expect(details).toContainText("Texte bleiben auf diesem Server.");
+    await expect(details).toContainText("Texte bleiben auf diesem Server oder in seinem Netz.");
     await shoot(page, panel, `${phone ? "phone" : "desktop"}-model-details`);
     // Escape closes the details, not the panel.
     await page.keyboard.press("Escape");
@@ -211,8 +211,12 @@ test("Ask AI: greeting, suggestions that fit, the composer's pills and sending a
     if (phone) await field.blur();
     await shoot(page, panel, `${phone ? "phone" : "desktop"}-conversation`);
 
-    // "+ Neu": the greeting and the suggestions are back; the help question
-    // looks in the help only.
+    // "+ Neu": the greeting and the suggestions are back, "Rückgängig" brings
+    // the conversation back; the help question looks in the help only.
+    await panel.getByRole("button", { name: "Neues Gespräch" }).click();
+    await expect(panel.getByRole("heading", { name: "Hallo Anna" })).toBeVisible();
+    await page.locator(".toast", { hasText: "Gespräch gelöscht" }).getByRole("button", { name: "Rückgängig" }).click();
+    await expect(answer).toContainText("Test und Freigabe");
     await panel.getByRole("button", { name: "Neues Gespräch" }).click();
     await expect(panel.getByRole("heading", { name: "Hallo Anna" })).toBeVisible();
     mock.answer = ["Über „Teilen“ oben rechts."];

@@ -28,7 +28,7 @@ export async function pageMetaSearchText(pageId: string): Promise<string> {
     "SELECT d.*,v.value FROM page_property_values v JOIN page_property_defs d ON d.id=v.property_id WHERE v.page_id=?",
     pageId,
   ))
-    .filter((v) => !["person", "checkbox"].includes(v.type))
+    .filter((v) => !["person", "checkbox", "relation"].includes(v.type))
     .map((v) => propertyText(asDef(v), storedValue(v.value)))
     .filter(Boolean);
   return [...tags, ...values].join(" · ");

@@ -3,18 +3,23 @@ import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
 // Offline as a small icon at the end of the top bar (#296) instead of a
 // full-width banner: tapping it opens the explanation. Screen readers still
-// hear the change once (the status text below), without the banner taking
+// hear the change once (the status text below, with whether the last change
+// reached the server, #1990), without the banner taking
 // the page's room while offline. A drop of a moment (a tunnel) shows
 // nothing: the icon waits a few seconds (modules/offline/calm-offline.ts, #1354).
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { WifiSlash } from "@phosphor-icons/react";
 import { calmOffline } from "@/modules/offline/calm-offline";
+import { offlineMessage } from "@/modules/i18n/save-status";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
+import type { SaveStatusStore } from "@/modules/documents/ui/save-status-badge";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 // `onBack`: online again after the icon showed (modules/app-shell/back-online.ts).
-export function OfflineStatus({ online, onBack }: { online: boolean; onBack?: () => void }) {
+// `saving`: the save state of the open document, where there is one;
+// `waiting`: pages with changes only on this device (modules/unsent/unsent.ts).
+export function OfflineStatus({ online, onBack, saving, waiting }: { online: boolean; onBack?: () => void; saving: SaveStatusStore | null; waiting: number }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(false);
@@ -47,12 +52,12 @@ export function OfflineStatus({ online, onBack }: { online: boolean; onBack?: ()
   });
   useBackLayer(open, () => setOpen(false));
   // The live region stays in place (an empty one while online), so the
-  // word "Offline" arriving in it is announced once; going back online
-  // only empties it, without an announcement.
+  // message arriving in it is announced once; going back online only
+  // empties it, without an announcement.
   return (
     <>
       <span className="sr-only" role="status">
-        {shown ? t("Offline", "Offline") : ""}
+        {shown && <OfflineMessage saving={saving} waiting={waiting} />}
       </span>
       {shown && (
         <span className="offline-tints phone:relative ml-auto inline-flex flex-none items-center" ref={box}>
@@ -82,4 +87,13 @@ export function OfflineStatus({ online, onBack }: { online: boolean; onBack?: ()
       )}
     </>
   );
+}
+
+const none = () => () => undefined;
+const nothing = () => null;
+// On its own: it follows the save state only while offline.
+function OfflineMessage({ saving, waiting }: { saving: SaveStatusStore | null; waiting: number }) {
+  const t = useT();
+  const status = useSyncExternalStore(saving?.subscribe ?? none, saving?.get ?? nothing, saving?.get ?? nothing);
+  return <>{offlineMessage(status, waiting, t)}</>;
 }

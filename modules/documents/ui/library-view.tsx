@@ -12,16 +12,19 @@ import { useQuerySession } from "@/modules/ui/ui/query-boundary";
 import { documentFailed } from "./document-action";
 import { useCallback, useId, useState, useMemo } from "react";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { formatHeaders } from "@/modules/shared/document-format";
+import { PAGE_SAVED_EVENT } from "@/modules/document-model/page-saved";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
-import { ArrowLeft, BookOpen, Books, CaretRight, GearSix, MagnifyingGlass, PencilSimple, Plus, UsersThree } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, BookOpen, Books, GearSix, Lock, MagnifyingGlass, PencilSimple, Plus, UsersThree } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { SearchFailed } from "@/modules/ui/ui/load-state";
 import { PageIcon } from "@/modules/ui/ui/ui";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { CoverFrame } from "@/modules/document-model/ui/cover-frame";
-import { SpaceIcon } from "@/modules/workspaces/ui/space-appearance";
+import { SpaceIcon, SubspaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { ReadOnlyDocument } from "./read-only-document";
+import { BookCard, Contents, ContentsPage, chapterHref, pagesLabel, untitled } from "./library-parts";
 import { LibraryCreateDialog, type LibraryCreate } from "./library-create-dialog";
 import { relativeTime } from "@/modules/ui/ui/format";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
@@ -37,15 +40,14 @@ import {
   opensAsOverview,
   type LibraryBook,
   type LibraryChapter,
-  type LibraryEntry,
 } from "@/modules/document-model/library";
+import { subspaceHash } from "@/modules/workspaces/subspace-tree";
 import { titleInField } from "@/modules/shared/untitled";
 import type { Page, Space } from "@/modules/shared/types";
 import type { CommandAnswer } from "@/modules/shared/command-answer";
 import { z } from "zod";
 
 type Hit = { id: string; rowId?: string; title: string; pageTitle?: string; icon: string; kind: string; snippet: string };
-type T = ReturnType<typeof useT>;
 
 const goToHash = (hash: string) => {
   location.hash = hash;
@@ -53,15 +55,9 @@ const goToHash = (hash: string) => {
 const pageHref = (id: string) => pageLocationHash({ pageId: id });
 // A book's or chapter's own text in the editor.
 const editHref = (id: string) => pageLocationHash({ pageId: id, edit: true });
-const untitled = (t: T, title: string) => title || t("Ohne Titel", "Untitled");
-const pagesLabel = (t: T, n: number) => (n === 1 ? t("1 Seite", "1 page") : t(`${n} Seiten`, `${n} pages`));
-// Where a chapter of the contents leads: its overview, or the page itself
-// when it is not a document (a database as a chapter).
-const chapterHref = (spaceId: string, bookId: string, chapter: LibraryChapter<Page>) =>
-  opensAsOverview(chapter.page, 1) ? `#${libraryHash(spaceId, bookId, chapter.page.id)}` : pageHref(chapter.page.id);
-
 export default function LibraryView({
   space,
+  subspaces = [],
   pages,
   bookId,
   chapterId = null,
@@ -78,6 +74,8 @@ export default function LibraryView({
   onRename,
 }: {
   space: Space;
+  // The sub-spaces directly in it that the person sees (#2014).
+  subspaces?: Space[];
   // The workspace's live pages the person may see (titles decrypted).
   pages: Page[];
   bookId: string | null;
@@ -120,7 +118,7 @@ export default function LibraryView({
     );
     return id;
   };
-  const newPageIn = (c: LibraryChapter<Page>): LibraryCreate => ({ kind: "page", parentId: c.page.id, place: untitled(t, c.page.title) });
+  const newPageIn = (c: { page: Pick<Page, "id" | "title"> }): LibraryCreate => ({ kind: "page", parentId: c.page.id, place: untitled(t, c.page.title) });
   // Chapters a page can go into from the book's overview: those that are directories.
   const chapterChoices = book ? book.chapters.filter((c) => opensAsOverview(c.page, 1)).map((c) => ({ id: c.page.id, title: c.page.title })) : [];
   const missing = (bookId && !book) || (chapterId && !chapter);
@@ -165,6 +163,7 @@ export default function LibraryView({
                 {" · "}
                 {pagesLabel(t, books.reduce((n, b) => n + b.pages, 0))}
               </p>
+              {space.description && <p>{space.description}</p>}
               {manage && onManageShelf && <WhoCanSee space={space} workspaceOwner={workspaceOwner} onManage={onManageShelf} />}
             </div>
           )}
@@ -203,15 +202,24 @@ export default function LibraryView({
           ) : book && chapter ? (
             <ChapterPages chapter={chapter} />
           ) : book ? (
-            <Contents book={book} spaceId={space.id} canEdit={canEdit} onAdd={(c) => setCreate(newPageIn(c))} />
-          ) : books.length ? (
-            <ul className="library-books display-grid m-[0] p-[0] [list-style:none]" aria-label={t("Bücher", "Books")}>
-              {books.map((b) => (
-                <li key={b.page.id}>
-                  <BookCard book={b} spaceId={space.id} clock={clock} />
-                </li>
-              ))}
-            </ul>
+            <Contents
+              chapters={book.chapters}
+              hrefOf={(c) => chapterHref(space.id, book.page.id, c.page)}
+              onAdd={canEdit ? (c) => setCreate(newPageIn(c)) : undefined}
+            />
+          ) : books.length || subspaces.length ? (
+            <>
+              {books.length > 0 && (
+                <ul className="library-books display-grid m-[0] p-[0] [list-style:none]" aria-label={t("Bücher", "Books")}>
+                  {books.map((b) => (
+                    <li key={b.page.id}>
+                      <BookCard book={b} spaceId={space.id} clock={clock} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {subspaces.length > 0 && <Subspaces subspaces={subspaces} pages={pages} />}
+            </>
           ) : (
             <EmptyState
               icon={<Books />}
@@ -229,29 +237,29 @@ export default function LibraryView({
   );
 }
 
-export function BookCard({ book, spaceId, clock }: { book: LibraryBook<Page>; spaceId: string; clock: number | null }) {
+// The sub-spaces of the shelf, never part of its books (#2014): each opens
+// as its own library or overview page.
+function Subspaces({ subspaces, pages }: { subspaces: Space[]; pages: Page[] }) {
   const t = useT();
-  const locale = useLocale();
-  const cover = book.page.cover || "";
+  const id = useId();
   return (
-    <a className="library-book relative flex flex-col h-full overflow-hidden [text-decoration:none]" href={`#${libraryHash(spaceId, book.page.id)}`} data-prefetch-page={book.page.id}>
-      {cover ? (
-        <CoverFrame className="library-book-cover" cover={cover} image={!!imageFileId(cover)} />
-      ) : (
-        <span className="library-book-cover plain" aria-hidden />
-      )}
-      <span className="library-book-icon inline-flex items-center justify-center w-fixed-44 h-fixed-44 relative [background:var(--surface)] text-[length:theme(--spacing-fixed-24)]" aria-hidden>
-        <PageIcon name={shownPageIcon(book.page.icon, book.page.kind)} size={26} />
-      </span>
-      <span className="library-book-title [font-weight:600] [line-height:1.35] wrap-anywhere">{untitled(t, book.page.title)}</span>
-      <span className="library-book-meta flex flex-wrap gap-[theme(--spacing-fixed-2)_theme(--spacing-fixed-10)] pt-fixed-6 text-muted-foreground [font-size:var(--text-sm-plus)]">
-        <span>{pagesLabel(t, book.pages)}</span>
-        {book.chapters.length > 0 && (
-          <span>{book.chapters.length === 1 ? t("1 Kapitel", "1 chapter") : t(`${book.chapters.length} Kapitel`, `${book.chapters.length} chapters`)}</span>
-        )}
-        {book.updatedAt && <span>{t(`Bearbeitet ${relativeTime(book.updatedAt, clock, locale)}`, `Edited ${relativeTime(book.updatedAt, clock, locale)}`)}</span>}
-      </span>
-    </a>
+    <section className="subspace-section library-subspaces" aria-labelledby={id}>
+      <h2 id={id}>{t("Unterbereiche", "Sub-spaces")}</h2>
+      <div className="subspace-children flex flex-col gap-fixed-14">
+        {subspaces.map((sub) => (
+          <div key={sub.id} className="subspace-card p-[theme(--spacing-fixed-14)_theme(--spacing-fixed-16)] [background:var(--surface)]">
+            <a className="subspace-card-head flex items-center gap-fixed-8 [font-weight:600] [text-decoration:none]" href={`#${sub.library ? libraryHash(sub.id) : subspaceHash(sub.id)}`}>
+              <SubspaceIcon space={sub} />
+              <span className="subspace-card-name min-w-[0] wrap-anywhere">{sub.name}</span>
+              {sub.visibility === "private" && <Lock size={13} aria-label={t("Eigene Rechte", "Own access")} />}
+              <span className="subspace-card-count inline-flex items-center gap-fixed-4 ml-auto text-muted-foreground [font-size:var(--text-sm)] [font-weight:400] whitespace-nowrap">
+                {pagesLabel(t, pages.filter((p) => p.space_id === sub.id).length)} <ArrowRight size={13} aria-hidden />
+              </span>
+            </a>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -444,14 +452,16 @@ function OwnText({ page, chapter, canEdit }: { page: Page; chapter: boolean; can
   const t = useT();
   const key = JSON.stringify([useQuerySession()?.accountId, page.workspace_id, page.id]);
   const [text, setText] = useState(() => texts.get(key) ?? null);
-  // The kept one at once, the current one (edited meanwhile?) after it.
+  // The kept one at once, the current one (edited meanwhile?) after it. Back
+  // from the editor, its last save may still be on the way when this one is
+  // read: read again once it is there (modules/document-model/page-saved.ts).
   const [textFor, setTextFor] = useState(key);
   if (textFor !== key) {
     setTextFor(key);
     setText(texts.get(key) ?? null);
   }
   const loadText = useCallback(async (signal: AbortSignal) => {
-    const r = await fetch(`/api/pages/${page.id}`, { signal });
+    const r = await fetch(`/api/pages/${page.id}`, { signal, headers: formatHeaders });
     const data: { html?: string; encrypted?: unknown } | null = r.ok ? await r.json() : null;
     return { key, value: data ? { html: z.string().safeParse(data.html).data ?? "", encrypted: !!data.encrypted } : null };
   }, [key, page.id]);
@@ -498,86 +508,6 @@ function OwnText({ page, chapter, canEdit }: { page: Page; chapter: boolean; can
   );
 }
 
-// The table of contents: chapters with their pages, each chapter folds.
-function Contents({ book, spaceId, canEdit, onAdd }: { book: LibraryBook<Page>; spaceId: string; canEdit: boolean; onAdd: (chapter: LibraryChapter<Page>) => void }) {
-  const t = useT();
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const baseId = useId();
-  if (!book.chapters.length)
-    return (
-      <EmptyState
-        size="sm"
-        icon={<BookOpen />}
-        title={t("Noch keine Kapitel", "No chapters yet")}
-        text={t("Kapitel ordnen die Seiten des Buchs – erstelle das erste.", "Chapters hold the book's pages – create the first one.")}
-      />
-    );
-  return (
-    <nav aria-label={t("Inhaltsverzeichnis", "Table of contents")}>
-      <h2 className="library-contents-heading m-[0_0_theme(--spacing-fixed-10)] text-muted-foreground [font-size:var(--text-sm)] [font-weight:600] [letter-spacing:0.04em] uppercase">{t("Inhalt", "Contents")}</h2>
-      <ol className="library-contents m-[0] p-[0] [list-style:none] [background:var(--surface)]">
-        {book.chapters.map((chapter, i) => {
-          const open = !closed.has(chapter.page.id);
-          const listId = `${baseId}-${i}`;
-          return (
-            <li key={chapter.page.id} className="library-chapter">
-              <div className="library-chapter-row flex items-center gap-fixed-6 min-h-fixed-46 p-[theme(--spacing-fixed-4)_theme(--spacing-fixed-10)_theme(--spacing-fixed-4)_theme(--spacing-fixed-6)]">
-                {chapter.pages.length > 0 ? (
-                  <button
-                    type="button"
-                    className="icon-button library-fold"
-                    aria-expanded={open}
-                    aria-controls={listId}
-                    aria-label={open ? t(`${untitled(t, chapter.page.title)} zuklappen`, `Collapse ${untitled(t, chapter.page.title)}`) : t(`${untitled(t, chapter.page.title)} aufklappen`, `Expand ${untitled(t, chapter.page.title)}`)}
-                    onClick={() =>
-                      setClosed((prev) => {
-                        const next = new Set(prev);
-                        if (open) next.add(chapter.page.id);
-                        else next.delete(chapter.page.id);
-                        return next;
-                      })
-                    }
-                  >
-                    <CaretRight size={12} className={open ? "open" : undefined} aria-hidden />
-                  </button>
-                ) : (
-                  <span className="library-fold" aria-hidden />
-                )}
-                <span className="library-chapter-number flex-none min-w-fixed-18 text-muted-foreground [font-size:var(--text-md)] [font-variant-numeric:tabular-nums] text-right" aria-hidden>
-                  {i + 1}
-                </span>
-                <a className="library-chapter-link flex-1 p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-4)] [font-weight:600]" href={chapterHref(spaceId, book.page.id, chapter)} data-prefetch-page={chapter.page.id}>
-                  <PageIcon name={shownPageIcon(chapter.page.icon, chapter.page.kind)} size={16} />
-                  <span>{untitled(t, chapter.page.title)}</span>
-                </a>
-                <span className="library-count flex-none text-muted-foreground [font-size:var(--text-sm-plus)] whitespace-nowrap">{pagesLabel(t, chapter.below)}</span>
-                {canEdit && (
-                  <button
-                    type="button"
-                    className="icon-button library-add"
-                    title={t(`Seite in ${untitled(t, chapter.page.title)} hinzufügen`, `Add page in ${untitled(t, chapter.page.title)}`)}
-                    aria-label={t(`Seite in ${untitled(t, chapter.page.title)} hinzufügen`, `Add page in ${untitled(t, chapter.page.title)}`)}
-                    onClick={() => onAdd(chapter)}
-                  >
-                    <Plus size={14} />
-                  </button>
-                )}
-              </div>
-              {chapter.pages.length > 0 && open && (
-                <ul id={listId} className="library-pages">
-                  {chapter.pages.map((entry) => (
-                    <ContentsPage key={entry.page.id} entry={entry} />
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
 // A chapter's pages, as in the book's contents.
 function ChapterPages({ chapter }: { chapter: LibraryChapter<Page> }) {
   const t = useT();
@@ -594,19 +524,6 @@ function ChapterPages({ chapter }: { chapter: LibraryChapter<Page> }) {
         ))}
       </ul>
     </nav>
-  );
-}
-
-function ContentsPage({ entry }: { entry: LibraryEntry<Page> }) {
-  const t = useT();
-  return (
-    <li>
-      <a href={pageHref(entry.page.id)} data-prefetch-page={entry.page.id}>
-        <PageIcon name={shownPageIcon(entry.page.icon, entry.page.kind)} size={15} />
-        <span>{untitled(t, entry.page.title)}</span>
-      </a>
-      {entry.below > 0 && <span className="library-count flex-none text-muted-foreground [font-size:var(--text-sm-plus)] whitespace-nowrap">+{entry.below}</span>}
-    </li>
   );
 }
 
@@ -736,9 +653,11 @@ export function WhoCanSee({ space, workspaceOwner, onManage }: { space: Space; w
       <Dropdown.Portal>
         <MenuContent className="dropdown library-who-menu" align="end" sideOffset={4} collisionPadding={12}>
           <p className="library-who-note m-[theme(--spacing-fixed-4)_theme(--spacing-fixed-8)_theme(--spacing-fixed-8)] text-secondary-text [font-size:var(--text-sm-plus)] [line-height:1.45]">
-            {space.visibility === "team"
-              ? t("Alle Mitglieder des Arbeitsbereichs sehen dieses Regal.", "Every member of the workspace sees this shelf.")
-              : t("Nur Personen und Gruppen mit Zugriff auf den Bereich sehen dieses Regal.", "Only people and groups with access to the space see this shelf.")}{" "}
+            {space.visibility === "team" && space.parent_id
+              ? t("Alle, die den übergeordneten Bereich sehen, sehen dieses Regal.", "Everyone who sees the parent space sees this shelf.")
+              : space.visibility === "team"
+                ? t("Alle Mitglieder des Arbeitsbereichs sehen dieses Regal.", "Every member of the workspace sees this shelf.")
+                : t("Nur Personen und Gruppen mit Zugriff auf den Bereich sehen dieses Regal.", "Only people and groups with access to the space see this shelf.")}{" "}
             {t("Einzelne Bücher teilst du über „Teilen“ der Seite.", "Single books are shared with “Share” on their page.")}
           </p>
           <Dropdown.Item className="dropdown-item" onSelect={onManage}>

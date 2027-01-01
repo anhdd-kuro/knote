@@ -29,6 +29,7 @@ import type { NotebookSheet } from "@/modules/notebooks/notebook";
 import type { NotebookLinkTarget } from "@/modules/notebooks/notebook-organize-model";
 import { pointerTrail, type TrailPoint } from "@/modules/notebooks/notebook-pointer";
 import { shortcutLetter } from "@/modules/ui/keymap";
+import { useDialogFocus } from "@/modules/ui/ui/dialog-focus";
 import { exitAnyFullscreen, requestFullscreen, watchFullscreen } from "@/modules/shared/fullscreen";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 
@@ -162,9 +163,15 @@ export function NotebookPresentation({
   const t = useT();
   const fileUrl = useFileSrc();
   const root = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(() => Math.max(0, sheets.findIndex((s) => s.id === start)));
+  // The sheet, not its number: others may add or move sheets meanwhile. One
+  // that is deleted gives way to the sheet now in its place.
+  const [at, setAt] = useState(() => ({ id: start, index: Math.max(0, sheets.findIndex((s) => s.id === start)) }));
+  const indexOf = useCallback((place: typeof at) => {
+    const i = sheets.findIndex((s) => s.id === place.id);
+    return i < 0 ? Math.min(place.index, sheets.length - 1) : i;
+  }, [sheets]);
   const followed = follow ? sheets.findIndex((s) => s.id === follow.sheet) : -1;
-  const shownIndex = follow ? Math.max(0, followed) : Math.min(index, sheets.length - 1);
+  const shownIndex = follow ? Math.max(0, followed) : indexOf(at);
   const sheet = sheets[shownIndex];
   const [tool, setTool] = useState<Tool>("laser");
   const [since] = useState(() => Date.now());
@@ -184,16 +191,23 @@ export function NotebookPresentation({
     });
   }, [point, presenter, sheetRef, subscribe]);
 
+  useDialogFocus(root);
   // ---- Full screen ----
   const close = () => onClose(sheetId || start);
   const closeFullscreen = useEffectEvent(close);
   useSubscription(() => subscribeFullscreen(root.current, closeFullscreen), []);
 
   // ---- Moving through the sheets ----
-  const go = (step: number | "first" | "last") => {
-    if (follow) return;
-    setIndex((i) => (step === "first" ? 0 : step === "last" ? sheets.length - 1 : Math.max(0, Math.min(sheets.length - 1, i + step))));
-  };
+  const go = useCallback(
+    (step: number | "first" | "last") => {
+      if (follow) return;
+      setAt((now) => {
+        const index = step === "first" ? 0 : step === "last" ? sheets.length - 1 : Math.max(0, Math.min(sheets.length - 1, indexOf(now) + step));
+        return { id: sheets[index].id, index };
+      });
+    },
+    [follow, indexOf, sheets],
+  );
   // ---- Controls that hide while nothing happens ----
   const [awake, setAwake] = useState(true);
   const sleep = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -308,7 +322,7 @@ export function NotebookPresentation({
   const followLink = (target: NotebookLinkTarget) => {
     if ("sheet" in target) {
       const i = sheets.findIndex((s) => s.id === target.sheet);
-      if (i >= 0 && !follow) setIndex(i);
+      if (i >= 0 && !follow) setAt({ id: target.sheet, index: i });
     } else onFollowLink(target);
   };
 
@@ -317,6 +331,7 @@ export function NotebookPresentation({
   return createPortal(
     <div
       ref={root}
+      tabIndex={-1}
       className={`notebook-presentation${awake ? " is-awake" : ""}`}
       role="dialog"
       aria-modal="true"

@@ -30,7 +30,7 @@ import { registerCallExtras } from "@/modules/calls/extras";
 import { SCREENS_FULL, screensFull } from "@/modules/shared/limits";
 import { bestEffort, livekitToken, roomName, TOKEN_TTL_SECONDS } from "@/modules/calls/livekit";
 import { mediaServerConfig, mediaServerConfigured } from "@/modules/instance/media-config";
-import { announceCall, callViewOf, STALE_MS } from "@/modules/calls/store";
+import { announceCall, callViewOf, staleBefore } from "@/modules/calls/store";
 import { ct } from "@/modules/platform/content-locale";
 import { limitKey, securityEvent } from "@/modules/auth/security-events";
 import { readOnlyState } from "@/modules/instance/instance-read-only";
@@ -56,7 +56,7 @@ export const shareAllowed = (display: DisplayRow) => !!Number(display.screen_sha
 const there = (display: DisplayRow, now: number) => !!display.token_hash && now - Number(display.last_seen_at ?? 0) < ONLINE_MS;
 const awake = (display: DisplayRow, now: number) => there(display, now) && powerAt(scheduleOf(display), display.zone, now).on;
 const activeShare = async (displayId: string, now: number) =>
-  await one<ShareRow>("SELECT * FROM display_shares WHERE display_id=? AND started_at IS NOT NULL AND seen_at>=? ORDER BY started_at DESC LIMIT 1", displayId, now - STALE_MS);
+  await one<ShareRow>("SELECT * FROM display_shares WHERE display_id=? AND started_at IS NOT NULL AND seen_at>=? ORDER BY started_at DESC LIMIT 1", displayId, staleBefore(now));
 
 /* ---------- The display ---------- */
 
@@ -152,7 +152,7 @@ const ticketInput = z.object({ ticket: z.string().min(1).max(100) });
 async function shareOf(input: Parameters<typeof ticketInput.parse>[0], now: number) {
   const { ticket } = ticketInput.parse(input);
   const share = await one<ShareRow>("SELECT * FROM display_shares WHERE ticket_hash=?", hashTicket(ticket));
-  const alive = share && (share.started_at === null ? now - Number(share.created_at) < START_MS : now - Number(share.seen_at) < STALE_MS);
+  const alive = share && (share.started_at === null ? now - Number(share.created_at) < START_MS : Number(share.seen_at) > staleBefore(now));
   const display = alive ? await displayRow(share.display_id) : undefined;
   if (!share || !display) throw gone();
   if (!(await displaysOn()) || !shareAllowed(display) || !(share.started_at === null ? awake : there)(display, now)) {
@@ -237,6 +237,6 @@ registerCallExtras("shares", { list: async () => [], connected: async (room, ide
 export { sweepDisplays } from "./store";
 // Laptops gone without a word, unused tickets and old codes (the operations worker).
 export async function sweepShares(now = Date.now()) {
-  for (const share of await all<ShareRow>("SELECT * FROM display_shares WHERE seen_at<? OR (started_at IS NULL AND created_at<?)", now - STALE_MS, now - START_MS)) await endShare(share);
+  for (const share of await all<ShareRow>("SELECT * FROM display_shares WHERE seen_at<? OR (started_at IS NULL AND created_at<?)", staleBefore(now), now - START_MS)) await endShare(share);
   await run("DELETE FROM display_share_codes WHERE expires_at<=?", now);
 }

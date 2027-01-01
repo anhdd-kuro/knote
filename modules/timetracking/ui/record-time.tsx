@@ -8,6 +8,7 @@ import { Play, Stop, Trash, Timer } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { cn } from "@/modules/ui/cn";
 import { Select } from "@/modules/ui/ui/select";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { api } from "@/modules/ui/ui/ui";
 import { clockText, entrySeconds, formatDuration, parseMinutes, timeEntryDay } from "@/modules/shared/durations";
 import { TIMER_CHANGED, offerUndoStart, timerChanged } from "@/modules/ui/ui/row-timer";
@@ -89,6 +90,11 @@ export function RecordTime({
   const over = estimate !== null && total > estimate * 3600;
   const day = (ms: number) => displayDate(ms);
   const withPerson = data.people.length > 0;
+  const remove = async (e: Data["entries"][number]) => {
+    const time = formatDuration(e.seconds);
+    const question = t(`Zeiteintrag von ${e.name} vom ${day(e.start)} (${time}) löschen? Das lässt sich nicht rückgängig machen.`, `Delete the time entry of ${e.name} from ${day(e.start)} (${time})? This cannot be undone.`);
+    if (await confirmDanger(question, t("Löschen", "Delete"))) await send({ action: "time.delete", entryId: e.id });
+  };
   return (
     <section className="settings-section record-time" aria-label={field.name}>
       <h3>
@@ -143,7 +149,7 @@ export function RecordTime({
             aria-label={t("Dauer (Minuten, h:mm oder 1,5h)", "Duration (minutes, h:mm or 1.5h)")}
             placeholder={t("z. B. 45 oder 1:30", "e.g. 45 or 1:30")}
             value={manual.minutes}
-            inputMode="numeric"
+            inputMode="text"
             aria-invalid={wrong ? true : undefined}
             aria-describedby={wrong ? wrongId : undefined}
             onChange={(e) => {
@@ -184,7 +190,7 @@ export function RecordTime({
               <span className="muted [@container_record-time_(width<=600px)]:[grid-area:2/2/auto/-1] [@container_record-time_(width<=600px)]:whitespace-normal [@container_record-time_(width<=600px)]:empty:hidden">{[e.note, e.addedBy && t(`nachgetragen von ${e.addedBy}`, `added by ${e.addedBy}`)].filter(Boolean).join(" · ")}</span>
               <strong>{e.end === null ? t("läuft", "running") : formatDuration(e.seconds)}</strong>
               {editable && e.deletable && e.end !== null && (
-                <button className="icon-button" aria-label={t("Zeiteintrag löschen", "Delete time entry")} disabled={busy} onClick={() => send({ action: "time.delete", entryId: e.id })}>
+                <button className="icon-button" aria-label={t(`Zeiteintrag löschen: ${e.name}, ${day(e.start)}, ${formatDuration(e.seconds)}`, `Delete time entry: ${e.name}, ${day(e.start)}, ${formatDuration(e.seconds)}`)} disabled={busy} onClick={() => remove(e)}>
                   <Trash />
                 </button>
               )}

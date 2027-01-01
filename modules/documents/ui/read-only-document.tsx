@@ -21,7 +21,7 @@ import { finishDocumentHtml, wrapTables } from "@/modules/documents/document-htm
 import { applyHeadingLevels } from "@/modules/editor-kit/heading-levels-shown";
 import { mountPluginBlock } from "@/modules/flowlets/ui/plugin-block";
 import { mountWorkflowButton } from "@/modules/editor-kit/ui/workflow-button";
-import { decorateLinkIcons, setLinkTargetPages } from "@/modules/editor-kit/ui/page-link-icons-store";
+import { decorateLinkIcons, decorateTabIcons, setLinkTargetPages } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { markVocabulary } from "@/modules/vocabulary/ui/vocabulary-store";
 import { decorateIssueStates, issueStateLabel } from "@/modules/editor-kit/ui/issue-links-store";
 import { formatDateChips } from "@/modules/document-model/date-chip-show";
@@ -49,6 +49,7 @@ function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareT
   // Page links: the target's own icon in front (#96).
   if (linkPages) setLinkTargetPages(linkPages, "share");
   const undecorate = decorateLinkIcons(root);
+  const undecorateTabs = decorateTabIcons(root);
   // Issue links (#654): their state once the app knows it (never on share links).
   const undecorateIssues = shareToken ? () => {} : decorateIssueStates(root, (state) => issueStateLabel(state, t));
   // Vocabulary terms (#1799): in the app only, never on share links.
@@ -120,9 +121,9 @@ function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareT
   // sub-pages and recently updated pages for whoever reads the page in the
   // app – published pages and share links show nothing there.
   const pageBlockHandles: { destroy(): void }[] = [];
-  if (root.querySelector("[data-toc-block],[data-sub-pages],[data-recent-pages]"))
+  if (root.querySelector("[data-toc-block],[data-sub-pages],[data-recent-pages],[data-library-nav]"))
     import("./page-blocks-view").then(({ mountPageBlocks }) => {
-      if (!unmounted) pageBlockHandles.push(mountPageBlocks(root, pageId || "", !shareToken && !!pageId));
+      if (!unmounted) pageBlockHandles.push(mountPageBlocks(root, pageId || "", !shareToken && !!pageId, rowId));
     }).catch(unavailable);
   // Live embeds of pages and sections (#809): the content for whoever reads
   // the page (on share links only pages the link shares); not those
@@ -283,6 +284,7 @@ function decorateDocument(root: HTMLElement, { captionNumbers, linkPages, shareT
   );
   return () => {
     undecorate();
+    undecorateTabs();
     unmountRecordValues();
     undecorateImages();
     unmountConsent();

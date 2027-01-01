@@ -4,6 +4,16 @@
 import type { Worker, WorkerOptions } from "node:worker_threads";
 import type { WorkerJobName } from "./job-worker-registry";
 
+import type { z } from "zod";
+export type SerializedError =
+  // `upstream`: a failing third-party service (#514, modules/auth/auth.ts).
+  | { kind: "http"; status: number; message: string; upstream?: { service: string; host: string } }
+  | { kind: "zod"; issues: z.core.$ZodIssue[] }
+  | { kind: "error"; message: string; stack?: string }
+  // The job tried to write (SQLite's read-only connection, PostgreSQL's
+  // read-only transaction): it runs again on the request thread.
+  | { kind: "write"; message: string };
+
 export type Job<Result = unknown> = {
   id: number;
   name: WorkerJobName;
@@ -11,7 +21,7 @@ export type Job<Result = unknown> = {
   locale: string;
   timeoutMs: number;
   resolve(value: Result): void;
-  reject: (error: Error) => void;
+  reject: (error: Error | SerializedError) => void;
   here: () => Promise<Result>;
   quiet?: boolean;
   // Whose job it is (#504): counted against MAX_PER_OWNER.

@@ -47,7 +47,7 @@ function safeLayer<T>(apply: (value: T) => T, value: T): T {
 // Commands sent by "Rückgängig": they offer no undo of their own.
 export const undoing = new WeakSet<object>();
 // The commands modules/app-shell/undo.ts may offer to take back.
-const UNDOABLE = new Set(["page.delete", "page.tasksToDatabase", "page.move", "pages.bulk", "row.delete", "rows.bulk", "row.update", "row.move", "database.update", "comment.resolve", "row.template.apply", "row.schedule", "timeline.cascade", "timeline.unlink"]);
+const UNDOABLE = new Set(["page.delete", "page.archive", "page.tasksToDatabase", "page.move", "pages.bulk", "row.delete", "rows.bulk", "row.update", "row.move", "database.update", "comment.resolve", "row.template.apply", "row.schedule", "timeline.cascade", "timeline.unlink"]);
 export function usePageData({ env, props }: { env: ShellEnvironment; props: WorkspaceAppProps }) {
   "use no memo";
   const { locale } = env;

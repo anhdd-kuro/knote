@@ -402,6 +402,7 @@ export function SplitPane({
       act={act}
       spaces={spaces}
       userId={userId}
+      records={{ userId, pages, ai, onChanged: reload, onError: reportPaneError }}
     />
   );
   const pageFoot = data && (
@@ -422,6 +423,7 @@ export function SplitPane({
           page={data.page}
           pages={pages}
           recordParents={recordParents}
+          linkedOf={{ taxonomy, meta: data.properties, members, records: { userId, pages, ai, onChanged: reload, onError: reportPaneError } }}
           onOpen={(id) => onOpenPage(id)}
           onAdd={editable && canCreatePages ? () => onAddSubPage(data.page.id, data.page.space_id) : undefined}
         />
@@ -613,6 +615,7 @@ export function SplitPane({
           page={data.page}
           images={data.images || []}
           removeImage={(fileId) => mutate({ action: "file.delete", fileIds: [fileId], unusedOnly: true })}
+          restoreImage={(fileId) => mutate({ action: "file.restore", fileId })}
           onClose={() => setCoverPicker(false)}
           onSave={async (appearance, base) =>
             !!(await act({

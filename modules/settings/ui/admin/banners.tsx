@@ -14,12 +14,14 @@ import { Megaphone } from "@phosphor-icons/react";
 import type { AdminBanner, Banner } from "@/modules/admin/instance-banners";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmAsk, confirmDanger, confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { api } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
 import { InstanceBanners } from "@/modules/admin/ui/instance-banners";
+import { useChanged } from "@/modules/ui/ui/use-changed";
+import { useLeaveGuard } from "@/modules/ui/ui/use-leave-guard";
 
 type Draft = {
   id?: string;
@@ -115,6 +117,14 @@ export function BannersSection() {
       },
     },
   ];
+  // Something typed that an untouched form or template does not hold.
+  const changed = useChanged(draft, draft?.id ?? !!draft);
+  const typed = changed && !presets.some((p) => JSON.stringify(p.draft) === JSON.stringify(draft));
+  useLeaveGuard(typed && !busy);
+  // A template replaces the whole form.
+  const start = async (template: Draft) => {
+    if (!typed || (await confirmDiscard())) setDraft({ ...template });
+  };
   const stateBadge = (b: AdminBanner) =>
     b.state === "active" ? (
       <StatusBadge tone="ok">{t("Wird angezeigt", "Shown")}</StatusBadge>
@@ -179,7 +189,7 @@ export function BannersSection() {
           {!draft.id && (
             <div className="setting-row wide admin-banner-presets">
               {presets.map((p) => (
-                <button key={p.label} type="button" className="chip" onClick={() => setDraft({ ...p.draft })}>
+                <button key={p.label} type="button" className="chip" onClick={() => void start(p.draft)}>
                   {p.label}
                 </button>
               ))}

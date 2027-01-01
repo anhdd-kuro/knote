@@ -8,6 +8,7 @@ import { applyPrintOptions, printOptionsCss, type PrintOptions } from "@/modules
 import { nativeApp } from "@/modules/ui/native-app";
 import { absoluteCssUrls, APP_PRINT_IMAGE_BUDGET, APP_PRINT_MAX_CHARS, printUploadsContent, printWay, styleText } from "@/modules/shared/print-way";
 import type { AppPrintRequest } from "@/modules/shared/native-app-types";
+import { printNeedsTime, printReady } from "./print-ready";
 import { showToast } from "./toast";
 import { withAllRows } from "./virtual-rows";
 // Printing (and "Save as PDF"): the page content alone, as a lean copy –
@@ -21,47 +22,54 @@ export function printPage(root?: HTMLElement, options?: PrintOptions) {
     htmlElementOf(document.activeElement)?.blur?.();
     const source = root || document.querySelector<HTMLElement>(".page-content");
     if (!source) return window.print();
-    document.querySelector("iframe.print-frame")?.remove();
-    document.querySelector(".print-copy")?.remove();
-    const way = currentWay();
-    // The iPhone/iPad and Android app prints itself (#424): the same copy,
-    // with its styles and pictures inside, goes to the system's print dialog.
-    if (way === "app")
-      return printInApp(async () => {
-        const copy = leanCopy(source, document, options);
-        await inlineImages(copy, APP_PRINT_IMAGE_BUDGET);
-        return `<!doctype html><html lang="${escapeHtml(document.documentElement.lang)}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escapeHtml(location.origin)}/"><title>${escapeHtml(document.title)}</title>${await inlinedStyles()}${optionsStyle(options)}</head><body class="print-view">${copy.outerHTML}</body></html>`;
-      }, options?.paper);
-    // Apps on the iPhone and iPad home screen cannot print at all: the view
-    // opens in the browser instead. That way stores the copy on the server,
-    // so never for end-to-end encrypted content.
-    if (printUploadsContent(way, source)) {
-      showToast({
-        tone: "error",
-        text: tr("Verschlüsselte Seiten können nicht aus der Home-Bildschirm-App gedruckt werden.", "Encrypted pages cannot be printed from the home screen app."),
-      });
-      return;
-    }
-    if (way === "browser")
-      return printInBrowser(async () => {
-        const copy = leanCopy(source, document, options);
-        await inlineImages(copy);
-        return `<!doctype html><html lang="${escapeHtml(document.documentElement.lang)}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(document.title)}</title>${appStyles()}${optionsStyle(options)}</head><body class="print-view">${copy.outerHTML}</body></html>`;
-      });
-    // iPhone and iPad print the page itself, not a frame, and only while the
-    // tap still counts: the copy goes into the page, printed right away.
-    if (way === "in-page") {
-      const style = document.createElement("style");
-      style.textContent = options ? printOptionsCss(options, "page") : "";
-      return printInPage([style, leanCopy(source, document, options)]);
-    }
-    // Elsewhere in a hidden frame with the app's styles.
-    const styles = [...document.head.querySelectorAll('link[rel="stylesheet"], style')].map((el) => el.outerHTML).join("");
-    printInFrame(
-      `<!doctype html><html lang="${document.documentElement.lang}" data-theme="light"><head><meta charset="utf-8"><base href="${location.origin}/"><title>${document.title.replace(/</g, "&lt;")}</title>${styles}${optionsStyle(options)}</head><body class="print-view"></body></html>`,
-      (doc) => doc.body.append(doc.importNode(leanCopy(source, doc, options), true)),
-    );
+    // Pages of PDFs that are not on the screen are drawn first (#2001); on
+    // iPhone and iPad only shortly, while the tap still counts.
+    if (!printNeedsTime(source)) return printSource(source, options);
+    showToast({ text: tr("Druckansicht wird vorbereitet …", "Preparing the print view …") });
+    printReady(source, currentWay() === "in-page" ? 700 : 20_000).then(() => printSource(source, options)).catch((error) => showToast({ text: errorMessage(error) || tr("Druckansicht konnte nicht erstellt werden.", "The print view could not be created."), tone: "error" }));
   }, 120);
+}
+function printSource(source: HTMLElement, options?: PrintOptions) {
+  document.querySelector("iframe.print-frame")?.remove();
+  document.querySelector(".print-copy")?.remove();
+  const way = currentWay();
+  // The iPhone/iPad and Android app prints itself (#424): the same copy,
+  // with its styles and pictures inside, goes to the system's print dialog.
+  if (way === "app")
+    return printInApp(async () => {
+      const copy = leanCopy(source, document, options);
+      await inlineImages(copy, APP_PRINT_IMAGE_BUDGET);
+      return `<!doctype html><html lang="${escapeHtml(document.documentElement.lang)}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escapeHtml(location.origin)}/"><title>${escapeHtml(document.title)}</title>${await inlinedStyles()}${optionsStyle(options)}</head><body class="print-view">${copy.outerHTML}</body></html>`;
+    }, options?.paper);
+  // Apps on the iPhone and iPad home screen cannot print at all: the view
+  // opens in the browser instead. That way stores the copy on the server,
+  // so never for end-to-end encrypted content.
+  if (printUploadsContent(way, source)) {
+    showToast({
+      tone: "error",
+      text: tr("Verschlüsselte Seiten können nicht aus der Home-Bildschirm-App gedruckt werden.", "Encrypted pages cannot be printed from the home screen app."),
+    });
+    return;
+  }
+  if (way === "browser")
+    return printInBrowser(async () => {
+      const copy = leanCopy(source, document, options);
+      await inlineImages(copy);
+      return `<!doctype html><html lang="${escapeHtml(document.documentElement.lang)}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(document.title)}</title>${appStyles()}${optionsStyle(options)}</head><body class="print-view">${copy.outerHTML}</body></html>`;
+    });
+  // iPhone and iPad print the page itself, not a frame, and only while the
+  // tap still counts: the copy goes into the page, printed right away.
+  if (way === "in-page") {
+    const style = document.createElement("style");
+    style.textContent = options ? printOptionsCss(options, "page") : "";
+    return printInPage([style, leanCopy(source, document, options)]);
+  }
+  // Elsewhere in a hidden frame with the app's styles.
+  const styles = [...document.head.querySelectorAll('link[rel="stylesheet"], style')].map((el) => el.outerHTML).join("");
+  printInFrame(
+    `<!doctype html><html lang="${document.documentElement.lang}" data-theme="light"><head><meta charset="utf-8"><base href="${location.origin}/"><title>${document.title.replace(/</g, "&lt;")}</title>${styles}${optionsStyle(options)}</head><body class="print-view"></body></html>`,
+    (doc) => doc.body.append(doc.importNode(leanCopy(source, doc, options), true)),
+  );
 }
 // A complete print view from the server (the combined PDF export,
 // app/api/export/pdf): printed the same three ways as a page – its pictures
@@ -291,6 +299,8 @@ function copyOf(source: HTMLElement, doc: Document, options?: PrintOptions) {
   // Drawings on a canvas do not survive copying: as pictures instead.
   const canvases = source.querySelectorAll("canvas");
   copy.querySelectorAll("canvas").forEach((canvas, i) => {
+    // Nothing drawn on it: nothing to print.
+    if (!canvases[i].width || !canvases[i].height) return canvas.remove();
     try {
       const img = doc.createElement("img");
       img.src = canvases[i].toDataURL("image/png");

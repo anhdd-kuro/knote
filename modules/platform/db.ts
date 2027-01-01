@@ -57,7 +57,7 @@ function outsideAsyncTransaction(write: boolean) {
 // PRAGMA user_version: a restore refuses a backup from a newer version
 // (modules/admin/setup-restore.ts); older ones are brought up to date by migrate().
 // Raise it together with the "Schema NN" step at the end of migrate().
-export const SCHEMA_VERSION = 226;
+export const SCHEMA_VERSION = 227;
 // Tables with an explicit insertion order (schema 94): `ORDER BY …,seq`
 // (pages have one as well, filled by the trigger pages_created_at).
 // Schema 97 (workflows): tables created with their seq column (and its
@@ -2089,6 +2089,12 @@ function migrate(d: DatabaseSync) {
   // the picture sealed (NULL: the website has none). An older version
   // ignores both (and shows no icons), so no new number.
   migrateMailIcons(d);
+  // Mail fetched by the server (#1981, modules/mail/mail-fetch.ts), off until a
+  // person switches it on for an account: mail_fetch, one row per person and
+  // mail account with its sign-in (sealed, modules/platform/secret-box.ts), the unread
+  // count of the last check and how far attachments were saved. An older
+  // version ignores the table (and fetches nothing), so no new number.
+  migrateMailFetch(d);
   // Device calendars (modules/calendar/device-calendars.ts): device_calendar_links (a
   // calendar of a person's phone or Mac → its database) and
   // device_calendar_items (an event → its record). An older version ignores
@@ -2297,18 +2303,88 @@ function migrate(d: DatabaseSync) {
   // ical_subscriptions. An older version ignores the table; its rows go with
   // the account and the workspace. No new number.
   migrateIcalSubscriptions(d);
+  // Tab sets of a person (#1961, modules/workspaces/tab-sets-server.ts): tab_sets. An older
+  // version ignores the table; its rows go with the account and the
+  // workspace. No new number.
+  migrateTabSets(d);
+  // Schema 227 – relations and rollups as page properties (#1972,
+  // modules/documents/page-property-links.ts): page_property_defs.config, the database a
+  // relation points to or what a rollup reads. An older version would store
+  // a list of records as text, hence the number.
+  if (!(d.prepare("PRAGMA table_info(page_property_defs)").all() as { name: string }[]).some((c) => c.name === "config"))
+    d.exec("ALTER TABLE page_property_defs ADD COLUMN config TEXT");
+  // Schema 227, too – reminders of all-day meetings (#1994): users.device_zone,
+  // the time zone a person's devices last reported, and sched_day_sent.
+  // An older version would refuse and drop the new reminder.
+  migrateAllDayReminders(d);
+  // What the sidebar shows of a page, without the time of its last change
+  // (modules/workspaces/workspace-live.ts). After every column of pages is there. An older
+  // version ignores the name it moves, so no new number.
   migrateTreeVersions(d);
+  // One run of a calendar sync at a time (modules/calendar/calendar-sync.ts): whose turn
+  // it is and until when. An older version ignores the columns, so no new
+  // number.
+  migrateCalendarSyncRuns(d);
+  // Paired databases whose properties changed (modules/database-model/relation-sync.ts):
+  // relation_schema_changes. An older version ignores the table and checks
+  // every pair before each commit, so no new number.
+  migrateRelationSchemaChanges(d);
+  // What the trash's lists need of a deleted record (modules/workspaces/row-trash-head.ts):
+  // row_trash_heads. An older version ignores the table; a record it trashes
+  // gets its row from the retention worker, as those from before. No new
+  // number.
+  d.exec("CREATE TABLE IF NOT EXISTS row_trash_heads(id TEXT PRIMARY KEY REFERENCES row_trash(id) ON DELETE CASCADE,head TEXT NOT NULL)");
   // A database from a newer version keeps its number.
   if (Number(d.prepare("PRAGMA user_version").get()!.user_version) < SCHEMA_VERSION)
     d.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
   forgetStatements(d);
   globalDb.flowplanSchema = SCHEMA_VERSION;
 }
+// calendar_sync_mappings.lease: until when the run `run_id` has the mapping
+// for itself (ms; 0: none runs). progress: how far that run is, as JSON
+// {"done","total"}; NULL: not known yet.
+function migrateCalendarSyncRuns(d: DatabaseSync) {
+  const columns = (d.prepare("PRAGMA table_info(calendar_sync_mappings)").all() as { name: string }[]).map((c) => c.name);
+  if (!columns.includes("lease")) d.exec("ALTER TABLE calendar_sync_mappings ADD COLUMN lease INTEGER NOT NULL DEFAULT 0");
+  if (!columns.includes("run_id")) d.exec("ALTER TABLE calendar_sync_mappings ADD COLUMN run_id TEXT");
+  if (!columns.includes("progress")) d.exec("ALTER TABLE calendar_sync_mappings ADD COLUMN progress TEXT");
+}
+// Noted by triggers, whoever writes: the properties of a database with a
+// two-way relation, and a new pair, whose sides are checked once.
+function migrateRelationSchemaChanges(d: DatabaseSync) {
+  const note = (page: string) => `INSERT INTO relation_schema_changes(page_id) VALUES(${page}) ON CONFLICT(page_id) DO NOTHING;`;
+  const paired = (page: string) => `EXISTS(SELECT 1 FROM relation_endpoints WHERE page_id=${page})`;
+  d.exec(`CREATE TABLE IF NOT EXISTS relation_schema_changes(page_id TEXT PRIMARY KEY);
+    CREATE TRIGGER IF NOT EXISTS relation_fields_update AFTER UPDATE OF fields ON databases WHEN OLD.fields!=NEW.fields AND ${paired("NEW.page_id")} BEGIN ${note("NEW.page_id")} END;
+    CREATE TRIGGER IF NOT EXISTS relation_fields_delete AFTER DELETE ON databases WHEN ${paired("OLD.page_id")} BEGIN ${note("OLD.page_id")} END;
+    CREATE TRIGGER IF NOT EXISTS relation_pair_insert AFTER INSERT ON two_way_relations BEGIN ${note("NEW.left_page")} END;`);
+}
 // `secret`: the link, sealed (whoever has it reads the calendar); `host` is
 // what the settings show of it.
 function migrateIcalSubscriptions(d: DatabaseSync) {
   d.exec(`CREATE TABLE IF NOT EXISTS ical_subscriptions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,secret TEXT NOT NULL,name TEXT NOT NULL,color TEXT,host TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS ical_subscriptions_user ON ical_subscriptions(user_id,workspace_id);`);
+}
+// `layout`: the tabs as JSON (modules/settings-kit/tab-sets.ts), pages by id only.
+function migrateTabSets(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS tab_sets(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,name TEXT NOT NULL,layout TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS tab_sets_user ON tab_sets(user_id,workspace_id);`);
+}
+// "tree:<workspace>" (cache_versions, migrateCacheVersions()) moves with every
+// change of a page or space there, except when a page only got a new
+// updated_at: text being written moves "pages:<workspace>" alone. The trigger
+// names every other column of pages and is made anew when one was added.
+// Schema 227 (#1994, modules/scheduling/reminders.ts): the reminder of an all-day
+// meeting comes at a time of day where the person is. users.device_zone: the
+// IANA zone their devices last reported (PUT /api/me/device-clock; NULL:
+// none yet). sched_day_sent: the person was reminded of the meeting's day
+// ("2026-12-10") – per person, as the moment differs, and by the day, so that
+// a trip to another zone does not remind twice.
+function migrateAllDayReminders(d: DatabaseSync) {
+  if (!(d.prepare("PRAGMA table_info(users)").all() as { name: string }[]).some((c) => c.name === "device_zone"))
+    d.exec("ALTER TABLE users ADD COLUMN device_zone TEXT");
+  d.exec(`CREATE TABLE IF NOT EXISTS sched_day_sent(meeting_id TEXT NOT NULL REFERENCES sched_meetings(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,day TEXT NOT NULL,PRIMARY KEY(meeting_id,user_id,day));
+    CREATE INDEX IF NOT EXISTS sched_day_sent_user ON sched_day_sent(user_id);`);
 }
 // Schema 141 – error_digest_state (modules/admin/error-digest.ts): per error
 // signature ("fp-err-v1-…", computed from error_groups when reading) when it
@@ -2810,6 +2886,14 @@ export function migrateMailIcons(d: DatabaseSync) {
   d.exec(`CREATE TABLE IF NOT EXISTS mail_icons(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,domain_key TEXT NOT NULL,icon TEXT,expires_at INTEGER NOT NULL,PRIMARY KEY(user_id,domain_key));
     CREATE INDEX IF NOT EXISTS mail_icons_expires ON mail_icons(expires_at);`);
 }
+// mail_fetch: state 'ok' | 'auth' (paused: a new sign-in is needed) | 'tls' |
+// 'host' | 'network'; attachments 1: saved from last_uid on (of uid_validity),
+// into folder_id of workspace_id; note: why the last one was not saved.
+// next_at: when it is due (a check in progress moves it ahead first).
+export function migrateMailFetch(d: DatabaseSync) {
+  d.exec(`CREATE TABLE IF NOT EXISTS mail_fetch(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,account_id TEXT NOT NULL,signin TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'ok',failures INTEGER NOT NULL DEFAULT 0,unread INTEGER NOT NULL DEFAULT 0,checked_at INTEGER,next_at INTEGER NOT NULL,attachments INTEGER NOT NULL DEFAULT 0,workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,folder_id TEXT REFERENCES pages(id) ON DELETE SET NULL,uid_validity INTEGER,last_uid INTEGER,note TEXT,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,account_id));
+    CREATE INDEX IF NOT EXISTS mail_fetch_due ON mail_fetch(next_at);`);
+}
 // record_entries: kind 'call' | 'meeting' | 'note' | 'mail'; `at` the
 // time it happened (ms), `mail` the attached mail card's attributes as JSON
 // (modules/document-model/mail-card.ts). No foreign key on the record: a deleted record takes
@@ -3292,7 +3376,8 @@ export function migrateChat(d: DatabaseSync) {
 //   sequence, status 'scheduled' or 'poll' (times are being voted on),
 //   the minutes page of a single meeting (page_id), a calendar record it
 //   came from (db_page_id, row_id), how long before a start members are
-//   reminded (remind_min), the guest link's nonce (guest_nonce: NULL – none;
+//   reminded (remind_min; for a whole day modules/scheduling/meeting-wizard.ts
+//   ALL_DAY_REMIND), the guest link's nonce (guest_nonce: NULL – none;
 //   a new one ends every link handed out before) and the share link of a
 //   page guests may see (guest_share).
 // sched_attendees – members (user_id) and invited addresses (email, only
@@ -5854,6 +5939,10 @@ export const isUnstorableText = (cause: unknown) => {
   const code = error?.code;
   return code === "22021" || code === "22P05";
 };
+// Refused only for the moment (PostgreSQL): somebody held the row for longer
+// than lock_timeout, or two transactions waited for each other. The same
+// work goes through a little later.
+export const isLockFailure = (e: unknown) => /^(55P03|40P01|40001)$/.test(String((e as { code?: unknown } | null)?.code || ""));
 const isUniqueViolation = (cause: unknown) => {
   if (!cause) return false;
   const error: { code?: unknown; message?: unknown } = Object(cause);

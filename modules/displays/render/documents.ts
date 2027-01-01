@@ -28,7 +28,9 @@ import { linkedViewsSchema } from "@/modules/databases/linked-views";
 import { parsePageLocation } from "@/modules/ui/page-location";
 import { embedSection } from "@/modules/document-model/page-embed-server";
 import { statusColor, statusText, tocLevel } from "@/modules/document-model/page-blocks";
+import { discoveryBlockOf } from "@/modules/document-model/page-blocks-node";
 import { tabTitle } from "@/modules/document-model/tabs-commands";
+import { tabColor, withTabEmoji } from "@/modules/document-model/tab-look";
 import { tagMentionText } from "@/modules/document-model/tag-mention";
 import { isClosedStatus, shownStatusOf } from "@/modules/shared/task-status";
 import { parseTaskAssignees } from "@/modules/document-model/task-assignee";
@@ -308,7 +310,7 @@ class Converter {
       case "tabs":
         for (let i = 0; i < node.childCount && !this.full(); i++) {
           const tab = node.child(i);
-          this.push(out, { type: "heading", level: 3, spans: [{ text: this.take(line(tabTitle(tab.attrs.title))) }] });
+          this.push(out, { type: "heading", level: 3, spans: [{ text: this.take(line(withTabEmoji(tabTitle(tab.attrs.title), tab.attrs.icon))), ...colored(tabColor(tab.attrs.color)) }] });
           await this.children(tab, out);
         }
         return;
@@ -355,8 +357,13 @@ class Converter {
         return this.unsupported(out, t("Abfrage", "Query"));
       case "subPages":
         return this.unsupported(out, t("Unterseiten", "Sub-pages"));
-      case "recentPages":
+      case "recentPages": {
+        const list = discoveryBlockOf(a.config);
+        if (list) return this.unsupported(out, list === "backlinks" ? t("Verlinkt von", "Linked from") : t("Nicht verlinkte Erwähnungen", "Unlinked mentions"));
         return this.unsupported(out, t("Zuletzt geändert", "Recently changed"));
+      }
+      case "libraryNav":
+        return this.unsupported(out, t("Buch oder Regal", "Book or shelf"));
       case "tocBlock": {
         const level = tocLevel(a.config);
         const headings = this.headings().filter((h) => h.level <= level);

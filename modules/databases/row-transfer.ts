@@ -24,6 +24,7 @@ import { requirePage } from "@/modules/workspaces/permissions";
 import { assertRowAccess } from "@/modules/record-access/row-access";
 import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { replaceRowDocument, ensureRowDocument, snapshotRow } from "@/modules/document-model/row-document";
+import { moveRecordValues } from "@/modules/document-model/record-value-node";
 import { escaped } from "@/modules/document-model/document-server";
 import { hiddenFileIds } from "./row-files";
 import { maintainRowOrders } from "./row-order-server";
@@ -248,6 +249,9 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
     const html = rest
       ? (await ensureRowDocument({ ...row, cells: old })).html
       : String((await one<{ html: string }>("SELECT html FROM row_documents WHERE row_id=?", row.id))?.html ?? row.content ?? "");
+    // Its own values in the text (#2006) follow it to the property there;
+    // one the target does not have stays the original's.
+    const ownValues = (rowId: string) => moveRecordValues(html, row.id, { pageId: target.id, rowId }, (fid) => mapping.get(fid)?.id ?? null);
     const fileIds = new Set([...JSON.stringify(cells).matchAll(FILE_URL), ...html.matchAll(FILE_URL)].map((m) => m[1].toLowerCase()));
     if (b.mode === "copy") {
       // New files for the copy, and the references changed accordingly.
@@ -262,7 +266,7 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
         position++,
         user.id,
         user.id,
-        rewrite(html),
+        rewrite(ownValues(rid)),
         row.icon || "",
         row.cover || "",
         row.recurrence || "",
@@ -274,7 +278,7 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
         rid,
         row.id,
       );
-      if (html || rest) await replaceRowDocument(rid, withRest(rewrite(html), rest), user.id);
+      if (html || rest) await replaceRowDocument(rid, withRest(rewrite(ownValues(rid)), rest), user.id);
       results.push(rid);
     } else {
       // Links and the publication of the record end with the move (#231).
@@ -288,10 +292,11 @@ export async function transferRows(user: Identity, sourcePageId: string, raw: Pa
         user.id, nowText(),
         row.id,
       );
-      if (rest) {
+      const own = ownValues(row.id);
+      if (rest || own !== html) {
         // The text without them stays a version.
-        await snapshotRow(user, target.id, row.id);
-        await replaceRowDocument(row.id, withRest(html, rest), user.id);
+        if (rest) await snapshotRow(user, target.id, row.id);
+        await replaceRowDocument(row.id, withRest(own, rest), user.id);
       }
       // Its sub-pages (#231) stay below it, in the target database.
       await moveRecordSubPages(user, source, target, row.id);

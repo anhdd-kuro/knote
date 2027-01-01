@@ -8,8 +8,11 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { CaretDown, CaretRight, LinkSimple } from "@phosphor-icons/react";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { recordPart } from "@/modules/databases/record-context-client";
+import { useDiscoveryLists, useDiscoveryListsSaved } from "@/modules/documents/discovery-lists-client";
+import { DiscoveryGroups } from "./discovery-groups";
 
-type Mention = { id: string; rowId?: string; pageTitle?: string; title: string; icon: string; snippet: string; alias?: string };
+export type Mention = { id: string; rowId?: string; pageTitle?: string; title: string; icon: string; snippet: string; alias?: string; space?: { id: string; name: string } };
+const busyKey = (mention: Mention) => mention.rowId || mention.id;
 
 export function UnlinkedMentions({
   pageId,
@@ -29,7 +32,8 @@ export function UnlinkedMentions({
   const t = useT();
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState("");
+  // Another choice of what is left out (#2011): asked for again.
+  const saved = useDiscoveryListsSaved();
   const current = useDocumentScope(JSON.stringify([pageId, rowId]));
   const load = useCallback((first = false) => {
       const own = () =>
@@ -47,10 +51,9 @@ export function UnlinkedMentions({
   const [scopeSeen, setScopeSeen] = useState(scopeKey);
   if (scopeSeen !== scopeKey) {
     setScopeSeen(scopeKey);
-    setBusy("");
     setMentions([]);
   }
-  const loadFirst = useCallback(() => load(true), [load]);
+  const loadFirst = useCallback(() => load(true), [load, saved]);
   useAbortableTask(loadFirst, { onError: documentFailed });
   if (!mentions.length) return null;
   return (
@@ -60,44 +63,68 @@ export function UnlinkedMentions({
         {t("Nicht verlinkte Erwähnungen", "Unlinked mentions")}{" "}<small>{mentions.length}</small>
       </button>
       {open && (
-        <ul>
-          {mentions.map((mention) => (
+        <MentionList
+          mentions={mentions}
+          target={{ pageId, rowId }}
+          editable={editable}
+          onOpen={onOpen}
+          onError={onError}
+          onLinked={async () => {
+            await load();
+            onLinked();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+// The mentions themselves, also in the block (#2011,
+// modules/documents/ui/page-blocks-view.tsx): cards with the sentence, or links.
+export function MentionList({
+  mentions,
+  target,
+  editable,
+  onOpen,
+  onLinked,
+  onError,
+}: {
+  mentions: Mention[];
+  target: { pageId: string; rowId?: string };
+  editable: boolean;
+  onOpen: (id: string, rowId?: string) => void;
+  onLinked: () => unknown;
+  onError: (message: string) => void;
+}) {
+  const t = useT();
+  const { mentions: look } = useDiscoveryLists();
+  const [busy, setBusy] = useState("");
+  const link = async (mention: Mention) => {
+    setBusy(busyKey(mention));
+    try {
+      await api("/api/command", { action: "mention.link", pageId: mention.id, rowId: mention.rowId, targetId: target.pageId, targetRowId: target.rowId });
+      await onLinked();
+    } catch (e) {
+      onError(documentError(e));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <DiscoveryGroups list="mentions" items={mentions}>
+      {(items, grouped) => (
+        <ul className={look === "link" ? "unlinked-links" : undefined}>
+          {items.map((mention) => (
             <li key={`${mention.id}-${mention.rowId || ""}`}>
-              <button type="button" className="unlinked-page inline-flex items-center gap-fixed-6 [font-weight:550] [justify-self:start]" onClick={() => onOpen(mention.id, mention.rowId)}>
+              <button type="button" className="unlinked-page inline-flex items-center gap-fixed-6 [font-weight:550] [justify-self:start]" title={look === "link" ? mention.snippet : undefined} onClick={() => onOpen(mention.id, mention.rowId)}>
                 <PageIcon name={mention.icon} size={15} />
                 {mention.title}
                 {mention.alias && <span className="alias-hit text-secondary-text [font-weight:400]"> · {mention.alias}</span>}
-                {mention.pageTitle && <small className="muted">{mention.pageTitle}</small>}
+                {mention.pageTitle && grouped !== "database" && <small className="muted">{mention.pageTitle}</small>}
               </button>
-              <span className="unlinked-snippet col-1 [font-size:var(--text-md)]">{mention.snippet}</span>
+              {look === "card" && <span className="unlinked-snippet col-1 [font-size:var(--text-md)]">{mention.snippet}</span>}
               {editable && (
-                <button
-                  type="button"
-                  className="button compact"
-                  disabled={!!busy}
-                  onClick={async () => {
-                    setBusy(mention.rowId || mention.id);
-                    const work = async () => {
-                      try {
-                        await api("/api/command", {
-                          action: "mention.link",
-                          pageId: mention.id,
-                          rowId: mention.rowId,
-                          targetId: pageId,
-                          targetRowId: rowId,
-                        });
-                        if (!current()) return;
-                        await load();
-                        if (current()) onLinked();
-                      } catch (e) {
-                        if (current()) onError(documentError(e));
-                      }
-                    };
-                    await work().finally(() => {
-                      if (current()) setBusy("");
-                    });
-                  }}
-                >
+                <button type="button" className="button compact" disabled={busy === busyKey(mention)} onClick={() => void link(mention)}>
                   <LinkSimple size={14} /> {t("Verlinken", "Link||action")}
                 </button>
               )}
@@ -105,6 +132,6 @@ export function UnlinkedMentions({
           ))}
         </ul>
       )}
-    </section>
+    </DiscoveryGroups>
   );
 }

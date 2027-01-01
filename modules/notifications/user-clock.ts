@@ -3,6 +3,7 @@
 // (#1276, users.device_hours24: 1 – 24 hours, 0 – 12 hours, NULL – none).
 // This fork shows 24 hours everywhere (clockHours), so both are kept for
 // the apps and the API but do not change the texts.
+import { one, run } from "@/modules/platform/db";
 import type { z } from "zod";
 import { eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
@@ -34,6 +35,15 @@ export async function setDeviceClock(userId: string, hours24: boolean) {
 }
 export async function deviceClock(userId: string): Promise<boolean | null> {
   return deviceOf(await clockRow(userId));
+}
+
+// The time zone of the device the person used last (#1994, reported the same
+// way; null: none yet), for what the server does at a time of day of theirs.
+export async function setDeviceZone(userId: string, zone: string) {
+  await run("UPDATE users SET device_zone=? WHERE id=?", zone, userId);
+}
+export async function deviceZone(userId: string): Promise<string | null> {
+  return (await one<{ device_zone: string | null }>("SELECT device_zone FROM users WHERE id=?", userId))?.device_zone ?? null;
 }
 
 // The person's clock where it is known without a language: their setting,

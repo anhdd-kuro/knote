@@ -9,6 +9,7 @@ import { rowGrantsTable } from "@/modules/platform/db-schema/row-grants";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { HttpError } from "@/modules/platform/http-error";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
+import { moveRecordValues } from "@/modules/document-model/record-value-node";
 import { replaceRowDocument } from "@/modules/document-model/row-document";
 import { requireRow } from "@/modules/record-access/require-row";
 import { maintainRowOrders } from "@/modules/databases/row-order-server";
@@ -146,10 +147,14 @@ export async function detachOccurrence(user: Identity, raw: Parameters<CommandRu
   );
   await replaceRowDocument(
     rid,
-    String(
-      (await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, row.id)).limit(1))[0]?.html ||
-        row.content ||
-        "",
+    moveRecordValues(
+      String(
+        (await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, row.id)).limit(1))[0]?.html ||
+          row.content ||
+          "",
+      ),
+      row.id,
+      { pageId: b.pageId, rowId: rid },
     ),
     user.id,
   );

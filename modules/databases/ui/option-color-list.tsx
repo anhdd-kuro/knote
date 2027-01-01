@@ -239,7 +239,7 @@ export function OptionColorList({
                   <button
                     type="button"
                     onKeyDown={(e) => keyMove(e, index, "chip")}
-                    className="option-color-button inline-flex items-center gap-fixed-4 max-w-full p-[0]"
+                    className="option-color-button pointer-coarse:min-h-(--control-touch) inline-flex items-center gap-fixed-4 max-w-full p-[0]"
                     aria-label={`${t(`Farbe von ${option}`, `Colour of ${option}`)}: ${current ? colorLabel(current, t) : t("Standard", "Default")}`}
                   >
                     <span className={choiceChipClass(field, option)}>{option}</span>

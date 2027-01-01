@@ -100,9 +100,11 @@
 .phone-view-add {
   padding: 0 10px;
 }
-.phone-tool-row {
+/* The tools scroll, the database's ⋯ stays at the right edge. */
+.phone-tool-bar {
   display: flex;
-  /* The view's further actions (export, import, tools) scroll in from the right. */
+  align-items: center;
+  gap: var(--action-gap);
 }
 .phone-tool-row::-webkit-scrollbar {
   display: none;
@@ -114,7 +116,7 @@
   color: var(--secondary);
   white-space: nowrap;
 }
-/* The view's further actions (export, import, tools): 44 px for a finger,
+/* The view's further actions (export, import) and the ⋯: 44 px for a finger,
    as the row's own icon buttons. */
 .phone-tool-extra button {
   min-width: 44px;
@@ -493,6 +495,11 @@
   margin-left: -10px;
   margin-right: -10px;
 }
+/* With the keyboard open iOS moves the visible area down the page: the bar
+   follows its top like the workspace's (app/globals.css). */
+html.keyboard-docked .record-dialog-phone > .modal-heading {
+  top: calc(var(--keyboard-visible-top, 0px) - var(--modal-pad-top));
+}
 .record-dialog-phone > .modal-heading h2 {
   position: absolute;
   width: 1px;
@@ -740,6 +747,17 @@
   color: var(--text);
   font-size: var(--text-base);
 }
+/* Several of them in one list, below the text or as the groups of a list:
+   quiet headings (#2011, #2013). */
+.record-dialog-phone :is(.subpage-group, .discovery-group) .related-pages-toggle {
+  width: fit-content;
+  min-height: 44px;
+  margin-left: -6px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
 /* The text's toolbar only while one writes in it (above the keyboard). */
 .record-dialog-phone .editor-wrapper:not(.focus-inside) .editor-toolbar.record-toolbar {
   display: none;
@@ -951,9 +969,21 @@ input.phone-quick-title:focus {
 .phone-condition .chip-condition > :not(.fp-select, select):not(:first-child):not(:nth-child(2)) {
   grid-column: 1 / -1;
 }
-.phone-condition :is(.fp-select, select, input) {
+.phone-condition :is(.fp-select, select, input:not([type="checkbox"], [type="radio"])) {
   width: 100%;
   min-height: 44px;
+}
+/* The values of "is any of": one per line, each row a touch target. */
+.phone-condition .filter-values {
+  flex-flow: column nowrap;
+  gap: 0;
+  max-height: 264px;
+  padding: 0;
+}
+.phone-condition .filter-values .checkbox-label {
+  min-height: 44px;
+  margin: 0;
+  flex: none;
 }
 .phone-add-condition {
   border: 1.5px dashed color-mix(in srgb, var(--blue) 45%, var(--border));

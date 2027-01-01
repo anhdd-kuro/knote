@@ -8,6 +8,7 @@ import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import { useState, useMemo } from "react";
 import { MagnifyingGlass, Storefront, Trash } from "@phosphor-icons/react";
 import { PublishDialog, useMarketplace } from "@/modules/editor-kit/ui/marketplace";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api } from "@/modules/ui/ui/ui";
 import { WhiteboardStatic } from "./render";
@@ -185,6 +186,10 @@ export function TemplateGallery({
                     className="icon-button wb-template-delete"
                     aria-label={t(`Vorlage „${template.name}“ löschen`, `Delete template “${template.name}”`)}
                     onClick={async () => {
+                      const ask = template.private
+                        ? t(`Vorlage „${template.name}“ löschen?`, `Delete template “${template.name}”?`)
+                        : t(`Vorlage „${template.name}“ für alle im Arbeitsbereich löschen?`, `Delete template “${template.name}” for everyone in the workspace?`);
+                      if (!(await confirmDanger(ask, t("Löschen", "Delete")))) return;
                       try {
                         await api(`/api/whiteboards/${pageId}/templates`, { action: "delete", templateId: template.id });
                         setRevision((n) => n + 1);

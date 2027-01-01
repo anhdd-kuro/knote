@@ -32,6 +32,7 @@ import { jobProgress, jobStopPoint } from "@/modules/platform/background-jobs";
 import { ct } from "@/modules/platform/content-locale";
 import { escapeInline } from "@/modules/shared/inline-markdown";
 import { calloutIcon, CALLOUT_COLORS } from "@/modules/document-model/callout-types";
+import { MAX_COLUMNS, MAX_COLUMN_LEVELS } from "@/modules/document-model/columns-block";
 import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from "@/modules/document-model/column-widths";
 import { codeBlockHtml, esc, fileRef, pageRef } from "./html";
 import { colored, notionColorName, notionOptionColor } from "./notion-html";
@@ -337,8 +338,8 @@ type Context = {
   warnings: Set<string>;
   limit: number;
   pages: ImportPage[];
-  // Inside a column: Flowplan's columns do not nest.
-  inColumns?: boolean;
+  // How many columns the block read now is in, one inside the other.
+  columnLevel?: number;
   // Items skipped because a request still failed (#563), the last failure.
   failures: number;
   lastFailure?: NotionRequestFailed;
@@ -517,13 +518,13 @@ async function renderBlocks(ctx: Context, blocks: z.JSONType[], page: string, de
   }
   return out.join("");
 }
-// Notion's columns side by side (#1831). Flowplan has two or three in a row:
-// more go into several rows, in their order (four: two and two).
+// Notion's columns side by side (#1831). Flowplan has two to four in a row:
+// more go into several rows, in their order (five: three and two).
 function columnRows<T>(columns: T[]): T[][] {
   const rows: T[][] = [];
   for (let i = 0; i < columns.length; ) {
     const left = columns.length - i;
-    const size = left === 4 || left === 2 ? 2 : Math.min(3, left);
+    const size = Math.ceil(left / Math.ceil(left / MAX_COLUMNS));
     rows.push(columns.slice(i, i + size));
     i += size;
   }
@@ -546,7 +547,7 @@ export function columnWidths(ratios: Value[]): number[] | null {
 async function columnList(ctx: Context, block: Fields, page: string, depth: number) {
   const columns = (await blockChildren(ctx, block.id, page)).map(entry).filter((c) => c.type === "column");
   const parts: { html: string; ratio: Value }[] = [];
-  ctx.inColumns = true;
+  ctx.columnLevel = (ctx.columnLevel ?? 0) + 1;
   try {
     for (const column of columns)
       parts.push({
@@ -554,7 +555,7 @@ async function columnList(ctx: Context, block: Fields, page: string, depth: numb
         ratio: fields(column.column).width_ratio,
       });
   } finally {
-    ctx.inColumns = false;
+    ctx.columnLevel--;
   }
   return columnRows(parts)
     .map((row) => {
@@ -683,8 +684,8 @@ async function renderBlock(ctx: Context, block: Fields, page: string, depth: num
       return await renderBlocks(ctx, blocks, page, depth + 1);
     }
     case "column_list":
-      // Flowplan has no columns inside columns: those one after the other.
-      return ctx.inColumns || !block.has_children || depth >= MAX_DEPTH ? await kids() : await columnList(ctx, block, page, depth);
+      // Columns in a column stay; a third level one after the other.
+      return (ctx.columnLevel ?? 0) >= MAX_COLUMN_LEVELS || !block.has_children || depth >= MAX_DEPTH ? await kids() : await columnList(ctx, block, page, depth);
     case "column":
       return await kids();
     case "table_of_contents":

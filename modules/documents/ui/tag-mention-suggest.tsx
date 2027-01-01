@@ -20,7 +20,8 @@ import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { Plus } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { layerHost } from "@/modules/ui/ui/layer-host";
+import { layerHost, takeTextEscape } from "@/modules/ui/ui/layer-host";
+import { useSuggestAria } from "@/modules/ui/ui/suggest-aria";
 import { TagSymbol } from "@/modules/document-model/ui/tag-symbol";
 import { placeAtCaret } from "@/modules/ui/caret-popover";
 import { followScroll, stopFollowing } from "@/modules/ui/scroll-follow";
@@ -244,6 +245,9 @@ function TagSuggestMenu({
       pick: () => pickChosen(),
     });
   }, [controller, count, moved]);
+  // Ahead of the dialog of a record, which would close.
+  useSubscription(() => takeTextEscape(() => controller.view, () => !!controller.list?.count), [controller]);
+  useSuggestAria(controller.view?.dom, count ? `${id}-list` : undefined, `${id}-${chosen}`);
   useLayoutSync(() => {
     box.current?.querySelector<HTMLElement>(`[data-index="${chosen}"]`)?.scrollIntoView({ block: "nearest" });
   }, [chosen]);

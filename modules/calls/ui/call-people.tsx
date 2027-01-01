@@ -15,6 +15,7 @@ import { cn } from "@/modules/ui/cn";
 import { classifyError } from "@/modules/shared/error-kinds";
 import { api, Avatar, errorView, showError } from "@/modules/ui/ui/ui";
 import { badge, hint, ROW } from "./call-parts";
+import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import type { CallSession, SessionView } from "./call-session";
 import { CallWaitingGuests, type useCallWaitingRoom } from "./call-guests";
 import { RoomOf } from "./call-extras";
@@ -44,6 +45,16 @@ export function CallPeople({ view, session, room }: { view: SessionView; session
     api(`/api/displays/send/${id}/end`, { call: call.id, client: session.client })
       .then(() => setError(null))
       .catch((e) => setError(errorView(classifyError(e).kind).title));
+  };
+  // Who is taken out stays out while the call runs. A display somebody sent
+  // the call to can be sent it again: not asked, as with the sender's own.
+  const remove = async (p: Participant) => {
+    const ok =
+      !!p.sent ||
+      (p.guest
+        ? await confirmAsk(t(`${p.name} entfernen? Über den Gastlink geht es dann nur zurück in den Warteraum.`, `Remove ${p.name}? The guest link then only leads back to the waiting room.`), t("Entfernen", "Remove"))
+        : await confirmDanger(t(`${p.name} aus dem Anruf entfernen? Wieder beitreten geht nicht, solange er läuft.`, `Remove ${p.name} from the call? Joining again is not possible while it runs.`), t("Entfernen", "Remove")));
+    if (ok) await session.remove(p.id);
   };
   // Who may let a raised hand speak: whoever may speak; a webinar's stage is the moderators' business.
   const mayLet = view.right === "speak" && !(call.webinar && !view.moderator);
@@ -77,7 +88,7 @@ export function CallPeople({ view, session, room }: { view: SessionView; session
           const role = p.moderator ? (co ? t("Co-Moderation", "Co-moderator") : t("moderiert", "moderator")) : p.kind === "room" ? t("Raum", "Room||meeting room") : p.kind ? t("Display", "Display||device") : p.guest ? t("Gast", "Guest") : null;
           const let_ = mayLet && !me && (hand || p.admitted) ? (!p.speaker ? "let" : p.admitted ? "back" : null) : null;
           return (
-            <li key={p.id} className={cn("display-grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 rounded-md px-1.5 py-1.25 text-sm", hand ? "bg-call-warn-faint" : "hover-any:bg-hover")} data-person={p.id}>
+            <li key={p.id} className={cn("display-grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 rounded-md px-1.5 py-1.25 text-sm", hand ? "bg-call-warn-faint" : "hover:bg-hover")} data-person={p.id}>
               {p.kind ? (
                 <span className="display-grid size-6 place-items-center rounded-control bg-hover text-secondary-text" aria-hidden>
                   {p.kind === "room" ? <Door size={16} /> : <Monitor size={16} />}
@@ -130,14 +141,14 @@ export function CallPeople({ view, session, room }: { view: SessionView; session
                 )}
               </span>
               {!view.moderator && p.sent?.by === self && (
-                <span className="no-select inline-flex items-center [&_.icon-button]:h-7 [&_.icon-button]:w-7">
+                <span className="no-select inline-flex items-center [&_.icon-button]:h-7 [&_.icon-button]:w-7 pointer-coarse:col-[2/-1] pointer-coarse:flex-wrap pointer-coarse:[&_.icon-button]:size-(--control-touch)">
                   <button type="button" className="icon-button" title={t(`${p.name} entfernen`, `Remove ${p.name}`)} aria-label={t(`${p.name} entfernen`, `Remove ${p.name}`)} onClick={() => takeBack(p.sent!.id)}>
                     <UserMinus size={16} />
                   </button>
                 </span>
               )}
               {!me && view.moderator && (
-                <span className="no-select inline-flex items-center [&_.icon-button]:h-7 [&_.icon-button]:w-7">
+                <span className="no-select inline-flex items-center [&_.icon-button]:h-7 [&_.icon-button]:w-7 pointer-coarse:col-[2/-1] pointer-coarse:flex-wrap pointer-coarse:[&_.icon-button]:size-(--control-touch)">
                   {p.kind === "room" && p.media.mic && (
                     <button type="button" className="icon-button" title={t(`${p.name} stummschalten`, `Mute ${p.name}`)} aria-label={t(`${p.name} stummschalten`, `Mute ${p.name}`)} onClick={() => run("mute-room", { user: p.id })}>
                       <MicrophoneSlash size={16} />
@@ -159,7 +170,7 @@ export function CallPeople({ view, session, room }: { view: SessionView; session
                     </button>
                   )}
                   {view.moderator && (
-                    <button type="button" className="icon-button" title={t(`${p.name} entfernen`, `Remove ${p.name}`)} aria-label={t(`${p.name} entfernen`, `Remove ${p.name}`)} onClick={() => session.remove(p.id).catch(() => showError("unknown"))}>
+                    <button type="button" className="icon-button" title={t(`${p.name} entfernen`, `Remove ${p.name}`)} aria-label={t(`${p.name} entfernen`, `Remove ${p.name}`)} onClick={() => remove(p).catch(() => showError("unknown"))}>
                       <UserMinus size={16} />
                     </button>
                   )}

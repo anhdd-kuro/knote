@@ -16,6 +16,7 @@ import type { Editor } from "@tiptap/react";
 import { ArrowsInLineVertical, ArrowsOutLineVertical, Link as LinkIcon, TreeView, X } from "@phosphor-icons/react";
 import { setAllFolded } from "@/modules/editor-kit/heading-folds-plugin";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { takeEscape } from "@/modules/ui/ui/layer-host";
 import { reveal } from "@/modules/ui/motion";
 import { followScroll, stopFollowing } from "@/modules/ui/scroll-follow";
 import { useOutlineOpen } from "./outline-open";
@@ -180,27 +181,39 @@ export function DocumentOutline({
         (nav.querySelector<HTMLElement>('li button[aria-current="location"]') || nav.querySelector<HTMLElement>("li > button") || nav.querySelector("button"))?.focus({ preventScroll: true }),
       );
     });
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault();
-      e.stopPropagation();
+    // Only the list, not a dialog around the text (a record).
+    const unescape = takeEscape((e) => {
+      const target = nodeOf(e.target);
+      if (target !== document.body && !nav.contains(target) && !button?.contains(target)) return false;
       closeFromListener();
       button?.focus({ preventScroll: true });
-    };
+    });
     const down = (e: PointerEvent) => {
       const target = nodeOf(e.target);
       // Its own buttons (the toggle, the toolbar's) toggle it themselves.
       if (nav.contains(target) || button?.contains(target) || (target instanceof Element && target.closest("[data-outline-toggle]"))) return;
       closeFromListener();
     };
-    document.addEventListener("keydown", key, true);
     document.addEventListener("pointerdown", down, true);
     return () => {
       cancelAnimationFrame(frame);
-      document.removeEventListener("keydown", key, true);
+      unescape();
       document.removeEventListener("pointerdown", down, true);
     };
   }, [isPopover, nav, button]);
+  // Beside the text: Escape in the list closes it as well (#259) and goes
+  // back to its toggle.
+  useSubscription(() => {
+    if (isPopover || !nav) return () => {};
+    return takeEscape((e) => {
+      if (!(e.target instanceof Node) || !nav.contains(e.target)) return false;
+      const toggle = nav.parentElement?.querySelector<HTMLElement>(":scope > .outline-toggle");
+      closeFromListener();
+      // The toggle is hidden while the list is open beside the text:
+      // focusable again once the list has gone.
+      requestAnimationFrame(() => requestAnimationFrame(() => toggle?.focus({ preventScroll: true })));
+    });
+  }, [isPopover, nav]);
   const top = Math.min(...headings.map((h) => h.level), 3);
   // The heading the reader is in: the last one above the upper fifth of the window.
   const key = headings.map((h) => h.pos).join(",");
@@ -242,22 +255,6 @@ export function DocumentOutline({
       id={popover ? OUTLINE_POPOVER_ID : undefined}
       className={`document-outline${popover ? " outline-popover" : ""}`}
       aria-label={t("Inhaltsverzeichnis", "Table of contents")}
-      // Beside the text: Escape in the list closes it as well (#259) and
-      // goes back to its toggle (the popover has its own handler above).
-      onKeyDown={
-        popover
-          ? undefined
-          : (e) => {
-              if (e.key !== "Escape" || e.defaultPrevented) return;
-              e.preventDefault();
-              e.stopPropagation();
-              const toggle = nav?.parentElement?.querySelector<HTMLElement>(":scope > .outline-toggle");
-              onClose();
-              // The toggle is hidden while the list is open beside the text:
-              // focusable again once the list has gone.
-              requestAnimationFrame(() => requestAnimationFrame(() => toggle?.focus({ preventScroll: true })));
-            }
-      }
     >
       <div className="document-outline-head position-sticky -top-fixed-12 z-1 flex items-center justify-between m-[calc(-1*theme(--spacing-fixed-12))_0_0] p-[theme(--spacing-fixed-12)_0_theme(--spacing-fixed-6)] [background:var(--bg)]">
         <strong>

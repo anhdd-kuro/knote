@@ -10,7 +10,7 @@ import { elementOf } from "@/modules/ui/dom-target";
 import { useState } from "react";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { RecentPagesBlock, StatusBadge, SubPagesBlock, TocBlock, badgeColor, badgeText } from "@/modules/document-model/page-blocks-node";
+import { RecentPagesBlock, StatusBadge, SubPagesBlock, TocBlock, badgeColor, badgeText, LibraryNavBlock, discoveryBlockOf } from "@/modules/document-model/page-blocks-node";
 import { useEditorEditable, nodeViewStopsEvent } from "@/modules/editor-kit/ui/editor-editable";
 import { loadView } from "@/modules/ui/ui/load-view";
 import type { Editor } from "@tiptap/core";
@@ -42,12 +42,13 @@ function BlockView(props: NodeViewProps) {
   const { node, editor, extension } = props;
   const editable = useEditorEditable(editor);
   const [startOpen] = useState(takeOpen);
-  const kind = node.type.name === "tocBlock" ? "toc" : node.type.name === "subPages" ? "sub-pages" : "recent";
+  const kind = node.type.name === "tocBlock" ? "toc" : node.type.name === "subPages" ? "sub-pages" : node.type.name === "libraryNav" ? "library" : (discoveryBlockOf(node.attrs.config) ?? "recent");
   return (
     <NodeViewWrapper className={`page-list-block page-list-${kind}`} contentEditable={false} data-drag-handle="">
       <PageBlockView
         kind={kind}
-        pageId={z.string().parse(extension.options.pageId)}
+            pageId={z.string().parse(extension.options.pageId)}
+            rowId={z.string().optional().parse(extension.options.rowId)}
         config={String(node.attrs.config || "")}
         editable={editable}
         editor={editor}
@@ -57,8 +58,10 @@ function BlockView(props: NodeViewProps) {
     </NodeViewWrapper>
   );
 }
+// The page or the record (of the database `pageId`) whose text it is.
+type BlockOptions = { pageId: string; rowId?: string };
 const blockView = <T extends typeof TocBlock>(node: T) =>
-  node.extend<{ pageId: string }>({
+  node.extend<BlockOptions>({
     addOptions() {
       return { pageId: "" };
     },
@@ -119,10 +122,11 @@ export const insertPageBlock = (editor: Editor | null | undefined, content: Reco
   if (!editor.chain().focus().insertContent(content).run()) openNext = false;
 };
 
-export const pageBlockNodes = (pageId: string) => [
+export const pageBlockNodes = (pageId: string, rowId?: string) => [
   blockView(TocBlock).configure({ pageId }),
   blockView(SubPagesBlock).configure({ pageId }),
-  blockView(RecentPagesBlock).configure({ pageId }),
+  blockView(RecentPagesBlock).configure({ pageId, rowId }),
+  blockView(LibraryNavBlock).configure({ pageId }),
   StatusBadge.extend({
     addNodeView() {
       return ReactNodeViewRenderer(BadgeView, { as: "span", stopEvent: ({ event }) => !!elementOf(event.target)?.closest(".status-popover") });

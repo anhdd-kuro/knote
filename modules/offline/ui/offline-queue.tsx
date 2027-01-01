@@ -4,10 +4,11 @@ import type { InkDoc } from "@/modules/shared/ink/model";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { observeOfflineRead } from "./offline-read";
 import { useDocumentListener, useWindowListener } from "@/modules/ui/ui/browser-effects";
+import { formatHeaders } from "@/modules/shared/document-format";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import {
   mergeChange,
   recreatedCells,
@@ -47,10 +48,11 @@ import { setKick, setPending, setPreview, setUploader } from "@/modules/ui/offli
 import { OFFLINE_MARKER, SETTINGS_CACHE, offlineStore } from "@/modules/ui/offline-store";
 import { cellText } from "@/modules/shared/cell-text";
 import { browserZone } from "@/modules/shared/date-values";
-import { endedSession, friendlyError, Modal, sessionEnded } from "@/modules/ui/ui/ui";
+import { endedSession, friendlyError, Modal, reportError, sessionEnded } from "@/modules/ui/ui/ui";
+import { dismissToast, showToast } from "@/modules/ui/ui/toast";
 import { IDEMPOTENCY_HEADER, idempotencyKeyOf, newIdempotencyKey } from "@/modules/platform/idempotency-key";
 import { primePlaceholder } from "@/modules/files/ui/image-placeholder";
-import { boardStore, documentStore, dropInk, dropStore, dropUpload, keepUpload, keptInk, keptUpload, keptUploads, rowDocumentStore } from "./offline-uploads";
+import { boardStore, dropInk, dropStore, dropUpload, keepUpload, keptInk, keptUpload, keptUploads, documentStores, rowDocumentStores } from "./offline-uploads";
 import { alone, isListKey, openList, tabLocks, whenFree } from "@/modules/offline/offline-lists";
 import { offlineRowGeneration } from "@/modules/shared/offline-generation";
 import { rowChanges } from "@/modules/databases/row-queue";
@@ -101,13 +103,13 @@ type SyncRequest =
 async function post(body: SyncRequest, key?: string, url = "/api/command") {
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(!!key && { [IDEMPOTENCY_HEADER]: key }) },
+    headers: { "Content-Type": "application/json", ...formatHeaders, ...(!!key && { [IDEMPOTENCY_HEADER]: key }) },
     body: JSON.stringify(body),
   });
   return await answer(response, url);
 }
 async function currentDatabase(pageId: string): Promise<{ rows: Row[]; fields?: Field[]; readOnlyFields: string[] }> {
-  const response = await fetch(`/api/pages/${pageId}`, { cache: "no-store" });
+  const response = await fetch(`/api/pages/${pageId}`, { cache: "no-store", headers: formatHeaders });
   if (retryLater(response.status)) throw new NotYet();
   const body = await response.json().catch(() => {
     console.warn("Offline response was not JSON");
@@ -172,6 +174,14 @@ async function storedUpdate(name: string): Promise<Uint8Array | null> {
     await persistence.destroy().catch(() => console.warn("Offline document cleanup failed"));
     doc.destroy();
   }
+}
+// This editor's store, else the one an older one kept (modules/shared/document-format.ts).
+async function firstUpdate(names: string[]) {
+  for (const name of names) {
+    const update = await storedUpdate(name);
+    if (update) return update;
+  }
+  return null;
 }
 const base64 = (bytes: Uint8Array) => {
   let binary = "";
@@ -461,11 +471,11 @@ export function useOfflineQueue<SyncResult>({
         if (c.kind === "upload") dropUpload(c.fileId).catch(() => console.warn("Offline upload cleanup failed"));
         if (c.kind === "create") {
           forgetUnsent(userId, c.pageId, c.rowId);
-          dropStore(rowDocumentStore(userId, c.pageId, c.rowId));
+          for (const name of rowDocumentStores(userId, c.pageId, c.rowId)) dropStore(name);
         }
         if (c.kind === "page") {
           forgetUnsent(userId, c.pageId);
-          dropStore(documentStore(userId, c.pageId));
+          for (const name of documentStores(userId, c.pageId)) dropStore(name);
           dropStore(boardStore(userId, c.pageId));
           dropInk(c.pageId);
         }
@@ -523,9 +533,9 @@ export function useOfflineQueue<SyncResult>({
   // content, kept on the device.
   const sendPage = useCallback(async (change: OfflinePageChange) => {
       const key = change.key || change.id;
-      const docStore = documentStore(userId, change.pageId);
+      const docStores = documentStores(userId, change.pageId);
       if (!change.created) {
-        const content = change.pageKind === "document" ? await storedUpdate(docStore) : null;
+        const content = change.pageKind === "document" ? await firstUpdate(docStores) : null;
         await once(post(createCommand(change, !!content), key));
         const after = afterCreate(change, !!content);
         if (after) await once(post(after, `${key.slice(0, 110)}-after`));
@@ -541,14 +551,14 @@ export function useOfflineQueue<SyncResult>({
         }
       }
       if (change.pageKind === "document") {
-        const update = await storedUpdate(docStore);
+        const update = await firstUpdate(docStores);
         // Without a key: CRDT updates merge, sent twice they change nothing.
         if (update) await post({ action: "document.sync", pageId: change.pageId, generation: "1", update: base64(update) });
       } else if (change.pageKind === "whiteboard") {
         const name = boardStore(userId, change.pageId);
         const update = await storedUpdate(name);
         if (update) {
-          const response = await fetch(`/api/pages/${change.pageId}`, { cache: "no-store" });
+          const response = await fetch(`/api/pages/${change.pageId}`, { cache: "no-store", headers: formatHeaders });
           const page: { whiteboard?: { generation?: string } } = await answer(response, `/api/pages/${change.pageId}`);
           const generation = page.whiteboard?.generation;
           if (!generation) throw new NotYet();
@@ -570,7 +580,7 @@ export function useOfflineQueue<SyncResult>({
   const sendTitle = useCallback(
     async (change: OfflineTitleChange) => {
       const url = `/api/pages/${change.pageId}`;
-      const { page }: { page?: { title?: string } } = await answer(await fetch(url, { cache: "no-store" }), url);
+      const { page }: { page?: { title?: string } } = await answer(await fetch(url, { cache: "no-store", headers: formatHeaders }), url);
       const current = page?.title ?? "";
       const outcome = titleOutcome(change, current);
       if (outcome === "send") await once(post({ action: "page.update", pageId: change.pageId, patch: { title: change.title } }, change.key || change.id));
@@ -591,8 +601,7 @@ export function useOfflineQueue<SyncResult>({
   // device chose; one the server gave otherwise (an older server, a
   // template) is asked for, and the content merges into it.
   const sendRowDocument = useCallback(async (pageId: string, rowId: string) => {
-      const name = rowDocumentStore(userId, pageId, rowId);
-      const update = await storedUpdate(name).catch(() => {
+      const update = await firstUpdate(rowDocumentStores(userId, pageId, rowId)).catch(() => {
         console.warn("Offline row document read failed");
         return null;
       });
@@ -602,7 +611,7 @@ export function useOfflineQueue<SyncResult>({
         await sync(offlineRowGeneration(rowId));
       } catch (e) {
         if (!(e instanceof HttpFailure && e.status === 409)) throw e;
-        const response = await fetch(`/api/pages/${pageId}/rows/${rowId}`, { cache: "no-store" });
+        const response = await fetch(`/api/pages/${pageId}/rows/${rowId}`, { cache: "no-store", headers: formatHeaders });
         const document: { generation?: string } = await answer(response, `/api/pages/${pageId}/rows/${rowId}`);
         if (!document.generation) throw new NotYet();
         await sync(document.generation);
@@ -727,7 +736,7 @@ export function useOfflineQueue<SyncResult>({
               continue;
             }
             notify(tr(`Offline-Änderung verworfen: ${reason}`, `Offline change discarded: ${reason}`));
-            if (change.kind === "create") dropStore(rowDocumentStore(userId, change.pageId, change.rowId));
+            if (change.kind === "create") for (const name of rowDocumentStores(userId, change.pageId, change.rowId)) dropStore(name);
           }
           removeById(change.id);
         }
@@ -844,8 +853,23 @@ export function OfflineConflicts({
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
+  // Closed without an answer: this list waits behind a message that stays;
+  // another conflict, or the next visit, asks again.
+  const [later, setLater] = useState<Conflict[] | null>(null);
+  useEffect(() => {
+    if (!later || later !== conflicts) return;
+    const note = showToast({
+      text: t("Der Konflikt mit deinen Offline-Änderungen ist noch offen.", "The conflict with your offline changes is still open."),
+      tone: "note",
+      duration: 24 * 3_600_000,
+      stays: true,
+      action: { label: t("Öffnen", "Open"), run: () => setLater(null) },
+    });
+    return () => dismissToast(note);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [later, conflicts]);
   const conflict = conflicts[0];
-  if (!conflict) return null;
+  if (!conflict || later === conflicts) return null;
   const names = fields(conflict.change.pageId);
   const name = (id: string) => names.find((f) => f.id === id)?.name || id;
   const { change } = conflict;
@@ -856,7 +880,7 @@ export function OfflineConflicts({
   const act = async (keepMine: boolean) => {
     setBusy(true);
     const work = async () => {
-      await resolve(conflict, keepMine);
+      await resolve(conflict, keepMine).catch(reportError);
     };
     await work().finally(() => {
       setBusy(false);
@@ -865,7 +889,9 @@ export function OfflineConflicts({
   return (
     <Modal
       open
-      onClose={() => undefined}
+      onClose={() => {
+        if (!busy) setLater(conflicts);
+      }}
       // It opens by itself, maybe while someone types: the dialog takes the
       // focus, not ✕ and neither choice, so no key press decides (#1611).
       onOpenAutoFocus={(e) => {

@@ -107,10 +107,27 @@ test("a message sent later in an encrypted space takes only a well-formed cipher
   const nameCipher = JSON.stringify({ v: 1, d: Buffer.from("name").toString("base64") });
   await act(olga, { action: "chat.channel.create", id: channelId, spaceId: vault, nameCipher });
   const e2ee = await import("../modules/auth/e2ee");
-  const cipher = await e2ee.encryptChat(await e2ee.newSpaceKey(1), channelId, id(), "Später");
+  const messageId = id();
+  const cipher = await e2ee.encryptChat(await e2ee.newSpaceKey(1), channelId, messageId, "Später");
   const sendAt = Date.now() + 120_000;
-  assert.equal(await status(() => act(olga, { action: "chat.schedule", channelId, cipher: "nicht verschlüsselt", sendAt })), 400);
-  createdResult(await act(olga, { action: "chat.schedule", channelId, cipher, sendAt }));
+  assert.equal(await status(() => act(olga, { action: "chat.schedule", channelId, messageId, cipher: "nicht verschlüsselt", sendAt })), 400);
+  createdResult(await act(olga, { action: "chat.schedule", channelId, messageId, cipher, sendAt }));
+});
+
+test("a cancelled message can be scheduled again from what the list said", async () => {
+  const g = await general(ed);
+  const root = await send(ed, g.id, "Thema");
+  const text = "Morgen <@" + vera.id + ">";
+  const planned = createdResult(await act(ed, { action: "chat.schedule", channelId: g.id, text, threadId: root.id, alsoChannel: true, sendAt: Date.now() + 600_000 }));
+  const mine = async () => (await extras.scheduledMessages(ed, g.id)).scheduled;
+  const [{ id: _, ...said }] = await mine();
+  assert.deepEqual({ text: said.text, threadId: said.threadId, alsoChannel: said.alsoChannel, attachments: said.attachments }, { text, threadId: root.id, alsoChannel: true, attachments: [] });
+  await act(ed, { action: "chat.schedule.cancel", id: planned.id });
+  assert.deepEqual(await mine(), []);
+  const { cipher: _none, ...content } = said;
+  const again = createdResult(await act(ed, { action: "chat.schedule", channelId: g.id, ...content }));
+  assert.deepEqual(await mine(), [{ id: again.id, ...said }]);
+  await act(ed, { action: "chat.schedule.cancel", id: again.id });
 });
 
 test("reminders become a notification about the message while it can be read", async () => {
@@ -135,6 +152,24 @@ test("read receipts in direct conversations, off for both ways per person", asyn
   assert.deepEqual((await chat.channelInfo(ed, dm)).receipts, []);
   assert.equal((await chat.channelInfo(vera, dm)).receipts, undefined);
   await act(vera, { action: "chat.receipts", on: true });
+});
+
+test("encrypted spaces: a message sent later can still be read", async () => {
+  const vault = createdResult(await act(olga, { action: "space.create", workspaceId: wid, name: "Geheim" })).id;
+  await run("UPDATE spaces SET encrypted=1 WHERE id=?", vault);
+  const g = await general(olga, vault);
+  const e2ee = await import("../modules/auth/e2ee");
+  const key = await e2ee.newSpaceKey(1);
+  const messageId = crypto.randomUUID(),
+    sendAt = Date.now() + 120_000;
+  const plan = { action: "chat.schedule", channelId: g.id, cipher: await e2ee.encryptChat(key, g.id, messageId, "Bis später"), sendAt };
+  assert.equal(await status(() => act(olga, plan)), 400, "without the id its text is bound to");
+  assert.equal(createdResult(await act(olga, { ...plan, messageId })).id, messageId);
+  assert.equal(await status(() => act(olga, { ...plan, messageId })), 409);
+  assert.equal(await extras.sendScheduledMessages(sendAt + 1), 1);
+  const sent = (await one<{ id: string; cipher: string }>("SELECT id,cipher FROM chat_messages WHERE channel_id=? AND cipher IS NOT NULL", g.id))!;
+  assert.equal(await e2ee.decryptChat(() => key, g.id, sent.id, sent.cipher), "Bis später");
+  assert.equal(await status(() => act(olga, { ...plan, messageId })), 409, "sent already");
 });
 
 test("encrypted spaces: channel names encrypted, notifications say only 'Neue Nachricht'", async () => {

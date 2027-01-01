@@ -253,6 +253,41 @@ test("pause holds open runs, activating continues them on their version; cancell
   assert.equal((await get(`workflows/${pageId}/versions`, z.object({ versions: z.array(z.unknown()) }))).versions.length, 2);
 });
 
+test("a version put back as the draft: what was built in the minutes before stays among the versions", async () => {
+  const Y = await import("yjs");
+  const { writeGraph } = await import("../modules/workflows/draft");
+  const trigger = node("trigger.manual", { inputs: [] });
+  const create = node("action.record.create", { database: dbId, values: { title: "Kept" } });
+  const { pageId } = await workflow("Put back", chain(trigger, create));
+  const active = (await one<{ active_version_id: string }>("SELECT active_version_id FROM workflows WHERE page_id=?", pageId))!.active_version_id;
+  const { workflowGraphSchema } = await import("../modules/workflows/graph");
+  const draftState = z.object({ draft: z.object({ generation: z.string(), graph: workflowGraphSchema }) });
+  const savedDrafts = z.object({ drafts: z.array(z.object({ id: z.string() })) });
+  const versionGraph = z.object({ graph: z.object({ nodes: z.array(z.object({ label: z.string() })) }) });
+  // Two edits in the canvas, shortly after each other.
+  const edit = async (label: string) => {
+    const { state, generation } = await act({ action: "workflow.sync", pageId, generation: (await get(`workflows/${pageId}`, draftState)).draft.generation });
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, Buffer.from(state, "base64"));
+    writeGraph(doc, workflowGraphSchema.parse({ ...(await get(`workflows/${pageId}`, draftState)).draft.graph, ...chain(trigger, { ...create, label }) }));
+    await act({ action: "workflow.sync", pageId, generation, update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64") });
+  };
+  await edit("First");
+  await edit("Second");
+  const labels = async () => {
+    const { drafts } = await get(`workflows/${pageId}/versions`, savedDrafts);
+    return await Promise.all(drafts.map(async (d) => (await get(`workflows/${pageId}/versions/${d.id}`, versionGraph)).graph.nodes.map((n: { label: string }) => n.label)));
+  };
+  assert.ok(!(await labels()).some((l) => l.includes("Second")));
+  await act({ action: "workflow.restore", pageId, versionId: active });
+  assert.ok((await labels())[0].includes("Second"));
+  assert.ok(!JSON.stringify((await get(`workflows/${pageId}`, draftState)).draft.graph).includes("Second"));
+  // Put back once more: nothing to keep.
+  const kept = (await labels()).length;
+  await act({ action: "workflow.restore", pageId, versionId: active });
+  assert.equal((await labels()).length, kept);
+});
+
 test("the person it runs as loses edit rights: the workflow pauses with the reason", async () => {
   const trigger = node("trigger.record.created", { database: dbId, includeForm: true });
   const find = node("action.record.find", { database: dbId, filter: { kind: "group", join: "and", rules: [{ kind: "condition", left: "status", op: "eq", value: "Open" }] }, limit: 5 });

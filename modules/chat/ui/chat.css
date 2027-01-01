@@ -47,6 +47,11 @@
 .chat-check small {
   display: block;
 }
+@media (hover: hover) {
+  .chat-nav-row.chat-nav-add:hover {
+    color: var(--text);
+  }
+}
 
 /* The sidebar's Chat tab (#1082): the filter field (sticky above the list,
    chat-nav.tsx) with "Ungelesene zuerst" inside it. */
@@ -101,6 +106,7 @@
   margin-left: auto;
 }
 .ui-section-header .chat-nav-count {
+  flex-wrap: nowrap;
   margin-inline-start: var(--space-2);
 }
 .chat-overview-row .notification-count.quiet {

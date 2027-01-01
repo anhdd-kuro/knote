@@ -1,12 +1,14 @@
 "use client";
 import { ApiError } from "@/modules/ui/ui/ui";
 import { checkShareResponse, publishingError } from "./publishing-action";
+import { DOCUMENT_FORMAT } from "@/modules/shared/document-format";
 import { registerSave, takeRide, type Ride } from "@/modules/editor-kit/cursor-ride";
 import { guestPresenceKey, PRESENCE_EVENT } from "@/modules/editor-kit/live-state";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useCallback, useRef, useState } from "react";
 import * as Y from "yjs";
+import { LiveSource } from "@/modules/ui/ui/live-source";
 
 const to64 = (bytes: Uint8Array) => {
   let text = "";
@@ -178,7 +180,7 @@ export function useSharedLive({
     }, 1200);
     const params = new URLSearchParams({ pageId, client: clientId });
     if (rowId) params.set("rowId", rowId);
-    const source = globalThis.EventSource ? new EventSource(`/api/share/${token}/live?${params}`) : null;
+    const source = globalThis.EventSource ? new LiveSource(`/api/share/${token}/live?${params}`) : null;
     if (source) {
       source.onmessage = (event) => {
         let type = "";
@@ -225,7 +227,10 @@ export function useSharedLive({
     try {
       if (inflight.current) await inflight.current;
       else if (failure.current && !dirty.current) await run();
-      for (let i = 0; i < 5 && !blocked.current && dirty.current && !signal.aborted; i++) await run();
+      for (let i = 0; i < 5 && !blocked.current && dirty.current && !signal.aborted; i++) {
+      await run();
+      if (failure.current) break;
+    }
       if (signal.aborted) return false;
       if (dirty.current || failure.current || !current.current) {
         failed(new Error());
@@ -237,5 +242,6 @@ export function useSharedLive({
       return false;
     }
   }, [run, failed]);
-  return { doc, docKey, resetRequired, state, error, flush, clientId };
+  const unsent = useCallback(() => dirty.current, []);
+  return { doc, docKey, resetRequired, state, error, flush, unsent, clientId };
 }

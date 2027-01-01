@@ -6,9 +6,10 @@
 import type { XmlFragment } from "yjs";
 import type { z } from "zod";
 import type { UnsentEntry } from "@/modules/unsent/unsent";
-import { reasonOf, sendUnsent, type SendResult } from "@/modules/unsent/unsent-sender";
+import { oneRound, reasonOf, sendUnsent, type SendResult } from "@/modules/unsent/unsent-sender";
 import { IDEMPOTENCY_CODES, IDEMPOTENCY_HEADER } from "@/modules/platform/idempotency-key";
 import { ACCOUNT_CHANGED, ACCOUNT_HEADER } from "@/modules/shared/account-header";
+import { formatHeaders, storeKnowsFormat } from "@/modules/shared/document-format";
 import { hasPendingUploads, isPendingPage, isPendingRow } from "@/modules/ui/offline-pending";
 import { emptyInk, type InkItem } from "@/modules/shared/ink/model";
 import { deviceLabel } from "@/modules/shared/device-name";
@@ -37,11 +38,14 @@ type AnswerBody = { code?: string; outcome?: RescueOutcome; whiteboard?: Generat
 type Answer = { ok: true; body: AnswerBody } | { ok: false; status: number; result: SendResult };
 // One request as the person the text belongs to: signed in as someone else
 // meanwhile (another tab), the server refuses it (modules/shared/account-header.ts).
-async function request(userId: string, url: string, body: z.core.$loose["in"] | null, key?: string): Promise<Answer> {
+// `known` false: what an older editor wrote (modules/shared/document-format.ts). A
+// document it does not know refuses it like another generation; then it goes
+// through the rescue, which never takes a newer layout away.
+async function request(userId: string, url: string, body: z.core.$loose["in"] | null, key?: string, known = true): Promise<Answer> {
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     cache: "no-store",
-    headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: userId, "X-Flowplan-Offline": "1", ...(!!key && { [IDEMPOTENCY_HEADER]: key }) },
+    headers: { "Content-Type": "application/json", [ACCOUNT_HEADER]: userId, "X-Flowplan-Offline": "1", ...(known ? formatHeaders : {}), ...(!!key && { [IDEMPOTENCY_HEADER]: key }) },
     ...(!!body && { body: JSON.stringify(body) }),
   });
   const data: AnswerBody | null = await response.json().catch(missed("Unsent changes got no readable answer"));
@@ -91,7 +95,7 @@ async function sendDocument(userId: string, entry: UnsentEntry): Promise<SendRes
     }
     const target = { pageId: entry.pageId, ...(!!entry.rowId && { rowId: entry.rowId }), update: base64(update) };
     const row = entry.rowId ? "row." : "";
-    const answer = await request(userId, "/api/command", { action: `${row}document.sync`, generation: entry.generation, ...target });
+    const answer = await request(userId, "/api/command", { action: `${row}document.sync`, generation: entry.generation, ...target }, undefined, storeKnowsFormat(entry.name));
     if (answer.ok) return { done: true };
     if (answer.status !== 409 || !("refused" in answer.result)) return answer.result;
     // Replaced meanwhile (a version restored …, #943): merged where it fits,
@@ -166,7 +170,6 @@ async function sendPart(userId: string, entry: UnsentEntry): Promise<SendResult>
   }
 }
 
-let sending: Promise<void> | null = null;
 async function round(userId: string, force: boolean) {
   const notes = unsentStorage();
   if (!notes || !navigator.onLine || sessionEnded()) return;
@@ -200,20 +203,13 @@ async function round(userId: string, force: boolean) {
       duration: 12_000,
     });
 }
-export function sendUnsentNow(userId: string, force = false) {
-  sending ??= (async () => {
-    const locks: LockManager | undefined = navigator.locks;
-    if (locks) await locks.request(`flowplan:unsent:${userId}`, { ifAvailable: true }, async (lock) => {
-      if (lock) await round(userId, force);
-    });
-    else await round(userId, force);
-  })()
-    .catch(() => console.warn("Unsent changes wait for the next try"))
-    .finally(() => {
-      sending = null;
-    });
-  return sending;
-}
+// Another window at it: what is due is its business, "Jetzt senden" waits for
+// it to finish.
+export const sendUnsentNow = oneRound(async (userId, force) => {
+  const locks = (navigator as { locks?: LockManager }).locks;
+  if (locks) await locks.request(`flowplan:unsent:${userId}`, { ifAvailable: !force }, async (lock) => void (lock && (await round(userId, force))));
+  else await round(userId, force);
+});
 
 // The text of a document that can not be sent, for the person to copy.
 export async function unsentText(name: string): Promise<string> {

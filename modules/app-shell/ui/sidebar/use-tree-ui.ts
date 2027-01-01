@@ -11,8 +11,8 @@ export function useTreeUi() {
   const [treeFilter, setTreeFilter] = useState("");
   // Right click on a page in the sidebar: its actions at the pointer.
   // `today`: the menu of a journal's "Heute" favourite (#537).
-  const [pageMenu, setPageMenu] = useState<{ page: Page; x: number; y: number; today?: boolean; focusBack?: HTMLElement } | null>(null);
-  // The same for a sub-space's row (#909, modules/workspaces/ui/subspace-menu.tsx).
+  const [pageMenu, setPageMenu] = useState<{ page: Page; x: number; y: number; today?: boolean; favorite?: boolean; focusBack?: HTMLElement } | null>(null);
+  // The same for a sub-space's row (#909, modules/app-shell/ui/space-menu.tsx).
   const [subspaceMenu, setSubspaceMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // The drop target of a page or record dragged over the tree: in a store
   // the rows read themselves, so a new target re-renders two rows, not the

@@ -1,3 +1,4 @@
+import { afterTransaction } from "@/modules/platform/db-driver/context";
 // Queuing webhook events (the emit half of modules/notifications/webhooks.ts):
 // who may read what a webhook speaks for, the deliveries queued for the
 // matching hooks and the workflow chat messages. Delivery itself (signing,
@@ -54,10 +55,10 @@ export async function quietly<T>(hookId: string, fn: () => T): Promise<T> {
 // Registered by webhooks.ts when it loads (see the header). On globalThis
 // because bundles may hold this module more than once.
 const holder: typeof globalThis & {
-  flowplanHookDispatch?: () => Promise<void>;
+  flowplanHookDispatch?: () => void;
   flowplanHookMention?: (pageId: string, rowId: string | null, userId: string, actorId?: string) => Promise<void>;
 } = globalThis;
-export function registerWebhookDispatch(dispatch: () => Promise<void>): void {
+export function registerWebhookDispatch(dispatch: () => void): void {
   holder.flowplanHookDispatch = dispatch;
 }
 export function registerMentionEvent(mention: (pageId: string, rowId: string | null, userId: string, actorId?: string) => Promise<void>): void {
@@ -211,7 +212,7 @@ export async function emitWebhook(
     });
     queued++;
   }
-  if (queued) queueMicrotask(() => holder.flowplanHookDispatch?.());
+  if (queued) afterTransaction(() => holder.flowplanHookDispatch?.());
 }
 
 type BookingData = DeliveryData & { bookingId: string };
@@ -234,7 +235,7 @@ export async function emitBookingWebhook<Data extends BookingData>(workspaceId: 
     await queueDelivery(hook, workspaceId, event, data, () => notice(data, parseConfig(hook.config)));
     queued++;
   }
-  if (queued) queueMicrotask(() => holder.flowplanHookDispatch?.());
+  if (queued) afterTransaction(() => holder.flowplanHookDispatch?.());
 }
 
 // A person was mentioned in a page or record document.
@@ -253,6 +254,6 @@ export async function queueWorkflowMessage(input: { hookId: string; workspaceId:
   const notice: Notice = { event: "workflow.message", title: input.title, page: input.page, url: input.url, actor: input.actor, at: new Date().toISOString(), changes: [], text: input.text };
   const data = { pageId: input.pageId, runId: input.runId, title: input.title, text: input.text, url: input.url };
   const deliveryId = await queueDelivery(hook, input.workspaceId, "workflow.message", data, () => notice);
-  queueMicrotask(() => holder.flowplanHookDispatch?.());
+  afterTransaction(() => holder.flowplanHookDispatch?.());
   return deliveryId;
 }

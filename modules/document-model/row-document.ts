@@ -10,6 +10,9 @@ import { rowSnapshotsTable } from "@/modules/platform/db-schema/row-snapshots";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { HttpError } from "@/modules/platform/http-error";
 import { requireRow } from "@/modules/record-access/require-row";
+import { documentKey } from "@/modules/shared/live-key";
+import { newerLayouts } from "@/modules/shared/document-format";
+import { requireKnownBlocks } from "@/modules/auth/document-format-guard";
 import { applyDocumentUpdate, cleanHtml, escaped, stateHtml, storedCleanDocument } from "./document-server";
 import { labelsFor } from "./link-labels-server";
 import type { Identity, Row } from "@/modules/shared/types";
@@ -87,6 +90,7 @@ export async function syncRowDocument(
   generation: Parameters<typeof versionString.safeParse>[0],
   update: Parameters<typeof encodedUpdate.parse>[0],
   revision?: Parameters<typeof versionString.safeParse>[0],
+  olderEditor = false,
 ) {
   const { row, page } = await requireRow(user, pageId, rowId, true);
   const previous = await ensureRowDocument(row, true);
@@ -95,6 +99,7 @@ export async function syncRowDocument(
       409,
       "Eine neue Dokumentversion ist verfügbar. Die Seite wird neu geladen.",
     );
+  requireKnownBlocks(olderEditor, previous.html);
   // Writes without an editor (MCP update_record, #925): based on the
   // revision they read, checked under the lock.
   const expected = versionString.safeParse(revision);
@@ -110,7 +115,7 @@ export async function syncRowDocument(
     // Refused above the size cap (modules/document-model/document-size.ts) before anything is written.
     requireDocumentSize(state, previous.state.byteLength);
     await recordDocumentAuthors(pageId, rowId, previous.generation, user.id, before, written);
-    const html = stateHtml(doc);
+    const html = stateHtml(doc, documentKey(pageId, rowId, previous.generation));
     if (
       html !== previous.html &&
       !(await orm
@@ -148,7 +153,7 @@ export async function syncRowDocument(
       }
     }
     // `changed`: whether the text is another one now (#1562).
-    return { state: Buffer.from(state).toString("base64"), changed: html !== previous.html };
+    return { state: Buffer.from(state).toString("base64"), changed: html !== previous.html, newer: newerLayouts(html) > 0 };
   } finally {
     doc.destroy();
   }

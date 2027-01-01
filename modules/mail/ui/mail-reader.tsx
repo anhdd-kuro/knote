@@ -7,8 +7,8 @@
 // actions: reply, reply all, forward, archive, delete, flag, unread, move,
 // and handing the mail to Flowplan (task, page, record, reference) and to
 // the AI, both only on a click.
-import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { loadView } from "@/modules/ui/ui/load-view";
 import {
   Archive,
@@ -17,13 +17,10 @@ import {
   ArrowBendUpRight,
   CaretLeft,
   CaretUp,
-  ClockCountdown,
   DotsThree,
   DownloadSimple,
   EnvelopeOpen,
-  EnvelopeSimple,
   Flag,
-  FolderSimple,
   ImageBroken,
   Paperclip,
   PencilSimple,
@@ -34,23 +31,29 @@ import { ownBuffer } from "@/modules/mail/bytes";
 import type { OmittedAttachment, ParsedAttachment, ParsedMail } from "@/modules/mail/mime";
 import { frameDocument, linkify } from "@/modules/mail/mail-app/content";
 import { htmlWithoutQuote, splitQuote } from "@/modules/mail/mail-app/quotes";
-import { isFlagged, isUnread, type ListedEnvelope } from "@/modules/mail/mail-app/inbox";
+import { finalRemoval } from "@/modules/mail/mail-app/selection";
+import { attachmentView } from "@/modules/ui/mail-app/attachment-view";
+import { isFlagged, isUnread, threadRows, type ListedEnvelope } from "@/modules/mail/mail-app/inbox";
 import { allowSender, remoteAllowed } from "@/modules/mail/mail-app/prefs";
 import { accountLabel } from "@/modules/mail/mail-app/accounts";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
-import { MenuContent, MenuSubContent } from "@/modules/ui/ui/menu-sheet";
-import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
+import { useLocalFileViewer } from "@/modules/viewers/ui/local-file-viewer";
+import { layerHost } from "@/modules/ui/ui/layer-host";
 import { downloadBlob } from "@/modules/ui/ui/ui";
 import { Button, EmptyState, IconButton } from "@/modules/ui/ui/ui-kit";
 import { confirmRemoval } from "./confirm-removal";
-import { FolderIcon, folderName } from "./folder-icon";
+import { moving } from "./undo-move";
+import type { MovedMail } from "@/modules/mail/mail-app/moved";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
-import { MailLinkMenuItems, MailAiBar, type MailLinkAction } from "./mail-actions";
+import { MailAiBar, type MailLinkAction } from "./mail-actions";
+import { removeText } from "./mail-menu";
+import { MailRowMenu } from "./mail-row-menu";
 
-export type ReplyKind = "reply" | "replyAll" | "forward";
+import type { ReplyKind } from "@/modules/mail/mail-app/draft";
+export type { ReplyKind } from "@/modules/mail/mail-app/draft";
 
 // "Abmelden" and invitations (modules/mail/ui/mail-extras.tsx), loaded with
 // the first mail that has one.
@@ -94,7 +97,8 @@ export function MailReader({
   focusOnLoad?: boolean;
   // "Zurückstellen …" (modules/mail/ui/organise-ui.tsx).
   onSnooze?: (messages: ListedEnvelope[]) => void;
-  // Phones: back to the list.
+  // Back to the list, where list and reader take turns (phones and a
+  // narrow main area: modules/mail/ui/mail.css .mail-reader-back).
   onBack?: () => void;
   // `draft`: the AI's reply text to start with.
   onReply: (kind: ReplyKind, mail: ParsedMail, draft?: string) => void;
@@ -111,6 +115,8 @@ export function MailReader({
   const [error, setError] = useState<Error | null>(null);
   const [loadOnce, setLoadOnce] = useState(false);
   const [quoteShown, setQuoteShown] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; from: HTMLElement } | null>(null);
+  const wasOpen = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const ownId = useId();
   const headingId = embedded ? ownId : "mail-reader-subject";
@@ -183,16 +189,18 @@ export function MailReader({
   const date = mail?.date ?? new Date(envelope.date);
   const dateText = date.toLocaleString(LOCALE_TAG, { dateStyle: "medium", timeStyle: "short" });
   const flagged = isFlagged(envelope);
-  const folders = snapshot.folders[account] ?? [];
   const archive = runtime.folderOf(account, "archive");
   const act = <T,>(work: () => Promise<T>, closes = false) => {
     if (closes) onClosed();
     work().catch((e) => ctx.notifyError(mailErrorText(e, t, ctx.boot)));
   };
 
+  // The mail leaves this folder, with "Rückgängig".
+  const leave = (work: () => Promise<MovedMail | null>) => act(() => moving(runtime, [work()], t, (e) => ctx.notifyError(mailErrorText(e, t, ctx.boot))), true);
+
   // For good only after a question, as with the Delete key.
   const remove = async () => {
-    if (await confirmRemoval(runtime, [{ account, folder, uids: [uid] }], t)) act(() => runtime.remove(account, folder, [uid]), true);
+    if (await confirmRemoval(runtime, [{ account, folder, uids: [uid] }], t)) leave(() => runtime.remove(account, folder, [uid]));
   };
 
   const meta = (
@@ -249,7 +257,7 @@ export function MailReader({
     <article className={`mail-reader${embedded ? " mail-reader-embedded" : ""}`} aria-labelledby={headingId}>
       {embedded && head}
       <div className="mail-reader-bar" role="toolbar" aria-label={t("Aktionen für diese Mail", "Actions for this mail")}>
-        {onBack && <IconButton label={t("Zurück zur Liste", "Back to the list")} icon={<CaretLeft size={18} />} onClick={onBack} />}
+        {onBack && <IconButton className="mail-reader-back" label={t("Zurück zur Liste", "Back to the list")} icon={<CaretLeft size={18} />} onClick={onBack} />}
         {onEdit && (
           <Button size="sm" variant="primary" icon={<PencilSimple size={16} />} shortcut="↵" aria-keyshortcuts="Enter" disabled={!mail} onClick={() => mail && onEdit(mail)}>
             {t("Bearbeiten", "Edit")}
@@ -260,69 +268,46 @@ export function MailReader({
         <IconButton label={t("Weiterleiten (F)", "Forward (F)")} icon={<ArrowBendUpRight size={18} />} disabled={!mail} onClick={() => mail && onReply("forward", mail)} />
         <span className="mail-reader-bar-gap" />
         {archive && archive.path !== folder && (
-          <IconButton label={t("Archivieren (E)", "Archive (E)")} icon={<Archive size={18} />} onClick={() => act(() => runtime.move(account, folder, [uid], archive.path), true)} />
+          <IconButton label={t("Archivieren (E)", "Archive (E)")} icon={<Archive size={18} />} onClick={() => leave(() => runtime.move(account, folder, [uid], archive.path))} />
         )}
-        <IconButton label={t("Löschen (#)", "Delete (#)")} icon={<Trash size={18} />} onClick={() => act(remove)} />
+        <IconButton label={removeText(t, finalRemoval([envelope], snapshot.folders), true)} icon={<Trash size={18} />} onClick={() => act(remove)} />
         <IconButton
           label={flagged ? t("Markierung entfernen (S)", "Unflag (S)") : t("Markieren (S)", "Flag (S)")}
           pressed={flagged}
           icon={<Flag size={18} weight={flagged ? "fill" : "regular"} />}
           onClick={() => act(() => runtime.setFlag(account, folder, [uid], "\\Flagged", !flagged))}
         />
-        <Dropdown.Root>
-          <Dropdown.Trigger asChild>
-            <IconButton label={t("Weitere Aktionen", "More actions")} icon={<DotsThree size={18} weight="bold" />} />
-          </Dropdown.Trigger>
-          <Dropdown.Portal>
-            <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown mail-menu" align="end" sideOffset={4}>
-              <Dropdown.Item className="dropdown-item" onSelect={() => act(() => runtime.setFlag(account, folder, [uid], "\\Seen", false), true)}>
-                <EnvelopeSimple />
-                {t("Als ungelesen markieren (U)", "Mark as unread (U)")}
-              </Dropdown.Item>
-              {folders.length > 1 && (
-                <Dropdown.Sub>
-                  <Dropdown.SubTrigger className="dropdown-item">
-                    <FolderSimple />
-                    {t("Verschieben nach …", "Move to …")}
-                  </Dropdown.SubTrigger>
-                  <Dropdown.Portal>
-                    <MenuSubContent className="dropdown mail-menu" collisionPadding={safeCollisionPadding()}>
-                      {folders
-                        .filter((f) => f.selectable && f.path !== folder)
-                        .map((f) => (
-                          <Dropdown.Item key={f.path} className="dropdown-item" onSelect={() => act(() => runtime.move(account, folder, [uid], f.path), true)}>
-                            <FolderIcon use={f.use} />
-                            {folderName(f, t)}
-                          </Dropdown.Item>
-                        ))}
-                    </MenuSubContent>
-                  </Dropdown.Portal>
-                </Dropdown.Sub>
-              )}
-              {onSnooze && (
-                <Dropdown.Item className="dropdown-item" onSelect={() => onSnooze([envelope])}>
-                  <ClockCountdown />
-                  {t("Zurückstellen …", "Snooze …")}
-                </Dropdown.Item>
-              )}
-              {mail && <MailLinkMenuItems onSelect={(action) => onLink(action, mail)} />}
-              <Dropdown.Separator className="dropdown-separator" />
-              <Dropdown.Item
-                className="dropdown-item"
-                disabled={!mail}
-                onSelect={() =>
-                  act(async () => {
-                    const raw = await runtime.raw(account, folder, uid);
-                    if (raw) downloadBlob(`${(mail?.subject || "mail").replace(/[^\p{L}\d ._-]+/gu, "").slice(0, 80) || "mail"}.eml`, new Blob([ownBuffer(raw)], { type: "message/rfc822" }));
-                  })
-                }
-              >
-                <DownloadSimple />
-                {t("Als .eml herunterladen", "Download as .eml")}
-              </Dropdown.Item>
-            </MenuContent>
-          </Dropdown.Portal>
-        </Dropdown.Root>
+        <IconButton
+          label={t("Weitere Aktionen", "More actions")}
+          icon={<DotsThree size={18} weight="bold" />}
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
+          // A press on it while its menu is open closes the menu, not more.
+          onPointerDown={() => { wasOpen.current = !!menu; }}
+          onClick={(e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            const from = e.currentTarget;
+            if (!(wasOpen.current && e.detail)) setMenu({ x: box.right - 230, y: box.bottom + 4, from });
+            wasOpen.current = false;
+          }}
+        />
+        {menu &&
+          createPortal(
+            <MailRowMenu
+              reader
+              row={threadRows([envelope], { threads: false })[0]}
+              x={menu.x}
+              y={menu.y}
+              onClose={() => {
+                setMenu(null);
+                menu.from.focus({ preventScroll: true });
+              }}
+              onLink={onLink}
+              onLeaves={onClosed}
+              onSnooze={onSnooze}
+            />,
+            layerHost(menu.from),
+          )}
       </div>
       {!embedded && head}
       {ctx.boot.ai && mail && <MailAiBar envelope={envelope} mail={mail} onDraftReply={(text) => onReply("reply", mail, text)} />}
@@ -380,11 +365,10 @@ export function MailReader({
       </div>
       {(files.length > 0 || !!mail?.omitted?.length) && (
         <Attachments
+          key={`${account}/${folder}/${uid}`}
           files={files}
           omitted={mail?.omitted ?? []}
-          onDownload={(file, name) =>
-            act(async () => downloadBlob(name, new Blob([ownBuffer(await runtime.attachment(account, folder, uid, file))], { type: file.mimeType || "application/octet-stream" })))
-          }
+          onFetch={(file, use) => act(async () => use(await runtime.attachment(account, folder, uid, file)))}
         />
       )}
     </article>
@@ -392,9 +376,34 @@ export function MailReader({
 }
 
 // `omitted`: attachments of a large message not downloaded to open it
-// (modules/mail/partial.ts), fetched from the server on a click.
-function Attachments({ files, omitted, onDownload }: { files: ParsedAttachment[]; omitted: OmittedAttachment[]; onDownload: (file: OmittedAttachment, name: string) => void }) {
+// (modules/mail/partial.ts), fetched from the server on a click. A click on the
+// name or preview opens pictures and PDFs in the viewer and saves everything
+// else (#1985).
+function Attachments({ files, omitted, onFetch }: { files: ParsedAttachment[]; omitted: OmittedAttachment[]; onFetch: (file: OmittedAttachment, use: (bytes: Uint8Array) => unknown) => void }) {
   const t = useT();
+  const { show, viewer } = useLocalFileViewer();
+  const save = (file: ParsedAttachment | OmittedAttachment, name: string, bytes: Uint8Array) =>
+    downloadBlob(name, new Blob([ownBuffer(bytes)], { type: file.mimeType || "application/octet-stream" }));
+  // The name with its preview or icon, one button.
+  const opener = (file: ParsedAttachment | OmittedAttachment, name: string, picture: ReactNode, withBytes: (use: (bytes: Uint8Array) => unknown) => void) => {
+    const view = attachmentView(file),
+      viewable = !!view;
+    return (
+      <button
+        type="button"
+        className="mail-attachment-open"
+        aria-label={viewable ? t(`${name} öffnen`, `Open ${name}`) : undefined}
+        title={viewable ? t(`${name} öffnen`, `Open ${name}`) : t(`${name} herunterladen`, `Download ${name}`)}
+        onClick={(event) => {
+          const from = event.currentTarget;
+          withBytes((bytes) => (view ? show(view, name, bytes, from) : save(file, name, bytes)));
+        }}
+      >
+        {picture}
+        <span className="mail-attachment-name">{name}</span>
+      </button>
+    );
+  };
   const [urls, setUrls] = useState<string[]>([]);
   useSubscription(() => {
     const made = files.map((f) => URL.createObjectURL(new Blob([ownBuffer(f.content)], { type: f.mimeType || "application/octet-stream" })));
@@ -410,19 +419,16 @@ function Attachments({ files, omitted, onDownload }: { files: ParsedAttachment[]
       <ul>
         {files.map((file, i) => {
           const name = file.filename || t(`Anhang ${i + 1}`, `Attachment ${i + 1}`);
-          const image = /^image\/(png|jpe?g|gif|webp|avif)$/i.test(file.mimeType);
+          const image = attachmentView(file)?.kind === "image";
           return (
             <li key={i} className="mail-attachment">
-              {image && urls[i] ? <img src={urls[i]} alt="" className="mail-attachment-preview" /> : <Paperclip size={18} aria-hidden="true" />}
-              <span className="mail-attachment-name" title={name}>
-                {name}
-              </span>
+              {opener(file, name, image && urls[i] ? <img src={urls[i]} alt="" className="mail-attachment-preview" /> : <Paperclip size={18} aria-hidden="true" />, (use) => { use(file.content); })}
               <span className="muted">{formatBytes(file.content.length)}</span>
               <IconButton
                 size="sm"
                 label={t(`${name} herunterladen`, `Download ${name}`)}
                 icon={<DownloadSimple size={16} />}
-                onClick={() => downloadBlob(name, new Blob([ownBuffer(file.content)], { type: file.mimeType || "application/octet-stream" }))}
+                onClick={() => save(file, name, file.content)}
               />
             </li>
           );
@@ -431,16 +437,14 @@ function Attachments({ files, omitted, onDownload }: { files: ParsedAttachment[]
           const name = file.filename || t(`Anhang ${files.length + i + 1}`, `Attachment ${files.length + i + 1}`);
           return (
             <li key={`omitted-${file.section}`} className="mail-attachment">
-              <Paperclip size={18} aria-hidden="true" />
-              <span className="mail-attachment-name" title={name}>
-                {name}
-              </span>
+              {opener(file, name, <Paperclip size={18} aria-hidden="true" />, (use) => onFetch(file, use))}
               <span className="muted">{formatBytes(file.size)}</span>
-              <IconButton size="sm" label={t(`${name} herunterladen`, `Download ${name}`)} icon={<DownloadSimple size={16} />} onClick={() => onDownload(file, name)} />
+              <IconButton size="sm" label={t(`${name} herunterladen`, `Download ${name}`)} icon={<DownloadSimple size={16} />} onClick={() => onFetch(file, (bytes) => save(file, name, bytes))} />
             </li>
           );
         })}
       </ul>
+      {viewer}
     </section>
   );
 }

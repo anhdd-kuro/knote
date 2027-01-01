@@ -27,9 +27,13 @@
   color: var(--text);
 }
 .wf-canvas .react-flow__edge.selected .react-flow__edge-path,
-.wf-canvas .react-flow__edge:focus-visible .react-flow__edge-path,
-.wf-canvas .react-flow__edge:hover .react-flow__edge-path {
+.wf-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
   stroke: var(--blue);
+}
+@media (hover: hover) {
+  .wf-canvas .react-flow__edge:hover .react-flow__edge-path {
+    stroke: var(--blue);
+  }
 }
 .wf-canvas .react-flow__edge.port-error .react-flow__edge-path {
   stroke-dasharray: 5 4;
@@ -67,11 +71,16 @@
   background: var(--secondary);
   box-shadow: 0 0 0 1px var(--muted);
 }
-.wf-card .react-flow__handle:hover,
 .wf-card .react-flow__handle.connectingfrom,
 .wf-card .react-flow__handle.valid {
   border-color: var(--blue);
   background: var(--blue-light);
+}
+@media (hover: hover) {
+  .wf-card .react-flow__handle:hover {
+    border-color: var(--blue);
+    background: var(--blue-light);
+  }
 }
 .wf-port .react-flow__handle {
   position: relative;

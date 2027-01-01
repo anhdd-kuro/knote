@@ -6,12 +6,13 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import { DatePart } from "@/modules/ui/ui/date-part";
 import { translate, type Locale } from "@/modules/i18n/i18n";
-import { useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowDown, ArrowUp, Plus, Rows, Trash, Article } from "@phosphor-icons/react";
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT, useLocale } from "@/modules/i18n/ui/i18n";
 import { ConditionEditor, QuestionEditor, scaleReversed, typeInfo, type Texts } from "./survey-question-editor";
+import { dismissToast, showUndo } from "@/modules/ui/ui/toast";
 import { SurveyRunner } from "./survey-runner";
 import { SurveyResults } from "./survey-results";
 import { isQuestion, newItemId, newQuestion, optionTypes, questionFields, surveySchema, type Survey, type SurveyItem, type SurveyQuestion, type SurveyType } from "@/modules/database-model/survey";
@@ -219,11 +220,21 @@ export function SurveyBuilder({
     [next[i], next[i + d]] = [next[i + d], next[i]];
     change(next);
   };
-  const remove = (id: string) => {
-    const q = items.find((x) => x.id === id);
+  // "Rückgängig" writes into this draft: gone with the builder.
+  const undoToast = useRef(0);
+  useEffect(() => () => dismissToast(undoToast.current), []);
+  const remove = (id: string, name: string) => {
+    const at = items.findIndex((x) => x.id === id);
+    const q = items[at];
     const fieldsOf = q && isQuestion(q) ? questionFields(q) : [];
-    change(items.filter((x) => x.id !== id).map((x) => (x.showIf && fieldsOf.includes(x.showIf.field) ? { ...x, showIf: undefined } : x)));
+    const dropped = new Map(items.flatMap((x) => (x.showIf && fieldsOf.includes(x.showIf.field) ? [[x.id, x.showIf] as const] : [])));
+    change(items.filter((x) => x.id !== id).map((x) => (dropped.has(x.id) ? { ...x, showIf: undefined } : x)));
     setSelected(null);
+    undoToast.current = showUndo(t(`„${name}“ gelöscht.`, `“${name}” deleted.`), () => {
+      setSurvey((now) => ({ ...now, items: [...now.items.slice(0, at), q, ...now.items.slice(at)].map((x) => (dropped.has(x.id) && !x.showIf ? { ...x, showIf: dropped.get(x.id) } : x)) }));
+      markDirty();
+      setSelected(id);
+    });
   };
   // What keeps the draft from being saved (checked here, so typing does not
   // produce error messages from the server).
@@ -338,7 +349,7 @@ export function SurveyBuilder({
                   <li
                     key={i.id}
                     className={cn(
-                      "flex min-w-0 items-center rounded-[0.5rem]",
+                      "flex min-w-0 items-center rounded-[0.5rem] pointer-coarse:flex-wrap",
                       // The shared `.selected` of globals.css (blue-light, blue text) as before.
                       chosen && "selected",
                       pageBreak && "mx-0 mt-1.5 mb-0.5 rounded-none border-t border-t-border [--tw-border-style:dashed] hover-any:rounded-[0.5rem]",
@@ -348,7 +359,7 @@ export function SurveyBuilder({
                     <button
                       type="button"
                       className={cn(
-                        "flex min-w-0 flex-1 items-center justify-start gap-2.5 p-2 text-left text-md-plus",
+                        "flex min-w-0 flex-1 items-center justify-start gap-2.5 p-2 text-left text-md-plus pointer-coarse:basis-40 pointer-coarse:min-h-(--control-touch)",
                         pageBreak && "text-xs-plus font-semibold tracking-label text-muted-foreground uppercase",
                         chosen && "text-accent-strong",
                       )}
@@ -368,14 +379,14 @@ export function SurveyBuilder({
                       {i.showIf && <span className="flex-none rounded-[0.25rem] bg-hover px-1.25 py-0 text-2xs font-semibold text-secondary-text">{t("wenn", "if")}</span>}
                     </button>
                     {editable && (
-                      <span className={cn("no-select flex flex-none opacity-0 [transition:opacity_var(--motion-base)] focus-within:opacity-100 hover-none:opacity-100 [li:hover_&]:opacity-100 [&_.icon-button]:size-6.5", chosen && "opacity-100")}>
+                      <span className={cn("no-select flex flex-none opacity-0 [transition:opacity_var(--motion-base)] focus-within:opacity-100 hover-none:opacity-100 [li:hover_&]:opacity-100 [&_.icon-button]:size-6.5 pointer-coarse:ml-auto pointer-coarse:[&_.icon-button]:size-(--control-touch)", chosen && "opacity-100")}>
                         <button type="button" className="icon-button" aria-label={t(`${label} nach oben`, `${label} up`)} disabled={index === 0} onClick={() => move(i.id, -1)}>
                           <ArrowUp />
                         </button>
                         <button type="button" className="icon-button" aria-label={t(`${label} nach unten`, `${label} down`)} disabled={index === items.length - 1} onClick={() => move(i.id, 1)}>
                           <ArrowDown />
                         </button>
-                        <button type="button" className="icon-button" aria-label={t(`${label} löschen`, `Delete ${label}`)} onClick={() => remove(i.id)}>
+                        <button type="button" className="icon-button" aria-label={t(`${label} löschen`, `Delete ${label}`)} onClick={() => remove(i.id, label || t("Ohne Text", "No text"))}>
                           <Trash />
                         </button>
                       </span>
@@ -500,6 +511,7 @@ export function SurveyBuilder({
             fields={previewFields}
             texts={{ ...formTexts, title: formTexts.title || pageTitle }}
             redirect={formTexts.redirectUrl ? { url: formTexts.redirectUrl, delay: formTexts.redirectDelay } : undefined}
+            stay={!!config?.portal}
             preview
             onSubmit={async () => {}}
           />
@@ -539,6 +551,7 @@ export function SurveyBuilder({
             value={formTexts}
             members={members}
             anonymous={share.anonymous}
+            portal={!!config?.portal}
             disabled={!editable}
             onChange={(patch) => (setFormTexts({ ...formTexts, ...patch }), markDirty())}
           />
@@ -575,7 +588,7 @@ export function SurveyBuilder({
               {t("Höchstens so viele Antworten (optional)", "At most this many answers (optional)")}
               <input type="number" min={1} value={survey.limit ?? ""} onChange={(e) => (setSurvey({ ...survey, limit: e.target.value ? Math.max(1, Math.round(Number(e.target.value))) : undefined }), markDirty())} />
             </label>
-            <div role="radiogroup" aria-label={t("Farbe", "Colour")} className="flex gap-2">
+            <div role="radiogroup" aria-label={t("Farbe", "Colour")} data-survey-accents="" className="flex gap-2 pointer-coarse:flex-wrap pointer-coarse:gap-3.5 pointer-coarse:py-1.75">
               {(["blue", "violet", "green", "orange", "rose", "slate"] as const).map((a) => (
                 <button
                   key={a}

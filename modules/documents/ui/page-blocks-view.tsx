@@ -12,6 +12,7 @@ import { z } from "zod";
 import { documentError, documentFailed } from "./document-action";
 import { useEffectEvent, useRef, useState } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import dynamic from "@/modules/ui/ui/lazy-view";
 import { createRoot } from "react-dom/client";
 import type { Editor } from "@tiptap/core";
 import { GearSix } from "@phosphor-icons/react";
@@ -19,14 +20,25 @@ import { LocaleProvider, useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { subscribeLinkTargets } from "@/modules/editor-kit/ui/page-link-icons-store";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
+import { loadView } from "@/modules/ui/ui/load-view";
 import { relativeTime } from "@/modules/ui/ui/format";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { PAGE_LOCALE } from "@/modules/i18n/locale-tag";
 import { shownText } from "@/modules/document-model/shown-text";
-import { RECENT_LIMITS, recentAttribute, recentConfig, subPagesAttribute, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
-import type { PageListItem, PageListResult } from "@/modules/document-model/page-blocks-server";
+import { RECENT_LIMITS, libraryNavAttribute, recentAttribute, recentConfig, subPagesAttribute, subPagesConfig, tocLevel } from "@/modules/document-model/page-blocks";
+import type { DiscoveryBlock } from "@/modules/document-model/page-blocks";
+import { discoveryBlockOf } from "@/modules/document-model/page-blocks-node";
+import { useDiscoveryListsSaved } from "@/modules/documents/discovery-lists-client";
+import { pageLocationHash } from "@/modules/ui/page-location";
+import { DiscoveryGroups } from "./discovery-groups";
+import { MentionList } from "./unlinked-mentions";
+import type { DiscoveryBlockEntry, PageListItem, PageListResult } from "@/modules/documents/page-blocks-server";
 
-export type PageBlockKind = "toc" | "sub-pages" | "recent";
+export type PageBlockKind = "toc" | "sub-pages" | "recent" | "library" | DiscoveryBlock;
+type ListKind = Exclude<PageBlockKind, "toc">;
+const loading = () => <div className="page-list-loading" aria-busy="true" />;
+const LibraryNavView = dynamic(() => loadView(() => import("./library-nav")), { ssr: false, loading });
+const LibraryNavSettings = dynamic(() => loadView(() => import("./library-nav").then((m) => m.LibraryNavSettings)), { ssr: false, loading });
 type Heading = { level: number; text: string; go: () => void };
 
 // Refreshes after a live signal come at most this often.
@@ -86,18 +98,19 @@ function useHeadings(max: number, editor?: Editor | null, root?: HTMLElement | n
 }
 
 // The list of a sub-page or "recently updated" block, for this reader.
-function usePageList(pageId: string, kind: "sub-pages" | "recent", config: string) {
-  const [items, setItems] = useState<PageListItem[] | null>(null);
+function usePageList(pageId: string, kind: ListKind, config: string, rowId?: string) {
+  const [result, setResult] = useState<PageListResult | null>(null);
   const [error, setError] = useState("");
   const request = useRef(0);
-  const url = pageId ? `/api/page-list?${new URLSearchParams({ page: pageId, kind, config })}` : null;
+  const saved = useDiscoveryListsSaved();
+  const url = pageId ? `/api/page-list?${new URLSearchParams({ page: pageId, kind, config, ...(rowId ? { row: rowId } : {}) })}` : null;
   const load = useEffectEvent(async (endpoint = url) => {
     if (!endpoint) return;
     const mine = ++request.current;
     try {
       const result = await api<PageListResult>(endpoint);
       if (mine !== request.current) return;
-      setItems(result.items);
+      setResult(result);
       setError("");
     } catch (e) {
       if (mine === request.current) setError(documentError(e));
@@ -109,7 +122,7 @@ function usePageList(pageId: string, kind: "sub-pages" | "recent", config: strin
       request.current++;
       clearTimeout(timer);
     };
-  }, [url]);
+  }, [url, saved]);
   // The workspace's live signal: pages or the tree changed somewhere.
   useSubscription(() => {
     let timer: number | null = null,
@@ -129,7 +142,7 @@ function usePageList(pageId: string, kind: "sub-pages" | "recent", config: strin
       if (timer !== null) window.clearTimeout(timer);
     };
   }, []);
-  return { items, error };
+  return { result, error, reload: load };
 }
 
 function PageLink({ item, detail }: { item: PageListItem; detail?: string }) {
@@ -148,6 +161,7 @@ function PageLink({ item, detail }: { item: PageListItem; detail?: string }) {
 export default function PageBlockView({
   kind,
   pageId,
+  rowId,
   config,
   editable,
   editor,
@@ -157,6 +171,8 @@ export default function PageBlockView({
 }: {
   kind: PageBlockKind;
   pageId: string;
+  // The record whose text holds the block (of the database `pageId`).
+  rowId?: string;
   config: string;
   editable: boolean;
   editor?: Editor | null;
@@ -169,22 +185,27 @@ export default function PageBlockView({
   const locale = useLocale();
   const [open, setOpen] = useState(startOpen && editable);
   const [self, setSelf] = useState<HTMLDivElement | null>(null);
-  const title = kind === "toc" ? t("Inhaltsverzeichnis", "Table of contents") : kind === "sub-pages" ? t("Unterseiten", "Sub-pages") : t("Zuletzt geändert", "Recently updated");
+  const [named, setNamed] = useState("");
+  const discovery = kind === "backlinks" || kind === "mentions";
+  const title = discovery ? (kind === "mentions" ? t("Nicht verlinkte Erwähnungen", "Unlinked mentions") : rowId ? t("Verknüpft von", "Linked from") : t("Verlinkt von", "Linked from")) : kind === "library" ? named || t("Buch oder Regal", "Book or shelf") : kind === "toc" ? t("Inhaltsverzeichnis", "Table of contents") : kind === "sub-pages" ? t("Unterseiten", "Sub-pages") : t("Zuletzt geändert", "Recently updated");
   return (
     <div className="page-list-view" ref={setSelf}>
       <div className="page-list-head">
         <span className="page-list-title">{title}</span>
-        {editable && onChange && (
+        {/* How the two lists of #2011 show is the reader's choice (Settings → Appearance & language). */}
+        {editable && onChange && !discovery && (
           <button type="button" className="icon-button" aria-expanded={open} aria-label={t("Einstellungen", "Settings")} title={t("Einstellungen", "Settings")} onClick={() => setOpen(!open)}>
             <GearSix size={15} />
           </button>
         )}
       </div>
-      {open && editable && onChange && <Settings kind={kind} config={config} onChange={onChange} />}
+      {open && editable && onChange && !discovery && (kind === "library" ? <LibraryNavSettings pageId={pageId} config={config} onChange={onChange} /> : <Settings kind={kind} config={config} onChange={onChange} />)}
       {kind === "toc" ? (
         <TocList max={tocLevel(config)} editor={editor} root={root} self={self} />
+      ) : discovery ? (
+        <DiscoveryList list={kind} pageId={pageId} rowId={rowId} editable={editable} />
       ) : (
-        <PageList key={pageId} kind={kind} pageId={pageId} config={config} locale={locale} />
+        <PageList key={pageId} kind={kind} pageId={pageId} config={config} locale={locale} editable={editable} onTitle={setNamed} />
       )}
     </div>
   );
@@ -208,13 +229,65 @@ function TocList({ max, editor, root, self }: { max: number; editor?: Editor | n
   );
 }
 
-function PageList({ kind, pageId, config, locale }: { kind: "sub-pages" | "recent"; pageId: string; config: string; locale: ReturnType<typeof useLocale> }) {
+// "Verlinkt von" or "Nicht verlinkte Erwähnungen" of the page or record.
+function DiscoveryList({ list, pageId, rowId, editable }: { list: DiscoveryBlock; pageId: string; rowId?: string; editable: boolean }) {
   const t = useT();
-  const normalized = kind === "sub-pages" ? subPagesAttribute(config) : recentAttribute(config);
-  const { items, error } = usePageList(pageId, kind, normalized);
+  const { result, error, reload } = usePageList(pageId, list, "", rowId);
+  const [failed, setFailed] = useState("");
+  if (error) return <p className="page-list-empty">{error}</p>;
+  if (!result) return loading();
+  const entries = result.entries ?? [];
+  if (!entries.length) return <p className="page-list-empty">{list === "mentions" ? t("Keine Erwähnungen ohne Link", "No mentions without a link") : t("Noch nichts verlinkt hierher", "Nothing links here yet")}</p>;
+  if (list === "mentions")
+    return (
+      <div className="unlinked-mentions">
+        {failed && <p className="page-list-empty" role="alert">{failed}</p>}
+        <MentionList
+          mentions={entries.map((e) => ({ ...e, snippet: e.snippet || "" }))}
+          target={{ pageId, rowId }}
+          editable={editable}
+          onOpen={(id, row) => {
+            location.hash = pageLocationHash({ pageId: id, rowId: row });
+          }}
+          onLinked={reload}
+          onError={setFailed}
+        />
+      </div>
+    );
+  return (
+    <DiscoveryGroups list="backlinks" items={entries}>
+      {(items, grouped) => (
+        <ul className="page-list">
+          {items.map((entry) => (
+            <EntryLink key={`${entry.id}-${entry.rowId || ""}-${entry.field || ""}`} entry={entry} detail={[grouped === "database" ? "" : entry.pageTitle, entry.field].filter(Boolean).join(" · ")} />
+          ))}
+        </ul>
+      )}
+    </DiscoveryGroups>
+  );
+}
+function EntryLink({ entry, detail }: { entry: DiscoveryBlockEntry; detail: string }) {
+  const t = useT();
+  return (
+    <li>
+      <a href={`/${pageLocationHash({ pageId: entry.id, rowId: entry.rowId })}`}>
+        <PageIcon name={shownPageIcon(entry.icon, entry.kind)} size={16} />
+        <span>{entry.title || t("Ohne Titel", "Untitled")}</span>
+      </a>
+      {detail && <span className="page-list-detail">{detail}</span>}
+    </li>
+  );
+}
+
+function PageList({ kind, pageId, config, locale, editable, onTitle }: { kind: Exclude<ListKind, DiscoveryBlock>; pageId: string; config: string; locale: ReturnType<typeof useLocale>; editable: boolean; onTitle: (title: string) => void }) {
+  const t = useT();
+  const normalized = kind === "sub-pages" ? subPagesAttribute(config) : kind === "library" ? libraryNavAttribute(config) : recentAttribute(config);
+  const { result, error } = usePageList(pageId, kind, normalized);
   const [clock] = useState(() => Date.now());
   if (error) return <p className="page-list-empty">{error}</p>;
-  if (!items) return <div className="page-list-loading" aria-busy="true" />;
+  if (!result) return loading();
+  if (kind === "library") return result.library ? <LibraryNavView nav={result.library} config={normalized} clock={clock} editable={editable} onTitle={onTitle} /> : null;
+  const { items } = result;
   if (!items.length) return <p className="page-list-empty">{kind === "sub-pages" ? t("Keine Unterseiten", "No sub-pages") : t("Keine Seiten", "No pages")}</p>;
   return (
     <ul className="page-list">
@@ -225,7 +298,7 @@ function PageList({ kind, pageId, config, locale }: { kind: "sub-pages" | "recen
   );
 }
 
-function Settings({ kind, config, onChange }: { kind: PageBlockKind; config: string; onChange: (config: string) => void }) {
+function Settings({ kind, config, onChange }: { kind: "toc" | "sub-pages" | "recent"; config: string; onChange: (config: string) => void }) {
   const t = useT();
   if (kind === "toc")
     return (
@@ -304,16 +377,16 @@ function Settings({ kind, config, onChange }: { kind: PageBlockKind; config: str
 // Read-only views (modules/documents/ui/read-only-document.tsx): every block of the
 // document drawn into its element. `lists`: false on published pages and
 // share links – they show no sub-pages or recent pages.
-export function mountPageBlocks(root: HTMLElement, pageId: string, lists: boolean) {
+export function mountPageBlocks(root: HTMLElement, pageId: string, lists: boolean, rowId?: string) {
   const handles: { unmount(): void }[] = [];
-  for (const element of root.querySelectorAll<HTMLElement>("[data-toc-block],[data-sub-pages],[data-recent-pages]")) {
-    const kind: PageBlockKind = element.hasAttribute("data-toc-block") ? "toc" : element.hasAttribute("data-sub-pages") ? "sub-pages" : "recent";
+  for (const element of root.querySelectorAll<HTMLElement>("[data-toc-block],[data-sub-pages],[data-recent-pages],[data-library-nav]")) {
+    const kind: PageBlockKind = element.hasAttribute("data-toc-block") ? "toc" : element.hasAttribute("data-sub-pages") ? "sub-pages" : element.hasAttribute("data-library-nav") ? "library" : (discoveryBlockOf(element.getAttribute("data-recent-pages")) ?? "recent");
     if (kind !== "toc" && !lists) continue;
-    const config = element.getAttribute(kind === "toc" ? "data-toc-block" : kind === "sub-pages" ? "data-sub-pages" : "data-recent-pages") || "";
+    const config = element.getAttribute(kind === "toc" ? "data-toc-block" : kind === "sub-pages" ? "data-sub-pages" : kind === "library" ? "data-library-nav" : "data-recent-pages") || "";
     const view = createRoot(element);
     view.render(
       <LocaleProvider locale={PAGE_LOCALE}>
-        <PageBlockView kind={kind} pageId={pageId} config={config} editable={false} root={root} />
+        <PageBlockView kind={kind} pageId={pageId} rowId={rowId} config={config} editable={false} root={root} />
       </LocaleProvider>,
     );
     handles.push(view);

@@ -13,6 +13,7 @@
 import { statusColor, statusText } from "@/modules/document-model/page-blocks";
 import { STATUS_HEX, blockOnly } from "@/modules/document-model/page-blocks-text";
 import { tabTitle } from "@/modules/document-model/tabs-commands";
+import { tabColorHex, withTabEmoji } from "@/modules/document-model/tab-look";
 import type { Node } from "@tiptap/pm/model";
 import { audit } from "@/modules/platform/db";
 import { offThread, type PoolJobOptions } from "@/modules/platform/worker-pool";
@@ -352,7 +353,8 @@ export function documentJira(html: string, context: TextExportContext): string {
       case "tocBlock":
       case "subPages":
       case "recentPages":
-        return placeholder(blockOnly(node.type.name));
+      case "libraryNav":
+        return placeholder(blockOnly(node.type.name, node.attrs.config));
       case "drawioBlock":
         return placeholder(ct("draw.io-Diagramm (nur in K-Note)", "draw.io diagram (only in K-Note)"));
       case "bibliography":
@@ -411,7 +413,11 @@ export function documentJira(html: string, context: TextExportContext): string {
       // Tabs (#272): each tab's title as a heading, its content below.
       case "tabs": {
         const parts: string[] = [];
-        node.forEach((tab) => parts.push([`h4. ${jiraText(tabTitle(tab.attrs.title))}`, children(tab)].filter(Boolean).join("\n\n")));
+        node.forEach((tab) => {
+          const color = tabColorHex(tab.attrs.color);
+          const title = jiraText(withTabEmoji(tabTitle(tab.attrs.title), tab.attrs.icon));
+          parts.push([`h4. ${color && title ? `{color:${color}}${title}{color}` : title}`, children(tab)].filter(Boolean).join("\n\n"));
+        });
         return parts.join("\n\n");
       }
       case "whiteboardEmbed": {

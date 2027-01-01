@@ -114,7 +114,9 @@ export const SplitDivider = dynamic(() => loadView(() => import("./split-pane").
 export const SplitUnsupported = dynamic(() => loadView(() => import("./split-pane").then((m) => m.SplitUnsupported)), { ssr: false });
 export const CenterPage = dynamic(() => loadView(() => import("./center-page")), { ssr: false });
 // The menu of a sub-space's row in the sidebar (#909).
-export const SubspaceMenu = dynamic(() => loadView(() => import("@/modules/workspaces/ui/subspace-menu")), { ssr: false });
+export const SpaceMenu = dynamic(() => loadView(() => import("./space-menu")), { ssr: false });
+export const TabSetsMenu = dynamic(() => loadView(() => import("./tab-sets").then((m) => ({ default: m.TabSetsMenu })), { quiet: true }), { ssr: false });
+export const PageGraph = dynamic(() => loadView(() => import("@/modules/documents/ui/page-graph").then((m) => ({ default: m.PageGraph }))), { ssr: false, loading: () => <ListSkeleton rows={4} /> });
 // "Im Web veröffentlichen …" of a space (modules/publishing/space-publication.ts).
 export const SpacePublishDialog = dynamic(() => loadView(() => import("@/modules/publishing/ui/space-publish-dialog")), { ssr: false });
 export const BrowseScreen = dynamic(() => loadView(() => import("./browse/browse-screen")), { ssr: false, loading: () => <ListSkeleton rows={6} /> });

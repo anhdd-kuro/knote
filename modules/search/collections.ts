@@ -52,7 +52,7 @@ import { contentLocale, ct } from "@/modules/platform/content-locale";
 import { computedCells } from "@/modules/database-model/database";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { localeTag } from "@/modules/i18n/i18n";
-import { relatedData } from "@/modules/database-model/related-data";
+import { relatedForRows } from "@/modules/database-model/related-data";
 import { userClockHours } from "@/modules/notifications/user-clock";
 import {
   conditions,
@@ -68,7 +68,8 @@ import {
   type ItemType,
   type QueryNode,
 } from "./collection-query";
-import { PAGE_PROPERTY_TYPES, isComputedProperty, matchesPropertyFilter, propertyFilter, inScope, type PagePropertyDef, type PagePropertyType } from "@/modules/document-model/page-properties";
+import { PAGE_PROPERTY_TYPES, isInfoProperty, isLinkProperty, matchesPropertyFilter, propertyFilter, inScope, type PagePropertyDef, type PagePropertyType } from "@/modules/document-model/page-properties";
+import { asFields, pageLinks } from "@/modules/documents/page-property-links";
 import { isTagField } from "@/modules/shared/tag-field";
 import { foldName } from "@/modules/shared/fold-name";
 import { workspaceProperties, workspaceTags } from "@/modules/documents/page-properties-server";
@@ -302,9 +303,12 @@ const reorderInput = z.object({ workspaceId: z.uuid(), order: z.array(z.uuid()).
 export async function reorderCollections(user: Identity, raw: Parameters<typeof reorderInput.parse>[0]) {
   const b = reorderInput.parse(raw);
   const visible = new Set((await listCollections(user, b.workspaceId)).map((c) => c.id));
+  // Those that went meanwhile are left out; an order of nothing one sees
+  // changes nothing, and is not "ok" (#1999).
+  const order = b.order.filter((cid) => visible.has(cid));
+  if (b.order.length && !order.length) throw new HttpError(404, "Sammlung nicht gefunden.");
   // (command() runs this in its transaction.)
-  await forEachAsync(b.order
-    .filter((cid) => visible.has(cid)), async (cid, i) => await setPosition(user.id, cid, i + 1));
+  await forEachAsync(order, async (cid, i) => await setPosition(user.id, cid, i + 1));
   bootstrapChangedOnCommit([user.id]);
 }
 // search.save (before #86): the kind and the space become part of the query.
@@ -360,7 +364,7 @@ function recordProperty(item: Item, foldedName: string) {
 }
 // What a rollup, a formula or the progress of sub-items comes to on a record,
 // from the properties and related records its reader sees.
-function workedOut(item: Item, field: Field, source: Awaited<ReturnType<typeof relatedData>>) {
+function workedOut(item: Item, field: Field, source: Awaited<ReturnType<typeof relatedForRows>>) {
   const fields = item.fields ?? [];
   const row: Parameters<typeof computedCells>[0] = {
     id: item.rowId,
@@ -409,7 +413,6 @@ const PAGE_TYPES = {
   workflow: "document",
   folder: "folder",
 } satisfies Record<Page["kind"], ItemType>;
-const isComputed = (type: PagePropertyType): type is "created_at" | "updated_at" | "created_by" | "updated_by" => isComputedProperty(type);
 const searchText = z.string();
 const isText = (value: z.JSONType | QueryNode | undefined): value is string => searchText.safeParse(value).success;
 const typeMatches = (item: ItemType, wanted: ItemType | null) =>
@@ -614,6 +617,16 @@ export async function evaluateQuery(user: Identity, workspaceId: string, input: 
       );
     return values.get(def.id)!;
   };
+  // Relations and rollups of the pages, as this person reads them (#1972);
+  // worked out only when a query or column names one.
+  let links: Promise<NonNullable<Awaited<ReturnType<typeof pageLinks>>>> | undefined;
+  const linked = () =>
+    (links ??= (async () => {
+      const relations = new Map<string, Record<string, unknown>>();
+      for (const def of defs)
+        if (def.type === "relation") for (const [pid, value] of await valuesOf(def)) relations.set(pid, { ...relations.get(pid), [def.id]: value });
+      return (await pageLinks(user, workspaceId, defs, readable.map((p) => ({ id: p.id, values: relations.get(p.id) ?? {} })), [...members].map(([id, name]) => ({ id, name }))))!;
+    })());
   const isMe = (value: string) => /^(me|ich|moi)$/i.test(value.trim());
   const personMatches = (uid: string | null, value: string) => {
     if (!uid) return false;
@@ -634,7 +647,12 @@ export async function evaluateQuery(user: Identity, workspaceId: string, input: 
     const def = defIn(item.page.space_id, name);
     if (!def) return defByName.has(name) ? false : null;
     let value: z.JSONType | undefined;
-    if (isComputed(def.type)) {
+    if (def.type === "rollup") return valueMatches(def.type, (await linked()).filterValue(def, item.pageId), c);
+    if (def.type === "relation") {
+      const found = await linked();
+      return valueMatches(def.type, (await valuesOf(def)).get(item.pageId), c, (id) => found.title(def, id));
+    }
+    if (isInfoProperty(def.type)) {
       // A record has its database's (as before #86).
       const page: Page & { created?: string | null } = item.page;
       const of = item.rowId
@@ -644,17 +662,17 @@ export async function evaluateQuery(user: Identity, workspaceId: string, input: 
     } else value = (await valuesOf(def)).get(item.pageId);
     return valueMatches(def.type, value, c);
   };
-  const valueMatches = (fieldType: Field["type"] | PagePropertyType, value: z.JSONType | undefined, c: Cond) => {
-    const dateLike = fieldType === "date" || fieldType === "created_at" || fieldType === "updated_at";
+  const valueMatches = (fieldType: Field["type"] | PagePropertyType, value: z.JSONType | undefined, c: Cond, names?: (id: string) => string | undefined) => {
+    const dateLike = fieldType === "date" || fieldType === "rollup" || fieldType === "created_at" || fieldType === "updated_at";
     if (dateLike && isRelativeDate(c.value) && !["*", "-", ""].includes(c.value)) {
       const range = rangeOf(c.value);
       return !!range && isText(value) && inDateRange(value, range, timeZone);
     }
-    const type = PAGE_PROPERTY_TYPES.find((entry) => entry === fieldType) ?? "text";
+    const type = (!names && fieldType === "relation") || (fieldType === "rollup" && Array.isArray(value)) ? "text" : PAGE_PROPERTY_TYPES.find((entry) => entry === fieldType) ?? "text";
     const filter = propertyFilter("", type, c.value.trim(), !!c.quoted);
     if (!filter) return false;
     const plain = type === "text" && z.util.isObject(value) ? cellText(value) : value;
-    return matchesPropertyFilter({ type }, plain, filter, people, user.id);
+    return matchesPropertyFilter({ type }, plain, filter, names ?? people, user.id);
   };
   const test = async (item: Item, n: QueryNode): Promise<boolean> => {
     let result: boolean;
@@ -733,8 +751,8 @@ export async function evaluateQuery(user: Identity, workspaceId: string, input: 
     const sources = new Map<string, ReturnType<typeof readSource>>();
     const readSource = async (item: Item) => {
       const wanted = (item.fields ?? []).filter((f) => wantedNames.has(foldName(f.name)));
-      const none: Awaited<ReturnType<typeof relatedData>> = { related: {}, relatedSchemas: {} };
-      const { related, relatedSchemas } = wanted.some((f) => ["relation", "rollup", "formula", "progress"].includes(f.type)) ? await relatedData(user, item.page) : none;
+      const records = shown.flatMap((i) => (i.pageId === item.pageId && i.rowId && i.cells ? [{ id: i.rowId, cells: i.cells }] : []));
+      const { related, relatedSchemas } = await relatedForRows(user, item.page, item.fields ?? [], records, { only: new Set(wanted.map((f) => f.id)), named: wanted });
       return {
         related,
         relatedSchemas,
@@ -776,7 +794,16 @@ export async function evaluateQuery(user: Identity, workspaceId: string, input: 
         }
         const def = defIn(item.spaceId, name);
         if (!def) continue;
-        if (isComputed(def.type)) {
+        if (isLinkProperty(def.type)) {
+          if (item.rowId) continue;
+          const found = await linked();
+          const value = def.type === "rollup" ? found.rollups(item.pageId)[def.id] : (await valuesOf(def)).get(item.pageId);
+          const fields = asFields(defs);
+          const field = fields.find((f) => f.id === def.id)!;
+          read[wanted] = shownText(field, value, { fields, related: found.related, schemas: found.relatedSchemas });
+          // Names sort by themselves, numbers and dates by their value.
+          out[wanted] = def.type === "relation" || Array.isArray(value) ? read[wanted] : text(def.type, value);
+        } else if (isInfoProperty(def.type)) {
           const of = { created_at: item.createdAt, updated_at: item.updatedAt, created_by: item.createdBy, updated_by: item.updatedBy };
           out[wanted] = text(def.type, of[def.type]);
           read[wanted] = shownText(def, of[def.type]);

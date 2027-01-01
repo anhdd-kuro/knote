@@ -3,7 +3,7 @@ import { openViewSettings } from "./database-controls";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { onPhone, recordAction } from "./phone-record";
+import { onPhone, recordMenuItem } from "./phone-record";
 
 test("record pages get their own permissions and layout options", async ({
   page,
@@ -58,12 +58,11 @@ test("record pages get their own permissions and layout options", async ({
   await page.goto(`/#page=${p.id}&row=${row.id}`);
   const entry = page.getByRole("dialog", { name: /^Eintrag „/ });
 
-  // Permissions: private with a grant for another member.
-  if (onPhone(page)) await recordAction(page, entry, /Rechte des Eintrags/);
-  else {
-    await entry.getByRole("button", { name: "Weitere Aktionen" }).click();
-    await page.getByRole("menuitemcheckbox", { name: /Rechte des Eintrags/ }).click();
-  }
+  // Permissions: private with a grant for another member. The head of the
+  // record shows them only where they are restricted.
+  if (onPhone(page)) await expect(entry.getByRole("button", { name: "Weitere Aktionen" })).toBeVisible();
+  await expect(entry.getByRole("button", { name: /Rechte des Eintrags/ })).toHaveCount(0);
+  await recordMenuItem(page, entry, /Rechte des Eintrags/);
   const access = entry.getByRole("group", { name: "Eintragsrechte" });
   await access.getByLabel("Zugriff").selectOption("private");
   await access
@@ -83,7 +82,7 @@ test("record pages get their own permissions and layout options", async ({
   if (!onPhone(page)) await expect(entry.getByRole("button", { name: /Privater Eintrag/ })).toBeVisible();
 
   // Layout: properties beside the content, hidden and collapsed empty ones.
-  if (onPhone(page)) await recordAction(page, entry, "Layout anpassen");
+  if (onPhone(page)) await recordMenuItem(page, entry, "Layout anpassen");
   else {
     await entry.getByRole("button", { name: "Weitere Aktionen" }).click();
     await page.getByRole("menuitem", { name: "Darstellung und Layout" }).click();

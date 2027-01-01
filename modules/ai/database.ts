@@ -17,7 +17,7 @@ import { assertFieldsWritable, hiddenFieldsFor, stripCells } from "@/modules/rec
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { and, asc, count, eq, inArray, lte, sql } from "drizzle-orm";
-import { all, audit, one } from "@/modules/platform/db";
+import { run, all, audit, one } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { aiAutoDirtyTable } from "./db-schema/ai-auto-dirty";
 import { aiCellMetaTable } from "./db-schema/ai-cell-meta";
@@ -35,7 +35,7 @@ import { aiJson } from "./json";
 import { AiQuotaError } from "./quota";
 import { processEmbeddings } from "./semantic";
 import { instanceAiSettings } from "./settings";
-import { resolveAi } from "./resolve";
+import { isLocalProvider, resolveAi } from "./resolve";
 import { redactSecrets } from "@/modules/platform/redact";
 import { noteWorkerRun } from "@/modules/platform/worker-run-notes";
 import { enterArea } from "@/modules/platform/server-metrics";
@@ -59,7 +59,7 @@ import {
   type PromptContext,
 } from "./database-fields";
 import { nameLookup } from "./sources";
-import { leaderDuty } from "@/modules/platform/cluster/leader";
+import { leaderDuty, dutiesStopped } from "@/modules/platform/cluster/leader";
 import { fence } from "./prompts";
 import { workersPaused } from "@/modules/instance/instance-read-only";
 import { moduleOff } from "@/modules/feature-modules/instance-modules";
@@ -362,24 +362,81 @@ export async function processAutoDirty(debounceMs = 8000, now = Date.now()) {
   return queued;
 }
 
-// Works through the queue; a person over their AI rate limit waits a minute.
+// Values computed at the same time, and of these for one person: their own
+// questions to the AI count against the same three answers at once
+// (AI_LIMITS.concurrent).
+const CELLS_AT_ONCE = 4;
+const CELLS_PER_PERSON = 2;
+// Runs `work` for every job, several at a time. Never two of one record: each
+// value is written against the record's version. `alone`: a model on the own
+// hardware, which answers one request after the other; one at a time.
+export async function inTurn<T extends { row_id: string; user_id: string }>(jobs: T[], alone: (job: T) => boolean, work: (job: T) => Promise<void>) {
+  const waiting = [...jobs];
+  const running = new Set<T>();
+  const free = (job: T) => {
+    let own = 0;
+    for (const other of running) {
+      if (other.row_id === job.row_id || (alone(job) && alone(other))) return false;
+      if (other.user_id === job.user_id) own++;
+    }
+    return own < CELLS_PER_PERSON;
+  };
+  let failure: { error: unknown } | null = null;
+  const take = async (job: T) => {
+    running.add(job);
+    try {
+      await work(job);
+    } catch (error) {
+      failure ??= { error };
+    } finally {
+      running.delete(job);
+    }
+    await start();
+  };
+  const start = async () => {
+    const started: Promise<void>[] = [];
+    for (let i = 0; !failure && i < waiting.length && running.size < CELLS_AT_ONCE; )
+      if (free(waiting[i])) started.push(take(waiting.splice(i, 1)[0]));
+      else i++;
+    await Promise.all(started);
+  };
+  await start();
+  // Only once nothing runs any more: the next round takes the rest.
+  if (failure) throw (failure as { error: unknown }).error;
+}
+
+type CellJob = { row_id: string; field_id: string; page_id: string; user_id: string; mode: AiCellMode; attempts: number };
+// Works through the queue, the people in turn: the values of one who queued
+// a whole database do not keep the others waiting. A person over their AI
+// rate limit waits a minute.
 export async function processAiCellJobs(limit = 12, now = Date.now()) {
   // Raw: the LIMIT is the caller's number, bound as it is.
-  const due = await all<{ row_id: string; field_id: string; page_id: string; user_id: string; mode: AiCellMode; attempts: number }>(
-    "SELECT row_id,field_id,page_id,user_id,mode,attempts FROM ai_cell_jobs WHERE next_at<=? ORDER BY queued_at LIMIT ?",
+  const due = await all<CellJob>(
+    `SELECT row_id,field_id,page_id,user_id,mode,attempts FROM (
+       SELECT row_id,field_id,page_id,user_id,mode,attempts,queued_at,ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY queued_at) turn FROM ai_cell_jobs WHERE next_at<=?
+     ) due ORDER BY turn,queued_at LIMIT ?`,
     now,
     limit,
   );
+  // Whose values a local model computes.
+  const keyOf = (job: CellJob) => `${job.user_id} ${job.page_id}`;
+  const local = new Set<string>();
+  for (const [key, job] of new Map(due.map((job) => [keyOf(job), job]))) {
+    const user = await activeUser(job.user_id);
+    const page = await one<{ workspace_id: string }>("SELECT workspace_id FROM pages WHERE id=?", job.page_id);
+    const resolved = user && page ? await resolveAi(user, "database", { workspaceId: page.workspace_id }) : null;
+    if (resolved?.ok && (resolved.config.kind === "ollama" || isLocalProvider(resolved.config))) local.add(key);
+  }
   const waiting = new Set<string>();
   let done = 0;
-  for (const job of due) {
-    if (waiting.has(job.user_id)) continue;
+  await inTurn(due, (job) => local.has(keyOf(job)), async (job) => {
+    if (waiting.has(job.user_id) || dutiesStopped()) return;
     const remove = async () => await orm.delete(jobs).where(and(eq(jobs.row_id, job.row_id), eq(jobs.field_id, job.field_id)));
     const user = await activeUser(job.user_id);
     if (!user) {
       await remove();
       if (job.mode === "auto") await disableAutoAi(job.page_id, job.field_id, "Konto deaktiviert oder gelöscht");
-      continue;
+      return;
     }
     try {
       await runAiCell(user, job.page_id, job.field_id, job.row_id, job.mode);
@@ -393,13 +450,13 @@ export async function processAiCellJobs(limit = 12, now = Date.now()) {
         // A used-up AI quota (#382): the values wait until it resets.
         const until = error instanceof AiQuotaError ? Math.max(error.quota.resetAt, Date.now() + 60_000) : Date.now() + 60_000;
         await orm.update(jobs).set({ next_at: until }).where(and(eq(jobs.user_id, job.user_id), lte(jobs.next_at, until)));
-        continue;
+        return;
       }
       const scope = error instanceof AiCellError ? error.scope : status >= 500 ? null : "row";
       if (scope === "access") {
         await remove();
         if (job.mode === "auto") await disableAutoAi(job.page_id, job.field_id, message);
-        continue;
+        return;
       }
       if (scope === "row" || scope === "instance") {
         await remove();
@@ -408,7 +465,7 @@ export async function processAiCellJobs(limit = 12, now = Date.now()) {
             .insert(cellMeta)
             .values({ row_id: job.row_id, field_id: job.field_id, page_id: job.page_id, computed_at: Date.now(), computed_by: job.user_id, status: message === AI_BLOCKED_MESSAGE ? "blocked" : "error" })
             .onConflictDoUpdate({ target: [cellMeta.row_id, cellMeta.field_id], set: { status: excluded("status"), computed_at: excluded("computed_at") } });
-        continue;
+        return;
       }
       // The provider failed: a few more tries, then the value is left as it is.
       if (job.attempts + 1 >= AI_QUEUE_LIMITS.attempts) {
@@ -424,7 +481,7 @@ export async function processAiCellJobs(limit = 12, now = Date.now()) {
           .set({ attempts: sql`${jobs.attempts} + 1`, next_at: Date.now() + 30_000 * (job.attempts + 1) })
           .where(and(eq(jobs.row_id, job.row_id), eq(jobs.field_id, job.field_id)));
     }
-  }
+  });
   return done;
 }
 

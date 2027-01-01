@@ -17,7 +17,7 @@ import { all, audit, id as newId, lockFor, one, run, transaction } from "@/modul
 import { HttpError } from "@/modules/platform/http-error";
 import { allow } from "@/modules/platform/action-limits";
 import { encryptedContext } from "@/modules/calls/captions";
-import { callRow, participant, STALE_MS, type CallRow } from "@/modules/calls/store";
+import { callRow, participant, staleBefore, type CallRow } from "@/modules/calls/store";
 import { ct } from "@/modules/platform/content-locale";
 import { heldSlots, lockRoom, MINUTE, openRooms, roomChanged, roomRow, type BookingRow } from "@/modules/rooms/store";
 import { readSoon } from "@/modules/rooms/external-store";
@@ -56,7 +56,7 @@ const online = (display: DisplayRow, now: number) => !!display.token_hash && now
 const inUse = async (display: DisplayRow, now: number) =>
   !!(await roomCall(display.room_id!, now)) ||
   !!(await presentationOn(display.id, now)) ||
-  !!(await one("SELECT 1 FROM display_shares WHERE display_id=? AND started_at IS NOT NULL AND seen_at>=? LIMIT 1", display.id, now - STALE_MS));
+  !!(await one("SELECT 1 FROM display_shares WHERE display_id=? AND started_at IS NOT NULL AND seen_at>=? LIMIT 1", display.id, staleBefore(now)));
 
 // Until when the room is held: the end of the meeting that runs or is about to.
 async function endOf(call: CallRow, now: number) {

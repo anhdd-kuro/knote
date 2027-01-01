@@ -56,7 +56,7 @@ import { api, downloadBlob, Modal, needsConnection } from "@/modules/ui/ui/ui";
 import { InkLayer } from "./ink/ink-layer";
 import type { InkAiInsert } from "./ink/ai-convert";
 import { InkToolbar } from "./ink/ink-toolbar";
-import { useMenuPlacement } from "./ink/menu-placement";
+import { InkMenu } from "./ink/ink-menu";
 import { useInkEditor, useInkShortcuts } from "./ink/use-ink-editor";
 import { sheetSize } from "../sheet-paper";
 import { useSurfaceSync } from "./ink/use-surface-sync";
@@ -102,10 +102,10 @@ import { NotebookPresentation } from "./notebook-presentation";
 import { useNotebookLive } from "./use-notebook-live";
 import { NotebookAttachments, SheetSources } from "./notebook-attachments";
 import { clipFileName, pdfFileId, registerClipTarget, trackClipTarget, type PdfClip } from "@/modules/ui/pdf-clip";
+import { notebookStructure, sheetAfterGone, type NotebookStructure } from "@/modules/notebooks/notebook-structure";
 import { addOutlineHeading, NOTEBOOK_STRUCTURE_EVENT, type NotebookStructureEvent } from "./outline-api";
 import { TAPE_COLORS, type NotebookLink, type NotebookLinkTarget, type NotebookTape, type OutlineEntry, type TapeColor } from "@/modules/notebooks/notebook-organize-model";
 import { shortcutLetter } from "@/modules/ui/keymap";
-import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 
 export type { NotebookPayload };
 type CommandAnswer = {
@@ -116,6 +116,7 @@ type CommandAnswer = {
   trashed?: string[];
   ink?: Record<string, { doc: InkDoc; version: number }>;
   attachments?: NotebookAttachment[];
+  updatedAt?: number;
 };
 function isSheetUpdate(answer: NotebookStructureEvent["detail"]["answer"]): answer is CommandAnswer {
   return answer instanceof Object && "sheets" in answer;
@@ -125,6 +126,7 @@ function isSheetUpdate(answer: NotebookStructureEvent["detail"]["answer"]): answ
 type Place = { at: "start" } | { after: string | null };
 
 
+const sheetElement = (scroller: HTMLElement | null, sheetId: string) => scroller?.querySelector<HTMLElement>(`.notebook-sheet[data-sheet="${sheetId}"]`);
 const ZOOMS = { min: 0.5, max: 3, step: 0.25 };
 const GUEST_COMMANDS = new Set(["notebook.sheet.add", "notebook.sheet.duplicate", "notebook.sheet.delete", "notebook.sheet.move"]);
 const THUMBS_KEY = "flowplan-notebook-thumbs";
@@ -183,8 +185,6 @@ function NotebookSession({
   const keyHints = useKeyboardHints();
   // The menus of the bar open under their button, those of the overview
   // from the left edge of theirs; all stay inside the window.
-  const placeMenu = useMenuPlacement();
-  const placeStartMenu = useMenuPlacement("start");
   const canEdit = !switchAccount && editable && notebook.canEdit;
   // What only members have.
   const member = !guest;
@@ -200,17 +200,19 @@ function NotebookSession({
         : undefined,
     [guest, pageId],
   );
-  const [paper, setPaper] = useState<Paper>(notebook.paper);
-  const [savedSheets, setSheets] = useState<NotebookSheet[]>(() =>
-    notebook.sheets.map(({ id, position, paper: own, background, title, bookmark, links, tapes }) => ({ id, position, paper: own, background, title, bookmark, links, tapes })),
-  );
-  const [savedOutline, setOutline] = useState<OutlineEntry[]>(notebook.outline || []);
+  const [opened] = useState(() => notebookStructure(notebook));
+  // What the server last said the notebook is (modules/notebooks/notebook-structure.ts);
+  // the states below are ahead of it while an own step is saved.
+  const server = useRef(opened);
+  const [paper, setPaper] = useState<Paper>(opened.paper);
+  const [savedSheets, setSheets] = useState<NotebookSheet[]>(opened.sheets);
+  const [savedOutline, setOutline] = useState<OutlineEntry[]>(opened.outline);
   type Preview = { sheets?: (list: NotebookSheet[]) => NotebookSheet[]; outline?: OutlineEntry[] };
   const [previews, setPreviews] = useState<Preview[]>([]);
   const sheets = previews.reduce((list, edit) => edit.sheets?.(list) ?? list, savedSheets);
   const outline = previews.findLast((edit) => edit.outline)?.outline ?? savedOutline;
   // PDFs kept whole beside the sheets (#392), opened in the side panel.
-  const [attachments, setAttachments] = useState<NotebookAttachment[]>(notebook.attachments || []);
+  const [attachments, setAttachments] = useState<NotebookAttachment[]>(opened.attachments);
   // Recognised handwriting as loaded (search in the overview).
   const recognized = Object.fromEntries(notebook.sheets.flatMap((s) => (s.recognized ? [[s.id, s.recognized]] : [])));
   const [initial] = useState(() => {
@@ -238,26 +240,20 @@ function NotebookSession({
     [canEdit, editor, guestUrls, pageId, surfaceSize, reportConflict],
   );
   const sync = useSurfaceSync(syncOptions);
-  const { prime, adopt: adoptInk, suspendInk, resumeInk } = sync;
-  const loaded = useRef<NotebookPayload | null>(null);
-  // The page opened from its kept copy (modules/shared/swr-cache.ts) gets the fresh
-  // data a moment later: newer ink of a sheet is taken over, merged with
-  // what was written since (#856) – not only at the next poll.
+  const { prime, suspendInk, resumeInk } = sync;
+  const primed = useRef(false);
   useLayoutSync(() => {
     if (switchAccount) {
       suspendInk(sessionKey);
-      loaded.current = null;
       switchAccount();
       return;
     }
-    if (!loaded.current) {
+    if (!primed.current) {
+      primed.current = true;
       for (const sheet of notebook.sheets) prime(sheet.id, sheet.version, initial.pages[sheet.id]);
-    } else if (loaded.current !== notebook) {
-      for (const sheet of notebook.sheets) adoptInk(sheet.id, sheet.version, parseInk(sheet.ink).pages[sheet.id]);
     }
-    loaded.current = notebook;
     if (canEdit) resumeInk(sessionKey);
-  }, [notebook, initial, prime, adoptInk, switchAccount, canEdit, suspendInk, resumeInk, sessionKey]);
+  }, [switchAccount, suspendInk, resumeInk, sessionKey, notebook, initial, prime, canEdit]);
   const [canRecognize] = useState(recognitionAvailable);
 
   // ---- Layout, zoom, current sheet ----
@@ -281,7 +277,7 @@ function NotebookSession({
   };
   // `y`: a place on the sheet in points (a heading of the contents).
   const show = useCallback((sheetId: string, focus = false, y = 0) => {
-    const el = scroller.current?.querySelector<HTMLElement>(`.notebook-sheet[data-sheet="${sheetId}"]`);
+    const el = sheetElement(scroller.current, sheetId);
     if (!el || !scroller.current) return;
     const size = sizesRef.current?.get(sheetId);
     const offset = y > 0 && size ? (y * el.clientWidth) / size.width - 40 : 0;
@@ -326,18 +322,90 @@ function NotebookSession({
 
   // ---- Commands ----
   const [busy, setBusy] = useState("");
-  const apply = useCallback((answer: CommandAnswer) => {
-    setPaper(answer.paper);
-    setSheets(answer.sheets);
-    if (answer.outline) setOutline(answer.outline);
-    if (answer.attachments) setAttachments(answer.attachments);
-    for (const sid of answer.created || []) {
-      const ink = answer.ink?.[sid];
-      const items = ink ? parseInk(ink.doc).pages[sid] || [] : [];
-      if (items.length) editor.applyRemote(sid, items);
-      sync.prime(sid, ink?.version ?? 0, items);
-    }
-  }, [editor, sync]);
+  const { adopt, refresh: follow, forget, has, known } = sync;
+  const { applyRemote } = editor;
+  // Shows the state the server said. Sheets that came from elsewhere are
+  // saved and followed from now on, empty until their ink is here; those
+  // that went take their ink along. Says whether any came.
+  const showState = useCallback(
+    (next: NotebookStructure) => {
+      const before = server.current.sheets;
+      server.current = next;
+      setPaper(next.paper);
+      setSheets(next.sheets);
+      setOutline(next.outline);
+      setAttachments(next.attachments);
+      const there = new Set(next.sheets.map((s) => s.id));
+      for (const { id } of before)
+        if (!there.has(id)) {
+          forget(id);
+          applyRemote(id, []);
+        }
+      if (!there.has(currentRef.current ?? "")) setCurrent(sheetAfterGone(before, next.sheets, currentRef.current ?? ""));
+      const came = next.sheets.filter((s) => !has(s.id));
+      for (const { id } of came) prime(id, 0);
+      return came.length > 0;
+    },
+    [applyRemote, currentRef, forget, has, prime],
+  );
+  const apply = useCallback(
+    (answer: CommandAnswer) => {
+      for (const sid of answer.created || []) {
+        const ink = answer.ink?.[sid];
+        const items = ink ? parseInk(ink.doc).pages[sid] || [] : [];
+        if (items.length) applyRemote(sid, items);
+        prime(sid, ink?.version ?? 0, items);
+      }
+      // Somebody else's sheets among them: the answer has no ink of theirs.
+      if (showState(notebookStructure(answer, server.current))) follow(true);
+    },
+    [applyRemote, follow, prime, showState],
+  );
+  // The page's fresh data: a moment after it opened from its kept copy
+  // (modules/shared/swr-cache.ts), and whenever it is loaded again – somebody else, or
+  // another device, may have changed the notebook. Newer ink of a sheet is
+  // merged with what was written since (#856), not only at the next poll.
+  // Not while an own step is on its way – it would be undone on the screen –
+  // but after it: one that failed gives way to what the server has.
+  const loaded = useRef(notebook);
+  const steps = useRef(0);
+  const takeLoaded = useCallback(() => {
+    if (steps.current || !activeRef.current) return;
+    showState(notebookStructure(loaded.current, server.current));
+    for (const sheet of loaded.current.sheets)
+      if (has(sheet.id) && sheet.version > known(sheet.id)) adopt(sheet.id, sheet.version, parseInk(sheet.ink).pages[sheet.id]);
+  }, [activeRef, adopt, has, known, showState]);
+  const ownStep = useCallback(
+    async <T,>(step: () => Promise<T>) => {
+      steps.current++;
+      try {
+        return await step();
+      } finally {
+        steps.current--;
+        takeLoaded();
+      }
+    },
+    [takeLoaded],
+  );
+  // The sheet in view stays in its place when sheets above it come or go
+  // (Safari does not see to that itself; where the browser does, it is the
+  // same place).
+  const kept = useRef<{ id: string; top: number; scroll: number } | null>(null);
+  useLayoutSync(() => {
+    if (switchAccount || loaded.current === notebook) return;
+    loaded.current = notebook;
+    const before = server.current.sheets;
+    takeLoaded();
+    const id = currentRef.current ?? "";
+    const el = sheetElement(scroller.current, id);
+    if (el && server.current.sheets !== before) kept.current = { id, top: el.offsetTop, scroll: scroller.current!.scrollTop };
+  }, [currentRef, notebook, switchAccount, takeLoaded]);
+  useLayoutSync(() => {
+    const at = kept.current,
+      el = at && sheetElement(scroller.current, at.id);
+    kept.current = null;
+    if (el && el.offsetTop !== at.top) scroller.current!.scrollTop = at.scroll + el.offsetTop - at.top;
+  }, [sheets]);
   const reportFailure = useCallback((cause: Error) => {
     if (cause?.name !== "AbortError") activeRef.current?.onError(cause?.message || t("Anfrage fehlgeschlagen", "Request failed"));
   }, [activeRef, t]);
@@ -357,14 +425,15 @@ function NotebookSession({
       try {
         // Guests: the sheet commands of the link (modules/publishing/share-canvas.ts).
         const { action, ...rest } = body;
-        const answer = guest
-          ? GUEST_COMMANDS.has(action)
+        if (guest && !GUEST_COMMANDS.has(action)) return null;
+        return await ownStep(async () => {
+          const answer = guest
             ? await api<CommandAnswer>(shareNotebookUrl(guest), { pageId, op: action.replace(/^notebook\./, ""), ...rest })
-            : null
-          : await api<CommandAnswer>("/api/command", { pageId, ...body });
-        if (!answer || !activeRef.current) return null;
-        apply(answer);
-        return answer;
+            : await api<CommandAnswer>("/api/command", { pageId, ...body });
+          if (!activeRef.current) return null;
+          apply(answer);
+          return answer;
+        });
       } catch (e) {
         reportFailure(e instanceof Error ? e : new Error());
         return null;
@@ -373,7 +442,7 @@ function NotebookSession({
     return await work().finally(() => {
       if (preview) setPreviews((pending) => pending.filter((edit) => edit !== preview));
     });
-  }, [activeRef, apply, reportFailure, pageId, guest]);
+  }, [activeRef, apply, reportFailure, ownStep, pageId, guest]);
   const addSheet = async (after: string | null, place: Place = { after }) => {
     const answer = await run({ action: "notebook.sheet.add", ...place });
     const created = answer?.created?.[0];
@@ -397,15 +466,8 @@ function NotebookSession({
   const remove = async (ids: string[]) => {
     if (!ids.length) return;
     if (!(await flushInk())) return;
-    const index = sheets.findIndex((s) => s.id === ids[0]);
     const answer = await run(ids.length === 1 ? { action: "notebook.sheet.delete", sheetId: ids[0] } : { action: "notebook.sheets.delete", sheetIds: ids });
     if (!answer) return;
-    for (const sid of ids) {
-      sync.forget(sid);
-      editor.applyRemote(sid, []);
-    }
-    const next = answer.sheets[Math.min(Math.max(0, index), answer.sheets.length - 1)];
-    if (next && ids.includes(currentRef.current ?? "")) setCurrent(next.id);
     const trashed = answer.trashed || [];
     let restoring = false;
     const undo = () => {
@@ -471,22 +533,20 @@ function NotebookSession({
     if (!ids.length) return;
     if (!(await flushInk())) return;
     try {
-      const answer = await api<CommandAnswer & { target: { id: string; title: string }; copied: number }>("/api/command", {
-        action: "notebook.sheets.transfer",
-        pageId,
-        targetPageId: target,
-        sheetIds: ids,
-        mode,
-        ...(place === "start" ? { at: "start" } : { after: null }),
+      const answer = await ownStep(async () => {
+        const done = await api<CommandAnswer & { target: { id: string; title: string }; copied: number }>("/api/command", {
+          action: "notebook.sheets.transfer",
+          pageId,
+          targetPageId: target,
+          sheetIds: ids,
+          mode,
+          ...(place === "start" ? { at: "start" } : { after: null }),
+        });
+        if (!activeRef.current) return null;
+        apply(done);
+        return done;
       });
-      if (!activeRef.current) return;
-      if (mode === "move")
-        for (const sid of ids) {
-          sync.forget(sid);
-          editor.applyRemote(sid, []);
-        }
-      apply(answer);
-      if (mode === "move" && ids.includes(currentRef.current ?? "") && answer.sheets[0]) setCurrent(answer.sheets[0].id);
+      if (!answer) return;
       const name = answer.target.title || t("Ohne Titel", "Untitled");
       setNotice({
         text:
@@ -920,21 +980,11 @@ function NotebookSession({
   const [menu, setMenu] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
-  useEventListener(menu ? globalThis.document : null, "pointerdown", (event) => {
-    if (!(event.target instanceof Element && event.target.closest(".notebook-menu-anchor"))) setMenu(null);
-  }, true);
-  useEventListener(menu ? globalThis.window : null, "keydown", (event) => {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    setMenu(null);
-  }, true);
-
-  useBackLayer(!!menu, () => setMenu(null));
 
   const sheetMenu = (sheet: NotebookSheet, index: number, closeArg?: () => void) => {
     const close = closeArg === undefined ? () => setMenu(null) : closeArg;
     return (
-    <div ref={placeStartMenu} className="ink-menu notebook-menu" role="menu" aria-label={t(`Blatt ${index + 1}`, `Sheet ${index + 1}`)}>
+    <InkMenu label={t(`Blatt ${index + 1}`, `Sheet ${index + 1}`)} className="notebook-menu" align="start" close={close}>
       {member && (<>
       <button type="button" role="menuitem" onClick={() => { close(); bookmark([sheet.id], !sheet.bookmark).catch(reportFailure); }}>
         <BookmarkSimple size={16} weight={sheet.bookmark ? "fill" : "regular"} /> {sheet.bookmark ? t("Lesezeichen entfernen", "Remove bookmark") : t("Als Lesezeichen", "Bookmark||action")}
@@ -982,7 +1032,7 @@ function NotebookSession({
       <button type="button" role="menuitem" className="danger" disabled={sheets.length <= 1} onClick={() => { close(); remove([sheet.id]).catch(reportFailure); }}>
         <Trash size={16} /> {t("Löschen", "Delete")}
       </button>
-    </div>
+    </InkMenu>
     );
   };
 
@@ -1049,7 +1099,7 @@ function NotebookSession({
                 <Plus size={18} />
               </button>
               {menu === "add" && (
-                <div ref={placeMenu} className="ink-menu notebook-menu" role="menu" aria-label={t("Blatt hinzufügen", "Add sheet")}>
+                <InkMenu label={t("Blatt hinzufügen", "Add sheet")} className="notebook-menu" close={() => setMenu(null)}>
                   <button type="button" role="menuitem" onClick={() => { setMenu(null); addSheet(current || null).catch(reportFailure); }}>
                     {t("Nach dem aktuellen Blatt", "After the current sheet")}
                   </button>
@@ -1064,7 +1114,7 @@ function NotebookSession({
                       <FilePdf size={16} /> {t("PDF einfügen …", "Insert PDF …")}
                     </button>
                   )}
-                </div>
+                </InkMenu>
               )}
             </div>
           )}
@@ -1100,7 +1150,7 @@ function NotebookSession({
               <DotsThree size={18} weight="bold" />
             </button>
             {menu === "more" && (
-              <div ref={placeMenu} className="ink-menu notebook-menu notebook-menu-end" role="menu" aria-label={t("Weitere Aktionen", "More actions")}>
+              <InkMenu label={t("Weitere Aktionen", "More actions")} className="notebook-menu notebook-menu-end" close={() => setMenu(null)}>
                 {canEdit && member && (
                   <button type="button" role="menuitem" onClick={() => (setMenu(null), insertPdf())}>
                     <FilePdf size={16} /> {t("PDF einfügen …", "Insert PDF …")}
@@ -1134,7 +1184,7 @@ function NotebookSession({
                     <ArrowCounterClockwise size={16} /> {t("Gelöschte Blätter …", "Deleted sheets …")}
                   </button>
                 )}
-              </div>
+              </InkMenu>
             )}
           </div>
           {canEdit && (

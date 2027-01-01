@@ -21,7 +21,7 @@ export type PageData = (DatabaseData | DocumentData) & {
     journalId: string;
     date: string;
     trackers: JournalSettings["trackers"];
-    options?: { place: boolean; events: boolean; completed?: boolean };
+    options?: { place: boolean; events: boolean; completed?: boolean; dayOverview?: boolean };
     entry: EntryData;
   };
   // Behind a journal PIN that was not entered yet – or a protected page

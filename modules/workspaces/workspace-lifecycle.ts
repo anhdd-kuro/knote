@@ -1,6 +1,6 @@
 import { spacePageModeOf } from "@/modules/shared/page-mode";
 import { FOR_ALL_WORKSPACES } from "@/modules/shared/template-rules";
-import { duplicatePages } from "./duplicate-pages";
+import { copyPlans, plannedId, duplicatePages } from "./duplicate-pages";
 import { purgePages, revokePage } from "./page-purge";
 
 export { purgePages };
@@ -265,6 +265,8 @@ export async function removeFromWorkspace(userId: string, wid: string, spacesTo?
   await orm.delete(collectionsTable).where(and(eq(collectionsTable.owner_id, userId), eq(collectionsTable.workspace_id, wid)));
   // Their calendars by iCal link there (#1924).
   await run("DELETE FROM ical_subscriptions WHERE user_id=? AND workspace_id=?", userId, wid);
+  // Their tab sets there (#1961).
+  await run("DELETE FROM tab_sets WHERE user_id=? AND workspace_id=?", userId, wid);
   // Their booking page (#1655): upcoming appointments are cancelled.
   await spaceContentSteps().endAppointments({ userId, workspaceId: wid });
   // Invitations to the workspace's meetings (#953) leave with the person.
@@ -282,7 +284,8 @@ export async function removeFromWorkspace(userId: string, wid: string, spacesTo?
   await orm.delete(membersTable).where(and(eq(membersTable.workspace_id, wid), eq(membersTable.user_id, userId)));
 }
 
-export async function duplicateSpace(user: Identity, input: { spaceId?: unknown; version?: unknown; name?: unknown; visibility?: unknown }) {
+// The space to copy, when this person may.
+async function copyableSpace(user: Identity, input: { spaceId?: unknown; version?: unknown; name?: unknown; visibility?: unknown }) {
   const space = await requireSpaceManager(
     user,
     z.string().uuid().parse(input.spaceId),
@@ -300,16 +303,35 @@ export async function duplicateSpace(user: Identity, input: { spaceId?: unknown;
       409,
       "Der Bereich wurde inzwischen geändert. Bitte neu laden.",
     );
-  const name = z.string().trim().min(1).max(500).parse(input.name);
-  const visibility = z.enum(["team", "private"]).parse(input.visibility);
-  const pages = await all<Page>(
+  return space;
+}
+const copiedPages = async (space: Pick<Space, "id" | "workspace_id">) =>
+  await all<Page>(
     // A template's open edits (modules/templates/template-drafts.ts) are no page to copy.
     "SELECT * FROM pages WHERE space_id=? AND workspace_id=? AND deleted_at IS NULL AND template_draft IS NULL ORDER BY position,id",
     space.id,
     space.workspace_id,
   );
+// The pages of each space duplicateSpace() copies, ahead of its transaction
+// (modules/api/copy-ahead.ts); `copies`: the ids of the copied spaces so far.
+export async function* spacesToCopy(user: Identity, input: Record<string, unknown>, copies: Map<string, string>) {
+  const space = await copyableSpace(user, input);
+  plannedId(copies, space.id);
+  yield { space, pages: await copiedPages(space) };
+  for (const sub of await storedDescendants(space.id)) {
+    if (!copies.has(sub.parent_id!) || sub.deleted_at || !(await spaceRole(user, sub))) continue;
+    plannedId(copies, sub.id);
+    yield { space: sub, pages: await copiedPages(sub) };
+  }
+}
+export async function duplicateSpace(user: Identity, input: Record<string, unknown>) {
+  const space = await copyableSpace(user, input);
+  const name = z.string().trim().min(1).max(500).parse(input.name);
+  const visibility = z.enum(["team", "private"]).parse(input.visibility);
+  const pages = await copiedPages(space);
   const copySpace = async (source: Space, parentId: string | null, name: string, visibility: string) => {
-    const target = id();
+    const planned = copyPlans.getStore()?.spaces;
+    const target = planned ? plannedId(planned, source.id) : id();
     await orm.insert(spacesTable).values({
       id: target,
       workspace_id: source.workspace_id,
@@ -345,7 +367,7 @@ export async function duplicateSpace(user: Identity, input: { spaceId?: unknown;
   const target = await copySpace(space, space.parent_id ?? null, name, visibility);
   // Right after the original in the sidebar.
   await placeAfter(target, space.id);
-  const copied = await duplicatePages(user, pages, space.workspace_id, target);
+  const copied = await duplicatePages(user, pages, space.workspace_id, target, undefined, user, new Map([[space.id, target]]));
   await copyOverview(space, target, copied.pageIds);
   let count = copied.pages;
   // Its sub-spaces (#818) with their pages, as far as the person sees them
@@ -358,8 +380,7 @@ export async function duplicateSpace(user: Identity, input: { spaceId?: unknown;
     if (!parent || sub.deleted_at || !(await spaceRole(user, sub))) continue;
     const copy = await copySpace(sub, parent, sub.name, sub.visibility);
     copies.set(sub.id, copy);
-    const subPages = await all<Page>("SELECT * FROM pages WHERE space_id=? AND deleted_at IS NULL AND template_draft IS NULL ORDER BY position,id", sub.id);
-    const done = await duplicatePages(user, subPages, sub.workspace_id, copy);
+    const done = await duplicatePages(user, await copiedPages(sub), sub.workspace_id, copy, undefined, user, copies);
     await copyOverview(sub, copy, done.pageIds);
     count += done.pages;
   }

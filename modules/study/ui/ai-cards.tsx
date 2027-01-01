@@ -13,6 +13,7 @@ import { usePanelQuery, waitForInput } from "@/modules/ui/ui/query-boundary";
 import { ArrowsClockwise, PencilSimple, Sparkle, Warning } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api, needsConnection } from "@/modules/ui/ui/ui";
+import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { AiProviderFooter } from "@/modules/ui/ui/ai-context";
 
@@ -76,6 +77,8 @@ export function StudyAiCards({
     [error, setError] = useState(""),
     [added, setAdded] = useState<{ deckId: string; title: string; added: number } | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // The cards as they were proposed.
+  const proposed = useRef("");
   // The decks the person may study (the server checks write access when adding).
   const zone = localZone();
   const due = usePanelQuery(["study-ai-decks", workspaceId, zone], (signal) =>
@@ -153,7 +156,9 @@ export function StudyAiCards({
     try {
       const answer = await proposeAiFlashcards(request(again ? { avoid: cards.map((c) => c.front).slice(0, AI_CARDS_MAX) } : {}), controller.signal);
       setResult(answer);
-      setCards(answer.cards.map((c) => ({ ...c, picked: !c.duplicate && !c.yesNo })));
+      const next = answer.cards.map((c) => ({ ...c, picked: !c.duplicate && !c.yesNo }));
+      proposed.current = JSON.stringify(next);
+      setCards(next);
       setEditing(null);
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
@@ -189,6 +194,9 @@ export function StudyAiCards({
     abort.current?.abort();
     onClose();
   };
+  // Another proposal, or the way back to the source: asked where cards were
+  // edited or picked.
+  const editsMayGo = async () => JSON.stringify(cards) === proposed.current || (await confirmDiscard());
   const change = (id: string, patch: Partial<CardSuggestion & { picked: boolean }>) => setCards((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const typeNames = {
     basic: t("Vorder-/Rückseite", "Front/back"),
@@ -199,7 +207,16 @@ export function StudyAiCards({
   const pickedCount = cards.filter((c) => c.picked).length;
   const deckTitle = (id: string) => decks?.find((d) => d.pageId === id)?.title || "";
   return (
-    <Modal open={open} onClose={close} title={t("Lernkarten mit KI erstellen", "Create flashcards with AI")} wide sheet className="study-ai-cards">
+    <Modal
+      open={open}
+      onClose={close}
+      dirty={!added && busy !== "add" && !!(cards.length || text.trim() || focus.trim())}
+      discardText={cards.length ? t("Die vorgeschlagenen Karten verwerfen?", "Discard the proposed cards?") : undefined}
+      title={t("Lernkarten mit KI erstellen", "Create flashcards with AI")}
+      wide
+      sheet
+      className="study-ai-cards"
+    >
       <div className={IMPORT_BODY}>
         {added ? (
           <p role="status">
@@ -496,14 +513,15 @@ export function StudyAiCards({
               type="button"
               className="button"
               disabled={!!busy}
-              onClick={() => {
+              onClick={async () => {
+                if (!(await editsMayGo())) return;
                 setResult(null);
                 setCards([]);
               }}
             >
               {t("Zurück", "Back")}
             </button>
-            <button type="button" className="button" disabled={!!busy} onClick={() => propose(true)}>
+            <button type="button" className="button" disabled={!!busy} onClick={async () => (await editsMayGo()) && propose(true)}>
               <ArrowsClockwise aria-hidden /> {t("Neu erzeugen", "Regenerate")}
             </button>
             <button type="button" className="button primary" disabled={!!busy || !pickedCount} onClick={add}>

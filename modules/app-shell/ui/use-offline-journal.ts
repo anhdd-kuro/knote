@@ -1,3 +1,4 @@
+import { documentStoreNames } from "@/modules/shared/document-format";
 import type { Bootstrap, Page } from "@/modules/shared/types";
 import { documentKey, publishDocumentLinks } from "@/modules/ui/page-layout-prefs-client";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
@@ -160,7 +161,7 @@ export function useOfflineJournal({ boot, localeRef, bootRef, data, currentId, s
         const now = offlineEntryById(readOfflineJournal(), id);
         if (now && now.key === entry.key) writeOfflineJournal(withoutOfflineEntry(readOfflineJournal(), id));
         try {
-          indexedDB.deleteDatabase(`flowplan:${bootRef.current.user.id}:${id}:page:offline`);
+          for (const name of documentStoreNames(bootRef.current.user.id, id, undefined, "offline")) indexedDB.deleteDatabase(name);
         } catch {}
         refreshInBackground();
         if (result.dayId && currentId.current === id && screenRef.current === "page") {

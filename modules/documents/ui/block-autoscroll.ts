@@ -5,12 +5,7 @@
 // modules/documents/block-autoscroll.ts.
 import { autoScrollStep, autoScrollVelocity, visibleBand, type Band } from "@/modules/documents/block-autoscroll";
 
-/** The nearest ancestor of `el` (or `el` itself) that scrolls up and down. */
-export function scrollParent(el: Element | null): HTMLElement | null {
-  for (let node = el instanceof HTMLElement ? el : el?.parentElement ?? null; node; node = node.parentElement)
-    if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) return node;
-  return null;
-}
+export { scrollParent } from "@/modules/ui/ui/scroll-parent";
 
 // What covers the page from below on a phone: the tab bar and the toolbar
 // docked on the keyboard (both fixed); the keyboard itself is outside the

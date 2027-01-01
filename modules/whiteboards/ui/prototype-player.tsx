@@ -3,7 +3,7 @@
 // full screen, and follows the click links of its elements (with hints
 // where one can click, back, restart and Esc). Links are set in the style
 // bar ("Bei Klick → …"); a small badge on the board shows them.
-import { useEffectEvent, useRef, useState, useMemo } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useMemo } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { createPortal } from "react-dom";
 import { ArrowCounterClockwise, ArrowLeft, CursorClick, X } from "@phosphor-icons/react";
@@ -16,6 +16,7 @@ import { WhiteboardDefs, WhiteboardItemView, type PageRef } from "./render";
 import { useBoardColors } from "./board-colors";
 import { BOARD_LINK_BADGE } from "./rich-styles";
 import { PLAYER_FRAME } from "./player-styles";
+import { useDialogFocus } from "@/modules/ui/ui/dialog-focus";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 
 const BAR_BUTTON =
@@ -49,14 +50,13 @@ export function PrototypePlayer({
   const [hint, setHint] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const current = frames.find((f) => f.id === history[history.length - 1]) || frames[0];
-  const map = new Map(items.map((i) => [i.id, i]));
-  const content = useMemo(() => current ? frameContents(current, items).sort((a, b) => (a.z || 0) - (b.z || 0)) : [], [current, items]);
-  const spots = useMemo(() => current ? hotspots(current, items) : [], [current, items]);
-  const hideHint = useEffectEvent((shownAt: string[]) => {
-    if (shownAt === history) setHint(false);
-  });
-  useSubscription(() => {
-    const timer = hint ? setTimeout(() => hideHint(history), 1400) : undefined;
+  const map = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const content = useMemo(() => (current ? frameContents(current, items).sort((a, b) => (a.z || 0) - (b.z || 0)) : []), [current, items]);
+  const spots = useMemo(() => (current ? hotspots(current, items) : []), [current, items]);
+  useDialogFocus(root);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = setTimeout(() => setHint(false), 1400);
     return () => clearTimeout(timer);
   }, [hint, history]);
   const back = () => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));

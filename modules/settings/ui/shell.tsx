@@ -108,10 +108,10 @@ function useText() {
 // settings-tile-value (app/mobile-ux.css's lists), settings-tile-bar and
 // settings-tile-meter with high/full (their rules stay in the old CSS).
 const TILE =
-  "settings-tile display-grid items-center gap-x-3 w-full py-3.5 pr-3.5 pl-4 border rounded-[0.875rem] bg-background text-foreground no-underline shadow-settings-card [transition:border-color_var(--motion-base)_var(--ease-out),box-shadow_var(--motion-base)_var(--ease-out)] hover-any:shadow-raised focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 main-narrow:py-3 main-narrow:pr-3 main-narrow:pl-3.5 main-narrow:[border:0] main-narrow:rounded-none main-narrow:shadow-off main-narrow:hover-any:shadow-off main-narrow:focus-visible:-outline-offset-2";
+  "settings-tile display-grid items-center gap-x-3 w-full py-3.5 pr-3.5 pl-4 border rounded-[0.875rem] bg-background text-foreground no-underline shadow-settings-card [transition:border-color_var(--motion-base)_var(--ease-out),box-shadow_var(--motion-base)_var(--ease-out)] hover:shadow-raised focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 main-narrow:py-3 main-narrow:pr-3 main-narrow:pl-3.5 main-narrow:[border:0] main-narrow:rounded-none main-narrow:shadow-off main-narrow:hover:shadow-off main-narrow:focus-visible:-outline-offset-2";
 // The border's colour: an alert's red one wins over the hovered one; the
 // hovered one also over the phone's `border: 0` (as the old CSS's order).
-const TILE_EDGE = (alert: boolean) => (alert ? "border-tile-alert-edge" : "border-border hover-any:border-tile-edge-strong main-narrow:hover-any:border-tile-edge-strong");
+const TILE_EDGE = (alert: boolean) => (alert ? "border-tile-alert-edge" : "border-border hover:border-tile-edge-strong main-narrow:hover:border-tile-edge-strong");
 const TILE_PLAIN = "grid-cols-[auto_minmax(0,1fr)_auto_auto] [grid-template-areas:'icon_text_value_caret'_'icon_meta_meta_meta'] gap-y-2 min-h-19 main-narrow:min-h-15";
 // A figure and a trend or meter (modules/admin/admin-summary.ts); on phones
 // the trend or meter small next to the title, a problem's badge below.

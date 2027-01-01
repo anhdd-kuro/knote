@@ -588,6 +588,9 @@
   "In use: {0}.": [
     "Im Einsatz: {0}."
   ],
+  "Item “{0}”": [
+    "Punkt „{0}“"
+  ],
   "label “{0}”": [
     "Label „{0}“"
   ],
@@ -807,6 +810,9 @@
   "Show {0}": [
     "{0} anzeigen"
   ],
+  "Show: {0}": [
+    "Zeigen: {0}"
+  ],
   "Shows: {0}": [
     "Zeigt: {0}"
   ],
@@ -942,6 +948,9 @@
   ],
   "wrong: {0}": [
     "falsch: {0}"
+  ],
+  "Year {0}": [
+    "Jahr {0}"
   ],
   "Zero {0} = {1}": [
     "Nullstelle {0} = {1}"

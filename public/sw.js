@@ -83,6 +83,11 @@ self.addEventListener("message", (event) => {
     staticCache = undefined;
   }
   if (event.data?.type === "flowplan-small-pictures") event.ports?.[0]?.postMessage(true);
+  // A page listens for "flowplan-answered" (components/use-workspace-signals.ts).
+  if (event.data?.type === "flowplan-start" && opened.has(event.source?.id)) {
+    opened.set(event.source.id, true);
+    if (!unanswered) tellOpened();
+  }
 });
 // A second tab may still lazy-load code from its original build.
 async function retireBuilds(build, sourceId) {
@@ -183,12 +188,87 @@ async function store(cacheName, key, response) {
     // Not kept; the network answer is used as it is.
   }
 }
+/* A device that has a connection but gets no answer (a home server without the
+   VPN, one bar of reception): a request may hang for a minute and more. The
+   app's page waits this long for the server, then opens from the copy. From
+   there on the copy also answers what this page asks for, until the server
+   answers anything: each request still goes out as well. Only a start sets
+   this. While someone works, in another tab too, a slow answer is waited for:
+   the copy would show the state from before their own change. */
+const START_LIMIT = 4000;
+let unanswered = false;
+// The pages opened from the copy (client ids) until they are told that the
+// server answers; true: the page listens.
+const opened = new Map();
+function tellOpened() {
+  for (const [id, listens] of opened) {
+    if (!listens) continue;
+    opened.delete(id);
+    void self.clients.get(id).then((page) => page?.postMessage({ type: "flowplan-answered" }), () => undefined);
+  }
+}
+// Flowplan has answered, or something that is no proxy's error page.
+function answered(response) {
+  if (fromProxy(response)) return;
+  unanswered = false;
+  tellOpened();
+}
+// Files may come from the browser's own cache: those say nothing about the
+// server.
+const fromServer = (key) => key === "/" || key.startsWith("/api/bootstrap") || key.startsWith("/api/pages/");
+// The stored answer to a request; a page only with every file it loads.
+const SIGNED_OUT_NOTE = "/__flowplan-signed-out";
+async function noteSignedOut(out) {
+  try {
+    const settings = await caches.open(SETTINGS_CACHE);
+    if (out) await settings.put(SIGNED_OUT_NOTE, new Response("1"));
+    else await settings.delete(SIGNED_OUT_NOTE);
+  } catch {}
+}
+const wasSignedOut = async () => !!(await (await caches.open(SETTINGS_CACHE)).match(SIGNED_OUT_NOTE));
+async function storedAnswer(request, cacheName, key, anyCache) {
+  const rows = appRows(key);
+  for (const lookup of rows ? rows.lookups : [key]) {
+    const cached = anyCache ? await caches.match(lookup) : await (await caches.open(cacheName)).match(lookup);
+    if (cached && (request.mode !== "navigate" || (await pageComplete(cached)))) return cached;
+  }
+  return undefined;
+}
+async function copyWhileUnanswered(event, cacheName, key, anyCache) {
+  const { request } = event;
+  const start = request.mode === "navigate";
+  const network = networkFirst(request, cacheName, key, anyCache);
+  // The app's files are the same for every tab. A browser that does not name
+  // the page a start opens (resultingClientId): the copy is for all tabs.
+  const mine = anyCache || !opened.size || opened.has(event.clientId);
+  if (!start && !(unanswered && mine)) return network;
+  let done = false;
+  const settled = network.then(
+    () => (done = true),
+    () => (done = true),
+  );
+  if (start) {
+    let timer;
+    await Promise.race([settled, new Promise((resolve) => (timer = setTimeout(resolve, START_LIMIT)))]);
+    clearTimeout(timer);
+  }
+  const cached = done ? undefined : await storedAnswer(request, cacheName, key, anyCache);
+  if (!cached || (start && (await wasSignedOut())) || done) return network;
+  if (start) {
+    unanswered = true;
+    if (event.resultingClientId) opened.set(event.resultingClientId, false);
+  }
+  // The answer renews the copy, however late it comes; nobody reads it.
+  event.waitUntil(network.then((response) => response.body?.cancel()).catch(() => undefined));
+  return cached;
+}
 // Network first; the stored copy is used only when the network fails. The
 // app's files are looked up in every build's cache: unchanged files keep
 // their names across releases.
 async function networkFirst(request, cacheName, key, anyCache = false) {
   try {
     const response = await fetch(request);
+    if (fromServer(key)) answered(response);
     // A file of an older build the server no longer has (#61): the stored
     // page that asks for it gets it from the copy instead of a 404.
     if (!response.ok && anyCache) {
@@ -206,7 +286,13 @@ async function networkFirst(request, cacheName, key, anyCache = false) {
     // Only an authenticated refresh may replace the shared root shell,
     // after every file of that build has been stored. A live page or a
     // login redirect must never overwrite it.
-    if (request.mode === "navigate") return response;
+    if (request.mode === "navigate") {
+      if (response.ok && response.type === "basic") {
+        const out = response.redirected || (await response.clone().text()).includes(SIGNED_OUT);
+        await noteSignedOut(out);
+      }
+      return response;
+    }
     // Protected pages (#950): never in the offline copy, not even while
     // unlocked – a copy kept earlier goes.
     if (response.headers.get("X-Flowplan-No-Copy") === "1") {
@@ -217,14 +303,13 @@ async function networkFirst(request, cacheName, key, anyCache = false) {
     }
     const rows = appRows(key);
     const keptAs = rows ? rows.keep(response.headers.get("X-Flowplan-Rows")) : key;
-    if (response.ok && response.type === "basic" && keptAs) await store(cacheName, keptAs, response);
+    if (response.ok && response.type === "basic" && keptAs) {
+      await store(cacheName, keptAs, response);
+    }
     return response;
   } catch (error) {
-    const rows = appRows(key);
-    for (const lookup of rows ? rows.lookups : [key]) {
-      const cached = anyCache ? await caches.match(lookup) : await (await caches.open(cacheName)).match(lookup);
-      if (cached && (request.mode !== "navigate" || (await pageComplete(cached)))) return cached;
-    }
+    const cached = await storedAnswer(request, cacheName, key, anyCache);
+    if (cached) return cached;
     throw error;
   }
 }
@@ -286,6 +371,20 @@ function originalOfSmall(key) {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   const kind = offlineKind(event.request, url);
+  // What the page writes: once it is answered, the page reads what the server
+  // has now. An upload passes the worker by (its progress is not reported
+  // through one) and ends the use of the copy right away.
+  if (unanswered && url.origin === self.location.origin && event.request.method !== "GET" && event.request.mode !== "navigate") {
+    if (!/^application\/json\b/.test(event.request.headers.get("content-type") || "")) unanswered = false;
+    else
+      event.respondWith(
+        fetch(event.request).then((response) => {
+          answered(response);
+          return response;
+        }),
+      );
+    return;
+  }
   if (!kind || offlineEnabled === false) return;
   event.respondWith(
     (async () => {
@@ -293,8 +392,8 @@ self.addEventListener("fetch", (event) => {
       if (kind === "drawio") return drawioFile(event.request, url);
       const original = originalOfSmall(url.pathname + url.search);
       if (original) return networkFirst(new Request(original, event.request), DATA_CACHE, fileKey(new URL(original, url)));
-      return networkFirst(
-        event.request,
+      return copyWhileUnanswered(
+        event,
         kind === "static" ? await currentStaticCache() : DATA_CACHE,
         event.request.mode === "navigate" ? "/" : fileKey(url),
         kind === "static",

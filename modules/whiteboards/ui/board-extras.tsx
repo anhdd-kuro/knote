@@ -45,6 +45,7 @@ import { boardDeck, useBoardPresenter } from "./board-presenter";
 import { showOnDisplay, usePresentDisplays } from "@/modules/ui/ui/show-on-display";
 import { connectorPoint, type Point, type WhiteboardItem } from "@/modules/whiteboards/whiteboard-model";
 import { contentBounds } from "@/modules/whiteboards/whiteboard-geometry";
+import { drawnBounds } from "@/modules/whiteboards/whiteboard-turned";
 import {
   canScaleSelection,
   expandSelection,
@@ -287,7 +288,7 @@ export function useBoardExtras(api: BoardApi) {
   const scalable = editable && !api.editing && presenting === null && canScaleSelection(selected);
   function handleDown(e: React.PointerEvent, handle: string) {
     e.stopPropagation();
-    const box = contentBounds(selected, byId);
+    const box = drawnBounds(selected, byId);
     if (!box) return;
     api.svg.current?.setPointerCapture(e.pointerId);
     api.holdUndo(true);
@@ -612,7 +613,7 @@ export function useBoardExtras(api: BoardApi) {
   // ---- pieces for whiteboard.tsx ----
   const z = api.view.zoom;
   const enteredBox = entered ? contentBounds(items.filter((i) => groupPath(i).includes(entered)), byId) : null;
-  const groupBox = scalable ? contentBounds(selected, byId) : null;
+  const groupBox = scalable ? drawnBounds(selected, byId) : null;
   const worldLayer = (
     <>
       {enteredBox && (

@@ -1,5 +1,4 @@
-import { roleWithGrants, type RowGrant } from "@/modules/record-access/row-access";
-import type { Identity, Page } from "@/modules/shared/types";
+import type { RowGrant } from "@/modules/record-access/row-access";
 import type { rowsTable } from "@/modules/platform/db-schema/rows";
 import type { commentsTable } from "@/modules/platform/db-schema/comments";
 import type { sharedCommentsTable } from "@/modules/platform/db-schema/shared-comments";
@@ -26,14 +25,3 @@ export type Payload = {
   // Its calls, meetings, notes and attached mails (#1440).
   entries?: TrashedEntries;
 };
-export const trashedRole = async (user: Identity, page: Page, payload: Payload) =>
-  await roleWithGrants(
-    user,
-    page,
-    {
-      id: String(payload.row.id),
-      access: String(payload.row.access || "inherit"),
-      created_by: payload.row.created_by ?? null,
-    },
-    payload.grants || [],
-  );

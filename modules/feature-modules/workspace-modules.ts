@@ -29,7 +29,7 @@
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
 import { eq } from "drizzle-orm";
-import { audit } from "@/modules/platform/db";
+import { one, audit } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { usersTable } from "@/modules/platform/db-schema/users";
@@ -40,6 +40,7 @@ import { hiddenModulesSchema } from "@/modules/instance/feature-modules-schema";
 import { withDependents } from "./feature-blocks";
 import { moduleForCommand, modulesOff, modulesOffChange, moduleOffError } from "./instance-modules";
 import { requireMember } from "@/modules/workspaces/permissions";
+import { memoized } from "@/modules/platform/read-memo";
 import type { Identity } from "@/modules/shared/types";
 
 // The refusal per block (English in modules/i18n/i18n-errors.ts).
@@ -76,12 +77,12 @@ export const workspaceModuleOffError = (module: FeatureModule) => new HttpError(
 // The features of OPT_IN_MODULES (#951 chat, #952 calls) count as off until the owners
 // switched them on (workspaces.modules_on): the list says them off then.
 export async function storedWorkspaceModules(workspaceId: string): Promise<{ off: FeatureModule[]; by: string | null }> {
-  const [row] = await orm
+  const [row] = await memoized(`workspace-modules:${workspaceId}`, async () => await orm
     .select({ modules_off: workspacesTable.modules_off, modules_on: workspacesTable.modules_on, name: usersTable.name })
     .from(workspacesTable)
     .leftJoin(usersTable, eq(usersTable.id, workspacesTable.modules_off_by))
     .where(eq(workspacesTable.id, workspaceId))
-    .limit(1);
+    .limit(1));
   if (!row) return { off: [], by: null };
   const on = hiddenModulesOf(row.modules_on);
   const off = new Set([...hiddenModulesOf(row.modules_off), ...OPT_IN_MODULES.filter((m) => !on.includes(m))]);

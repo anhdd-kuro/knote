@@ -14,9 +14,10 @@
 // tabs with role="tab" in a role="tablist", ← → Home End to switch, F2 or a
 // double click to rename, ⌘⇧← ⌘⇧→ (Ctrl+Shift on other systems) or
 // dragging to reorder, Delete to delete (with an undo offer); "+" adds a
-// tab, "⋯" opens the same actions as a menu (for phones).
-import type { getRenderedAttributes } from "@tiptap/core";
-import type { Node as PMNode, Slice } from "@tiptap/pm/model";
+// tab, "⋯" opens the same actions as a menu (for phones), with the tab's
+// icon and text colour (#1954, modules/document-model/tab-look.ts).
+import type { Editor, getRenderedAttributes } from "@tiptap/core";
+import { DOMSerializer, type Node as PMNode, type Slice } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView, type NodeView, type ViewMutationRecord } from "@tiptap/pm/view";
@@ -25,7 +26,8 @@ import { tr } from "@/modules/i18n/locale-tag";
 import { validBlockId } from "./block-ids";
 import { browserStorage, readActiveTabs, writeActiveTabs } from "./tabs-memory";
 import { addTab, deleteTab, moveTab, renameTab, tabsOf } from "./tabs-commands";
-import { addBackCloser } from "@/modules/ui/back-layers";
+import { tabColor, tabIcon, tabEmoji } from "./tab-look";
+import { onEditableChange } from "@/modules/document-model/editable-change";
 
 type TabsState = {
   active: ReadonlyMap<string, number>;
@@ -195,13 +197,62 @@ const DOTS =
 const SKIPPED_ATTRIBUTES = new Set(["class"]);
 const isMac = () => !!globalThis.navigator && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-export type TabsViewOptions = {
+// How a tab's icon (#1954) is drawn: modules/editor-kit/ui/page-link-icons-store.tsx.
+// Without it only emoji show.
+export type TabIconOptions = {
+  drawIcon?: ((icon: string) => HTMLElement) | null;
+  dropIcon?: ((element: HTMLElement) => void) | null;
+};
+export type TabsViewOptions = TabIconOptions & {
   // A tab was deleted: offer to take it back (modules/ui/ui/toast.tsx).
   onTabDeleted?: ((title: string, undo: () => void) => void) | null;
 };
 
+// "⋯" asks for the menu of the tab shown with this event on the editor's
+// element (taken with preventDefault, modules/documents/ui/tabs-tools.tsx).
+export const TAB_MENU_EVENT = "flowplan:tab-menu";
+export type TabMenu = {
+  button: HTMLElement;
+  // Where the tab was when the menu opened (modules/editor-kit/node-target.ts finds it
+  // again when others moved it).
+  tabPos: () => number | undefined;
+  rename: (index: number) => void;
+  move: (from: number, to: number) => void;
+  remove: (index: number) => void;
+  focus: (index: number) => void;
+  // The menu is gone; `close` closes it from here.
+  closed: () => void;
+  close?: () => void;
+};
+
+// A tab with its title heading, as modules/document-model/tabs-block.ts renders it, plus the
+// library symbol in front of the title (CSS shows an emoji). The heading is
+// only seen in print.
+export function tabNodeView(node: PMNode, { drawIcon, dropIcon }: TabIconOptions): NodeView {
+  const { dom, contentDOM } = DOMSerializer.renderSpec(document, node.type.spec.toDOM!(node));
+  const icon = tabIcon(node.attrs.icon);
+  const drawn = icon && !tabEmoji(icon) ? drawIcon?.(icon) : null;
+  if (drawn && dom instanceof Element) dom.querySelector(":scope > .editor-tab-title")?.prepend(drawn);
+  let current = node;
+  return {
+    dom,
+    contentDOM,
+    // Another title, icon or colour: drawn anew.
+    update: (next) => {
+      if (!next.sameMarkup(current)) return false;
+      current = next;
+      return true;
+    },
+    ignoreMutation: (mutation: ViewMutationRecord) => mutation.type !== "selection" && !contentDOM!.contains(mutation.target),
+    destroy: () => {
+      if (drawn) dropIcon?.(drawn);
+    },
+  };
+}
+
 export function tabsNodeView({
   node: initial,
+  editor,
   view,
   getPos,
   decorations,
@@ -209,6 +260,7 @@ export function tabsNodeView({
   options = {},
 }: {
   node: PMNode;
+  editor: Editor;
   view: EditorView;
   getPos: () => number | undefined;
   decorations: readonly Decoration[];
@@ -265,26 +317,44 @@ export function tabsNodeView({
   let active = clampIndex(shownIn(decorations), node);
   let renaming: number | null = null;
   let renderedKey = "";
-  let menu: HTMLElement | null = null;
-  let unregister: (() => void) | null = null;
   const editable = () => view.editable;
   const titles = () => {
     const out: string[] = [];
     node.forEach((tab) => out.push(String(tab.attrs.title ?? "")));
     return out;
   };
+  const looks = () => {
+    const out: { icon: string | null; color: string | null }[] = [];
+    node.forEach((tab) => out.push({ icon: tabIcon(tab.attrs.icon), color: tabColor(tab.attrs.color) }));
+    return out;
+  };
+  let icons: (HTMLElement | null)[] = [];
+  const dropIcons = () => {
+    for (const icon of icons) if (icon) options.dropIcon?.(icon);
+    icons = [];
+  };
+  const drawIcon = (icon: string) => {
+    if (options.drawIcon) return options.drawIcon(icon);
+    const span = document.createElement("span");
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = tabEmoji(icon);
+    return span;
+  };
   const buttons = () => Array.from(list.querySelectorAll<HTMLButtonElement>(":scope > [role=tab]"));
   const pos = () => getPos();
 
   function render(force = false) {
     const names = titles();
-    const key = JSON.stringify([names, active, editable(), validBlockId(node.attrs.blockId)]);
+    const look = looks();
+    const key = JSON.stringify([names, look, active, editable(), validBlockId(node.attrs.blockId)]);
     if (!force && key === renderedKey) return;
     if (renaming !== null && renaming >= names.length) renaming = null;
     if (renaming !== null && !force) return;
     renderedKey = key;
     const focused = list.contains(document.activeElement) && document.activeElement?.getAttribute("role") === "tab";
     const id = validBlockId(node.attrs.blockId);
+    dropIcons();
+    icons = look.map(({ icon }) => (icon ? drawIcon(icon) : null));
     const made = names.map((title, index) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -301,6 +371,13 @@ export function tabsNodeView({
       label.className = "tabs-tab-label";
       label.textContent = title || tr("Ohne Titel", "Untitled");
       if (!title) label.classList.add("untitled");
+      // Its text colour, in the shade of the theme (app/tabs-block.css).
+      if (look[index].color) label.dataset.blockColor = look[index].color!;
+      const icon = icons[index];
+      if (icon) {
+        icon.classList.add("tabs-tab-icon");
+        button.append(icon);
+      }
       button.append(label);
       return button;
     });
@@ -308,7 +385,7 @@ export function tabsNodeView({
     const canEdit = editable();
     add.hidden = !canEdit || names.length >= 30;
     more.hidden = !canEdit;
-    if (!canEdit) closeMenu(false);
+    if (!canEdit) closeMenu();
     const current = made[active];
     if (current) {
       // The tab shown stays in sight in a long strip (phones).
@@ -380,7 +457,7 @@ export function tabsNodeView({
   // Renaming in place: a field over the tab.
   function startRename(index: number) {
     if (!editable()) return;
-    closeMenu(false);
+    closeMenu();
     const button = buttons()[index];
     if (!button) return;
     renaming = index;
@@ -427,70 +504,36 @@ export function tabsNodeView({
     input.select();
   }
 
-  // The actions as a menu (phones, and for everyone who looks for them).
-  function closeMenu(refocus = true) {
-    if (!menu) return;
-    menu.remove();
-    menu = null;
-    unregister?.();
-    unregister = null;
-    more.setAttribute("aria-expanded", "false");
-    document.removeEventListener("pointerdown", outside, true);
-    if (refocus) more.focus({ preventScroll: true });
-  }
-  function outside(e: Event) {
-    const target = e.target instanceof Node ? e.target : null;
-    if (menu && !menu.contains(target) && !more.contains(target)) closeMenu(false);
+  // The actions as a menu (phones, and for everyone who looks for them):
+  // drawn by modules/documents/ui/tabs-tools.tsx, a sheet on phones.
+  let opened: TabMenu | null = null;
+  function closeMenu() {
+    opened?.close?.();
   }
   function openMenu() {
-    if (menu) return closeMenu();
-    const count = node.childCount;
-    const index = active;
-    const items: { label: string; run: () => void; disabled?: boolean; danger?: boolean }[] = [
-      { label: tr("Umbenennen", "Rename"), run: () => startRename(index) },
-      { label: tr("Nach links verschieben", "Move left"), run: () => move(index, index - 1), disabled: index === 0 },
-      { label: tr("Nach rechts verschieben", "Move right"), run: () => move(index, index + 1), disabled: index >= count - 1 },
-      { label: tr("Tab löschen", "Delete tab"), run: () => remove(index), disabled: count < 2, danger: true },
-    ];
-    menu = document.createElement("div");
-    menu.className = "tabs-menu";
-    menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", tr("Tab-Aktionen", "Tab actions"));
-    for (const item of items) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.textContent = item.label;
-      if (item.danger) button.classList.add("danger");
-      if (item.disabled) button.setAttribute("aria-disabled", "true");
-      button.tabIndex = -1;
-      button.addEventListener("click", (e) => {
-        e.preventDefault();
-        if (item.disabled) return;
-        closeMenu(false);
-        item.run();
-      });
-      menu.append(button);
-    }
-    menu.addEventListener("keydown", (e) => {
-      const entries = Array.from(menu!.querySelectorAll<HTMLButtonElement>("[role=menuitem]"));
-      const at = entries.findIndex((entry) => entry === document.activeElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        entries[(at + (e.key === "ArrowDown" ? 1 : entries.length - 1)) % entries.length]?.focus();
-      } else if (e.key === "Home" || e.key === "End") {
-        e.preventDefault();
-        entries[e.key === "Home" ? 0 : entries.length - 1]?.focus();
-      } else if (e.key === "Escape" || e.key === "Tab") {
-        e.preventDefault();
-        closeMenu();
-      }
-    });
-    strip.append(menu);
-    unregister = addBackCloser(closeMenu);
+    const at = pos();
+    if (opened) return closeMenu();
+    if (typeof at !== "number" || !editable()) return;
+    const tab = tabsOf(view.state.doc, at)[active];
+    if (!tab) return;
+    const menu: TabMenu = {
+      button: more,
+      tabPos: () => {
+        const block = pos();
+        return typeof block === "number" ? tabsOf(view.state.doc, block)[tab.index]?.pos : undefined;
+      },
+      rename: startRename,
+      move,
+      remove,
+      focus: (index) => buttons()[index]?.focus({ preventScroll: true }),
+      closed: () => {
+        if (opened === menu) opened = null;
+        more.setAttribute("aria-expanded", "false");
+      },
+    };
+    if (view.dom.dispatchEvent(new CustomEvent<TabMenu>(TAB_MENU_EVENT, { detail: menu, cancelable: true }))) return;
+    opened = menu;
     more.setAttribute("aria-expanded", "true");
-    document.addEventListener("pointerdown", outside, true);
-    (menu.querySelector<HTMLButtonElement>("[role=menuitem]:not([aria-disabled])") || menu.querySelector("button"))?.focus();
   }
 
   // The caret into the tab's content.
@@ -616,6 +659,7 @@ export function tabsNodeView({
   });
 
   render(true);
+  const unsubscribe = onEditableChange(editor, () => render());
 
   return {
     dom,
@@ -635,7 +679,9 @@ export function tabsNodeView({
       return mutation.type === "attributes" && mutation.target === dom;
     },
     destroy() {
-      closeMenu(false);
+      unsubscribe();
+      closeMenu();
+      dropIcons();
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);

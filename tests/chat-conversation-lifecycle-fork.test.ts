@@ -109,7 +109,7 @@ test("thread refresh preserves failed replies and a later retry replaces them", 
 });
 
 test("a late history page and refresh cannot enter a different room", async (t) => {
-  const view = mount(t, (id) => useConversation(id, null));
+  const view = mount(t, (id) => useConversation(id, null, "me"));
   await view.render("a");
   await answer(0, page("a", 5));
   const older = view.read().loadOlder();
@@ -124,7 +124,7 @@ test("a late history page and refresh cannot enter a different room", async (t) 
 });
 
 test("a delayed refresh cannot undo a newer page or discard failed posts across a gap", async (t) => {
-  const view = mount(t, (id) => useConversation(id, null));
+  const view = mount(t, (id) => useConversation(id, null, "me"));
   await view.render("room");
   await answer(0, page("room", 5));
   const failed = { ...message("retry", PENDING_SEQ), failed: true };
@@ -138,7 +138,7 @@ test("a delayed refresh cannot undo a newer page or discard failed posts across 
 });
 
 test("linked messages catch up after the initial page without a live signal", async (t) => {
-  const view = mount(t, (id) => useConversation(id, 10));
+  const view = mount(t, (id) => useConversation(id, 10, "me"));
   await view.render("room");
   await answer(0, page("room", 10));
   await answer(1, { ...page("room", 11), messages: [message("next", 11)] });
@@ -253,7 +253,7 @@ test("a draft belongs to its author when the same room opens under another ident
 });
 
 test("an update arriving while the first page is pending gets one follow-up", async (t) => {
-  const view = mount(t, (id) => useConversation(id, null));
+  const view = mount(t, (id) => useConversation(id, null, "me"));
   await view.render("room");
   await signal("flowplan:chat-changed", ["room"]);
   await signal("flowplan:chat-changed", ["room"]);
@@ -357,7 +357,7 @@ test("presence from the previous viewer stays hidden until the new viewer's requ
 });
 
 test("trying a failed conversation again loads it and keeps what was not sent", async (t) => {
-  const view = mount(t, (id) => useConversation(id, null));
+  const view = mount(t, (id) => useConversation(id, null, "me"));
   await view.render("room");
   const failed = { ...message("unsent", PENDING_SEQ), failed: true };
   await act(async () => view.read().put([failed]));

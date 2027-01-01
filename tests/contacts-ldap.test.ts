@@ -60,7 +60,7 @@ const ldapContacts = await import("../modules/contacts/contacts-ldap");
 const { enterContentLocale } = await import("../modules/platform/content-locale");
 // German texts expected: content outside of a request in German, not in the default language.
 enterContentLocale("de");
-const { browseUnits, listPeople, importContacts, syncContactsNow, syncContactsSource, contactsSourceStatus, unsubscribeUnit } = ldapContacts;
+const { browseUnits, listPeople, importContacts, syncContactsNow, syncContactsSource, contactsSourceStatus, unsubscribeUnit, testContactsLdap } = ldapContacts;
 const { saveContactsLdapSettings, contactsLdapStatus } = await import("../modules/contacts/contacts-ldap-settings");
 
 async function user(name: string, isAdmin = false): Promise<Identity> {
@@ -292,6 +292,17 @@ test("administration: base DN and filter, recorded as security events; switched 
   assert.equal((await contactsLdapStatus()).available, false);
   await assert.rejects(browseUnits(owner, pageId), /kein LDAP-Verzeichnis/);
   await saveContactsLdapSettings(admin, { enabled: true, filter: "" });
+});
+
+test("the connection test takes what the form holds, not what is stored", async () => {
+  assert.equal((await testContactsLdap()).ok, true);
+  assert.equal((await testContactsLdap({ baseDn: `ou=sales,${PEOPLE}` })).ok, true);
+  assert.equal((await testContactsLdap({ baseDn: `ou=nowhere,${BASE}` })).ok, false);
+  await assert.rejects(testContactsLdap({ baseDn: "nonsense" }), /Basis-DN/);
+  await assert.rejects(testContactsLdap({ filter: "(objectClass=person" }), /Filter/);
+  // An empty field stands for the environment's value, and nothing is stored.
+  assert.equal((await testContactsLdap({ baseDn: "" })).ok, true);
+  assert.equal((await contactsLdapStatus()).baseDnSource, "env");
 });
 
 /* ---------- Who may reach the directory ---------- */

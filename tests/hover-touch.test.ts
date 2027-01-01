@@ -42,3 +42,39 @@ test("#1354: what a (hover: hover) block hides stays shown where a touch screen 
   }
   assert.deepEqual(missing, [], "add `and (not (any-pointer: coarse))` to these queries");
 });
+
+// A finger has no hover: after a tap or the start of a scroll iOS keeps
+// `:hover` on whatever was touched last, so an entry of a menu one only
+// scrolled stayed grey. A rule that highlights under the pointer (colours,
+// borders, shadow, underline) stands in a `(hover: hover)` block, also when
+// it shares its selector with other states (`:is(:hover, :focus-visible)`);
+// the press itself answers through data-pressing (modules/ui/ui/touch-feedback.tsx).
+// Tools that only appear (opacity, display) may use `:hover` by touch.
+const HIGHLIGHT = /(?:^|;)\s*(?:background(?:-color)?|color|border(?:-(?:top|right|bottom|left))?(?:-color|-style)?|box-shadow|text-decoration(?:-color|-line)?|outline(?:-color)?|fill|stroke(?:-width)?)\s*:\s*(?!none\s*(?:;|$))/;
+function selectorsOf(list: string) {
+  const out = [""];
+  let depth = 0;
+  for (const c of list) {
+    if (c === "(" || c === "[") depth++;
+    if (c === ")" || c === "]") depth--;
+    if (c === "," && !depth) out.push("");
+    else out[out.length - 1] += c;
+  }
+  return out.map((s) => s.trim().replace(/\s+/g, " "));
+}
+const NOT = /:not\((?:[^()]|\([^()]*\))*\)/g;
+test("a highlight under the pointer never applies by touch", () => {
+  const found: string[] = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".css"))) {
+    let css = readFileSync(join(dir, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+    for (const { query, body } of mediaBlocks(css)) if (/hover/.test(query)) css = css.replace(body, body.replace(/[^\n]/g, " "));
+    for (const rule of css.matchAll(/([^{}]*:hover[^{}]*)\{([^{}]*)\}/g)) {
+      if (!HIGHLIGHT.test(rule[2])) continue;
+      const all = selectorsOf(rule[1]);
+      // `.selected, .selected:hover`: the look stays as it is under the pointer.
+      const hovers = all.filter((s) => s.replace(NOT, "").includes(":hover") && !all.includes(s.replace(":hover", "")));
+      if (hovers.length) found.push(`app/${file}:${css.slice(0, rule.index + rule[1].length).split("\n").length} ${hovers[0]}`);
+    }
+  }
+  assert.deepEqual(found, [], "put these rules into `@media (hover: hover) { … }`");
+});

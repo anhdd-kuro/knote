@@ -29,7 +29,6 @@ const NewChannelDialog = dynamic(() => loadView(() => import("./chat-dialogs").t
 const NewDirectDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.NewDirectDialog }))), { ssr: false });
 const StatusDialog = dynamic(() => loadView(() => import("./chat-dialogs").then((m) => ({ default: m.StatusDialog }))), { ssr: false });
 
-// A group of the overview: a space's channels, the direct messages.
 const GROUP_HEADING = cn("mx-0 mt-5 mb-1.5 text-sm wrap-anywhere text-muted-foreground");
 const GROUP_LIST = cn("m-0 list-none p-0");
 

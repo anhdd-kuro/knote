@@ -53,6 +53,7 @@ export type Field = {
   // "relation": "Filter beim Auswählen" (#1709, modules/database-model/relation-default-filter.ts)
   // – the conditions its picker opens with, on properties of the linked
   // database.
+  showWithSubPages?: boolean;
   pickerFilter?: import("@/modules/shared/picker-filter").PickerFilter;
   relationField?: string;
   rollupField?: string;
@@ -100,6 +101,7 @@ export type Field = {
   // "Pflichtfeld" (#443, modules/database-model/field-required.ts): new records get a value
   // where one can be found, and the value cannot be cleared.
   required?: boolean;
+  requiredWhen?: FilterGroup;
   // "url" and formulas with the format "Link": "Als Symbol" (#1079,
   // modules/database-model/cell-links.ts showsLinkIcon) – a small icon by the file type instead
   // of the address. Unset: the address as a link.
@@ -138,3 +140,20 @@ export type Row = {
   // light, which counts it down.
   sla?: import("./sla-schema").SlaStatus;
 };
+
+export type Filter = {
+  field: string;
+  op: (typeof import("@/modules/shared/filter-schema").filterOperators)[number];
+  value: string;
+  timeZone?: string;
+  days?: number;
+  // Several values (any_of, none_of, all_of) and the upper bound of between.
+  values?: string[];
+  to?: string;
+};
+export type FilterGroup = {
+  kind: "group";
+  join: "and" | "or";
+  rules: FilterNode[];
+};
+export type FilterNode = (Filter & { kind: "condition" }) | FilterGroup;

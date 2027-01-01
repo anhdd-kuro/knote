@@ -35,7 +35,7 @@ export const AI_BLOCKED_MESSAGE = "Diese Seite ist für die KI gesperrt.";
 
 // The targets of every block (a small table; by target, not by workspace).
 // A blocked space blocks its sub-spaces too (#818).
-export const allAiBlocks = async () => await withSubspaces(new Set((await orm.select({ target_id: aiBlocksTable.target_id }).from(aiBlocksTable)).map((r) => r.target_id)));
+export const allAiBlocks = async (moved?: Pick<import("@/modules/shared/types").Space, "id" | "parent_id">) => await withSubspaces(new Set((await orm.select({ target_id: aiBlocksTable.target_id }).from(aiBlocksTable)).map((r) => r.target_id)), moved);
 
 // Everything needed to judge many pages of one person at once.
 class AccessContext {

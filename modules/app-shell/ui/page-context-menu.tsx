@@ -120,11 +120,12 @@ export function PageContextMenu({
   showsWide,
   wideFromAbove,
   writesIn,
+  writesPage,
   protectPage,
 }: {
   safePadding: ReturnType<typeof safeCollisionPadding>;
-  pageMenu: { page: Page; x: number; y: number; today?: boolean; focusBack?: HTMLElement } | null;
-  setPageMenu: Dispatch<SetStateAction<{ page: Page; x: number; y: number; today?: boolean; focusBack?: HTMLElement } | null>>;
+  pageMenu: { page: Page; x: number; y: number; today?: boolean; favorite?: boolean; focusBack?: HTMLElement } | null;
+  setPageMenu: Dispatch<SetStateAction<{ page: Page; x: number; y: number; today?: boolean; favorite?: boolean; focusBack?: HTMLElement } | null>>;
   t: ReturnType<typeof useT>;
   todayFavoriteLabel: (journal: Page) => string;
   selectedPages: string[];
@@ -136,7 +137,7 @@ export function PageContextMenu({
   tooManyPages: boolean;
   setBulkTarget: Dispatch<SetStateAction<string>>;
   setBulkAsRecords: Dispatch<SetStateAction<boolean>>;
-  setBulkDialog: Dispatch<SetStateAction<"move" | "delete" | null>>;
+  setBulkDialog: Dispatch<SetStateAction<"move" | null>>;
   bulkPages: ReturnType<typeof usePageSelection>["bulkPages"];
   selectionMenuItems: ReturnType<typeof usePageSelection>["selectionMenuItems"];
   pageId: string | null;
@@ -173,6 +174,7 @@ export function PageContextMenu({
   wideFromAbove: ReadonlySet<string>;
   // Whether the person may make pages in that space.
   writesIn: (spaceId: string) => boolean;
+  writesPage: (page: Page) => boolean;
   // "Mit Passwort schützen" (page-lock-actions.tsx).
   protectPage: (page: Page) => Promise<void>;
 }) {
@@ -197,10 +199,12 @@ export function PageContextMenu({
             className="dropdown page-context-menu"
             onCloseAutoFocus={(event) => {
               const from = pageMenu.focusBack;
-              if (!from) return;
               event.preventDefault();
               requestAnimationFrame(() => {
-                if (document.activeElement === document.body && from.isConnected) from.focus();
+                if (document.activeElement && document.activeElement !== document.body) return;
+                const id = CSS.escape(pageMenu.page.id);
+                const row = pageMenu.today ? `[data-today-favorite="${id}"]` : pageMenu.favorite ? `#favorites-list [data-prefetch-page="${id}"]` : `[data-tree-id="${id}"]`;
+                (from?.isConnected ? from : document.querySelector<HTMLElement>(row))?.focus({ preventScroll: true });
               });
             }}
             align="start"
@@ -258,7 +262,7 @@ export function PageContextMenu({
                     </Dropdown.Item>
                     {selectionMenuItems()}
                     <Dropdown.Separator className="dropdown-separator" />
-                    <Dropdown.Item className="dropdown-item danger" disabled={bulkBusy || tooManyPages} onSelect={() => setBulkDialog("delete")}>
+                    <Dropdown.Item className="dropdown-item danger" disabled={bulkBusy || tooManyPages} onSelect={() => runWorkspaceAction(bulkPages("delete"))}>
                       <Trash />
                       {t("In den Papierkorb", "Move to trash")}
                     </Dropdown.Item>
@@ -347,7 +351,7 @@ export function PageContextMenu({
                     <LinkIcon />
                     {t("Link kopieren", "Copy link")}
                   </Dropdown.Item>
-                  {canCreate && (
+                  {writesPage(target) && (
                     <>
                       {!target.locked && !target.journal_date && (
                         <Dropdown.Item
@@ -393,7 +397,7 @@ export function PageContextMenu({
                       {t("Kommentare", "Comments")}
                     </Dropdown.Item>
                   )}
-                  {canCreate && (
+                  {writesPage(target) && (
                     <Dropdown.Item
                       className="dropdown-item danger"
                       disabled={!!target.locked}
@@ -418,7 +422,7 @@ export function PageContextMenu({
                   </PageMenu.First>
                   {/* Phones: how the page looks, a level of its own as in the
                       top bar's ⋯ menu; elsewhere "Icon ändern" is under "More". */}
-                  {canCreate && sheetMenus && (
+                  {writesPage(target) && sheetMenus && (
                     <PageMenu.Sub label={t("Darstellung & Layout", "Appearance & layout")} icon={<PaintBrush />} blocked={readOnlyHint(target, t)}>
                       <Dropdown.Item className="dropdown-item" onSelect={() => openThen(() => setIconPicker(true))}>
                         <Flag />
@@ -475,7 +479,7 @@ export function PageContextMenu({
                         </Dropdown.Item>
                       )
                     )}
-                    {writesIn(target.space_id) && (
+                    {writesIn(target.space_id) && writesPage(target) && (
                       <>
                         {sheetMenus && (
                           <Dropdown.Item className="dropdown-item" onSelect={() => addPage("document", target.id, target.space_id)}>
@@ -498,7 +502,7 @@ export function PageContextMenu({
                         {t("Exportieren", "Export")}
                       </Dropdown.Item>
                     )}
-                    {writesIn(target.space_id) && (
+                    {writesIn(target.space_id) && writesPage(target) && (
                       <>
                         {target.kind === "folder" && (
                           <Dropdown.Item className="dropdown-item" onSelect={() => runWorkspaceAction(downloadFolder(target.id))}>

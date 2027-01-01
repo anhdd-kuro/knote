@@ -74,12 +74,20 @@ async function commented(browser: Browser, info: TestInfo) {
   const ownerContext = await signedIn(browser, owner.token, mobile);
   const page = await ownerContext.newPage();
   try {
+    // Before the page loads: heard of later, the form moves from the passage to
+    // the panel, in the middle of writing or right after sending (#1249).
+    await send(page, { action: "profile.commentMargin", commentMargin: false });
     // The first visit makes the account's workspace.
     await page.goto(`${origin}/`);
     await expect(page.locator(".app-shell, main").first()).toBeVisible({ timeout: LOAD });
+    // Hydrated: the document is opened below by changing only the hash, and a
+    // hash changed while the first page still hydrates is undone by Next.js
+    // (as in instance-modules.spec.ts); the start page then stayed (#1249).
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __flowplanWorkspaceRenders?: number }).__flowplanWorkspaceRenders ?? -1), { timeout: LOAD })
+      .toBeGreaterThan(0);
     await expect.poll(async () => (await (await page.request.get(`${origin}/api/bootstrap`)).json()).workspace?.id, { timeout: LOAD }).toBeTruthy();
     const boot = await (await page.request.get(`${origin}/api/bootstrap`)).json();
-    await send(page, { action: "profile.commentMargin", commentMargin: false });
     const doc = await send(page, { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Bericht ${info.project.name}` });
     const db = await send(page, { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Aufgaben ${info.project.name}`, kind: "database" });
     const row = await send(page, { action: "row.create", pageId: db.id, cells: { title: "Angebot prüfen" } });

@@ -96,7 +96,7 @@ async function typeInto(selector: string, value: string) {
 
 const events = {
   events: { events: [], more: false }, sessions: [{ id: "one", name: "Ada", sessions: 1 }],
-  tokens: [], links: { published: [], shares: [] },
+  tokens: [], appPasswords: [], links: { published: [], shares: [] },
 };
 test("security confirmation failure and cancellation do not end sessions, and a refusal releases the button", async (t) => {
   win.location.hash = "#settings/instance/threats/events-sessions";
@@ -144,6 +144,10 @@ test("a refused block keeps its network, and a successful submission clears it o
   answer(blockPage);
   await mount(t, h(SecurityCenter));
   const network = await typeInto(".security-block-form input", "192.0.2.0/24");
+  await click("Block network");
+  assert.deepEqual(calls, ["/api/admin/security"]);
+  assert.equal(network.value, "192.0.2.0/24");
+  confirmAction = () => true;
   refuse("You cannot block your own network.");
   await click("Block network");
   assert.deepEqual(errors, ["You cannot block your own network."]);

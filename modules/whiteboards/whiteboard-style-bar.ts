@@ -12,28 +12,76 @@ const MARGIN = 8;
 const GAP = 6;
 
 // Above the selection if the bar fits there, else below its bottom edge.
-// When neither fits (a tall selection or a short board), the side with more
-// room; while a text is edited, its field (`focus`) is what has to stay
-// visible, so it is tried on its own before giving up on the selection.
-// Horizontally the bar starts at the selection's left edge and never runs
-// past the board's right edge.
+// `avoid` is the selection with the handles around it. When neither fits,
+// the bar goes to the board's top or bottom edge if it stays clear of the
+// elements themselves there (`element`, #1958) – it may lie on handles –,
+// else beside the selection (a tall element on a wide board). While a text
+// is edited, its field (`focus`) is what has to stay visible, so it is tried
+// on its own before giving up. When nothing fits (an element as large as the
+// board), the edge with more room.
+// Above and below, the bar starts at the selection's left edge and never
+// runs past the board's right edge.
 export function placeStyleBar(
   bar: { w: number; h: number },
-  board: { w: number; h: number },
+  // `free`: where a panel docked on the right starts (nothing goes beside
+  // the selection under it).
+  board: { w: number; h: number; free?: number },
   avoid: ScreenRect,
   focus?: ScreenRect | null,
+  element: ScreenRect = avoid,
 ) {
+  const bottomEdge = board.h - MARGIN - bar.h;
   const above = (r: ScreenRect) => r.top - GAP - bar.h;
   const below = (r: ScreenRect) => r.bottom + GAP;
-  const fit = (r: ScreenRect) =>
-    above(r) >= MARGIN ? above(r) : below(r) + bar.h <= board.h - MARGIN ? below(r) : null;
-  let top = fit(avoid) ?? (focus ? fit(focus) : null);
+  const moreAbove = (r: ScreenRect) => r.top >= board.h - r.bottom;
+  const fit = (r: ScreenRect) => (above(r) >= MARGIN ? above(r) : below(r) <= bottomEdge ? below(r) : null);
+  const atEdge = (r: ScreenRect) => {
+    const top = MARGIN + bar.h <= r.top ? MARGIN : null,
+      bottom = bottomEdge >= Math.max(MARGIN, r.bottom) ? bottomEdge : null;
+    return moreAbove(r) ? (top ?? bottom) : (bottom ?? top);
+  };
+  const beside = (r: ScreenRect) =>
+    r.right + GAP + bar.w <= (board.free ?? board.w) - MARGIN
+      ? r.right + GAP
+      : r.left - GAP - bar.w >= MARGIN
+        ? r.left - GAP - bar.w
+        : null;
+  let left = avoid.left;
+  let top = fit(avoid) ?? atEdge(element);
   if (top === null) {
-    const r = focus ?? avoid;
-    top = r.top >= board.h - r.bottom ? above(r) : below(r);
+    const side = beside(avoid) ?? beside(element);
+    if (side !== null) {
+      left = side;
+      top = element.top;
+    } else {
+      const r = focus ?? element;
+      top = (focus ? fit(focus) : null) ?? (moreAbove(r) ? above(r) : below(r));
+    }
   }
-  // On the board, its top edge first (a selection out of view, or no room).
-  top = Math.max(MARGIN, Math.min(top, board.h - MARGIN - bar.h));
-  const left = Math.max(MARGIN, Math.min(avoid.left, board.w - MARGIN - bar.w));
-  return { left: Math.round(left), top: Math.round(top) };
+  // On the board, its top left corner first (a selection out of view, or no room).
+  return {
+    left: Math.round(Math.max(MARGIN, Math.min(left, board.w - MARGIN - bar.w))),
+    top: Math.round(Math.max(MARGIN, Math.min(top, bottomEdge))),
+  };
+}
+
+// The compact layout (phones, small windows) keeps the bar in one row below
+// the corner buttons, centred. Where it would lie on the selected elements
+// there, it goes below them (#1958) – null: it stays, also when there is no
+// room below. `board.h` ends at the tools along the bottom.
+export function placeDockBar(
+  bar: { w: number; h: number; top: number },
+  board: { w: number; h: number },
+  avoid: ScreenRect,
+  element: ScreenRect,
+): number | null {
+  const left = (board.w - bar.w) / 2;
+  const covers =
+    element.top < bar.top + bar.h && element.bottom > bar.top && element.left < left + bar.w && element.right > left;
+  if (!covers) return null;
+  for (const r of [avoid, element]) {
+    const top = Math.max(bar.top, r.bottom + GAP);
+    if (top + bar.h <= board.h - MARGIN) return Math.round(top);
+  }
+  return null;
 }

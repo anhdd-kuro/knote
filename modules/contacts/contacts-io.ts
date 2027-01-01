@@ -15,7 +15,7 @@ import { requireUnlocked } from "@/modules/page-locks/page-locks";
 import { visibleRows } from "@/modules/record-access/row-access";
 import { replaceRowDocument } from "@/modules/document-model/row-document";
 import { requireRow } from "@/modules/record-access/require-row";
-import { assertFieldsWritable } from "@/modules/record-access/field-access";
+import { assertFieldsWritable, ruledFields } from "@/modules/record-access/field-access";
 import { visibleFields } from "@/modules/database-model/visible-fields";
 import { rowCreated } from "@/modules/workflows/automations";
 import { autoDatabaseSnapshot } from "@/modules/databases/database-operations";
@@ -121,6 +121,7 @@ export async function importVCards(user: Identity, pageId: string, text: string,
       result.companiesMissing = companies.missing;
     }
     let position = Date.now();
+    const ruled = await ruledFields(user, page, fields);
     for (const contact of contacts) {
       const cells = contactToCells({ ...contact, categories: contact.categories.filter((c) => !missing.includes(c)) }, fields);
       const company = companies?.ids.get(contact.org.trim());
@@ -155,7 +156,7 @@ export async function importVCards(user: Identity, pageId: string, text: string,
         id: rid,
         page_id: page.id,
         // An import: only properties the card does not carry get their default (#411).
-        cells: JSON.stringify(withDefaults(fields, deriveContactCells(fields, {}, cells, Object.keys(cells)), { creator: user.id, mode: "missing" })),
+        cells: JSON.stringify(withDefaults(ruled, deriveContactCells(fields, {}, cells, Object.keys(cells)), { creator: user.id, mode: "missing" })),
         position: position++,
         created_by: user.id,
         updated_by: user.id,

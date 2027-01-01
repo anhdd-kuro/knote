@@ -20,6 +20,7 @@ import {
 } from "@/modules/database-model/relative-dates";
 import { MovingDate } from "./moving-date";
 import { isMovingDate, movingDate } from "@/modules/database-model/moving-dates";
+import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { useFilterClock } from "./use-filter-clock";
 import { isDateValueType } from "@/modules/database-model/date-field-types";
 import { browserZone } from "@/modules/shared/date-values";
@@ -37,7 +38,6 @@ import {
   MAX_FILTER_NODES,
   movedByOperator,
   operatorNames,
-  operatorsFor,
   multiValueOperators,
   usesMovingDate,
   valuelessOperators,
@@ -53,11 +53,12 @@ import type {
   MemberProfile,
   View,
 } from "@/modules/shared/types";
+import { comparesText, conditionOperators, recordTitle, rollupChoices, rollupDatabase } from "@/modules/database-model/rollup-records";
 // A fresh condition on the first property (or the one named), with its first
 // operator.
-export function newFilterCondition(fields: Field[], fieldId?: string): Filter & { kind: "condition" } {
+export function newFilterCondition(fields: Field[], schemas?: Record<string, Field[]>, fieldId?: string): Filter & { kind: "condition" } {
   const field = fields.find((f) => f.id === fieldId) ?? fields[0],
-    op = operatorsFor(field)[0],
+    op = conditionOperators(field, { fields, schemas })[0],
     timeZone = conditionTimeZone({ op }, field, browserZone());
   return {
     kind: "condition",
@@ -69,9 +70,9 @@ export function newFilterCondition(fields: Field[], fieldId?: string): Filter & 
 }
 // "Add filter" in a column header's menu (#1793): the filters open with one
 // more condition, on that column.
-export function withStartCondition(group: FilterGroup, fields: Field[], start?: string): FilterGroup {
+export function withStartCondition(group: FilterGroup, fields: Field[], start?: string, schemas?: Record<string, Field[]>): FilterGroup {
   if (!start || filterNodeCount(group) >= MAX_FILTER_NODES) return group;
-  return { ...group, rules: [...group.rules, newFilterCondition(fields, start)] };
+  return { ...group, rules: [...group.rules, newFilterCondition(fields, schemas, start)] };
 }
 // Time zones for relative conditions: the browser's and UTC first.
 export function useTimeZones() {
@@ -94,7 +95,9 @@ export function useTimeZones() {
 export function FilterConditionFields({
   node,
   fields,
+  rows = null,
   related,
+  relatedSchemas,
   members,
   zones,
   filterNow,
@@ -105,15 +108,20 @@ export function FilterConditionFields({
 }: {
   node: Filter;
   fields: Field[];
+  // The view's records, for the ones a rollup lists (#2003,
+  // modules/database-model/rollup-records.ts); null while only some of them are loaded.
+  rows?: Row[] | null;
   related: Record<string, Pick<Row, "id" | "cells">[]>;
+  relatedSchemas?: Record<string, Field[]>;
   members: Pick<MemberProfile, "id" | "name">[];
   zones: string[];
   filterNow: number;
   patch: (values: Partial<Filter>) => void;
   remove?: ReactNode;
   compact?: boolean;
-  // How "Me" is offered where no view is saved (the relation picker).
-  meName?: string;
+  // How "Me" is offered where no view is saved (the relation picker); null:
+  // not at all (a rule that is the same for everyone).
+  meName?: string | null;
 }) {
   const t = useT();
   // Relative conditions and date conditions on date properties keep a time
@@ -135,7 +143,9 @@ export function FilterConditionFields({
     zoned = isZonedDateCondition(node, field) || moving,
     isEmpty = valuelessOperators.has(node.op),
     multi = multiValueOperators.has(node.op),
-    operators = operatorsFor(field);
+    records = { fields, related, schemas: relatedSchemas },
+    listed = rollupDatabase(field, records),
+    operators = conditionOperators(field, records);
   // "Dieser Eintrag" (#649): in a linked view in a record's content, a
   // relation to the record's database can stand for the record the view
   // sits in. Elsewhere a condition that has it keeps showing it.
@@ -152,7 +162,11 @@ export function FilterConditionFields({
         ]
       : [];
   const choices =
-    field?.type === "relation"
+    field && listed
+      ? comparesText(node)
+        ? null
+        : rollupChoices(field, node, rows, records).map((r) => ({ value: r.id, name: recordTitle(r, listed, relatedSchemas) || t("Ohne Titel", "Untitled") }))
+      : field?.type === "relation"
       ? [
           ...selfChoice,
           ...(related[field.relationPage || ""] || []).map((r) => ({
@@ -163,7 +177,7 @@ export function FilterConditionFields({
       : field && ["select", "multiselect"].includes(field.type)
         ? (field.options || []).map((value) => ({ value, name: value }))
         : field && ["person", "created_by", "updated_by"].includes(field.type)
-          ? [{ value: ME_FILTER, name: meName ?? t("Ich (wer die Ansicht ansieht)", "Me (whoever views it)") }, ...members.map((m) => ({ value: m.id, name: m.name }))]
+          ? [...(meName === null ? [] : [{ value: ME_FILTER, name: meName ?? t("Ich (wer die Ansicht ansieht)", "Me (whoever views it)") }]), ...members.map((m) => ({ value: m.id, name: m.name }))]
           : field?.type === "checkbox"
             ? [
                 { value: "true", name: t("Abgehakt", "Checked") },
@@ -193,7 +207,7 @@ export function FilterConditionFields({
             const f = fields.find((f) => f.id === e.target.value);
             patch({
               field: e.target.value,
-              op: operatorsFor(f)[0],
+              op: conditionOperators(f, records)[0],
               value: "",
               timeZone: undefined,
               days: undefined,
@@ -222,9 +236,12 @@ export function FilterConditionFields({
             if (!op) return;
             // A period and a moving date turn into each other (#1863).
             const moved = movedByOperator(node, op),
-              value = moved?.value ?? node.value;
+              // A text typed for a rollup of records names none of them.
+              typed = !!listed && comparesText(node) && !comparesText({ op, value: "" }),
+              value = typed ? "" : (moved?.value ?? node.value);
             patch({
               op,
+              ...(typed && { value }),
               values: multiValueOperators.has(op)
                 ? node.values || (value ? [value] : [])
                 : undefined,
@@ -436,9 +453,15 @@ export default function DatabaseFilterEditor<SaveResult>({
   editable,
   onSave,
   onClose,
+  onDirty,
   me,
   start,
+  partial,
+  rule = false,
 }: {
+  // The conditions of a required property (#1953,
+  // modules/databases/ui/field-required.tsx) instead of a view's filters.
+  rule?: boolean;
   view: View;
   version: number;
   fields: Field[];
@@ -449,14 +472,17 @@ export default function DatabaseFilterEditor<SaveResult>({
   editable: boolean;
   onSave: (group: FilterGroup, version: number) => Promise<SaveResult>;
   onClose: () => void;
+  onDirty?: (dirty: boolean) => void;
   // The reader: "Ich" in person filters (modules/database-model/me-filter.ts).
   me?: string;
   // Opens with a new condition on this property (#1793).
   start?: string;
+  // Only some of the records are loaded (a large database).
+  partial?: boolean;
 }) {
   const t = useT();
   const [edit, setEdit] = useState<{ draft: FilterGroup; version: number } | null>(() =>
-    start ? { draft: withStartCondition(effectiveFilterGroup(view), fields, start), version } : null,
+    start ? { draft: withStartCondition(effectiveFilterGroup(view), fields, start, relatedSchemas), version } : null,
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -464,6 +490,9 @@ export default function DatabaseFilterEditor<SaveResult>({
   const saved: FilterGroup = useMemo<FilterGroup>(() => JSON.parse(remote), [remote]);
   const draft = edit?.draft ?? saved;
   const baseVersion = edit?.version ?? version;
+  // The condition it opened with is no change of theirs yet.
+  const [opened] = useState(() => JSON.stringify(draft));
+  useReportDirty(edit !== null && !busy && JSON.stringify(draft) !== opened, onDirty);
   const stale = version !== baseVersion;
   const draftValidation = filterGroupSchema.safeParse(draft);
   const count = filterCount(draft),
@@ -522,10 +551,13 @@ export default function DatabaseFilterEditor<SaveResult>({
         <FilterConditionFields
           node={node}
           fields={fields}
+          rows={partial ? null : rows}
           related={related}
+          relatedSchemas={relatedSchemas}
           members={members}
           zones={zones}
           filterNow={filterNow}
+          meName={rule ? null : undefined}
           patch={(values) => patch(path, values)}
           remove={
             <button
@@ -545,7 +577,9 @@ export default function DatabaseFilterEditor<SaveResult>({
     const depth = path.length + 1,
       label = path.length
         ? t(`Filtergruppe ${path.map((i) => i + 1).join(".")}`, `Filter group ${path.map((i) => i + 1).join(".")}`)
-        : t("Alle Filter", "All filters");
+        : rule
+          ? t("Bedingungen", "Conditions")
+          : t("Alle Filter", "All filters");
     return (
       <fieldset
         className="advanced-filter-group min-w-[0]"
@@ -581,7 +615,9 @@ export default function DatabaseFilterEditor<SaveResult>({
         </div>
         {node.rules.length === 0 && (
           <p className="muted">
-            {t("Diese Gruppe enthält noch keine Bedingungen und schränkt die Ergebnisse nicht ein.", "This group has no conditions yet and does not limit the results.")}
+            {rule && !path.length
+              ? t("Ohne Bedingung ist die Eigenschaft in jedem Eintrag Pflicht.", "Without a condition the property is required in every record.")
+              : t("Diese Gruppe enthält noch keine Bedingungen und schränkt die Ergebnisse nicht ein.", "This group has no conditions yet and does not limit the results.")}
           </p>
         )}
         {node.rules.map((rule, index) =>
@@ -601,7 +637,7 @@ export default function DatabaseFilterEditor<SaveResult>({
                       ...n,
                       rules: [
                         ...n.rules,
-                        newFilterCondition(fields),
+                        newFilterCondition(fields, relatedSchemas),
                       ],
                     }
                   : n,
@@ -625,7 +661,7 @@ export default function DatabaseFilterEditor<SaveResult>({
                         {
                           kind: "group",
                           join: node.join === "and" ? "or" : "and",
-                          rules: [newFilterCondition(fields)],
+                          rules: [newFilterCondition(fields, relatedSchemas)],
                         },
                       ],
                     }
@@ -643,7 +679,9 @@ export default function DatabaseFilterEditor<SaveResult>({
   return (
     <div className="advanced-filter-editor min-w-[0]">
       <p className="muted">
-        {t("Bedingungen und Gruppen kombinieren. Änderungen werden mit „Anwenden“ gespeichert.", "Combine conditions and groups. Changes are saved with “Apply”.")}
+        {rule
+          ? t("Die Eigenschaft ist nur in Einträgen Pflicht, die zu diesen Bedingungen passen. Gespeichert wird mit der Eigenschaft.", "The property is required only in records that match these conditions. They are saved with the property.")
+          : t("Bedingungen und Gruppen kombinieren. Änderungen werden mit „Anwenden“ gespeichert.", "Combine conditions and groups. Changes are saved with “Apply”.")}
       </p>
       <div className="filter-preview p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-12)] [background:var(--blue-light)] rounded-[theme(--spacing-fixed-6)] text-primary" role="status">
         {rows.length === 1 ? t(`${preview} von 1 Eintrag passt`, `${preview} of 1 record matches`) : t(`${preview} von ${rows.length} Einträgen passen`, `${preview} of ${rows.length} records match`)} · {counted(t, "conditions", count)}
@@ -681,7 +719,7 @@ export default function DatabaseFilterEditor<SaveResult>({
             setEdit({ draft: { kind: "group", join: "and", rules: [] }, version: baseVersion });
           }}
         >
-          {t("Alle Filter entfernen", "Remove all filters")}
+          {rule ? t("Alle Bedingungen entfernen", "Remove all conditions") : t("Alle Filter entfernen", "Remove all filters")}
         </button>
         <button type="button" className="button" onClick={onClose}>
           {editable ? t("Abbrechen", "Cancel") : t("Schließen", "Close")}

@@ -1086,7 +1086,7 @@ export function InkLayer({
   return (
     <div
       ref={attachLayer}
-      className="ink-layer"
+      className="ink-layer pointer-coarse:[&_.ink-selection-bar_button:not(:where(.ink-menu_*))]:flex-none pointer-coarse:[&_.ink-selection-bar_button:not(:where(.ink-menu_*))]:size-(--control-touch) pointer-coarse:[&_.ink-selection-bar_.ink-selection-style]:w-(--control-touch)"
       data-editing={active ? "true" : undefined}
       data-tool={active ? editor?.tool : undefined}
       data-page={page}
@@ -1173,6 +1173,7 @@ export function InkLayer({
           editor={editor}
           page={page}
           size={size}
+          scale={scale}
           box={selectionBox}
           items={shown.filter((i) => selected.ids.includes(i.id))}
           onConvert={onConvert}

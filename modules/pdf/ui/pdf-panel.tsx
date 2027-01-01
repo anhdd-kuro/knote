@@ -13,6 +13,7 @@ import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore } f
 import { errorMessage } from "@/modules/platform/error-message";
 import { useEventListener } from "@/modules/ui/ui/browser-effects";
 import { useSubscription } from "@/modules/ui/ui/effects";
+import { createPortal } from "react-dom";
 import {
   ArrowSquareOut,
   ArrowsOut,
@@ -38,7 +39,8 @@ import { renameFileAsk, useFileRename } from "@/modules/files/ui/file-rename";
 import { SidePanel } from "@/modules/settings-kit/ui/side-panel";
 import { useInkShortcuts, setPanelInkFocus } from "@/modules/notebooks/ui/ink/use-ink-editor";
 import { loadPdf, openPdf, type PdfDocument } from "@/modules/ui/ui/pdf-loader";
-import { AnnotateBar, currentPageOf, PAGE_SELECTOR, PdfNotice, scrollToPage, scrollToPlace, useFirstPageSize, usePdfAnnotations, ViewerPage } from "./pdf-annotations";
+import { AnnotateBar, PAGE_SELECTOR, PdfNotice, scrollToPage, scrollToPlace, useFirstPageSize, usePdfAnnotations, ViewerPage, AnnotatedDownload } from "./pdf-annotations";
+import { currentPageOf } from "@/modules/pdf/pdf-current-page";
 import { usePinchZoom } from "@/modules/notebooks/ui/use-pinch-zoom";
 import { PDF_CONTENTS, PdfOutlineList, PdfPageLinks, usePdfOutline } from "@/modules/ui/ui/pdf-links";
 import type { PdfPlace } from "@/modules/shared/pdf-links";
@@ -190,7 +192,9 @@ function useClipTargetPresent() {
   return useSyncExternalStore(onClipTargets, () => !!clipTarget(), () => false);
 }
 
-function PdfPanelDocument({ src, title, page, request }: { src: string; title: string; page?: number; request: number }) {
+// `bar`: the place in the panel's head for the download with annotations,
+// which are known only here.
+function PdfPanelDocument({ src, title, page, request, bar }: { src: string; title: string; page?: number; request: number; bar: HTMLElement | null }) {
   const t = useT();
   const remembered = places.get(src);
   const [doc, setDoc] = useState<PdfDocument | null>(null);
@@ -365,6 +369,7 @@ function PdfPanelDocument({ src, title, page, request }: { src: string; title: s
   );
   return (
     <div className="pdf-panel flex min-h-0 flex-1 flex-col" data-pdf-panel={src}>
+      {bar && createPortal(<AnnotatedDownload ann={ann} doc={doc} size={17} />, bar)}
       {modes}
       {annotating && <AnnotateBar ann={ann} />}
       {mode === "clip" && !region && (
@@ -429,6 +434,7 @@ export default function PdfPanel({ src, title: given, page, request, onClose }: 
   const renamable = useFileRename(src);
   const [renamed, setRenamed] = useState<{ src: string; name: string } | null>(null);
   const title = renamed?.src === src ? renamed.name : given;
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   return (
     <SidePanel
       kind="pdf"
@@ -444,6 +450,7 @@ export default function PdfPanel({ src, title: given, page, request, onClose }: 
           <a className="icon-button" href={src} download={title || "document.pdf"} aria-label={t("Herunterladen", "Download")} title={t("Original herunterladen", "Download the original")}>
             <DownloadSimple size={17} />
           </a>
+          <span className="pdf-panel-bar" ref={setBar} />
           {renamable?.canRename && (
             <button
               type="button"
@@ -476,7 +483,7 @@ export default function PdfPanel({ src, title: given, page, request, onClose }: 
       }
       onClose={onClose}
     >
-      <PdfPanelDocument key={src} src={src} title={title} page={page} request={request} />
+      <PdfPanelDocument key={src} src={src} title={title} page={page} request={request} bar={bar} />
     </SidePanel>
   );
 }

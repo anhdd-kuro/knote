@@ -7,16 +7,19 @@
 // in a new tab without the opener or referrer.
 import { htmlElementOf } from "@/modules/ui/dom-target";
 import { useSubscription } from "@/modules/ui/ui/effects";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowSquareOut } from "@phosphor-icons/react";
 import "@/modules/ui/ui/link-question.css";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { openModal } from "./layer-host";
 import { linkLabel } from "@/modules/shared/pdf-links";
 
 export function LinkQuestion({ url, onClose }: { url: string; onClose: () => void }) {
   const t = useT();
   const id = useId();
+  // In an open dialog (a record): beside it the question took no clicks.
+  const [host] = useState(() => openModal() ?? document.body);
   const box = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -48,7 +51,7 @@ export function LinkQuestion({ url, onClose }: { url: string; onClose: () => voi
   const label = linkLabel(url);
   const mail = url.startsWith("mailto:");
   return createPortal(
-    <div className="link-question-scrim position-fixed inset-[0] z-[calc(var(--z-viewer)+10)] flex items-center justify-center p-fixed-16 [background:theme(--color-link-confirm-backdrop)]" onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="link-question-scrim position-fixed inset-[0] z-[calc(var(--z-viewer)+10)] flex items-center justify-center p-fixed-16 [background:theme(--color-link-confirm-backdrop)]" data-layer="" data-sheet-no-drag="" onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={box} className="link-question" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-text`} aria-describedby={`${id}-url`}>
         <p id={`${id}-text`} className="link-question-text m-[0_0_theme(--spacing-fixed-6)] [font-weight:600] wrap-anywhere">
           {mail ? t(`E-Mail schreiben an ${label}?`, `Write an e-mail to ${label}?`) : t(`Link öffnen: ${label}?`, `Open link: ${label}?`)}
@@ -67,6 +70,6 @@ export function LinkQuestion({ url, onClose }: { url: string; onClose: () => voi
         </div>
       </div>
     </div>,
-    document.body,
+    host,
   );
 }

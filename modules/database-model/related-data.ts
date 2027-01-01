@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { visibleRows } from "@/modules/record-access/row-access";
 import { unwritableFieldIds } from "@/modules/record-access/field-access";
 import { visibleFields } from "@/modules/database-model/visible-fields";
@@ -20,19 +21,25 @@ import type { Field, Identity, Page, Row } from "@/modules/shared/types";
 async function databaseFields(pageId: string): Promise<{ fields: string } | undefined> {
   return (await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).limit(1))[0];
 }
-// Every record of a database, cells as stored, in position order.
-// Raw: the whole row, read as a Row (columns the schema does not list reach the response).
-async function databaseRows(pageId: string) {
-  return all<Row & { cells: string }>("SELECT * FROM rows WHERE page_id=? ORDER BY position", pageId);
-}
 async function recordCount(pageId: string) {
   return Number((await all<{ n: number }>("SELECT count(*) AS n FROM rows WHERE page_id=?", pageId))[0]?.n || 0);
 }
 
+// A record's columns but its text (`content`): nothing here reads that of a
+// related record, and it is most of what a long one weighs.
+export const RECORD_COLUMNS = "id,page_id,cells,position,created_at,updated_at,created_by,updated_by,version,icon,cover,recurrence,number,access,repeat";
+type StoredRow = Omit<Row, "cells" | "content"> & { cells: string };
+const parsed = (rows: StoredRow[]) => rows.map((r): Row => ({ ...r, cells: JSON.parse(r.cells) }));
+// Every record of a database this person may see, without its text. Cells
+// parsed before the hidden ones are left out (stripCells would otherwise
+// parse and serialise each record once more).
+export const readableRecords = async (user: Identity, page: Page): Promise<Row[]> =>
+  await visibleRows(user, page, parsed(await all<StoredRow>(`SELECT ${RECORD_COLUMNS} FROM rows WHERE page_id=? ORDER BY position`, page.id)));
+
 // Load only databases this user can read. No server-computed value may bypass that graph.
-// `rootRows: false`: the caller has the root database's own records already
-// (they come back as an empty list instead of being read a second time).
-export async function relatedData(user: Identity, root: Page, options: { rootRows?: boolean } = {}) {
+// Every database reachable through relations, whole: for exports. What a
+// view or a query computes needs less: relatedForQuery(), relatedForRows().
+export async function relatedData(user: Identity, root: Page) {
   const related: Record<string, Row[]> = {},
     relatedSchemas: Record<string, Field[]> = {};
   const pending = [root.id],
@@ -54,16 +61,7 @@ export async function relatedData(user: Identity, root: Page, options: { rootRow
     if (!raw) continue;
     const fields: Field[] = JSON.parse(raw.fields);
     relatedSchemas[pageId] = await visibleFields(user, page, fields);
-    // Cells parsed before the hidden ones are left out (stripCells would
-    // otherwise parse and serialise each record once more).
-    related[pageId] =
-      pageId === root.id && options.rootRows === false
-        ? []
-        : (await visibleRows(
-            user,
-            page,
-            (await databaseRows(pageId)).map((r): Row => ({ ...r, cells: JSON.parse(r.cells) })),
-          ));
+    related[pageId] = await readableRecords(user, page);
     for (const field of fields)
       if (field.type === "relation" && field.relationPage)
         pending.push(field.relationPage);
@@ -117,13 +115,21 @@ export async function rollupSchemas(user: Identity, root: Page, fields: Field[],
   return schemas;
 }
 const linkedRowsSql = () =>
-  sql.name === "sqlite" ? `SELECT rows.* FROM ${sql.jsonValues()} link CROSS JOIN rows ON rows.id=link.value` : `SELECT * FROM rows WHERE id IN ${sql.jsonValues()}`;
+  sql.name === "sqlite" ? `SELECT ${RECORD_COLUMNS.split(",").map((column) => `rows.${column}`).join(",")} FROM ${sql.jsonValues()} link CROSS JOIN rows ON rows.id=link.value` : `SELECT ${RECORD_COLUMNS} FROM rows WHERE id IN ${sql.jsonValues()}`;
 const WORKED_OUT = new Set<Field["type"]>(["formula", "rollup", "progress"]);
 // What the computed properties of a few records need (#1726, workflows):
 // only the records they link to, followed through the rollups and formulas
 // read there, as the person may see them. A database without rollups or
 // progress costs no query. Not readable: no entry, the value is #ACCESS.
-export async function relatedForRows(user: Identity, root: Page, fields: Field[], rows: readonly Pick<Row, "id" | "cells">[]): Promise<{ related: Record<string, Row[]>; relatedSchemas: Record<string, Field[]> }> {
+// `only`: these computed properties, not all of them; `named`: relations
+// whose records are needed for their names, too.
+export async function relatedForRows(
+  user: Identity,
+  root: Page,
+  fields: Field[],
+  rows: readonly Pick<Row, "id" | "cells">[],
+  { only, named = [] }: { only?: ReadonlySet<string>; named?: readonly Field[] } = {},
+): Promise<{ related: Record<string, Row[]>; relatedSchemas: Record<string, Field[]> }> {
   type Some = Pick<Row, "id" | "cells">;
   const relatedSchemas: Record<string, Field[]> = {};
   const loaded = new Map<string, { rows: Map<string, Row>; asked: Set<string>; whole: boolean }>();
@@ -140,21 +146,28 @@ export async function relatedForRows(user: Identity, root: Page, fields: Field[]
       let missing = ids && [...new Set(ids)].filter((id) => !store.asked.has(id));
       if (missing && missing.length > 500 && missing.length * 2 > (await recordCount(databaseId))) missing = null;
       const parsed: Row[] = [];
-      const read = (raw: (Row & { cells: string })[]) => {
+      const read = (raw: StoredRow[]) => {
         for (const r of raw) parsed.push({ ...r, cells: JSON.parse(r.cells) });
       };
       if (!missing) {
         store.whole = true;
-        read(await all<Row & { cells: string }>("SELECT * FROM rows WHERE page_id=?", databaseId));
+        read(await all<StoredRow>(`SELECT ${RECORD_COLUMNS} FROM rows WHERE page_id=?`, databaseId));
       } else if (missing.length) {
         for (const id of missing) store.asked.add(id);
-        read((await all<Row & { cells: string }>(linkedRowsSql(), JSON.stringify(missing))).filter((r) => r.page_id === databaseId));
+        read((await all<StoredRow>(linkedRowsSql(), JSON.stringify(missing))).filter((r) => r.page_id === databaseId));
       }
       if (parsed.length) for (const r of await visibleRows(user, schema.page, parsed)) store.rows.set(r.id, r);
     }
     return { fields: schema.fields, rows: ids ? [...new Set(ids)].flatMap((id) => store.rows.get(id) ?? []) : [...store.rows.values()] };
   }
-  for (const field of fields) if (field.type === "rollup" || field.type === "progress") work.push({ databaseId: root.id, fields, field, rows });
+  const linkedBy = (field: Field, of: readonly Some[]) => of.flatMap((r) => {
+    const ids = r.cells[field.id];
+    return Array.isArray(ids) ? ids.filter(isCellText) : [];
+  });
+  const computes = computesAll(fields, only);
+  for (const field of fields)
+    if ((field.type === "rollup" || field.type === "progress") && (computes || only!.has(field.id))) work.push({ databaseId: root.id, fields, field, rows });
+  for (const field of named) if (field.type === "relation" && field.relationPage) await load(field.relationPage, linkedBy(field, rows));
   // Each property of a record once: rollups may lead back in a circle.
   const done = new Set<string>();
   while (work.length) {
@@ -171,21 +184,12 @@ export async function relatedForRows(user: Identity, root: Page, fields: Field[]
     } else if (field.type === "rollup") {
       const relation = own.find((f) => f.id === field.relationField && f.type === "relation");
       if (!relation?.relationPage) continue;
-      const linked = await load(
-        relation.relationPage,
-        open.flatMap((r) => {
-          const ids = r.cells[relation.id];
-          return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
-        }),
-      );
+      const linked = await load(relation.relationPage, linkedBy(relation, open));
       const target = linked?.fields.find((f) => f.id === field.rollupField);
       if (linked && target && WORKED_OUT.has(target.type)) work.push({ databaseId: relation.relationPage, fields: linked.fields, field: target, rows: linked.rows });
       // The records a listed relation points to, for their names (#1945).
       if (linked && target?.type === "relation" && target.relationPage && listsValues(field))
-        await load(target.relationPage, linked.rows.flatMap((r) => {
-            const ids = r.cells[target.id];
-            return Array.isArray(ids) ? ids.filter((v): v is string => isCellText(v)) : [];
-          }));
+        await load(target.relationPage, linkedBy(target, linked.rows));
     }
   }
   const related: Record<string, Row[]> = {};
@@ -201,14 +205,24 @@ export async function relatedForRows(user: Identity, root: Page, fields: Field[]
 // – followed through formulas and rollups of the related database, as
 // modules/database-model/database.ts computedCells() does, into further databases only where a
 // rollup leads there. The root database's own records come separately
-// (pageContent: `rows`), its entry stays empty as with relatedData(…,
-// { rootRows: false }).
+// (pageContent: `rows`), its entry stays empty. Exports keep relatedData().
 const ALL = Symbol("all");
 // `ownRows`: a relation of the view leads back into this database (a
 // relation to itself, or a rollup of a related database over its relation
 // back here) – its computed cells need every record of this database, so a
 // large one is not loaded in windows (modules/api/row-window.ts).
-export async function relatedForView(user: Identity, root: Page): Promise<{ related: Record<string, Row[]>; relatedSchemas: Record<string, Field[]>; ownRows: boolean }> {
+// `wanted`: only what these properties of the database show or compute.
+// `tags`: a refresh of the app, which has the related records already and
+// nearly always unchanged. `cursorOf` is the state of a database's records
+// for this person (modules/databases/row-delta.ts rowsCursor); with what is sent of each
+// record it gives the database's tag (`relatedTags`). A database whose tag
+// the tab `known`s is not read, and missing in `related`.
+export type RelatedTags = { cursorOf: (page: Page) => Promise<string>; known: ReadonlySet<string> };
+export async function relatedForView(
+  user: Identity,
+  root: Page,
+  options: { fields?: Field[]; wanted?: ReadonlySet<string>; tags?: RelatedTags } = {},
+): Promise<{ related: Record<string, Row[]>; relatedSchemas: Record<string, Field[]>; relatedTags?: Record<string, string>; ownRows: boolean }> {
   const related: Record<string, Row[]> = {},
     relatedSchemas: Record<string, Field[]> = {};
   let ownRows = false;
@@ -240,10 +254,15 @@ export async function relatedForView(user: Identity, root: Page): Promise<{ rela
       if (relation?.relationPage === root.id) ownRows = true;
     } else if (field.type === "progress") work.push([databaseId, ALL]);
   };
-  for (const field of own.fields) {
-    if (field.type === "relation" && field.relationPage) work.push([field.relationPage, "title"]);
-    if (field.type === "relation" && field.relationPage === root.id) ownRows = true;
-    if (field.type === "rollup") expand(own.fields, root.id, field);
+  const { fields: ownFields = own.fields, wanted: asked, tags } = options;
+  const relatedTags: Record<string, string> = {};
+  const computes = computesAll(ownFields, asked);
+  for (const field of ownFields) {
+    if (field.type === "relation" && field.relationPage && (!asked || asked.has(field.id))) {
+      work.push([field.relationPage, "title"]);
+      if (field.relationPage === root.id) ownRows = true;
+    }
+    if (field.type === "rollup" && (computes || asked?.has(field.id))) expand(ownFields, root.id, field);
   }
   while (work.length) {
     const [databaseId, wanted, shown] = work.shift()!;
@@ -279,10 +298,17 @@ export async function relatedForView(user: Identity, root: Page): Promise<{ rela
     // (Created time, Edited by, the ticket id …): of 50,000 related records
     // they were about half of what opening the database sent.
     const columns = cells === ALL ? null : recordColumns(fields, cells);
+    if (tags) {
+      // Before the records: a change after it comes with the next refresh.
+      const parts = [await tags.cursorOf(page), RECORD_COLUMNS, columns, cells === ALL ? null : [...cells].sort()];
+      const tag = createHash("sha256").update(JSON.stringify(parts)).digest("base64url").slice(0, 16);
+      relatedTags[databaseId] = tag;
+      if (tags.known.has(tag)) continue;
+    }
     related[databaseId] = (await visibleRows(
       user,
       page,
-      (await databaseRows(databaseId)).map(({ content: _content, cells: raw, ...r }) => {
+      (await all<StoredRow>(`SELECT ${RECORD_COLUMNS} FROM rows WHERE page_id=? ORDER BY position`, databaseId)).map(({ cells: raw, ...r }) => {
         const all: Row["cells"] = JSON.parse(raw);
         if (cells === ALL) return { ...r, cells: all };
         const some: Row["cells"] = {};
@@ -291,7 +317,21 @@ export async function relatedForView(user: Identity, root: Page): Promise<{ rela
       }),
     )).map((r) => (columns ? slimRelated(r, columns) : r));
   }
-  return { related, relatedSchemas, ownRows };
+  return { related, relatedSchemas, ...(!!tags && { relatedTags }), ownRows };
+}
+// A formula among the wanted properties may read any of the others.
+const computesAll = (fields: Field[], wanted?: ReadonlySet<string>) => !wanted || fields.some((f) => f.type === "formula" && wanted.has(f.id));
+// The same for a query on the server that computes, filters, sorts or
+// searches every record of the database: with its own records where a
+// relation leads back to them or subtask progress counts them. Only
+// databases these properties read, not all that relations reach.
+export async function relatedForQuery(user: Identity, root: Page, fields: Field[], wanted?: ReadonlySet<string>): Promise<{ related: Record<string, Row[]>; relatedSchemas: Record<string, Field[]> }> {
+  const { ownRows, related, relatedSchemas } = await relatedForView(user, root, { fields, wanted });
+  const data = { related, relatedSchemas };
+  const computes = computesAll(fields, wanted);
+  if (data.relatedSchemas[root.id] && (ownRows || fields.some((f) => f.type === "progress" && (computes || wanted!.has(f.id)))))
+    data.related[root.id] = await readableRecords(user, root);
+  return data;
 }
 // The databases these properties relate to in which this person may create a
 // record from its title alone – the relation picker offers "+ Create …" there

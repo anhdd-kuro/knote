@@ -2,6 +2,7 @@ import type { ComposerPage } from "@/modules/chat/ui/chat-composer";
 import type { MediaPick } from "@/modules/files/ui/media-picker";
 
 export type ChatContext = {
+  onOtherWorkspace?: (workspaceId: string) => void;
   workspaceId: string;
   me: { id: string; name: string };
   // The workspace's members (guests marked: they have no chat).

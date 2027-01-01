@@ -18,6 +18,7 @@ import { printPage } from "@/modules/ui/ui/print-page";
 import { planSlides } from "@/modules/documents/slides";
 import { desktopApp } from "@/modules/ui/native-app";
 import { applyTheme, syncThemeColor } from "@/modules/appearance/theme";
+import { useDialogFocus } from "@/modules/ui/ui/dialog-focus";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 
 // The slides and the messages with the presenter view are in modules/ui/ui/presenter-channel.ts
@@ -109,6 +110,7 @@ export function Presentation({ html, title, onClose, onShow }: { html: string; t
   const currentSlide = useEffectEvent(() => index);
   const goFromEvent = useEffectEvent(go);
   const closePresentation = useEffectEvent(onClose);
+  useDialogFocus(root);
   // Full screen while the browser allows it; leaving it ends the presentation.
   useSubscription(() => {
     const el = root.current;
@@ -116,7 +118,6 @@ export function Presentation({ html, title, onClose, onShow }: { html: string; t
       if (!full) closePresentation();
     });
     enterFullscreen(el);
-    el?.focus();
     return () => {
       unwatch();
       leaveFullscreen(document);

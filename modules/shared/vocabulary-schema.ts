@@ -6,6 +6,7 @@ import { OPTION_COLORS } from "./option-colors";
 import { DEFAULT_VOCABULARY_STYLE, VOCABULARY_LIMITS, VOCABULARY_STYLES } from "./vocabulary-mark";
 
 export const vocabularySchema = z.object({
+  plural: z.boolean().optional(),
   style: z.enum(VOCABULARY_STYLES).default(DEFAULT_VOCABULARY_STYLE),
   // One of the option colours; none: the quiet grey of secondary text.
   color: z.enum(OPTION_COLORS).optional(),

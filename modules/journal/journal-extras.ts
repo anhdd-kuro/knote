@@ -327,11 +327,24 @@ export async function saveDayEntry(journal: Page, day: Page, input: Parameters<t
 
 // ---- Overview ----
 
+// The first words of a day with its page links as a reader sees them
+// (`label`): only a beginning of the text long enough for them is labelled.
+const DAY_EXCERPT = 160;
+export async function dayExcerpt(html: string, label: (html: string) => Promise<string>) {
+  for (let length = 500; ; length *= 4) {
+    // Cut after a paragraph: never within a tag or a link.
+    const end = length < html.length ? html.indexOf("</p>", length) : -1;
+    const text = plainText(await label(end < 0 ? html : html.slice(0, end + 4)));
+    if (end < 0 || text.length > DAY_EXCERPT) return excerpt(text, DAY_EXCERPT);
+  }
+}
 // The days with what the journal page shows about them: trackers, place,
-// first photo, number of words.
-export async function journalDayDetails(user: Identity, journalId: string) {
-  return await mapAsync(
-    await orm
+// first photo, number of words. `limit`: only the latest ones.
+export async function journalDayDetails(user: Identity, journalId: string, limit?: number) {
+  // One reader for all days: a page linked on many of them is asked for once.
+  const { memberLabels, withLinkLabels } = await import("@/modules/document-model/link-labels-server");
+  const read = memberLabels(user);
+  const query = orm
       .select({
         id: pagesTable.id,
         title: pagesTable.title,
@@ -347,7 +360,9 @@ export async function journalDayDetails(user: Identity, journalId: string) {
       .leftJoin(documentsTable, eq(documentsTable.page_id, pagesTable.id))
       .leftJoin(journalEntriesTable, eq(journalEntriesTable.page_id, pagesTable.id))
       .where(and(eq(pagesTable.parent_id, journalId), isNotNull(pagesTable.journal_date), isNull(pagesTable.deleted_at)))
-      .orderBy(desc(pagesTable.journal_date)),
+      .orderBy(desc(pagesTable.journal_date));
+  return await mapAsync(
+    await (limit === undefined ? query : query.limit(limit)),
     async ({ html, data, place, ...day }) => {
     let values: Record<string, number | boolean> = {};
     try {
@@ -357,9 +372,9 @@ export async function journalDayDetails(user: Identity, journalId: string) {
       ...day,
       values,
       place: place || "",
-      image: html?.match(imagePattern)?.[1] || null,
+      image: (html?.includes("<img") && html.match(imagePattern)?.[1]) || null,
       words: words(html || ""),
-      excerpt: excerpt(plainText(await (await import("@/modules/document-model/link-labels-server")).labelsFor(user, html || "")), 160),
+      excerpt: await dayExcerpt(html || "", (part) => withLinkLabels(part, read)),
     };
   });
 }

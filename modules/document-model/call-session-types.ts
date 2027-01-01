@@ -42,6 +42,7 @@ export type PointerShown = { from: string; name: string; x: number; y: number; a
 // "removed": a moderator took them out of the call.
 // "choose": the person is in the call on another device – add this one or
 // move the call here. "replaced": moved to another device.
+export type LocalDevice = "mic" | "cam" | "screen";
 export type SessionStatus = "joining" | "consent" | "choose" | "joined" | "ended" | "replaced" | "removed" | "error";
 
 export type Broadcast = { id: string; name: string; text: string; at: number };
@@ -58,6 +59,9 @@ export type SessionView = {
   mic: boolean;
   cam: boolean;
   screen: boolean;
+  starting: Record<LocalDevice, boolean>;
+  reconnecting: boolean;
+  mediaLost: boolean;
   // A camera effect is on (what the others see announced).
   blur: boolean;
   // The camera's effect chosen on this device, and how it is drawn while

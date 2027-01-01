@@ -1,7 +1,7 @@
 // The split view's layout (#279, #910): the two frames side by side or
 // stacked top and bottom, and the share the first one takes – kept per
 // device (localStorage), the share once per direction. Since #993 the
-// frames' arrangement is a tree kept with the tabs (modules/app-shell/split-tree.ts); the
+// frames' arrangement is a tree kept with the tabs (modules/shared/split-tree.ts); the
 // stored direction and share only migrate layouts kept before it, and the
 // divider's keys and pointer here serve every divider of the tree.
 export type SplitDirection = "side" | "stacked";

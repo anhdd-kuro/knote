@@ -19,6 +19,7 @@ import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { Check, PencilSimple, Trash, X } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { UNDO_MS } from "@/modules/ui/ui/toast";
 import { Avatar, Modal } from "@/modules/ui/ui/ui";
 import { CommentBody } from "@/modules/editor-kit/ui/comment-body";
 import { COMMENT_COLORS, type CommentColor } from "@/modules/document-model/comment-colors";
@@ -649,7 +650,8 @@ export function useCommentFileCleanup({
       })).then((response) => {
         if (!response.ok) console.warn("Whiteboard attachment cleanup failed");
       }).catch(() => console.warn("Whiteboard attachment cleanup failed"));
-    }, 3000) : undefined;
+      // Not before the offer to undo is over.
+    }, UNDO_MS + 1000) : undefined;
     return () => clearTimeout(timer);
   }, [own, enabled, pageId]);
 }

@@ -102,6 +102,7 @@ const kindHints = {
     "Direktnachrichten, Antworten in deinen Threads und Kanäle, die du auf „Alle Nachrichten“ gestellt hast. Erwähnungen im Chat zählen zu den Erwähnungen.",
     "Direct messages, replies in your threads and channels you set to “All messages”. Mentions in the chat count as mentions.",
   ],
+  flowlet_update: ["Neue Versionen installierter Flowlets im Marketplace.", "New versions of installed Flowlets in the Marketplace."],
 } satisfies Record<NotificationKind, [string, string]>;
 
 // The severities the rules use (modules/i18n/security-kinds.ts): "from warning on"
@@ -278,7 +279,7 @@ export function NotificationSettings({
           >
             <div className="setting-text display-grid min-w-0 settings-narrow:col-span-full">
               <span className="setting-label">{t(notificationKinds[kind])}</span>
-              <small>{t(...kindHints[kind])}</small>
+              <small>{t(...(kindHints[kind] ?? ["", ""]))}</small>
               {kind === "incident" && onThreshold && (
                 <div className="segmented mt-2" role="radiogroup" aria-label={t("Welche Vorfälle", "Which incidents")}>
                   {offeredThresholds.map((th) => (

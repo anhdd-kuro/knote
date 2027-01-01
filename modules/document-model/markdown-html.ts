@@ -19,11 +19,13 @@ import { taskAssigneesValue } from "@/modules/document-model/task-assignee";
 import { splitTabs } from "@/modules/document-model/tabs-markdown";
 import { PAGE_BREAK_HTML } from "@/modules/document-model/page-break-node";
 import { BLOCK_COLOR_COMMENT, CELL_COLORS_COMMENT, blockColor, parseCellColors } from "@/modules/document-model/block-colors";
+import { tabColor, tabIcon } from "./tab-look";
 import { dollarMathAt } from "./math-dollars";
 import { inlineStart } from "./marked-start";
 import { dateDirectiveExtension, directiveExtensions, type DirectiveLookup } from "./markdown-directives";
 import { recentAttribute, subPagesAttribute, tocLevel } from "@/modules/document-model/page-blocks";
 import { embedAttributes, parseEmbedSyntax } from "@/modules/document-model/page-embed";
+import { libraryNavAttribute } from "./page-blocks";
 
 const escaped = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -451,7 +453,7 @@ export function markdownToRawHtml(
   marked.use({
     extensions: [
       ...(options.directive
-        ? directiveExtensions(options.directive, escaped, { toc: tocLevel, subPages: subPagesAttribute, recent: recentAttribute, embed: embedAttributes, parseEmbed: parseEmbedSyntax })
+        ? directiveExtensions(options.directive, escaped, { toc: tocLevel, subPages: subPagesAttribute, recent: recentAttribute, library: libraryNavAttribute, embed: embedAttributes, parseEmbed: parseEmbedSyntax })
         : // Dates (#983) need no lookup: read in every import.
           [dateDirectiveExtension(escaped)]),
       footnoteRef,
@@ -533,7 +535,7 @@ export function markdownToRawHtml(
           if (!tabs.length) return "";
           const sections = tabs.map(
             (tab) =>
-              `<section data-tab="true"><h4 class="editor-tab-title">${escaped(tab.title)}</h4><div data-tab-body="true">${tab.body ? marked.parse(tab.body, { async: false }) : "<p></p>"}</div></section>`,
+              `<section data-tab="true"><h4 class="editor-tab-title"${tabIcon(tab.icon) ? ` data-tab-icon="${escaped(tab.icon!)}"` : ""}${tabColor(tab.color) ? ` data-block-color="${tab.color}"` : ""}>${escaped(tab.title)}</h4><div data-tab-body="true">${tab.body ? marked.parse(tab.body, { async: false }) : "<p></p>"}</div></section>`,
           );
           return `<div data-tabs="true">${sections.join("")}</div>\n`;
         }

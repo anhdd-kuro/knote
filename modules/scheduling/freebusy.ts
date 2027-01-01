@@ -29,6 +29,8 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { usersTable } from "@/modules/platform/db-schema/users";
 import { calendarRange } from "@/modules/database-model/database-calendar";
+import { scheduleFields } from "@/modules/database-model/database-timeline";
+import { calendarWindow } from "@/modules/database-model/calendar-window";
 import { personIds } from "@/modules/database-model/person-values";
 import type { Field, Identity, Row, View } from "@/modules/shared/types";
 import { fullMember, timeOf, type MeetingRow } from "@/modules/calls/meetings";
@@ -161,6 +163,11 @@ function calendarView(json: string, viewId?: string): { view: View; zone?: strin
     return { view: { ...columns.data, type: "calendar", filters: [], sorts: [] }, zone: calendarZone.parse(view).calendar?.timeZone };
   }
 }
+// The day of a time in UTC, within what a date property can hold.
+const isoDay = (ms: number) => new Date(Math.min(Math.max(ms, FIRST_MS), LAST_MS)).toISOString().slice(0, 10);
+const FIRST_MS = Date.UTC(1000, 0, 1),
+  LAST_MS = Date.UTC(9998, 0, 1);
+const MAX_ROWS = 5000;
 // Records of a database view in the window, each read once: timed ones
 // are busy; all-day ones are dates, not busy hours, and are left out –
 // unless `show` marks them out of office (then the whole days, in the
@@ -177,7 +184,18 @@ async function eachRowBlock(
   show: Map<string, string | null> = new Map(),
 ) {
   const dayZone = zone && validZone(zone) ? zone : "UTC";
-  const rows = await orm.select({ id: rowsTable.id, cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.page_id, pageId)).limit(5000);
+  // Placed by a formula: the stored cells hold no date to be busy at.
+  const { start } = scheduleFields(fields, view);
+  const within = calendarWindow(fields, view, { first: isoDay(from), last: isoDay(to) }, { repeating: false });
+  if (!start || !within) return;
+  // Only what may touch the window, by the text of its dates; the exact
+  // times are compared below.
+  const rows = await all<{ id: string; cells: string }>(
+    `SELECT id,cells FROM rows WHERE page_id=? AND ${within.sql} ORDER BY ${sql.jsonKey("cells")},id LIMIT ${MAX_ROWS}`,
+    pageId,
+    ...within.params,
+    start.id,
+  );
   for (const r of rows) {
     const kind = show.get(r.id) ?? null;
     if (kind === "free") continue;

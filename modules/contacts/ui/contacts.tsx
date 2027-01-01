@@ -40,6 +40,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { api, ApiError, downloadBlob, friendlyError, Modal } from "@/modules/ui/ui/ui";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { showToast } from "@/modules/ui/ui/toast";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { canInstallProfile } from "@/modules/calendar/ui/caldav-profile-install";
 import type { ContactsData } from "@/modules/database-model/database-data";
 import { CONTACT_FIELDS as F } from "@/modules/database-model/database-setup";
@@ -733,6 +734,13 @@ function CardDavDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const run = async (action: "carddav.create" | "carddav.revoke") => {
+    if (
+      active &&
+      !(action === "carddav.create"
+        ? await confirmDanger(t("Neues Passwort erzeugen? Das bisherige gilt dann nicht mehr: Jedes Gerät mit diesem Adressbuch braucht das neue.", "Create a new password? The current one stops working: every device with this address book needs the new one."), t("Neues Passwort erzeugen", "Create new password"))
+        : await confirmDanger(t("Zugang beenden? Jedes Gerät mit diesem Adressbuch verliert die Verbindung.", "End the access? Every device with this address book loses its connection."), t("Zugang beenden", "End access")))
+    )
+      return;
     setBusy(true);
     setError("");
     const work = async () => {

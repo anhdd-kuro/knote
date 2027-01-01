@@ -9,6 +9,7 @@ import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { SHOW_EVENT, ShowOnDisplayEvent, setPresentDisplays, type ShowRequest } from "@/modules/ui/ui/show-on-display";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { loadView } from "@/modules/ui/ui/load-view";
+import { markFocus, returnFocus } from "@/modules/ui/ui/dialog-focus";
 
 const PresentDialog = dynamic(() => loadView(() => import("./present-dialog").then((m) => ({ default: m.PresentDialog }))), { ssr: false });
 const PresentRemote = dynamic(() => loadView(() => import("./present-remote").then((m) => ({ default: m.PresentRemote }))), { ssr: false });
@@ -30,12 +31,13 @@ export function PresentHost({ available }: { available: boolean }) {
   useLayoutSync(() => {
     if (!running) return;
     const app = document.querySelector<HTMLElement>(".app-shell");
-    const before = document.activeElement;
+    const el = overlay.current,
+      before = markFocus(el);
     if (app) app.inert = true;
-    overlay.current?.focus({ preventScroll: true });
+    el?.focus({ preventScroll: true });
     return () => {
       if (app) app.inert = false;
-      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+      returnFocus(before, el);
     };
   }, [running]);
   const close = useCallback(() => setRequest(null), []);

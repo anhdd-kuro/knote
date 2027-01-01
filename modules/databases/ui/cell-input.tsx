@@ -8,7 +8,6 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { useState, useEffectEvent, useRef, useSyncExternalStore, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { isCellNumber, isEmptyValue } from "@/modules/database-model/empty-value";
-import { isRequired } from "@/modules/database-model/field-required";
 import { InlineText } from "@/modules/ui/ui/inline-text";
 import { fieldUnit, ratingMax, stripUnit } from "@/modules/database-model/field-format";
 import { parseNumber } from "@/modules/database-model/table-database";
@@ -16,6 +15,7 @@ import { numberDraft, parseNumberInput } from "@/modules/database-model/number-i
 import { useDecimalSeparator, useNotANumber } from "@/modules/database-model/ui/number-text-input";
 import DateInput from "@/modules/ui/ui/date-input";
 import { useInlineCell } from "./inline-cell-editor";
+import { ChecklistInput } from "./checklist-input";
 import { cellText } from "@/modules/database-model/database";
 import {
   fileIdOf,
@@ -91,11 +91,13 @@ function useRichTextEditor(wanted: boolean) {
 // Tag-backed multi-selects (chips with remove buttons) are no <label> either:
 // a tap on "+ Tag" would remove the first tag.
 // People of a property with "Mehrere Personen" (#535) neither, nor a
-// relation's picker: a tap beside its filter would go to the search.
+// relation's picker: a tap beside its filter would go to the search; nor a
+// checklist: a tap beside its fields would tick the first item.
 export function FieldLabel({ field, children }: { field: Pick<Field, "type" | "tagOptions" | "multiPerson">; children: ReactNode }) {
-  return field.type === "date" || field.type === "relation" || (field.type === "multiselect" && field.tagOptions) || isMultiPerson(field) ? <div className="field-group">{children}</div> : <label>{children}</label>;
+  return field.type === "date" || field.type === "relation" || field.type === "checklist" || (field.type === "multiselect" && field.tagOptions) || isMultiPerson(field) ? <div className="field-group">{children}</div> : <label>{children}</label>;
 }
-// A stored record's value (`keepRequired`): a required property (#443,
+// A stored record's value (`keepRequired`: the property is required in this
+// record): a required property (#443,
 // modules/database-model/field-required.ts) that has a value is not offered empty – a select
 // has no empty choice, the picker no ✕ for the last option – and an edit
 // that would clear it anyway (a text deleted) is not saved: the field
@@ -108,7 +110,7 @@ export function CellInput({ keepRequired, ...props }: Omit<ComponentProps<typeof
 }) {
   const t = useT();
   const { field, value, onChange } = props;
-  const keep = !!keepRequired && isRequired(field) && !isEmptyValue(value, field.type);
+  const keep = !!keepRequired && !isEmptyValue(value, field.type);
   const [refused, setRefused] = useState<{ value: unknown } | null>(null);
   // The value the text being typed was made on. The editor keeps it – and
   // with it what is typed – when somebody else changes the value meanwhile;
@@ -494,54 +496,8 @@ function CellInputBody({
         onBlur={() => blurred(aliasList(draft))}
       />
     );
-  if (f.type === "checklist") {
-    const items: { text: string; done: boolean }[] = Array.isArray(value) ? value : [];
-    return (
-      <div className="cell-checklist">
-        {items.map((item, i) => (
-          <label className="checkbox-label" key={i}>
-            <input
-              type="checkbox"
-              disabled={disabled}
-              checked={item.done}
-              onChange={(e) =>
-                onChange(
-                  items.map((x, j) =>
-                    i === j ? { ...x, done: e.target.checked } : x,
-                  ),
-                )
-              }
-            />
-            {item.text}
-          </label>
-        ))}
-        {!disabled && (
-          <input
-            placeholder={t("Punkt hinzufügen, dann Enter", "Add an item, then Enter")}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              const input = e.currentTarget, text = input.value;
-              if (!text || input.readOnly) return;
-              const result = onChange([...items, { text, done: false }]);
-              if (!result) {
-                input.value = "";
-                return;
-              }
-              input.readOnly = true;
-              result.then((saved) => {
-                input.readOnly = false;
-                if (saved !== false && saved !== null && input.value === text) input.value = "";
-              }).catch((error) => {
-                input.readOnly = false;
-                reportError(error);
-              });
-            }}
-          />
-        )}
-      </div>
-    );
-  }
+  if (f.type === "checklist")
+    return <ChecklistInput name={f.name} value={value} disabled={disabled} autoFocus={!!editing} dropOnEscape={inCell} onChange={onChange} onTyping={onTyping} />;
   if (f.type === "text" && formatted && !rich.failed)
     return rich.editor ? (
       <rich.editor

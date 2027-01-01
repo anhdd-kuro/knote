@@ -17,6 +17,7 @@ import { classifyError } from "@/modules/shared/error-kinds";
 import { api, errorView, showError } from "@/modules/ui/ui/ui";
 import { showToast } from "@/modules/ui/ui/toast";
 import { FIELD, hint, ONE_LINE, ROW, TOOL } from "./call-parts";
+import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import type { SessionView } from "./call-session";
 import { WaitingBanner, useMeetingWaiting, useWaitingNotice, type WaitingGuest } from "./waiting-room";
 
@@ -146,7 +147,14 @@ export function CallGuestLinkTool({ view }: { view: SessionView }) {
                 <ShareNetwork size={14} aria-hidden /> {t("Teilen", "Share")}
               </button>
             )}
-            <button type="button" className="button compact" onClick={() => act(callId, "guest-link", { mode: "off" }).then((ok) => ok && showToast({ text: t("Gastlink aufgehoben – Gäste sind nicht mehr dabei.", "Guest link withdrawn – guests are no longer in.") })).catch(() => showError("unknown"))}>
+            <button
+              type="button"
+              className="button compact"
+              onClick={async () => {
+                if (!(await confirmDanger(t("Gastlink aufheben? Wer ihn hat, kommt damit nicht mehr herein, und Gäste im Anruf sind nicht mehr dabei.", "Withdraw the guest link? Whoever has it can't get in with it any more, and guests in the call are no longer in."), t("Link aufheben", "Withdraw link")))) return;
+                if (await act(callId, "guest-link", { mode: "off" })) showToast({ text: t("Gastlink aufgehoben – Gäste sind nicht mehr dabei.", "Guest link withdrawn – guests are no longer in.") });
+              }}
+            >
               {t("Link aufheben", "Withdraw link")}
             </button>
           </div>
@@ -177,7 +185,13 @@ export function CallGuestLinkTool({ view }: { view: SessionView }) {
               {inCall.map((g) => (
                 <li key={g.id} className="flex items-center gap-1.5 text-sm">
                   <span className={ONE_LINE}>{g.name}</span>
-                  <button type="button" className="button compact" onClick={() => act(callId, "guest-admit", { guest: g.id, allow: false }).catch(() => showError("unknown"))}>
+                  <button
+                    type="button"
+                    className="button compact"
+                    onClick={async () => {
+                      if (await confirmAsk(t(`${g.name} entfernen? Über den Gastlink geht es dann nur zurück in den Warteraum.`, `Remove ${g.name}? The guest link then only leads back to the waiting room.`), t("Entfernen", "Remove"))) await act(callId, "guest-admit", { guest: g.id, allow: false });
+                    }}
+                  >
                     {t("Entfernen", "Remove")}
                   </button>
                 </li>

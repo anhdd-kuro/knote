@@ -32,6 +32,19 @@ const prefetchChrome = () => {
   loadChrome().catch(() => console.debug("Menu sheet not loaded yet"));
 };
 
+// A menu opens as its button is pressed, and Radix takes any release over an
+// entry as choosing it (press, drag, release). When what the button sits in
+// moves in that moment – a dialog that grows while its content loads – the
+// menu comes to lie under the resting pointer, and the release of a plain
+// click ran whatever entry was there ("Drucken / PDF" in a record's "⋯"). The
+// same with a phone's sheet, which rises under the mouse of a right click.
+// Such a release counts only after the pointer was moved to the entry, and a
+// finger's click after it (the browser looks for its target anew) never.
+let press: { x: number; y: number; inMenu: boolean } | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener("pointerdown", (e) => (press = { x: e.clientX, y: e.clientY, inMenu: e.target instanceof Element && !!e.target.closest("[data-fp-menu-content]") }), true);
+const openingPress = (e: MouseEvent) => !!press && !press.inMenu && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8;
+
 /** The class a menu presented as a sheet carries (app/mobile-ux.css). */
 export const MENU_SHEET = "menu-sheet";
 // The sheet spans the screen: these replace a menu's own width utilities, which
@@ -80,6 +93,17 @@ export const MenuContent = forwardRef<HTMLDivElement, ContentProps>(function Men
       {...props}
       {...(phone ? { role: "dialog", "aria-orientation": undefined, side: "bottom" as const, align: "center" as const, avoidCollisions: false, sideOffset: 0 } : {})}
       ref={setRef}
+      onPointerUpCapture={(e) => {
+        props.onPointerUpCapture?.(e);
+        if (openingPress(e.nativeEvent)) e.stopPropagation();
+      }}
+      onClickCapture={(e) => {
+        props.onClickCapture?.(e);
+        // detail 0: from the keyboard, or Radix's own after a release.
+        if (!e.detail || !openingPress(e.nativeEvent)) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       className={phone ? cn(className, MENU_SHEET, SHEET_WIDTH) : className}
     >
       {phone && (

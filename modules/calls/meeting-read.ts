@@ -20,7 +20,7 @@ export type MeetingRow = {
   start_local: string;
   time_zone: string;
   duration_min: number;
-  // A whole day (#1901): start_local at 00:00, no call, no reminder.
+  // A whole day (#1901): start_local at 00:00, no call.
   all_day: number;
   rrule: string | null;
   starts_at: number;

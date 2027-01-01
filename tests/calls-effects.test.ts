@@ -315,6 +315,7 @@ const person = (id: string, name: string, media: Partial<Participant["media"]>, 
 test("several screens at once: each share with its person and sound, this tab's first; at most three per room", () => {
   const own = stream("own-screen");
   const view: SessionView = {
+    starting: { mic: false, cam: false, screen: false }, reconnecting: false, mediaLost: false,
     status: "joined", error: null, context: { kind: "page", id: "board" }, right: "speak", speaker: true,
     mode: "full", mic: false, cam: false, blur: false, effect: { kind: "none" }, lastEffect: blur,
     effectPipeline: null, effectNotice: null, ownBackground: false, noise: false, noiseActive: false,

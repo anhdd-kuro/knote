@@ -51,11 +51,10 @@ import { CHAT_LIMITS, mentionsOf, refsOfText, replaceTokens } from "./chat-clien
 import { userName } from "./chat-refs";
 export { readableText, refsOf, userName } from "./chat-refs";
 import {
-  asUser,
   CHAT_TEXTS,
   EMOJI_ONLY,
   fail,
-  mayReadChannel,
+  whoMayRead,
   messageLink,
   readers,
   requireChannel,
@@ -421,9 +420,17 @@ export async function setNotifyLevel(user: Identity, input: Parameters<typeof se
 }
 // The level that holds now (a snooze mutes), and whether the person left
 // the public channel.
-async function levelOf(userId: string, channel: ChatChannel, now = Date.now()): Promise<{ level: NotifyLevel; left: boolean }> {
-  const row = (await readStates(userId, [channel.id])).get(channel.id);
-  return { level: snoozedUntil(row, now) !== null ? "muted" : (row?.notify ?? defaultLevel(channel)), left: leftPublic(row, channel) };
+async function levelsOf(people: string[], channel: ChatChannel, now = Date.now()): Promise<(userId: string) => { level: NotifyLevel; left: boolean }> {
+  type Row = { user_id: string; notify: NotifyLevel | null; muted_until: number | null; left_at: number | null };
+  const rows = people.length
+    ? await all<Row>(`SELECT user_id,notify,muted_until,left_at FROM chat_reads WHERE channel_id=? AND user_id IN ${sql.jsonValues()}`, channel.id, JSON.stringify(people))
+    : [];
+  const byPerson = new Map(rows.map((r) => [r.user_id, r]));
+  return (userId) => {
+    const row = byPerson.get(userId);
+    const snoozed = snoozedUntil(row, now) !== null;
+    return { level: snoozed ? "muted" : (row?.notify ?? defaultLevel(channel)), left: leftPublic(row, channel) };
+  };
 }
 // Muted for a while until then (a snooze; null: not now).
 export const snoozedUntil = (row: { muted_until: number | null } | undefined, now = Date.now()) =>
@@ -476,29 +483,29 @@ async function channelLabel(channel: ChatChannel) {
 }
 // Who a notification names: a person, or a webhook (no id, its name).
 type MessageAuthor = Pick<Identity, "id" | "name">;
-async function notify(recipient: string, kind: "mention" | "chat", body: string, actor: MessageAuthor, subtype: "chat_mention" | "chat_message", channel: ChatChannel, message: ChatMessageRow, excerpt: string | null) {
+async function reachOf(people: string[]) {
+  const rows = people.length
+    ? await all<{ id: string; inbox: number | string; push: number | string }>(
+        `SELECT u.id,CASE WHEN ${notificationOn("inbox", "u.id", "'chat'")} THEN 1 ELSE 0 END inbox,CASE WHEN ${notificationOn("push", "u.id", "'chat'")} THEN 1 ELSE 0 END push FROM users u WHERE u.id IN ${sql.jsonValues()}`,
+        JSON.stringify(people),
+      )
+    : [];
+  return new Map(rows.map((r) => [r.id, { inbox: !!Number(r.inbox), push: !!Number(r.push) }]));
+}
+async function notify(recipient: string, kind: "mention" | "chat", body: string, actor: MessageAuthor, subtype: "chat_mention" | "chat_message", channel: ChatChannel, message: ChatMessageRow, excerpt: string | null, reach?: { inbox: boolean; push: boolean }) {
   const label = await channelLabel(channel);
   const fields = notificationFields({ actorId: actor.id, subtype, params: { actor: actor.name, ...(!!label && { channel: `#${label}` }) }, excerpt });
   if (kind === "chat") {
     // Push only unless the person wants these in the inbox too (the study
-    // reminder's way, modules/study/study-reminders.ts).
-    // raw: notificationOn() builds SQL text with ? placeholders, and the column list of the
-    // notification fields comes from notifications (NOTIFICATION_FIELDS)
-    const reach = await one<{ inbox: number | string; push: number | string }>(
-      `SELECT CASE WHEN ${notificationOn("inbox", "?", "'chat'")} THEN 1 ELSE 0 END inbox,CASE WHEN ${notificationOn("push", "?", "'chat'")} THEN 1 ELSE 0 END push`,
-      recipient,
-      recipient,
-    );
-    const inbox = !!Number(reach?.inbox),
-      push = !!Number(reach?.push);
-    if (!inbox && !push) return;
+    // reminder's way, lib/study-reminders.ts).
+    if (!reach?.inbox && !reach?.push) return;
     await run(
       `INSERT INTO notifications(id,user_id,body,page_id,kind,link,push_only,${NOTIFICATION_FIELDS}) VALUES(?,?,?,NULL,'chat',?,?,${NOTIFICATION_FIELD_VALUES})`,
       id(),
       recipient,
       body,
       messageLink(channel.id, message.id),
-      inbox ? null : 1,
+      reach.inbox ? null : 1,
       ...fields,
     );
     return;
@@ -530,15 +537,16 @@ async function notifyMessage(
   // a new message (no channel, no thread, no text).
   const secret = !!message.cipher;
   const told = new Set<string>([user.id]);
-  const may = async (person: string) => !told.has(person) && (await mayReadChannel(asUser(person), channel));
+  const untold = (people: string[]) => [...new Set(people)].filter((person) => !told.has(person));
+  // Mentions.
   // Personal mentions reach also who left a public channel; @channel not.
-  const mentioned = [...mentions.people];
-  const personal = new Set(mentioned);
-  if (mentions.channel && channel.kind === "channel") mentioned.push(...(await readers(channel)));
+  const personal = new Set(mentions.people);
+  const channelReaders = mentions.channel && channel.kind === "channel" ? untold(await readers(channel)) : [];
+  const mentioned = new Set([...(await whoMayRead(channel, untold(mentions.people))), ...channelReaders]);
+  const levelNow = await levelsOf([...mentioned], channel);
   for (const person of mentioned) {
-    if (!(await may(person))) continue;
     told.add(person);
-    const { level, left } = await levelOf(person, channel);
+    const { level, left } = levelNow(person);
     if (level === "muted" || (left && !personal.has(person))) continue;
     await notify(person, "mention", secret ? "Neue Nachricht" : label ? `${user.name} hat dich in „#${label}“ erwähnt` : `${user.name} hat dich im Chat erwähnt`, user, "chat_mention", channel, message, excerpt);
   }
@@ -558,11 +566,14 @@ async function notifyMessage(
           .where(and(or(eq(m.id, parent.id), eq(m.thread_id, parent.id)), isNotNull(m.author_id)))
       ).map((r) => r.author_id!)
     : [];
-  for (const person of [...everyMessage, ...parentWriters]) {
-    if (!(await may(person))) continue;
+  const always = new Set(everyMessage);
+  const rest = await whoMayRead(channel, untold([...everyMessage, ...parentWriters]));
+  const levels = await levelsOf(rest, channel),
+    reach = await reachOf(rest);
+  for (const person of rest) {
     told.add(person);
-    const { level, left } = await levelOf(person, channel);
-    const thread = parentWriters.includes(person) && !everyMessage.includes(person);
+    const { level, left } = levels(person);
+    const thread = !always.has(person);
     if (level === "muted" || left || (level === "mentions" && !thread)) continue;
     const body = options.call
       ? `${user.name} hat einen Anruf gestartet`
@@ -573,7 +584,7 @@ async function notifyMessage(
       : channel.kind === "direct"
         ? `${user.name} hat dir eine Nachricht geschrieben`
         : `${user.name} hat in „#${label}“ geschrieben`;
-    await notify(person, "chat", body, user, "chat_message", channel, message, excerpt);
+    await notify(person, "chat", body, user, "chat_message", channel, message, excerpt, reach.get(person));
   }
 }
 

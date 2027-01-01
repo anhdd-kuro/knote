@@ -96,6 +96,7 @@ export function NewPageDialogs({ shell }: { shell: ShellModel }) {
             ? {
                 fields: templateFields,
                 values: templateValues,
+                workspaceId: boot.workspace.id,
                 members: boot.members,
                 onChange: (key, value) => setTemplateValues((values) => ({ ...values, [key]: value })),
               }

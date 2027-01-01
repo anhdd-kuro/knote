@@ -6,6 +6,7 @@
 // come back – only where they come from and their last characters.
 import { useState, type FormEvent } from "react";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup, SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { confirmOf, SaveState, StatusBadge } from "@/modules/ui/ui/form-primitives";
@@ -144,7 +145,10 @@ function KeyForm({ provider, view }: { provider: "pexels" | "pixabay"; view: Ima
             {t("Speichern", "Save")}
           </ConfirmButton>
           {view.source === "stored" && (
-            <button type="button" className="button" disabled={busy} onClick={() => send(null)}>
+            <button type="button" className="button" disabled={busy} onClick={async () => {
+              const ask = t(`${label} entfernen? Er wird gelöscht; zum Wiederherstellen musst du ihn neu eingeben.`, `Remove the ${label}? It is deleted; to restore it you have to enter it again.`);
+              if (await confirmDanger(ask, t("Entfernen", "Remove"))) await send(null);
+            }}>
               {t("Schlüssel entfernen", "Remove key")}
             </button>
           )}

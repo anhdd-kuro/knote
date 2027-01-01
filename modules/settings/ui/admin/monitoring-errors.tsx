@@ -34,6 +34,7 @@ import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { classifyError, describeError } from "@/modules/shared/error-kinds";
+import { Select } from "@/modules/ui/ui/select";
 import { api } from "@/modules/ui/ui/ui";
 import { useSettingsResource } from "../panel-resource";
 import { Sparkline } from "@/modules/ui/ui/sparkline";
@@ -364,13 +365,13 @@ function ErrorGroup({
             ) : (
               <label className={monitoringRange}>
                 <span>{t("Stummschalten", "Mute||error")}</span>
-                <select value="" disabled={busy} onChange={(e) => e.target.value && act({ action: "errors.mute", weeks: Number(e.target.value) })}>
+                <Select value="" disabled={busy} onChange={(e) => e.target.value && act({ action: "errors.mute", weeks: Number(e.target.value) })}>
                   <option value="">{t("nicht stumm", "not muted")}</option>
                   <option value="1">{t("1 Woche", "1 week")}</option>
                   <option value="4">{t("4 Wochen", "4 weeks")}</option>
                   <option value="12">{t("12 Wochen", "12 weeks")}</option>
                   <option value="52">{t("1 Jahr", "1 year")}</option>
-                </select>
+                </Select>
               </label>
             )}
           </div>

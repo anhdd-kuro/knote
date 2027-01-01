@@ -22,7 +22,7 @@ keywords: ask ai, questions, chat, answers, sources, semantic search, related pa
 - **Formatting:** answers are formatted – bold, italic, lists (also nested), code and links; the source numbers stay clickable.
 - **Copy:** **Copy** below the sources takes the whole answer. Each code block also has its own **Copy code** button in its top right corner – handy when the AI puts a command, a snippet or a ready text (such as an issue to file) into a code block. This applies wherever AI answers appear formatted.
 - **Propose actions:** below an answer, the AI can propose what to create from it – see [AI actions](/ai-actions#ai-actions).
-- **Conversation:** follow-up questions take the last questions and answers into account; **New conversation** starts over. The conversation stays in this browser tab only and is not stored on the server. Signing out on the device deletes it. {since=0.11.5}
+- **Conversation:** follow-up questions take the last questions and answers into account; **New conversation** starts over, **Undo** brings the old one back {since=0.18.0}. The conversation stays in this browser tab only and is not stored on the server. Signing out on the device deletes it. {since=0.11.5}
 - The search uses the full-text index; the best-matching passages go with your question to the provider whose model is shown in the input box; a click on the model shows the provider, the exact model, its address and whether text stays on this server. The AI only reads what you may read and what is open to the AI ([What the AI may access](/ai#what-the-ai-may-access)). A page's [tags and property values](/page-tags#tags-and-properties) count as part of its text.
 - While the answer is written, a shimmer and a typing cursor show progress; the sources appear one after another.
 
@@ -70,3 +70,15 @@ Below a page and in a database record, **Related pages** shows up to eight pages
 Only what you may read is shown – no private spaces of others, no hidden records, nothing from the trash or locked journals. A database does not list its own records; when nothing fits, the whole section is left out. {since=0.17.0}
 
 Below a page, the arrow before **Related pages · 3** folds and unfolds the list, like **Unlinked mentions**. Open is the default; Flowplan remembers your choice for all pages in your account, on all devices. Below a record's properties the choice is per database. {since=0.15.0}
+
+## Filter and arrange backlinks {since=0.18.0}
+
+**Settings → Appearance & language → Related pages and backlinks** decides what **Related pages**, **Linked from** and **Unlinked mentions** show. The choice applies to your account on all devices; until you change something, all stays as it was.
+
+- **Leave out what properties already link:** records named in a relation of the same page or record do not appear again, even when their text also mentions the title. If only the other record links here and there is no property for it here, it stays in the list.
+- **Spaces in these lists:** pages and records from spaces turned off are missing from all three lists.
+- **Group the lists:** by space or by database. Each group shows its count and can be folded; folding lasts until you reload.
+- **Look of mentions:** as a card with the sentence or just as a link.
+- **Place in records:** below the properties or below the content.
+
+**As a block in the text:** `/linked` inserts **Linked from**, `/mentions` **Unlinked mentions**. The block shows the list of this page or record with your settings, even when the section below is turned off; with the block in the text, the list is not repeated below. Everyone sees only what they may read, and on published pages nothing appears there.

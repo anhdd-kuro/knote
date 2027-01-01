@@ -8,7 +8,7 @@
 // both. Everything it shows comes from the session (modules/calls/ui/
 // call-session.ts); no inline styles: positions go through CSS custom
 // properties set from script (modules/calls/ui/calls.css).
-import { Suspense, useCallback, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
+import { Suspense, useCallback, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -16,6 +16,7 @@ import {
   Aperture,
   CaretUp,
   Check,
+  CircleNotch,
   Devices,
   DotsThree,
   Ear,
@@ -43,10 +44,12 @@ import {
 import { REACTIONS } from "@/modules/calls/signal";
 import { CALL_AUDIO_ONLY_FROM, CALL_MAX_SCREENS, CALL_REDUCED_FROM, videoAllowed } from "@/modules/shared/limits";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { loadView } from "@/modules/ui/ui/load-view";
+import dynamic from "@/modules/ui/ui/lazy-view";
 import { showError } from "@/modules/ui/ui/ui";
 import { SidePanel } from "@/modules/settings-kit/ui/side-panel";
 import { activeCall, closeCall, reclaimCall, serverActiveCall, showCall, subscribeActiveCall } from "./call-store";
-import { devicePeers, screensShared, type CallSession, type Notice, type SessionView } from "./call-session";
+import { devicePeers, isStarting, screensShared, type CallSession, type Notice, type SessionView } from "./call-session";
 import { CallSettings, type CallSettingsSection } from "./call-settings";
 import { mediaSupported, playOn, screenSupported } from "./media";
 import { BreakoutBar, Broadcasts, ConsentGate, MediaPlanHint, noticeText, RecordingNotice } from "./call-extras";
@@ -59,6 +62,8 @@ import { CallFeatures, CaptionSender } from "./call-features";
 import { CallTabs, useCallTab, waitingCount, type CallTab } from "./call-tabs";
 import { useMenuKeys } from "@/modules/ui/ui/menu-keys";
 import { slot } from "@/modules/ui/host-slots";
+import { useMedia } from "@/modules/ui/ui/use-media";
+import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import "@/modules/calls/ui/calls.css";
 import { cn } from "@/modules/ui/cn";
 import { ACTIONS, BOX, CHAT, CHAT_FIELD, CHAT_FORM, CHAT_LINE, CHAT_LIST, CHAT_TEXT, chatName, control, hint, MENU_CHECK, MENU_ITEM, MENU_TEXT, POPOVER, REACTION } from "./call-parts";
@@ -89,6 +94,10 @@ function ConversationCallChat(props: { channelId: string; self: { id: string; na
   );
 }
 
+// On phones "Reagieren" and "Mehr" are the bottom sheet of every menu there,
+// loaded when one opens.
+const MenuModal = dynamic(() => loadView(() => import("@/modules/ui/ui/ui").then((m) => ({ default: m.Modal }))), { ssr: false });
+
 type Self = { id: string; name: string; admin?: boolean };
 
 // The screen's parts: what scrolls (the stage, then the tabs) and the bar
@@ -107,16 +116,16 @@ const CONTROLS_AREA = cn("@container/call-controls position-sticky bottom-0 z-3 
 // arrows, "Mehr" opens the same dialog.
 const SPLIT = cn(
   "flex min-w-15 flex-[0_1_4.375rem] items-center rounded-full border border-border bg-surface has-aria-pressed:border-primary",
-  "@max-xs/call-controls:min-w-7.5 @max-xs/call-controls:flex-[0_1_2.75rem] pointer-coarse:min-w-7.5 pointer-coarse:flex-[0_1_2.75rem]",
+  "@max-xs/call-controls:min-w-7.5 @max-xs/call-controls:flex-[0_1_2.75rem] pointer-coarse:min-w-11 pointer-coarse:flex-[0_1_2.75rem]",
 );
-const SPLIT_CONTROL = cn("max-w-10.5 flex-[1_1_2.625rem] border-transparent [background:none]");
+const SPLIT_CONTROL = cn("pointer-coarse:min-w-0 pointer-coarse:after:absolute pointer-coarse:after:-inset-px max-w-10.5 flex-[1_1_2.625rem] border-transparent [background:none]");
 const SPLIT_ARROW = cn(
   "display-grid w-6 flex-none cursor-pointer place-items-center self-stretch rounded-e-full border-0 border-none p-0 text-secondary-text [background:none]",
-  "aria-expanded:text-primary aria-expanded:[background:var(--hover)] hover-any:text-foreground hover-any:[background:var(--hover)]",
+  "aria-expanded:text-primary aria-expanded:[background:var(--hover)] hover:text-foreground hover:[background:var(--hover)]",
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary @max-xs/call-controls:hidden pointer-coarse:hidden",
 );
 // The session's notice floats above the bar: it never pushes the bar.
-const NOTICE = cn("absolute right-0 bottom-[calc(100%+0.5rem)] left-0 z-3 flex items-start gap-1.5 rounded-md border border-danger-border bg-call-notice py-2 pr-1.5 pl-2.5 text-sm text-danger shadow-raised");
+const NOTICE = cn("absolute right-0 bottom-[calc(100%+0.5rem)] left-0 z-3 flex items-start gap-1.5 rounded-md border border-danger-border bg-call-notice pointer-coarse:[&_.icon-button]:relative pointer-coarse:[&_.icon-button]:after:absolute pointer-coarse:[&_.icon-button]:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))] py-2 pr-1.5 pl-2.5 text-sm text-danger shadow-raised");
 // The small bar.
 const BAR = cn(
   "call-bar position-fixed right-4 bottom-[calc(1rem+var(--safe-bottom,0rem))] z-(--z-toast) flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-control border border-border bg-popover py-2 pr-2.5 pl-3.5 text-foreground shadow-raised",
@@ -519,25 +528,25 @@ function Controls({
   // Enough screens are shared already (by others or another device of this person).
   const screensFull = !view.screen && screensShared(view) >= CALL_MAX_SCREENS;
   return (
-    <div className="call-toolbar flex flex-nowrap items-center gap-3 [.call-full_&]:before:flex-[0_1_3.5rem] [.call-full_&]:before:content-['']" role="toolbar" aria-label={t("Anruf steuern", "Call controls")}>
-      <div className="flex min-w-0 flex-auto flex-nowrap items-center gap-1.5 [.call-full_&]:justify-center">
+    <div className="call-toolbar flex flex-nowrap items-center gap-3 pointer-coarse:gap-2 [.call-full_&]:before:flex-[0_1_3.5rem] [.call-full_&]:before:content-['']" role="toolbar" aria-label={t("Anruf steuern", "Call controls")}>
+      <div className="flex min-w-0 flex-auto flex-nowrap items-center gap-1.5 pointer-coarse:flex-wrap pointer-coarse:gap-1 [.call-full_&]:justify-center">
         {view.speaker && supported && (
           <>
             <div className={SPLIT}>
-              <button type="button" className={cn(control({ on: view.mic, toolbar: true }), SPLIT_CONTROL)} aria-pressed={view.mic} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
-                {view.mic ? <Microphone size={20} /> : <MicrophoneSlash size={20} />}
+              <button type="button" className={cn(control({ on: view.mic, toolbar: true }), SPLIT_CONTROL)} aria-pressed={view.mic} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-busy={isStarting(view, "mic") || undefined} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
+                {isStarting(view, "mic") ? <CircleNotch size={20} className="spin" aria-hidden /> : view.mic ? <Microphone size={20} /> : <MicrophoneSlash size={20} />}
               </button>
               <SettingsArrow label={t("Audioeinstellungen", "Audio settings")} open={settings === "audio"} onOpen={(from) => onSettings("audio", from)} />
             </div>
             <div className={SPLIT}>
-              <button type="button" className={cn(control({ on: view.cam, toolbar: true }), SPLIT_CONTROL)} aria-pressed={view.cam} disabled={!video} title={video ? (view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")) : t("Nur Audio in diesem Anruf", "Audio only in this call")} aria-label={view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")} onClick={() => session.toggleCam().catch(() => showError("unknown"))}>
-                {view.cam ? <VideoCamera size={20} /> : <VideoCameraSlash size={20} />}
+              <button type="button" className={cn(control({ on: view.cam, toolbar: true }), SPLIT_CONTROL)} aria-pressed={view.cam} disabled={!video} title={video ? (view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")) : t("Nur Audio in diesem Anruf", "Audio only in this call")} aria-label={view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")} aria-busy={isStarting(view, "cam") || undefined} onClick={() => session.toggleCam().catch(() => showError("unknown"))}>
+                {isStarting(view, "cam") ? <CircleNotch size={20} className="spin" aria-hidden /> : view.cam ? <VideoCamera size={20} /> : <VideoCameraSlash size={20} />}
               </button>
               <SettingsArrow label={t("Video und Hintergrund", "Video and background")} open={settings === "video"} onOpen={(from) => onSettings("video", from)} />
             </div>
             {screenSupported() && (
-              <button type="button" className={control({ on: view.screen, toolbar: true })} aria-pressed={view.screen} disabled={!video || screensFull} title={screensFull ? t("Es teilen schon drei ihren Bildschirm – mehr gehen nicht gleichzeitig.", "Three people are already sharing their screen – no more at the same time.") : view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} aria-label={view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} onClick={() => session.toggleScreen().catch(() => showError("unknown"))}>
-                <MonitorArrowUp size={20} />
+              <button type="button" className={control({ on: view.screen, toolbar: true })} aria-pressed={view.screen} disabled={!video || screensFull} title={screensFull ? t("Es teilen schon drei ihren Bildschirm – mehr gehen nicht gleichzeitig.", "Three people are already sharing their screen – no more at the same time.") : view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} aria-label={view.screen ? t("Teilen beenden", "Stop sharing") : t("Bildschirm teilen", "Share screen")} aria-busy={isStarting(view, "screen") || undefined} onClick={() => session.toggleScreen().catch(() => showError("unknown"))}>
+                {isStarting(view, "screen") ? <CircleNotch size={20} className="spin" aria-hidden /> : <MonitorArrowUp size={20} />}
               </button>
             )}
           </>
@@ -563,13 +572,36 @@ function Controls({
   );
 }
 
+// A menu above the bar, or its sheet on a phone.
+function CallMenu({ sheet, title, side, className = "", menu, close, children }: { title: string; side: "start" | "end"; className?: string; sheet: boolean; menu: ReturnType<typeof useMenuKeys<HTMLDivElement>>; close: () => void; children: ReactNode }) {
+  const list = (
+    <div
+      ref={menu.ref}
+      className={sheet ? cn("call-menu-sheet-list flex flex-col gap-1", className) : cn(POPOVER, "call-popover", side === "start" ? "left-2" : "right-2", className)}
+      role="menu"
+      aria-label={title}
+      onKeyDown={menu.onKeyDown}
+    >
+      {children}
+    </div>
+  );
+  return sheet ? (
+    <MenuModal open title={title} onClose={close} className="context-menu-sheet call-menu-sheet">
+      {list}
+    </MenuModal>
+  ) : (
+    list
+  );
+}
+
 // "Reagieren": the reactions and raising (or lowering) the hand, in one
 // menu above the bar. The button shows a raised hand.
 function ReactMenu({ view, session }: { view: SessionView; session: CallSession }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const sheet = useMedia(SHEET_MEDIA);
   const button = useRef<HTMLButtonElement | null>(null);
-  const menu = useMenuKeys<HTMLDivElement>({ open, close: () => setOpen(false), trigger: button, orientation: "both" });
+  const menu = useMenuKeys<HTMLDivElement>({ open, close: () => setOpen(false), trigger: button, orientation: "both", dismissOnOutside: !sheet });
   const label = view.hand ? t("Reagieren oder Hand senken", "React or lower your hand") : t("Reagieren oder Hand heben", "React or raise your hand");
   return (
     <>
@@ -577,14 +609,14 @@ function ReactMenu({ view, session }: { view: SessionView; session: CallSession 
         {view.hand ? <HandPalm size={20} weight="fill" /> : <Smiley size={20} />}
       </button>
       {open && (
-        <div ref={menu.ref} className={cn(POPOVER, "call-popover call-react-menu left-2")} role="menu" aria-label={t("Reagieren", "React")} onKeyDown={menu.onKeyDown}>
-          <div className="mb-1 display-grid flex-wrap grid-cols-[repeat(auto-fill,minmax(2.375rem,1fr))] gap-1 border-b border-b-border pb-1.5" role="group" aria-label={t("Reaktionen", "Reactions")}>
+        <CallMenu sheet={sheet} title={t("Reagieren", "React")} side="start" className="call-react-menu" menu={menu} close={() => setOpen(false)}>
+          <div className={cn("call-reactions display-grid", sheet ? "grid-cols-[repeat(auto-fill,minmax(var(--control-touch),1fr))] gap-2 pb-2" : "mb-1 grid-cols-[repeat(auto-fill,minmax(2.375rem,1fr))] gap-1 border-b border-b-border pb-1.5")} role="group" aria-label={t("Reaktionen", "Reactions")}>
             {REACTIONS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 role="menuitem"
-                className={cn(REACTION, "h-9.5 w-auto")}
+                className={cn(REACTION, sheet ? "h-12 w-auto justify-center text-center text-xl" : "h-9.5 w-auto")}
                 onClick={() => {
                   session.react(emoji).catch(() => showError("unknown"));
                   setOpen(false);
@@ -605,7 +637,7 @@ function ReactMenu({ view, session }: { view: SessionView; session: CallSession 
           >
             <HandPalm size={18} weight={view.hand ? "fill" : "regular"} aria-hidden /> {view.hand ? t("Hand senken", "Lower hand") : t("Hand heben", "Raise hand")}
           </button>
-        </div>
+        </CallMenu>
       )}
     </>
   );
@@ -627,13 +659,16 @@ function MoreMenu({ view, session, settings, onSettings, onTools }: { view: Sess
   const [open, setOpen] = useState(false),
     // The button "An Display senden" opens from, while it is open.
     [sending, setSending] = useState<HTMLElement | null>(null);
+  const sheet = useMedia(SHEET_MEDIA);
   const button = useRef<HTMLButtonElement | null>(null);
-  const menu = useMenuKeys<HTMLDivElement>({ open, close: () => setOpen(false), trigger: button });
+  const menu = useMenuKeys<HTMLDivElement>({ open, close: () => setOpen(false), trigger: button, dismissOnOutside: !sheet });
   const stopSending = useCallback(() => setSending(null), []);
   const video = videoAllowed(view.mode);
   const background = (view.blur ? view.effect : view.lastEffect).kind === "image" ? t("Virtueller Hintergrund", "Virtual background") : t("Hintergrund weichzeichnen", "Blur background");
+  // What an entry of the sheet opens comes after the sheet, not under it.
   const pick = (run: () => void) => () => {
-    run();
+    if (sheet) setTimeout(run, 0);
+    else run();
     setOpen(false);
   };
   const send = () => {
@@ -651,7 +686,7 @@ function MoreMenu({ view, session, settings, onSettings, onTools }: { view: Sess
         {view.blur && <span className="absolute top-0.75 right-0.75 h-1.75 w-1.75 rounded-[50%] bg-primary" aria-hidden />}
       </button>
       {open && (
-        <div ref={menu.ref} className={cn(POPOVER, "call-popover right-2")} role="menu" aria-label={t("Mehr", "More")} onKeyDown={menu.onKeyDown}>
+        <CallMenu sheet={sheet} title={t("Mehr", "More")} side="end" menu={menu} close={() => setOpen(false)}>
           {view.speaker && mediaSupported() && (
             <button type="button" role="menuitemcheckbox" aria-checked={view.blur} disabled={!video} className={MENU_ITEM} onClick={pick(() => session.toggleBlur().catch(() => showError("unknown")))}>
               <Aperture size={18} aria-hidden /> <span className={MENU_TEXT}>{background}</span>
@@ -673,7 +708,7 @@ function MoreMenu({ view, session, settings, onSettings, onTools }: { view: Sess
           <button type="button" role="menuitem" className={MENU_ITEM} onClick={pick(onTools)}>
             <Wrench size={18} aria-hidden /> <span className={MENU_TEXT}>{t("Werkzeuge", "Tools")}</span>
           </button>
-        </div>
+        </CallMenu>
       )}
       {sending && <SendDisplay view={view} session={session} anchor={sending} onClose={stopSending} />}
     </>
@@ -724,15 +759,17 @@ function CallChat({ view, session, active }: { view: SessionView; session: CallS
 
 // The call's chat: kept in this tab only, gone when the call ends. Read
 // (no more unread count) while its tab is shown.
-function Chat({ view, session, active }: { view: SessionView; session: CallSession; active: boolean }) {
+export function Chat({ view, session, active }: { view: SessionView; session: CallSession; active: boolean }) {
   const t = useT();
   const [text, setText] = useState("");
   const list = useRef<HTMLOListElement | null>(null);
+  // By its id: only the latest lines are kept, so their number stops growing.
+  const newest = view.chat.at(-1)?.id;
   useLayoutSync(() => {
     if (!active) return;
     if (view.chat.length) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
     session.readChat();
-  }, [view.chat.length, active, session]);
+  }, [newest, active, session]);
   const [sending, setSending] = useState(false);
   const submit = () => {
     const line = text.trim();
@@ -787,6 +824,7 @@ function CallBar({ session, view, pageId, waiting = 0 }: { session: CallSession 
   const t = useT();
   const people = view?.call?.people.length ?? 0;
   if (!session || !view) return null;
+  const away = view.reconnecting || view.mediaLost;
   if (view.status !== "joined")
     return (
       <div className={BAR} role="status">
@@ -804,15 +842,17 @@ function CallBar({ session, view, pageId, waiting = 0 }: { session: CallSession 
   return (
     <div className={BAR} role="region" aria-label={t("Anruf", "Call")}>
       <PhoneCall size={18} aria-hidden />
-      <span className="text-sm whitespace-nowrap max-phone:flex-1">{t(`Im Anruf · ${people}`, `In the call · ${people}`)}</span>
+      <span className="text-sm whitespace-nowrap max-phone:flex-1" role={away ? "status" : undefined}>
+        {away ? t("Verbindung wird wiederhergestellt …", "Reconnecting …") : t(`Im Anruf · ${people}`, `In the call · ${people}`)}
+      </span>
       {view.call?.recording?.status === "recording" && (
         <span className="inline-flex items-center gap-1 text-xs text-danger" title={t("Wird aufgezeichnet", "Recording||running")}>
           <Record size={14} weight="fill" className="flex-none text-danger" aria-hidden /> {t("Wird aufgezeichnet", "Recording||running")}
         </span>
       )}
       {view.speaker && (
-        <button type="button" className={control({ on: view.mic, small: true })} aria-pressed={view.mic} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
-          {view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
+        <button type="button" className={control({ on: view.mic, small: true })} aria-pressed={view.mic} aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")} aria-busy={isStarting(view, "mic") || undefined} onClick={() => session.toggleMic().catch(() => showError("unknown"))}>
+          {isStarting(view, "mic") ? <CircleNotch size={18} className="spin" aria-hidden /> : view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
         </button>
       )}
       {waiting > 0 && (

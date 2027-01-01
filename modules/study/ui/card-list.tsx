@@ -6,6 +6,7 @@
 // suspend, flags, due date, reset) or on the selected ones at once; the
 // last action can be undone. A table on wide screens, a list of cards on
 // a phone.
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { handwritingText } from "@/modules/study/study-handwriting";
 // Search by learning state (#814, modules/study/study-search.ts): the search field
 // takes words and terms like is:due, tag:bio, prop:lapses>2; the state
@@ -16,6 +17,9 @@ import { useState, useMemo } from "react";
 import { usePanelQuery } from "@/modules/ui/ui/query-boundary";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { MenuContent } from "@/modules/ui/ui/menu-sheet";
+import * as PageMenu from "@/modules/documents/ui/page-menu";
+import { useMedia } from "@/modules/ui/ui/use-media";
+import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { CaretDown, Check, Columns, DotsThree, Flag, SortAscending, SortDescending } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api } from "@/modules/ui/ui/ui";
@@ -121,6 +125,7 @@ export default function StudyCardList({
   onChanged: (overview: StudyOverview) => void;
 }) {
   const t = useT();
+  const sheetMenus = useMedia(SHEET_MEDIA);
   const states = useStateNames();
   const [actionError, setError] = useState(""),
     [filter, setFilter] = useState<Filter>("all"),
@@ -253,7 +258,7 @@ export default function StudyCardList({
   ];
   const cardName = (c: ListedCard) => (c.sub === "r" ? t(`${c.front} (umgekehrt)`, `${c.front} (reverse)`) : /^c\d+$/.test(c.sub) ? `${c.front} (${c.sub})` : c.front);
   const days = (n: number) => (n === 1 ? t("1 Tag", "1 day") : t(`${n} Tage`, `${n} days`));
-  const number = (n: number | null) => (n === null ? "–" : n.toLocaleString(undefined, { maximumFractionDigits: 2 }));
+  const number = (n: number | null) => (n === null ? "–" : n.toLocaleString(LOCALE_TAG, { maximumFractionDigits: 2 }));
   const columnNames = {
     stability: t("Stabilität", "Stability"),
     difficulty: t("Schwierigkeit", "Difficulty"),
@@ -484,7 +489,7 @@ export default function StudyCardList({
                           </button>
                         </Dropdown.Trigger>
                         <Dropdown.Portal>
-                          <MenuContent collisionPadding={safeCollisionPadding()} className="dropdown" align="end" sideOffset={4}>
+                          <PageMenu.Content sheet={sheetMenus} collisionPadding={safeCollisionPadding()} className="dropdown" align="end" sideOffset={4}>
                             <CardMenuItems
                               card={{
                                 studied: c.state !== "new",
@@ -497,7 +502,7 @@ export default function StudyCardList({
                               onEdit={onEdit ? () => onEdit(c.rowId) : undefined}
                               onDue={() => setDue([c])}
                             />
-                          </MenuContent>
+                          </PageMenu.Content>
                         </Dropdown.Portal>
                       </Dropdown.Root>
                     </td>

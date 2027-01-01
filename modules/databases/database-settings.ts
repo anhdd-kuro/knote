@@ -23,6 +23,7 @@ const settingsPatch = z.record(z.string(), z.unknown());
 const settingKeys = settingsSchema.keyof().enum;
 const TOKENS = new Set(["@today", "@now", "@actor", "@creator", "@clear"]);
 
+export { parseDatabaseSettings as parsedSettings } from "@/modules/shared/database-settings-schema";
 // Changes some settings; the rest stays. `null` removes a setting.
 export async function updateDatabaseSettings(user: Identity, page: Page, fields: Field[], input: Parameters<typeof settingsPatch.parse>[0]) {
   const pageId = page.id;
@@ -186,7 +187,7 @@ async function checkTaskAction(user: Identity, page: Page, fields: Field[], acti
   }
 }
 // The properties a setting names, those a rule asks about, and those it changes.
-function settingFields(key: keyof DatabaseSettings, s: DatabaseSettings): (string | undefined)[] {
+export function settingFields(key: keyof DatabaseSettings, s: DatabaseSettings): (string | undefined)[] {
   if (key === "done") return [s.done?.field];
   if (key === "due") return [s.due && "field" in s.due ? s.due.field : undefined];
   if (key === "workflow") return [s.workflow?.field, ...Object.values(s.workflow?.required || {}).flat()];
@@ -203,3 +204,4 @@ const ruleReads = (a: Automation) => [
   ...a.actions.map((x) => (x.type === "notify" ? personField(x.to) : x.type === "task" ? personField(x.assignee) : undefined)),
 ];
 const ruleTargets = (a: Automation) => a.actions.flatMap((x) => (x.type === "set" ? [x.field] : x.type === "create" ? [...Object.keys(x.cells), ...Object.keys(x.dates)] : []));
+export const ruleFields = (a: Automation) => [...ruleReads(a), ...ruleTargets(a)];

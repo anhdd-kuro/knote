@@ -1,3 +1,4 @@
+import { useServerMailUnread } from "@/modules/mail/mail-unread";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { openModeOf } from "@/modules/settings-kit/open-place";
 import { useCallback, useMemo } from "react";
@@ -24,7 +25,7 @@ import type { Places } from "../navigation/use-places";
 import type { ShellPreferences } from "../preferences/use-shell-preferences";
 import type { SidebarTabsState } from "./use-sidebar-tabs";
 import type { WorkspaceView } from "../shell-data/use-workspace-view";
-export function useSidebarPlaces({ core, dialogs, env, frames, navigation, places, prefs, sidebarTabState, view }: { core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; frames: ShellFrames; navigation: Navigation; places: Places; prefs: ShellPreferences; sidebarTabState: SidebarTabsState; view: WorkspaceView }) {
+export function useSidebarPlaces({ showChatWorkspace, core, dialogs, env, frames, navigation, places, prefs, sidebarTabState, view }: { showChatWorkspace: (id: string) => Promise<void>; core: PageDataState; dialogs: ShellDialogs; env: ShellEnvironment; frames: ShellFrames; navigation: Navigation; places: Places; prefs: ShellPreferences; sidebarTabState: SidebarTabsState; view: WorkspaceView }) {
   "use no memo";
   const { boot } = core;
   const { t } = env;
@@ -54,6 +55,7 @@ export function useSidebarPlaces({ core, dialogs, env, frames, navigation, place
       spaces: boot.spaces,
       writableSpaces: boot.workspace.role === "viewer" ? new Set<string>() : writableSpaces,
       pages: chatPages,
+      onOtherWorkspace: showChatWorkspace,
       onOpenPage: (pageId, rowId) => {
         location.hash = pageLocationHash({ pageId, rowId: rowId ?? undefined });
       },
@@ -61,7 +63,7 @@ export function useSidebarPlaces({ core, dialogs, env, frames, navigation, place
         location.hash = hash;
       },
     }),
-    [boot.workspace.id, boot.workspace.role, boot.user.id, boot.user.name, boot.members, boot.spaces, writableSpaces, chatPages],
+    [boot.workspace.id, boot.workspace.role, boot.user.id, boot.user.name, boot.members, boot.spaces, writableSpaces, chatPages, showChatWorkspace],
   );
   const callsShown = featureShown("calls");
   const guestLinksShown = featureShown("guestlinks") && callsShown;
@@ -96,6 +98,13 @@ export function useSidebarPlaces({ core, dialogs, env, frames, navigation, place
   // who is signed in, the people for address suggestions, where a mail can
   // become a page, task or record, and how to go somewhere.
   const mailBoot = boot.instance?.mailClient ?? null;
+  useServerMailUnread((mailShown && mailBoot?.fetch) || null);
+  const quietCheck = useCallback(async () => {
+    if (!appMailWatch() || boot.user.demo) return;
+    const { reportQuietToApp } = await import("../app-quiet");
+    reportQuietToApp();
+  }, [boot.user.demo]);
+  useAbortableTask(quietCheck, { onError: () => console.warn("Mail: quiet hours unavailable") });
   // Mail cards in pages offer "Mail öffnen" only to people with the mail
   // client; serial mail on a database view reaches its runtime (#1441).
   const mailUser = boot.user.id;

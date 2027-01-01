@@ -33,13 +33,14 @@ Darunter stehen **Deine Vorlagen**: gespeicherte Datenbank-Vorlagen, etwa eine e
 - **Inhaltshinweis** {since=0.14.3}: Einträge mit Inhalt zeigen in der Tabelle ein Zeichen neben dem Titel, im Tooltip den Textanfang (pro Ansicht: **Inhaltshinweis anzeigen**).
 - **Einträge öffnen als** (**⋯ → Darstellung und Layout**, für alle Einträge; eine Ansicht kann unter **Ansicht konfigurieren** abweichen): **Seitenleiste** rechts neben der Ansicht, **Mittig** als Dialog (Voreinstellung) oder **Ganze Seite** ohne Datenbank dahinter.
 - **Position der Eigenschaften** {since=0.14.2}: **Rechts neben dem Text** zeigt sie in einer mitlaufenden, einklappbaren Spalte neben dem Dokument, auch geteilt; schmale Fenster, Handy, Seitenleiste und Druck zeigen sie darüber.
-- **Seitenleiste daneben** {since=0.11.0} lässt die Timeline anklickbar. Mit <kbd>↑</kbd>/<kbd>↓</kbd> blätterst du, mit <kbd>Esc</kbd> schließt du sie. Ziehe links für die Breite. Tabellen, Boards und Listen docken sie an, außer bei **Ansicht konfigurieren → Seitenleiste → Darüber** {since=0.15.1}. Unter 1000 Pixeln erscheint eine ganze Seite.
-- **Reihenfolge der Eigenschaften** {since=0.9.8} erfordert Strukturrechte. Ziehe den Griff (`⋮⋮`), nutze ++⌥ ↑/↓++ oder wähle am Griff **An den Anfang**, **Nach oben**, **Nach unten** oder **Ans Ende**. Die Reihenfolge gilt auch für Freigaben, Druck und Export. Die Spaltenreihenfolge bleibt unverändert.
-- **Kopfzeile des Eintrags** {since=0.15.1}: links **Als Seite öffnen** (++⌘/Strg++-Klick oder mittlere Maustaste: neuer Tab), **Ansichtsmodus wechseln** und die Pfeile zum vorherigen/nächsten Eintrag ({since=0.15.0} ++⌥ ↑/↓++ oder <kbd>K</kbd>/<kbd>J</kbd>, in der Reihenfolge der Ansicht). **Ansichtsmodus wechseln** zeigt den Eintrag nur dieses Mal als **Seitenvorschau**, **Mittige Vorschau**, **Ganze Seite** oder in einem neuen Tab; **Als Ansichtsstandard festlegen** speichert den Modus für die Ansicht. Rechts: **Teilen** nur dieses Eintrags ([Einzelne Einträge teilen](/sharing#einzelne-eintraege-teilen)), **Link kopieren**, der Stern für die Favoriten und **⋯**. In der Seitenvorschau schließt **»**. **Symbol** (Emoji, Symbolbibliothek in zehn Farben {since=0.12.4} oder Bild) und **Cover** erscheinen beim Zeigen auf den Titel.
-- **⋯-Menü** {since=0.15.1}: **Link kopieren**, **Eintrag duplizieren**, **Lesemodus** (++⌘ ⌥ E++, nur zum Lesen; das Gerät merkt es sich pro Eintrag), die Rechte des Eintrags, **Darstellung und Layout** (die Einstellungen für alle Einträge), **Exportieren**, QR-Code und **Eintrag löschen**.
-- **+ Eigenschaft hinzufügen** {since=0.15.1} unter den Eigenschaften (wer die Struktur ändern darf) öffnet Name und Typen; der gewählte Typ legt die Eigenschaft für alle Einträge an.
-- Die Adresse `/#page=<Datenbank>&row=<Eintrag>` (ganze Seite mit `&full=1`) lässt sich teilen, speichern oder per `@` verlinken. **Verknüpft von** zeigt unter den Eigenschaften eingehende Links und Relationen.
-- **Datensatzvorlagen** geben neuen Einträgen Eigenschaften und Inhalt vor; eine kann Standard sein.
+- **Seitenleiste daneben** {since=0.11.0}: In einer Timeline legt sie sich neben die Ansicht, die schmaler wird und anklickbar bleibt; <kbd>↑</kbd>/<kbd>↓</kbd> blättern, <kbd>Esc</kbd> schließt, die Breite ziehst du am linken Rand. Tabellen, Boards und Listen stellst du unter **Ansicht konfigurieren → Seitenleiste** auf **Daneben** oder **Darüber**. Unter 1000 Pixel Breite öffnet sich der Eintrag als Seite.
+- **Reihenfolge der Eigenschaften** {since=0.9.8}: Wer die Struktur der Datenbank ändern darf, sortiert die Eigenschaften im geöffneten Eintrag um – am Griff (`⋮⋮`) ziehen, oder den Griff antippen bzw. anklicken für **An den Anfang**, **Nach oben**, **Nach unten** und **Ans Ende** (mit der Tastatur auch ++⌥ ↑/↓++ auf dem Griff). Sie gilt für alle Einträge, auch geteilt, gedruckt und exportiert; Ansichten behalten ihre Spaltenreihenfolge.
+- **Vorheriger/nächster Eintrag** {since=0.15.0}: Die Pfeile oben im Eintrag, ++⌥ ↑/↓++ oder <kbd>K</kbd>/<kbd>J</kbd> folgen der Reihenfolge der Ansicht; **Zurück zu …** führt dorthin, wo du ihn geöffnet hast.
+- **Als Seite öffnen** (Pfeile oben im Eintrag) zeigt einen Eintrag einmalig als ganze Seite, mit ++⌘/Strg++-Klick oder mittlerer Maustaste in einem neuen Tab. Zurück führen Pfad, Zurück-Taste oder Pfeile.
+- Oben rechts im Eintrag außerdem: der Stern für die Favoriten (als ganze Seite geöffnet), **Link kopieren**, **Teilen** für Links und Veröffentlichung nur dieses Eintrags ([Einzelne Einträge teilen](/sharing#einzelne-eintraege-teilen)), und **⋯**, mit Rechten, Layout und **Volle Breite** unter **Mehr** {since=0.18.0}. **Symbol** (Emoji, Symbolbibliothek in zehn Farben {since=0.12.4} oder Bild) und **Cover** erscheinen beim Zeigen auf den Titel.
+- **Lesemodus** (Buch-Symbol oder ++⌘ ⌥ E++) öffnet den Text nur zum Lesen; das Gerät merkt es sich pro Eintrag. Als ganze Seite geöffnet, nutzt **Volle Breite** den ganzen Bildschirm für den Text.
+- Ein geöffneter Eintrag hat seine eigene Adresse (`/#page=<Datenbank>&row=<Eintrag>`, als ganze Seite mit `&full=1`). Sie lässt sich teilen, speichern oder per `@` verlinken; Zurück und Vorwärts im Browser funktionieren. Unter den Eigenschaften zeigt **Verknüpft von**, welche Einträge per Relation und welche Seiten und Einträge per Link im Text auf ihn verweisen.
+- **Datensatzvorlagen** geben neuen Einträgen Eigenschaften und Inhalt vor. Eine Vorlage kann Standard für neue Einträge sein.
 - Mehrere Einträge auswählen (Kästchen links) und gemeinsam bearbeiten, duplizieren oder löschen – bis zu 500 auf einmal; der Versionsverlauf hält den Stand davor. {since=0.16.0} Das Kästchen im Tabellenkopf wählt nur die [Seite](/views#tabelle) oder Geladenes; **Alle 501 auswählen** nimmt den Rest dazu.
 - Gelöschte Einträge liegen im Papierkorb der Datenbank und lassen sich zurückholen – mit Versionen, Kommentaren und Reaktionen (eine beidseitige Verknüpfung zu einem inzwischen gelöschten Eintrag fällt weg). Schneller gleich nach dem Löschen: **Rückgängig** im Hinweis unten (oder ++⌘ Z++) – auch für eine gemeinsame Bearbeitung, einen in eine andere Spalte gezogenen Eintrag, ein entferntes Datum und eine gelöschte Eigenschaft.
 - **Aktivität** {since=0.14.3}: Über den Kommentaren stehen **Kommentare**, **Aktivität**, **Alles** und **Verlauf** {since=0.16.0}. Die Aktivität zeigt je Tag, wer was wann geändert hat (alt→neu), dazu Anlegen, Duplizieren, Verschieben, Import, Löschen und Wiederherstellen – nur lesbare Eigenschaften, so lange wie die Versionen.
@@ -53,10 +54,12 @@ Ein Eintrag kann eigene Seiten enthalten, etwa Notizen und eine Spezifikation:
 - **Unterseite hinzufügen** unter dem Dokument des Eintrags (im Dialog und als ganze Seite) legt eine Seite unter dem Eintrag an und öffnet sie. Darüber stehen die **Unterseiten**.
 - **⋯ → Darstellung und Layout → Position der Unterseiten** {since=0.11.4}: **Über dem Inhalt** zeigt sie direkt unter den Eigenschaften, vor dem Dokument – überall, auch geteilt; ohne Unterseiten steht dort nur **Unterseite hinzufügen**.
 - **Alle Seitenarten** {since=0.17.1}, etwa Whiteboard, Ordner oder Dashboard. Auch im Dokument des Eintrags Angelegtes liegt unter dem Eintrag.
-- Vorhandene Seiten kommen per **Seitenaktionen → Verschieben** (Datenbank, dann **Unter Eintrag**) oder per Drag and Drop auf die Unterseiten des Eintrags oder auf den Eintrag in der Seitenleiste. Mehrere ausgewählte Seiten lassen sich auf einen Eintrag verschieben, der schon Unterseiten hat.
-- In der **Seitenleiste** erscheinen unter der aufgeklappten Datenbank die Einträge, die Unterseiten haben, mit ihren Unterseiten; die übrigen Einträge bleiben in der Datenbank. Der Pfad in der Kopfzeile zeigt Datenbank → Eintrag → Unterseite.
-- Unterseiten folgen den **Rechten des Eintrags**: Wer einen privaten Eintrag nicht sieht, sieht auch seine Unterseiten nicht; ein schreibgeschützter Eintrag macht sie für Bearbeitende schreibgeschützt. Anlegen und Hineinverschieben braucht Bearbeitungsrechte am Eintrag.
-- **Löschen** des Eintrags verschiebt seine Unterseiten mit in den Papierkorb; **Wiederherstellen** holt sie zurück. **Verschieben nach …** in eine andere Datenbank nimmt sie mit; **In Seite umwandeln** macht sie zu Unterseiten der neuen Seite. **Duplizieren** und **Kopieren nach …** kopieren nur den Eintrag selbst; eine Kopie der ganzen Datenbank enthält die Unterseiten.
+- **Layout anpassen → Position der Unterseiten** {since=0.11.4}: **Über dem Inhalt** zeigt sie direkt unter den Eigenschaften, vor dem Dokument – überall, auch geteilt; ohne Unterseiten steht dort nur **Unterseite hinzufügen**.
+- **Auch verknüpfte Einträge** {since=0.18.0}: Schalte in den Einstellungen einer [Relation](/properties-and-formulas#relationen) **Bei den Unterseiten zeigen** ein. Ihre Einträge stehen dann nach den Unterseiten, einklappbar unter dem Namen der Eigenschaft. Sie bleiben mit eigenen Rechten in ihrer Datenbank; die Liste änderst du über die Relation. **Nur nicht verlinkte** in der [Unterseiten-Liste](/pages-and-spaces) gilt auch für sie.
+- Vorhandene Seiten kommen per **Seitenaktionen → Verschieben** dorthin (Datenbank als übergeordnete Seite, dann **Unter Eintrag** wählen) oder gezogen auf die Unterseiten des Eintrags oder den Eintrag in der Seitenleiste, auch mehrere zugleich.
+- In der **Seitenleiste** erscheinen unter der aufgeklappten Datenbank die Einträge mit Unterseiten. Die Kopfzeile zeigt Datenbank → Eintrag → Unterseite.
+- Unterseiten folgen den **Rechten des Eintrags**: Ein privater Eintrag verbirgt sie mit, ein schreibgeschützter macht sie für Bearbeitende schreibgeschützt. Anlegen und Hineinverschieben braucht Bearbeitungsrechte am Eintrag.
+- **Löschen** des Eintrags verschiebt seine Unterseiten mit in den Papierkorb; **Wiederherstellen** holt sie zurück, endgültiges Löschen entfernt sie. **Verschieben nach …** in eine andere Datenbank nimmt sie mit; **In Seite umwandeln** macht sie zu Unterseiten der neuen Seite. **Duplizieren** und **Kopieren nach …** kopieren nur den Eintrag selbst; eine Kopie der ganzen Datenbank enthält die Unterseiten.
 - Ersatzseiten aus einer früheren Notion-Übernahme: ihre Unterseiten unter den Eintrag verschieben, dann die Seite löschen.
 
 ### Seite in eine Datenbank verschieben
@@ -80,9 +83,9 @@ Zieh Dateien auf eine freie Datenbankfläche oder wähle **… → Importieren �
 
 ### Eintrag in eine Seite umwandeln
 
-**In Seite umwandeln …** (im Menü **…** des Eintrags oder per Rechtsklick) nimmt einen Eintrag aus seiner Datenbank und macht ihn zu einer eigenständigen Dokumentseite. Dafür brauchst du Bearbeitungsrechte am Eintrag und Schreibrechte am Zielort:
+**In Seite umwandeln …** (Menü des Eintrags, **Mehr**) macht aus einem Eintrag eine eigenständige Dokumentseite. Du brauchst Bearbeitungsrechte am Eintrag und Schreibrechte am Zielort:
 
-- Titel, Symbol und Cover ziehen mit, das Dokument des Eintrags wird ihr Inhalt; Dateien und Bilder bleiben dieselben (sie gehören dann zur Seite).
+- Titel, Symbol und Cover ziehen mit, das Dokument des Eintrags wird ihr Inhalt; Dateien und Bilder gehören dann zur Seite.
 - Die Eigenschaften bleiben als Liste „Eigenschaft: Wert“ oben auf der Seite (auch im Markdown-Export); der Dialog kann sie weglassen.
 - Die Tags aus Mehrfachauswahlen mit den [Tags des Arbeitsbereichs](/database-properties#mehrfachauswahl-mit-den-tags-des-arbeitsbereichs) werden zu Tags der Seite.
 - Kommentare, Textkommentare, Aufgaben und Versionen ziehen mit; Eintrags-Favoriten werden Seiten-Favoriten.
@@ -94,13 +97,13 @@ Um einen Eintrag anderswo zu zeigen, etwa auf einem Whiteboard ([Seite verknüpf
 
 ### Einträge kopieren und verschieben
 
-Ein **Rechtsklick** auf einen Eintrag öffnet in jeder Ansicht sein Menü: **Zu Favoriten**, **Symbol hinzufügen**, **Öffnen in**, **Link kopieren**, **Duplizieren**, **Verschieben nach …**, **Löschen** und **Mehr** (**Kopieren nach …**, **QR-Code**, **Erinnern …**, **In Seite umwandeln …**). {since=0.15.1} In der Tabelle öffnet **Eigenschaft bearbeiten** eine Zelle der Zeile; ++⌘ D++ dupliziert die markierte Zeile, ++Entf++ löscht sie, beides mit **Rückgängig**. Bei mehreren ausgewählten gilt es für alle; die Leiste der Auswahl bleibt beim Scrollen über der Tabelle stehen und hat auch **Verschieben / kopieren nach …**.
+Ein **Rechtsklick** auf einen Eintrag öffnet in jeder Ansicht sein Menü: **Öffnen**, **Duplizieren**, **Verschieben nach …**, **Kopieren nach …**, **Mehr** und **In den Papierkorb**; **⋯** im Eintrag hat dieselben {since=0.18.0}. Bei mehreren ausgewählten gilt es für alle; die Leiste der Auswahl bleibt beim Scrollen stehen.
 
-**Einträge kopieren:** Wähle Einträge in der Tabelle aus und dann **Kopieren** in der Leiste der Auswahl (oder ++⌘/Strg C++, solange kein Text markiert ist). Sie kommen mit den sichtbaren Spalten als Kopfzeile in die Zwischenablage.
+**Einträge kopieren:** in der Tabelle auswählen, dann **Kopieren** in der Leiste der Auswahl (oder ++⌘/Strg C++ ohne markierten Text). Sie kommen mit den sichtbaren Spalten als Kopfzeile in die Zwischenablage.
 
 Im Dialog wählst du die Ziel-Datenbank desselben Arbeitsbereichs:
 
-- **Kopieren** legt neue Einträge an – mit Eigenschaften, Inhalt, Symbol und Cover. Dateien und Bilder der Quell-Datenbank, die du sehen darfst und die nicht im Papierkorb liegen, werden mitkopiert; ein Verweis auf eine andere Datei bleibt ein Verweis und behält deren Berechtigungen.
+- **Kopieren** legt neue Einträge an – mit Eigenschaften, Inhalt, Symbol und Cover. Dateien und Bilder der Quell-Datenbank, die du sehen darfst und die nicht im Papierkorb liegen, werden mitkopiert; Verweise auf andere Dateien behalten deren Berechtigungen.
 - **Verschieben** nimmt den Eintrag selbst mit: Inhalt, Kommentare, Versionsverlauf, erfasste Zeiten und Git-Verknüpfungen bleiben erhalten. In der neuen Datenbank bekommt er die nächste Nummer (Ticket-ID).
 - Eigenschaften werden **nach Namen** zugeordnet, der Titel immer zum Titel. Passende Typen werden umgewandelt (Text ↔ E-Mail, Auswahl ↔ Mehrfachauswahl, Zahl → Text …); fehlende Auswahloptionen kommen im Ziel dazu. **Fehlende Eigenschaften im Ziel erstellen** ergänzt den Rest.
 - Text in einer Zahlenspalte und weitere Optionen einer einfachen Auswahl stehen danach unten im Eintrag; Werte mit eingeschränktem Leserecht fehlen. {since=0.17.1}
@@ -120,13 +123,14 @@ Tabellen, Listen und Galerien zeigen zuerst 100 Einträge; beim Scrollen folgen 
 
 Jede Ansicht hat eigene Einstellungen:
 
-- **Filter** mit UND/ODER-Gruppen, für Datumsfelder auch relative Zeiträume („diese Woche“, „letzte 30 Tage“), die sich täglich selbst aktualisieren. Bei Personen steht der Wert **Ich** für die Person, die die Ansicht ansieht – so zeigt „Meine Tickets“ jedem die eigenen. {since=0.14.3}
+- **Filter** mit UND/ODER-Gruppen, für Datumsfelder auch relative Zeiträume („diese Woche“, „letzte 30 Tage“), die sich täglich aktualisieren. Bei Personen steht der Wert **Ich** für die Person, die die Ansicht ansieht – so zeigt „Meine Tickets“ jedem die eigenen. {since=0.14.3}
 - **Bewegliches Datum:** „vor Heute“ zeigt alles Überfällige; auch „Heute minus N Tage“ oder „Anfang der Woche“ gehen. {since=0.17.1}
+- **Rollup mit Einträgen:** Auswahl aus einer Liste, wie bei einer Relation. {since=0.18.0}
 - **Datum und Zeitzone:** Bei **Erstellt am**, **Bearbeitet am** und Datumsfeldern mit Uhrzeit vergleichen Filter den Tag in der Zeitzone des Filters (zuerst die deines Browsers, änderbar). Datumswerte ohne Uhrzeit bleiben Kalendertage. Bedingungen in Automationen rechnen genauso.
 - **Sortierung** nach mehreren Eigenschaften. Personen und Sprints sortieren nach dem Namen, Relationen nach dem Titel des verknüpften Eintrags.
 - **Gruppierung** nach fast jeder Eigenschaft (nicht Dateien oder Checklisten), bis zu fünf Ebenen in Tabellen und Listen; Boards zeigen die zweite als Zeilen (Swimlanes).
 - **Suche** innerhalb der Datenbank, auch in den Texten der Einträge, siehe [In einer Datenbank suchen](/search-and-notifications#in-einer-datenbank-suchen). {since=0.15.0}
-- **Spaltenberechnungen** unter Tabellenspalten: Summe, Durchschnitt, Median, Minimum, Maximum, Anteile, früheste und späteste Daten und mehr.
+- **Spaltenberechnungen** unter Tabellenspalten: Summe, Durchschnitt, Median, Minimum, Maximum, Anteile, früheste und späteste Daten …
 
 ## Wiederkehrende Einträge
 
@@ -145,11 +149,11 @@ Neue Einträge zu festen Zeiten – unabhängig davon, ob der letzte erledigt is
 
 ## Datums-Erinnerungen
 
-Im Eintrag kann jede Person für jedes gefüllte Datumsfeld eine persönliche Erinnerung setzen – bei Uhrzeiten zum Termin oder 5 Minuten bis 1 Woche vorher, bei ganztägigen Daten am Tag oder 1, 2 bzw. 7 Tage vorher um 09:00. Erinnerungen kommen in den Posteingang und als Push-Nachricht; der Eintrag bleibt unverändert.
+Für jedes gefüllte Datum kann jede Person eine eigene Erinnerung setzen: Datum antippen, **+ Erinnerung** {since=0.18.0}. Mit Uhrzeit zum Termin oder 5 Minuten bis 1 Woche vorher, ganztägig am Tag oder 1, 2 bzw. 7 Tage vorher um 09:00. Sie kommt in den Posteingang und als Push-Nachricht.
 
 ## Rechte pro Eintrag
 
-Über das Rechte-Symbol oben im Eintrag lässt sich ein Eintrag über die Rechte der Datenbank hinaus einschränken:
+Über **⋯ → Mehr → Rechte des Eintrags** lässt sich ein Eintrag über die Rechte der Datenbank hinaus einschränken:
 
 - **Rechte wie Datenbank**: Standard.
 - **Schreibgeschützter Eintrag**: nur die Verwaltenden (Seiteneigentümer und die Person, die den Eintrag erstellt hat) und ausdrücklich Freigegebene ändern ihn.
@@ -159,4 +163,4 @@ Freigaben an Personen oder Gruppen gehen nie über die Rolle an der Datenbanksei
 
 ## Automationen und Workflows
 
-Wiederkehrende Handgriffe einer Datenbank – Datum setzen, benachrichtigen, Vorlage anwenden – erledigen [Automationen](/projects-and-tickets#automationen) unter **… → Automationen**. Für längere Abläufe mit Verzweigungen, Warten, Freigaben, KI, E-Mails oder anderen Diensten gibt es [Workflows](/workflows); jede Regel lässt sich dorthin mit **Im Canvas öffnen** erweitern.
+Wiederkehrende Handgriffe einer Datenbank – Datum setzen, benachrichtigen, Vorlage anwenden – erledigen [Automationen](/projects-and-tickets#automationen) unter **… → Regeln → Automationen**. Für längere Abläufe mit Verzweigungen, Warten, Freigaben, KI, E-Mails oder anderen Diensten gibt es [Workflows](/workflows); jede Regel lässt sich dorthin mit **Im Canvas öffnen** erweitern.

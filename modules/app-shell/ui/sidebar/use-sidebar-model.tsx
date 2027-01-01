@@ -235,6 +235,9 @@ export function useSidebarModel({ addPageFlow, addressNav, commands, core, dialo
       openJournalToday={openJournalToday}
       setPageMenu={setPageMenu}
       pressMenu={pressMenu}
+      pressOpen={treeDrag.pressOpen}
+      act={act}
+      notify={core.notify}
       todayFavoriteLabel={todayFavoriteLabel}
       pageId={pageId}
       tabs={tabs}

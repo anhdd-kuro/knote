@@ -53,8 +53,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.contact-preview a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .contact-preview a:hover {
+    text-decoration: underline;
+  }
 }
 .contact-preview .ldap-marker {
   justify-self: start;

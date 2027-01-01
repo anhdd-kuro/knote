@@ -10,13 +10,13 @@
 // in the call's settings ("Bild im Bild, wenn du den Tab wechselst").
 import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Microphone, MicrophoneSlash, PhoneDisconnect, VideoCamera, VideoCameraSlash } from "@phosphor-icons/react";
+import { CircleNotch, Microphone, MicrophoneSlash, PhoneDisconnect, VideoCamera, VideoCameraSlash } from "@phosphor-icons/react";
 import { videoAllowed } from "@/modules/shared/limits";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { Avatar, showError } from "@/modules/ui/ui/ui";
 import { closeCall } from "./call-store";
-import { screenShares, type CallSession, type SessionView } from "./call-session";
+import { screenShares, type CallSession, type SessionView, isStarting } from "./call-session";
 import { useLastSpeaker, Video } from "./call-stage";
 import { control } from "./call-parts";
 import { useCallViewState } from "./call-view-state";
@@ -265,9 +265,10 @@ function PipContent({ view, session, lastSpeaker }: { view: SessionView; session
               aria-pressed={view.mic}
               title={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")}
               aria-label={view.mic ? t("Stummschalten", "Mute||microphone") : t("Mikrofon an", "Unmute||microphone")}
+              aria-busy={isStarting(view, "mic") || undefined}
               onClick={() => session.toggleMic().catch(() => showError("unknown"))}
             >
-              {view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
+              {isStarting(view, "mic") ? <CircleNotch size={18} className="spin" aria-hidden /> : view.mic ? <Microphone size={18} /> : <MicrophoneSlash size={18} />}
             </button>
             <button
               type="button"
@@ -276,9 +277,10 @@ function PipContent({ view, session, lastSpeaker }: { view: SessionView; session
               disabled={!video && !view.audioOnly}
               title={view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")}
               aria-label={view.cam ? t("Kamera aus", "Camera off") : t("Kamera an", "Camera on")}
+              aria-busy={isStarting(view, "cam") || undefined}
               onClick={() => session.toggleCam().catch(() => showError("unknown"))}
             >
-              {view.cam ? <VideoCamera size={18} /> : <VideoCameraSlash size={18} />}
+              {isStarting(view, "cam") ? <CircleNotch size={18} className="spin" aria-hidden /> : view.cam ? <VideoCamera size={18} /> : <VideoCameraSlash size={18} />}
             </button>
           </>
         )}

@@ -120,7 +120,7 @@ export function RunList({ pageId, graph, onOpen, onError }: { pageId: string; gr
             const { Icon, color } = RUN_ICON.get(r.status) ?? { Icon: Clock, color: "" };
             return (
               <li key={r.id}>
-                <button type="button" className="flex w-full items-center gap-3 [background:var(--bg)] px-3.5 py-2.5 text-start wf-phone:gap-2 wf-phone:p-2.5 hover-any:[background:var(--hover)]" onClick={() => onOpen(r.id)}>
+                <button type="button" className="flex w-full items-center gap-3 [background:var(--bg)] px-3.5 py-2.5 text-start wf-phone:gap-2 wf-phone:p-2.5 hover:[background:var(--hover)]" onClick={() => onOpen(r.id)}>
                   <span className={cn("display-grid size-6 flex-none place-items-center rounded-[50%] [background:var(--surface)] text-wf-run", color)}>
                     <Icon weight="bold" aria-hidden />
                   </span>

@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { orm } from "@/modules/platform/orm";
 import { documentsTable } from "@/modules/platform/db-schema/documents";
 import { workspacesTable } from "@/modules/platform/db-schema/workspaces";
+import { withReadMemo } from "@/modules/platform/read-memo";
 import { excerpt } from "@/modules/shared/excerpt";
 import { imageFileId } from "@/modules/ui/page-appearance";
 import { publicFile, publicPage, publishedHtml } from "./publication";
@@ -78,7 +79,8 @@ async function drawnImage(token: string, context: Awaited<ReturnType<typeof publ
     host: given.host,
   });
 }
-export async function drawnPublicationImage(token: string, pageId: string) {
+export const drawnPublicationImage = async (token: string, pageId: string) => await withReadMemo(() => drawnImageOf(token, pageId));
+async function drawnImageOf(token: string, pageId: string) {
   const context = await publicPage(token, pageId);
   // Only a publication, never a private share link or a shared record.
   if (context.root.public_token !== token) return null;
@@ -86,7 +88,8 @@ export async function drawnPublicationImage(token: string, pageId: string) {
   return await drawnImage(token, context, { preview, branding, host: customHost ?? new URL(publicBase()).host });
 }
 
-export async function publicationMetadata(token: string, pageId?: string): Promise<PublicationMetadata> {
+export const publicationMetadata = async (token: string, pageId?: string): Promise<PublicationMetadata> => await withReadMemo(() => metadataOf(token, pageId));
+async function metadataOf(token: string, pageId?: string): Promise<PublicationMetadata> {
   const base: PublicationMetadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
   // A shared record (modules/publishing/record-share.ts): its title, never indexed – the
   // app's /share addresses stay out of search engines.

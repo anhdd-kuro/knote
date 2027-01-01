@@ -13,11 +13,11 @@ import { ArrowsClockwise, CalendarBlank, CalendarCheck, CalendarPlus, CaretLeft,
 import { CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { loadView } from "@/modules/ui/ui/load-view";
-import { Avatar, api, reportError } from "@/modules/ui/ui/ui";
+import { ApiError, Avatar, api, reportError } from "@/modules/ui/ui/ui";
 import { showToast } from "@/modules/ui/ui/toast";
 import { LoadState } from "@/modules/ui/ui/load-state";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { meetingListed, meetingLive } from "@/modules/shared/sidebar-month";
 import { moduleShownIn } from "@/modules/instance/feature-modules";
@@ -179,7 +179,7 @@ export default function MeetingScreen({ ctx, selected, databases, navigate, open
     return (
       <li
         key={`${i.id}-${i.start}`}
-        className="flex items-center gap-2 rounded-control hover-any:bg-hover data-[selected=true]:bg-hover data-[selected=true]:shadow-meeting-current"
+        className="flex items-center gap-2 rounded-control hover:bg-hover data-[selected=true]:bg-hover data-[selected=true]:shadow-meeting-current"
         data-selected={selected === i.id ? "true" : "false"} data-live={live ? "true" : "false"}>
         <button
           type="button"
@@ -383,7 +383,7 @@ function MeetingDetailView({
 }) {
   const t = useT();
   const [m, setM] = useState<MeetingView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
   const [editing, setEditing] = useState(false);
   const [database, setDatabase] = useState(databases[0]?.id ?? "");
   const [share, setShare] = useState("");
@@ -396,11 +396,14 @@ function MeetingDetailView({
       if (request <= reads.current.applied) return;
       reads.current.applied = request;
       setM(meeting);
-      setError(null);
+      setFailed(null);
     } catch (e) {
       if (request <= reads.current.applied) return;
       reads.current.applied = request;
-      setError(e instanceof Error && e.message.trim() ? e.message : t("Unbekannter Fehler.", "Unknown error."));
+      setFailed(e);
+      // Cancelled, or no longer open to this person. Anything else is a
+      // refresh that failed: the meeting stays, with what is being edited.
+      if (e instanceof ApiError && !e.transient && (e.status === 403 || e.status === 404)) setM(null);
     }
   }, [id, t]);
   const refresh = useCallback(() => {
@@ -438,8 +441,19 @@ function MeetingDetailView({
       return null;
     }
   };
-  if (error) return <p className="loading-content p-fixed-50 text-muted-foreground text-md">{error}</p>;
-  if (!m) return <p className="muted">{t("Lädt …", "Loading …")}</p>;
+  if (!m)
+    return (
+      <LoadState
+        size="sm"
+        error={failed}
+        onRetry={() => {
+          setFailed(null);
+          refresh();
+        }}
+      >
+        <p className="muted">{t("Lädt …", "Loading …")}</p>
+      </LoadState>
+    );
   const when = m.next ?? m.startsAt;
   // The server checks the switches of the meeting's own workspace (and the
   // instance): the open workspace's switches don't apply to a meeting of
@@ -663,7 +677,13 @@ function MeetingDetailView({
                           <span className={BADGE} data-state={g.state}>
                             {g.state === "incall" ? t("im Anruf", "in the call") : t("hereingelassen", "let in")}
                           </span>
-                          <button type="button" className="button compact" onClick={() => { guest(g.id, false).catch(reportError); }}>
+                          <button
+                            type="button"
+                            className="button compact"
+                            onClick={async () => {
+                              if (await confirmAsk(t(`${g.name} entfernen? Über den Gastlink geht es dann nur zurück in den Warteraum.`, `Remove ${g.name}? The guest link then only leads back to the waiting room.`), t("Entfernen", "Remove"))) await guest(g.id, false);
+                            }}
+                          >
                             {t("Entfernen", "Remove")}
                           </button>
                         </li>
@@ -704,18 +724,20 @@ function MeetingDetailView({
                       {
                         icon: <ArrowsClockwise size={16} />,
                         label: t("Neuer Link", "New link"),
-                        run: () => {
+                        run: async () => {
                           setMenu(null);
-                          command({ action: "scheduling.guestLink", meetingId: m.id, mode: "new" }, t("Neuer Link – der alte gilt nicht mehr.", "New link – the old one no longer works.")).catch(reportError);
+                          if (await confirmDanger(t("Neuen Gastlink erstellen? Der bisherige gilt dann nicht mehr: Wer ihn hat, kommt damit nicht mehr herein.", "Create a new guest link? The current one stops working: whoever has it can't get in with it any more."), t("Neuer Link", "New link")))
+                            command({ action: "scheduling.guestLink", meetingId: m.id, mode: "new" }, t("Neuer Link – der alte gilt nicht mehr.", "New link – the old one no longer works.")).catch(reportError);
                         },
                       },
                       {
                         icon: <LinkBreak size={16} />,
                         label: t("Link aufheben", "Withdraw link"),
                         danger: true,
-                        run: () => {
+                        run: async () => {
                           setMenu(null);
-                          command({ action: "scheduling.guestLink", meetingId: m.id, mode: "off" }).catch(reportError);
+                          if (await confirmDanger(t("Gastlink aufheben? Wer ihn hat, kommt damit nicht mehr herein, und Gäste im Anruf sind nicht mehr dabei.", "Withdraw the guest link? Whoever has it can't get in with it any more, and guests in the call are no longer in."), t("Link aufheben", "Withdraw link")))
+                            command({ action: "scheduling.guestLink", meetingId: m.id, mode: "off" }, t("Gastlink aufgehoben.", "Guest link withdrawn.")).catch(reportError);
                         },
                       },
                     ]}

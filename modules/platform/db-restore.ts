@@ -1,3 +1,4 @@
+import { offThread } from "./worker-pool";
 // A restore (or an instance move) on PostgreSQL. Backups are SQLite files
 // on both databases (modules/platform/db-snapshot.ts); modules/platform/instance-restore-apply.ts
 // swaps a staged one into the data folder before the database is used. On
@@ -80,11 +81,14 @@ export async function restorePendingIntoPostgres(load: (path: string) => Promise
 // restore loads what the snapshot writes.)
 // Rows per round trip (documents can be large: a few hundred at a time).
 const BATCH = 500;
+const SNAPSHOT_MS = 6 * 3600_000;
+export async function sqliteSnapshot(path: string) {
+  // What a thread that did not get through may have left there.
+  for (const left of [path, `${path}-journal`]) rmSync(left, { force: true });
+  await run(`VACUUM INTO '${path.replaceAll("'", "''")}'`); // sqlite-only
+}
 export async function snapshotDatabase(path: string) {
-  if (sql.name === "sqlite") {
-    await run(`VACUUM INTO '${path.replaceAll("'", "''")}'`); // sqlite-only
-    return;
-  }
+  if (sql.name === "sqlite") return await offThread("db.snapshot", [path], () => sqliteSnapshot(path), { timeoutMs: SNAPSHOT_MS });
   const schema = pgSchemaJson();
   const file = new DatabaseSync(path);
   try {

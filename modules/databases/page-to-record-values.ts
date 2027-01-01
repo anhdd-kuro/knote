@@ -13,6 +13,7 @@ import { z } from "zod";
 // own properties; the record gets the matched values only.
 import { taskRulesChanged } from "@/modules/databases/row-live";
 import { storedFieldsSchema } from "@/modules/shared/stored-fields";
+import { pageLinks } from "@/modules/documents/page-property-links";
 import { Fragment, Node as PMNode } from "@tiptap/pm/model";
 import { all, one, run } from "@/modules/platform/db";
 import { requirePage } from "@/modules/workspaces/permissions";
@@ -56,7 +57,7 @@ const members = async (workspaceId: string) =>
 
 // What a page brings: the carried list (only on a page made from a record,
 // so a list someone wrote stays text) and its page properties.
-export async function pageValues(page: Page): Promise<{ values: PageValue[]; list: boolean }> {
+export async function pageValues(user: Identity, page: Page): Promise<{ values: PageValue[]; list: boolean }> {
   if (await isEncryptedPage(page)) return { values: [], list: false };
   const values: PageValue[] = [];
   let list = false;
@@ -73,18 +74,20 @@ export async function pageValues(page: Page): Promise<{ values: PageValue[]; lis
   const defs = await contextProperties(page.workspace_id, page.space_id);
   const meta = await pageMeta(page.id);
   const people = new Map((await members(page.workspace_id)).map((m) => [m.id, m.name]));
+  // Linked records by the titles this person may read (#1972).
+  const links = await pageLinks(user, page.workspace_id, defs, [{ id: page.id, values: meta.values }]);
   for (const def of defs) {
     const value = meta.values[def.id];
     if (isComputedProperty(def.type) || isEmptyValue(value)) continue;
-    const text = def.type === "checkbox" ? ct("Ja", "Yes") : propertyText(def, value, (uid) => people.get(uid));
-    values.push({ name: def.name, text, from: "property", type: def.type, value });
+    const text = def.type === "checkbox" ? ct("Ja", "Yes") : propertyText(def, value, (id) => (def.type === "relation" ? links!.title(def, id) : people.get(id)));
+    values.push({ name: def.name, text, from: "property", type: def.type, value, ...(!!def.relationPage && { relationPage: def.relationPage }) });
   }
   return { values, list };
 }
 
 // Matches a page's values to a database for this person.
 export async function matchForDatabase(user: Identity, page: Page, database: Page, brought?: { values: PageValue[]; list: boolean }) {
-  const { values, list } = brought ?? (await pageValues(page));
+  const { values, list } = brought ?? (await pageValues(user, page));
   const fields = storedFieldsSchema.parse(JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", database.id))?.fields || "[]"));
   if (!values.length) return { match: { cells: {}, options: {}, matched: [], unmatched: [] } satisfies MatchResult, list, fields };
   const unwritable = await unwritableFieldIds(user, database, fields);

@@ -1,6 +1,7 @@
 export type WeeklyDigestPrefs = { enabled: boolean; aiSummary: boolean; timeZone: string };
 
 export const notificationKinds = {
+  flowlet_update: "Neue Versionen von Flowlets",
   mention: "Erwähnungen",
   share: "Mit dir geteilte Seiten",
   // "Zugang für jemanden anfragen" (#528, modules/workspaces/share-requests.ts): a request

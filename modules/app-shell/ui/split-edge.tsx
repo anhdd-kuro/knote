@@ -2,7 +2,7 @@
 // The parts of the split view (#279, #910) the workspace needs before a
 // split view shows: the drop zones at the right and bottom edges of the
 // window while a page is dragged (the frames' sizes live in the tabs'
-// layout since #993, modules/app-shell/split-tree.ts). The frames themselves
+// layout since #993, modules/shared/split-tree.ts). The frames themselves
 // (modules/app-shell/ui/split-pane.tsx) load on demand.
 import { useState } from "react";
 import { SquareSplitHorizontal, SquareSplitVertical } from "@phosphor-icons/react";

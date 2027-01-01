@@ -73,7 +73,8 @@ export const decodeWidgetRow = (row: StoredWidgetRow): Row => ({ ...row, cells: 
 // rollup, progress or a relation sort needs them. `days`: a calendar's
 // first and last day – only records whose start or end may lie near them,
 // or that repeat, are read.
-export async function loadView(user: Identity, page: Page, viewKey?: string, now = new Date(), days?: { first: string; last: string }, limit?: number): Promise<Loaded> {
+type ViewOptions = NonNullable<Parameters<typeof queryDatabaseRows>[4]> & { days?: { first: string; last: string }; rows?: boolean };
+export async function loadView(user: Identity, page: Page, viewKey?: string, { days, rows: wanted, ...query }: ViewOptions = {}): Promise<Loaded> {
   if (page.kind !== "database") throw new HttpError(400, ct("Keine Datenbank.", "Not a database."));
   const raw = await databaseOf(page.id);
   if (!raw) throw new HttpError(404, ct("Datenbank nicht gefunden.", "Database not found."));
@@ -85,7 +86,7 @@ export async function loadView(user: Identity, page: Page, viewKey?: string, now
   if (viewKey && view.id !== viewKey) throw new HttpError(404, ct("Ansicht nicht gefunden.", "View not found."));
   const shown = await visibleFields(user, page, fields);
   const within = days ? calendarWindow(shown, view, days) : undefined;
-  const { rows, total } = await queryDatabaseRows(user, page, fields, view, { now, limit, ...(within && { within }) });
+  const { rows, total } = wanted === false ? { rows: [], total: 0 } : await queryDatabaseRows(user, page, fields, view, { ...query, ...(within && { within }) });
   return { page, fields, shown, views, view, rows, total, settings: parse(raw.settings, undefined) };
 }
 
@@ -153,7 +154,7 @@ export async function sourceEvents(user: Identity, src: { pageId: string; viewId
   if (!access || access.locked || access.encrypted || access.page.kind !== "database") return [];
   let loaded: Loaded;
   try {
-    loaded = await loadView(user, access.page, src.viewId, undefined, days.length ? { first: days[0], last: days[days.length - 1] } : undefined);
+    loaded = await loadView(user, access.page, src.viewId, days.length ? { days: { first: days[0], last: days[days.length - 1] } } : {});
   } catch {
     return [];
   }

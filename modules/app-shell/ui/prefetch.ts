@@ -12,6 +12,7 @@
 // server does not count them as a visit or as presence on the page.
 import { elementOf } from "@/modules/ui/dom-target";
 import { appCache, DOCUMENT_PERSIST_BYTES, onAppCacheClear, pageKey, recordCachePolicy, rowKey, type CachePolicy, type PolicyData } from "@/modules/shared/swr-cache";
+import { formatHeaders } from "@/modules/shared/document-format";
 import { parsePageLocation } from "@/modules/ui/page-location";
 import { pageRequest, withPageRows } from "@/modules/database-model/ui/page-rows";
 
@@ -64,7 +65,7 @@ async function load(job: Job) {
   const owner = cache.owner();
   const previous = cache.get(job.key);
   if (!signal || !owner || !context?.page(job.pageId)) return;
-  const response = await fetch(job.url, { signal, cache: "no-store", headers: { [PREFETCH_HEADER]: "1" } });
+  const response = await fetch(job.url, { signal, cache: "no-store", headers: { ...formatHeaders, [PREFETCH_HEADER]: "1" } });
   if (!response.ok) return;
   const length = Number(response.headers.get("content-length") || 0);
   if (length > MAX_BYTES) {

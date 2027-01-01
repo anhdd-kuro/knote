@@ -49,6 +49,7 @@ export function InkSelectionBar({
   editor,
   page,
   size,
+  scale,
   box,
   items,
   onConvert,
@@ -62,6 +63,8 @@ export function InkSelectionBar({
   editor: InkEditor;
   page: string;
   size: PageSize;
+  // CSS pixels per page unit: a new one (zoom, a resized window) places the bar anew.
+  scale: number;
   box: Box;
   items: InkItem[];
   // The device's recognition (modules/notebooks/ink/recognition.ts), used when the
@@ -136,7 +139,7 @@ export function InkSelectionBar({
     const top = above >= 4 ? above : (box.y + box.h) * k + 14;
     const count = items.length;
     setPlace((now) => (now && now.count === count && now.hasText === hasText && Math.abs(now.left - left) < 0.5 && Math.abs(now.top - top) < 0.5 ? now : { left, top, count, hasText }));
-  }, [box.x, box.y, box.h, size.width, items.length, hasText]);
+  }, [box.x, box.y, box.h, size.width, scale, items.length, hasText]);
 
   const button = (label: string, icon: React.ReactNode, onClick: () => void, shortcut = "", extra: Partial<React.ButtonHTMLAttributes<HTMLButtonElement>> = {}) => (
     <button type="button" aria-label={label} title={label + (shortcut ? keyHints.suffix(shortcut) : "")} onClick={onClick} {...extra}>
@@ -155,6 +158,7 @@ export function InkSelectionBar({
     >
       <MenuAvoid.Provider value={avoid}>
         <div className="ink-selection-row">
+        <div className="ink-bar-scroll">
         <InkPopover
           label={t("Farbe und Stärke", "Colour and width")}
           className="ink-selection-style"
@@ -208,7 +212,8 @@ export function InkSelectionBar({
           : pens && onConvert && button(t("In Text umwandeln", "Convert to text"), <TextAa size={17} />, onConvert, "", { className: "ink-convert" })}
         {onOutline && heading && button(t("Als Überschrift ins Inhaltsverzeichnis", "Add to the contents as a heading"), <TextHOne size={17} />, () => onOutline(heading, Math.max(0, box.y)), "", { className: "ink-outline" })}
         {onSticker && button(t("Als Sticker speichern", "Save as sticker"), <Sticker size={17} />, () => onSticker(items), "", { className: "ink-sticker" })}
-        {button(t("Auswahl löschen", "Delete selection"), <Trash size={17} />, () => editor.deleteSelection(), "Delete")}
+        </div>
+        {button(t("Auswahl löschen", "Delete selection"), <Trash size={17} />, () => editor.deleteSelection(), "Delete", { className: "ink-bar-delete" })}
       </div>
       {look && <TextStyleBar className="ink-selection-row" look={look} onChange={(patch, merge) => editor.styleSelectionText(patch, merge)} />}
       {converting && aiPageId && (

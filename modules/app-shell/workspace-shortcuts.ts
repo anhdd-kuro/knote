@@ -111,7 +111,7 @@ export function favoriteNumber(index: number): number | null {
   return index >= 0 && index < FAVORITE_SHORTCUT_COUNT ? index + 1 : null;
 }
 
-// The number a tab shows, as its shortcut opens it (modules/app-shell/frame-tabs.ts nth):
+// The number a tab shows, as its shortcut opens it (modules/settings-kit/frame-tabs.ts nth):
 // 1 … 8 the first eight, 9 the last one.
 export function tabBadge(index: number, count: number): number | null {
   if (index < 0 || index >= count) return null;

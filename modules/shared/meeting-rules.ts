@@ -22,3 +22,11 @@ export const meetingHash = (id?: string | null) => (id ? `#meeting/${id}` : "#me
 // The id in lower case, or null.
 const MEETING_JOIN_HASH = /^#?meetings?\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\?join=1$/i;
 export const parseMeetingJoinHash = (hash: string) => MEETING_JOIN_HASH.exec(hash)?.[1]?.toLowerCase() ?? null;
+
+// The reminder of a whole day (#1994), as minutes before its midnight like the
+// others: the morning of the day at 9:00 or the evening before at 18:00. Always
+// that time of day where the person is, also when the clocks change
+// (modules/scheduling/reminders.ts).
+export const ALL_DAY_REMIND = { morning: -9 * 60, evening: 6 * 60 } as const;
+
+export type MeetingProblem = "title" | "start" | "duration" | "slots" | "until";

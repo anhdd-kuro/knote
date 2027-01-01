@@ -7,8 +7,10 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { RoutePendingPlaceholder } from "../route-pending";
 import HomeScreen from "@/modules/home/ui/home";
-import { PageGraph } from "@/modules/documents/ui/page-graph";
-import { AllCalendars, FolderTargetDialog, Inbox, TagView, TrashView, BrowseScreen, MediaLibrary, MediaTargetDialog, LibraryView, LibraryHome, SubspaceOverview, StudyScreen, StudyAiCards, StudyFocus, Settings, ChatView, MailView, MeetingScreen, MyTasks, OfficeScreen, FeatureOff } from "../lazy-views";
+import { childSpaces } from "@/modules/workspaces/subspace-tree";
+import { libraryHash } from "@/modules/document-model/library";
+import { useLayoutSync } from "@/modules/ui/ui/effects";
+import { PageGraph, AllCalendars, FolderTargetDialog, Inbox, TagView, TrashView, BrowseScreen, MediaLibrary, MediaTargetDialog, LibraryView, LibraryHome, SubspaceOverview, StudyScreen, StudyAiCards, StudyFocus, Settings, ChatView, MailView, MeetingScreen, MyTasks, OfficeScreen, FeatureOff } from "../lazy-views";
 import { runWorkspaceAction } from "../background-tasks";
 import { openQuickCapture } from "../open-quick-capture";
 import { useDescribeStep } from "@/modules/settings-kit/ui/history-buttons";
@@ -90,7 +92,11 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
   const { chatCtx, mailCtx, meetingCtx, meetingDatabases } = sidebarPlaces;
   const { calendarShown, chatShown, featureOffFor, mayPlanMeetings, meetingsShown } = sidebarTabState;
   const { openSubspace } = spaceTree;
-  const { activePages, canCreate, librarySpace, manageableSpaces } = view;
+  const { activePages, canCreate, librarySpace, manageableSpaces, writesIn } = view;
+  const overviewLibrary = screen === "subspace" && !!subspaceId && boot.spaces.some((sp) => sp.id === subspaceId && sp.library && !sp.deleted_at);
+  useLayoutSync(() => {
+    if (overviewLibrary && subspaceId) window.location.replace(`#${libraryHash(subspaceId)}`);
+  }, [overviewLibrary, subspaceId]);
   return (
     <>
       {screen === "home" && !routeSettled && <RoutePendingPlaceholder />}
@@ -122,6 +128,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
           act={act}
           clock={clock}
           locale={locale}
+          onOpenPage={(id) => runWorkspaceAction(openPage(id))}
           onOpenRecord={(pageId, rowId) => runWorkspaceAction(openPage(pageId, { pageId, rowId }))}
           onPurgeSpace={(space) => setSpaceManager({ space, purge: true })}
           onReload={() => refresh({ page: false })}
@@ -144,7 +151,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
           renderFolderTarget={activePages.some((p) => p.kind === "folder") ? (props) => <FolderTargetDialog {...props} spaces={boot.spaces} pages={activePages} /> : undefined}
         />
       )}
-      {screen === "subspace" &&
+      {screen === "subspace" && !overviewLibrary &&
         (() => {
           const sub = subspaceId ? boot.spaces.find((sp) => sp.id === subspaceId && !sp.deleted_at) : undefined;
           if (!sub) return <div className="loading-content p-fixed-50 text-muted-foreground [font-size:var(--text-md)]">{t("Unterbereich nicht verfügbar.", "Sub-space not available.")}</div>;
@@ -187,13 +194,14 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
         (librarySpace ? (
           <LibraryView
             space={librarySpace}
+            subspaces={childSpaces(boot.spaces, librarySpace.id)}
             pages={activePages}
             bookId={libraryPlace?.bookId ?? null}
             chapterId={libraryPlace?.chapterId ?? null}
             workspaceId={boot.workspace.id}
             visits={boot.recentVisits || []}
             clock={clock}
-            canEdit={canCreate}
+            canEdit={writesIn(librarySpace.id)}
             onCreate={(parentId, title) => createLibraryPage(librarySpace.id, parentId, title)}
             onRename={(pageId, title) => act({ action: "page.update", pageId, patch: { title } })}
             userId={boot.user.id}
@@ -228,6 +236,7 @@ export function ShellScreens({ shell, settingsDialog }: { shell: ShellModel; set
       )}
       {screen === "graph" && (
         <PageGraph
+          key={boot.workspace.id}
           workspaceId={boot.workspace.id}
           currentId={pageId}
           onOpen={(id, rowId) => (rowId ? (location.hash = pageLocationHash({ pageId: id, rowId })) : runWorkspaceAction(openPage(id)))}

@@ -42,7 +42,8 @@ import { layerHost } from "@/modules/ui/ui/layer-host";
 import { caretPopoverSpot, type CaretSpot } from "@/modules/ui/ui/caret-popover-spot";
 import { usePhone } from "@/modules/ui/ui/use-phone";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { api, Modal, PageIcon } from "@/modules/ui/ui/ui";
+import type { OwnRecord } from "@/modules/editor-kit/record-value-input";
+import { api, ApiError, Modal, PageIcon } from "@/modules/ui/ui/ui";
 import { matchedAlias, pageAliases } from "@/modules/shared/aliases";
 import { journalDayQuery, localDate as todayLocal } from "@/modules/shared/journal-links";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
@@ -56,7 +57,7 @@ import { currentClockHours } from "@/modules/ui/clock";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { chipClass, recordValueText } from "@/modules/editor-kit/ui/record-value-text";
-import { mentionOrder, mentionPeople, namedBy, type MentionPart } from "@/modules/editor-kit/mention-people";
+import { mentionOrder, mentionPeople, namedBy, ownProperties, type MentionPart } from "@/modules/editor-kit/mention-people";
 
 // A page as the dialog needs it (the person's page list: only what they may read).
 export type MentionPage = {
@@ -118,6 +119,7 @@ export function MentionPicker({
   files = false,
   dates = false,
   properties,
+  own,
   peopleFirst = false,
   selfId,
   anchor,
@@ -146,6 +148,7 @@ export function MentionPicker({
   dates?: boolean;
   // Properties of records too, or nothing else (#1885).
   properties?: "too" | "only";
+  own?: OwnRecord | null;
   // People first, the person writing first among them (#997: "@" in a
   // task line, where a person is who the task is given to).
   peopleFirst?: boolean;
@@ -210,8 +213,12 @@ export function MentionPicker({
   const place = dateChipPlace({ exact: dateHits.exact, journalToday: !!day && dayOpen && day.label === "today" });
   // At the caret people stand before the pages, whatever is typed.
   const named = popover || (!!term && people.some((u) => namedBy(u.name, term)));
-  const order: MentionPart[] = only ? ["records"] : mentionOrder({ peopleFirst, named, dates: place });
+  const ownNamed = open && own && !only ? ownProperties(own.fields, term) : [];
+  const ownValues = useOwnValues(ownNamed.length ? own! : null);
+  const ownHits = ownNamed.filter((f) => !ownValues || ownValues.has(f.id));
+  const order: MentionPart[] = only ? ["records"] : mentionOrder({ own: !!own, peopleFirst, named, dates: place });
   const itemsOf = {
+    own: ownHits.map((f) => ({ key: `own:${f.id}`, pick: () => onPick({ kind: "property", record: { id: own!.pageId, rowId: own!.rowId, title: "" }, fieldId: f.id }) })),
     people: peopleItems,
     dates: dateItems,
     day: day && dayOpen ? [{ key: "day", pick: () => onPick({ kind: "day", date: day.date }) }] : [],
@@ -292,6 +299,20 @@ export function MentionPicker({
     </div>
   );
   const groups = {
+    own: ownHits.length > 0 && (
+      <div role="group" aria-labelledby={`${listId}-own`}>
+        <h3 id={`${listId}-own`} role="presentation">{t("Dieser Eintrag", "This record")}</h3>
+        {ownHits.map((f) => {
+          const value = ownValues?.get(f.id);
+          return (
+            <button key={f.id} className="reference-property" {...option(`own:${f.id}`)}>
+              <span className="reference-property-name">{f.name}</span>
+              {value && <PropertyValue value={value} />}
+            </button>
+          );
+        })}
+      </div>
+    ),
     people: peopleGroup,
     dates: dateGroup,
     day: day && (
@@ -474,6 +495,46 @@ export function MentionPicker({
   );
 }
 
+const loadProperties = (page: string, row: string, signal: AbortSignal) =>
+  api<{ properties: RecordProperty[] }>(
+    `/api/record-values?${new URLSearchParams({ page, row, zone: readerZone(), hours: String(currentClockHours()) })}`,
+    undefined,
+    {},
+    signal,
+  );
+function useOwnValues(record: OwnRecord | null) {
+  const [found, setFound] = useState<{ page: string; row: string; values: Map<string, RecordProperty> } | null>(null);
+  const page = record?.pageId,
+    row = record?.rowId;
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (!page || !row) return null;
+    try {
+      const { properties } = await loadProperties(page, row, signal);
+      return { page, row, values: new Map(properties.map((p) => [p.id, p])) };
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) return { page, row, values: new Map<string, RecordProperty>() };
+      throw error;
+    }
+  }, [page, row]);
+  useAbortableTask(load, { onStart: () => setFound(null), onSuccess: setFound, onError: () => setFound(null) });
+  return found && found.page === page && found.row === row ? found.values : null;
+}
+function PropertyValue({ value }: { value: RecordProperty }) {
+  const t = useT();
+  const text = recordValueText(value);
+  return (
+    <span className={cn("reference-property-value", !text && "muted")}>
+      {value.chips?.length
+        ? value.chips.map((chip, at) => (
+            <span key={at} className={chipClass(chip)}>
+              {chip.text}
+            </span>
+          ))
+        : text || t("Leer", "Empty")}
+    </span>
+  );
+}
+
 // The second step (#1885): the record's properties with their values.
 function RecordProperties({ record, popover, onBack, onPick }: { record: RecordHit; popover: boolean; onBack: () => void; onPick: (fieldId: string) => void }) {
   const t = useT();
@@ -482,16 +543,7 @@ function RecordProperties({ record, popover, onBack, onPick }: { record: RecordH
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const load = useCallback(
-    (signal: AbortSignal) =>
-      api<{ properties: RecordProperty[] }>(
-        `/api/record-values?${new URLSearchParams({ page: record.id, row: record.rowId, zone: readerZone(), hours: String(currentClockHours()) })}`,
-        undefined,
-        {},
-        signal,
-      ),
-    [record.id, record.rowId],
-  );
+  const load = useCallback((signal: AbortSignal) => loadProperties(record.id, record.rowId, signal), [record.id, record.rowId]);
   useAbortableTask(load, { onSuccess: (answer) => setFound(answer.properties), onError: () => setFailed(true) });
   const term = query.trim().toLowerCase();
   const shown = (found || []).filter((p) => !term || p.property.toLowerCase().includes(term));
@@ -539,7 +591,6 @@ function RecordProperties({ record, popover, onBack, onPick }: { record: RecordH
       </div>
       <div id={`${listId}-list`} role="listbox" aria-label={label} aria-busy={!found && !failed}>
         {shown.map((p, i) => {
-          const text = recordValueText(p);
           return (
             <button
               key={p.id}
@@ -553,15 +604,7 @@ function RecordProperties({ record, popover, onBack, onPick }: { record: RecordH
               onClick={() => onPick(p.id)}
             >
               <span className="reference-property-name">{p.property}</span>
-              <span className={cn("reference-property-value", !text && "muted")}>
-                {p.chips?.length
-                  ? p.chips.map((chip, at) => (
-                      <span key={at} className={chipClass(chip)}>
-                        {chip.text}
-                      </span>
-                    ))
-                  : text || t("Leer", "Empty")}
-              </span>
+              <PropertyValue value={p} />
             </button>
           );
         })}
@@ -666,7 +709,7 @@ function RecordReferences({
         return (
           <div key={hit.rowId} className="reference-record" role="presentation">
             {row}
-            <button type="button" className="reference-more" tabIndex={-1} aria-label={label} title={label} onClick={() => onProperties(hit)}>
+            <button type="button" role="option" aria-selected={false} className="reference-more" tabIndex={-1} aria-label={label} title={label} onClick={() => onProperties(hit)}>
               <CaretRight />
             </button>
           </div>

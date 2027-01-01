@@ -70,7 +70,8 @@ import { BlockCaptions } from "@/modules/editor-kit/ui/block-captions-view";
 import { embedOpenUrl, embedProvider } from "@/modules/document-model/embed-providers";
 import { storedNextcloudShare } from "@/modules/shared/nextcloud-links";
 import { guestCursors } from "@/modules/publishing/guest-cursors";
-import { PageLinkIcons } from "@/modules/editor-kit/ui/page-link-icons";
+import { PageLinkIcons, tabIconOptions } from "@/modules/editor-kit/ui/page-link-icons";
+import { TabsTools } from "@/modules/documents/ui/tabs-tools";
 export type GuestUpload = { url: string; name: string; mime: string };
 export default function SharedEditor({
   html,
@@ -161,6 +162,8 @@ export default function SharedEditor({
             : e.name === "recordValue"
             ? // A record's property (#1885): "Not available" on share links.
               RecordValueView
+            : e.name === "tabs" || e.name === "tab"
+            ? e.configure(tabIconOptions)
             : e.name === "taskItem"
             ? // The box names its state in the reader's language (#201).
               FlowTaskItem.configure({ nested: true, translate: t })
@@ -515,6 +518,7 @@ export default function SharedEditor({
           onClose={() => setMath(null)}
         />
       )}
+      {editor && <TabsTools editor={editor} />}
       <DocumentBlockControls editor={editor} allowLinkedCopies={false} onPickBlock={(pos) => openSlash(pos, "inline", true)}>
         <EditorContent editor={editor} className="document-editor" />
       </DocumentBlockControls>

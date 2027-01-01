@@ -18,7 +18,7 @@
 // Then the version markers of an unreleased version between the last
 // release (package.json) and the next one (.claude/rules.md, "The next
 // server release is **X.Y.Z**", or --since X.Y.Z) become the next one, in
-// docs/content (`{since=…}`) and modules/api/openapi.ts ("since …"), and
+// docs/content (`{since=…}`) and the API's descriptions ("since …"), and
 // `pnpm run regen:docs` and `pnpm run regen` run. The merge is committed with
 // the repository's trailers and pushed to the branch.
 //
@@ -191,7 +191,7 @@ function markers(dir, released, next) {
     }
   };
   for (const path of walk(dir, "docs/content")) apply(path, replaceDocsMarkers);
-  apply("modules/api/openapi.ts", replaceApiMarkers);
+  for (const path of ["modules/api/openapi.ts", "modules/databases/database-schema.ts"]) apply(path, replaceApiMarkers);
   return changed;
 }
 

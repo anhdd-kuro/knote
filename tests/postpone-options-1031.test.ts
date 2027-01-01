@@ -277,7 +277,7 @@ test("the browser's copy and the wiring", () => {
   assert.match(menu, /"Kein Datum", "No date"/);
   assert.match(read("modules/tasks/ui/my-task-menu.tsx"), /\{picker\}/, "the task's menu (and the start page's widget) has the date dialog too");
   assert.match(read("modules/settings/ui/user/appearance.tsx"), /<PostponeSettings \/>/);
-  assert.match(read("modules/settings/settings-tabs.ts"), /"postpone-options"/);
+  assert.match(read("modules/ui/settings-tabs.ts"), /"postpone-options"/);
   assert.match(read("modules/settings-kit/settings-sections.ts"), /anchor: "postpone-options"/);
   assert.match(read("modules/platform/db.ts"), /ALTER TABLE users ADD COLUMN postpone_options TEXT/);
 });

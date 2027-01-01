@@ -2,10 +2,14 @@
 // A context menu on a phone (#1013, #1354): its items as rows of the one
 // bottom sheet of dialogs and menus (the Modal's sheet, modules/ui/ui/ui.tsx).
 // Loaded by modules/ui/ui/context-menu.tsx when a menu first opens on a phone.
-import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Check } from "@phosphor-icons/react";
+import { useLayoutSync } from "./effects";
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { CaretLeft, CaretRight, Check } from "@phosphor-icons/react";
+import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal } from "./ui";
-import type { ContextMenuItem } from "./context-menu-item";
+import type { ContextMenuItem, ContextMenuLevel } from "./context-menu-item";
+import { useBackLayer } from "./use-back-layer";
+import { markFocus, returnFocus } from "./dialog-focus";
 import { nextMenuIndex } from "@/modules/ui/menu-keys";
 
 // Up and Down move between the rows, as in the floating menu.
@@ -23,17 +27,60 @@ function moveFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
  * sheet.tsx) – icon and label, a line between groups, deleting in the
  * danger colour. An item that closes the menu runs after the sheet
  * closed: what it opens (a rename sheet, the question before deleting)
- * comes after it.
+ * comes after it. A second level ("Mehr …") takes the sheet's place, with a
+ * way back at its top, as in the page's menu (modules/documents/ui/page-menu.tsx).
  */
-export function ContextMenuSheet({ title, items, onClose }: { title: string; items: ContextMenuItem[]; onClose: () => void }) {
+export function ContextMenuSheet({ title, items, onClose, onlyOpener }: { title: string; items: ContextMenuItem[]; onClose: () => void; onlyOpener?: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState<string | null>(null);
+  const level = items.find((item): item is ContextMenuLevel => item !== "separator" && !!item.items && item.label === open);
+  const list = useRef<HTMLDivElement>(null);
+  const [opener] = useState(() => (onlyOpener ? markFocus().slice(-1) : null));
+  // Back leaves the level first.
+  useBackLayer(!!level, () => setOpen(null));
+  // The pressed entry is gone: the focus goes to the way back, and after it
+  // to the entry of the level again.
+  const was = useRef<string | null>(null);
+  useLayoutSync(() => {
+    if (was.current === open) return;
+    const to = open ?? was.current;
+    was.current = open;
+    [...(list.current?.querySelectorAll<HTMLElement>("[data-level]") ?? [])].find((el) => el.dataset.level === to)?.focus();
+  }, [open]);
+  const shown = level?.items ?? items;
   // No separator at either end or twice in a row.
-  const rows = items.filter((item, i) => item !== "separator" || (i > 0 && i < items.length - 1 && items[i - 1] !== "separator"));
+  const rows = shown.filter((item, i) => item !== "separator" || (i > 0 && i < shown.length - 1 && shown[i - 1] !== "separator"));
   return (
-    <Modal open title={title} onClose={onClose} className="context-menu-sheet">
-      <div className="menu-sheet-list" role="menu" aria-label={title} onKeyDown={moveFocus}>
+    <Modal
+      open
+      title={level?.label ?? title}
+      onClose={onClose}
+      className="context-menu-sheet"
+      onCloseAutoFocus={(event) => {
+        if (!opener) return;
+        event.preventDefault();
+        returnFocus(opener, event.target instanceof Element ? event.target : null);
+      }}
+    >
+      <div ref={list} className="menu-sheet-list" role="menu" aria-label={level?.label ?? title} onKeyDown={moveFocus}>
+        {level && (
+          <>
+            <button type="button" role="menuitem" className="dropdown-item" data-level={level.label} onClick={() => setOpen(null)}>
+              <CaretLeft />
+              <span>{t("Zurück", "Back")}</span>
+            </button>
+            <div className="dropdown-separator" role="separator" />
+          </>
+        )}
         {rows.map((item, i) =>
           item === "separator" ? (
             <div key={i} className="dropdown-separator" role="separator" />
+          ) : item.items ? (
+            <button key={`${item.label}-${i}`} type="button" role="menuitem" className="dropdown-item" aria-disabled={item.disabled || undefined} data-level={item.label} onClick={() => !item.disabled && setOpen(item.label)}>
+              {item.icon}
+              <span>{item.label.endsWith("…") ? item.label : `${item.label} …`}</span>
+              <CaretRight className="page-menu-sub-caret" aria-hidden="true" />
+            </button>
           ) : (
             <button
               key={`${item.label}-${i}`}

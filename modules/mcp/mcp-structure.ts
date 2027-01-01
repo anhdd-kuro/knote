@@ -114,7 +114,7 @@ const property = z.string().min(1).max(500);
 const condition = z.object({
   property: property.describe("Property name or ID"),
   op: z.enum(filterOperators).describe("Operator; which fit a property depends on its type (the error lists them)"),
-  value: z.union([z.string().max(500), z.number(), z.boolean()]).optional().describe("The value: text, number, YYYY-MM-DD, an option, a person (e-mail or name), a record ID; for in_relative/not_in_relative a range such as today, this_week, past_days; date comparisons (eq, neq, before, after, on_or_before, on_or_after, between) also take a moving date, worked out anew every day: @today, @yesterday, @tomorrow, @today+7, @today-30, @week_start, @week_end, @month_start, @month_end, @year_start, @year_end"),
+  value: z.union([z.string().max(500), z.number(), z.boolean()]).optional().describe("The value: text, number, YYYY-MM-DD, an option, a person (e-mail or name), a record ID (a relation, or a rollup that lists records); for in_relative/not_in_relative a range such as today, this_week, past_days; date comparisons (eq, neq, before, after, on_or_before, on_or_after, between) also take a moving date, worked out anew every day: @today, @yesterday, @tomorrow, @today+7, @today-30, @week_start, @week_end, @month_start, @month_end, @year_start, @year_end"),
   values: z.array(z.string().max(500)).max(100).optional().describe("any_of, none_of, all_of: the values. On a multiselect with the tags as options a tag matches the tags below it too (\"Health\" matches \"Health/Skin/Eczema\"); eq/neq stay exact"),
   to: z.string().max(500).optional().describe("between: the upper bound (a moving date too)"),
   days: z.number().int().min(1).max(36600).optional().describe("past_days/next_days: the number of days"),
@@ -162,7 +162,7 @@ const settings = z.object({
     .optional()
     .describe("gallery: cover, fit, size"),
   chart: chartSchema.partial().optional().describe("chart: kind, xField, yField, aggregate, dateBucket … (properties by name or ID)"),
-  feed: feedSchema.partial().optional().describe("feed: content, showAuthor, showDate, showComments"),
+  feed: feedSchema.partial().optional().describe("feed: content, showAuthor, showDate, showComments, columns (1 or 2)"),
   checklist: z
     .object({
       meta: z.array(z.string().max(500)).max(CHECKLIST_META_MAX).optional().describe("Properties shown small under each title (name or ID), e.g. quantity, due date, assignee"),

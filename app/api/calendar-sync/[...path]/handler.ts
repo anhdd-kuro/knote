@@ -5,6 +5,7 @@
 // synchronisieren" and the test of a journal's iCal link
 // (modules/journal/journal-extras.ts testIcsCalendar). Changing mappings goes through
 // /api/command.
+import { after } from "@/modules/platform/http-context";
 import { cookies } from "@/modules/platform/http-context";
 import { httpRedirect } from "@/modules/platform/http-redirect";
 import { serverError } from "@/modules/platform/request-context";
@@ -25,7 +26,7 @@ import {
   listExternalCalendars,
   providerSchema,
   startCalendarConnection,
-  syncOwnMapping,
+  startOwnSync,
 } from "@/modules/calendar/calendar-sync";
 import { accountCalendars, calendarConnected } from "@/modules/appointments/calendars";
 import { icalSubscriptions, testIcalCalendar } from "@/modules/home/ical-calendars";
@@ -122,7 +123,7 @@ export const POST = withRequestLocale(async (req: Request, { params }: { params:
     const user = await browserUser();
     // Calendar sync switched off for the instance (#836).
     await requireModule("calendar");
-    if (path.length === 1 && path[0] === "run") return Response.json(await syncOwnMapping(user, await req.json()));
+    if (path.length === 1 && path[0] === "run") return Response.json(await startOwnSync(user, await req.json(), (task) => after(task)));
     // The password goes no further than the sealed connection (never into logs or answers).
     if (path.length === 1 && path[0] === "caldav") return Response.json(await connectCalDav(user, await req.json()));
     // "Verbindung testen" of an iCal link ("Kalender verbinden"): loads it once, stores nothing.

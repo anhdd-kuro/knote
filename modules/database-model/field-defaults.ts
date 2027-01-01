@@ -34,7 +34,7 @@ import { isMultiPerson } from "./person-values";
 import { Temporal } from "@js-temporal/polyfill";
 import { isCellNumber, isCellText, isEmptyValue } from "./empty-value";
 import { validDateValue, validZone } from "@/modules/shared/date-values";
-import { isRequired, requiredFallback } from "./field-required";
+import { requiredFallback, alwaysRequired, isConditional, requiredIn } from "./field-required";
 import type { Field, Row } from "@/modules/shared/types";
 
 export type DefaultMode = "empty" | "missing";
@@ -124,7 +124,10 @@ export function defaultCell(field: Field & { defaultValue?: unknown }, context: 
 // value for (see DefaultMode); the given cells are not changed.
 // Required properties (#443, modules/database-model/field-required.ts): an empty value counts
 // as none in every mode, and without a default a select gets its first
-// option; other required properties without a default stay empty.
+// option; other required properties without a default stay empty. Those
+// required only under conditions (#1953) come after all plain defaults,
+// judged on the values so far; `fields` are the rules that count for whoever
+// makes the record (modules/record-access/field-access.ts ruledFields).
 export function withDefaults(
   fields: (Field & { defaultValue?: unknown })[],
   cells: Row["cells"],
@@ -132,7 +135,7 @@ export function withDefaults(
 ): Row["cells"] {
   let out = cells;
   for (const f of fields) {
-    const required = isRequired(f);
+    const required = alwaysRequired(f);
     if (f.defaultValue === undefined && !required) continue;
     const given = context.mode === "missing" && !required ? f.id in cells : !isEmptyValue(cells[f.id], f.type);
     if (given) continue;
@@ -140,6 +143,19 @@ export function withDefaults(
     if (value === undefined) continue;
     if (out === cells) out = { ...cells };
     out[f.id] = value;
+  }
+  const conditional = fields.filter(isConditional);
+  const now = conditional.length ? new Date(context.now ?? Date.now()) : undefined;
+  for (let given = conditional.length > 0; given; ) {
+    given = false;
+    for (const f of conditional) {
+      if (!isEmptyValue(out[f.id], f.type) || !requiredIn(f, out, fields, now)) continue;
+      const value = defaultCell(f, context) ?? requiredFallback(f);
+      if (isEmptyValue(value, f.type)) continue;
+      if (out === cells) out = { ...cells };
+      out[f.id] = value;
+      given = true;
+    }
   }
   return out;
 }

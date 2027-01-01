@@ -35,6 +35,7 @@ import { ArrowClockwise, ArrowSquareOut, ArrowUp, CalendarCheck, CaretDown, Chat
 import { tr } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { PageIcon, showNotice } from "@/modules/ui/ui/ui";
+import { dismissToast, showUndo } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { AiActionsPanel, type AiActionsRequest } from "./ai-actions";
 import { AiMarkdown } from "./ai-markdown";
@@ -268,6 +269,8 @@ function Conversation({
   const stick = useRef(true);
   // Where focus was before the panel took it, for when it closes.
   const returnTo = useRef<HTMLElement | null>(null);
+  // The offer to bring a cleared conversation back: of this workspace only.
+  const undoToast = useRef(0);
 
   useLayoutSync(() => {
     if (!panel.current?.isConnected) return;
@@ -573,6 +576,9 @@ function Conversation({
               title={t("Neues Gespräch", "New conversation")}
               disabled={busy}
               onClick={() => {
+                // Kept nowhere else: offered back, above what was asked since.
+                const old = messages;
+                undoToast.current = showUndo(t("Gespräch gelöscht.", "Conversation deleted."), () => setMessages((now) => [...old, ...now]));
                 setMessages([]);
 
                 setQuestion("");
@@ -876,7 +882,7 @@ function Conversation({
                     )}
                   </dl>
                   <p className="pt-2 border-t border-t-border">
-                    {provider.local ? t("Texte bleiben auf diesem Server.", "Text stays on this server.") : t("Texte gehen an diesen Anbieter.", "Text goes to this provider.")}{" "}
+                    {provider.local ? t("Texte bleiben auf diesem Server oder in seinem Netz.", "Text stays on this server or in its network.") : t("Texte gehen an diesen Anbieter.", "Text goes to this provider.")}{" "}
                     {provider.source === "user" ? t("Dein eigener Anbieter (Einstellungen → KI).", "Your own provider (Settings → AI).") : t("Von der Administration eingerichtet.", "Set up by the administration.")}
                   </p>
                 </Disclosure>

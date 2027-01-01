@@ -3,7 +3,7 @@ import { databaseError, reportBackgroundError, useDatabaseAction, useLatestReque
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useStatusLabel, useT } from "@/modules/i18n/ui/i18n";
 import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
-import { useState, useCallback, useEffectEvent, useRef } from "react";
+import { useState, useCallback, useEffectEvent, useMemo, useRef } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { ViewBoundary } from "@/modules/ui/ui/view-fallback";
@@ -87,6 +87,8 @@ export default function RowDocument({
   // Opened while it was only on this device: the editor waits like for a
   // page made offline, also once the record is on the server.
   const [madeOffline] = useState(pending);
+  const fieldsKey = fields && JSON.stringify(fields.map(({ id, name, type }) => ({ id, name, type })));
+  const recordFields = useMemo((): Pick<Field, "id" | "name" | "type">[] | undefined => fieldsKey ? JSON.parse(fieldsKey) : undefined, [fieldsKey]);
   // Saving state as a key (modules/document-model/save-status.ts), put into words where shown.
   // A record opened (or loaded ahead) recently shows at once; the editor's
   // sync and the reload below bring it up to date (modules/shared/swr-cache.ts).
@@ -312,6 +314,7 @@ export default function RowDocument({
           generation={data.generation}
           draft={draft}
           templateDraft={!!draftOf}
+          recordFields={recordFields}
           editable={editable}
           readOnlyHint={readOnlyHint}
           onStatus={setStatus}

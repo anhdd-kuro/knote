@@ -1,3 +1,4 @@
+import { memoized } from "@/modules/platform/read-memo";
 // One person's AI settings as stored (their scope above all: whether the
 // AI may read everything or only what they selected), and the provider
 // shape they are written with. Cut out of modules/ai/settings.ts so the AI
@@ -82,7 +83,7 @@ const defaultUser = (): AiUserSettings => ({
 });
 const us = aiUserSettingsTable;
 export const userRow = async (userId: string): Promise<AiRow | undefined> =>
-  (await orm.select({ config: us.config, key_cipher: us.key_cipher, key_hint: us.key_hint, provider_id: us.provider_id, provider_name: us.provider_name }).from(us).where(eq(us.user_id, userId)).limit(1))[0];
+  await memoized(`ai-user:${userId}`, async () => (await orm.select({ config: us.config, key_cipher: us.key_cipher, key_hint: us.key_hint, provider_id: us.provider_id, provider_name: us.provider_name }).from(us).where(eq(us.user_id, userId)).limit(1))[0]);
 export const userAiSettings = async (userId: string): Promise<AiUserSettings> => parseUser((await userRow(userId)) ?? null);
 export function parseUser(row: AiRow | null): AiUserSettings {
   let stored: StoredAiConfig = {};

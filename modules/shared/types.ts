@@ -173,26 +173,15 @@ export type Page = {
   // only its creator reads it (modules/templates/template-drafts.ts).
   template_draft?: string | null;
 };
-export type Filter = {
-  field: string;
-  op: (typeof import("@/modules/shared/filter-schema").filterOperators)[number];
-  value: string;
-  timeZone?: string;
-  days?: number;
-  // Several values (any_of, none_of, all_of) and the upper bound of between.
-  values?: string[];
-  to?: string;
-};
-export type FilterGroup = {
-  kind: "group";
-  join: "and" | "or";
-  rules: FilterNode[];
-};
-export type FilterNode = (Filter & { kind: "condition" }) | FilterGroup;
+import type { Filter, FilterGroup } from "./record-types";
+export type { Filter, FilterGroup, FilterNode } from "./record-types";
 export type View = {
   default?: boolean;
   id: string;
   name: string;
+  // The record template "New" uses in this view (#2004,
+  // modules/database-model/view-template.ts); one that is gone counts as none.
+  template?: string;
   type:
     | "table"
     | "board"
@@ -347,6 +336,8 @@ export type PersonalFont = string | null;
 // filled by modules/mail/mail-client-config.ts): here so the bootstrap names
 // it without an upward edge.
 export type MailClientBoot = {
+  icons: boolean;
+  fetch: { accountId: string; unread: number; checkedAt: number }[] | null;
   // Where the relay listens (same origin, ws:// or wss://).
   relay: string;
   // "KI für Mail" allowed by the administrators.
@@ -417,6 +408,8 @@ export type Bootstrap = {
   discoveryPanels?: import("./discovery-panels").DiscoveryPanelsBoot;
   // "Verwandte Seiten" / "Verlinkt von" folded below pages (#1201, modules/shared/discovery-folds.ts).
   discoveryFolds?: import("./discovery-folds").DiscoveryFolds;
+  // How these lists show their entries (#2011, modules/shared/discovery-lists.ts).
+  discoveryLists?: import("./discovery-lists").DiscoveryLists;
   // "`>` erzeugt" (#230, modules/shared/quote-shortcut-pref.ts).
   quoteShortcut?: import("./quote-shortcut-pref").QuoteShortcutPref;
   // "Google-Einbettungen immer laden" (#1095, modules/shared/google-embeds-pref.ts).
@@ -473,6 +466,8 @@ export type Bootstrap = {
   clock?: import("./clock-pref").ClockPref;
   // The clock the person's devices last reported (#1276, modules/notifications/user-clock.ts).
   deviceHours24?: boolean | null;
+  // … and their time zone (#1994).
+  deviceZone?: string | null;
   // The due groups folded in My tasks (#961, modules/shared/my-tasks-folded.ts).
   myTasksFolded?: import("./my-tasks-folded").FoldableGroup[];
   // The postpone options of My tasks (#1031, modules/shared/postpone-options.ts).
@@ -515,6 +510,8 @@ export type Bootstrap = {
   favoriteRows?: { pageId: string; rowId: string; title: string; icon?: string }[];
   // Records that readable pages sit under (#231, modules/databases/record-pages.ts).
   recordParents?: { pageId: string; rowId: string; title: string; icon: string }[];
+  // The person's tab sets of this workspace (#1961, modules/settings-kit/tab-sets.ts).
+  tabSets?: import("./tab-store").TabSet[];
   collections?: import("@/modules/shared/collections-types").CollectionInfo[];
   // Tags and property definitions of pages, the tags of the pages shown
   // (modules/documents/page-properties-server.ts workspaceTaxonomy).

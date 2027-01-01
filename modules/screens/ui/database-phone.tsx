@@ -15,7 +15,6 @@ import type { Row } from "@/modules/shared/types";
 // (modules/ui/phone-media.ts).
 import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { MenuContent } from "@/modules/ui/ui/menu-sheet";
 import {
   ArrowRight,
   CalendarBlank,
@@ -25,9 +24,9 @@ import {
   CaretRight,
   Check,
   CheckCircle,
-  CircleHalf,
   Copy,
   DotsThree,
+  DotsThreeOutline,
   DotsThreeVertical,
   Funnel,
   MagnifyingGlass,
@@ -37,17 +36,16 @@ import {
   SortAscending,
   Table,
   Trash,
-  TreeStructure,
   User,
   X,
 } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useRegisterPhoneNew } from "@/modules/ui/ui/phone-new-action";
 import { Modal, api } from "@/modules/ui/ui/ui";
-import { useRecordExportItems, type RecordExportProps } from "@/modules/import-export/ui/record-export";
+import { RecordMenu, useRecordMenu, type RecordMenuActions, type RecordMenuEntry } from "./record-menu";
 import { ScrollFade } from "@/modules/databases/ui/scroll-fade";
-import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { ContextMenuSheet } from "@/modules/ui/ui/context-menu-sheet";
+import { useBackLayer } from "@/modules/ui/ui/use-back-layer";
 import { haptic } from "@/modules/ui/haptics";
 import { LONG_PRESS_MS, useLongPress } from "@/modules/ui/ui/long-press";
 import { appCache, pageKey } from "@/modules/shared/swr-cache";
@@ -207,8 +205,7 @@ export function PhoneFieldsSetting({
 
 // ---- Cards ----
 
-// `menuOnly`: in the ⋯ menu, not behind the card (three fit there).
-export type CardAction = { id: string; label: string; icon: ReactNode; danger?: boolean; menuOnly?: boolean; run: () => void };
+export type CardAction = { id: string; label: string; icon: ReactNode; danger?: boolean; run: () => void };
 
 /** How wide one of a card's More actions is behind it. */
 const REVEAL_ACTION_PX = 88;
@@ -217,7 +214,8 @@ const REVEAL_ACTION_PX = 88;
  * One record as a card: the title and its chips. A tap opens it (or, while
  * records are selected, selects it); a long press selects it; a swipe to
  * the right runs `primary` (complete, next status), to the left reveals
- * `actions`. The ⋯ menu offers all of them without gestures.
+ * `actions`. The ⋯ menu (`menu`, modules/screens/ui/record-menu.tsx) offers all of
+ * them without gestures.
  */
 export function PhoneCard({
   id,
@@ -230,6 +228,7 @@ export function PhoneCard({
   docked,
   primary,
   actions: commands,
+  menu: menuActions,
   onOpen,
   onSelect,
   status,
@@ -248,6 +247,7 @@ export function PhoneCard({
   // "Status ändern …" in the ⋯ menu: the property's choice in a sheet.
   status?: { label: string; name: string; editor: (done: () => void) => ReactNode } | null;
   actions: Parameters<typeof cardActions>[1];
+  menu: RecordMenuActions;
   onOpen: () => void;
   onSelect: (selected: boolean) => void;
 }) {
@@ -256,8 +256,7 @@ export function PhoneCard({
   const wrap = useRef<HTMLDivElement>(null),
     card = useRef<HTMLDivElement>(null);
   // How far the card slides open: as wide as its actions.
-  const behind = actions.filter((a) => !a.menuOnly);
-  const REVEAL_PX = behind.length * REVEAL_ACTION_PX + 12;
+  const REVEAL_PX = actions.length * REVEAL_ACTION_PX + 12;
   const [revealed, setRevealed] = useState(false);
   const [sliding, setSliding] = useState<"right" | "left" | null>(null);
   // The ⋯ menu opens on a tap (click), not when a finger comes down on it:
@@ -314,9 +313,9 @@ export function PhoneCard({
           <span>{primary.label}</span>
         </div>
       )}
-      {behind.length > 0 && (
+      {actions.length > 0 && (
         <div className="phone-card-under absolute inset-[0] flex items-center rounded-[theme(--spacing-fixed-12)] phone-card-under-left justify-end gap-fixed-4 p-[0_theme(--spacing-fixed-6)] [background:var(--surface)] [box-shadow:inset_0_0_0_theme(--spacing-fixed-1)_color-mix(in_srgb,_var(--border)_70%,_transparent)]">
-          {behind.map((a) => (
+          {actions.map((a) => (
             <button
               key={a.id}
               type="button"
@@ -377,7 +376,7 @@ export function PhoneCard({
           // Only as far as there is something behind the card.
           let x = base + dx;
           if (!primary) x = Math.min(x, 0);
-          if (!behind.length) x = Math.max(x, 0);
+          if (!actions.length) x = Math.max(x, 0);
           x = x > 0 ? Math.min(x, 220) : Math.max(x, -REVEAL_PX - 40);
           g.dx = x;
           setSliding(x > 0 ? "right" : x < 0 ? "left" : null);
@@ -470,33 +469,24 @@ export function PhoneCard({
             </button>
           </Dropdown.Trigger>
           <Dropdown.Portal>
-            <MenuContent className="dropdown" align="end" sideOffset={4} collisionPadding={safeCollisionPadding()}>
-              {primary?.menu && (
-                <Dropdown.Item
-                  className="dropdown-item"
-                  onSelect={() => {
-                    // The same tick as the swipe that does it.
-                    haptic("success");
-                    primary.run();
-                  }}
-                >
-                  <CheckCircle size={16} /> {primary.menu}
-                </Dropdown.Item>
-              )}
-              {status && (
-                <Dropdown.Item className="dropdown-item" onSelect={() => setChoosing(true)}>
-                  <CircleHalf size={16} /> {status.label}
-                </Dropdown.Item>
-              )}
-              <Dropdown.Item className="dropdown-item" onSelect={() => onSelect(!selected)}>
-                <Check size={16} /> {selected ? t("Auswahl aufheben", "Deselect") : t("Auswählen", "Select")}
-              </Dropdown.Item>
-              {actions.map((a) => (
-                <Dropdown.Item key={a.id} className={`dropdown-item${a.danger ? " danger" : ""}`} onSelect={() => a.run()}>
-                  {a.icon} {a.label}
-                </Dropdown.Item>
-              ))}
-            </MenuContent>
+            <RecordMenu
+              align="end"
+              actions={{
+                ...menuActions,
+                done: primary?.menu
+                  ? {
+                      label: primary.menu,
+                      run: () => {
+                        // The same tick as the swipe that does it.
+                        haptic("success");
+                        primary.run();
+                      },
+                    }
+                  : undefined,
+                status: status ? { label: status.label, run: () => setChoosing(true) } : undefined,
+                select: { on: selected, run: () => onSelect(!selected) },
+              }}
+            />
           </Dropdown.Portal>
         </Dropdown.Root>
       </div>
@@ -509,29 +499,15 @@ export function PhoneCard({
   );
 }
 
-/** The usual More actions of a card. */
+/** What a swipe to the left reveals: three fit behind a card, in few words. */
 export function cardActions(
   t: (de: string, en: string) => string,
-  run: { move?: () => void; duplicate?: () => void; duplicateBelow?: () => void; remove?: () => void },
+  run: Pick<RecordMenuActions, "move" | "duplicate" | "remove">,
 ): CardAction[] {
   const list: CardAction[] = [];
   if (run.move) list.push({ id: "move", label: t("Verschieben", "Move"), icon: <ArrowRight size={16} />, run: run.move });
   if (run.duplicate) list.push({ id: "duplicate", label: t("Duplizieren", "Duplicate"), icon: <Copy size={16} />, run: run.duplicate });
-  if (run.duplicateBelow) list.push({ id: "duplicate-below", label: t("Als Untereintrag duplizieren", "Duplicate as sub-record"), icon: <TreeStructure size={16} />, menuOnly: true, run: run.duplicateBelow });
-  const remove = run.remove;
-  // Deleting ticks in the hand (modules/ui/haptics.ts), from the swipe's button and
-  // the ⋯ menu alike.
-  if (remove)
-    list.push({
-      id: "delete",
-      label: t("Löschen", "Delete"),
-      icon: <Trash size={16} />,
-      danger: true,
-      run: () => {
-        haptic("warning");
-        remove();
-      },
-    });
+  if (run.remove) list.push({ id: "delete", label: t("In den Papierkorb", "Move to trash"), icon: <Trash size={16} />, danger: true, run: run.remove });
   return list;
 }
 
@@ -620,6 +596,7 @@ export function PhoneTools({
   onTable,
   onReset,
   extra,
+  pinned,
   onViewMenu,
   without = [],
 }: {
@@ -652,6 +629,8 @@ export function PhoneTools({
   // sheet has its own, modules/databases/ui/database-toolbar.tsx).
   onReset?: { sort?: () => void; group?: () => void };
   extra?: ReactNode;
+  // The database's ⋯, at the right edge: the row scrolls beside it.
+  pinned?: ReactNode;
   // Tools this view has no use for (a study view neither searches nor sorts).
   without?: Exclude<PhoneSheet, null>[];
 }) {
@@ -715,29 +694,32 @@ export function PhoneTools({
           )}
         </div>
       </ScrollFade>
-      <div className="phone-tool-row items-center gap-(--action-gap) overflow-x-auto scrollbar-none overscroll-x-contain" role="toolbar" aria-label={t("Werkzeuge der Ansicht", "View tools")}>
-        {!without.includes("search") && tool("search", <MagnifyingGlass size={17} />, query ? t(`„${query}“`, `“${query}”`) : t("Suchen", "Search"), !!query)}
-        {tool("filter", <Funnel size={17} />, t("Filter", "Filter||noun"), active.filter)}
-        {!without.includes("sort") && tool("sort", <SortAscending size={17} />, t("Sortieren", "Sort"), active.sort)}
-        {onConfigure && !without.includes("group") && tool("group", <Rows size={17} />, t("Gruppieren", "Group||action"), active.group)}
-        <span className="phone-tool-gap" />
-        {onTable && (
-          <button
-            type="button"
-            className="icon-button phone-tool-icon"
-            aria-label={table ? t("Als Karten zeigen", "Show as cards") : t("Als Tabelle zeigen", "Show as a table")}
-            title={table ? t("Als Karten zeigen", "Show as cards") : t("Als Tabelle zeigen", "Show as a table")}
-            onClick={() => onTable(!table)}
-          >
-            {table ? <Cards size={18} /> : <Table size={18} />}
-          </button>
-        )}
-        {onConfigure && (
-          <button type="button" className="icon-button phone-tool-icon" aria-label={t("Ansicht und Eigenschaften", "View and properties")} title={t("Ansicht und Eigenschaften", "View and properties")} onClick={onConfigure}>
-            <SlidersHorizontal size={18} />
-          </button>
-        )}
-        {extra}
+      <div className="phone-tool-bar" role="toolbar" aria-label={t("Werkzeuge der Ansicht", "View tools")}>
+        <div className="phone-tool-row flex min-w-0 flex-1 items-center gap-(--action-gap) overflow-x-auto scrollbar-none overscroll-x-contain">
+          {!without.includes("search") && tool("search", <MagnifyingGlass size={17} />, query ? t(`„${query}“`, `“${query}”`) : t("Suchen", "Search"), !!query)}
+          {tool("filter", <Funnel size={17} />, t("Filter", "Filter||noun"), active.filter)}
+          {!without.includes("sort") && tool("sort", <SortAscending size={17} />, t("Sortieren", "Sort"), active.sort)}
+          {onConfigure && !without.includes("group") && tool("group", <Rows size={17} />, t("Gruppieren", "Group||action"), active.group)}
+          <span className="phone-tool-gap" />
+          {onTable && (
+            <button
+              type="button"
+              className="icon-button phone-tool-icon"
+              aria-label={table ? t("Als Karten zeigen", "Show as cards") : t("Als Tabelle zeigen", "Show as a table")}
+              title={table ? t("Als Karten zeigen", "Show as cards") : t("Als Tabelle zeigen", "Show as a table")}
+              onClick={() => onTable(!table)}
+            >
+              {table ? <Cards size={18} /> : <Table size={18} />}
+            </button>
+          )}
+          {onConfigure && (
+            <button type="button" className="icon-button phone-tool-icon" aria-label={t("Ansicht und Eigenschaften", "View and properties")} title={t("Ansicht und Eigenschaften", "View and properties")} onClick={onConfigure}>
+              <SlidersHorizontal size={18} />
+            </button>
+          )}
+          {extra}
+        </div>
+        {pinned && <span className="phone-tool-extra phone-tool-pinned flex-none">{pinned}</span>}
       </div>
       {filterChips.length > 0 && (
         <ScrollFade className="phone-filter-chips" role="group" aria-label={t("Aktive Filter", "Active filters")}>
@@ -868,6 +850,7 @@ export function PhoneQuickAdd<SaveResult>({
   titleName,
   editor,
   preview,
+  templates,
   onSave,
 }: {
   fields: { id: string; name: string; icon: ReactNode }[];
@@ -877,7 +860,10 @@ export function PhoneQuickAdd<SaveResult>({
   editor: (fieldId: string, value: Row["cells"][string], onChange: (value: Row["cells"][string]) => void, done: () => void) => ReactNode;
   // A chosen value as the row shows it (null: none yet).
   preview: (fieldId: string, value: Row["cells"][string]) => ReactNode | null;
-  onSave: (title: string, values: Row["cells"]) => Promise<SaveResult>;
+  // The row that chooses a record template (#2004); missing without any.
+  // undefined: the view's default, null: an empty record.
+  templates?: (chosen: string | null | undefined, choose: (templateId: string | null) => void) => ReactNode;
+  onSave: (title: string, values: Row["cells"], template?: string | null) => Promise<SaveResult>;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -886,6 +872,8 @@ export function PhoneQuickAdd<SaveResult>({
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
+  // Stays for "Save & next".
+  const [template, setTemplate] = useState<string | null>();
   const input = useRef<HTMLInputElement>(null);
   const reset = () => {
     setTitle("");
@@ -898,7 +886,7 @@ export function PhoneQuickAdd<SaveResult>({
     if (!title.trim() || busy) return;
     const mine = opening.current;
     setBusy(true);
-    const result = await onSave(title, values).catch((error) => {
+    const result = await onSave(title, values, template).catch((error) => {
       reportDatabaseError(error);
       return null;
     });
@@ -917,6 +905,7 @@ export function PhoneQuickAdd<SaveResult>({
     opening.current++;
     setBusy(false);
     reset();
+    setTemplate(undefined);
     setSaved(0);
     setOpen(true);
   });
@@ -924,6 +913,7 @@ export function PhoneQuickAdd<SaveResult>({
     <>
       {open && (
         <Modal sheet open title={t("Neuer Eintrag", "New record")} onClose={() => setOpen(false)} className="phone-quick-add"
+          dirty={!busy && (!!title.trim() || Object.values(values).some((v) => v !== undefined && v !== null && v !== ""))}
           // The title takes the focus, not the sheet: one types it first.
           onOpenAutoFocus={(e) => {
             e.preventDefault();
@@ -947,8 +937,9 @@ export function PhoneQuickAdd<SaveResult>({
               onChange={(e) => setTitle(e.target.value)}
               enterKeyHint="done"
             />
-            {fields.length > 0 && (
+            {(fields.length > 0 || templates) && (
               <div className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden" role="group" aria-label={t("Eigenschaften", "Properties")}>
+                {templates?.(template, setTemplate)}
                 {fields.map((f) => {
                   const shown = values[f.id] === undefined ? null : preview(f.id, values[f.id]);
                   return (
@@ -1059,7 +1050,7 @@ export function PhoneSelectBar<ApplyResult>({
           {onDelete && (
             <button type="button" className="danger" disabled={busy || tooMany} onClick={onDelete}>
               <Trash size={18} />
-              <span>{t("Löschen", "Delete")}</span>
+              <span>{t("In den Papierkorb", "Move to trash")}</span>
             </button>
           )}
         </div>
@@ -1075,9 +1066,10 @@ export function PhoneSelectBar<ApplyResult>({
               <button
                 type="button"
                 className="button primary"
-                disabled={busy}
+                // Nothing chosen yet: applying would empty the property.
+                disabled={busy || value === undefined}
                 onClick={async () => {
-                  const done = await onApply(open.fieldId, value ?? null);
+                  const done = await onApply(open.fieldId, value);
                   if (done) setOpen(null);
                 }}
               >
@@ -1121,52 +1113,47 @@ export function PhoneRecordPager({
   );
 }
 
-export type SheetAction = {
-  id: string;
-  icon: ReactNode;
-  label: string;
-  run: () => void;
-  // A state that is on (favourite, reading mode): a check at the end.
-  active?: boolean;
-  danger?: boolean;
-  disabled?: boolean;
-};
+// A large button on top of the sheet; `active`: a state that is on (favourite).
+export type SheetAction = { id: string; icon: ReactNode; label: string; run: () => void; active?: boolean };
 
 /**
- * The ⋯ of the full-screen record: one sheet with the rarer actions –
- * favourite, link and share as large buttons on top, then the record's
- * page, reading mode, icon, cover and layout, the export and AI entries
- * of "Weitere Aktionen" (modules/import-export/ui/record-export.tsx), and deleting.
+ * The ⋯ of the full-screen record: favourite, link and share as large
+ * buttons on top, below them the record's menu (modules/screens/ui/record-menu.tsx)
+ * with "Mehr" as a level of its own in the same sheet.
  */
-export function PhoneRecordMenu({
-  title,
-  quick,
-  groups,
-  exportProps,
-  danger,
-}: {
-  title: string;
-  quick: SheetAction[];
-  groups: SheetAction[][];
-  exportProps: RecordExportProps;
-  danger?: SheetAction | null;
-}) {
+export function PhoneRecordMenu({ title, quick, actions }: { title: string; quick: SheetAction[]; actions: RecordMenuActions }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const { items } = useRecordExportItems(exportProps);
+  const [more, setMore] = useState(false);
+  const { menu } = useRecordMenu(actions);
+  // Back leaves the level first, then closes the sheet.
+  useBackLayer(more, () => setMore(false));
+  // The row chosen is gone: the focus goes to the way back, and after it to
+  // "Mehr" again.
+  const step = useRef<HTMLButtonElement>(null);
+  const was = useRef(more);
+  useLayoutSync(() => {
+    if (was.current === more) return;
+    was.current = more;
+    step.current?.focus();
+  }, [more]);
+  const close = () => {
+    setOpen(false);
+    setMore(false);
+  };
   // The sheet closes first; what the action opens (a dialog, the share
   // sheet) comes after it.
   const choose = (action: { run: () => void; disabled?: boolean }) => {
     if (action.disabled) return;
-    setOpen(false);
+    close();
     setTimeout(action.run, 0);
   };
-  const row = (a: SheetAction) => (
+  const row = (a: RecordMenuEntry) => (
     <button
       key={a.id}
       type="button"
       className={`phone-row w-full m-[0] p-[theme(--spacing-fixed-6)_theme(--spacing-fixed-14)] text-left phone-row-button${a.danger ? " danger" : ""}`}
-      aria-pressed={a.active === undefined ? undefined : a.active}
+      aria-pressed={a.checked}
       aria-disabled={a.disabled || undefined}
       data-action={a.id}
       onClick={() => choose(a)}
@@ -1175,8 +1162,25 @@ export function PhoneRecordMenu({
         {a.icon}
         <span>{a.label}</span>
       </span>
-      {a.active && <Check size={16} weight="bold" className="phone-row-check" aria-hidden />}
+      {a.checked && <Check size={16} weight="bold" className="phone-row-check" aria-hidden />}
     </button>
+  );
+  const groups = (list: RecordMenuEntry[][]) =>
+    list.map((group) => (
+      <div key={group[0].id} className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden">
+        {group.map(row)}
+      </div>
+    ));
+  const level = (to: boolean, icon: ReactNode, label: string) => (
+    <div className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden">
+      <button ref={step} type="button" className="phone-row phone-row-button" onClick={() => setMore(to)}>
+        <span className="phone-row-label">
+          {icon}
+          <span>{label}</span>
+        </span>
+        {to && <CaretRight size={16} className="phone-row-chevron" aria-hidden />}
+      </button>
+    </div>
   );
   return (
     <>
@@ -1184,26 +1188,29 @@ export function PhoneRecordMenu({
         <DotsThree size={22} weight="bold" />
       </button>
       {open && (
-        <Modal sheet open title={title} onClose={() => setOpen(false)} className="phone-action-sheet">
-          {quick.length > 0 && (
-            <div className="phone-action-tiles display-grid grid-cols-[repeat(auto-fit,_minmax(0,_1fr))] grid-flow-col gap-fixed-10 m-[0_0_theme(--spacing-fixed-14)]">
-              {quick.map((a) => (
-                <button key={a.id} type="button" className="phone-action-tile flex flex-col items-center justify-center gap-fixed-6 min-h-fixed-76 p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-6)] text-center" aria-pressed={a.active === undefined ? undefined : a.active} data-action={a.id} disabled={a.disabled} onClick={() => choose(a)}>
-                  {a.icon}
-                  <span>{a.label}</span>
-                </button>
-              ))}
-            </div>
+        <Modal sheet open title={more ? t("Mehr", "More") : title} onClose={close} className="phone-action-sheet">
+          {more ? (
+            <>
+              {level(false, <CaretLeft />, t("Zurück", "Back"))}
+              {groups(menu.more)}
+            </>
+          ) : (
+            <>
+              {quick.length > 0 && (
+                <div className="phone-action-tiles display-grid grid-cols-[repeat(auto-fit,_minmax(0,_1fr))] grid-flow-col gap-fixed-10 m-[0_0_theme(--spacing-fixed-14)]">
+                  {quick.map((a) => (
+                    <button key={a.id} type="button" className="phone-action-tile flex flex-col items-center justify-center gap-fixed-6 min-h-fixed-76 p-[theme(--spacing-fixed-10)_theme(--spacing-fixed-6)] text-center" aria-pressed={a.active} data-action={a.id} onClick={() => choose(a)}>
+                      {a.icon}
+                      <span>{a.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {groups(menu.first)}
+              {menu.more.length > 0 && level(true, <DotsThreeOutline />, `${t("Mehr", "More")} …`)}
+              {menu.remove && <div className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden">{row(menu.remove)}</div>}
+            </>
           )}
-          {groups
-            .filter((g) => g.length)
-            .map((g) => (
-              <div key={g[0].id} className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden">
-                {g.map(row)}
-              </div>
-            ))}
-          <div className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden">{items.map((item) => row({ id: item.id, icon: item.icon, label: item.label, disabled: item.disabled, run: item.run }))}</div>
-          {danger && <div className="phone-rows flex flex-col [background:var(--bg)] overflow-hidden">{row({ ...danger, danger: true })}</div>}
         </Modal>
       )}
     </>

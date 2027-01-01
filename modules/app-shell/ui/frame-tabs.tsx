@@ -1,8 +1,10 @@
 "use client";
+import { z } from "zod";
+import { reportError } from "@/modules/ui/ui/ui";
 // Tabs and frames (#279, stage 1): the places of the app open in tabs, in
 // one frame or up to four (#993), split side by side or top and bottom as
-// a tree (modules/app-shell/split-tree.ts; frame 1 is the former split view).
-// The layout model is modules/app-shell/frame-tabs.ts; this hook keeps it per device,
+// a tree (modules/shared/split-tree.ts; frame 1 is the former split view).
+// The layout model is modules/settings-kit/frame-tabs.ts; this hook keeps it per device,
 // keeps the address in step with the main frame's active tab, answers the
 // open requests of links and the page tree (modules/settings-kit/open-place.ts), the tab
 // shortcuts and gives modules/settings-kit/history-nav.ts the active tab's own steps. Not on
@@ -28,6 +30,7 @@ import {
   CaretDown,
   CaretRight,
   Copy,
+  DotsThreeOutline,
   PencilSimple,
   Palette,
   Plus,
@@ -94,21 +97,23 @@ import {
   type Layout,
   MAX_FRAMES,
   tabsStoreKey,
-} from "@/modules/app-shell/frame-tabs";
+} from "@/modules/settings-kit/frame-tabs";
 import { stepOf } from "@/modules/settings-kit/navigation-place";
 import { browserGo, browserPlaceAt, LIST_SIZE, refreshSteps, setStepSource, type Steps } from "@/modules/settings-kit/history-nav";
+import { leavesUnsaved, mayLeave } from "@/modules/ui/leave-guard";
 import { OPEN_PLACE_EVENT, type OpenRequest } from "@/modules/settings-kit/open-place";
 import { inAppPageHash, parsePageLocation } from "@/modules/ui/page-location";
 import { activeKeymap, eventKey, isMacPlatform } from "@/modules/ui/keymap";
 import { desktopApp } from "@/modules/ui/native-app";
 import { parseSplitDirection, parseSplitRatio, SPLIT_DIRECTION_KEY, splitRatioKey, STACK_MEDIA } from "@/modules/app-shell/split-layout";
-import { dividers as treeDividers, dropZoneAt, leaves, nodeAt, parentOf, rects as treeRects, sideOf, type Rect, type Side, type SplitAxis } from "@/modules/app-shell/split-tree";
+import { dividers as treeDividers, dropZoneAt, leaves, nodeAt, parentOf, rects as treeRects, sideOf, type Rect, type Side, type SplitAxis } from "@/modules/shared/split-tree";
+import { inSomeSet, openTabSet, tabSetLayout, type TabSet } from "@/modules/settings-kit/tab-sets";
 import { useMedia } from "@/modules/ui/ui/use-media";
 
 const storeKey = tabsStoreKey;
 const readStored = (storage: () => Storage, key: string) => {
   try {
-    return JSON.parse(storage().getItem(key) || "null");
+    return z.json().safeParse(JSON.parse(storage().getItem(key) || "null")).data;
   } catch {
     return null;
   }
@@ -215,6 +220,14 @@ export function useFrameTabs({
   const ref = useRef<Layout | null>(null);
   // The workspace the layout belongs to.
   const owner = useRef<string | null>(null);
+  // The tab set in use (#1961): the one opened, saved or updated last on
+  // this device; kept with the layout. The tabs may have changed since.
+  const [tabSet, setTabSet] = useState<string | null>(null);
+  const tabSetRef = useRef<string | null>(null);
+  const markSet = useCallback((id: string | null) => {
+    tabSetRef.current = id;
+    setTabSet(id);
+  }, []);
   const wideRef = useLiveRef(wide);
   const newTabRef = useLiveRef(onNewTab);
   const notifyRef = useLiveRef(notify);
@@ -238,32 +251,43 @@ export function useFrameTabs({
     pendingSave.current = null;
     save?.();
   }, []);
-
+  const persist = useCallback((next: Layout, local: boolean) => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    const key = storeKey(userId, owner.current || workspaceId);
+    const set = tabSetRef.current;
+    pendingSave.current = () => {
+      const value = JSON.stringify({ ...serialize(next), ...(!!set && { set }) });
+      try {
+        sessionStorage.setItem(key, value);
+      } catch {}
+      if (local)
+        try {
+          localStorage.setItem(key, value);
+        } catch {}
+    };
+    saveTimer.current = setTimeout(flushSave, 200);
+  }, [userId, workspaceId, flushSave]);
   // A new layout: kept, shown, and the address follows the main frame.
   const commit = useCallback(
-    (next: Layout, options: { address?: boolean; save?: boolean } = {}) => {
+    function commit(next: Layout, options: { address?: boolean; save?: boolean } = {}) {
+      const place = activePlace(next, 0);
+      const moves = options.address !== false && !!place && hashPlace() !== place;
+      if (moves && leavesUnsaved(place)) {
+        const active = ref.current;
+        const resume = async () => {
+          if (await mayLeave(place) && ref.current === active) commit(next, options);
+        };
+        resume().catch(reportError);
+        return;
+      }
       const before = ref.current;
       ref.current = next;
       setLayout(next);
-      if (options.save !== false) {
-        if (saveTimer.current) clearTimeout(saveTimer.current);
-        const key = storeKey(userId, owner.current || workspaceId);
-        pendingSave.current = () => {
-          const value = JSON.stringify(serialize(next));
-          try {
-            sessionStorage.setItem(key, value);
-          } catch {}
-          try {
-            localStorage.setItem(key, value);
-          } catch {}
-        };
-        saveTimer.current = setTimeout(flushSave, 200);
-      }
-      const place = activePlace(next, 0);
-      if (options.address !== false && place && hashPlace() !== place) location.replace(`#${place}`);
+      if (options.save !== false) persist(next, true);
+      if (moves) location.replace(`#${place}`);
       if (before !== next) refreshSteps();
     },
-    [userId, workspaceId, flushSave],
+    [persist],
   );
   const commitFromEvent = useEffectEvent(commit);
 
@@ -275,11 +299,16 @@ export function useFrameTabs({
     (workspace: string, here: string | null, check: (place: string) => boolean): Layout => {
       const key = storeKey(userId, workspace);
       const legacy = legacySplit();
-      let next = restore(readStored(() => sessionStorage, key), check, legacy);
+      let kept = readStored(() => sessionStorage, key);
+      let next = restore(kept, check, legacy);
       const plain = !here || here === "home";
       // The desktop app with "Restore windows and tabs" off (desktop 1.5.0,
       // restoreLayout false) starts without the device's kept layout.
-      if (!next && plain && desktopApp()?.restoreLayout !== false) next = restore(readStored(() => localStorage, key), check, legacy);
+      if (!next && plain && desktopApp()?.restoreLayout !== false) {
+        kept = readStored(() => localStorage, key);
+        next = restore(kept, check, legacy);
+      }
+      markSet(next ? z.object({ set: z.string() }).safeParse(kept).data?.set ?? null : null);
       // The page of the right frame in the address (?split=<id>, which the
       // address keeps): it shows there also when this browser tab has a
       // layout of its own already – an address opened in it (a link, a
@@ -306,7 +335,7 @@ export function useFrameTabs({
       else if (splitPlace && activePlace(next, 1) !== splitPlace) next = focus(open(next, splitPlace, { frame: 1 }), 0);
       return next;
     },
-    [userId],
+    [userId, markSet],
   );
 
   const loadLayout = useEffectEvent((id: string, here: string | null) => load(id, here, valid));
@@ -574,7 +603,7 @@ export function useFrameTabs({
         const step = (s: { place: string; delta: number }) => ({ key: `tab:${frame}:${tab.id}:${tab.index + s.delta}`, hash: s.place, delta: s.delta });
         return { current: placeOf(tab), back: back.slice(0, LIST_SIZE).map(step), forward: forward.slice(0, LIST_SIZE).map(step) };
       },
-      go: (step) => {
+      go: function go(step) {
         const l = ref.current;
         if (!l) return;
         const [, frameText, tabId] = step.key.split(":");
@@ -582,6 +611,14 @@ export function useFrameTabs({
         if (!l.frames[frame] || tabOf(l.frames[frame]).id !== tabId) return;
         const next = stepTab(l, frame, step.delta);
         if (next === l) return;
+        const place = frame === 0 && activePlace(next, 0);
+        if (place && leavesUnsaved(place)) {
+          const resume = async () => {
+            if (await mayLeave(place) && ref.current === l) go(step);
+          };
+          resume().catch(reportError);
+          return;
+        }
         // From a pinned tab: a new tab beside it (#466).
         if (tabOf(next.frames[frame]).id !== tabId) {
           commitFromEvent(next, { address: frame === 0 });
@@ -643,6 +680,36 @@ export function useFrameTabs({
     },
     openPlace,
     switchTo,
+    // Tab sets (#1961, modules/app-shell/ui/tab-sets.tsx): the open tabs as a set
+    // keeps them, the set in use, and a set's tabs in place of the open
+    // ones – through commit(), as every other change of the tabs, so the
+    // pages that go save what was typed as when their tab is closed. Null:
+    // none of its pages is left. `saved`: the tabs before are in a set.
+    tabSet,
+    usedSet: () => tabSetRef.current,
+    markSet: (id: string | null) => {
+      markSet(id);
+      if (ref.current) persist(ref.current, true);
+    },
+    setLayout: () => (ref.current ? tabSetLayout(ref.current) : null),
+    openSet: (set: TabSet, sets: readonly TabSet[]) => {
+      const before = ref.current,
+        workspace = owner.current,
+        marked = tabSetRef.current;
+      const next = before && openTabSet(set.layout, valid, before);
+      if (!before || !next) return null;
+      const saved = inSomeSet(before, sets, valid);
+      markSet(set.id);
+      commit(next);
+      return {
+        saved,
+        undo: () => {
+          if (!ref.current || owner.current !== workspace) return;
+          markSet(marked);
+          commit(before);
+        },
+      };
+    },
     activate: (frame: number, id: string) => run((l) => activate(l, frame, id)),
     close: (frame: number, id: string) => run((l) => close(l, frame, id)),
     closeOthers: (frame: number, id: string) => run((l) => closeOthers(l, frame, id)),
@@ -725,7 +792,10 @@ export function TabBar({
   wide,
   describe,
   panelId,
+  end,
 }: {
+  // At the bar's end, after the "+".
+  end?: React.ReactNode;
   tabs: FrameTabs;
   frame: Frame;
   index: number;
@@ -1054,6 +1124,7 @@ export function TabBar({
           <Plus size={14} weight="bold" />
         </button>
       )}
+      {end}
       {menu && (() => {
         const tab = frame.tabs.find((x) => x.id === menu.id);
         if (!tab) return null;
@@ -1135,19 +1206,6 @@ export function TabBar({
                     </Dropdown.Sub>
                   </>
                 )}
-                {/* Splitting this frame from the keyboard too (#993). */}
-                {wide && frames > 1 && frames < MAX_FRAMES && frame.tabs.length > 1 && (
-                  <Dropdown.Item className="dropdown-item" onSelect={() => tabs.split(index, tab.id, index, "right")}>
-                    <SquareSplitHorizontal />
-                    {t("In neue Ansicht rechts daneben verschieben", "Move to a new view on the right")}
-                  </Dropdown.Item>
-                )}
-                {wide && frames > 1 && frames < MAX_FRAMES && frame.tabs.length > 1 && tabs.canStack && (
-                  <Dropdown.Item className="dropdown-item" onSelect={() => tabs.split(index, tab.id, index, "bottom")}>
-                    <SquareSplitVertical />
-                    {t("In neue Ansicht darunter verschieben", "Move to a new view below")}
-                  </Dropdown.Item>
-                )}
                 <Dropdown.Item className="dropdown-item" onSelect={() => tabs.pin(index, tab.id, !tab.pinned)}>
                   {tab.pinned ? <PushPinSlash /> : <PushPin />}
                   {tab.pinned ? t("Lösen", "Unpin tab") : t("Anheften", "Pin tab")}
@@ -1198,18 +1256,43 @@ export function TabBar({
                     {t("Andere Tabs schließen", "Close other tabs")}
                   </Dropdown.Item>
                 )}
-                {/* The split's direction (#910): stacked only in a high enough window. */}
-                {frames > 1 && tabs.canStack && direction && (
-                  <Dropdown.Item className="dropdown-item" onSelect={() => tabs.flip(index)}>
-                    {direction === "column" ? <SquareSplitHorizontal /> : <SquareSplitVertical />}
-                    {direction === "column" ? t("Nebeneinander anzeigen", "Show side by side") : t("Untereinander anzeigen", "Stack top and bottom")}
-                  </Dropdown.Item>
-                )}
+                {/* The views themselves are rarer than the tab. */}
                 {frames > 1 && (
-                  <Dropdown.Item className="dropdown-item" onSelect={() => tabs.closeFrame(index)}>
-                    <SquareSplitHorizontal />
-                    {t("Diese Ansicht schließen", "Close this view")}
-                  </Dropdown.Item>
+                  <Dropdown.Sub>
+                    <Dropdown.SubTrigger className="dropdown-item page-menu-sub-trigger">
+                      <DotsThreeOutline />
+                      {t("Mehr", "More")}
+                      <CaretRight className="page-menu-sub-caret" aria-hidden="true" />
+                    </Dropdown.SubTrigger>
+                    <Dropdown.Portal>
+                      <MenuSubContent className="dropdown page-menu-sub" sideOffset={4} alignOffset={-4} collisionPadding={safeCollisionPadding()}>
+                        {/* Splitting this frame from the keyboard too (#993). */}
+                        {wide && frames < MAX_FRAMES && frame.tabs.length > 1 && (
+                          <Dropdown.Item className="dropdown-item" onSelect={() => tabs.split(index, tab.id, index, "right")}>
+                            <SquareSplitHorizontal />
+                            {t("In neue Ansicht rechts daneben verschieben", "Move to a new view on the right")}
+                          </Dropdown.Item>
+                        )}
+                        {wide && frames < MAX_FRAMES && frame.tabs.length > 1 && tabs.canStack && (
+                          <Dropdown.Item className="dropdown-item" onSelect={() => tabs.split(index, tab.id, index, "bottom")}>
+                            <SquareSplitVertical />
+                            {t("In neue Ansicht darunter verschieben", "Move to a new view below")}
+                          </Dropdown.Item>
+                        )}
+                        {/* The split's direction (#910): stacked only in a high enough window. */}
+                        {tabs.canStack && direction && (
+                          <Dropdown.Item className="dropdown-item" onSelect={() => tabs.flip(index)}>
+                            {direction === "column" ? <SquareSplitHorizontal /> : <SquareSplitVertical />}
+                            {direction === "column" ? t("Nebeneinander anzeigen", "Show side by side") : t("Untereinander anzeigen", "Stack top and bottom")}
+                          </Dropdown.Item>
+                        )}
+                        <Dropdown.Item className="dropdown-item" onSelect={() => tabs.closeFrame(index)}>
+                          <SquareSplitHorizontal />
+                          {t("Diese Ansicht schließen", "Close this view")}
+                        </Dropdown.Item>
+                      </MenuSubContent>
+                    </Dropdown.Portal>
+                  </Dropdown.Sub>
                 )}
               </MenuContent>
             </Dropdown.Portal>

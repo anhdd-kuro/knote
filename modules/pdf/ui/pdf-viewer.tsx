@@ -5,15 +5,17 @@
 // mounted once in the root layout and loads the viewer (pdf-viewer-dialog.tsx)
 // when a PDF is opened. PdfThumbnail draws the first page; PdfInline is a
 // PDF block at full width (#1000): one page at a time with paging.
-import { Suspense, lazy, useEffectEvent, useRef, useState } from "react";
+import { Suspense, lazy, useEffectEvent, useRef, useState, useCallback } from "react";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { createRoot, type Root } from "react-dom/client";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { ViewerLoading } from "@/modules/ui/ui/viewer-state";
 import { ArrowsOut, SidebarSimple } from "@phosphor-icons/react";
+import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
 import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import { LocaleProvider, useLocale, useT } from "@/modules/i18n/ui/i18n";
 import type { Locale } from "@/modules/i18n/i18n";
+import { fileBlockDisplay } from "@/modules/files/file-blocks";
 import { useViewerEntry } from "@/modules/ui/ui/use-viewer-entry";
 import { EVENT, PANEL_EVENT, PdfInline, loadPdf, openPdf, openPdfPanel, pdfPanelAvailable, renderPage } from "@/modules/ui/ui/pdf-loader";
 import { fileLink, isPdfName } from "@/modules/shared/file-url";
@@ -26,7 +28,8 @@ const PdfPanel = lazy(() => loadView(() => import("./pdf-panel"), { viewer: true
 // unmounted once the element has left the page.
 const inlineRoots = new Map<HTMLElement, Root>();
 // Static PDF blocks (read-only pages, published pages) get their preview:
-// the first page, or at full width (#1000) the inline viewer.
+// the first page, or at full width (#1000) and with all pages (#2001) the
+// inline viewer.
 function decorate(root: ParentNode, locale: Locale) {
   for (const [host, inline] of inlineRoots)
     if (!host.isConnected) {
@@ -38,14 +41,15 @@ function decorate(root: ParentNode, locale: Locale) {
     block.dataset.ready = "true";
     const src = block.dataset.pdf || "";
     if (!fileLink.test(src)) continue;
-    if (block.dataset.display === "full") {
+    const display = fileBlockDisplay(block.dataset.display, "pdf");
+    if (display !== "compact") {
       const host = document.createElement("div");
       host.className = "pdf-inline-host";
       block.prepend(host);
       const inline = createRoot(host);
       inline.render(
         <LocaleProvider locale={locale}>
-          <PdfInline src={src} title={block.dataset.title || "PDF"} />
+          <PdfInline src={src} title={block.dataset.title || "PDF"} pages={display === "pages"} />
         </LocaleProvider>,
       );
       inlineRoots.set(host, inline);
@@ -219,16 +223,18 @@ export function PdfViewerHost() {
   return (
     <>
       {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          label={menu.title}
-          onClose={() => setMenu(null)}
-          items={[
-            { icon: <SidebarSimple />, label: t("Im Seitenfenster öffnen", "Open in side panel"), run: () => openPdfPanel(menu.src, menu.title) },
-            { icon: <ArrowsOut />, label: t("Im PDF-Viewer öffnen", "Open in the PDF viewer"), run: () => openPdf(menu.src, menu.title) },
-          ]}
-        />
+        <ViewerLayer>
+          <ContextMenu
+            x={menu.x}
+            y={menu.y}
+            label={menu.title}
+            onClose={() => setMenu(null)}
+            items={[
+              { icon: <SidebarSimple />, label: t("Im Seitenfenster öffnen", "Open in side panel"), run: () => openPdfPanel(menu.src, menu.title) },
+              { icon: <ArrowsOut />, label: t("Im PDF-Viewer öffnen", "Open in the PDF viewer"), run: () => openPdf(menu.src, menu.title) },
+            ]}
+          />
+        </ViewerLayer>
       )}
       {panel && (
         // The side panel loads beside the page, nothing over it; only when
@@ -238,9 +244,11 @@ export function PdfViewerHost() {
         </Suspense>
       )}
       {open && (
-        <Suspense fallback={<ViewerLoading title={open.title} onClose={() => setOpen(null)} />}>
-          <PdfViewerDialog key={open.n} src={open.src} title={open.title} page={open.page} onClose={() => setOpen(null)} beforeBack={beforeBack} />
-        </Suspense>
+        <ViewerLayer>
+          <Suspense fallback={<ViewerLoading title={open.title} onClose={() => setOpen(null)} />}>
+            <PdfViewerDialog key={open.n} src={open.src} title={open.title} page={open.page} onClose={() => setOpen(null)} beforeBack={beforeBack} />
+          </Suspense>
+        </ViewerLayer>
       )}
     </>
   );

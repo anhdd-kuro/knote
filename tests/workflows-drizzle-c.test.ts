@@ -46,7 +46,7 @@ test("a failed rule task lands in its creator's inbox as an automation notice", 
   const { pageId } = await workflow("Notice", chain(node("trigger.manual", { inputs: [] }, "Start")), owner, false);
   const page = await one<Page>("SELECT * FROM pages WHERE id=?", pageId);
   assert.ok(page);
-  await reportTaskFailure(page, owner.id, new Error("x".repeat(600)));
+  await reportTaskFailure(page, [owner.id], new Error("x".repeat(600)));
   const n = await one<{ body: string; kind: string; row_id: string | null }>("SELECT body,kind,row_id FROM notifications WHERE user_id=? AND page_id=? AND kind='automation'", owner.id, pageId);
   assert.equal(n?.body.length, 500);
   assert.equal(n?.kind, "automation");

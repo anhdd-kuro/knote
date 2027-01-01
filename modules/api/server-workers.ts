@@ -35,11 +35,13 @@ import { startAiWorker } from "@/modules/ai/database";
 import { startMeetingWorker } from "@/modules/meetings/meetings";
 import { startMeetingReminderWorker } from "@/modules/meetings/meeting-reminders";
 import { startInboundMailWorker } from "@/modules/capture/inbound-mail";
+import { startMailFetchWorker } from "@/modules/mail/mail-fetch";
 import { startCalendarSyncWorker } from "@/modules/calendar/calendar-sync";
 import { startRoomCalendarWorker } from "@/modules/rooms/external";
 import { startOpsWorker } from "@/modules/admin/admin-ops";
 import { startWarningsWorker } from "@/modules/admin-console/ops-warnings-server";
 import { startErrorDigestWorker } from "@/modules/admin/error-digest";
+import { startFlowletUpdatesWorker } from "@/modules/flowlets/flowlet-updates";
 import { startMetricsWorker } from "@/modules/admin/metrics-worker";
 import { pruneCallRecordings } from "@/modules/calls/recording";
 import { pruneChatMessages } from "@/modules/chat/chat";
@@ -109,6 +111,8 @@ export async function startWorkers() {
   startMeetingReminderWorker(sendPush);
   // E-mail inbound capture over IMAP (INBOUND_IMAP_*), every two minutes.
   startInboundMailWorker();
+  // Mailboxes people let the server check (#1981), each every five minutes.
+  startMailFetchWorker();
   // Google / Microsoft 365 calendar sync (modules/calendar/calendar-sync.ts), every ten minutes.
   // with the calendars of the booking pages (#1666), every minute.
   startCalendarSyncWorker(async () => await (await import("@/modules/appointments/calendar-round")).appointmentCalendarsRound());
@@ -120,6 +124,8 @@ export async function startWorkers() {
   startWarningsWorker();
   // The weekly error digest for the administrators (modules/admin/error-digest.ts).
   startErrorDigestWorker();
+  // New versions of Flowlets, only for workspaces that switched it on.
+  startFlowletUpdatesWorker();
   // Usage statistics: requests per minute, active people, storage per day
   // (modules/platform/metrics.ts; FLOWPLAN_METRICS=off switches them off).
   startMetricsWorker();

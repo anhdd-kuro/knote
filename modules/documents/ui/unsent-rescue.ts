@@ -16,11 +16,11 @@
 import * as Y from "yjs";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { deviceLabel, shownDevice } from "@/modules/shared/device-name";
+import { documentStoreName, olderStoreName } from "@/modules/shared/document-format";
 import { api, ApiError } from "@/modules/ui/ui/ui";
 import { announceRescue, UNSENT_MARK as UNSENT, type RescueOutcome } from "@/modules/unsent/ui/rescue-notice";
 
-export const documentStoreName = (userId: string, pageId: string, rowId: string | undefined, generation: string) =>
-  `flowplan:${userId}:${pageId}:${rowId || "page"}:${generation}`;
+export { documentStoreName };
 
 // The store's mark: set with the first change that is not saved yet,
 // cleared once everything is saved. Never fails the editor.
@@ -38,16 +38,17 @@ function base64(bytes: Uint8Array) {
 // same document, a remount).
 const running = new Set<string>();
 
-// The stores of other generations of this document, rescued one by one.
+// The stores of other generations of this document, and of an older editor
+// (modules/shared/document-format.ts), rescued one by one.
 export async function rescueOlderGenerations(userId: string, pageId: string, rowId: string | undefined, generation: string) {
   if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function" || !navigator.onLine) return;
   let names: string[];
   try {
-    const prefix = documentStoreName(userId, pageId, rowId, "");
+    const prefix = olderStoreName(userId, pageId, rowId, "");
     const current = documentStoreName(userId, pageId, rowId, generation);
     names = (await indexedDB.databases())
       .map((d) => d.name || "")
-      .filter((name) => name.startsWith(prefix) && name !== current && !name.slice(prefix.length).includes(":"));
+      .filter((name) => name.startsWith(prefix) && name !== current && /^[^:]+(?::\d+)?$/.test(name.slice(prefix.length)));
   } catch {
     return;
   }

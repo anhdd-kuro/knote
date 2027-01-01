@@ -22,24 +22,21 @@
 //   parent is in the trash comes back with the parent.
 import { z } from "zod";
 import { HttpError } from "@/modules/platform/http-error";
-import { and, eq, inArray, isNull, or, sql as q } from "drizzle-orm";
+import { and, eq, isNull, or, sql as q } from "drizzle-orm";
 import { all, one } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { pagePropertyDefsTable } from "@/modules/platform/db-schema/page-property-defs";
-import { pagePropertyValuesTable } from "@/modules/platform/db-schema/page-property-values";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { spacesTable } from "@/modules/platform/db-schema/spaces";
-import { pageRole, requireMember, spaceRole } from "./permissions";
-import { lockedPageIds } from "./page-locks";
+import { spaceRole } from "./permissions";
 import { emptyIntoParent } from "./subspace-empty";
 
 export { emptyIntoParent };
-import { isEncryptedPage } from "./encrypted-space";
-import { isComputedProperty } from "@/modules/shared/page-properties";
+import { isInfoProperty } from "@/modules/shared/page-properties";
 import { CARD_DATES, MAX_CARD_PROPERTIES, OVERVIEWS, SUBSPACE_DEPTH, cardFieldsOf, pinnedIds, type CardFields } from "./subspace-tree";
 import { storedAncestors } from "./space-manage";
 import { storedDescendants, withSubspaces } from "./subspace-descendants";
-import type { Identity, Page, Space } from "@/modules/shared/types";
+import type { Identity, Space } from "@/modules/shared/types";
 
 export { storedAncestors };
 
@@ -48,7 +45,7 @@ export { storedDescendants, withSubspaces };
 const uuid = z.string().uuid();
 const writes = (role: string | null) => role === "editor" || role === "owner";
 // A page property the pages of `space` can have: of its workspace or of this space.
-const spaceProperty = async (propertyId: string, space: Pick<Space, "id" | "workspace_id">) => {
+export const spaceProperty = async (propertyId: string, space: Pick<Space, "id" | "workspace_id">) => {
   const d = pagePropertyDefsTable;
   return (await orm.select({ type: d.type }).from(d).where(and(eq(d.id, propertyId), eq(d.workspace_id, space.workspace_id), or(isNull(d.space_id), eq(d.space_id, space.id)))).limit(1))[0];
 };
@@ -108,31 +105,41 @@ export async function subspaceParent(user: Identity, workspaceId: string, parent
   return parent;
 }
 
-// "space.move" { spaceId, parentId }: a sub-space into another space of the
-// workspace (or a sub-space to the top level with parentId null) – by its
-// managers who can see it and may write in the new parent. Never below
-// itself, never deeper than SUBSPACE_DEPTH.
-export async function moveSubspace(user: Identity, space: Space, parentId: string | null) {
+// What a space must be to be moved at all (canManageSpace() comes first).
+export async function requireMovableSpace(user: Identity, space: Space) {
   if (space.deleted_at) throw new HttpError(409, "Den Bereich zuerst wiederherstellen.");
   if ("encrypted" in space && space.encrypted) throw new HttpError(409, "Verschlüsselte Bereiche haben keine Unterbereiche.");
   if (!(await spaceRole(user, space))) throw new HttpError(403, "Nur wer den Bereich sehen darf, kann ihn verschieben.");
+}
+
+// Whether `space` may go into `parentId` (null: to the top level), and the
+// new parent: for its managers who can see it and may write there. Never
+// below itself, never deeper than SUBSPACE_DEPTH. modules/api/space-move.ts asks the
+// same for the places it offers, also for a space as it would be after a move.
+export async function checkSpaceMove(user: Identity, space: Space, parentId: string | null): Promise<Space | null> {
+  await requireMovableSpace(user, space);
   // Out of a private space it inherits from: by who manages that one.
   const { requireTakeOut } = await import("./private-spaces");
   if (parentId === null) {
-    if (!space.parent_id) return { ok: true };
-    await requireTakeOut(user, space, null);
-    // At the top level it keeps who sees it: its own access stays private,
-    // an inherited one becomes the team's – only for who manages the workspace.
-    await orm.update(spacesTable).set(setParent(null)).where(eq(spacesTable.id, space.id));
-    return { ok: true };
+    if (space.parent_id) await requireTakeOut(user, space, null);
+    return null;
   }
   const parent = await subspaceParent(user, space.workspace_id, parentId);
-  if (parent.id === space.id || (await storedAncestors(parent)).some((s) => s.id === space.id))
-    throw new HttpError(400, "Ein Bereich kann nicht in sich selbst liegen.");
+  const above = await storedAncestors(parent);
+  if (parent.id === space.id || above.some((s) => s.id === space.id)) throw new HttpError(400, "Ein Bereich kann nicht in sich selbst liegen.");
   if (space.visibility === "team") await requireTakeOut(user, space, parent);
-  const depth = (await storedAncestors(parent)).length + 1;
-  if (depth + (await storedHeight(space.id)) > SUBSPACE_DEPTH) throw new HttpError(409, "Unterbereiche gehen höchstens drei Ebenen tief.");
-  await orm.update(spacesTable).set(setParent(parent.id)).where(eq(spacesTable.id, space.id));
+  if (above.length + 1 + (await storedHeight(space.id)) > SUBSPACE_DEPTH) throw new HttpError(409, "Unterbereiche gehen höchstens drei Ebenen tief.");
+  return parent;
+}
+
+// "space.move" { spaceId, parentId }: a space into another one of the
+// workspace, or a sub-space to the top level with parentId null. At the top
+// level it keeps who sees it: its own access stays private, an inherited
+// one becomes the team's.
+export async function moveSubspace(user: Identity, space: Space, parentId: string | null) {
+  const parent = await checkSpaceMove(user, space, parentId);
+  if (!parent && !space.parent_id) return { ok: true };
+  await orm.update(spacesTable).set(setParent(parent?.id ?? null)).where(eq(spacesTable.id, space.id));
   return { ok: true };
 }
 
@@ -168,7 +175,7 @@ export async function saveSpaceOverview(user: Identity, b: { spaceId?: unknown; 
     const properties: string[] = [];
     for (const propertyId of new Set(wanted.properties)) {
       const def = await spaceProperty(propertyId, space);
-      if (def && !isComputedProperty(def.type)) properties.push(propertyId);
+      if (def && !isInfoProperty(def.type)) properties.push(propertyId);
     }
     cards = { tags: wanted.tags, date: wanted.date, properties };
   }
@@ -183,46 +190,4 @@ export async function saveSpaceOverview(user: Identity, b: { spaceId?: unknown; 
     })
     .where(eq(spacesTable.id, space.id));
   return { ok: true, description, overview, overviewPage, pinned, cards };
-}
-
-// GET /api/space-cards?space=…[&properties=id,id] (#858): the values of the
-// properties the sub-space's cards show (the stored choice, or the
-// properties named – the choice just made, before it is saved), for its
-// top-level pages the person may open – no page behind a journal PIN not
-// entered, nothing of an end-to-end encrypted space (pages there carry no
-// properties), nothing in the trash or archived. Values by page and
-// property id; empty ones left out. Properties named must be ones the
-// space's pages can have (of the workspace or this space); others are
-// left out.
-type CardValues = Record<string, Record<string, z.util.JSONType>>;
-export async function spaceCardValues(user: Identity, spaceId: string, named?: string[]): Promise<{ values: CardValues }> {
-  const space = await one<Space>("SELECT * FROM spaces WHERE id=?", spaceId);
-  if (!space || space.deleted_at) throw new HttpError(404, "Bereich nicht gefunden.");
-  await requireMember(user, space.workspace_id);
-  const properties: string[] = [];
-  for (const propertyId of named ? new Set(z.array(uuid).max(MAX_CARD_PROPERTIES).parse(named)) : cardFieldsOf(space.card_fields).properties)
-    if (await spaceProperty(propertyId, space))
-      properties.push(propertyId);
-  const values: CardValues = {};
-  if (!properties.length || (await isEncryptedPage({ space_id: space.id }))) return { values };
-  const locked = await lockedPageIds(user, space.workspace_id);
-  const pages = await all<Page>(
-    "SELECT * FROM pages WHERE space_id=? AND parent_id IS NULL AND parent_row_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL AND COALESCE(synced,0)=0 AND template_draft IS NULL",
-    space.id,
-  );
-  const readable = new Set<string>();
-  for (const p of pages) if (!locked.has(p.id) && (await pageRole(user, p))) readable.add(p.id);
-  if (!readable.size) return { values };
-  const pv = pagePropertyValuesTable;
-  for (const v of await orm
-    .select({ page_id: pv.page_id, property_id: pv.property_id, value: pv.value })
-    .from(pv)
-    .innerJoin(pagesTable, eq(pagesTable.id, pv.page_id))
-    .where(and(eq(pagesTable.space_id, space.id), inArray(pv.property_id, properties)))) {
-    if (!readable.has(v.page_id)) continue;
-    try {
-      (values[v.page_id] ||= {})[v.property_id] = JSON.parse(v.value);
-    } catch {}
-  }
-  return { values };
 }

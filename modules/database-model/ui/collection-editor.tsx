@@ -178,7 +178,7 @@ export default function CollectionEditor({
           ? t("1 Seite oder Eintrag passt", "1 page or record matches")
           : t(`${preview.total} Seiten und Einträge passen`, `${preview.total} pages and records match`);
   return (
-    <Modal open onClose={onClose} title={draft.id ? t("Sammlung bearbeiten", "Edit collection") : t("Neue Sammlung", "New collection")} wide sheet className="collection-editor">
+    <Modal open onClose={onClose} dirty={!busy && (name !== draft.name || icon !== draft.icon || shared !== draft.shared || text !== start.text)} title={draft.id ? t("Sammlung bearbeiten", "Edit collection") : t("Neue Sammlung", "New collection")} wide sheet className="collection-editor">
       <form
         className="collection-editor-form display-grid gap-fixed-20"
         onSubmit={(e) => {
@@ -861,6 +861,8 @@ const OPS = {
   date: ["is", "gt", "lt", "between", "set", "empty"],
   checkbox: ["is"],
   person: ["is", "set", "empty"],
+  // A rollup is a number, a date or a text (#1972).
+  rollup: ["is", "gt", "lt", "gte", "lte", "between", "set", "empty"],
 } satisfies Record<string, PropOp[]>;
 const hasOperators = (kind: string): kind is keyof typeof OPS => Object.hasOwn(OPS, kind);
 function PropEditor({ boot, cond, onChange, t }: { boot: FilterBoot; cond: Cond; onChange: (c: Cond) => void; t: T }) {
@@ -879,7 +881,7 @@ function PropEditor({ boot, cond, onChange, t }: { boot: FilterBoot; cond: Cond;
     onChange(next);
   };
   const opLabel = {
-    is: kind === "text" || kind === "url" || kind === "email" || kind === "phone" ? t("enthält", "contains") : "=",
+    is: kind === "text" || kind === "url" || kind === "email" || kind === "phone" || kind === "relation" ? t("enthält", "contains") : "=",
     contains: t("enthält", "contains"),
     gt: kind === "date" ? t("nach", "after") : ">",
     lt: kind === "date" ? t("vor", "before") : "<",

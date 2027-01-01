@@ -15,6 +15,8 @@ import { documentSchema } from "@/modules/document-model/document-schema";
 // merge their changes into it like members do; the server checks the
 // result and carries it over into the real document as a minimal Yjs
 // change, so members see guest edits live and vice versa.
+// `source_html`: what the projection was made from – a document's HTML, of a
+// whiteboard what the link shows of it (modules/publishing/share-canvas.ts shownAs()).
 export type LiveEntry = {
   state: Uint8Array;
   source_html: string;
@@ -29,8 +31,8 @@ export const liveKey = (token: string, pageId: string, rowId = "") =>
 export { dropLiveProjections, dropLiveProjectionsOfRoot } from "@/modules/workspaces/live-projections";
 export async function loadLive(key: string) {
   const s = shareLiveTable;
-  const [entry]: (LiveEntry | undefined)[] = await orm
-    .select({ state: s.state, source_html: s.source_html, generation: s.generation, pgen: s.pgen })
+  const [entry]: ((LiveEntry & { updated_at: number }) | undefined)[] = await orm
+    .select({ state: s.state, source_html: s.source_html, generation: s.generation, pgen: s.pgen, updated_at: s.updated_at })
     .from(s)
     .where(eq(s.key, key))
     .limit(1);
@@ -52,7 +54,17 @@ export async function saveLive(key: string, entry: LiveEntry) {
       },
     });
   // Projections of links nobody used for a month are rebuilt when needed.
-  await orm.delete(s).where(lt(s.updated_at, Date.now() - 30 * 86400000));
+  if (Date.now() - swept < SWEEP_MS) return;
+  swept = Date.now();
+  await orm.delete(s).where(lt(s.updated_at, Date.now() - 30 * DAY));
+}
+const DAY = 86_400_000;
+const SWEEP_MS = 3_600_000;
+let swept = 0;
+// A projection used as it is, nothing to save: noted once a day, so it does
+// not count as forgotten.
+export async function touchLive(key: string, entry: { updated_at: number }) {
+  if (Date.now() - Number(entry.updated_at) > DAY) await orm.update(shareLiveTable).set({ updated_at: Date.now() }).where(eq(shareLiveTable.key, key));
 }
 // Replaces the content of `doc` with `html`, changing only what differs.
 export function applyHtml(doc: Y.Doc, html: string) {

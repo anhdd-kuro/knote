@@ -1,14 +1,22 @@
 // The knowledge-base blocks (#807) in exports that cannot show their lists
-// (Word, PDF, Jira … without the person's lists, modules/document-model/page-blocks-server.ts):
+// (Word, PDF, Jira … without the person's lists, modules/documents/page-blocks-server.ts):
 // a note with the block's name. Server only.
 import { ct } from "@/modules/platform/content-locale";
+import { discoveryBlockOf } from "./page-blocks-node";
 
-export const blockOnly = (name: string) =>
+// `config`: the node's settings, which tell the lists of #2011 apart.
+export const blockOnly = (name: string, config?: unknown) =>
   name === "tocBlock"
     ? ct("Inhaltsverzeichnis (nur in K-Note)", "Table of contents (only in K-Note)")
     : name === "subPages"
       ? ct("Unterseiten (nur in K-Note)", "Sub-pages (only in K-Note)")
-      : ct("Zuletzt geändert (nur in K-Note)", "Recently updated (only in K-Note)");
+      : name === "libraryNav"
+        ? ct("Buch oder Regal (nur in K-Note)", "Book or shelf (only in K-Note)")
+        : discoveryBlockOf(config) === "backlinks"
+          ? ct("Verlinkt von (nur in K-Note)", "Linked from (only in K-Note)")
+          : discoveryBlockOf(config) === "mentions"
+            ? ct("Nicht verlinkte Erwähnungen (nur in K-Note)", "Unlinked mentions (only in K-Note)")
+            : ct("Zuletzt geändert (nur in K-Note)", "Recently updated (only in K-Note)");
 
 // The text colour of a status badge in Word, PDF and Jira exports (the
 // chips' text colours, modules/ui/ui/option-colors.css).

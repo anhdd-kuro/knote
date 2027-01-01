@@ -6,9 +6,11 @@ import { FILES_BULK_MAX } from "@/modules/shared/bulk-limits";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { openPdfPanel } from "@/modules/ui/ui/pdf-loader";
 import { FileThumb, fileViewerProps } from "./file-thumb";
+import { fileMenu, readableFile } from "./file-menu";
 import { useItemMenu } from "@/modules/ui/ui/item-menu";
 import { LoadFailed, SlowLoad } from "@/modules/ui/ui/load-state";
 import { api, Modal } from "@/modules/ui/ui/ui";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Button, EmptyState } from "@/modules/ui/ui/ui-kit";
 import { ContextMenu, type ContextMenuItem } from "@/modules/ui/ui/context-menu";
 import { sheetAsDatabase } from "./sheet-as-database";
@@ -19,21 +21,14 @@ import { MediaDuplicates, type MergeFiles } from "./media-duplicates";
 import { FileNameField } from "./file-name-field";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowSquareIn,
-  ArrowSquareOut,
   ArrowsMerge,
-  Database,
-  CopySimple,
-  FileText,
   FolderSimple,
   Images,
   SidebarSimple,
   LockSimple,
   PencilSimple,
-  Rows,
   Trash,
   UploadSimple,
-  ClockCounterClockwise,
 } from "@phosphor-icons/react";
 import type { MediaItem, MediaKind, MediaUsage } from "@/modules/files/media-library";
 
@@ -53,7 +48,7 @@ const size = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / 1024 / 1024).toLocaleString(LOCALE_TAG, { maximumFractionDigits: 1 })} MB`;
 
-type TrashFiles = { action: "file.delete"; fileIds: string[] } | { action: "files.deleteUnused"; workspaceId: string; kind: MediaKind; query: string };
+type TrashFiles = { action: "file.restore"; fileId: string } | { action: "file.delete"; fileIds: string[] } | { action: "files.deleteUnused"; workspaceId: string; kind: MediaKind; query: string };
 type Act = (b: TrashFiles | MergeFiles) => Promise<{ files?: number; merged?: number; offline?: boolean } | null>;
 
 // A file uploaded into a conversation (#951): its message.
@@ -154,33 +149,21 @@ export function MediaLibrary({
           ? `#${item.chat.name}`
           : t("Chat", "Chat");
   function menuItems(item: MediaItem, element: HTMLElement): ContextMenuItem[] {
-    const items: ContextMenuItem[] = [
-      { icon: <ArrowSquareOut />, label: t("Öffnen", "Open"), run: () => element.querySelector<HTMLElement>(".media-thumb")?.click() },
-      item.chat
-        ? { icon: <FileText />, label: t("Im Chat öffnen", "Open in the chat"), run: () => openChat(item) }
-        : item.folder
-          ? { icon: <FolderSimple />, label: t(`Ordner „${item.pageTitle}“ öffnen`, `Open folder “${item.pageTitle}”`), run: () => onOpen(item.pageId) }
-          : { icon: <FileText />, label: t(`Seite „${item.pageTitle}“ öffnen`, `Open page “${item.pageTitle}”`), run: () => onOpen(item.pageId) },
-    ];
-    if (item.kind === "pdf") items.push({ icon: <SidebarSimple />, label: t("Im Seitenfenster öffnen", "Open in side panel"), run: () => openPdfPanel(item.url, item.name) });
-    if (item.asDatabase) items.push({ icon: <Database />, label: t("Als Datenbank", "As database"), run: () => sheetAsDatabase(item.url, t).catch(console.error) });
-    if (renderTarget && !item.chat)
-      items.push(
-        { icon: <Rows />, label: t("Als Eintrag in Datenbank …", "As a record in a database …"), run: () => setTarget({ mode: "record", item }) },
-        { icon: <ArrowSquareIn />, label: t("In Seite einfügen …", "Insert into page …"), run: () => setTarget({ mode: "page", item }) },
-      );
-    if (renderFolderTarget && !item.chat) {
-      if (item.folder && item.canDelete) items.push({ icon: <FolderSimple />, label: t("Verschieben …", "Move …"), run: () => setFolderTarget({ mode: "move", item }) });
-      items.push({ icon: <CopySimple />, label: t("In Ordner kopieren …", "Copy to folder …"), run: () => setFolderTarget({ mode: "copy", item }) });
-    }
-    if (item.canRename) items.push({ icon: <PencilSimple />, label: t("Umbenennen", "Rename"), run: () => setRenaming(item.id) });
-    if (item.canVersion)
-      items.push(
-        { icon: <UploadSimple />, label: t("Neue Version hochladen …", "Upload new version …"), run: () => uploadFileVersion(item) },
-        { icon: <ClockCounterClockwise />, label: t("Versionen …", "Versions …"), run: () => openFileVersions(item) },
-      );
-    if (item.canDelete) items.push("separator", { icon: <Trash />, label: t("In den Papierkorb", "Move to trash"), danger: true, disabled: busy, run: () => trash([item.id]).catch(console.error) });
-    return items;
+    // Into a page or a folder: with the workspace's pages, not from a chat.
+    const placeable = !!renderTarget && !item.chat;
+    const folders = !!renderFolderTarget && !item.chat;
+    return fileMenu(t, {
+      // Of an encrypted space the browser only gets what nobody can read.
+      ...(!item.encrypted && readableFile(item, t)),
+      open: () => element.querySelector<HTMLElement>(".media-thumb")?.click(),
+      asDatabase: item.asDatabase ? () => void sheetAsDatabase(item.url, t) : undefined,
+      ...(placeable && { asRecord: () => setTarget({ mode: "record", item }), insert: () => setTarget({ mode: "page", item }) }),
+      ...(folders && { move: item.folder && item.canDelete ? () => setFolderTarget({ mode: "move", item }) : undefined, copyTo: () => setFolderTarget({ mode: "copy", item }) }),
+      rename: item.canRename ? () => setRenaming(item.id) : undefined,
+      ...(item.canVersion && { newVersion: () => uploadFileVersion(item), versions: () => openFileVersions(item) }),
+      place: item.chat ? { kind: "chat", title: "", run: () => openChat(item) } : { kind: item.folder ? "folder" : "page", title: item.pageTitle, run: () => onOpen(item.pageId) },
+      trash: item.canDelete ? { run: () => void trash([item.id]), disabled: busy } : undefined,
+    });
   }
   const active = useRef<AbortSignal | null>(null);
   const load = useCallback(async (offset: number, signal: AbortSignal) => {
@@ -250,14 +233,20 @@ export function MediaLibrary({
         ? t("1 Datei in den Papierkorb verschoben.", "1 file moved to the trash.")
         : t(`${count} Dateien in den Papierkorb verschoben.`, `${count} files moved to the trash.`),
     );
+  // Picked files go at once and are offered back, as in a folder; all unused
+  // ones asked before and are counted at the top (moved).
   async function trash(ids: string[]) {
     if (!ids.length || busy) return;
     setBusy(true);
     const work = async () => {
-      const result = await act({ action: "file.delete", fileIds: ids });
-      if (result) {
-        moved(result.files ?? ids.length);
+      const name = ids.length === 1 && items.find((i) => i.id === ids[0])?.name;
+      if (await act({ action: "file.delete", fileIds: ids })) {
+        setNotice("");
         setReload((n) => n + 1);
+        showUndo(name ? t(`„${name}“ in den Papierkorb verschoben.`, `“${name}” moved to the trash.`) : t(`${ids.length} Dateien in den Papierkorb verschoben.`, `${ids.length} files moved to the trash.`), async () => {
+          for (const fileId of ids) if (!(await act({ action: "file.restore", fileId }))) break;
+          setReload((n) => n + 1);
+        });
       }
     };
     await work().finally(() => {

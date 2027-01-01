@@ -21,6 +21,7 @@ const { withActivity, pageReaders } = await import("../modules/documents/page-ac
 const { notePresence } = await import("../modules/document-model/page-presence");
 const { withReadMemo } = await import("../modules/platform/read-memo");
 const { openDatabase } = await import("../modules/databases/page-open");
+const { previewsKept } = await import("../modules/databases/record-previews");
 const { contentTag } = await import("../modules/platform/etag");
 const { HttpError } = await import("../modules/platform/http-error");
 const pool = await import("../modules/platform/worker-pool");
@@ -97,9 +98,11 @@ test("a person's visit is recorded and the rest equals the request thread's", as
   assert.deepEqual(Object.keys(JSON.parse(text(opened))), Object.keys(JSON.parse(await here(colleague))));
 });
 
-test("a record preview to be made anew (a write): built on the request thread, then in the worker again", async () => {
+test("record previews to be made anew: the worker answers with them, the background keeps them", async () => {
   await replaceRowDocument(records[2].id, "<p>Neuer Text</p>", owner.id);
   const reader: Identity = { ...owner, apiScope: "write" };
+  const kept = async () => (await one<{ preview: string }>("SELECT preview FROM row_previews p WHERE row_id=? AND NOT EXISTS(SELECT 1 FROM row_preview_dirty d WHERE d.row_id=p.row_id)", records[2].id))?.preview;
+  assert.equal(await kept(), undefined);
   const warnings: unknown[] = [];
   const warn = channel("console.warn");
   const observe: ChannelListener = (args) => {
@@ -114,7 +117,9 @@ test("a record preview to be made anew (a write): built on the request thread, t
   }
   assert.deepEqual(warnings, []);
   assert.ok(text(first).includes("Neuer Text"));
-  // The preview is kept now: the next opening is the worker's again, the same bytes.
+  await previewsKept();
+  assert.match((await kept())!, /Neuer Text/);
+  // Kept now: the next opening has nothing to make, with the same bytes.
   const opened = (await ranInWorker(() => withReadMemo(() => openDatabase(reader, table, true))))!;
   assert.equal(text(opened), text(first));
 });

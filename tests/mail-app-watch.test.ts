@@ -134,7 +134,7 @@ test("a shared mailbox that comes a little after unlocking keeps its check; an a
   Object.defineProperty(globalThis, "window", { configurable: true, value: { FlowplanApp: { mailWatch } } });
   t.mock.method(globalThis, "fetch", async () => new Response("{}"));
   try {
-    const runtime = new MailRuntime({ relay: "/x", ai: false, share: false, serial: false, oauth: { microsoft: null }, connections: 4, dailyMb: 0 }, "me");
+    const runtime = new MailRuntime({ relay: "/x", ai: false, share: false, serial: false, icons: false, fetch: null, oauth: { microsoft: null }, connections: 4, dailyMb: 0 }, "me");
     let snapshot: MailSnapshot = { ...runtime.getSnapshot(), phase: "locked" };
     const listeners: (() => void)[] = [];
     const change = (next: Pick<MailSnapshot, "phase" | "accounts">) => {

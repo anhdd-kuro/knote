@@ -194,9 +194,14 @@ test("planning from all calendars: a double-click on a time, the + of a day", as
   await expect(dialog.getByRole("checkbox", { name: "Ganztägig" })).toBeChecked();
   await expect(dialog.getByLabel("Datum", { exact: true })).toHaveValue("2031-03-14");
   await expect(dialog.getByLabel("Beginn", { exact: true })).toHaveCount(0);
+  // Its reminder (#1994): none unless chosen.
+  for (let i = 0; i < 2; i++) await dialog.getByRole("button", { name: "Weiter", exact: true }).click();
+  const reminder = dialog.getByRole("combobox", { name: "Erinnerung" });
+  await expect(reminder).toHaveValue("0");
+  await reminder.selectOption({ label: "Am Abend davor, 18:00" });
   const wholeDay = await planned(page, dialog.getByRole("button", { name: "Jetzt planen" }));
   await expect(dialog).toHaveCount(0);
-  expect(wholeDay).toMatchObject({ title: "Teamtag", start: "2031-03-14T00:00", allDay: true, remindMin: 0 });
+  expect(wholeDay).toMatchObject({ title: "Teamtag", start: "2031-03-14T00:00", allDay: true, remindMin: 360 });
   for (const layout of ["month", "overview"]) {
     await screen.getByLabel("Kalender: Ansicht", { exact: true }).selectOption(layout);
     await screen.locator('[data-day="2031-03-14"]').hover();

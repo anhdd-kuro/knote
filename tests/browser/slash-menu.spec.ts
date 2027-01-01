@@ -61,6 +61,7 @@ fixedToolbarTest("typing / opens a small menu at the caret; /h2 and Enter make a
   await page.keyboard.type("todo");
   await page.keyboard.press("Enter");
   await expect(editor.locator('ul[data-type="taskList"]')).toHaveCount(1);
+  for (const name of ["aria-controls", "aria-activedescendant", "aria-autocomplete"]) await expect(editor).not.toHaveAttribute(name, /./);
   await page.keyboard.type("Erledigen");
 
   // A query without a match keeps the menu with "Keine Ergebnisse"; a space

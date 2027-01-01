@@ -53,7 +53,7 @@ import { imageFileId } from "@/modules/ui/page-appearance";
 import type { CoverCredit } from "@/modules/ui/cover-credit";
 import { exportPicture } from "@/modules/files/image-view-render";
 import { expandQueryBlocks } from "@/modules/documents/query-block-export";
-import { expandPageBlocks } from "@/modules/document-model/page-blocks-server";
+import { expandPageBlocks } from "@/modules/documents/page-blocks-server";
 import { expandPageEmbeds } from "@/modules/document-model/page-embed-export";
 import { expandFlowletSnapshots } from "@/modules/flowlets/flowlet-snapshots";
 import { metaFrontmatter } from "@/modules/documents/page-properties-server";
@@ -471,7 +471,7 @@ async function collect(user: Identity, options: ExportSelection): Promise<Collec
   // Tags and properties of a document page (#1205), as text.
   const pageMeta = async (page: Page) => {
     if (!options.meta) return {};
-    const front = await metaFrontmatter(page.id, (uid) => members.get(uid));
+    const front = await metaFrontmatter(page.id, (uid) => members.get(uid), user);
     const tags = Array.isArray(front.tags) ? front.tags.map(String) : [];
     const properties = Object.entries(front)
       .filter(([key]) => key !== "tags")
@@ -534,7 +534,7 @@ async function collect(user: Identity, options: ExportSelection): Promise<Collec
       const data = options.meta ? await mapAsync(fields, async (field, index) => ({ id: field.id, name: field.name, type: field.type, text: values[index], value: await propertyValue(computed[field.id], field, related, members), isTitle: index === 0 })) : [];
       const content =
         (await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, row.id)).limit(1))[0]?.html ?? row.content ?? "";
-      const body = content.trimStart().startsWith("<") ? await expandPageBlocks(user, page, await expand(page, content, row.id)) : content ? `<p>${escaped(content)}</p>` : "";
+      const body = content.trimStart().startsWith("<") ? await expandPageBlocks(user, page, await expand(page, content, row.id), row.id) : content ? `<p>${escaped(content)}</p>` : "";
       return { row, title, values, data, body };
     });
     const cell = (text: string) => escaped(text).replace(/\n/g, "<br>");

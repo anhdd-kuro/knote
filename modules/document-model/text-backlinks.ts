@@ -3,8 +3,16 @@ import { pageRole } from "@/modules/workspaces/permissions";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { journalLocked } from "@/modules/page-locks/page-locks";
 import { cellText } from "@/modules/shared/cell-text";
-import { drainTextLinks, LINK_ID } from "./text-links";
+import { LINK_ID, refreshTextLinks } from "./text-links";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
+import { withoutOwnRecordValues } from "./record-value-node";
+// For one list of a page or record: the spaces left out, whether an entry
+// is, and the space it is in. Entries reach it only once the person may read them.
+export type DiscoveryFilter = {
+  spaces: readonly string[];
+  leavesOut: (source: Pick<Page, "space_id">, rowId?: string | null) => boolean;
+  space: (source: Pick<Page, "space_id">) => { id: string; name: string } | undefined;
+};
 
 // Pages and records whose text links to a page or a record
 // (`/#page=<page>` or `/#page=<database>&row=<record>`). Only what the person
@@ -18,6 +26,8 @@ export type TextBacklink = {
   // Set when the link is in a record's text.
   rowId?: string;
   pageTitle?: string;
+  // The space it is in (#2011), with `filter`.
+  space?: { id: string; name: string };
 };
 
 const like = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -25,16 +35,17 @@ const like = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 // The sources come from the links table (modules/document-model/text-links.ts, #383): one
 // indexed lookup instead of a LIKE over every document and record of the
 // workspace. `scan` (and an id the table cannot hold) reads the HTML as
-// before – the reference the table is tested against.
+// before – the reference the table is tested against. `filter`: the
+// person's choices for "Verlinkt von" (#2011), applied before the limit.
 export async function textBacklinks(
   user: Identity,
   target: Pick<Page, "id" | "workspace_id">,
   rowId?: string,
   limit = 100,
-  options: { scan?: boolean } = {},
+  options: { scan?: boolean; filter?: DiscoveryFilter } = {},
 ): Promise<TextBacklink[]> {
   const indexed = !options.scan && LINK_ID.test(target.id) && (!rowId || LINK_ID.test(rowId));
-  if (indexed) await drainTextLinks();
+  if (indexed) await refreshTextLinks();
   // In stored HTML the "&" before row= is written as "&amp;".
   const needle = rowId ? `row=${rowId}` : `#page=${target.id}`;
   // A record link counts when the text also names the record's database.
@@ -83,18 +94,20 @@ export async function textBacklinks(
       roles.set(page.id, !!(await pageRole(user, page)) && !(await journalLocked(user, page)));
     return roles.get(page.id)!;
   };
+  const { filter } = options;
+  const placed = (page: Page) => (filter ? { space: filter.space(page) } : {});
   const links: TextBacklink[] = [];
   for (const page of await all<Page & { html: string }>(...documentQuery)) {
     if (links.length >= limit) return links;
-    if ((!rowId && page.id === target.id) || !linksHere(page.html) || !(await readable(page))) continue;
-    links.push({ id: page.id, title: page.title, icon: page.icon, kind: page.kind });
+    if ((!rowId && page.id === target.id) || !linksHere(page.html) || filter?.leavesOut(page) || !(await readable(page))) continue;
+    links.push({ id: page.id, title: page.title, icon: page.icon, kind: page.kind, ...placed(page) });
   }
   const databases = new Map<string, { page: Page; fields: Field[]; visible: Awaited<ReturnType<typeof rowRoleResolver>> } | null>();
   for (const row of await all<Page & { row_id: string; row_cells: string; row_access: string; row_by: string | null; row_icon: string | null; db_fields: string; row_html: string }>(
     ...recordQuery,
   )) {
     if (links.length >= limit) break;
-    if (row.row_id === rowId || !linksHere(row.row_html)) continue;
+    if (row.row_id === rowId || filter?.leavesOut(row, row.row_id) || !linksHere(withoutOwnRecordValues(row.row_html, row.row_id))) continue;
     if (!databases.has(row.id))
       databases.set(
         row.id,
@@ -113,6 +126,7 @@ export async function textBacklinks(
       // The record's own icon, not its database's (#96).
       icon: row.row_icon || "",
       kind: "record",
+      ...placed(row),
     });
   }
   return links;

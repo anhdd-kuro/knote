@@ -19,6 +19,8 @@ import { useSubscription } from "@/modules/ui/ui/effects";
 import { useEditor, EditorContent, useEditorState } from "@tiptap/react";
 import { HeadingFolds } from "@/modules/editor-kit/heading-folds-plugin";
 import { HeadingLevels } from "@/modules/editor-kit/heading-levels";
+import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
+import { NativeUndo } from "@/modules/document-model/native-undo";
 import StarterKit from "@tiptap/starter-kit";
 import { SafeCommands } from "@/modules/document-model/safe-commands";
 import TaskList from "@tiptap/extension-task-list";
@@ -73,6 +75,7 @@ import { BlockIdAttribute, blockLinkHref, linkableBlockAt, linkableBlocks, newBl
 import { BlockIds, HeadingLinks } from "@/modules/document-model/block-ids-plugin";
 import { showToast } from "@/modules/ui/ui/toast";
 import { shortcutLetter } from "@/modules/ui/keymap";
+import { LiveSource } from "@/modules/ui/ui/live-source";
 
 type LogEntry = { seq: number; version: number; data: string };
 type Log = { keyVersion: number; snapshot: { upto: number; version: number; data: string } | null; updates: LogEntry[]; more: boolean; pending: number };
@@ -120,6 +123,8 @@ function encryptedFileNode(spaceId: string, pageId: string) {
             .then((blob) => {
               if (destroyed) return;
               url = URL.createObjectURL(blob);
+              // For the viewer: which pictures may open on their own.
+              img.dataset.mime = blob.type;
               img.src = url;
             })
             .catch(() => dom.classList.add("failed"));
@@ -246,6 +251,8 @@ export default function EncryptedEditor({
       editable,
       extensions: [
         SafeCommands,
+        PlainTextCopy,
+        NativeUndo,
         StarterKit.configure({ code: false, undoRedo: false, link: { openOnClick: false, HTMLAttributes: { rel: "noopener noreferrer", spellcheck: "false" } } }),
         FlowCode,
         TaskList,
@@ -487,10 +494,10 @@ export default function EncryptedEditor({
   useSubscription(() => {
     loadAgain.current = () => refresh(editable, "connect");
     loadAgain.current();
-    let source: EventSource | null = null;
+    let source: LiveSource | null = null;
     if (globalThis.EventSource) {
       const params = new URLSearchParams({ page: pageId, generation: "e2ee", client: liveId });
-      source = new EventSource(`/api/documents/live?${params}`);
+      source = new LiveSource(`/api/documents/live?${params}`);
       source.onmessage = (event) => {
         let message: { type: string } & Partial<LogEntry>;
         try {

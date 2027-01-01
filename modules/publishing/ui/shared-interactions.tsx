@@ -6,6 +6,7 @@ import { titleInField } from "@/modules/shared/untitled";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { z } from "zod";
 import { useCallback, useRef, useState } from "react";
+import { confirmDiscard } from "@/modules/ui/ui/confirm-dialog";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { useSharedLive } from "./shared-live";
 import dynamic from "@/modules/ui/ui/lazy-view";
@@ -254,6 +255,30 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
       finish(signal);
     });
   }
+  const cellsChanged = () =>
+    Object.fromEntries(
+      data.fields
+        .filter((f) => !["created_at", "updated_at"].includes(f.type) && JSON.stringify(cells[f.id]) !== JSON.stringify(data.cells[f.id]))
+        .map((f) => [f.id, cells[f.id]]),
+    );
+  // The content was saved while typing, so there is nothing to cancel: only
+  // title and properties can still be dropped, and the page above shows what
+  // is true now.
+  async function close() {
+    const signal = begin();
+    if (!signal) return;
+    try {
+      await live.flush().catch(() => {});
+      const left = title !== titleInField(data.title) || !!Object.keys(cellsChanged()).length;
+      if (live.unsent() ? !(await confirmDiscard()) : left && !(await confirmDiscard(t("Änderungen an Titel und Eigenschaften verwerfen? Der Inhalt ist schon gespeichert.", "Discard the changes to the title and the properties? The content is already saved."))))
+        return;
+      if (signal.aborted) return;
+      setEditing(false);
+      location.reload();
+    } finally {
+      finish(signal);
+    }
+  }
   return (
     <section className="shared-interactions" ref={restoreSave}>
       {/* What this share link allows its visitor (#525): a full sentence, not "Your link: Read". */}
@@ -352,16 +377,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
                   });
                   if (stop) return;
                 }
-                const changedCells = Object.fromEntries(
-                  data.fields
-                    .filter(
-                      (f) =>
-                        !["created_at", "updated_at"].includes(f.type) &&
-                        JSON.stringify(cells[f.id]) !==
-                          JSON.stringify(data.cells[f.id]),
-                    )
-                    .map((f) => [f.id, cells[f.id]]),
-                );
+                const changedCells = cellsChanged();
                 // Emptied: a page without a name (modules/shared/untitled.ts).
                 const newName = title.trim() ? title : titleInField(data.title) ? t("Ohne Titel", "Untitled") : data.title;
                 // The content was saved live; only title and properties remain.
@@ -400,7 +416,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
             <button
               className="button"
               disabled={busy}
-              onClick={live.resetRequired ? startEdit : () => setEditing(false)}
+              onClick={live.resetRequired ? startEdit : () => (data.canEditContent ? void close() : setEditing(false))}
             >
               {live.resetRequired
                 ? t("Entwürfe verwerfen und neu laden", "Discard drafts and load latest")

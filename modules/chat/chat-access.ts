@@ -1,3 +1,6 @@
+import { memoized, primeMemo, withReadMemo } from "@/modules/platform/read-memo";
+import { writeGeneration } from "@/modules/platform/db-write-notes";
+import { primePeople } from "@/modules/workspaces/permissions";
 // Who may do what in the chat (#951, modules/chat/chat.ts), and the rows
 // every part of the chat reads (its limits: modules/chat/chat-client.ts
 // CHAT_LIMITS). No permission model of its own –
@@ -208,8 +211,9 @@ export type ChatAccess = {
   encrypted: boolean;
 };
 const NONE: ChatAccess = { read: false, post: false, top: false, reply: false, also: false, channelMention: false, call: false, manage: false, channelAdmin: false, admin: false, editor: false, encrypted: false };
+const memberKey = (channelId: string, userId: string) => `chat-member:${channelId}:${userId}`;
 export const isMember = async (channelId: string, userId: string) =>
-  (await orm.select({ x: q`1` }).from(chatMembersTable).where(and(eq(chatMembersTable.channel_id, channelId), eq(chatMembersTable.user_id, userId))).limit(1)).length > 0;
+  await memoized(memberKey(channelId, userId), async () => (await orm.select({ x: q`1` }).from(chatMembersTable).where(and(eq(chatMembersTable.channel_id, channelId), eq(chatMembersTable.user_id, userId))).limit(1)).length > 0);
 
 type ChatReader = Pick<Identity, "id" | "apiScope">;
 type SpaceStanding = { role: Role; manages: boolean; encrypted: boolean };
@@ -277,7 +281,34 @@ export async function readableAccess(user: ChatReader, workspaceId: string, chan
   return channels.map((channel) => ({ channel, access: accessFrom(user, channel, facts) })).filter(({ access }) => access.read);
 }
 export async function mayReadChannel(user: ChatReader, channel: ChatChannel) {
-  return (await chatAccess(user, channel)).read;
+  if (!(await chatRole(user, channel.workspace_id))) return false;
+  if (channel.kind === "direct") return await isMember(channel.id, user.id);
+  const id = channel.space_id;
+  const space = id ? await memoized(`space:${id}`, async () => await spaceRow(id)) : undefined;
+  if (!space || space.deleted_at || space.workspace_id !== channel.workspace_id) return false;
+  return !!(await spaceRole(user, space)) && (!channel.private || await isMember(channel.id, user.id));
+}
+export async function whoMayRead(channel: ChatChannel, people: string[], limit = Infinity): Promise<string[]> {
+  return await withReadMemo(async () => {
+    await primePeople(channel.workspace_id, people, [channel.space_id]);
+    await primeMembers([channel], people);
+    const out: string[] = [];
+    for (const person of people) {
+      if (out.length >= limit) break;
+      if (await mayReadChannel(asUser(person), channel)) out.push(person);
+    }
+    return out;
+  });
+}
+// isMember() of these people in the conversations where it counts.
+async function primeMembers(channels: ChatChannel[], people: string[]) {
+  const closed = channels.filter((c) => c.kind === "direct" || c.private).map((c) => c.id);
+  if (!closed.length || people.length < 8) return;
+  const before = writeGeneration();
+  const rows = await all<{ channel_id: string; user_id: string }>(`SELECT channel_id,user_id FROM chat_members WHERE channel_id IN ${sql.jsonValues()}`, JSON.stringify(closed));
+  if (writeGeneration() !== before) return;
+  const members = new Set(rows.map((r) => memberKey(r.channel_id, r.user_id)));
+  primeMemo(closed.flatMap((channelId) => people.map((person): [string, unknown] => [memberKey(channelId, person), members.has(memberKey(channelId, person))])), before);
 }
 // A conversation the person may read (404 otherwise: nobody learns that a
 // private channel exists).
@@ -303,12 +334,28 @@ export async function requirePost(user: Identity, channel: ChatChannel, access: 
 // The ids of `channelIds` in `workspaceId` the person may read (the live
 // signal, modules/workspaces/workspace-live.ts).
 export async function readableChats(user: Identity, workspaceId: string, channelIds: string[]): Promise<string[]> {
-  if (!channelIds.length || !(await chatRole(user, workspaceId))) return [];
-  // raw: whole rows, and any number of ids as one JSON list parameter
-  const rows = await all<ChatChannel>(`SELECT * FROM chat_channels WHERE workspace_id=? AND id IN ${sql.jsonValues()}`, workspaceId, JSON.stringify(channelIds));
+  if (!channelIds.length) return [];
   const out: string[] = [];
-  for (const channel of rows) if (await mayReadChannel(user, channel)) out.push(channel.id);
+  for (const channel of await channelsOf(workspaceId, channelIds)) if (await mayReadChannel(user, channel)) out.push(channel.id);
   return out;
+}
+// Remembered for a round of the live signal, which asks for everyone
+// connected: shared rows, never changed.
+const channelsOf = async (workspaceId: string, channelIds: string[]) => {
+  const ids = JSON.stringify(channelIds);
+  const rows = await memoized(`chat-channels:${ids}`, async () => await all<ChatChannel>(`SELECT * FROM chat_channels WHERE id IN ${sql.jsonValues()}`, ids));
+  return rows.filter((c) => c.workspace_id === workspaceId);
+};
+// Before readableChats() is asked for each of these people (withReadMemo).
+export async function primeReadableChats(workspaceId: string, people: string[], channelIds: string[]) {
+  const channels = await channelsOf(workspaceId, channelIds);
+  if (!channels.length) return;
+  await primePeople(
+    workspaceId,
+    people,
+    channels.map((c) => c.space_id),
+  );
+  await primeMembers(channels, people);
 }
 
 // Everyone who may read a conversation (notifications of @channel and of
@@ -328,12 +375,7 @@ export async function readers(channel: ChatChannel, limit: number = CHAT_LIMITS.
           .innerJoin(usersTable, eq(usersTable.id, membersTable.user_id))
           .where(and(eq(membersTable.workspace_id, channel.workspace_id), eq(usersTable.disabled, 0)))
           .orderBy(asc(usersTable.created_at), asc(membersTable.user_id));
-  const out: string[] = [];
-  for (const { user_id } of candidates) {
-    if (out.length >= limit) break;
-    if (await mayReadChannel(asUser(user_id), channel)) out.push(user_id);
-  }
-  return out;
+  return await whoMayRead(channel, candidates.map((r) => r.user_id), limit);
 }
 
 // A message's link, also of its notifications (the address the tab opens,

@@ -1,9 +1,9 @@
 "use client";
-// Administration → KI in three tabs (modules/settings/settings-tabs.ts):
+// Administration → KI in three tabs (modules/ui/settings-tabs.ts):
 //   Anbieter & Zugriff     provider, who may use AI and which features exist
 //   Kontingente & Preise   the quotas (#382) and the prices for the cost estimate
 //   Nutzung                the usage of a period and the statistics of AI use
-import { SECTION_TABS } from "@/modules/settings/settings-tabs";
+import { SECTION_TABS } from "@/modules/ui/settings-tabs";
 import { AdminAi } from "@/modules/ai/ui/ai-settings";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useAdmin } from "../admin-context";

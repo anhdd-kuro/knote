@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { recordAction } from "./phone-record";
+import { recordMenuItem } from "./phone-record";
 
 // Sections of a record's properties (#646): with "Darstellung und Layout" (⋯ menu) open an
 // editor adds a section, moves properties into it (the move dialog, Alt +
@@ -67,7 +67,7 @@ test("record properties are grouped in sections that fold and go away again", as
   // on desktop; on phones "Layout anpassen" in the record's sheet opens a
   // block of the record. The section controls sit in the record while it is open.
   const openLayout = async (record: ReturnType<Page["getByRole"]>) => {
-    if (mobile) await recordAction(page, record, "Layout anpassen");
+    if (mobile) await recordMenuItem(page, record, "Layout anpassen");
     else {
       await record.getByRole("button", { name: "Weitere Aktionen" }).click();
       await page.getByRole("menuitem", { name: "Darstellung und Layout" }).click();
@@ -104,6 +104,15 @@ test("record properties are grouped in sections that fold and go away again", as
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(() => arrangement(page)).toEqual({ top: ["Status", "Notiz"], sections: [{ name: "Kontakt", fields: ["Telefon", "E-Mail"] }] });
   await expect(entry.getByRole("button", { name: "„Telefon“ verschieben" })).toBeFocused();
+
+  // The property's own settings from the same handle (#2008).
+  await entry.getByRole("button", { name: "„Telefon“ verschieben" }).click();
+  await move.getByRole("button", { name: "Eigenschaft bearbeiten …" }).click();
+  const settings = page.getByRole("dialog", { name: "Eigenschaft bearbeiten" });
+  await expect(settings.getByRole("textbox", { name: "Eigenschaftsname" })).toHaveValue("Telefon");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(entry).toBeVisible();
 
   // Dragging (desktop): Notiz onto the lower half of the section's heading,
   // the start of the section.

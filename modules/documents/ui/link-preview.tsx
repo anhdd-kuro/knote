@@ -6,10 +6,15 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { useEffectEvent, useRef, useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
+import { createPortal } from "react-dom";
+import { layerHost, takeEscape } from "@/modules/ui/ui/layer-host";
+import { FOCUSABLE } from "@/modules/ui/ui/dialog-focus";
 import { api, PageIcon } from "@/modules/ui/ui/ui";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import { linkTargetInfo } from "@/modules/editor-kit/ui/page-link-icons-store";
-import { parsePageLocation, pageLocationHash, inAppPageHash } from "@/modules/ui/page-location";
+import { foreignPageLink, parsePageLocation, pageLocationHash, inAppPageHash, inAppSettingsHash } from "@/modules/ui/page-location";
+import { knownPage } from "@/modules/editor-kit/ui/page-link-icons-store";
+import { stepOf } from "@/modules/settings-kit/navigation-place";
 import { openFromCard, openModeOf, requestOpen, type OpenMode } from "@/modules/settings-kit/open-place";
 import type { ContactCardData } from "@/modules/database-model/database-data";
 import { ContactAvatar } from "@/modules/ui/ui/contact-avatar";
@@ -44,18 +49,24 @@ export function revealSpoiler(event: MouseEvent | React.MouseEvent) {
   spoiler.toggleAttribute("data-revealed");
   return true;
 }
+// Where the page location begins in a link to a page of this instance; -1
+// for everything else, links to another Flowplan included.
+const elsewhere = (href: string) => foreignPageLink(href, location.origin, knownPage);
+// "#library/…" (a library's book or chapter in a block, #1980) and the other
+// screens are places of this window as well.
+const ownHashAt = (href: string) => (elsewhere(href) ? -1 : /^#./.test(href) && stepOf(href) ? 0 : href.indexOf("#page="));
 // Ctrl/⌘-click (or the middle button) on a page link: a new tab, with Shift
 // the other frame (#279, modules/settings-kit/open-place.ts; modules/app-shell/ui/frame-tabs.tsx
 // answers). False when nobody took it (phones) – then as before.
 export function openInTab(href: string, mode: OpenMode, origin: Element | null = null) {
-  const hash = href.indexOf("#page=");
+  const hash = ownHashAt(href);
   return hash >= 0 && requestOpen(href.slice(hash), mode, origin);
 }
 // A plain click inside the right frame goes there, not to the main view.
 const inSideFrame = (origin: Element | null) => !!origin?.closest?.(".split-pane");
 export function openReference(href: string, event?: MouseEvent) {
   if (!href) return;
-  const hash = href.indexOf("#page=");
+  const hash = ownHashAt(href);
   const origin = elementOf(event?.target);
   if (hash >= 0 && !(event?.metaKey || event?.ctrlKey)) {
     if (inSideFrame(origin) && requestOpen(href.slice(hash), "here", origin)) return;
@@ -63,6 +74,11 @@ export function openReference(href: string, event?: MouseEvent) {
     return;
   }
   if (hash >= 0 && event && openInTab(href, openModeOf(event), origin)) return;
+  const settings = event?.metaKey || event?.ctrlKey ? null : inAppSettingsHash(href, location.href);
+  if (settings) {
+    location.hash = settings;
+    return;
+  }
   if (href.startsWith("/") && !href.startsWith("//") && !event?.metaKey) {
     location.assign(href);
     return;
@@ -85,6 +101,9 @@ export function LinkPreview({
   const contacts = useRef(new Map<string, ContactCardData | null>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const current = useRef<Element | null>(null);
+  // Its card was closed with Escape: not again until it is left.
+  const dismissed = useRef<Element | null>(null);
+  const contactCard = useRef<HTMLDivElement>(null);
   // Read when a card opens, so a new member list (a refreshed bootstrap)
   // does not set the listeners up again: that dropped a card about to open
   // and kept its link as the current one, so hovering it showed nothing.
@@ -94,10 +113,11 @@ export function LinkPreview({
     const clear = () => {
       if (timer.current) clearTimeout(timer.current);
       current.current = null;
+      dismissed.current = null;
       setCard(null);
     };
     const show = (target: Element) => {
-      if (current.current === target) return;
+      if (current.current === target || dismissed.current === target) return;
       if (timer.current) clearTimeout(timer.current);
       current.current = target;
       timer.current = setTimeout(async () => {
@@ -187,6 +207,7 @@ export function LinkPreview({
       const target = element?.closest?.('a[href*="#page="], span[data-mention], a[href^="https://"], [data-page-preview^="#page="]') ?? null;
       // The open page's own name in the path: its card would only cover the page.
       if (target?.matches('a[aria-current="page"]')) return null;
+      if (target?.matches("a[href]") && elsewhere(target.getAttribute("href") || "") && !isIssueLink(target)) return null;
       if (target?.matches('a[href^="https://"]') && !target.matches('a[href*="#page="]') && !isIssueLink(target)) return null;
       return target;
     };
@@ -197,11 +218,11 @@ export function LinkPreview({
     };
     const out = (event: MouseEvent | FocusEvent) => {
       const related = elementOf(event.relatedTarget);
-      if (current.current && related && current.current.contains(related))
+      if (related && (current.current ?? dismissed.current)?.contains(related))
         return;
       // A contact card can be entered (its links are clickable).
       if (related?.closest?.(".link-preview.contact-preview")) return;
-      if (previewTarget(elementOf(event.target))) clear();
+      if (previewTarget(elementOf(event.target)) || (event.target instanceof Node && contactCard.current?.contains(event.target))) clear();
     };
     // Links and mentions inside editable text do not react to clicks by
     // themselves: page links open the page, other links a new tab, people
@@ -224,6 +245,7 @@ export function LinkPreview({
       if (target.matches("span[data-mention]")) {
         if (timer.current) clearTimeout(timer.current);
         current.current = null;
+        dismissed.current = null;
         show(target);
         return;
       }
@@ -246,10 +268,11 @@ export function LinkPreview({
         // are not left by a click.
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         if (!target.matches('a[target="_blank"]') || target.closest(".presentation-document, .presenter-notes-text")) return;
-        const hash = inAppPageHash(target.getAttribute("href") || "", location.href);
+        const settings = inAppSettingsHash(target.getAttribute("href") || "", location.href);
+        const hash = settings || inAppPageHash(target.getAttribute("href") || "", location.href);
         if (!hash) return;
         event.preventDefault();
-        if (inSideFrame(target) && requestOpen(hash, "here", target)) return;
+        if (!settings && inSideFrame(target) && requestOpen(hash, "here", target)) return;
         location.hash = hash;
         return;
       }
@@ -291,6 +314,43 @@ export function LinkPreview({
       current.current = null;
     };
   }, []);
+  // Escape closes the card (also one the pointer brought) and nothing below
+  // it. Tab goes from the link into a contact's card and out again behind the
+  // link: the card stands elsewhere in the page.
+  useSubscription(() => {
+    if (!card) return () => {};
+    const close = () => {
+      const link = current.current instanceof HTMLElement ? current.current : null;
+      const inside = contactCard.current?.contains(document.activeElement);
+      dismissed.current = link;
+      current.current = null;
+      setCard(null);
+      if (inside) link?.focus({ preventScroll: true });
+    };
+    const untake = takeEscape(close);
+    const tab = (event: KeyboardEvent) => {
+      const box = contactCard.current;
+      if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !box) return;
+      const links = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const at = links.findIndex((item) => item === document.activeElement);
+      if (at < 0) {
+        if (event.shiftKey || !links.length || document.activeElement !== current.current) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        links[0].focus({ preventScroll: true });
+      } else if (at === (event.shiftKey ? 0 : links.length - 1)) {
+        // Forwards the browser goes on from the link.
+        if (event.shiftKey) event.preventDefault();
+        event.stopImmediatePropagation();
+        close();
+      }
+    };
+    window.addEventListener("keydown", tab, true);
+    return () => {
+      untake();
+      window.removeEventListener("keydown", tab, true);
+    };
+  }, [card]);
   // Issue links in view: their status (#654).
   useSubscription(() => enableIssueLinks(), []);
   if (!card) return null;
@@ -309,8 +369,11 @@ export function LinkPreview({
       event.preventDefault();
       close();
     };
-    return (
-      <div className="link-preview contact-preview" role="dialog" aria-label={c.name} style={{ top, left }} onMouseLeave={close}>
+    // In the dialog of its link (a record): beside it the card could neither
+    // be clicked nor take the focus.
+    const host = layerHost(current.current);
+    const box = (
+      <div ref={contactCard} className="link-preview contact-preview" role="dialog" aria-label={c.name} style={{ top, left }} onMouseLeave={close}>
         <div className="contact-preview-head flex items-center gap-fixed-10">
           <ContactAvatar name={c.name} photo={c.photo} size={40} />
           <span>
@@ -331,6 +394,7 @@ export function LinkPreview({
         </a>
       </div>
     );
+    return host === document.body ? box : createPortal(box, host);
   }
   return (
     <div className="link-preview" role="tooltip" style={{ top, left }}>

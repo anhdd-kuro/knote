@@ -61,9 +61,11 @@ div.page-list-block:empty {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.page-list a:hover,
-.page-list-jump:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .page-list a:hover,
+  .page-list-jump:hover {
+    text-decoration: underline;
+  }
 }
 .page-list a:focus-visible,
 .page-list-jump:focus-visible {
@@ -174,4 +176,10 @@ span[data-status-badge] {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+@media (pointer: coarse) {
+  .status-popover {
+    gap: 16px;
+    width: 240px;
+  }
 }

@@ -32,6 +32,8 @@ import { hiddenFieldsFor } from "@/modules/record-access/field-access";
 import { journalLocked } from "@/modules/page-locks/page-locks";
 import { requireRow } from "@/modules/record-access/require-row";
 import { refreshSearchIndex } from "@/modules/platform/search-port";
+import { textLinksTable as links } from "@/modules/document-model/db-schema/text-links";
+import { refreshTextLinks } from "@/modules/document-model/text-links";
 import { isShortTerm } from "@/modules/shared/chunks";
 import { titleMatch, titleWords, wordWeight } from "./title-words";
 import { entryOrder, textMatch } from "@/modules/platform/search-store";
@@ -44,6 +46,7 @@ import type { Field, Identity, Page } from "@/modules/shared/types";
 import { filterAsync, mapAsync } from "@/modules/shared/each-async";
 import { recordSubPageIds } from "@/modules/databases/record-pages";
 import type { JsonValue } from "@/modules/shared/json-value";
+import { discoveryFilter } from "./discovery-lists-server";
 
 export type RelatedReason = "meaning" | "link" | "backlink" | "shared-links" | "tags" | "title";
 export type RelatedItem = {
@@ -56,6 +59,8 @@ export type RelatedItem = {
   kind: string;
   reasons: RelatedReason[];
   score: number;
+  // The space it is in (#2011).
+  space?: { id: string; name: string };
 };
 
 export const RELATED_LIMIT = 8;
@@ -121,27 +126,30 @@ async function storedHtml(pageId: string, rowId: string | null) {
     .limit(1);
   return row?.html ?? row?.content ?? "";
 }
-// Documents and record texts of the workspace that contain a link.
-async function linkingTo(workspaceId: string, needle: string, limit = 40) {
-  const like = `%${needle.replace(/[%_\\]/g, "\\$&")}%`;
+// Pages and records of the workspace whose text links to a page or record
+// (modules/document-model/text-links.ts), at most `limit` of each. CROSS JOIN: SQLite starts
+// with the links to the target, not with every page of the workspace.
+async function linkingTo(workspaceId: string, target: { pageId: string; rowId: string | null }, limit: number) {
+  const token = target.rowId ? `r:${target.rowId}` : `p:${target.pageId}`;
   const p = pagesTable;
   return [
     ...(await orm
-      .select({ page_id: documentsTable.page_id, row_id: sql<string>`''` })
-      .from(documentsTable)
-      .innerJoin(p, eq(p.id, documentsTable.page_id))
-      .where(and(eq(p.workspace_id, workspaceId), isNull(p.deleted_at), sql`${documentsTable.html} like ${like} escape '\\'`))
+      .select({ page_id: links.page_id, row_id: links.row_id })
+      .from(links)
+      .innerJoin(p, eq(p.id, links.page_id))
+      .where(and(eq(links.target, token), eq(links.row_id, ""), eq(p.workspace_id, workspaceId), isNull(p.deleted_at)))
+      .orderBy(links.page_id)
       .limit(limit)),
     ...(await orm
-      .select({ page_id: p.id, row_id: rowsTable.id })
-      .from(rowDocumentsTable)
-      .innerJoin(rowsTable, eq(rowsTable.id, rowDocumentsTable.row_id))
+      .select({ page_id: p.id, row_id: links.row_id })
+      .from(links)
+      .innerJoin(rowsTable, eq(rowsTable.id, links.row_id))
       .innerJoin(p, eq(p.id, rowsTable.page_id))
-      .where(and(eq(p.workspace_id, workspaceId), isNull(p.deleted_at), sql`${rowDocumentsTable.html} like ${like} escape '\\'`))
+      .where(and(eq(links.target, token), eq(links.page_id, ""), eq(p.workspace_id, workspaceId), isNull(p.deleted_at)))
+      .orderBy(links.row_id)
       .limit(limit)),
   ];
 }
-const linkNeedle = (pageId: string, rowId?: string | null) => (rowId ? `row=${rowId}` : `#page=${pageId}`);
 
 // Entries of pages and records only, no comments, files or messages; a
 // journal day's title is its date, which says nothing about its topic.
@@ -235,8 +243,9 @@ export async function relatedPages(user: Identity, pageId: string, rowId: string
   for (const target of targets.slice(0, 40)) add(target.pageId, target.rowId, 3, "link");
   // Pages linking here are not counted (#602): "Verlinkt von" right above
   // lists them already; one that is related for another reason still shows.
+  if (targets.length) await refreshTextLinks();
   for (const target of targets.slice(0, 8))
-    for (const source of await linkingTo(page.workspace_id, linkNeedle(target.pageId, target.rowId), 20)) add(source.page_id, source.row_id || null, 1.5, "shared-links");
+    for (const source of await linkingTo(page.workspace_id, target, 20)) add(source.page_id, source.row_id || null, 1.5, "shared-links");
 
   // Records: others in the same database with the same tags (only
   // properties the person may read).
@@ -267,13 +276,15 @@ export async function relatedPages(user: Identity, pageId: string, rowId: string
   if (!page.journal_date && title !== ENCRYPTED_TITLE)
     for (const hit of await similarByTitle(page.workspace_id, title || "")) add(hit.pageId, hit.rowId, 2 * hit.score, "title");
 
-  // What the person may see, best first.
+  // What the person may see and did not leave out (#2011), best first.
+  const filter = await discoveryFilter(user, page, rowId);
   const seen = visibility(user);
   const items: RelatedItem[] = [];
   for (const entry of [...found.values()].sort((a, b) => b.score - a.score)) {
     if (items.length >= limit) break;
     if (!(await seen.visible(entry.pageId, entry.rowId))) continue;
     const target = (await seen.page(entry.pageId))!;
+    if (filter.leavesOut(target, entry.rowId)) continue;
     items.push({
       pageId: entry.pageId,
       ...(!!entry.rowId && { rowId: entry.rowId, pageTitle: target.title }),
@@ -283,6 +294,7 @@ export async function relatedPages(user: Identity, pageId: string, rowId: string
       kind: entry.rowId ? "row" : target.kind,
       reasons: [...entry.reasons],
       score: Math.round(entry.score * 100) / 100,
+      space: filter.space(target),
     });
   }
   return { items, semantic };

@@ -43,6 +43,9 @@ import {
   cleanTagName,
   isComputedProperty,
   isEmptyValue,
+  isInfoProperty,
+  isLinkProperty,
+  linkConfig,
   matchesPropertyFilter,
   MAX_OPTION_LENGTH,
   MAX_OPTIONS,
@@ -54,10 +57,12 @@ import {
   PAGE_TAG_COLORS,
   type PageMeta,
   type PagePropertyDef,
+  type LinkConfig,
   type PagePropertyType,
   type PageTagColor,
   type ParsedQuery,
   type PortableMeta,
+  type PortableProperty,
   type PropertyFilter,
   tagFilterIds,
   type WorkspaceTaxonomy,
@@ -103,6 +108,8 @@ export {
 };
 import { filterAsync, forEachAsync, mapAsync } from "@/modules/shared/each-async";
 import { cleanTagIcon, MAX_TAG_ICON, newTagColor, tagColorForName } from "@/modules/document-model/tag-look";
+import { checkLinkConfig, linkedIds, pageLinks, propertyTarget, recordsByName } from "./page-property-links";
+import { rollupAggregates } from "@/modules/database-model/rollups";
 import { renamedTagPath, tagAncestors, tagCredits, tagIdsWithin, tagPath } from "@/modules/shared/tag-paths";
 import { canCreateTags, canManageTaxonomy } from "@/modules/document-model/tag-rights";
 import { parsePropertyValue } from "@/modules/document-model/page-property-value";
@@ -125,6 +132,7 @@ const propertyCount = async (workspaceId: string) => (await orm.select({ n: coun
 const memberNames = async (workspaceId: string) =>
   await orm.select({ id: usersTable.id, name: usersTable.name }).from(usersTable).innerJoin(membersTable, eq(membersTable.user_id, usersTable.id)).where(eq(membersTable.workspace_id, workspaceId));
 
+export const storedConfig = (def: Parameters<typeof linkConfig>[0]) => (isLinkProperty(def.type) ? JSON.stringify(linkConfig(def)) : null);
 
 
 // ---- Who may do what ----
@@ -199,7 +207,7 @@ export async function workspaceTaxonomy(user: Identity, workspaceId: string, vis
       .map((v) => v.property_id),
   );
   let tags = (await workspaceTags(workspaceId)).filter((t) => visibleScope(t.spaceId) || onPages.has(t.id)),
-    properties = (await workspaceProperties(workspaceId)).filter((p) => visibleScope(p.spaceId) || scopedValues.has(p.id));
+    properties = (await workspaceProperties(workspaceId)).filter((p) => visibleScope(p.spaceId) || scopedValues.has(p.id) || p.type === "rollup");
   if (await isGuest(user, workspaceId)) {
     // Tags of the pages and of the records (tag-backed properties, #79)
     // shared with the guest.
@@ -210,8 +218,11 @@ export async function workspaceTaxonomy(user: Identity, workspaceId: string, vis
         .filter((v) => ids.has(v.page_id))
         .map((v) => v.property_id),
     );
-    properties = properties.filter((p) => valued.has(p.id));
+    properties = properties.filter((p) => valued.has(p.id) || p.type === "rollup");
   }
+  // A rollup has no value of its own: it comes with its relation.
+  properties = properties.filter((p) => p.type !== "rollup" || visibleScope(p.spaceId) || properties.some((r) => r.id === p.relationField));
+  if (await isGuest(user, workspaceId)) properties = properties.filter((p) => p.type !== "rollup" || properties.some((r) => r.id === p.relationField));
   const manage = await canManageTaxonomy(user, workspaceId);
   const manageSpaces = manage
     ? []
@@ -220,9 +231,17 @@ export async function workspaceTaxonomy(user: Identity, workspaceId: string, vis
   return { tags, properties, links, manage, createTags: await canCreateTags(user, workspaceId), manageSpaces };
 }
 
-// What pageData hands out; nothing for encrypted pages.
-export async function pageMetaFor(page: Pick<Page, "id" | "space_id">): Promise<PageMeta | undefined> {
-  return (await isEncryptedPage(page)) ? undefined : (await pageMeta(page.id));
+// What pageData hands out, with the names of linked records and the rollups
+// as this person reads them (#1972); nothing for encrypted pages.
+export async function pageMetaFor(user: Identity, page: Pick<Page, "id" | "workspace_id" | "space_id">): Promise<PageMeta | undefined> {
+  if (await isEncryptedPage(page)) return undefined;
+  return await withLinks(user, page, await pageMeta(page.id));
+}
+async function withLinks<M extends Pick<PageMeta, "values">>(user: Identity, page: Pick<Page, "id" | "workspace_id" | "space_id">, meta: M): Promise<M & Pick<PageMeta, "related" | "relatedSchemas">> {
+  const found = await pageLinks(user, page.workspace_id, await contextProperties(page.workspace_id, page.space_id), [{ id: page.id, values: meta.values }]);
+  if (!found) return meta;
+  const values = { ...meta.values, ...Object.fromEntries(Object.entries(found.rollups(page.id)).filter(([, v]) => v !== undefined)) };
+  return { ...meta, values, ...found.forClient(values) };
 }
 
 // ---- Values ----
@@ -264,16 +283,21 @@ async function setPageTags(user: Identity | null, page: Pick<Page, "id" | "works
   if (before.join() !== ids.join()) treeChangedOnCommit(page.workspace_id);
   return ids;
 }
+export async function pageValue(pageId: string, propertyId: string) {
+  const [stored] = await orm.select({ value: pv.value }).from(pv).where(and(eq(pv.page_id, pageId), eq(pv.property_id, propertyId))).limit(1);
+  return stored ? storedValue(stored.value) : null;
+}
 // Values by property id or name, of the definitions of the page's context
 // (#136), each checked against its type: page.properties, and the values
 // typed in the "New page" dialog for a template's properties (#653). The
 // caller has checked that the person may edit the page.
-export async function setPageValues(page: Pick<Page, "id" | "workspace_id" | "space_id">, values: PageMeta["values"]) {
+export async function setPageValues(user: Identity, page: Pick<Page, "id" | "workspace_id" | "space_id">, values: PageMeta["values"]) {
   const defs = await contextProperties(page.workspace_id, page.space_id);
   for (const [key, value] of Object.entries(values)) {
     const def = defs.find((d) => d.id === key) ?? defs.find((d) => foldName(d.name) === foldName(key));
     if (!def) throw new HttpError(400, "Unbekannte Eigenschaft.");
-    await setPageValue(page.id, def.id, await parsePropertyValue(def, value, page.workspace_id));
+    const writer = def.type === "relation" ? { user, previous: await pageValue(page.id, def.id) } : undefined;
+    await setPageValue(page.id, def.id, await parsePropertyValue(def, value, page.workspace_id, writer));
   }
 }
 
@@ -345,6 +369,13 @@ const renamed = (before: TagRow, name: string, b: { color?: string | null; icon?
     ...(b.icon !== undefined && { icon: b.icon || null }),
   };
 };
+const linkConfigInput = {
+  relationPage: uuid.optional(),
+  showWithSubPages: z.boolean().optional(),
+  relationField: uuid.optional(),
+  rollupField: z.string().min(1).max(200).optional(),
+  aggregate: z.enum(rollupAggregates).optional(),
+};
 const optionsSchema = z.array(z.string().max(1000)).max(MAX_OPTIONS * 2);
 
 
@@ -361,9 +392,9 @@ async function touch(pageId: string) {
   await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, pageId));
 }
 // The page's tags and values after a change (the command's answer).
-const metaAnswer = async (pageId: string) => {
-  const meta = await pageMeta(pageId);
-  return { ok: true, tags: meta.tags, values: meta.values };
+const metaAnswer = async (user: Identity, page: Page) => {
+  const { info: _info, ...meta } = await withLinks(user, page, await pageMeta(page.id));
+  return { ok: true, ...meta };
 };
 
 // Renaming a tag renames the tags below it (#1045): "Health" → "Wellbeing"
@@ -419,9 +450,9 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
         const removed = new Set(await mapAsync((b.removeTags || []), async (ref) => await findTag(scopeOf(page), ref)));
         if (ids.some((tagId) => removed.has(tagId))) await setPageTags(user, page, ids.filter((tagId) => !removed.has(tagId)));
       }
-      if (b.values) await setPageValues(page, b.values);
+      if (b.values) await setPageValues(user, page, b.values);
       await touch(page.id);
-      return await metaAnswer(page.id);
+      return await metaAnswer(user, page);
     }
     // Several pages at once: { workspaceId, pageIds, addTags?, removeTags? }.
     case "pages.tag": {
@@ -536,7 +567,13 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
       if (action === "tag.reorder") await syncTagFieldOptions(b.workspaceId);
       return { ok: true };
     }
-    // { workspaceId, propertyId?, name, type, options? }
+    // { workspaceId, databaseId }: the records the picker of a relation
+    // offers and the properties a rollup over it can read (#1972).
+    case "property.target": {
+      const b = z.object({ workspaceId: uuid, databaseId: uuid }).parse(input);
+      return await propertyTarget(user, b.workspaceId, b.databaseId);
+    }
+    // { workspaceId, propertyId?, name, type, options?, relationPage?, showWithSubPages?, relationField?, rollupField?, aggregate? }
     case "property.save": {
       const b = z
         .object({
@@ -545,6 +582,7 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
           name: z.string().max(1000),
           type: z.enum(PAGE_PROPERTY_TYPES).optional(),
           options: optionsSchema.optional(),
+          ...linkConfigInput,
           // New ones: the space they belong to; without it the workspace (#136).
           spaceId: uuid.nullable().optional(),
         })
@@ -564,6 +602,8 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
         if ((await propertyCount(b.workspaceId)) >= MAX_PROPERTIES)
           throw new HttpError(400, "Höchstens 100 Eigenschaften je Arbeitsbereich.");
         const propertyId = id();
+        const created: PagePropertyDef = { id: propertyId, name, type: b.type, options: [], position: 0, spaceId, ...linkConfig({ ...b, type: b.type }) };
+        await checkLinkConfig(user, b.workspaceId, created, await contextProperties(b.workspaceId, spaceId));
         await orm.insert(pd).values({
           id: propertyId,
           workspace_id: b.workspaceId,
@@ -571,6 +611,7 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
           name,
           type: b.type,
           options: JSON.stringify(["select", "multiselect"].includes(b.type) ? cleanOptions(b.options || []) : []),
+          config: storedConfig(created),
           position: nextPosition(pd, b.workspaceId),
           created_by: user.id,
           created_at: Date.now(),
@@ -580,16 +621,21 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
       }
       const before = asDef(stored);
       const type = b.type ?? before.type;
+      const { relationPage: _page, showWithSubPages: _shown, relationField: _relation, rollupField: _field, aggregate: _aggregate, ...rest } = before;
       const next: PagePropertyDef = {
-        ...before,
+        ...rest,
+        // What is not given stays; a new database for the relation of a
+        // rollup may leave it without its property, which it then says.
+        ...linkConfig({ ...before, ...Object.fromEntries(Object.entries({ relationPage: b.relationPage, showWithSubPages: b.showWithSubPages, relationField: b.relationField, rollupField: b.rollupField, aggregate: b.aggregate }).filter(([, v]) => v !== undefined)), type }),
         name,
         type,
         options: ["select", "multiselect"].includes(type) ? cleanOptions(b.options ?? before.options) : [],
       };
-      await orm.update(pd).set({ name: next.name, type: next.type, options: JSON.stringify(next.options) }).where(eq(pd.id, next.id));
+      await checkLinkConfig(user, b.workspaceId, next, await contextProperties(b.workspaceId, spaceId), before);
+      await orm.update(pd).set({ name: next.name, type: next.type, options: JSON.stringify(next.options), config: storedConfig(next) }).where(eq(pd.id, next.id));
       // Values that no longer fit (another type, a removed option) are
       // converted where possible, else removed.
-      if (type !== before.type || JSON.stringify(next.options) !== JSON.stringify(before.options))
+      if (type !== before.type || next.relationPage !== before.relationPage || JSON.stringify(next.options) !== JSON.stringify(before.options))
         for (const v of await orm.select({ page_id: pv.page_id, value: pv.value }).from(pv).where(eq(pv.property_id, next.id))) {
           let value: Awaited<ReturnType<typeof parsePropertyValue>> = null;
           if (!isComputedProperty(type))
@@ -618,6 +664,8 @@ export async function pagePropertiesCommand(user: Identity, action: string, inpu
 // A value of one type as the next type would take it (text ↔ select …).
 export function convertValue<T>(from: PagePropertyDef, to: PagePropertyDef, value: T): PageMeta["values"][string] {
   if (from.type === to.type) return value;
+  // Records are no text, and no text names a record.
+  if (isLinkProperty(from.type) || isLinkProperty(to.type)) return null;
   if (to.type === "multiselect") return Array.isArray(value) ? value : [String(value)];
   if (Array.isArray(value)) return to.type === "select" ? value[0] : value.join(", ");
   if (to.type === "checkbox") return z.boolean().safeParse(value).data ?? null;
@@ -630,6 +678,13 @@ export function convertValue<T>(from: PagePropertyDef, to: PagePropertyDef, valu
 // ---- Search ----
 
 
+// The values of some properties, by page.
+export async function valuesOf(propertyIds: string[]) {
+  const out = new Map<string, Record<string, unknown>>();
+  for (const v of await all<{ page_id: string; property_id: string; value: string }>(`SELECT page_id,property_id,value FROM page_property_values WHERE property_id IN ${d().jsonValues()}`, JSON.stringify(propertyIds)))
+    out.set(v.page_id, { ...out.get(v.page_id), [v.property_id]: storedValue(v.value) });
+  return out;
+}
 // The pages of a workspace that pass the tag and property tokens of a
 // search; null without tokens. Reading rights are checked by the search.
 export async function filteredPageIds(user: Identity, workspaceId: string, parsed: Pick<ParsedQuery, "tags" | "properties">): Promise<Set<string> | null> {
@@ -656,7 +711,7 @@ export async function filteredPageIds(user: Identity, workspaceId: string, parse
       const def = defs.get(filter.propertyId);
       if (!def) return new Set();
       const own = [...ids].filter((pid) => !def.spaceId || pageSpaces.get(pid) === def.spaceId);
-      if (isComputedProperty(def.type)) {
+      if (isInfoProperty(def.type)) {
         const passing = new Set<string>();
         for (const pid of own) {
           const info = await pageInfo(pid);
@@ -668,6 +723,13 @@ export async function filteredPageIds(user: Identity, workspaceId: string, parse
       const values = new Map(
         (await orm.select({ page_id: pv.page_id, value: pv.value }).from(pv).where(eq(pv.property_id, def.id))).map((v) => [v.page_id, storedValue(v.value)]),
       );
+      if (isLinkProperty(def.type)) {
+        // As this person reads them (#1972).
+        const all = [...defs.values()];
+        const relations = await valuesOf(all.filter((d) => d.type === "relation").map((d) => d.id));
+        const found = (await pageLinks(user, workspaceId, all, own.map((id) => ({ id, values: relations.get(id) ?? {} })), [...names].map(([id, name]) => ({ id, name }))))!;
+        return new Set(own.filter((pid) => (def.type === "rollup" ? matchesPropertyFilter(def, found.filterValue(def, pid), filter) : matchesPropertyFilter(def, values.get(pid), filter, (rid) => found.title(def, rid)))));
+      }
       return new Set(own.filter((pid) => matchesPropertyFilter(def, values.get(pid), filter, people, user.id)));
     };
     const pageSpaces = new Map((await orm.select({ id: pagesTable.id, space_id: pagesTable.space_id }).from(pagesTable).where(eq(pagesTable.workspace_id, workspaceId))).map((p) => [p.id, p.space_id]));
@@ -683,20 +745,41 @@ export async function filteredPageIds(user: Identity, workspaceId: string, parse
 
 // ---- Portable form (templates, copies, archives, Markdown) ----
 
+// The rollups over the relations a page has a value for (#1972): they have
+// none of their own, so they come along with their relation.
+async function rollupsOver(relations: PagePropertyDef[]): Promise<PortableProperty[]> {
+  const out: PortableProperty[] = [];
+  for (const row of relations.length ? await all<DefRow>("SELECT * FROM page_property_defs WHERE type='rollup' AND workspace_id=(SELECT workspace_id FROM page_property_defs WHERE id=?) ORDER BY position", relations[0].id) : []) {
+    const def = asDef(row);
+    const relation = relations.find((r) => r.id === def.relationField);
+    if (relation) out.push({ name: def.name, type: "rollup", relation: relation.name, rollupField: def.rollupField, aggregate: def.aggregate, ...(row.space_id ? { space: true } : {}) });
+  }
+  return out;
+}
 export async function portableMeta(pageId: string): Promise<PortableMeta | undefined> {
   const tags = (await all<TagRow>(
     "SELECT t.* FROM page_tag_links l JOIN page_tags t ON t.id=l.tag_id WHERE l.page_id=? ORDER BY l.position,t.position",
     pageId,
   )).map((t) => ({ name: t.name, color: t.color, ...(!!t.icon && { icon: t.icon }), ...(!!t.space_id && { space: true }) }));
+  const relations: PagePropertyDef[] = [];
   const properties = (await all<DefRow & { value: string }>(
     "SELECT d.*,v.value FROM page_property_values v JOIN page_property_defs d ON d.id=v.property_id WHERE v.page_id=? ORDER BY d.position",
     pageId,
-  )).map((v) => {
+  )).map((v): PortableProperty => {
     const def = asDef(v);
-    return { name: def.name, type: def.type, ...(!!def.options.length && { options: def.options }), value: storedValue(v.value), ...(!!v.space_id && { space: true }) };
+    if (def.type === "relation") relations.push(def);
+    return { name: def.name, type: def.type, ...(!!def.options.length && { options: def.options }), ...(def.relationPage ? { relationPage: def.relationPage } : {}), ...(def.showWithSubPages ? { showWithSubPages: true } : {}), value: storedValue(v.value), ...(!!v.space_id && { space: true }) };
   });
+  properties.push(...(await rollupsOver(relations)));
   return tags.length || properties.length ? { ...(!!tags.length && { tags }), ...(!!properties.length && { properties }) } : undefined;
 }
+export const portableLinkConfig = {
+  relationPage: z.string().max(100).optional(),
+  showWithSubPages: z.boolean().optional(),
+  relation: z.string().max(1000).optional(),
+  rollupField: z.string().max(200).optional(),
+  aggregate: z.enum(rollupAggregates).optional(),
+};
 export const portableMetaSchema = z
   .object({
     tags: z
@@ -709,14 +792,49 @@ export const portableMetaSchema = z
           name: z.string().max(1000),
           type: z.enum(PAGE_PROPERTY_TYPES),
           options: z.array(z.string().max(1000)).max(500).optional(),
-          value: z.unknown(),
+          value: z.unknown().optional(),
           space: z.boolean().optional(),
+          // Relations and rollups (#1972).
+          ...portableLinkConfig,
         }),
       )
       .max(200)
       .optional(),
   })
   .optional();
+
+// A copy whose databases and records got new ids (a tree copied into
+// another workspace, an archive): its relations point to the new ones; one
+// whose database did not come along is left out, with its rollups.
+export function movedLinks<P extends Pick<PortableProperty, "type" | "name" | "relation" | "relationPage" | "value">>(properties: P[], pageOf: (id: string) => string | undefined, rowOf: (id: string) => string | undefined, lost?: (records: number) => void): P[] {
+  const gone = new Set<string>();
+  const kept = properties.flatMap((p) => {
+    if (p.type !== "relation") return [p];
+    const relationPage = p.relationPage && pageOf(p.relationPage);
+    const before = linkedIds(p.value);
+    if (!relationPage) {
+      gone.add(foldName(p.name));
+      lost?.(before.length);
+      return [];
+    }
+    const value = before.flatMap((id) => rowOf(id) ?? []);
+    lost?.(before.length - value.length);
+    return [{ ...p, relationPage, ...("value" in p ? { value } : {}) }];
+  });
+  return kept.filter((p) => p.type !== "rollup" || !gone.has(foldName(p.relation ?? "")));
+}
+// What a definition that is created for a brought relation or rollup is set
+// to; null: it cannot be there (its database is not in this workspace or
+// not for this person, its relation is missing).
+export async function broughtConfig(user: Identity | null, workspaceId: string, spaceId: string | null, property: Omit<PortableProperty, "value" | "options">): Promise<LinkConfig | null> {
+  if (property.type === "relation") {
+    const target = property.relationPage ? await one<Page>("SELECT * FROM pages WHERE id=? AND workspace_id=? AND kind='database'", property.relationPage, workspaceId) : undefined;
+    return target && (!user || (await pageRole(user, target))) ? { relationPage: target.id, ...(property.showWithSubPages ? { showWithSubPages: true } : {}) } : null;
+  }
+  if (property.type !== "rollup") return {};
+  const relation = (await contextProperties(workspaceId, spaceId)).find((d) => d.type === "relation" && foldName(d.name) === foldName(property.relation ?? ""));
+  return relation ? { relationField: relation.id, rollupField: property.rollupField, aggregate: property.aggregate } : null;
+}
 
 // Puts tags and values by name onto a page, in its context (the
 // workspace's and its space's, #136). Tags missing there are created for
@@ -762,8 +880,10 @@ export async function applyPortableMeta(
     if (tagId && !tagIds.includes(tagId)) tagIds.push(tagId);
   }
   if (tagIds.length) await setPageTags(null, page, tagIds.slice(0, MAX_TAGS_PER_PAGE));
-  for (const property of meta.properties || []) {
-    if (isComputedProperty(property.type)) continue;
+  // Rollups last: they name a relation of this list (#1972).
+  const rollups = (meta.properties || []).filter((p) => p.type === "rollup");
+  for (const property of [...(meta.properties || []).filter((p) => p.type !== "rollup"), ...rollups]) {
+    if (isInfoProperty(property.type)) continue;
     const name = cleanName(property.name, MAX_PROPERTY_NAME);
     if (!name) continue;
     let stored = await one<DefRow>(
@@ -778,6 +898,8 @@ export async function applyPortableMeta(
       if ((await propertyCount(page.workspace_id)) >= MAX_PROPERTIES) continue;
       const spaceId = property.space || copy || options.definitionsScope !== "marked" ? scope.spaceId : null;
       if (await scopeClash("page_property_defs", page.workspace_id, spaceId, name)) continue;
+      const config = await broughtConfig(user, page.workspace_id, scope.spaceId, property);
+      if (!config) continue;
       const propertyId = id();
       await orm.insert(pd).values({
         id: propertyId,
@@ -786,6 +908,7 @@ export async function applyPortableMeta(
         name,
         type: property.type,
         options: "[]",
+        config: storedConfig({ ...config, type: property.type }),
         position: nextPosition(pd, page.workspace_id),
         created_by: user?.id ?? null,
         created_at: Date.now(),
@@ -793,7 +916,7 @@ export async function applyPortableMeta(
       treeChangedOnCommit(page.workspace_id);
       stored = await one<DefRow>("SELECT * FROM page_property_defs WHERE id=?", propertyId);
     }
-    if (!stored) continue;
+    if (!stored || property.type === "rollup") continue;
     let def = asDef(stored);
     // Options a value needs are added when definitions may be created.
     if ((options.createDefinitions || copy) && ["select", "multiselect"].includes(def.type)) {
@@ -821,10 +944,16 @@ export async function applyPortableMeta(
 // by name (#136: in another space or workspace the same-named one of the
 // copy's context, else tags created for its space when allowed and
 // definitions copied into its space – the source keeps its own).
-export async function copyPageMeta(user: Identity, fromPageId: string, to: Pick<Page, "id" | "workspace_id" | "space_id">) {
+// `moved`: into another workspace, once the databases and records of the
+// copy are there – the relations and rollups alone, pointing to them.
+export async function copyPageMeta(user: Identity, fromPageId: string, to: Pick<Page, "id" | "workspace_id" | "space_id">, moved?: { pages: Map<string, string>; rows: Map<string, string> }) {
   // Raw: a whole page (isEncryptedPage) and the dialect's INSERT … ignore (d().insertIgnore).
   const from = await one<Page>("SELECT * FROM pages WHERE id=?", fromPageId);
   if (!from || await isEncryptedPage(from) || await isEncryptedPage(to)) return;
+  if (moved) {
+    const links = movedLinks(((await portableMeta(from.id))?.properties ?? []).filter((p) => isLinkProperty(p.type)), (pid) => moved.pages.get(pid), (rid) => moved.rows.get(rid));
+    return await applyPortableMeta(user, to, { properties: links }, { createProperties: new Set(links.map((p) => foldName(p.name))) });
+  }
   if (from.workspace_id === to.workspace_id) {
     await run(
       d().insertIgnore("page_tag_links(page_id,tag_id,position) SELECT ?,l.tag_id,l.position FROM page_tag_links l JOIN page_tags t ON t.id=l.tag_id WHERE l.page_id=? AND (t.space_id IS NULL OR t.space_id=?)"),
@@ -855,8 +984,11 @@ export async function copyPageMeta(user: Identity, fromPageId: string, to: Pick<
 // ---- Frontmatter (Markdown export and import) ----
 
 // Keys of a page's frontmatter: `tags` (as Obsidian reads them) and each
-// property by its name; dates as YYYY-MM-DD…, people by name.
-export async function metaFrontmatter(pageId: string, people: (id: string) => string | undefined): Promise<Record<string, string | number | boolean | string[]>> {
+// property by its name; dates as YYYY-MM-DD…, people by name. `reader`: whose
+// export it is – relations as the titles of the records they may read,
+// rollups as their result (#1972); left out without one (what an AI or an
+// emergency contact gets).
+export async function metaFrontmatter(pageId: string, people: (id: string) => string | undefined, reader?: Identity): Promise<Record<string, string | number | boolean | string[]>> {
   const out: Record<string, string | number | boolean | string[]> = {};
   const tags = await tagNamesOf(pageId);
   if (tags.length) out.tags = tags;
@@ -866,7 +998,7 @@ export async function metaFrontmatter(pageId: string, people: (id: string) => st
   )) {
     const def = asDef(v),
       value = storedValue(v.value);
-    if (isEmptyValue(value)) continue;
+    if (isEmptyValue(value) || def.type === "relation") continue;
     // Our own keys keep their meaning; a property named like them gets its id.
     const key = ["tags", "tag", "aliases", "alias", "flowplan"].includes(foldName(def.name)) || def.name in out ? `${def.name} (${def.id})` : def.name;
     if (def.type === "multiselect" && Array.isArray(value)) out[key] = value.map(String);
@@ -876,6 +1008,18 @@ export async function metaFrontmatter(pageId: string, people: (id: string) => st
       const name = people(String(value));
       if (name) out[key] = name;
     } else out[key] = String(value);
+  }
+  const page = reader ? await one<Page>("SELECT * FROM pages WHERE id=?", pageId) : undefined;
+  if (reader && page) {
+    const values = (await pageMeta(pageId)).values;
+    const defs = await contextProperties(page.workspace_id, page.space_id);
+    const linked = defs.filter((d) => d.type === "relation" && !isEmptyValue(values[d.id]));
+    const found = linked.length ? await pageLinks(reader, page.workspace_id, defs, [{ id: pageId, values }]) : null;
+    for (const def of found ? defs.filter((d) => linked.some((r) => r.id === (d.type === "rollup" ? d.relationField : d.id))) : []) {
+      const key = ["tags", "tag", "aliases", "alias", "flowplan"].includes(foldName(def.name)) || def.name in out ? `${def.name} (${def.id})` : def.name;
+      const result = def.type === "rollup" ? found!.filterValue(def, pageId) : found!.titles(def, values[def.id]);
+      if (!isEmptyValue(result)) out[key] = result as string | number | string[];
+    }
   }
   return out;
 }
@@ -914,7 +1058,7 @@ export async function frontmatterMeta(
   data: Record<string, JsonValue | undefined>,
   workspaceId: string,
   people: (name: string) => string | undefined,
-  options: { createDefinitions?: boolean; spaceId?: string | null; hints?: PropertyHints; ownNames?: boolean } = {},
+  options: { createDefinitions?: boolean; spaceId?: string | null; hints?: PropertyHints; ownNames?: boolean; reader?: Identity; linked?: Record<string, unknown>; misses?: { property: string; record: string; several: boolean }[] } = {},
 ): Promise<{ meta: PortableMeta; consumed: string[] }> {
   const meta: PortableMeta = { tags: [], properties: [] },
     consumed: string[] = [];
@@ -946,7 +1090,15 @@ export async function frontmatterMeta(
     }
     let value: unknown = raw;
     const text = z.string().safeParse(raw);
-    if (type === "person") value = text.success ? (people(text.data) ?? null) : null;
+    // Records by title or id, as `reader` finds them (#1972). A relation is
+    // never created from a text: it would not know its database.
+    if (type === "relation") {
+      const names = (Array.isArray(raw) ? raw : [raw]).filter((v) => typeof v === "string" || typeof v === "number").map(String);
+      if (!options.reader || !def) continue;
+      const found = await recordsByName(options.reader, def, workspaceId, names, options.linked?.[def.id]);
+      options.misses?.push(...[...found.unknown, ...found.several].map((record) => ({ property: def.name, record, several: found.several.includes(record) })));
+      value = [...found.ids, ...found.hidden.filter((id) => !found.ids.includes(id))];
+    } else if (type === "person") value = typeof raw === "string" ? (people(raw) ?? null) : null;
     // A scalar on a property the vault uses as a list is one item, as
     // Obsidian shows it.
     else if (type === "multiselect") value = (Array.isArray(raw) ? raw : hint ? [raw] : String(raw).split(",")).map((v) => String(v).trim()).filter(Boolean);
@@ -1046,7 +1198,7 @@ export async function memberByName(workspaceId: string) {
 export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: Record<string, JsonValue | undefined>): Promise<boolean> {
   if (await isEncryptedPage(page)) return false;
   const before = JSON.stringify(await portableMeta(page.id) ?? {});
-  const { meta } = await frontmatterMeta(data, page.workspace_id, await memberByName(page.workspace_id), { spaceId: page.space_id });
+  const { meta } = await frontmatterMeta(data, page.workspace_id, await memberByName(page.workspace_id), { spaceId: page.space_id, reader: user, linked: (await pageMeta(page.id)).values });
   await orm.delete(tl).where(eq(tl.page_id, page.id));
   await orm.delete(pv).where(eq(pv.page_id, page.id));
   await applyPortableMeta(user, page, meta);
@@ -1063,7 +1215,7 @@ export async function syncMetaFromFrontmatter(user: Identity, page: Page, data: 
 export async function importTaxonomy(
   user: Identity,
   workspaceId: string,
-  taxonomy: { tags: { name: string; color?: string; icon?: string; autoColor?: boolean; spaceId?: string }[]; properties: { name: string; type: PagePropertyType; options?: string[]; spaceId?: string }[] } | undefined,
+  taxonomy: { tags: { name: string; color?: string; icon?: string; autoColor?: boolean; spaceId?: string }[]; properties: (Omit<PortableProperty, "value" | "space"> & { spaceId?: string })[] } | undefined,
   createDefinitions: boolean,
   spaceMap?: Map<string, string>,
 ) {
@@ -1092,11 +1244,14 @@ export async function importTaxonomy(
     }
   if (!createDefinitions) return;
   treeChangedOnCommit(workspaceId);
-  for (const property of taxonomy.properties) {
+  // Rollups last: they name a relation of this list (#1972).
+  for (const property of [...taxonomy.properties].sort((a, b) => Number(a.type === "rollup") - Number(b.type === "rollup"))) {
     const name = cleanName(property.name, MAX_PROPERTY_NAME);
     const spaceId = scopeFor(property.spaceId);
     if (!name || spaceId === undefined || await scopeClash("page_property_defs", workspaceId, spaceId, name)) continue;
     if ((await propertyCount(workspaceId)) >= MAX_PROPERTIES) break;
+    const config = await broughtConfig(user, workspaceId, spaceId, property);
+    if (!config) continue;
     await orm.insert(pd).values({
       id: id(),
       workspace_id: workspaceId,
@@ -1104,6 +1259,7 @@ export async function importTaxonomy(
       name,
       type: property.type,
       options: JSON.stringify(["select", "multiselect"].includes(property.type) ? cleanOptions(property.options || []) : []),
+      config: storedConfig({ ...config, type: property.type }),
       position: nextPosition(pd, workspaceId),
       created_by: user.id,
       created_at: Date.now(),

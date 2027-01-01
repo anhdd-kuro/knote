@@ -19,6 +19,7 @@ import { useInkEditor } from "@/modules/notebooks/ui/ink/use-ink-editor";
 import { emptyInk } from "@/modules/shared/ink/model";
 import type { PageSize } from "@/modules/shared/ink/coords";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 
 const SHEET = "scratch";
 // Tailwind (unit U4+): study-scratchpad (tests/browser/study-handwriting.spec.ts)
@@ -34,6 +35,7 @@ export default function Scratchpad({ onClose }: { onClose: () => void }) {
   const keyHints = useKeyboardHints();
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
   const editor = useInkEditor(emptyInk(), { active: true });
   const { setTool, setStyle } = editor;
   // One unit is one CSS pixel of the sheet as it is now.
@@ -73,7 +75,7 @@ export default function Scratchpad({ onClose }: { onClose: () => void }) {
       onClick={stop}
     >
       {size && <InkLayer page={SHEET} size={size} editor={editor} editing label={t("Notizzettel", "Scratchpad")} />}
-      <div className="study-scratchpad-bar ink-ui absolute top-2 right-2 flex gap-0.5 p-0.75 border border-border rounded-md [background:color-mix(in_srgb,var(--surface)_92%,transparent)] shadow-raised cursor-default" role="toolbar" aria-label={t("Notizzettel", "Scratchpad")}>
+      <div ref={toolbarKeys} className="study-scratchpad-bar ink-ui absolute top-2 right-2 flex gap-0.5 p-0.75 border border-border rounded-md [background:color-mix(in_srgb,var(--surface)_92%,transparent)] shadow-raised cursor-default" role="toolbar" aria-label={t("Notizzettel", "Scratchpad")}>
         <button
           type="button"
           className={PRESSABLE}

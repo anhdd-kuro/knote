@@ -5,6 +5,7 @@
 import { statusColor, statusText } from "@/modules/document-model/page-blocks";
 import { STATUS_HEX, blockOnly } from "@/modules/document-model/page-blocks-text";
 import { tabTitle } from "@/modules/document-model/tabs-commands";
+import { tabColorHex, withTabEmoji } from "@/modules/document-model/tab-look";
 import { columnShares, columnWidth } from "@/modules/document-model/column-widths";
 import type { Node } from "@tiptap/pm/model";
 import { creditPieces, type CoverCredit, type CreditPiece } from "@/modules/ui/cover-credit";
@@ -261,7 +262,8 @@ export function documentXhtml(html: string, context: XhtmlContext): string {
       case "tocBlock":
       case "subPages":
       case "recentPages":
-        return `<p class="placeholder">${xml(blockOnly(node.type.name))}</p>`;
+      case "libraryNav":
+        return `<p class="placeholder">${xml(blockOnly(node.type.name, node.attrs.config))}</p>`;
       case "bibliography":
         return bibliography(String(node.attrs.title || ct("Literaturverzeichnis", "References")));
       case "image": {
@@ -359,7 +361,11 @@ export function documentXhtml(html: string, context: XhtmlContext): string {
       // Tabs (#272): every tab one after another, its title as a heading.
       case "tabs": {
         let result = "";
-        node.forEach((tab) => (result += `<section class="tab"><h4 class="tab-title">${xml(tabTitle(tab.attrs.title))}</h4>${children(tab)}</section>`));
+        node.forEach((tab) => {
+          const color = tabColorHex(tab.attrs.color);
+          const title = xml(withTabEmoji(tabTitle(tab.attrs.title), tab.attrs.icon));
+          result += `<section class="tab"><h4 class="tab-title"${color ? ` style="color:${color}"` : ""}>${title}</h4>${children(tab)}</section>`;
+        });
         return `<div class="tabs">${result}</div>`;
       }
       case "whiteboardEmbed": {

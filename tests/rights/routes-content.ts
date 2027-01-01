@@ -25,6 +25,10 @@ await as(owner, { action: "workspace.modules", workspaceId: workspace, turnOn: [
 export const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 export const BLOCK = "rightsBlock1";
 export const today = new Date().toISOString().slice(0, 10);
+const dayFromNow = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+// For the time entries of two hours ago: early on the first of a month they
+// are last month's, and the reports show "this month" unless told otherwise.
+export const daysAroundNow = { period: "custom", from: dayFromNow(-1), to: dayFromNow(1) };
 export const LATER = Date.now() + 86400e3;
 
 export async function write(page: string, html: string) {
@@ -161,8 +165,9 @@ await extend(async (side: Content) => {
   await run("UPDATE files SET former_names=? WHERE id=?", JSON.stringify([`${word} earlier.txt`]), same);
   await as(owner, { action: "study.queue", pageId: deck, zone: "UTC" });
   const now = Date.now();
+  // Begun now: hours ago is the month before in the first hours of a month, and reports show the current one.
   for (const rowId of [first, locked])
-    await run("INSERT INTO time_entries(id,page_id,row_id,field_id,user_id,start,\"end\",note) VALUES(?,?,?,'hours',?,?,?,?)", id(), plan, rowId, owner.id, now - 7200e3, now - 3600e3, rowId === locked ? `${SECRET} time` : `${word} time`);
+    await run("INSERT INTO time_entries(id,page_id,row_id,field_id,user_id,start,\"end\",note) VALUES(?,?,?,'hours',?,?,?,?)", id(), plan, rowId, owner.id, now, now + 3600e3, rowId === locked ? `${SECRET} time` : `${word} time`);
   await run("INSERT INTO notifications(id,user_id,body,page_id,created_at,kind) VALUES(?,?,?,?,?,'comment')", id(), owner.id, `${word} notification`, side.doc, new Date().toISOString().slice(0, 19).replace("T", " "));
   const call = id();
   await run("INSERT INTO call_history(call_id,workspace_id,context_kind,context_id,started_by,started_at,ended_at) VALUES(?,?,'channel',?,?,?,?)", call, workspace, channel, owner.id, now - 60e3, now - 30e3);

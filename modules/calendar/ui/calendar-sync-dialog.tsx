@@ -8,11 +8,14 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useRef, useState } from "react";
 import { CalendarCheck } from "@phosphor-icons/react";
 import { providerName, type CalendarInfo, type CalendarSyncStatus, initialSyncView, mappingState, sameCalendar, syncDialogState, type CalendarSyncMapping } from "@/modules/calendar/calendar-sync-view";
+import { serverMessage } from "@/modules/i18n/server-message";
 import type { Field, View } from "@/modules/shared/types";
 import { MappingStatus, syncedAt } from "./calendar-mapping-status";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
+import { useSyncFollow, type SyncBefore } from "./calendar-sync-status";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api } from "@/modules/ui/ui/ui";
+import { confirmAsk } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { CALENDAR_CHANGED_EVENT, connectCalendar } from "./calendar-wizard-event";
 
@@ -48,7 +51,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
   // be synced with a view elsewhere (#964).
   const [reload, setReload] = useState(0);
   const load = () => setReload((n) => n + 1);
-  const readStatus = useCallback(async (signal: AbortSignal) => {
+  const readStatus = useCallback(async (signal?: AbortSignal) => {
     const all = await api<CalendarSyncStatus>("/api/calendar-sync/status", undefined, {}, signal);
     // Without the accounts connected for booking pages only (#1666).
     const result = { ...all, connections: all.connections.filter((c) => c.sync !== false) };
@@ -94,6 +97,33 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
       setMessage(calendarError(e));
     },
   });
+  const follow = useSyncFollow(status, async () => {
+    try {
+      const { result } = await readStatus();
+      setStatus(result);
+      return result;
+    } catch {
+      return null;
+    }
+  });
+  // Runs on the server, also when the dialog is closed: only its start keeps
+  // the controls waiting.
+  const sync = async (start: () => Promise<{ id: string }>, done: string) => {
+    setActing(true);
+    setMessage("");
+    try {
+      const { id } = await start();
+      const end = await follow(id, await api<SyncBefore>("/api/calendar-sync/run", { id }), () => setActing(false));
+      if (end?.end === "done") setMessage(done);
+      if (end?.end === "failed" && end.error) setMessage(serverMessage(end.error));
+      return end?.end === "done";
+    } catch (e) {
+      setMessage(calendarError(e instanceof Error ? e : undefined));
+      load();
+      setActing(false);
+      return false;
+    }
+  };
   const run = async <Result,>(fn: () => Promise<Result>, done: string) => {
     setActing(true);
     setMessage("");
@@ -129,9 +159,9 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
     }
   };
   const connect = (move: boolean) =>
-    run(
-      async () => {
-        const saved = await api<{ id: string }>("/api/command", {
+    sync(
+      () =>
+        api<{ id: string }>("/api/command", {
           action: "calendarSync.map",
           connectionId,
           pageId,
@@ -139,13 +169,11 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
           calendarId,
           calendarName: calendars?.find((c) => c.id === calendarId)?.name || "",
           ...(move && { move: true }),
-        });
-        await api("/api/calendar-sync/run", { id: saved.id });
-      },
+        }),
       t("Verbunden und synchronisiert.", "Connected and synced."),
     );
-  const syncNow = (m: CalendarSyncMapping) => run(() => api("/api/calendar-sync/run", { id: m.id }), "");
-  const stop = (m: CalendarSyncMapping) => run(() => api("/api/command", { action: "calendarSync.unmap", id: m.id }), t("Synchronisierung beendet.", "Sync ended."));
+  const syncNow = (m: CalendarSyncMapping) => sync(async () => m, "");
+  const stop = async (m: CalendarSyncMapping) => (await confirmAsk(t("Synchronisierung beenden? Ansicht und Kalender gleichen sich nicht mehr ab; was schon da ist, bleibt auf beiden Seiten.", "Stop syncing? The view and the calendar are no longer kept in step; what is already there stays on both sides."), t("Synchronisierung beenden", "Stop syncing"))) && run(() => api("/api/command", { action: "calendarSync.unmap", id: m.id }), t("Synchronisierung beendet.", "Sync ended."));
   const quoted = (name: string) => t(`„${name}“`, `“${name}”`);
   // Where a calendar is synced: a view here, a view that is gone, or a view of another database.
   const where = (m: CalendarSyncMapping) => {
@@ -158,9 +186,9 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
   };
   // A sync whose view is gone continues with the view picked below, with its calendar.
   const connectExisting = (m: CalendarSyncMapping) =>
-    run(
-      async () => {
-        const saved = await api<{ id: string }>("/api/command", {
+    sync(
+      () =>
+        api<{ id: string }>("/api/command", {
           action: "calendarSync.map",
           connectionId: m.connectionId,
           pageId,
@@ -168,9 +196,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
           calendarId: m.calendarId,
           calendarName: m.calendarName,
           move: true,
-        });
-        await api("/api/calendar-sync/run", { id: saved.id });
-      },
+        }),
       t("Verbunden und synchronisiert.", "Connected and synced."),
     );
   return (
@@ -196,7 +222,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
               </button>
             )}
             {mappingState(m) !== "paused" && (
-              <ConfirmButton className="button" disabled={busy} done={t("Synchronisiert", "Synced")} onClick={() => syncNow(m)}>
+              <ConfirmButton className="button" disabled={busy || !!m.syncing} done={t("Synchronisiert", "Synced")} onClick={() => syncNow(m)}>
                 {t("Jetzt synchronisieren", "Sync now")}
               </ConfirmButton>
             )}
@@ -258,7 +284,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
               </p>
               <MappingStatus mapping={taken} />
               <div className="calendar-subscribe-actions flex flex-wrap gap-fixed-8">
-                <button className="button primary" disabled={busy || !viewId} onClick={() => connect(true)}>
+                <button className="button primary" disabled={busy || !!taken.syncing || !viewId} onClick={() => connect(true)}>
                   {t(`Hierher verschieben: ${quoted(viewName(viewId))}`, `Move here: ${quoted(viewName(viewId))}`)}
                 </button>
                 {taken.pageId !== pageId && (
@@ -270,7 +296,7 @@ function CalendarSyncDialog({ pageId, fields, views }: { pageId: string; fields:
             </div>
           ) : (
             <div className="calendar-subscribe-actions flex flex-wrap gap-fixed-8">
-              <button className="button primary" disabled={busy || !viewId || !calendarId} onClick={() => connect(false)}>
+              <button className="button primary" disabled={busy || !!mapping?.syncing || !viewId || !calendarId} onClick={() => connect(false)}>
                 {mapping ? t("Speichern und synchronisieren", "Save and sync") : t("Verbinden", "Connect")}
               </button>
             </div>

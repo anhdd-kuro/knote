@@ -227,6 +227,15 @@ export default function Login({
   const [ready, setReady] = useState(false);
   const [lastWay, setLastWay] = useState<SignInWay | null>(null);
   const usedWay = useRef<SignInWay | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  // The form stands elsewhere on the page in every other mode and is built
+  // anew there: the address typed comes along (an invitation's stays put).
+  const [typedEmail, setTypedEmail] = useState("");
+  const keepEmail = () => {
+    const input = emailRef.current;
+    if (input?.value.trim() && !input.readOnly) setTypedEmail(input.value.trim());
+  };
+  const focusEmail = useRef(false);
   const lastHint = useId();
   const passwordId = useId();
   const rememberBox = rememberAvailable && (!desktopApp || (passwordForm && !appKey)) && (
@@ -328,6 +337,7 @@ export default function Login({
   const field = (form: FormData, name: string) => String(form.get(name) || "");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    keepEmail();
     const form = new FormData(event.currentTarget);
     if (mode === "signin")
       run("password", async () => {
@@ -437,6 +447,7 @@ export default function Login({
     if (how === "bridge") event.preventDefault();
   };
   const switchTo = (next: Mode) => {
+    keepEmail();
     setMode(next);
     setMessage("");
     setNotice("");
@@ -627,7 +638,8 @@ export default function Login({
             name="email"
             type={ldap && mode === "signin" ? "text" : "email"}
             autoComplete={mode === "signin" ? "username webauthn" : "email"}
-            defaultValue={mode === "register" && invitedEmail ? invitedEmail : undefined}
+            // (Signing in with LDAP takes a user name, the other modes only an address.)
+            defaultValue={mode === "register" && invitedEmail ? invitedEmail : mode === "signin" || typedEmail.includes("@") ? typedEmail || undefined : undefined}
             readOnly={mode === "register" && !!invitedEmail}
             required
             maxLength={200}
@@ -765,8 +777,8 @@ export default function Login({
               <p>
                 {t("Wir haben einen Bestätigungslink an", "We sent a confirmation link to")} <strong>{pendingEmail}</strong>{" "}
                 {t(
-                  "geschickt. Öffne ihn, um dein Konto zu bestätigen – danach bist du direkt angemeldet.",
-                  ". Open it to confirm your account – you are signed in right away.",
+                  "geschickt. Öffne ihn, um dein Konto zu bestätigen. Öffnet er sich in einem anderen Browser, zum Beispiel aus der App, wählst du dort zur Sicherheit ein neues Passwort und meldest dich damit hier an.",
+                  ". Open it to confirm your account. If it opens in a different browser, for example from the app, you choose a new password there to be safe and then sign in here with it.",
                 )}
               </p>
               <small className="muted">{t("Nichts angekommen? Schau auch im Spam-Ordner nach.", "Nothing arrived? Also check the spam folder.")}</small>

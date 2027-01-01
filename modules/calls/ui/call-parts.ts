@@ -48,11 +48,12 @@ export function control({ on = false, small = false, leave = false, toolbar = fa
     "relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-[50%] border border-border text-foreground",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default disabled:opacity-(--disabled-opacity)",
     leave
-      ? "border-destructive [background:var(--danger-solid)] text-destructive-foreground enabled:hover-any:[background:var(--danger-solid-hover)]"
-      : "[background:var(--surface)] enabled:hover-any:[background:var(--hover)] hover:[background:var(--hover)] aria-expanded:border-primary aria-expanded:[background:var(--hover)]",
+      ? "border-destructive [background:var(--danger-solid)] text-destructive-foreground enabled:hover:[background:var(--danger-solid-hover)]"
+      : "[background:var(--surface)] enabled:hover:[background:var(--hover)] aria-expanded:border-primary aria-expanded:[background:var(--hover)]",
     on && "border-primary text-primary",
-    small && "h-8 w-8 text-sm",
-    toolbar && (leave ? "aspect-auto h-10 w-auto max-w-14 min-w-10 flex-[0_1_3.5rem] rounded-control" : "aspect-square h-auto w-auto max-w-11 min-w-7.5 flex-[0_1_2.75rem]"),
+    small && "h-8 w-8 text-sm pointer-coarse:size-(--control-touch)",
+    toolbar && "pointer-coarse:min-w-(--control-touch)",
+    toolbar && (leave ? "aspect-auto pointer-coarse:h-(--control-touch) h-10 w-auto max-w-14 min-w-10 flex-[0_1_3.5rem] rounded-control" : "aspect-square h-auto w-auto max-w-11 min-w-7.5 flex-[0_1_2.75rem]"),
   );
 }
 
@@ -60,12 +61,12 @@ export function control({ on = false, small = false, leave = false, toolbar = fa
 export const POPOVER = cn("absolute bottom-[calc(100%+0.375rem)] z-5 flex w-max max-w-[calc(100%-1rem)] min-w-50 flex-col gap-0.5 rounded-md border border-border bg-popover p-1.5 shadow-raised");
 // A reaction (an emoji button).
 export const REACTION = cn(
-  "h-9 w-9 cursor-pointer rounded-control border border-border [background:var(--surface)] text-[1.125rem] hover-any:[background:var(--hover)]",
+  "h-9 w-9 cursor-pointer rounded-control border border-border [background:var(--surface)] text-[1.125rem] hover:[background:var(--hover)]",
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
 );
 // An item of a popover's menu; its check shows while it is on.
 export const MENU_ITEM = cn(
-  "flex w-full cursor-pointer items-center gap-2.5 rounded-control border-0 border-none [background:none] px-2.5 py-2 text-left font-call-sm text-foreground enabled:hover-any:[background:var(--hover)] hover:[background:var(--hover)] disabled:cursor-default disabled:opacity-(--disabled-opacity)",
+  "flex w-full cursor-pointer items-center gap-2.5 rounded-control border-0 border-none [background:none] px-2.5 py-2 text-left font-call-sm text-foreground enabled:hover:[background:var(--hover)] disabled:cursor-default disabled:opacity-(--disabled-opacity)",
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
 );
 export const MENU_TEXT = cn("min-w-0 flex-1");

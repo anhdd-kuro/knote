@@ -4,7 +4,8 @@
 // first page as a thumbnail, a PDF block at full width (PdfInline), and
 // the requests to the viewer host: openPdf() and openPdfPanel(), with the
 // event the annotations send when they were saved.
-import { useCallback, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { loadView } from "./load-view";
+import { Suspense, lazy, useCallback, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAbortableTask } from "./use-abortable-task";
 import { ArrowsOut, CaretLeft, CaretRight, FilePdf } from "@phosphor-icons/react";
 import { useNearOnce, useResizeMeasure } from "@/modules/ui/ui/observer-effects";
@@ -12,10 +13,11 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { sizeText } from "@/modules/shared/size-text";
 import { fileIdOf } from "@/modules/shared/file-cells";
 import { onFileContent, useFileContent } from "./file-content";
-import { canvasSize } from "@/modules/shared/ink/coords";
+import { renderPage, type PdfDocument } from "./pdf-render";
 import { SIDE_DOCK_ROOT } from "@/modules/ui/side-panel";
 
-export type PdfDocument = import("pdfjs-dist").PDFDocumentProxy;
+export { renderPage, stopDrawing, type PdfDocument } from "./pdf-render";
+const PdfPages = lazy(() => loadView(() => import("./pdf-pages")));
 export const EVENT = "flowplan:pdf";
 
 // Sent with { src } when the annotations of a PDF were saved
@@ -114,30 +116,19 @@ export async function loadPdfFile(file: Blob): Promise<PdfDocument> {
 export function primePdf(src: string, doc: PdfDocument) {
   if (!documents.has(src)) documents.set(src, Promise.resolve(doc));
 }
-// A canvas draws one page at a time: a new size (zoom) cancels the
-// drawing still in progress.
-const drawing = new WeakMap<HTMLCanvasElement, { cancel: () => void }>();
-// `width` in CSS pixels, drawn at the device pixel ratio (at most 2×);
-// `ratio` 1 draws exactly `width` pixels wide (the whiteboard, #455).
-export async function renderPage(doc: PdfDocument, number: number, canvas: HTMLCanvasElement, width: number, ratio?: number) {
-  drawing.get(canvas)?.cancel();
-  const page = await doc.getPage(number);
-  const base = page.getViewport({ scale: 1 });
-  const size = canvasSize(base, width, ratio ?? (window.devicePixelRatio || 1));
-  const viewport = page.getViewport({ scale: size.scale });
-  drawing.get(canvas)?.cancel();
-  canvas.width = size.width;
-  canvas.height = size.height;
-  canvas.style.aspectRatio = `${base.width} / ${base.height}`;
-  const task = page.render({ canvas, viewport });
-  drawing.set(canvas, task);
-  try {
-    await task.promise;
-  } catch (error) {
-    if ((error instanceof Error ? error.name : undefined) !== "RenderingCancelledException") throw error;
-  } finally {
-    if (drawing.get(canvas) === task) drawing.delete(canvas);
-  }
+export function holdPdf(file: Blob) {
+  const src = URL.createObjectURL(file);
+  const doc = loadPdfFile(file);
+  documents.set(src, doc);
+  doc.catch(() => documents.delete(src));
+  const release = () => {
+    setTimeout(() => {
+      documents.delete(src);
+      URL.revokeObjectURL(src);
+      doc.then((d) => d.loadingTask.destroy()).catch(() => undefined);
+    }, 1000);
+  };
+  return { src, release };
 }
 
 // The first page as a small preview.
@@ -157,7 +148,7 @@ export function PdfThumbnail({ src, width = 220 }: { src: string; width?: number
 // "3 von 12" with buttons, ← and → on them. The file is only fetched once
 // the block comes near the screen, and only the page shown is drawn, at
 // the block's width (again when that changes).
-export function PdfInline({ src, title }: { src: string; title: string }) {
+export function PdfInline({ src, title, pages = false }: { src: string; title: string; pages?: boolean }) {
   const t = useT();
   const name = title || "PDF";
   const box = useRef<HTMLDivElement>(null);
@@ -189,10 +180,10 @@ export function PdfInline({ src, title }: { src: string; title: string }) {
   const total = doc?.numPages ?? 0;
   const current = total ? Math.min(Math.max(1, page), total) : 1;
   const drawPage = useCallback(async () => {
-    if (!doc || !width || !canvas.current) return false;
+    if (pages || !doc || !width || !canvas.current) return false;
     await renderPage(doc, current, canvas.current, width);
     return true;
-  }, [doc, current, width]);
+  }, [doc, current, width, pages]);
   useAbortableTask(drawPage, {
     onSuccess: (done) => {
       if (done) setDrawn(true);
@@ -208,7 +199,9 @@ export function PdfInline({ src, title }: { src: string; title: string }) {
     event.stopPropagation();
     go(current + (event.key === "ArrowLeft" ? -1 : 1));
   };
-  const open = () => openPdf(src, name, current);
+  const onDrawn = useCallback(() => setDrawn(true), []);
+  const open = () => openPdf(src, name, pages ? 1 : current);
+  const place = <div className="pdf-inline-page flex justify-center p-[0]" />;
   return (
     <div className="pdf-inline flex flex-col gap-fixed-8 box-border w-full p-[theme(--spacing-fixed-8)_theme(--spacing-fixed-12)_theme(--spacing-fixed-8)] [background:var(--surface)] text-foreground [line-height:1.4]" ref={box} onKeyDown={keys} data-state={failed ? "failed" : drawn ? "ready" : "loading"}>
       <div className="pdf-inline-head flex items-center gap-fixed-8 min-w-[0] [font-size:var(--text-md)]">
@@ -226,6 +219,14 @@ export function PdfInline({ src, title }: { src: string; title: string }) {
             {name}
           </a>
         </p>
+      ) : pages ? (
+        doc && width ? (
+          <Suspense fallback={place}>
+            <PdfPages doc={doc} width={width} name={name} onOpen={(at) => openPdf(src, name, at)} onDrawn={onDrawn} />
+          </Suspense>
+        ) : (
+          place
+        )
       ) : (
         <>
           <button type="button" className="pdf-inline-page flex justify-center p-[0]" onClick={open} aria-label={t(`PDF „${name}“ öffnen`, `Open PDF “${name}”`)}>

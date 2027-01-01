@@ -14,6 +14,7 @@ import { useHydrated } from "@tanstack/react-router";
 import { useRef, useState, type FormEvent } from "react";
 import { Fingerprint, Plus, Trash } from "@phosphor-icons/react";
 import { browserSupportsWebAuthn, startRegistration, type RegistrationResponseJSON } from "@simplewebauthn/browser";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingRow } from "@/modules/settings-kit/ui/settings-ui";
 import { CONTROL, SaveState, StatusBadge, useSaveState } from "@/modules/ui/ui/form-primitives";
@@ -300,12 +301,14 @@ export function PasskeysRow() {
       },
     );
   };
-  const remove = (passkey: Passkey) =>
-    run(`delete-${passkey.id}`, async () => {
+  const remove = async (passkey: Passkey) => {
+    if (!(await confirmDanger(t(`Passkey „${passkey.name}“ entfernen? Du kannst dich danach nicht mehr damit anmelden.`, `Remove the passkey “${passkey.name}”? You can no longer sign in with it afterwards.`), t("Entfernen", "Remove")))) return;
+    await run(`delete-${passkey.id}`, async () => {
       const result = await post("passkey-delete", { id: passkey.id });
       listed(result);
       return t("Passkey entfernt", "Passkey removed");
     });
+  };
   const count = passkeys?.length ?? 0;
   return (
     <>

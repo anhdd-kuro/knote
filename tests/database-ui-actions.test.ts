@@ -155,9 +155,10 @@ test("a late date refusal leaves a newer date selected, and a rejected change ca
 
 test("a database editor cannot drag a viewer-only record into a sprint", async (t) => {
   const { render } = mount(t);
+  const rows: Row[] = [{ ...row, role: "viewer" }, { ...row, id: "writable", role: "editor" }];
   await render(h(DatabaseSprints, {
     pageId: "db", database: { page_id: "db", fields: [title, { id: "s", name: "Sprint", type: "sprint" }], views: [], version: 1 },
-    rows: [{ ...row, role: "viewer" }, { ...row, id: "writable", role: "editor" }],
+    rows, allRows: rows,
     members: [], editable: true, act: async () => assert.fail("Unexpected move"), onOpen: () => {},
   }));
   assert.equal(document.querySelectorAll(".sprint-row-handle").length, 1);
@@ -469,7 +470,7 @@ test("adding a subpage opens the dialog for a page below the record, only for pe
       id: "db", workspace_id: "ws", space_id: "space", parent_id: null, title: "", icon: "", cover: "",
       kind: "database", position: 0, deleted_at: null, created_by: "", updated_at: "", locked: 0, public_token: null, full_width: 0, font: "",
     },
-    rowId, pages: [], editable, onError, mutate: async () => assert.fail("The dialog makes the page"),
+    rowId, pages: [], linkedOf: { fields: [], cells: {}, related: {}, onOpen: () => {} }, editable, onError, mutate: async () => assert.fail("The dialog makes the page"),
   }));
   await show("first", true);
   await act(async () => button(".record-subpages button").click());

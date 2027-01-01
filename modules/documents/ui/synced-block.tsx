@@ -2,6 +2,7 @@
 import { elementOf } from "@/modules/ui/dom-target";
 import { documentError } from "./document-action";
 import { ApiError } from "@/modules/ui/ui/ui";
+import { formatHeaders } from "@/modules/shared/document-format";
 import { serverMessage } from "@/modules/i18n/server-message";
 // A synced block inside a document: the content of its synced page, edited
 // right here with its own live editor. Changes show up on every page that
@@ -52,7 +53,7 @@ function SyncedView({ node, deleteNode, editor, selected, context }: NodeViewPro
   const [error, setError] = useState("");
   const userId = context.userId;
   const loadSynced = useCallback(async (): Promise<{ value: Loaded; userId: string }> => {
-    const response = await fetch(`/api/pages/${pageId}`, { cache: "no-store" });
+    const response = await fetch(`/api/pages/${pageId}`, { cache: "no-store", headers: formatHeaders });
     const body = await response.json();
     if (!response.ok)
       throw new ApiError(

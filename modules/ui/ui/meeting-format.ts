@@ -1,3 +1,5 @@
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { ALL_DAY_REMIND, type MeetingProblem } from "@/modules/shared/meeting-rules";
 import { displayDateTime, displayTime, displayWeekdayDate } from "@/modules/shared/display-date";
 // Times of the meetings' interface (#953) in the browser: in a zone, the
 // zones to choose from, formatted. No server imports.
@@ -59,3 +61,21 @@ export const formatWholeDay = (ms: number, zone: string, tag: string) => display
 export const formatMoment = (ms: number, _tag: string, zone?: string) => displayDateTime(ms, zone);
 export const formatDay = (ms: number, tag: string) => displayWeekdayDate(ms, tag, "long");
 export const formatTime = (ms: number, _tag: string) => displayTime(ms);
+// What still keeps a meeting from being planned or saved, in words.
+export function meetingProblemText(t: (de: string, en: string) => string, p: MeetingProblem) {
+  return {
+    title: t("Gib dem Meeting einen Titel.", "Give the meeting a title."),
+    start: t("Wähle Tag und Uhrzeit.", "Choose the day and time."),
+    duration: t("Ein Meeting dauert 5 Minuten bis 24 Stunden.", "A meeting lasts 5 minutes to 24 hours."),
+    slots: t("Schlag mindestens zwei Zeiten vor.", "Propose at least two times."),
+    until: t("Das Ende der Wiederholung liegt vor dem ersten Termin.", "The repeat ends before the first meeting."),
+  }[p];
+}
+// The reminder's choices in words; those of a whole day (#1994) name the time
+// of day, in the person's clock.
+export function remindText(t: (de: string, en: string) => string, n: number, allDay = false) {
+  if (!n) return t("Keine", "None");
+  if (!allDay) return t(`${n} Minuten vorher`, `${n} minutes before`);
+  const time = formatTime(new Date(2026, 0, 1, n === ALL_DAY_REMIND.morning ? 9 : 18).getTime(), LOCALE_TAG);
+  return n === ALL_DAY_REMIND.morning ? t(`Am Morgen des Tages, ${time}`, `On the morning of the day, ${time}`) : t(`Am Abend davor, ${time}`, `The evening before, ${time}`);
+}

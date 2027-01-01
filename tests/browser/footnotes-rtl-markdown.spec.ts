@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 import { menuLevel, searchPageMenu } from "./page-top-bar";
+import { blockMenuLevel } from "./block-menu";
 
 // Footnotes, right-to-left text and the Markdown source view in the editor.
 async function newPage(page: Page, title: string) {
@@ -91,7 +92,7 @@ test("right-to-left paragraphs turn by themselves and on request; handles go rig
   expect(handleBox.x).toBeGreaterThan(box.x + box.width - 5);
   // Manual override in the block menu.
   await page.locator(".document-block-handle").first().click();
-  await page.getByRole("menuitem", { name: "Mehr", exact: true }).click();
+  await blockMenuLevel(page);
   await page.getByRole("menuitem", { name: "Textrichtung" }).click();
   await page.getByRole("menuitemradio", { name: "Rechts nach links" }).click();
   await expect(paragraphs.nth(0)).toHaveAttribute("dir", "rtl");

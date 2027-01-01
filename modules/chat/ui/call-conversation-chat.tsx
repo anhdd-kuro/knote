@@ -56,9 +56,11 @@ function CallMessages({ channelId, self, mayWrite }: CallChatProps) {
     if (!ids || ids.includes(channelId)) load().catch(reportError);
   });
   const shown = (page?.messages ?? []).filter((m) => !m.deleted && (m.text || m.attachments.length));
+  // By its id: a full page (SHOWN) keeps its length.
+  const newest = shown.at(-1)?.id;
   useLayoutSync(() => {
     if (shown.length) list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
-  }, [shown.length]);
+  }, [newest]);
   const submit = async () => {
     const line = text.trim();
     if (!line || busy || !beginSend()) return;

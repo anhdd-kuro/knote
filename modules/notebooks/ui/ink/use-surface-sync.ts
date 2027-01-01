@@ -178,6 +178,8 @@ function surfaceSync(pageId: string, rowId: string | undefined, versions: string
     recognition.delete(surface);
   }
   const known = (surface: string) => saved.get(surface)?.version ?? 0;
+  // Whether the surface is saved and followed here (primed).
+  const has = (surface: string) => saved.has(surface);
 
   // In the app: the text of the handwriting, for search.
   function recognize(surface: string, state: Saved) {
@@ -448,7 +450,7 @@ function surfaceSync(pageId: string, rowId: string | undefined, versions: string
       });
     };
   }
-  return { update, mount, suspendInk, resumeInk, refresh, subscribe, snapshot: () => snapshot, saveNow, unsaved, flush, prime, forget, known, adopt };
+  return { update, mount, suspendInk, resumeInk, refresh, subscribe, snapshot: () => snapshot, saveNow, unsaved, flush, prime, forget, known, has, adopt };
 }
 
 export function useSurfaceSync(options: SyncOptions) {
@@ -474,6 +476,6 @@ export function useSurfaceSync(options: SyncOptions) {
   useWindowListener("beforeunload", (event) => {
     if (sync.unsaved()) event.preventDefault();
   });
-  const { flush, prime, forget, known, adopt, suspendInk, resumeInk } = sync;
-  return { ...state, flush, prime, forget, known, adopt, suspendInk, resumeInk };
+  const { flush, prime, forget, known, has, refresh, adopt, suspendInk, resumeInk } = sync;
+  return { ...state, flush, prime, forget, known, has, refresh, adopt, suspendInk, resumeInk };
 }

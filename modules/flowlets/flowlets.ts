@@ -53,6 +53,9 @@ import { blockPackageOf } from "./flowlet-blocked";
 import { flowletPolicy } from "./flowlet-rules";
 import { flowletOrigin } from "./flowlet-signature";
 import { FLOWLET_SDK_CSS, FLOWLET_SDK_JS } from "./flowlet-sdk";
+import { columnTint, type OptionColor } from "@/modules/shared/option-colors";
+import { isTagField } from "@/modules/shared/tag-field";
+import { tagColors } from "@/modules/tasks/my-task-properties";
 import {
   COMPATIBLE_FIELDS,
   DEFAULT_PAGE_ROWS,
@@ -694,6 +697,18 @@ export async function queryRecords(user: Identity, bound: Awaited<ReturnType<typ
       )
     : new Map<string, string>();
   const next = offset + limit;
+  // The colours the values of these records have in the database (#2076):
+  // only of values the answer names, so it tells nothing about others.
+  const colors: Record<string, Record<string, OptionColor>> = {};
+  for (const m of bound.mapped) {
+    if (m.type !== "select" && m.type !== "multiSelect") continue;
+    const tagColor = isTagField(m.field) ? await tagColors(bound.database.workspace_id)(bound.database.space_id) : undefined;
+    const names = new Set(page.flatMap((r) => {
+      const value = outValue(m.type, r.cells[m.field.id], people);
+      return typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+    }));
+    colors[m.key] = Object.fromEntries([...names].map((name) => [name, columnTint(m.field, name, tagColor) ?? "gray"]));
+  }
   return {
     records: page.map((r) => ({
       id: r.id,
@@ -701,6 +716,7 @@ export async function queryRecords(user: Identity, bound: Awaited<ReturnType<typ
     })),
     total: visible.length,
     cursor: next < visible.length && next <= MAX_QUERY_OFFSET ? String(next) : null,
+    colors,
   };
 }
 

@@ -9,6 +9,7 @@ import { loadView } from "@/modules/ui/ui/load-view";
 import { isDrawingFormat } from "@/modules/files/model-formats";
 import { ViewerHost, openViewer } from "./viewer-host";
 import { MODEL } from "./viewer-kinds";
+import { ViewerLayer } from "@/modules/ui/ui/viewer-layer";
 
 const ModelViewerDialog = lazy(() => loadView(() => import("./viewer3d/dialog"), { viewer: true }));
 const DrawingViewerDialog = lazy(() => loadView(() => import("./viewer2d/dialog"), { viewer: true }));

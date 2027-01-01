@@ -7,10 +7,10 @@
 // far iOS moved the visible area down the page and the docked toolbar. So
 // while the keyboard is docked, the editor's pane is scrolled here instead
 // (modules/ui/keyboard-caret.ts has the arithmetic).
+import { TABLET_UP_MEDIA } from "@/modules/ui/phone-media";
 import type { EditorView } from "@tiptap/pm/view";
 import { caretLine, caretScroll, visibleBand } from "@/modules/ui/keyboard-caret";
 import { onKeyboardMove, remeasureKeyboard, scrollPane } from "@/modules/ui/ui/keyboard-area";
-import { TABLET_UP_MEDIA } from "@/modules/ui/phone-media";
 
 type CaretBox = { top: number; bottom: number; left: number; right: number };
 
@@ -61,9 +61,9 @@ export function keepCaretAboveKeyboard(view: EditorView) {
   // the visible area's top, moved down by what iOS moved the visible area
   // down the page (#307, app/globals.css): the text shows below it.
   const moved = parseFloat(document.documentElement.style.getPropertyValue("--keyboard-visible-top")) || 0;
-  // Only on iPads and tablets (min-width 768px); on phones the bar scrolls
-  // away with the page and covers nothing.
-  const coverBottom = pane.matches(".app-shell.keyboard-open .main-scroll") && window.matchMedia(TABLET_UP_MEDIA).matches ? box.top + moved : null;
+  // In a phone's record its own bar does the same (app/database-phone.css).
+  const heading = pane.matches(".record-dialog-phone") ? pane.querySelector(":scope > .modal-heading") : null;
+  const coverBottom = heading ? heading.getBoundingClientRect().bottom : pane.matches(".app-shell.keyboard-open .main-scroll") ? box.top + moved : null;
   // Measured on something not laid out (#789): the caret's block instead;
   // nothing to go by, ProseMirror's own scrolling.
   let block: DOMRect | null = null;

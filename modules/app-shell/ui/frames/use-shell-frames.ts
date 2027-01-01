@@ -1,6 +1,6 @@
 import { shortcutHint, type ShortcutAction, activeKeymap, setKeymapOverrides, subscribeKeymap } from "@/modules/ui/keymap";
 import { pageOfPlace, useFrameTabs, validPlaceIn } from "../frame-tabs";
-import { placeOf, tabOf } from "@/modules/app-shell/frame-tabs";
+import { placeOf, tabOf } from "@/modules/settings-kit/frame-tabs";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { useMedia } from "@/modules/ui/ui/use-media";
 import { TABLET_UP_MEDIA } from "@/modules/ui/phone-media";

@@ -128,7 +128,7 @@ export default function FormQuestions({
                   role="radio"
                   aria-checked={values[f.id] === n}
                   aria-label={`${f.name}: ${n}`}
-                  className={cn("h-9 min-w-9 rounded-control border border-border [background:var(--bg)]", values[f.id] === n && "border-primary [background:var(--blue)] text-primary-foreground")}
+                  className={cn("h-9 min-w-9 rounded-control border border-border [background:var(--bg)] pointer-coarse:h-(--control-touch) pointer-coarse:min-w-(--control-touch)", values[f.id] === n && "border-primary [background:var(--blue)] text-primary-foreground")}
                   disabled={disabled}
                   onClick={() => onChange(f.id, values[f.id] === n ? null : n)}
                 >

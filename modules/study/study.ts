@@ -1,20 +1,19 @@
 // Flashcards (docs/specs/flashcards.md): a database with a card mapping
 // (databases.settings.study) is a deck, its records are cards, and every
 // person has their own learning state (card_states) and log (review_log).
-// This file holds the study.* commands of the command API and the
-// settings; the parts are
-// - study-deck.ts: the deck, its card index and the cards a person may study,
-// - study-state.ts: a card's learning state, its log and leeches,
-// - study-personal.ts: the person's own settings and the parameters that apply,
-// - study-session.ts: the overview, the next cards, the offline copy,
-// - study-review.ts: rating, undo, offline ratings, imported history,
-// - study-optimize.ts: optimising the FSRS weights,
-// - study-export.ts: CSV and Anki export,
-// - study-cards.ts, study-custom-session.ts, study-stats.ts: the card list
-//   and card actions, custom study, due counts and statistics.
-// Reading is enough to study (§7.1); the card mapping (study.settings) needs
-// write access, checked in modules/api/api.ts (saveStudySettings,
-// study-deck.ts).
+//
+// - Reading is enough to study (§7.1): the session's actions check read
+//   access to the page, the journal PIN, private records and hidden
+//   properties – a rating changes only the person's own state, never the
+//   database, so it is no edit (modules/api/api.ts editActions) and not audited.
+// - study_cards is a derived index, drained per deck before it is read (the
+//   triggers of modules/platform/db.ts migrateFlashcards fill study_dirty); every instance
+//   may drain (the marks go with the cards made from them, upserts) –
+//   cluster-safe.
+// - The state of a card is the fold of its log (modules/study/fsrs replay): undo
+//   marks a rating undone and replays the rest.
+// - Study data is private: only `user_id = the person` is ever read.
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
 import type { CommandRunner } from "@/modules/platform/command-runner";
@@ -33,6 +32,7 @@ import { studyHistory, studyOptimize, studyParams } from "./study-optimize";
 import { studyCardAction, studyCardInfo, studyCardUndo, studyCards } from "./study-cards";
 import { studyCustom } from "./study-custom-session";
 import { studyDue, studyStats } from "./study-stats";
+import { parsedSettings } from "@/modules/databases/database-settings";
 
 const uuid = z.string().uuid();
 

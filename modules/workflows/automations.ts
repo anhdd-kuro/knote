@@ -7,7 +7,7 @@ import { assertContactWritable } from "@/modules/record-access/contact-writable"
 import { assertDeviceCalendarWritable } from "@/modules/record-access/device-calendar-records";
 import { and, eq, isNull, like } from "drizzle-orm";
 import { batchFact } from "@/modules/platform/batch-facts";
-import { inSavepoint, one, transaction } from "@/modules/platform/db";
+import { all, run, inSavepoint, one, transaction, isLockFailure } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
@@ -17,7 +17,7 @@ import { HttpError } from "@/modules/platform/http-error";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { cellText } from "@/modules/shared/cell-text";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
-import { doneRule, isDone, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
+import { doneRule, isDone, type Automation, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
 import { createsCycle, parentField } from "@/modules/database-model/subtasks";
 import { groupKey, groupingField } from "@/modules/database-model/database-groups";
 import type { Field, Identity, Page, Row, View } from "@/modules/shared/types";
@@ -36,6 +36,8 @@ import { reportTaskFailure, runTaskActions } from "./automation-task";
 import { isWorkflowText } from "./nodes/data";
 import { registerSlaWorkflowHooks, slaRowChanged, slaRowCreated } from "@/modules/sla/sla-server";
 import { emitWorkflowEvent } from "./events";
+import { shareRequestDeciders } from "@/modules/workspaces/share-requests";
+import { runnerIdentity } from "./runner";
 import { contactLinksChanged, contactRowCreated } from "@/modules/databases/record-contact-server";
 
 type Cells = Row["cells"];
@@ -210,47 +212,77 @@ registerSlaWorkflowHooks({
 
 /* ---------- Overdue ---------- */
 
-// Fires overdue rules once per record and due date.
+// Each database in a transaction of its own: what fails in one costs
+// neither the others nor what they did already. A record somebody held too
+// long is no failure of the rule: this database is undone as a whole and
+// comes again with the next round. Returns the sum.
+async function perDatabase(trigger: "overdue" | "schedule", work: (page: Page, settings: DatabaseSettings) => Promise<number>) {
+  const databases = await databasesWith(trigger);
+  let n = 0;
+  for (const { page_id } of databases)
+    try {
+      n += await transaction(async () => {
+        const page = await one<Page>("SELECT * FROM pages WHERE id=? AND deleted_at IS NULL", page_id);
+        return page ? await work(page, await databaseSettings(page_id)) : 0;
+      });
+    } catch (error) {
+      console.error(`Automations (${trigger}) of ${page_id} failed`, error);
+    }
+  return n;
+}
+// Who hears that a rule failed in the background: whoever set it up, or,
+// when they are gone or no longer see the database, those who manage it.
+async function failureRecipients(rule: Automation, page: Page): Promise<string[]> {
+  const creator = await runnerIdentity(rule.createdBy);
+  if (creator && (await pageRole(creator, page))) return [creator.id];
+  return (await shareRequestDeciders(page)).map((owner) => owner.id);
+}
+
+// Fires overdue rules once per record and due date. A record a rule fails
+// on is not tried again (its key stays, only the rule's work is undone);
+// the first failure of a rule in a round is told, not each record's.
 export async function processOverdueAutomations() {
-  const databases = await databasesWith("overdue");
-  let fired = 0;
   const day = today();
-  for (const { page_id } of databases) {
-    // raw: the whole page (SELECT *) goes to automations of other modules.
-    const page = (await one<Page>("SELECT * FROM pages WHERE id=?", page_id))!;
-    const settings = await databaseSettings(page_id);
-    const fields = await storedFields(page_id);
+  return await perDatabase("overdue", async (page, settings) => {
+    const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))!.fields) as Field[];
     const rule = doneRule(fields, settings);
+    let fired = 0;
     for (const a of settings.automations || []) {
       if (!a.enabled || a.trigger.type !== "overdue") continue;
       const fieldId = a.trigger.field;
-      for (const raw of await rowsOf(page_id)) {
-        const cells: Cells = JSON.parse(raw.cells);
+      let failure: { error: unknown } | null = null;
+      for (const raw of await all<{ id: string; cells: string }>("SELECT id,cells FROM rows WHERE page_id=?", page.id)) {
+        const cells = JSON.parse(raw.cells) as Cells;
         const due = cells[fieldId];
         if (!isWorkflowText(due) || due.slice(0, 10) >= day || isDone(rule, cells)) continue;
         const key = due.slice(0, 10);
         if (!(await firstRun(a.id, raw.id, key, Date.now()))) continue;
-        const ran = await runRuleAutomations({ page, rowId: raw.id, actor: null, event: "overdue", only: a.id });
-        fired += ran.fired;
-        for (const t of ran.tasks) await runTaskActions(t);
+        try {
+          fired += await inSavepoint(async () => {
+            const ran = await runRuleAutomations({ page, rowId: raw.id, actor: null, event: "overdue", only: a.id });
+            for (const task of ran.tasks) await runTaskActions(task);
+            return ran.fired;
+          });
+        } catch (error) {
+          if (isLockFailure(error)) throw error;
+          failure ??= { error };
+        }
       }
+      if (failure) await reportTaskFailure(page, await failureRecipients(a, page), failure.error);
     }
-  }
-  return fired;
+    return fired;
+  });
 }
 
 /* ---------- Scheduled rules ---------- */
 
 // Creates the records of scheduled rules whose time has come, once per
 // rule and scheduled time (automation_runs). A rule acts for the person who
-// set it up and only while they may still edit the database.
+// set it up and only while they may still edit the database. A failure
+// costs only this date, its creator sees why in the inbox.
 export async function processScheduledAutomations(now = Date.now()) {
-  const databases = await databasesWith("schedule");
-  let created = 0;
-  for (const { page_id } of databases) {
-    // raw: the whole page (SELECT *) goes to automations of other modules.
-    const page = (await one<Page>("SELECT * FROM pages WHERE id=?", page_id))!;
-    const settings = await databaseSettings(page_id);
+  return await perDatabase("schedule", async (page, settings) => {
+    let created = 0;
     for (const a of settings.automations || []) {
       if (!a.enabled || a.trigger.type !== "schedule" || !a.createdBy || !a.since) continue;
       const slot = latestSlot(a.trigger, a.since, now);
@@ -262,26 +294,34 @@ export async function processScheduledAutomations(now = Date.now()) {
       if (!who || !role || role === "viewer" || page.locked) continue;
       if (!(await firstRun(a.id, "@schedule", slot.key, now))) continue;
       // The rule's graph, run for its creator (modules/workflows/inline.ts).
-      const counter: Parameters<typeof runScheduledRule>[4] = { n: created, ids: [] };
-      for (const rid of await runScheduledRule(a, page, who, slot, counter)) {
-        const ran = await runRuleAutomations({ page, rowId: rid, actor: who, event: "created" });
-        for (const t of ran.tasks) await runTaskActions(t);
-        await slaRowCreated(page, rid);
-        created++;
+      const before = created;
+      try {
+        created += await inSavepoint(async () => {
+          const made = await runScheduledRule(a, page, who, slot, { n: before, ids: [] });
+          for (const rid of made) {
+            const ran = await runRuleAutomations({ page, rowId: rid, actor: who, event: "created" });
+            for (const task of ran.tasks) await runTaskActions(task);
+            await slaRowCreated(page, rid);
+          }
+          return made.length;
+        });
+      } catch (error) {
+        if (isLockFailure(error)) throw error;
+        await reportTaskFailure(page, [who.id], error);
       }
-      // "Aufgabe erstellen" into a task database (modules/workflows/automation-task.ts):
-      // a failure costs only this date, its creator sees why in the inbox.
+      // "Aufgabe erstellen" into a task database (modules/workflows/automation-task.ts).
       if (a.actions.some((x) => x.type === "task")) {
-        const fields = await storedFields(page_id);
+        const fields = JSON.parse((await one<{ fields: string }>("SELECT fields FROM databases WHERE page_id=?", page.id))!.fields) as Field[];
         try {
           created += await inSavepoint(async () => await runTaskActions({ rule: a, page, fields, rowId: null, actor: who, day: slot.date, zone: a.trigger.type === "schedule" ? a.trigger.timeZone : undefined }));
         } catch (error) {
-          await reportTaskFailure(page, who.id, error);
+          if (isLockFailure(error)) throw error;
+          await reportTaskFailure(page, [who.id], error);
         }
       }
     }
-  }
-  return created;
+    return created;
+  });
 }
 
 const runtime: typeof globalThis & { flowplanAutomationTimer?: ReturnType<typeof setInterval> } = globalThis;
@@ -290,15 +330,14 @@ export function startAutomationWorker(onFired: () => void) {
   const tick = () => leaderDuty("automations", async () => {
     // Cluster mode: the leader only (modules/platform/cluster/leader.ts).
     if (await workersPaused()) return;
-    try {
-      if (await transactionalOverdue()) onFired();
-      if (await transaction(async () => await processScheduledAutomations())) onFired();
-    } catch (error) {
-      console.error("Automations failed", error);
-    }
+    for (const round of [processOverdueAutomations, () => processScheduledAutomations()])
+      try {
+        if (await round()) onFired();
+      } catch (error) {
+        console.error("Automations failed", error);
+      }
   });
   runtime.flowplanAutomationTimer = setInterval(tick, 5 * 60_000);
   runtime.flowplanAutomationTimer.unref();
   setTimeout(tick, 20_000).unref();
 }
-const transactionalOverdue = async () => await transaction(async () => await processOverdueAutomations());

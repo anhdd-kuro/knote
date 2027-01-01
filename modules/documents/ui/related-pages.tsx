@@ -26,6 +26,8 @@ import { recordPart } from "@/modules/databases/record-context-client";
 import type { JsonValue } from "@/modules/shared/json-value";
 import { saveDiscoveryFold, useDiscoveryFolds } from "@/modules/document-model/discovery-folds-client";
 import type { z } from "zod";
+import { useDiscoveryListsSaved } from "@/modules/documents/discovery-lists-client";
+import { DiscoveryGroups } from "./discovery-groups";
 
 const command = (body: z.core.$loose["in"]) => api("/api/command", body);
 
@@ -60,7 +62,8 @@ export function RelatedPages({
   const [toggled, setToggled] = useState<{ key: string; collapsed: boolean } | null>(null);
   const pageFolded = useDiscoveryFolds().related;
   const collapsed = fold ? ((toggled?.key === key ? toggled.collapsed : foldChoices.get(key)) ?? fold.choice ?? true) : !!pageFold && pageFolded;
-  const { data } = usePanelQuery(["related", pageId, rowId], async (signal) => {
+  const saved = useDiscoveryListsSaved();
+  const { data } = usePanelQuery(["related", pageId, rowId, saved], async (signal) => {
     type Related = { items: RelatedItem[]; semantic: boolean };
     const params = new URLSearchParams({ page: pageId, ...(!!rowId && { row: rowId }) });
     const own = async (): Promise<Related | null> => {
@@ -99,6 +102,24 @@ export function RelatedPages({
     api("/api/command", { action: "database.collapseRelated", pageId, collapsed: next }).catch(documentFailed);
   };
   const heading = t("Verwandte Seiten", "Related pages");
+  const list = (
+    <DiscoveryGroups list="related" items={data.items}>
+      {(items, grouped) => (
+        <ul>
+          {items.map((item) => (
+            <li key={`${item.pageId}/${item.rowId || ""}`}>
+              <button type="button" className="related-page flex items-center justify-start w-full min-w-[0] p-[theme(--spacing-fixed-5)_theme(--spacing-fixed-6)] text-left" onClick={() => onOpen(item.pageId, item.rowId)}>
+                <PageIcon name={shownPageIcon(item.icon, item.kind)} />
+                <span className="related-title">{item.title || t("Ohne Titel", "Untitled")}</span>
+                {item.pageTitle && grouped !== "database" && <small>{item.pageTitle}</small>}
+                <small className="muted">{item.reasons.slice(0, 2).map(reason).join(" · ")}</small>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </DiscoveryGroups>
+  );
   if (fold || pageFold)
     return (
       <section className={`related-pages foldable${collapsed ? " collapsed" : ""}`} aria-label={heading}>
@@ -121,18 +142,9 @@ export function RelatedPages({
             </small>
           )}
         </h2>
-        <ul id={bodyId} hidden={collapsed}>
-          {data.items.map((item) => (
-            <li key={`${item.pageId}/${item.rowId || ""}`}>
-              <button type="button" className="related-page flex items-center justify-start w-full min-w-[0] p-[theme(--spacing-fixed-5)_theme(--spacing-fixed-6)] text-left" onClick={() => onOpen(item.pageId, item.rowId)}>
-                <PageIcon name={shownPageIcon(item.icon, item.kind)} />
-                <span className="related-title">{item.title || t("Ohne Titel", "Untitled")}</span>
-                {item.pageTitle && <small>{item.pageTitle}</small>}
-                <small className="muted">{item.reasons.slice(0, 2).map(reason).join(" · ")}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div id={bodyId} className="related-pages-body" hidden={collapsed}>
+          {list}
+        </div>
       </section>
     );
   return (
@@ -146,18 +158,7 @@ export function RelatedPages({
           </small>
         )}
       </h3>
-      <ul>
-        {data.items.map((item) => (
-          <li key={`${item.pageId}/${item.rowId || ""}`}>
-            <button type="button" className="related-page flex items-center justify-start w-full min-w-[0] p-[theme(--spacing-fixed-5)_theme(--spacing-fixed-6)] text-left" onClick={() => onOpen(item.pageId, item.rowId)}>
-              <PageIcon name={shownPageIcon(item.icon, item.kind)} />
-              <span className="related-title">{item.title || t("Ohne Titel", "Untitled")}</span>
-              {item.pageTitle && <small>{item.pageTitle}</small>}
-              <small className="muted">{item.reasons.slice(0, 2).map(reason).join(" · ")}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {list}
     </section>
   );
 }

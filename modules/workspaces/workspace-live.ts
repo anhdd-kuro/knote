@@ -11,7 +11,9 @@
 // person in one workspace, /api/live):
 // - "tree": the page tree, the permissions or the people of the workspace
 //   changed (the versions of modules/platform/cache-versions.ts moved) – ask for the
-//   bootstrap again;
+//   bootstrap again. Pages that only got a new time of their last change
+//   (text being written) say so at most every EDITS_GAP_MS per workspace:
+//   every tab builds the whole bootstrap for it;
 // - "notifications": this person's notifications changed;
 // - "profile": this person's own settings changed (#945: their look, the
 //   features they hide, shortcuts, notification channels, …) – in another
@@ -85,12 +87,13 @@ export type TypingSignal = { chat: string; thread: string | null; user: string; 
 
 export type Listener = { user: Identity; workspaceId: string; send: (event: string) => void };
 // What changed since the last delivery: workspaces whose tree changed ("*":
-// all), people whose notifications changed, people whose own settings
+// all) or whose pages only were edited, people whose notifications changed, people whose own settings
 // changed, changed pages, the instance's notices.
 type Changes = { trees: Set<string>; contents: Set<string>; people: Set<string>; profiles: Set<string>; pages: Set<string>; chats: Set<string>; notices: boolean; calls: Set<string>; rings: CallRing[]; typing: TypingSignal[] };
-type BusMessage = { trees: string[]; contents?: string[]; people: string[]; profiles?: string[]; pages: string[]; chats?: string[]; versions?: Record<string, string>; notices?: boolean; calls?: string[]; rings?: CallRing[]; typing?: TypingSignal[] };
+type BusMessage = { trees: string[]; contents?: string[]; edits?: string[]; people: string[]; profiles?: string[]; pages: string[]; chats?: string[]; versions?: Record<string, string>; notices?: boolean; calls?: string[]; rings?: CallRing[]; typing?: TypingSignal[] };
 
 const TICK_MS = 250;
+export const EDITS_GAP_MS = 30_000;
 const hub: typeof globalThis & {
   flowplanWorkspaceLive?: {
     listeners: Set<Listener>;
@@ -99,6 +102,10 @@ const hub: typeof globalThis & {
     // Received from the other instances, to deliver only.
     remote: Changes;
     versions: Map<string, string> | null;
+    // Workspaces with edited pages still to tell, and when their tabs last
+    // heard of the tree.
+    edited: Set<string>;
+    treeTold: Map<string, number>;
     generation: number;
     // writeGeneration() when the timer started: what the first look is held against.
     started: number;
@@ -118,6 +125,8 @@ export const state = (hub.flowplanWorkspaceLive ??= {
   local: empty(),
   remote: empty(),
   versions: null,
+  edited: new Set(),
+  treeTold: new Map(),
   generation: -1,
   started: -1,
   timer: null,
@@ -148,6 +157,9 @@ export function ensureTimer() {
   }
   if (state.timer || !needed()) return;
   state.started = writeGeneration();
+  // A newly opened workspace just loaded its tree. Edits still reach
+  // content subscribers immediately while its next tree refresh waits.
+  for (const { workspaceId } of state.listeners) state.treeTold.set(workspaceId, Date.now());
   state.timer = setInterval(() => {
     if (!state.running) tick().catch((error) => console.error("Workspace live tick failed", error));
   }, TICK_MS);
@@ -259,6 +271,7 @@ export function registerCallReaders(kind: string, readers: CallReaders) {
 // file that adds listeners (modules/app-shell/watch-workspace.ts), so it is
 // there whenever deliver() has someone to deliver to.
 type ChatModules = {
+  primeReadableChats?: () => Promise<(workspaceId: string, people: string[], channelIds: string[]) => Promise<void>>;
   readableChats?: () => Promise<(user: Identity, workspaceId: string, channelIds: string[]) => Promise<string[]>>;
   chatCalls?: () => Promise<object>;
   meetingCalls?: () => Promise<object>;
@@ -289,13 +302,14 @@ hub.flowplanNotificationHook = (userId) => notificationsChanged([userId]);
 const remoteItems = z.array(z.unknown()).default([]).catch([]);
 const remoteIds = z.array(z.string().nullable().catch(null)).default([]).catch([]);
 const remoteChanges = z.object({
-  trees: remoteIds, contents: remoteIds, people: remoteIds, profiles: remoteIds, pages: remoteIds, chats: remoteIds, calls: remoteIds,
+  trees: remoteIds, contents: remoteIds, edits: remoteIds, people: remoteIds, profiles: remoteIds, pages: remoteIds, chats: remoteIds, calls: remoteIds,
   notices: z.boolean().optional().catch(false), rings: remoteItems, typing: remoteItems, versions: z.record(z.string(), z.string()).optional().catch(undefined),
 });
 function received(payload: Parameters<typeof remoteChanges.safeParse>[0]) {
   const message = remoteChanges.safeParse(payload).data;
   if (!message) return;
   const contents = new Set(message.contents);
+  for (const w of message.edits) if (w != null) state.remote.contents.add(w);
   for (const id of message.trees) if (id !== null) state.remote[contents.has(id) ? "contents" : "trees"].add(id);
   for (const part of ["people", "profiles", "pages", "chats", "calls"] as const)
     for (const id of message[part]) if (id !== null) state.remote[part].add(id);
@@ -376,6 +390,7 @@ async function round() {
       publish("workspace", {
         trees: [...new Set([...local.trees, ...local.contents])],
         ...(!!local.contents.size && { contents: [...local.contents] }),
+        ...(local.contents.size ? { edits: [...local.contents] } : {}),
         people: [...local.people],
         ...(!!local.profiles.size && { profiles: [...local.profiles] }),
         pages: [...local.pages],
@@ -386,9 +401,10 @@ async function round() {
         ...(!!local.rings.length && { rings: local.rings }),
         ...(!!local.typing.length && { typing: local.typing }),
       } satisfies BusMessage);
+    const edits = new Set([...local.contents, ...remote.contents]);
     const merged: Changes = {
-      trees: new Set([...local.trees, ...remote.trees]),
-      contents: new Set([...local.contents, ...remote.contents]),
+      trees: withEdits(new Set([...local.trees, ...remote.trees]), edits),
+      contents: edits,
       people: new Set([...local.people, ...remote.people]),
       profiles: new Set([...local.profiles, ...remote.profiles]),
       pages: new Set([...local.pages, ...remote.pages]),
@@ -419,8 +435,21 @@ async function round() {
       state.timer = null;
       // Looked at anew when someone follows again (no stale comparison).
       state.versions = null;
+      state.edited.clear();
+      state.treeTold.clear();
     }
   }
+}
+// The workspaces to tell of their tree now: those whose tree changed, and
+// those with edited pages that heard nothing for EDITS_GAP_MS.
+function withEdits(trees: Set<string>, edits: ReadonlySet<string>, now = Date.now()) {
+  for (const w of edits) state.edited.add(w);
+  for (const [w, at] of state.treeTold) if (now - at >= EDITS_GAP_MS) state.treeTold.delete(w);
+  if (!trees.has("*") && !state.treeTold.has("*")) for (const w of state.edited) if (!state.treeTold.has(w)) trees.add(w);
+  for (const w of trees) state.treeTold.set(w, now);
+  if (trees.has("*")) state.edited.clear();
+  else for (const w of trees) state.edited.delete(w);
+  return trees;
 }
 
 async function deliver(changes: Changes) {
@@ -438,7 +467,7 @@ async function deliver(changes: Changes) {
     ? await all<Page>(`SELECT * FROM pages WHERE id IN ${sql.jsonValues()}`, JSON.stringify([...changes.pages]))
     : [];
   // Loaded when needed (registerChatModules).
-  const readableChats = changes.chats.size || changes.typing.length ? await chatModule("readableChats")() : null;
+  const chat = changes.chats.size || changes.typing.length ? { readableChats: await chatModule("readableChats")(), primeReadableChats: await chatModule("primeReadableChats")() } : null;
   // Typing (#951): the last word per person and place wins.
   const typing = [...new Map(changes.typing.map((t) => [`${t.chat}|${t.thread ?? ""}|${t.user}`, t])).values()];
   const asked = [...new Set([...changes.chats, ...typing.map((t) => t.chat)])];
@@ -446,8 +475,7 @@ async function deliver(changes: Changes) {
   const callKeys = [...changes.calls];
   const callPageIds = callKeys.filter((k) => k.startsWith("page:")).map((k) => k.slice(5));
   const callPages = callPageIds.length ? await all<Page>(`SELECT * FROM pages WHERE id IN ${sql.jsonValues()}`, JSON.stringify(callPageIds)) : [];
-  const listeners = [...state.listeners];
-  for (const listener of listeners) {
+  const tell = async (listener: Listener) => {
     for (const ring of changes.rings)
       if (ring.to === listener.user.id)
         try {
@@ -466,7 +494,7 @@ async function deliver(changes: Changes) {
     const edited = changes.contents.has(listener.workspaceId) && !parts.includes("tree");
     if (readable.length || edited) parts.push("pages");
     if (edited) parts.push("contents");
-    const readableHere = readableChats ? await withReadMemo(async () => await readableChats(listener.user, listener.workspaceId, asked)) : [];
+    const readableHere = chat ? await chat.readableChats(listener.user, listener.workspaceId, asked) : [];
     const chats = readableHere.filter((c) => changes.chats.has(c));
     if (chats.length) parts.push("chat");
     for (const t of typing)
@@ -479,14 +507,30 @@ async function deliver(changes: Changes) {
     if (changes.notices) parts.push("maintenance");
     const calls = callKeys.length ? await readableCalls(listener, callKeys, callPages) : [];
     if (calls.length) parts.push("calls");
-    if (!parts.length) continue;
+    if (!parts.length) return;
     const signal: LiveSignal = { type: "changed", parts, ...(!!readable.length && { pages: readable }), ...(!!chats.length && { chats }), ...(!!calls.length && { calls }) };
     try {
       listener.send(`data: ${JSON.stringify(signal)}\n\n`);
     } catch {
       state.listeners.delete(listener);
     }
-  }
+  };
+  // Everyone connected is asked the same: spaces, channels and a person's
+  // rights are read once for the round (until something is written,
+  // modules/platform/read-memo.ts), those of many people together.
+  const listeners = [...state.listeners].filter((l) => !l.user.apiScope);
+  await withReadMemo(async () => {
+    if (chat)
+      for (const [workspaceId, people] of Map.groupBy(listeners, (l) => l.workspaceId))
+        await chat.primeReadableChats(
+          workspaceId,
+          people.map((l) => l.user.id),
+          asked,
+        );
+    for (const listener of listeners) await tell(listener);
+  });
+  // An API token has rights of its own: never the answers for its person.
+  for (const listener of [...state.listeners]) if (listener.user.apiScope) await withReadMemo(() => tell(listener));
 }
 // The ids of `pages` the person may read: from the roles kept for the
 // workspace when they are current (modules/workspaces/permissions.ts), else page by page –

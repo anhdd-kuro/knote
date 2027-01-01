@@ -17,6 +17,7 @@ import {
   importArchive,
 } from "@/modules/import-export/archive";
 import { trackJob, trackStream } from "@/modules/platform/background-jobs";
+import { downloadBody } from "@/modules/platform/zip-parts";
 function error(cause: unknown) {
   if (!(cause instanceof HttpError) && !(cause instanceof z.ZodError)) console.error(cause);
   return Response.json(
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
         .uuid()
         .parse(new URL(req.url).searchParams.get("workspace"));
     const stream = await trackStream(user, "archive", "K-Note", await exportArchiveStream(user, wid, { owner: user.id, signal: req.signal }));
-    return new Response(webReadable(stream), {
+    return new Response(downloadBody(stream, req.signal), {
       headers: {
         "Content-Type": "application/zip",
         "Content-Disposition": `attachment; filename="flowplan-${new Date().toISOString().slice(0, 10)}.zip"`,

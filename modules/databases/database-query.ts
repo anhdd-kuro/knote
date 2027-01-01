@@ -37,7 +37,7 @@ import { isFormattedText } from "@/modules/shared/inline-markdown";
 import { ticketId } from "@/modules/database-model/ticket-ids";
 import { belowPattern } from "@/modules/shared/tag-paths";
 import { isTagField } from "@/modules/shared/tag-field";
-import { relatedData, relatedForRows } from "@/modules/database-model/related-data";
+import { relatedForRows, relatedForQuery } from "@/modules/database-model/related-data";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { hiddenFieldsFor, stripCells } from "@/modules/record-access/field-access";
 import { pageRole } from "@/modules/workspaces/permissions";
@@ -135,6 +135,9 @@ const postgresSql: Dialect = {
   noLimit: "",
 };
 const dialect = () => (sql.name === "postgres" ? postgresSql : sqliteSql);
+// These cells of a record of `rows r` as the columns c0, c1 … – their JSON
+// text, NULL where the record has none. null: an id cannot stand in a path.
+export const cellColumns = (ids: string[]) => (ids.every((id) => SAFE_ID.test(id)) ? ids.map((id, i) => `,${dialect().extract(id)} AS c${i}`).join("") : null);
 
 const FALSE: Fragment = { sql: "1=0", params: [] };
 const list = (values: string[]) => `(${values.map(() => "?").join(",")})`;
@@ -355,6 +358,19 @@ function filterFieldIds(group: FilterGroup, out = new Set<string>()) {
   return out;
 }
 
+// Whether what a view shows or its order takes computed cells or the names
+// of linked records: every record is read, computed and compared then,
+// however few the answer has.
+export function comparesComputed(fields: Field[], view: Pick<View, "filters" | "filterGroup" | "sorts">, query = "") {
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  const linked = (f: Field | undefined) => !!f && (COMPUTED.has(f.type) || f.type === "relation");
+  return (
+    (!!query && fields.some(linked)) ||
+    (view.sorts || []).some((s) => linked(byId.get(s.field))) ||
+    [...filterFieldIds(effectiveFilterGroup(view))].some((id) => byId.has(id) && COMPUTED.has(byId.get(id)!.type))
+  );
+}
+
 export type DatabaseQuery = {
   // Search text (as the table's search box).
   query?: string;
@@ -365,9 +381,10 @@ export type DatabaseQuery = {
   limit?: number;
   now?: Date;
   labels?: QueryLabels;
-  // Related data already read (relatedData()), e.g. for an answer that
+  // Related data already read (relatedForQuery()), e.g. for an answer that
   // sends it along; otherwise read only when a rollup, subtask progress or a
-  // sort or search by a relation needs it.
+  // sort or search by a relation needs it, and only for the records of the
+  // answer where nothing is filtered, sorted or searched by it.
   related?: Related;
   // Properties left out besides those hidden from the person: no values,
   // and nothing filtered or sorted by them.
@@ -464,7 +481,9 @@ export async function queryDatabaseRows(
   const full = async (filter: string, filterParams: Param[]) =>
     (await all<StoredRow>(`SELECT * FROM rows WHERE page_id=?${filter} ORDER BY position`, page.id, ...filterParams)).flatMap(asShown);
   let related = options.related;
-  const loadRelated = async () => (related ??= needsRelatedRows(fields, view, query) ? await relatedData(user, page) : { related: {}, relatedSchemas: {} });
+  // Linked records by name are for a search and for sorting by a relation.
+  const named = query ? undefined : new Set(fields.filter((f) => f.type !== "relation" || sorts.some((s) => s.field === f.id)).map((f) => f.id));
+  const loadRelated = async () => (related ??= needsRelatedRows(fields, view, query) ? await relatedForQuery(user, page, fields, named) : { related: {}, relatedSchemas: {} });
   // The search (#1170): the records whose cells contain the text, from the
   // index; what it cannot answer stays with queryRows() (`search`).
   let search = query;
@@ -501,8 +520,8 @@ export async function queryDatabaseRows(
   const condition = where ? ` AND (${where.sql})` : "";
   const compute = async (rows: (Row & { role: Role })[]) => {
     if (options.stored) return rows;
-    const { related: rel, relatedSchemas } = related || options.limit === undefined ? await loadRelated() : await relatedForRows(user, page, fields, rows);
     const only = options.computeOnly ? new Set(options.computeOnly) : undefined;
+    const { related: rel, relatedSchemas } = related ?? (await relatedForRows(user, page, fields, rows, { only }));
     return rows.map((r) => ({ ...r, cells: computedCells(r, fields, rel, relatedSchemas, now, only) }));
   };
   const slice = <T>(rows: T[]) => (options.limit === undefined ? rows.slice(offset) : rows.slice(offset, offset + options.limit));
@@ -567,8 +586,9 @@ export async function queryDatabaseRows(
     const field = byId.get(id);
     return !hidden.has(id) && (!field || !isColumn(field.type));
   });
-  const safe = ids.every((id) => SAFE_ID.test(id));
-  const columns = safe ? ids.map((id, i) => `,${d.extract(id)} AS c${i}`).join("") : ",r.cells";
+  const extracted = cellColumns(ids);
+  const safe = extracted !== null;
+  const columns = extracted ?? ",r.cells";
   const light = await all<Light & { cells?: string }>(
     `SELECT r.id,r.position,r.access,r.created_by,r.created_at,r.updated_at,r.updated_by,r.number${columns} FROM ${d.from(inner)}${condition} ORDER BY r.position`,
     ...params,

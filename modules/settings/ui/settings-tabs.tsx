@@ -1,5 +1,5 @@
 "use client";
-// Tabs inside a long settings section (modules/settings/settings-tabs.ts): WAI-ARIA tabs
+// Tabs inside a long settings section (modules/ui/settings-tabs.ts): WAI-ARIA tabs
 // with automatic activation – arrow keys, Home and End move between them.
 // Each tab has its own address (#settings/…/<section>/<tab>), so back and
 // forward go through the tabs and links can name one; an address of a card
@@ -9,7 +9,7 @@
 import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { parseSettingsHash, settingsHash } from "@/modules/settings-kit/settings-sections";
-import { tabOfAnchor, type SectionTabs } from "@/modules/settings/settings-tabs";
+import { tabOfAnchor, type SectionTabs } from "@/modules/ui/settings-tabs";
 import { useSettingsDialog } from "@/modules/settings-kit/ui/settings-frame";
 
 const FRAME = "min-w-0 [.security-center_&]:display-grid [.security-center_&]:gap-4.5";

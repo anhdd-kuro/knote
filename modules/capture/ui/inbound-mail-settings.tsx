@@ -382,7 +382,9 @@ function WorkspaceAddresses({ workspaceId, pages, onError }: InboundProps) {
                           <button type="button" className="button compact" disabled={busy} onClick={() => act({ action: "inbound.review", id: a.id, review: r.id, decision: "approve" }).catch(unexpectedError)}>
                             <Check aria-hidden /> {t("Annehmen", "Approve")}
                           </button>
-                          <button type="button" className="button compact" disabled={busy} onClick={() => act({ action: "inbound.review", id: a.id, review: r.id, decision: "reject" }).catch(unexpectedError)}>
+                          <button type="button" className="button compact" onClick={async () => {
+                            if (await confirmDanger(t(`E-Mail von ${r.sender} ablehnen? Sie wird verworfen.`, `Reject the e-mail from ${r.sender}? It is dropped.`), t("Ablehnen", "Reject"))) void act({ action: "inbound.review", id: a.id, review: r.id, decision: "reject" });
+                          }}>
                             <X aria-hidden /> {t("Ablehnen", "Reject")}
                           </button>
                         </li>

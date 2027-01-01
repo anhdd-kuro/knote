@@ -15,7 +15,7 @@ const propertyText = z.union([propertyString, propertyNumber, z.nan(), z.literal
 const propertyOptions = z.array(propertyString).max(MAX_OPTIONS);
 
 // A value for a definition as stored, or null for "no value" (removed).
-export async function parsePropertyValue(def: PagePropertyDef, value: PageMeta["values"][string], workspaceId: string): Promise<StoredPropertyValue> {
+export async function parsePropertyValue(def: PagePropertyDef, value: PageMeta["values"][string], workspaceId: string, writer?: import("./page-relation").LinkWriter): Promise<StoredPropertyValue> {
   if (isComputedProperty(def.type)) throw new HttpError(400, `${def.name}: Diese Eigenschaft wird automatisch gesetzt.`);
   if (value === null || value === undefined || value === "") return null;
   const bad = (): never => {
@@ -51,6 +51,8 @@ export async function parsePropertyValue(def: PagePropertyDef, value: PageMeta["
       }
       return chosen.size ? [...chosen] : null;
     }
+    case "relation":
+      return await (await import("./page-relation")).parseRelation(def, value, workspaceId, writer);
     case "person": {
       const text = propertyString.safeParse(value);
       if (!text.success) return bad();

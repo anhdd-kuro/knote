@@ -1,5 +1,5 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { highlightedLines, startLine } from "../document-model/code-block-options";
 import { z } from "zod";
@@ -77,6 +77,10 @@ export function lineDecorations(node: PMNode, pos: number, numbersByDefault: boo
 }
 
 const sameBlocks = (a: Block[], b: Block[]) => a.length === b.length && a.every((block, i) => block.node === b[i].node);
+// Whether decorations in these blocks survive being mapped: what somebody else
+// writes arrives as a replacement of the whole document, which drops them all
+// even where the blocks are the same.
+export const survives = (tr: Transaction, before: { pos: number }[]) => before.every(({ pos }) => !tr.mapping.mapResult(pos + 1).deletedAcross);
 
 export function codeLinesPlugin(name = "codeBlock", numbersByDefault: () => boolean = () => false, subscribe?: (listener: () => void) => () => void) {
   let last: Block[] = [];
@@ -96,7 +100,7 @@ export function codeLinesPlugin(name = "codeBlock", numbersByDefault: () => bool
         if (tr.getMeta(codeLinesKey) === REFRESH) return build(state.doc);
         if (!tr.docChanged) return set;
         const now = blocks(state.doc, name);
-        if (sameBlocks(now, last)) {
+        if (sameBlocks(now, last) && survives(tr, last)) {
           last = now;
           return set.map(tr.mapping, tr.doc);
         }

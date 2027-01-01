@@ -12,7 +12,7 @@ import { one } from "@/modules/platform/db";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { rowRoleResolver } from "@/modules/record-access/row-access";
 import { HttpError } from "@/modules/platform/http-error";
-import { assertFieldsWritable } from "@/modules/record-access/field-access";
+import { assertFieldsWritable, ruledFields } from "@/modules/record-access/field-access";
 import { parseAliases } from "@/modules/document-model/page-aliases";
 import { clearedRequired, requiredMessage } from "@/modules/database-model/field-required";
 import type { Identity, Field, Page, Row } from "@/modules/shared/types";
@@ -195,7 +195,7 @@ export async function validateCellPatch(
   if (JSON.stringify(result).length > 200000)
     throw new HttpError(413, "Änderung zu groß.");
   // A required property keeps its value (#443) – on an existing record.
-  if (before) assertRequiredKept(fields, result, before);
+  if (before) assertRequiredKept(await ruledFields(user, page, fields), result, before);
   return result;
 }
 // The values a filtered view asks a new record for (#828, modules/database-model/filter-cells.ts),

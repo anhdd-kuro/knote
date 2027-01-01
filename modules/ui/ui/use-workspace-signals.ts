@@ -12,7 +12,7 @@ import { useEffectEvent, useState, type RefObject } from "react";
 import { CONTENT_CHANGED_EVENT } from "./content-changes";
 import { editedTimesShown, onEditedTimes } from "./edited-times";
 import { FLOWLET_LIVE_EVENT } from "./flowlet-live-event";
-import { followWorkspace, type LiveEvent } from "./workspace-live";
+import { followWorkspace, type LiveEvent, type LiveHandlers } from "./workspace-live";
 
 // The timed refresh with the live signal, and without it (as before).
 export const LIVE_REFRESH_MS = 60_000;
@@ -66,6 +66,18 @@ export const PAGE_GAP_MS = 5_000;
 // fetched last.
 export function nextAllowed(wanted: Wanted, last: { boot: number; page: number }) {
   return Math.min(wanted.boot ? last.boot + BOOT_GAP_MS : Infinity, wanted.page ? last.page + PAGE_GAP_MS : Infinity);
+}
+
+// A page opened from the offline copy hears from the service worker once the
+// server answers (public/sw.js): until then it shows the copy.
+function onServerAnswer(run: () => void) {
+  const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+  const heard = (event: MessageEvent) => {
+    if (event.data?.type === "flowplan-answered") run();
+  };
+  worker?.addEventListener("message", heard);
+  worker?.controller?.postMessage({ type: "flowplan-start" });
+  return () => worker?.removeEventListener("message", heard);
 }
 
 export function useWorkspaceSignals(
@@ -139,7 +151,7 @@ export function useWorkspaceSignals(
     });
     let first = true;
     let isLive = false;
-    const stop = followWorkspace(userId, workspaceId, {
+    const handlers: LiveHandlers = {
       message: (event) => {
         // The first "ready" is the start: the tab has just loaded everything.
         if (event.type === "ready" && first) {
@@ -192,11 +204,18 @@ export function useWorkspaceSignals(
         if (value && !isLive) myTasksChanged();
         isLive = value;
       },
+    };
+    const stop = followWorkspace(userId, workspaceId, handlers);
+    // As after a reconnect.
+    const stopAnswer = onServerAnswer(() => {
+      first = false;
+      handlers.message({ type: "ready" });
     });
     return () => {
       stopped = true;
       stop();
       stopTimes();
+      stopAnswer();
       document.removeEventListener("visibilitychange", shown);
       if (timer !== null) window.clearTimeout(timer);
       setLive(false);

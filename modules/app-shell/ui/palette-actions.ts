@@ -54,6 +54,8 @@ import {
   SidebarSimple,
   ListDashes,
   SquareSplitHorizontal,
+  ArrowsClockwise,
+  Tabs,
   TextAa,
   PencilSimple,
   BookOpen,
@@ -154,6 +156,8 @@ export function paletteActions({ screen, data, t, addPage, canCreate, newCollect
 }) {
   const paletteCommands = (query: string, paletteDecks: readonly PaletteDeck[]): CommandAction[] => {
     const openPageData = screen === "page" && data ? data : null;
+    const tabSets = { tabs, sets: boot.tabSets ?? [], workspaceId: boot.workspace.id, act };
+    const tabSetAction = (run: (m: typeof import("./tab-sets")) => void | Promise<void>) => runWorkspaceAction(import("./tab-sets").then(run));
     const commandActions: CommandAction[] = [
       // New pages only for who may make them (viewers and guests may not).
       ...(canCreate
@@ -297,6 +301,17 @@ export function paletteActions({ screen, data, t, addPage, canCreate, newCollect
             splitShown
               ? { label: t("Geteilte Ansicht schließen", "Close split view"), keywords: t("split nebeneinander zwei seiten", "split nebeneinander zwei seiten side by side two pages"), icon: SquareSplitHorizontal, run: () => tabs.closeFrame(1) }
               : { label: t("Seite daneben öffnen …", "Open a page beside it …"), keywords: t("split geteilte ansicht nebeneinander zwei seiten", "split geteilte ansicht nebeneinander zwei seiten view side by side two pages"), icon: SquareSplitHorizontal, run: () => setTimeout(openSplitSearch) },
+          ]
+        : []),
+      // Tab sets (#1961): with a single tab, without a tab bar, the only way to them.
+      ...(tabs.on
+        ? [
+            { label: t("Offene Tabs als Tab-Set speichern …", "Save open tabs as a tab set …"), keywords: t("tabs merken sitzung ansicht sichern", "tabs merken sitzung ansicht sichern remember session layout"), icon: Tabs, run: () => tabSetAction((m) => m.saveTabSet(tabSets)) },
+            ...tabSets.sets.map((set) => ({ label: t(`Tab-Set öffnen: ${set.name}`, `Open tab set: ${set.name}`), keywords: "tabs wechseln switch", icon: Tabs, run: () => tabSetAction((m) => m.openTabSet(tabSets, set)) })),
+            // Renaming and deleting are in the button's menu only.
+            ...tabSets.sets
+              .filter((set) => set.id === tabs.tabSet)
+              .map((set) => ({ label: t(`Tab-Set aktualisieren: ${set.name}`, `Update tab set: ${set.name}`), keywords: "tabs offene übernehmen open", icon: ArrowsClockwise, run: () => tabSetAction((m) => m.updateTabSet(tabSets, set)) })),
           ]
         : []),
       ...(openPageData

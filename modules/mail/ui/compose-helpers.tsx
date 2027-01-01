@@ -15,6 +15,7 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { concernsPages } from "@/modules/ui/live-reload";
 import { Select } from "@/modules/ui/ui/select";
 import type { JsonMembers } from "@/modules/shared/json-value";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { api } from "@/modules/ui/ui/ui";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -164,6 +165,18 @@ export function SnippetsEditor() {
       .catch((e) => setError(mailErrorText(e, t, ctx.boot)));
   };
   const snippets = snapshot.snippets;
+  const remove = async (snippet: MailSnippet) => {
+    const index = snippets.findIndex((x) => x.id === snippet.id);
+    try {
+      await runtime.update((c) => ({ ...c, snippets: c.snippets.filter((x) => x.id !== snippet.id) }));
+      if (editing?.id === snippet.id) setEditing(null);
+      showUndo(t(`Textbaustein „${snippet.name}“ gelöscht.`, `Text snippet “${snippet.name}” deleted.`), () =>
+        runtime.update((c) => ({ ...c, snippets: [...c.snippets.slice(0, index), snippet, ...c.snippets.slice(index)] })).catch((e) => ctx.notifyError(mailErrorText(e, t, ctx.boot))),
+      );
+    } catch (e) {
+      setError(mailErrorText(e, t, ctx.boot));
+    }
+  };
   return (
     <div className="mail-snippets">
       {snippets.length > 0 && (
@@ -174,7 +187,7 @@ export function SnippetsEditor() {
               {s.subject && <span className="mail-snippets-kind">{t("Vorlage", "Template")}</span>}
               <span className="muted mail-snippets-text">{s.text.replace(/\s+/g, " ").slice(0, 60)}</span>
               <IconButton size="sm" label={t(`„${s.name}“ bearbeiten`, `Edit “${s.name}”`)} icon={<PencilSimple size={14} />} onClick={() => setEditing(s)} />
-              <IconButton size="sm" label={t(`„${s.name}“ löschen`, `Delete “${s.name}”`)} icon={<Trash size={14} />} onClick={() => save(snippets.filter((x) => x.id !== s.id))} />
+              <IconButton size="sm" label={t(`„${s.name}“ löschen`, `Delete “${s.name}”`)} icon={<Trash size={14} />} onClick={() => remove(s)} />
             </li>
           ))}
         </ul>

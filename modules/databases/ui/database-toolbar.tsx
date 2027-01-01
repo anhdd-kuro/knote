@@ -43,6 +43,7 @@ import {
 } from "@/modules/database-model/database-filters";
 import { canGroupField } from "@/modules/database-model/database-groups";
 import { filterSentence } from "@/modules/database-model/database-phone";
+import { recordNames } from "@/modules/database-model/rollup-records";
 import {
   filterChipLabel,
   groupChipLabel,
@@ -92,6 +93,7 @@ export function DatabaseToolbarChips<Result, FilterResult>({
   onFilterOpenChange,
   filterSeed,
   me,
+  partial,
 }: {
   view: View;
   fields: Field[];
@@ -135,6 +137,8 @@ export function DatabaseToolbarChips<Result, FilterResult>({
   filterSeed?: string;
   // The reader: "Ich" in person filters (modules/database-model/me-filter.ts).
   me?: string;
+  // Only some of the records are loaded (a large database).
+  partial?: boolean;
 }) {
   const t = useT();
   const filter = filterChipLabel(view, t),
@@ -183,6 +187,7 @@ export function DatabaseToolbarChips<Result, FilterResult>({
             relatedSchemas={relatedSchemas}
             members={members}
             me={me}
+            partial={partial}
             editable={editable}
             save={saveFilters}
             seed={filterSeed}
@@ -267,10 +272,10 @@ export function DatabaseToolbarChips<Result, FilterResult>({
 }
 
 // The filters with an empty condition on the property a "Filter" named.
-function seededFilters(base: FilterGroup, seed: string | undefined, fields: Field[], editable: boolean): FilterGroup {
+function seededFilters(base: FilterGroup, seed: string | undefined, fields: Field[], editable: boolean, relatedSchemas?: Record<string, Field[]>): FilterGroup {
   const field = seed ? fields.find((f) => f.id === seed) : undefined;
   if (!editable || !field || hasNestedFilterGroups(base) || base.rules.some((rule) => rule.kind === "condition" && rule.field === field.id)) return base;
-  return withStartCondition(base, fields, field.id);
+  return withStartCondition(base, fields, field.id, relatedSchemas);
 }
 
 // The filter conditions of a view as the person edits them: changes show at
@@ -278,12 +283,12 @@ function seededFilters(base: FilterGroup, seed: string | undefined, fields: Fiel
 // away). A change that arrives from elsewhere replaces the draft unless
 // something is waiting to be saved. A column menu's "Filter" (`seed`) starts
 // with a condition on that property, saved once it is edited (#1793).
-function useFilterDraft<Result>(view: View, save: (group: FilterGroup) => Promise<Result>, seeding: { seed?: string; fields: Field[]; editable: boolean }) {
-  const { seed, fields, editable } = seeding;
+function useFilterDraft<Result>(view: View, save: (group: FilterGroup) => Promise<Result>, seeding: { seed?: string; fields: Field[]; editable: boolean; relatedSchemas?: Record<string, Field[]> }) {
+  const { seed, fields, editable, relatedSchemas } = seeding;
   const remote = JSON.stringify(effectiveFilterGroup(view));
   const [initial] = useState(() => {
     const base: FilterGroup = JSON.parse(remote);
-    const draft = seededFilters(base, seed, fields, editable);
+    const draft = seededFilters(base, seed, fields, editable, relatedSchemas);
     return { draft, seeded: draft !== base };
   });
   const [draft, setDraft] = useState<FilterGroup>(initial.draft);
@@ -307,12 +312,12 @@ function useFilterDraft<Result>(view: View, save: (group: FilterGroup) => Promis
     if (!dirty.current || !edited.current) {
       // An untouched seeded condition stays at the end of the new filters.
       const stored: FilterGroup = JSON.parse(remote);
-      const next = dirty.current ? seededFilters(stored, seed, fields, editable) : stored;
+      const next = dirty.current ? seededFilters(stored, seed, fields, editable, relatedSchemas) : stored;
       dirty.current = next !== stored;
       latest.current = next;
       setDraft(next);
     }
-  }, [remote, save, editable, seed, fields]);
+  }, [remote, save, editable, seed, fields, relatedSchemas]);
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -364,6 +369,7 @@ export function FilterChipBody<Result>({
   phone,
   me,
   seed,
+  partial,
 }: {
   view: View;
   fields: Field[];
@@ -381,9 +387,10 @@ export function FilterChipBody<Result>({
   // its sentence, "Zurücksetzen" and "Fertig" at the sheet's foot.
   phone?: { onDone: () => void };
   me?: string;
+  partial?: boolean;
 }) {
   const t = useT();
-  const { draft, change, seededIndex } = useFilterDraft(view, save, { seed, fields, editable });
+  const { draft, change, seededIndex } = useFilterDraft(view, save, { seed, fields, editable, relatedSchemas });
   const zones = useTimeZones();
   const filterNow = useFilterClock(
     hasRelativeFilters(draft) || hasClockFormulas(fields, relatedSchemas),
@@ -492,7 +499,7 @@ export function FilterChipBody<Result>({
           return (
             <div key={index} role="group" aria-label={label} className="phone-condition flex flex-col [background:var(--bg)] overflow-hidden">
               <div className="phone-condition-head flex items-center gap-fixed-8 min-h-fixed-48 p-[theme(--spacing-fixed-2)_theme(--spacing-fixed-4)_theme(--spacing-fixed-2)_theme(--spacing-fixed-14)] [border-bottom:theme(--spacing-fixed-1)_solid_color-mix(in_srgb,_var(--border)_80%,_transparent)]">
-                <strong>{filterSentence({ index, field: node.field, condition: node }, fields, t, members)}</strong>
+                <strong>{filterSentence({ index, field: node.field, condition: node }, fields, t, members, recordNames(node.field, { fields, related, schemas: relatedSchemas }, t))}</strong>
                 {removeButton}
               </div>
               <div className="chip-condition">
@@ -500,7 +507,9 @@ export function FilterChipBody<Result>({
                   compact
                   node={node}
                   fields={fields}
+                  rows={partial ? null : rows}
                   related={related}
+                  relatedSchemas={relatedSchemas}
                   members={members}
                   zones={zones}
                   filterNow={filterNow}
@@ -521,7 +530,9 @@ export function FilterChipBody<Result>({
               compact
               node={node}
               fields={fields}
+              rows={partial ? null : rows}
               related={related}
+              relatedSchemas={relatedSchemas}
               members={members}
               zones={zones}
               filterNow={filterNow}
@@ -556,7 +567,7 @@ export function FilterChipBody<Result>({
             type="button"
             className="phone-add-condition flex items-center justify-center gap-fixed-8 min-h-fixed-48"
             disabled={!editable || draft.rules.length + 1 >= MAX_FILTER_NODES}
-            onClick={() => change({ ...draft, rules: [...draft.rules, newFilterCondition(fields)] })}
+            onClick={() => change({ ...draft, rules: [...draft.rules, newFilterCondition(fields, relatedSchemas)] })}
           >
             <Plus size={16} />
             {t("Bedingung hinzufügen", "Add condition")}
@@ -573,7 +584,7 @@ export function FilterChipBody<Result>({
           type="button"
           className="button compact"
           disabled={!editable || draft.rules.length + 1 >= MAX_FILTER_NODES}
-          onClick={() => change({ ...draft, rules: [...draft.rules, newFilterCondition(fields)] })}
+          onClick={() => change({ ...draft, rules: [...draft.rules, newFilterCondition(fields, relatedSchemas)] })}
         >
           <Plus size={14} />
           {t("Bedingung hinzufügen", "Add condition")}
@@ -618,6 +629,7 @@ export function FilterChipRow<Result>({
   onPickerOpenChange,
   me,
   seed,
+  partial,
   onSeedUsed,
 }: {
   view: View;
@@ -636,10 +648,11 @@ export function FilterChipRow<Result>({
   // A column menu's "Filter": the row shows a condition on that property
   // with its panel open. `onSeedUsed`: the row that used it went away.
   seed?: string;
+  partial?: boolean;
   onSeedUsed?: () => void;
 }) {
   const t = useT();
-  const { draft, change, seededIndex } = useFilterDraft(view, save, { seed, fields, editable });
+  const { draft, change, seededIndex } = useFilterDraft(view, save, { seed, fields, editable, relatedSchemas });
   // The condition whose panel is open (its place in the list).
   const [openRule, setOpenRule] = useState<number | null>(seededIndex >= 0 ? seededIndex : null);
   // The seed is spent once the row goes (another view, the row hidden):
@@ -684,7 +697,7 @@ export function FilterChipRow<Result>({
         draft.rules.map((node, index) => {
           if (node.kind !== "condition") return null;
           const field = fields.find((f) => f.id === node.field);
-          const sentence = filterSentence({ index, field: node.field, condition: node }, fields, t, members);
+          const sentence = filterSentence({ index, field: node.field, condition: node }, fields, t, members, recordNames(node.field, { fields, related, schemas: relatedSchemas }, t));
           return (
             <ChipPopover
               key={index}
@@ -718,6 +731,8 @@ export function FilterChipRow<Result>({
                       compact
                       node={node}
                       fields={fields}
+                      rows={partial ? null : rows}
+                      relatedSchemas={relatedSchemas}
                       related={related}
                       members={members}
                       zones={zones}
@@ -780,7 +795,7 @@ export function FilterChipRow<Result>({
                   const field = fields.find((f) => f.id === id);
                   if (!field) return;
                   close();
-                  change({ ...draft, rules: [...draft.rules, newFilterCondition([field])] });
+                  change({ ...draft, rules: [...draft.rules, newFilterCondition(fields, relatedSchemas, field.id)] });
                   setOpenRule(draft.rules.length);
                 }}
               />

@@ -13,10 +13,10 @@ import type { onBus } from "../modules/platform/cluster/bus";
 import type { Identity } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-workspace-live-"));
-const { id, run } = await import("../modules/platform/db");
+const { id, one, run, tableColumns } = await import("../modules/platform/db");
 const { bootstrap, command } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
-const { tick, pagesChanged } = await import("../modules/workspaces/workspace-live");
+const { tick, pagesChanged, EDITS_GAP_MS } = await import("../modules/workspaces/workspace-live");
 const { watchWorkspace } = await import("../modules/app-shell/watch-workspace");
 const { documentChanged } = await import("../modules/document-model/document-live");
 const { database } = await import("../modules/platform/db-driver");
@@ -148,6 +148,71 @@ test("the tree: a new page, a rename, a permission", async () => {
   await run("DELETE FROM grants WHERE resource_id=? AND user_id=?", secret, member.id);
   await settle(each(heard(memberTab, "tree"), heard(otherTab, "tree")));
   for (const t of [ownerTab, memberTab, otherTab]) t.take();
+});
+
+test("the tree: text being written says so at once, then every half a minute; a rename in between at once", async (t) => {
+  await drain();
+  const page = await create({ title: "Wird geschrieben" });
+  await drain();
+  const skip = (ms: number) => t.mock.timers.setTime(Date.now() + ms);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const rounds = async () => {
+    for (let ran = 0; ran < 3; ) {
+      await new Promise((r) => setTimeout(r, 5));
+      if (await tick()) ran++;
+    }
+  };
+  // One change of the time of the last edit alone, as every save makes it.
+  let second = 0;
+  const edit = async () => {
+    await run("UPDATE pages SET updated_at=? WHERE id=?", `2031-01-01 00:00:${String(second++).padStart(2, "0")}`, page);
+    await rounds();
+    return parts(memberTab.take());
+  };
+  // The new page above was heard of: the gap counts from there.
+  assert.deepEqual(await edit(), ["contents", "pages"], "content is announced immediately, the tree waits");
+  skip(EDITS_GAP_MS);
+  await rounds();
+  assert.deepEqual(parts(memberTab.take()), ["tree"], "heard once the gap is over, without another change");
+  assert.deepEqual(await edit(), ["contents", "pages"]);
+  skip(EDITS_GAP_MS - 5_000);
+  assert.deepEqual(await edit(), ["contents", "pages"]);
+  // A rename does not wait, and what was edited before is told with it.
+  await run("UPDATE pages SET title=? WHERE id=?", "Fertig", page);
+  await rounds();
+  assert.deepEqual(parts(memberTab.take()), ["tree"]);
+  skip(EDITS_GAP_MS);
+  await rounds();
+  assert.deepEqual(parts(memberTab.take()), [], "nothing left to tell");
+  // After a quiet time the first edit is heard at once; of another instance too.
+  assert.deepEqual(await edit(), ["tree"]);
+  skip(EDITS_GAP_MS);
+  await rounds();
+  for (const handler of workspaceHandlers()) handler({ trees: [], edits: [wid], people: [], pages: [] }, "other-instance");
+  await rounds();
+  assert.deepEqual(parts(memberTab.take()), ["tree"]);
+  assert.deepEqual(otherTab.take(), [], "not another workspace's tabs");
+  ownerTab.take();
+});
+
+test("every column of a page but the time of its last change moves the tree", async () => {
+  const version = async () => (await one<{ version: number }>("SELECT version FROM cache_versions WHERE name=?", `tree:${wid}`))?.version;
+  // K-Note compares the old and new values. An UPDATE writing the same
+  // value therefore says nothing about whether a column is watched.
+  const changes: Record<string, string | number> = {
+    workspace_id: other, space_id: privateSpace, parent_id: tasks, created_by: owner.id,
+    position: 1, locked: 1, full_width: 1, cover_position: 25, synced: 1, review_every_days: 1,
+    caption_numbers: 1, seq: -1, full_width_below: 1,
+  };
+  for (const column of await tableColumns("pages")) {
+    const page = id();
+    await run("INSERT INTO pages(id,workspace_id,space_id,title) VALUES(?,?,?,?)", page, wid, team, "Spalten");
+    const before = await version();
+    const value = changes[column] ?? id();
+    await run(`UPDATE pages SET ${column}=? WHERE id=?`, value, page);
+    assert.equal((await version()) !== before, column !== "updated_at", column);
+    await run("DELETE FROM pages WHERE id=?", column === "id" ? value : page);
+  }
 });
 
 test("the tree: a space moved, renamed or given another icon (schema 118)", async () => {

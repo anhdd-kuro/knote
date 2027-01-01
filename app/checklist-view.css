@@ -66,8 +66,10 @@
   font: inherit;
   cursor: pointer;
 }
-.checklist-title:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .checklist-title:hover {
+    background: var(--hover);
+  }
 }
 .checklist-item-done .checklist-title-text {
   color: var(--muted);
@@ -100,8 +102,10 @@
   font-size: var(--text-sm);
   cursor: pointer;
 }
-.checklist-done-toggle:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .checklist-done-toggle:hover {
+    color: var(--text);
+  }
 }
 .checklist-no-rule p,
 .checklist-empty {

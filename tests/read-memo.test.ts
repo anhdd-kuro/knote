@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { sqliteOnly } from "./helpers/backend";
+import { onPostgres, sqliteOnly } from "./helpers/backend";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,11 +8,16 @@ import { DatabaseSync } from "node:sqlite";
 import type { Identity, Page } from "../modules/shared/types";
 import { createdResult } from "./helpers/created-result";
 process.env.FLOWPLAN_DATA_DIR = mkdtempSync(join(tmpdir(), "flowplan-read-memo-"));
-const { one, run, id, transaction, writeGeneration } = await import("../modules/platform/db");
+const { one, run, id, lockFor, transaction, writeGeneration } = await import("../modules/platform/db");
+const { database } = await import("../modules/platform/db-driver");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { command, bootstrap } = await import("../modules/api/api");
 const { pageRole, requirePage } = await import("../modules/workspaces/permissions");
 const { withReadMemo, memoized } = await import("../modules/platform/read-memo");
+const { instanceSettings, saveInstanceSettings } = await import("../modules/instance/instance-settings");
+const { instanceAiSettings, userAiSettings } = await import("../modules/ai/settings");
+const { storedWorkspaceModules } = await import("../modules/feature-modules/workspace-modules");
+const { statementsOf } = await import("./helpers/statement-log");
 
 // Permission lookups are remembered within a request or command until the
 // next write (modules/platform/read-memo.ts) – never across requests, never past a
@@ -120,5 +125,63 @@ test("a command that shares a page checks the new rights within itself", async (
     copy.title = "verändert";
     copy.parent_id = null;
     assert.equal((await requirePage(owner, secret)).title, "Geheim");
+  });
+});
+
+test("the settings of the instance and the AI are read once per request, anew after a write", async () => {
+  await saveInstanceSettings({ name: "Vorher" });
+  await withReadMemo(async () => {
+    const reads = async (fn: () => Promise<unknown>) => (await statementsOf(fn)).statements.filter((s) => /FROM (instance_settings|ai_instance|ai_user_settings|workspaces w LEFT JOIN)/.test(s)).length;
+    const ask = async () => {
+      const [name, modules] = [(await instanceSettings()).name, (await storedWorkspaceModules(wid)).off];
+      await instanceAiSettings();
+      await userAiSettings(owner.id);
+      return { name, modules };
+    };
+    assert.equal(await reads(ask), 4);
+    assert.equal(await reads(ask), 0);
+    // The person's and the workspace's rows by their keys.
+    assert.equal(await reads(() => userAiSettings(member.id)), 1);
+    await saveInstanceSettings({ name: "Nachher" });
+    await run("UPDATE workspaces SET modules_off=? WHERE id=?", JSON.stringify(["whiteboards"]), wid);
+    const now = await ask();
+    assert.equal(now.name, "Nachher");
+    assert.ok(now.modules.includes("whiteboards"));
+    await run("UPDATE workspaces SET modules_off=NULL WHERE id=?", wid);
+  });
+  // Outside a request every use reads.
+  assert.equal((await statementsOf(async () => (await instanceSettings(), await instanceSettings()))).statements.length, 2);
+});
+
+test("the bootstrap reads no settings twice", async () => {
+  const { statements } = await statementsOf(() => withReadMemo(() => bootstrap(owner, wid)));
+  for (const table of ["instance_settings", "ai_instance", "ai_user_settings"]) assert.ok(statements.filter((s) => s.includes(` FROM ${table}`)).length <= 1, table);
+});
+
+test("a lookup still running when something is written is not remembered", async () => {
+  await withReadMemo(async () => {
+    let finish!: () => void;
+    const slow = memoized("race", () => new Promise<string>((resolve) => (finish = () => resolve("before"))));
+    await new Promise((resolve) => setImmediate(resolve));
+    await run("UPDATE pages SET title=title WHERE id=?", pageId);
+    await memoized("other", () => 1);
+    finish();
+    assert.equal(await slow, "before");
+    assert.equal(await memoized("race", () => "after"), "after");
+  });
+});
+
+test("PostgreSQL: after waiting for a lock everything is read anew", { skip: !onPostgres && "a lock of another instance" }, async () => {
+  await withReadMemo(async () => {
+    for (const lock of [() => lockFor("memo-test"), () => one("SELECT id FROM pages WHERE id=? FOR UPDATE", pageId)])
+      await transaction(async () => {
+        let calls = 0;
+        await memoized("locked", () => ++calls);
+        await lock();
+        assert.equal(await memoized("locked", () => ++calls), 2);
+      });
+    let calls = 0;
+    await memoized("lock option", () => ++calls);
+    await database().tx(async () => assert.equal(await memoized("lock option", () => ++calls), 2), { lock: "memo-test" });
   });
 });

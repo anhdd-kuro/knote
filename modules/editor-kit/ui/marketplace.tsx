@@ -14,17 +14,20 @@
 //     shows what an import would create; also for `.flowplan-template`
 //     files (openTemplateFile).
 //
-// The instance never contacts the marketplace: everything goes through
-// this browser.
+// Templates never go through the instance: everything between it and the
+// marketplace is this browser (the server only looks for newer versions of
+// Flowlets when asked, modules/flowlets/flowlet-updates.ts).
 import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { DownloadSimple, PaperPlaneTilt, PlugsConnected, Storefront, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { Modal } from "@/modules/ui/ui/ui";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { Select } from "@/modules/ui/ui/select";
 import { showToast } from "@/modules/ui/ui/toast";
 import { checkEditorResponse, editorFailure } from "./editor-refusal";
 import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
+import { flowletsChanged } from "@/modules/ui/ui/flowlet-editor-open";
 import { templateCategoryLabels, templateCategoryIds } from "@/modules/platform/template-categories";
 import {
   MAX_PACKAGE_BYTES,
@@ -34,6 +37,7 @@ import {
   instanceReady,
   isImportHash,
   isSubmitReady,
+  packageFile,
   packageFileName,
   packageMessage,
   packageTitle,
@@ -350,6 +354,7 @@ function PublishForm({ config, source, onClose }: { config: MarketplaceClientCon
   }
 
   const fields = { titleDe, titleEn, summaryDe, summaryEn, category, tags, language };
+  const changed = useChanged(fields, !!draft);
   const meta = () => publishMeta(fields);
   const title = packageTitle(language, { de: titleDe, en: titleEn });
   async function build() {
@@ -534,7 +539,7 @@ function PublishForm({ config, source, onClose }: { config: MarketplaceClientCon
                 )
               : t("Zugangsdaten, Läufe und Webhook-Adressen kommen nie mit.", "Credentials, runs and webhook addresses are never included.");
   return (
-    <Modal open onClose={onClose} title={t("Im Marketplace veröffentlichen", "Publish to the marketplace")} subtitle={kindLabel(source.kind, t)} sheet>
+    <Modal open onClose={onClose} dirty={changed && !["sent", "file", "submitted"].includes(sending.step)} title={t("Im Marketplace veröffentlichen", "Publish to the marketplace")} subtitle={kindLabel(source.kind, t)} sheet>
       {loadError ? (
         <>
           <p className={ERROR} role="alert">
@@ -758,6 +763,13 @@ const FILE_EVENT = "flowplan:marketplace-file";
 export function openTemplateFile(file: File) {
   window.dispatchEvent(new CustomEvent(FILE_EVENT, { detail: file }));
 }
+// Gets the newest version of a template from the marketplace and opens its
+// preview, as "In Flowplan öffnen" there does.
+export async function openFromMarketplace(config: MarketplaceClientConfig, slug: string) {
+  const response = await fetch(`${config.origin}/api/templates/${encodeURIComponent(slug)}/download?via=open`, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+  if (!response.ok) throw new Error(`Marketplace: ${response.status}`);
+  openTemplateFile(new File([await response.blob()], `${slug}.flowplan-template`, { type: "application/zip" }));
+}
 export function TemplateFileButton({ config, className = "button compact" }: { config?: MarketplaceClientConfig | null; className?: string }) {
   const t = useT();
   if (!config) return null;
@@ -933,6 +945,34 @@ export function MarketplaceReceiver({ config, boot, onSwitchWorkspace, onImporte
     };
   }, [config, t]);
 
+  // A package dropped anywhere in the app opens the same preview. Fields that
+  // send files on (`data-takes-files`: chat, mail, comments, the import)
+  // keep it as a file.
+  const drops = !!config && signedIn && !guest;
+  useSubscription(() => {
+    if (!drops) return () => {};
+    // Without this the browser opens the file where nothing takes one.
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const drop = (event: DragEvent) => {
+      const file = packageFile(event.dataTransfer?.files ?? []);
+      const target = event.target instanceof Element ? event.target : null;
+      if (!file || target?.closest("[data-takes-files]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      // What marked itself as a place to drop on lets go of the mark.
+      for (const type of ["dragleave", "dragend"]) target?.dispatchEvent(new DragEvent(type, { bubbles: true, dataTransfer: event.dataTransfer }));
+      openTemplateFile(file);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop, true);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop, true);
+    };
+  }, [drops]);
+
   if (!config) return null;
   if (!signedIn)
     return received !== null || rejected ? (
@@ -1078,6 +1118,7 @@ function ImportDialog({
                 : t("Vorlage übernommen.", "Template taken over."),
         tone: "info",
       });
+      if (result.kind === "flowlet") flowletsChanged();
       await onClose({ kind: result.kind, pageId: result.pageId });
     });
   }

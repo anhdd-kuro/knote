@@ -6,9 +6,10 @@ import { z } from "zod";
 import { newTimeRefused, validDateValue } from "@/modules/shared/date-values";
 import { isCellText } from "./empty-value";
 import type { Field, Row } from "@/modules/shared/types";
-import { isRequired } from "./field-required";
-import { richAnswerEmpty, richTarget } from "./form-rich-text";
-import { isQuestion, questionFields, surveyLogic, surveySchema, validateSurvey } from "./survey";
+import { richAnswerEmpty, richTarget, plainRichAnswers } from "./form-rich-text";
+import { isQuestion, questionFields, surveyLogic, surveySchema, validateSurvey, type Survey } from "./survey";
+import { alwaysRequired, isConditional, requiredIn, settledRules } from "./field-required";
+import { withDefaults } from "./field-defaults";
 import { conditionSchema, evaluateLogic, validRedirect, type Condition, type LogicItem } from "./form-logic";
 import { cleanSuggestionList, SUGGESTION_LIST_ITEM_MAX, SUGGESTION_LIST_MAX } from "./form-suggestion-list";
 // Text blocks and page breaks between the questions of an ordinary form:
@@ -185,8 +186,15 @@ export const FORM_TOTAL_BYTES = 25 * 1024 * 1024;
 // required questions in every form and survey that asks them – on top of
 // the form's own "Pflichtfeld" ticks, which stay as they are. Applied where
 // a form is shown and checked, never to the stored settings.
-export function withRequiredProperties<T extends FormConfig>(fields: Field[], config: T): T {
-  const required = fields.filter(isRequired).map((f) => f.id);
+// Those required only under conditions (#1953) join in while the answers
+// given so far (`values`) match; without `values` they stay out. The answers
+// are judged as the record will hold them: numbers read, formatting left
+// out, nothing from questions the form's own logic hides, defaults added.
+// `fields`: with the rules formRules() gives.
+export function withRequiredProperties<T extends FormConfig>(fields: Field[], config: T, values?: Row["cells"], internal = false): T {
+  const conditional = values ? fields.filter(isConditional) : [];
+  const cells = conditional.length ? answeredCells(fields, config, values!, internal) : {};
+  const required = [...fields.filter(alwaysRequired), ...conditional.filter((f) => requiredIn(f, cells, fields))].map((f) => f.id);
   if (!required.length) return config;
   const ids = new Set(required);
   return {
@@ -202,6 +210,34 @@ export function withRequiredProperties<T extends FormConfig>(fields: Field[], co
           },
         }),
   };
+}
+// A survey's questions the same way (its form has them all from the survey).
+export function surveyRequired(survey: Survey, fields: Field[], values: Row["cells"]): Survey {
+  if (!fields.some(isConditional)) return survey;
+  return withRequiredProperties(fields, { ...formConfigSchema.parse({}), survey: { ...survey, enabled: true } }, values).survey!;
+}
+function answeredCells(fields: Field[], config: FormConfig, values: Row["cells"], internal: boolean) {
+  const { hiddenFields } = formLogic(fields, config, values, internal);
+  const cells = plainRichAnswers(fields, config, values);
+  for (const f of fields) {
+    // An answer for the record's document leaves its property empty.
+    if (hiddenFields.has(f.id) || richTarget(f, config) === "document") delete cells[f.id];
+    else if (f.type === "number") {
+      const value = cells[f.id];
+      if (isCellText(value)) cells[f.id] = parseNumber(value) ?? null;
+    }
+  }
+  return withDefaults(fields.map((f) => (f.required ? { ...f, required: undefined } : f)), cells, { creator: null });
+}
+// The properties with the rules a form follows (#1953): a condition on one
+// it does not ask is answered by the value the record will get there, so
+// what is left names only questions of the form (modules/database-model/field-required.ts
+// settledRules). `askable`: the ones a form may ask at all.
+export function formRules(fields: Field[], config: FormConfig, internal = false, askable: (field: Field) => boolean = () => true): Field[] {
+  if (!fields.some((f) => f.requiredWhen)) return fields;
+  const inSurvey = config.survey?.enabled ? new Set(config.survey.items.filter(isQuestion).flatMap(questionFields)) : null;
+  const asked = orderedFormFields(fields, config, internal).filter((f) => askable(f) && (!inSurvey || inSurvey.has(f.id)));
+  return settledRules(fields, new Set(asked.map((f) => f.id)), withDefaults(fields, {}, { creator: null }));
 }
 // People and relations reveal members and records, so only forms restricted
 // to workspace members ask for them.

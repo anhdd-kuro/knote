@@ -22,7 +22,9 @@
 // once to the server and is dropped from memory when it was accepted; a
 // CalDAV account this wizard connected is disconnected again when it is
 // left without finishing. Saving the view's sync is calendarSync.map, then
-// a first run.
+// a first run on the server: the last view shows how far it is and may be
+// closed.
+import { useSubscription } from "@/modules/ui/ui/effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -64,14 +66,16 @@ import {
   type CalendarStep,
   type KindTile,
 } from "@/modules/calendar/calendar-connect";
+import { serverMessage } from "@/modules/i18n/server-message";
 import type { Field, View } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
 import { ConfirmButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { api, ApiError, friendlyError } from "@/modules/ui/ui/ui";
+import { api, ApiError, friendlyError, reportError } from "@/modules/ui/ui/ui";
 import { Select } from "@/modules/ui/ui/select";
 import { showToast } from "@/modules/ui/ui/toast";
 import { StepDialog, type StepDialogStep } from "@/modules/ui/ui/step-dialog";
+import { SyncProgress, useSyncFollow, type SyncBefore } from "./calendar-sync-status";
 import { CALENDAR_CHANGED_EVENT, type ConnectCalendar } from "./calendar-wizard-event";
 import { CALENDAR_COLOR } from "./device-calendars-settings";
 import "@/modules/calendar/ui/scheduling-wizards.css";
@@ -375,27 +379,16 @@ export function CalendarWizard({
       return;
     }
     finished.current = true;
-    let first = "";
+    let before: SyncBefore | null = null,
+      failed = "";
     try {
-      await api("/api/calendar-sync/run", { id: saved.id });
+      before = await api<SyncBefore>("/api/calendar-sync/run", { id: saved.id });
     } catch (e) {
-      first = friendlyError(e instanceof ApiError || e instanceof TypeError ? e : undefined);
+      failed = friendlyError(e instanceof ApiError || e instanceof TypeError ? e : undefined);
     }
     setBusy(false);
     showToast({ text: t("Kalender verbunden.", "Calendar connected.") });
-    setDone(
-      <DoneView onDone={close} failed={first}>
-        {first
-          ? t(
-              `Verbunden – die erste Synchronisierung ist fehlgeschlagen. K-Note versucht es alle ${SYNC_INTERVAL_MIN} Minuten wieder; den Stand siehst du in der Datenbank unter „Kalender-Sync“.`,
-              `Connected – the first sync failed. K-Note tries again every ${SYNC_INTERVAL_MIN} minutes; the database's “Calendar sync” shows where it stands.`,
-            )
-          : t(
-              `Verbunden und synchronisiert. Ab jetzt alle ${SYNC_INTERVAL_MIN} Minuten in beide Richtungen; beenden kannst du es in der Datenbank unter „Kalender-Sync“ oder in den Einstellungen.`,
-              `Connected and synced. From now on every ${SYNC_INTERVAL_MIN} minutes both ways; end it in the database's “Calendar sync” or in the settings.`,
-            )}
-      </DoneView>,
-    );
+    setDone(<FirstSync id={saved.id} before={before} failed={failed} onDone={() => void close()} />);
   };
 
   const calendarName = draft.icalName.trim() || testedNow(tested, draft)?.name || "";
@@ -971,13 +964,61 @@ function Choices({
   );
 }
 
-function DoneView({ children, failed, onDone }: { children: ReactNode; failed?: string; onDone: () => void }) {
+// The first sync after connecting, as the server goes through it; `before`:
+// the state it started from, null when it did not start.
+function FirstSync({ id, before, failed, onDone }: { id: string; before: SyncBefore | null; failed: string; onDone: () => void }) {
+  const t = useT();
+  const [status, setStatus] = useState<CalendarSyncStatus | null>(null);
+  const [end, setEnd] = useState<{ failed: boolean; error: string } | null>(before ? null : { failed: true, error: failed });
+  const load = useCallback(
+    () =>
+      api<CalendarSyncStatus>("/api/calendar-sync/status")
+        .then((s) => (setStatus(s), s))
+        .catch(() => null),
+    [],
+  );
+  const follow = useSyncFollow(status, load);
+  useSubscription(() => {
+    let stopped = false;
+    if (before) follow(id, before).then((r) => {
+      if (!stopped && r) setEnd({ failed: r.end === "failed", error: r.error ? serverMessage(r.error) : "" });
+    }).catch(reportError);
+    return () => {
+      stopped = true;
+    };
+  }, [before, follow, id]);
+  if (!end)
+    return (
+      <DoneView onDone={onDone} progress={<SyncProgress syncing={status?.mappings.find((m) => m.id === id)?.syncing} />}>
+        {t(
+          "Verbunden. Die erste Synchronisierung läuft. Du kannst das Fenster schließen, sie geht dann weiter.",
+          "Connected. The first sync is running. You can close this window and it carries on.",
+        )}
+      </DoneView>
+    );
+  return (
+    <DoneView onDone={onDone} failed={end.error}>
+      {end.failed
+        ? t(
+            `Verbunden – die erste Synchronisierung ist fehlgeschlagen. K-Note versucht es alle ${SYNC_INTERVAL_MIN} Minuten wieder; den Stand siehst du in der Datenbank unter „Kalender-Sync“.`,
+            `Connected – the first sync failed. K-Note tries again every ${SYNC_INTERVAL_MIN} minutes; the database's “Calendar sync” shows where it stands.`,
+          )
+        : t(
+            `Verbunden und synchronisiert. Ab jetzt alle ${SYNC_INTERVAL_MIN} Minuten in beide Richtungen; beenden kannst du es in der Datenbank unter „Kalender-Sync“ oder in den Einstellungen.`,
+            `Connected and synced. From now on every ${SYNC_INTERVAL_MIN} minutes both ways; end it in the database's “Calendar sync” or in the settings.`,
+          )}
+    </DoneView>
+  );
+}
+
+function DoneView({ children, progress, failed, onDone }: { children: ReactNode; progress?: ReactNode; failed?: string; onDone: () => void }) {
   const t = useT();
   return (
     <div className="wizard-created display-grid gap-fixed-12">
       <p>
         <CheckCircle className="mt-0.5 flex-none" size={20} weight="fill" aria-hidden /> {children}
       </p>
+      {progress}
       {failed && (
         <p className="step-dialog-failed m-0 py-fixed-10 px-fixed-12 bg-danger-soft text-danger text-sm-plus flex items-start gap-2" role="alert">
           {failed}

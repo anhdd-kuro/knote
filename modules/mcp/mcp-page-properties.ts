@@ -18,7 +18,8 @@ import { splitFrontmatter, toFrontmatter, type Frontmatter } from "@/modules/sha
 import { englishMessage } from "@/modules/i18n/i18n-errors";
 import { cleanTagName, isComputedProperty, type PagePropertyDef } from "@/modules/shared/page-properties";
 import { foldName } from "@/modules/shared/fold-name";
-import { canCreateTags, contextProperties, contextTags, frontmatterMeta, memberByName, metaFrontmatter, pageTagNames, parsePropertyValue } from "@/modules/documents/page-properties-server";
+import { canCreateTags, contextProperties, contextTags, frontmatterMeta, memberByName, metaFrontmatter, pageTagNames, parsePropertyValue, pageMeta, pageValue } from "@/modules/documents/page-properties-server";
+import { recordsByName } from "@/modules/documents/page-property-links";
 import type { Identity, Page } from "@/modules/shared/types";
 
 type Place = Pick<Page, "id" | "workspace_id" | "space_id" | "title">;
@@ -29,6 +30,7 @@ const available = (defs: PagePropertyDef[]) =>
     name: d.name,
     type: d.type,
     ...(!!d.options.length && { options: d.options }),
+    ...(d.type === "relation" && d.relationPage ? { database: d.relationPage } : {}),
     ...(isComputedProperty(d.type) && { automatic: true }),
   }));
 const nameList = (defs: PagePropertyDef[]) => {
@@ -46,9 +48,9 @@ const members = async (workspaceId: string) =>
     .innerJoin(membersTable, eq(membersTable.user_id, usersTable.id))
     .where(eq(membersTable.workspace_id, workspaceId));
 
-async function pageMetaAnswer(page: Place) {
+async function pageMetaAnswer(user: Identity, page: Place) {
   const people = new Map((await members(page.workspace_id)).map((m) => [m.id, m.name]));
-  const { tags: _tags, ...properties } = await metaFrontmatter(page.id, (id) => people.get(id));
+  const { tags: _tags, ...properties } = await metaFrontmatter(page.id, (id) => people.get(id), user);
   return { tags: await pageTagNames(page.id), properties };
 }
 
@@ -62,7 +64,7 @@ export const pagePropertiesInput = {
   properties: z
     .record(z.string().max(200), z.unknown())
     .optional()
-    .describe("Values by property name: text, number, true/false, YYYY-MM-DD, an option's name, a list of options, a person by e-mail or name; null clears it. Properties not named stay as they are"),
+    .describe("Values by property name: text, number, true/false, YYYY-MM-DD, an option's name, a list of options, a person by e-mail or name, records of a relation as a list of titles or record IDs (replaces the list; records you may not read stay); null clears it. Properties not named stay as they are"),
 };
 type PropertiesInput = z.infer<z.ZodObject<typeof pagePropertiesInput>>;
 type PropertyValues = NonNullable<PropertiesInput["properties"]>;
@@ -90,8 +92,17 @@ export async function setPageProperties(
       if (found.length !== 1) throw new HttpError(400, `${def.name}: ${found.length ? "several members have this name, use the e-mail address" : "no member with this name or e-mail address"}. Nothing was changed.`);
       value = found[0].id;
     }
+    const writer = def.type === "relation" ? { user, previous: await pageValue(page.id, def.id) } : undefined;
+    if (writer && raw !== null) {
+      const names = Array.isArray(raw) ? raw : [raw];
+      if (names.some((n) => typeof n !== "string")) throw new HttpError(400, `${def.name}: a list of titles or record IDs. Nothing was changed.`);
+      const found = await recordsByName(user, def, page.workspace_id, (names as string[]).filter(Boolean), writer.previous);
+      if (found.unknown.length) throw new HttpError(400, `${def.name}: no record with this title or ID in the database: ${found.unknown.join(", ")}. Nothing was changed.`);
+      if (found.several.length) throw new HttpError(400, `${def.name}: several records have this title, use the record ID: ${found.several.join(", ")}. Nothing was changed.`);
+      value = [...new Set([...found.ids, ...found.hidden])];
+    }
     try {
-      await parsePropertyValue(def, value, page.workspace_id);
+      await parsePropertyValue(def, value, page.workspace_id, writer);
     } catch (e) {
       if (e instanceof HttpError) throw new HttpError(e.status, `${reason(def, e.message)} Nothing was changed.`);
       throw e;
@@ -106,7 +117,7 @@ export async function setPageProperties(
     ...(!!args.removeTags && { removeTags: args.removeTags }),
     ...(!!args.properties && { values }),
   });
-  return { ok: true, pageId: page.id, ...(await pageMetaAnswer(page)), availableProperties: available(defs) };
+  return { ok: true, pageId: page.id, ...(await pageMetaAnswer(user, page)), availableProperties: available(defs) };
 }
 
 // ---- Frontmatter of a whole text (create_page, update_page) ----
@@ -123,6 +134,8 @@ export async function frontmatterPlan(user: Identity, page: Place, markdown: str
   if (!keys.length) return plan;
   const defs = await contextProperties(page.workspace_id, page.space_id);
   const people = await memberByName(page.workspace_id);
+  const linked = (await pageMeta(page.id)).values;
+  const misses: { property: string; record: string; several: boolean }[] = [];
   const left: Frontmatter = {};
   const unknown: string[] = [];
   for (const [key, raw] of Object.entries(data)) {
@@ -151,11 +164,12 @@ export async function frontmatterPlan(user: Identity, page: Place, markdown: str
       plan.values[def.id] = null;
       continue;
     }
-    const { meta } = await frontmatterMeta({ [key]: raw }, page.workspace_id, people, { spaceId: page.space_id, ownNames: true });
+    const { meta } = await frontmatterMeta({ [key]: raw }, page.workspace_id, people, { spaceId: page.space_id, ownNames: true, reader: user, linked, misses });
     const value = meta.properties?.[0]?.value;
+    for (const miss of misses.splice(0)) plan.notes.push(`${miss.property}: ${miss.several ? "several records have this title" : "no record with this title"}: ${miss.record}.`);
     try {
       if (value === undefined) throw new HttpError(400, `${def.name}: ${def.type === "person" ? "no member with this name" : "invalid value"}.`);
-      await parsePropertyValue(def, value, page.workspace_id);
+      await parsePropertyValue(def, value, page.workspace_id, def.type === "relation" ? { user, previous: linked[def.id] } : undefined);
       plan.values[def.id] = value;
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;

@@ -70,6 +70,8 @@
     position: sticky;
     top: 0;
     z-index: 3;
+    /* A sheet that is a flex column (.ux-drawer) squeezed it to nothing. */
+    flex: none;
     height: var(--sheet-handle-height);
     margin: 0 calc(-20px - var(--safe-right)) 0 calc(-20px - var(--safe-left));
     background: var(--bg);
@@ -385,6 +387,12 @@ label.hit-check {
       .hit-check,
       .home-customize,
       .inline-comment-tools > .button,
+      .password-toggle,
+      .language-switch,
+      .legal-footer a,
+      .icon-color,
+      [data-survey-accents] button,
+      .meeting-meta > button,
       .row-document-heading > :is(.icon-button, .button),
       .document-editor ul[data-type="taskList"] > li > label
     )::after {
@@ -396,6 +404,11 @@ label.hit-check {
       .hit-check,
       .home-customize,
       .inline-comment-tools > .button,
+      .language-switch,
+      .legal-footer a,
+      .icon-color,
+      [data-survey-accents] button,
+      .meeting-meta > button,
       .row-document-heading > :is(.icon-button, .button),
       .document-editor ul[data-type="taskList"] > li > label
     ) {
@@ -786,18 +799,12 @@ label.hit-check {
     inset: min(0px, calc((100% - 44px) / 2));
     z-index: -1;
   }
-  /* The sidebar's favourites (34 px, 4 px apart) and a space's "Bibliothek
-     öffnen" are drawn over the areas of their section's title row above
-     them – "Bibliothek öffnen" also over those of the next title, 4 px
-     below it in a folded space (still under the sticky filter field). A
-     favourite reaches up to half the gap and 44 px down: below the last
-     one into free room, elsewhere the next one is drawn over it. */
-  .favorites-section .favorite-nav,
-  .favorite-nav.library-nav {
+  /* The sidebar's favourites (34 px, 4 px apart) are drawn over the areas
+     of their section's title row above them. A favourite reaches up to half
+     the gap and 44 px down: below the last one into free room, elsewhere
+     the next one is drawn over it. */
+  .favorites-section .favorite-nav {
     position: relative;
-  }
-  .favorite-nav.library-nav {
-    z-index: 1;
   }
   .favorites-section .favorite-nav::after {
     content: "";
@@ -873,10 +880,8 @@ label.hit-check {
     justify-content: center;
     padding-inline: 12px;
   }
-  /* Saved collections in the drawer: the row and its menu; a space shown
-     as a library ("Bibliothek öffnen") likewise. */
-  .collection-nav > .favorite-nav,
-  .favorite-nav.library-nav {
+  /* Saved collections in the drawer: the row and its menu. */
+  .collection-nav > .favorite-nav {
     min-height: 44px;
   }
   /* A table's "Neue Zeile" and its calculations below the columns: only as
@@ -1483,9 +1488,15 @@ label.hit-check {
 .page-menu-sheet-list button.page-menu-quick-item {
   width: 100%;
 }
-.page-menu-sheet-list button:is(.dropdown-item, .page-menu-quick-item):is(:hover, :focus-visible):not([aria-disabled="true"]) {
+.page-menu-sheet-list button:is(.dropdown-item, .page-menu-quick-item):focus-visible:not([aria-disabled="true"]) {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .page-menu-sheet-list button:is(.dropdown-item, .page-menu-quick-item):hover:not([aria-disabled="true"]) {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .page-menu-sheet-list button:focus-visible {
   outline-offset: -2px;
@@ -1907,4 +1918,62 @@ label.hit-check {
   height: 36px;
   min-height: 36px;
   padding: 0;
+}
+
+/* ===== Small controls of dialogs, menus and messages (#2029): 44 px for a
+   finger. An area (::after) where there is room, else the real size. ===== */
+@media (pointer: coarse) {
+  /* The message: × and its action, each up to the edge and the other. */
+  .toast :is(.icon-button, .toast-action) {
+    position: relative;
+  }
+  .toast .icon-button::after {
+    content: "";
+    position: absolute;
+    inset: -11px -12px -11px -9px;
+  }
+  .toast .toast-action::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - var(--control-touch)) / 2)) 0;
+  }
+  .segmented:not(.record-feed-switch, .record-comment-kind) > :is(label, button) {
+    min-height: var(--control-touch);
+  }
+  .segmented:not(.record-feed-switch, .record-comment-kind) > button {
+    min-width: var(--control-touch);
+  }
+  .icon-tabs {
+    flex-wrap: wrap;
+  }
+  .icon-tabs .chip,
+  .cover-tabs .cover-tab {
+    min-height: var(--control-touch);
+  }
+  /* Five swatches still fit across the text menu. */
+  .text-menu-sub .color-menu {
+    width: min(250px, calc(100vw - 16px));
+  }
+  .color-swatches .color-swatch {
+    width: var(--control-touch);
+    height: var(--control-touch);
+  }
+  .toolbar-more .color-swatches .color-swatch {
+    width: auto;
+    height: var(--control-touch);
+  }
+  .form-question .rating-input {
+    flex-wrap: wrap;
+  }
+  .form-question .rating-input button {
+    min-width: var(--control-touch);
+    min-height: var(--control-touch);
+  }
+  .login-footer-links,
+  .legal-footer:has(.legal-footer-note) {
+    row-gap: var(--space-7);
+  }
+  .task-due-popover:has(.task-repeat) {
+    max-width: min(322px, calc(100vw - 16px));
+  }
 }

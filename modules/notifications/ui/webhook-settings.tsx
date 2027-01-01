@@ -32,6 +32,9 @@ const PREVIEW_CARD = "display-grid gap-1.5 px-3 py-2.5 border-l-3 border-l-prima
 import { FreshSecret } from "@/modules/settings-kit/ui/fresh-secret";
 import { tr } from "@/modules/i18n/locale-tag";
 import { isLocale, LANGUAGES, LOCALES, type Locale } from "@/modules/i18n/i18n";
+import { useChanged } from "@/modules/ui/ui/use-changed";
+import { useLeaveGuard } from "@/modules/ui/ui/use-leave-guard";
+import { leaveFreely } from "@/modules/ui/leave-guard";
 import { settingsHash } from "@/modules/settings-kit/settings-sections";
 import {
   chatFormats,
@@ -388,6 +391,7 @@ function WebhookEditor({
     [templateEvent, setTemplateEvent] = useState<NoticeEvent>("row.created"),
     [error, setError] = useState("");
   const mountedRef = useLiveRef(true);
+  useLeaveGuard(useChanged(draft), true);
   const editor = useRef<HTMLTextAreaElement | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const chat = draft.format !== "json";
@@ -469,9 +473,11 @@ function WebhookEditor({
           id: hook.id,
           ...(draft.dropCredentials ? { credentials: null } : Object.keys(credentials).length ? { credentials } : {}),
         });
+        leaveFreely();
         onDone(!!mountedRef.current);
       } else {
         const r = await api<CreatedWebhook>("/api/webhooks", { ...body, ...(Object.keys(credentials).length > 0 && { credentials }) });
+        leaveFreely();
         onDone(!!mountedRef.current, r);
       }
     } catch (error) {
@@ -484,6 +490,7 @@ function WebhookEditor({
     try {
       if (!hook || !(await confirmDanger(t("Webhook löschen? Es werden keine Ereignisse mehr an die Adresse gesendet.", "Delete the webhook? No more events are sent to the address."), t("Löschen", "Delete"))) || !mountedRef.current) return;
       await api("/api/command", { action: "webhook.delete", workspaceId, id: hook.id });
+      leaveFreely();
       onDone(!!mountedRef.current);
     } catch (error) {
       if (error instanceof ApiError) checkAccess(error);

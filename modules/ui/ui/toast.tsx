@@ -130,10 +130,11 @@ export function Toaster() {
     const place = () => {
       const docked = document.documentElement.classList.contains("keyboard-docked");
       const base = docked ? el.offsetTop : el.offsetTop + el.offsetHeight;
+      const own = el.getBoundingClientRect();
       let lift = 0;
       for (const field of document.querySelectorAll("[data-toast-above]")) {
         const box = field.getBoundingClientRect();
-        if (box.height && box.top < base && box.bottom > base - el.offsetHeight) lift = Math.max(lift, base - box.top + 8);
+        if (box.height && box.left < own.right && box.right > own.left && box.top < base && box.bottom > base - el.offsetHeight) lift = Math.max(lift, base - box.top + 8);
       }
       el.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
     };
@@ -181,7 +182,7 @@ export function Toaster() {
       ref={ref}
       key={toast.id}
       className={`toast toast-${toast.tone}${toast.tone === "error" ? " toast-error" : ""}${stacks(toast) ? " toast-stacks" : ""}`}
-      onPointerEnter={() => setPausedId(toast.id)}
+      onPointerEnter={(e) => { if (e.pointerType !== "touch" && window.matchMedia("(hover: hover)").matches) setPausedId(toast.id); }}
       onPointerLeave={() => setPausedId(null)}
       onFocus={() => setPausedId(toast.id)}
       onBlur={(e) => {

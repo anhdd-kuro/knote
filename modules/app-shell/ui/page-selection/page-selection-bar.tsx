@@ -30,7 +30,7 @@ export function PageSelectionBar({
   bulkBusy: boolean;
   setBulkTarget: Dispatch<SetStateAction<string>>;
   setBulkAsRecords: Dispatch<SetStateAction<boolean>>;
-  setBulkDialog: Dispatch<SetStateAction<"move" | "delete" | null>>;
+  setBulkDialog: Dispatch<SetStateAction<"move" | null>>;
   bulkPages: ReturnType<typeof usePageSelection>["bulkPages"];
   selectionMenuItems: ReturnType<typeof usePageSelection>["selectionMenuItems"];
 }) {
@@ -78,7 +78,7 @@ export function PageSelectionBar({
           <button
             className="text-button danger"
             disabled={!selectedPages.length || bulkBusy || tooManyPages}
-            onClick={() => setBulkDialog("delete")}
+            onClick={() => runWorkspaceAction(bulkPages("delete"))}
           >
             {t("Papierkorb", "Trash")}
           </button>

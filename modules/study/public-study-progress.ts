@@ -115,7 +115,7 @@ export function practiceQueue<Card extends { rowId: string; sub: string }>(
 }
 
 // localStorage, or memory when the browser refuses it.
-export type ProgressStore = { persistent: boolean; read: () => Progress; write: (progress: Progress) => void; clear: () => void };
+export type ProgressStore = { persistent: boolean; read: () => Progress; write: (progress: Progress) => void };
 export function progressStore(token: string, storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null): ProgressStore {
   const key = progressKey(token);
   let memory = emptyProgress();
@@ -150,13 +150,6 @@ export function progressStore(token: string, storage: Pick<Storage, "getItem" | 
         // Full: this session goes on in memory.
         unsaved = true;
       }
-    },
-    clear: () => {
-      memory = emptyProgress();
-      unsaved = false;
-      try {
-        storage?.removeItem(key);
-      } catch {}
     },
   };
 }

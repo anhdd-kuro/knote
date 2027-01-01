@@ -35,10 +35,16 @@ setMailSender(async (m) => {
 });
 async function mails(to?: string) {
   await flushMailQueue(Date.now() + 1000);
+  // A booking sends its mails in the background as well: one that run has
+  // claimed is not in `sent` yet (as in scheduling.test.ts).
+  for (let i = 0; i < 200 && (await one("SELECT id FROM mail_queue WHERE sent_at IS NULL LIMIT 1")); i++) await new Promise((done) => setTimeout(done, 10));
   const out = sent.splice(0);
   return to ? out.filter((m) => m.to === to) : out;
 }
 const linkIn = (m: Mail) => decodeURIComponent(/\/book\/m\/([^\s"<]+)/.exec(m.text)![1]);
+// The mail with the visitor's link: mails to different people go out at the
+// same time, so the member's may come first.
+const linkOf = (list: Mail[]) => linkIn(list.find((m) => m.text.includes("/book/m/"))!);
 
 async function user(name: string): Promise<Identity> {
   const uid = id();
@@ -71,7 +77,7 @@ const slots = async (type: string, day: number, now = NOW) => (await book.bookin
 async function booked(type: string, start: number, over: Record<string, unknown> = {}, now = NOW) {
   await mails();
   await request(type, start, over, now);
-  const token = linkIn((await mails())[0]);
+  const token = linkOf(await mails());
   assert.equal((await book.confirmBooking(token, "", now)).state, "confirmed");
   return token;
 }
@@ -193,7 +199,7 @@ test("two at once for the same time: exactly one gets it", async () => {
 test("the time is looked at again when it is confirmed", async () => {
   await mails();
   await request("intro", at(17, 10), { answers: { topic: "x" } });
-  const held = linkIn((await mails())[0]);
+  const held = linkOf(await mails());
   await act(anna, { action: "scheduling.create", workspaceId: wid, title: "Secret board", start: "2031-01-17T10:00", timeZone: "Europe/Berlin", duration: 30 });
   await assert.rejects(async () => await book.confirmBooking(held, "", NOW), (e: { status: number; message: string }) => e.status === 409 && !/Secret|board/.test(e.message));
   assert.equal((await book.publicBooking(held, "", NOW)).state, "held");
@@ -230,6 +236,26 @@ test("buffers, notice and bookings a day", async () => {
   assert.equal((await slots("intro", 13))[0], at(13, 9), "an hour's notice at eight");
   await fails(() => request("direct", at(18, 10)), 409); // Saturday
   await fails(() => request("direct", at(21, 9, 10)), 409); // not on offer
+});
+
+test("visitors looking at the same day at once: the calendars are read once, and a new appointment shows at once", async () => {
+  const { registerBusySource } = await import("../modules/scheduling/freebusy");
+  let readings = 0;
+  const forget = registerBusySource(async () => (readings++, new Map()));
+  try {
+    const lists = await Promise.all(Array.from({ length: 4 }, () => slots("direct", 22)));
+    assert.equal(readings, 1);
+    assert.ok(lists[0].includes(at(22, 10)));
+    for (const list of lists) assert.deepEqual(list, lists[0]);
+    // A meeting entered meanwhile: gone from the next list, however recent the last.
+    const meeting = await act(anna, { action: "scheduling.create", workspaceId: wid, title: "Dentist", start: "2031-01-22T10:00", timeZone: "Europe/Berlin", duration: 60 });
+    assert.ok(!(await slots("direct", 22)).includes(at(22, 10)));
+    assert.equal(readings, 2);
+    await run("DELETE FROM sched_meetings WHERE id=?", meeting.id);
+    assert.deepEqual(await slots("direct", 22), lists[0]);
+  } finally {
+    forget();
+  }
 });
 
 test("moving: by the visitor and by the member; the old time is free again", async () => {
@@ -349,7 +375,7 @@ test("opening the link over HTTP changes nothing, a click from elsewhere is refu
   const { GET, POST } = await import("../app/api/book/[...path]/handler");
   await mails();
   await request("intro", at(29, 10), { answers: { topic: "x" } });
-  const token = linkIn((await mails())[0]);
+  const token = linkOf(await mails());
   const params = (path: string) => ({ params: Promise.resolve({ path: [path] }) });
   const url = (path: string) => `https://flowplan.example.test/api/book/${path}?t=${encodeURIComponent(token)}`;
   for (let i = 0; i < 2; i++) {

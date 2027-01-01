@@ -13,14 +13,14 @@ import { z } from "zod";
 const root = join(import.meta.dirname, "..");
 const files = (dir: string): string[] =>
   readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
-const REGISTERS = /\b(useBackLayer|useMenuKeys|addBackCloser)(<[^>]*>)?\(/;
+// useBarPopover (whiteboard/item-tools.tsx) is useMenuKeys for the board's bar.
+const REGISTERS = /\b(useBackLayer|useMenuKeys|useBarPopover|addBackCloser)(<[^>]*>)?\(/;
 
 // Layers back does not close, each with its reason.
 const EXEMPT = {
   "modules/chat/ui/chat-call.tsx": "the notice of a call that begins: it lies beside the page and waits for no answer",
   "modules/ui/ui/confirm-dialog.tsx": "Radix' dialog (data-state) with its role set",
-  "modules/ui/ui/context-menu-sheet.tsx": "the list inside a Modal",
-  "modules/documents/ui/link-preview.tsx": "a person's card under the pointer: only a mouse opens it, and leaving closes it",
+  "modules/documents/ui/link-preview.tsx": "a contact's card at its link: leaving the link closes it",
   "modules/ui/ui/menu-sheet.tsx": "the menu inside Radix' sheet, which carries the data-state back looks for",
   "modules/publishing/ui/public-calendar-grid.tsx": "a page for visitors, without the app's back",
   "modules/documents/ui/text-menu.tsx": "the tools of a text selection: they go with the selection",
@@ -85,10 +85,12 @@ test("what closes on a press elsewhere and on Escape closes on back too", () => 
     "modules/app-shell/ui/frame-tabs.tsx": "drags and the field of a new name",
     "modules/notebooks/ui/ink/draw-block-editor.tsx": "drawing inside the page ends",
     "modules/ui/ui/menu-sheet-chrome.tsx": "the drag of a Radix menu's sheet",
+    "modules/notebooks/ui/notebook-audio.tsx": "a long press on a stroke and the mode to seek by strokes (its menu: ink/ink-menu.tsx)",
     "modules/office/ui/sheet/typing.ts": "typing in a cell",
     "modules/pdf/ui/pdf-panel.tsx": "choosing a region of the PDF",
     "modules/ui/ui/pointer-drag.ts": "a drag",
     "modules/ui/ui/escape-layers.ts": "the Escape and press helpers of the Base UI parts, no layer of its own",
+    "modules/document-model/tabs-view.ts": "drags and the field of a tab's name (its menu: modules/documents/ui/tabs-tools.tsx)",
     "modules/document-model/toggle-view.ts": "the field of a title",
   } satisfies Record<string, string>;
   const missing = all

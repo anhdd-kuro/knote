@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
 // Tabs inside long settings sections (modules/settings/ui/settings-tabs.tsx,
-// modules/settings/settings-tabs.ts).
+// modules/ui/settings-tabs.ts).
 //
 // Test plan
 //   1. Administration → KI: three tabs, the first chosen; a click chooses a

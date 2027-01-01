@@ -41,7 +41,7 @@ const { call, list } = mcpClient(handleMcpMessage);
 const fieldInfo = z.object({
   id: z.string(), name: z.string(), type: z.string(), options: z.array(z.string()).optional(),
   formula: z.string().optional(), format: z.string().optional(), decimals: z.number().optional(),
-  unit: z.string().optional(), relationDatabaseId: z.string().optional(), noTime: z.boolean().optional(),
+  unit: z.string().optional(), relationDatabaseId: z.string().optional(), showWithSubPages: z.boolean().optional(), noTime: z.boolean().optional(),
   multiple: z.boolean().optional(), prefix: z.string().optional(), aggregate: z.string().optional(),
 });
 const properties = z.array(fieldInfo);
@@ -204,6 +204,11 @@ test("add_property adds each common type, at a position, and a relation with a r
   assert.ok((await fields(people)).some((f) => f.name === "Projekte" && f.type === "relation" && f.relationPage === db));
   const rollup = await ok(benWrite, "add_property", { databaseId: db, name: "Durchschnittsalter", type: "rollup", relationProperty: "Mitwirkende", rollupProperty: "Alter", aggregate: "average" });
   assert.equal(rollup.property.aggregate, "average");
+  // Its records with the sub-pages (#2013), and off again.
+  const shown = await ok(benWrite, "update_property", { databaseId: db, property: "Mitwirkende", showWithSubPages: true });
+  assert.equal(shown.property!.showWithSubPages, true);
+  assert.equal((await fields(db)).find((f) => f.name === "Mitwirkende")!.showWithSubPages, true);
+  assert.ok(!("showWithSubPages" in (await ok(benWrite, "update_property", { databaseId: db, property: "Mitwirkende", showWithSubPages: false })).property!));
   // Wrong inputs are refused with a clear message.
   const noTarget = await call(benWrite, "add_property", { databaseId: db, name: "Ohne Ziel", type: "relation" });
   assert.equal(noTarget.error, true);

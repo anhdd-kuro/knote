@@ -10,6 +10,8 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { BUNDLED_FONTS, CUSTOM_PREFIX, DEFAULT_FONTS, FONT_SLOTS, type FontSlot, SYSTEM_FONT, WORKSPACE_FONT, bundledFont, customFontId } from "@/modules/appearance/theme-fonts";
 import { COLOR_ROLES, contrastProblems, type ColorRole, type ThemeFile, type ThemeTokens, withWorkspaceFonts } from "@/modules/appearance/ui-theme";
+import { useChanged } from "@/modules/ui/ui/use-changed";
+import { useLeaveGuard } from "@/modules/ui/ui/use-leave-guard";
 import type { ThemeFont, WorkspaceLook } from "@/modules/appearance/workspace-theme";
 import { ThemePreview } from "./theme-preview";
 
@@ -66,6 +68,8 @@ export default function ThemeEditor({ initial, scopes, savedIn, fonts, look, bus
   const t = useT();
   const [theme, setTheme] = useState<ThemeFile>(() => structuredClone(initial));
   const [scope, setScope] = useState<EditorScope>(savedIn ?? scopes?.[0] ?? "user");
+  const changed = useChanged(theme);
+  useLeaveGuard(changed && !busy);
   const tokens = theme.tokens;
   const setTokens = (change: (draft: ThemeTokens) => void) =>
     setTheme((prev) => {
@@ -126,6 +130,10 @@ export default function ThemeEditor({ initial, scopes, savedIn, fonts, look, bus
           <label className="theme-editor-text">
             <span>{t("Beschreibung (Englisch)", "Description (English)")}</span>
             <textarea rows={2} maxLength={300} value={theme.description?.en ?? ""} onChange={(e) => setTheme({ ...theme, description: { ...theme.description, en: e.target.value } })} />
+          </label>
+          <label className="theme-editor-text">
+            <span>{t("Beschreibung (Deutsch, optional)", "Description (German, optional)")}</span>
+            <textarea rows={2} maxLength={300} value={theme.description?.de ?? ""} lang="de" onChange={(e) => setTheme({ ...theme, description: { en: theme.description?.en ?? "", de: e.target.value } })} />
           </label>
         </fieldset>
 

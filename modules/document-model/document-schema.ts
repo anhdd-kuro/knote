@@ -7,7 +7,7 @@ import { Suggestion } from "./suggestions";
 import { BlockReactionAttribute } from "./block-reactions";
 import { BlockIdAttribute } from "./block-ids";
 import { SafeCommands } from "./safe-commands";
-import { focusToggleTitle, titleAbove, toggleBlocksPlugin, toggleEdgeKeys, toggleNodeView, toggleOpen, togglesAround } from "./toggle-view";
+import { enterInEmptyLine, focusToggleTitle, titleAbove, toggleBlocksPlugin, toggleEdgeKeys, toggleNodeView, toggleOpen, togglesAround } from "./toggle-view";
 import { nestSelection } from "./toggle-nesting";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
 import { Extension, Mark, Node, mergeAttributes, getSchema, getMarkRange, getAttributesFromExtensions, getRenderedAttributes } from "@tiptap/core";
@@ -21,6 +21,7 @@ import { AddMarkStep } from "@tiptap/pm/transform";
 import type { DOMOutputSpec, Node as PMNode } from "@tiptap/pm/model";
 import { embedOpenUrl, embedProvider } from "./embed-providers";
 import { storedNextcloudShare } from "@/modules/shared/nextcloud-links";
+import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
@@ -60,7 +61,7 @@ import { FunctionPlot } from "@/modules/document-model/function-plot-node";
 import { FlowDiagram } from "./flow-diagram-node";
 import { MetricBlock } from "@/modules/document-model/metric-node";
 import { QueryBlock } from "./query-block-node";
-import { RecentPagesBlock, StatusBadge, SubPagesBlock, TocBlock } from "./page-blocks-node";
+import { LibraryNavBlock, RecentPagesBlock, StatusBadge, SubPagesBlock, TocBlock } from "./page-blocks-node";
 import { PageEmbed } from "./page-embed-node";
 import { PluginBlock } from "@/modules/document-model/plugin-node";
 import { WorkflowButton } from "@/modules/document-model/workflow-button-node";
@@ -323,6 +324,7 @@ export const Toggle = Node.create<{ storageKey: string | null }>({
       ArrowUp: toTitle,
       ArrowLeft: toTitle,
       ...toggleEdgeKeys(() => this.editor.view),
+      Enter: () => enterInEmptyLine(this.editor.state, this.editor.view.dispatch),
     };
   },
 });
@@ -1068,6 +1070,7 @@ export const documentExtensions = [
   TocBlock,
   SubPagesBlock,
   RecentPagesBlock,
+  LibraryNavBlock,
   StatusBadge,
   PageEmbed,
   PluginBlock,
@@ -1106,6 +1109,7 @@ export const documentExtensions = [
   Footnote,
   BlockDirectionExtension,
   BlockColorAttribute,
+  PlainTextCopy,
 ];
 export const documentSchema = () => getSchema(documentExtensions);
 export const Mention = Node.create({
@@ -1264,8 +1268,12 @@ export const widthStyle = (width: z.input<typeof widthAttribute>) => {
   const value = widthAttribute.parse(width);
   return value !== 100 && MEDIA_WIDTHS.some((size) => size === value) ? { style: "width: " + value + "%" } : {};
 };
-// data-display="full" on a file card shown at full width (#1000).
-const fullDisplay = (display: Parameters<typeof fileBlockDisplay>[0]) => (fileBlockDisplay(display) === "full" ? { "data-display": "full" } : {});
+// data-display on a file card shown at full width (#1000), "pages" on a PDF
+// with all its pages (#2001).
+const displayAttr = (attrs: Record<string, unknown>) => {
+  const display = fileBlockDisplay(attrs.display, attrs.kind);
+  return display === "compact" ? {} : { "data-display": display };
+};
 export const Media = Node.create({
   name: "media",
   group: "block",
@@ -1285,7 +1293,7 @@ export const Media = Node.create({
       // without it stay compact, new ones start at full width.
       display: {
         default: "compact",
-        parseHTML: (el: HTMLElement) => fileBlockDisplay(el.getAttribute("data-display")),
+        parseHTML: (el: HTMLElement) => fileBlockDisplay(el.getAttribute("data-display"), el.hasAttribute("data-pdf") ? "pdf" : ""),
       },
     };
   },
@@ -1481,7 +1489,7 @@ export const Media = Node.create({
           "data-pdf": src,
           "data-title": title || "PDF",
           class: "pdf-block",
-          ...fullDisplay(node.attrs.display),
+          ...displayAttr(node.attrs),
           ...widthStyle(node.attrs.width),
         },
         ["a", { href: src }, title || "PDF"],
@@ -1493,7 +1501,7 @@ export const Media = Node.create({
           "data-model": src,
           "data-title": title || "3D",
           class: "model-block",
-          ...fullDisplay(node.attrs.display),
+          ...displayAttr(node.attrs),
         },
         ["a", { href: src }, title || "3D"],
       ];
@@ -1504,7 +1512,7 @@ export const Media = Node.create({
           "data-html-file": "true",
           "data-title": title || "HTML",
           class: "html-block",
-          ...fullDisplay(node.attrs.display),
+          ...displayAttr(node.attrs),
         },
         ["a", { href: src }, title || "HTML"],
       ];
@@ -1515,7 +1523,7 @@ export const Media = Node.create({
           "data-sheet-file": "true",
           "data-title": title || "CSV",
           class: "sheet-block",
-          ...fullDisplay(node.attrs.display),
+          ...displayAttr(node.attrs),
         },
         ["a", { href: src }, title || "CSV"],
       ];
@@ -1526,7 +1534,7 @@ export const Media = Node.create({
           "data-office-file": "true",
           "data-title": title || "Office",
           class: "office-block",
-          ...fullDisplay(node.attrs.display),
+          ...displayAttr(node.attrs),
         },
         ["a", { href: src }, title || "Office"],
       ];

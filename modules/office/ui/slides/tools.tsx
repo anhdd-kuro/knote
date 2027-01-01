@@ -568,7 +568,7 @@ function formatGroups(t: T, format: Format, theme: DeckTheme, fonts: string[]): 
                   <Label>{t("Stärke", "Width||line")}</Label>
                   <div className="flex flex-wrap gap-0.5">
                     {[1, 2, 3, 4.5, 6].map((pt) => (
-                      <Dropdown.Item asChild key={pt} data-on={Math.abs((line.value?.w ?? 0) - pt * 2) < 0.3 || undefined} onSelect={() => line.set({ ...line.value!, w: pt * 2 })}>
+                      <Dropdown.Item asChild key={pt} role="menuitemradio" aria-checked={Math.abs((line.value?.w ?? 0) - pt * 2) < 0.3} data-on={Math.abs((line.value?.w ?? 0) - pt * 2) < 0.3 || undefined} onSelect={() => line.set({ ...line.value!, w: pt * 2 })}>
                         <div className="cursor-pointer rounded-control px-2 py-1.5 text-md text-secondary-text outline-none data-highlighted:bg-hover data-highlighted:text-foreground data-on:bg-blue-light data-on:text-primary">
                           {pt} pt
                         </div>
@@ -586,7 +586,7 @@ function formatGroups(t: T, format: Format, theme: DeckTheme, fonts: string[]): 
                       <Dropdown.Item
                         asChild
                         key={d}
-                        data-on={(line.value?.d ?? "") === d || undefined}
+                        role="menuitemradio" aria-checked={(line.value?.d ?? "") === d} data-on={(line.value?.d ?? "") === d || undefined}
                         onSelect={() => {
                           const { d: _d, ...rest } = line.value!;
                           line.set(d ? { ...rest, d } : rest);

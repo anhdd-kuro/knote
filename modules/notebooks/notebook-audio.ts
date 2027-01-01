@@ -45,7 +45,6 @@ import { orm } from "@/modules/platform/orm";
 import { filesTable } from "@/modules/platform/db-schema/files";
 import { searchDirtyTable } from "@/modules/platform/db-schema/search-dirty";
 import { usersTable } from "@/modules/platform/db-schema/users";
-import { notebooksTable } from "@/modules/platform/db-schema/notebooks";
 import { notebookRecordingsTable } from "@/modules/platform/db-schema/notebook-recordings";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
@@ -65,6 +64,7 @@ import {
   RECORDING_MAX_MS,
   type NotebookRecording,
 } from "./ink/audio-sync";
+import { touchNotebook } from "./notebook-read";
 import type { Identity, Page } from "@/modules/shared/types";
 
 export { RECORDING_CHUNK_BYTES, RECORDING_MAX_BYTES, RECORDING_MAX_MS };
@@ -428,7 +428,7 @@ export async function finishRecording(user: Identity, pageId: string, input: Par
             created_by: user.id,
             created_at: Date.now(),
           });
-          await orm.update(notebooksTable).set({ updated_at: Date.now() }).where(eq(notebooksTable.page_id, page.id));
+          await touchNotebook(page.id);
           await audit(user.id, "notebook.recording.add", page.id, name);
         }, user);
       } finally {

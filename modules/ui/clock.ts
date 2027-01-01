@@ -104,6 +104,23 @@ export function reportDeviceClock(known: boolean | null | undefined, send: (hour
   send(hours24).catch((error) => console.warn("Reporting the device clock failed", error));
 }
 
+// The same for the device's time zone (#1994): the reminder of an all-day
+// meeting comes in the morning or evening where the person is. Again once the
+// zone changes while the page is open (a trip) and it is asked anew.
+const REPORTED_ZONE = "flowplan.deviceZone";
+let reportedZone: string | null = null;
+export function reportDeviceZone(known: string | null | undefined, send: (timeZone: string) => Promise<Response>) {
+  if (typeof window === "undefined") return;
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!zone || zone === known || zone === reportedZone) return;
+  reportedZone = zone;
+  try {
+    if (window.sessionStorage.getItem(REPORTED_ZONE) === zone) return;
+    window.sessionStorage.setItem(REPORTED_ZONE, zone);
+  } catch {}
+  send(zone).catch((error) => console.warn("Reporting the device time zone failed", error));
+}
+
 // Components that show times re-render when the setting or the device's
 // clock changes (the app's event "flowplan:clock"): modules/ui/use-clock.ts.
 export function subscribeClock(listener: () => void) {

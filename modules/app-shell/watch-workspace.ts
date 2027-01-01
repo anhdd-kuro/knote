@@ -7,6 +7,7 @@ import { ensureTimer, registerChatModules, state, type Listener } from "@/module
 import type { Identity } from "@/modules/shared/types";
 
 registerChatModules({
+  primeReadableChats: async () => (await import("@/modules/chat/chat-access")).primeReadableChats,
   readableChats: async () => (await import("@/modules/chat/chat-access")).readableChats,
   chatCalls: async () => await import("@/modules/chat/chat-calls"),
   // A meeting's readers (#953), also on an instance that has not loaded them yet.

@@ -8,6 +8,8 @@ import {
   notificationUrl,
   loginReturnPath,
   inAppPageHash,
+  inAppSettingsHash,
+  foreignPageLink,
 } from "../modules/ui/page-location";
 const pageId = "11111111-1111-4111-8111-111111111111",
   rowId = "22222222-2222-4222-8222-222222222222",
@@ -205,4 +207,34 @@ test("a form that asks for a sign-in is a way back after it, nothing else under 
     assert.equal(formReturnPath(bad), "", String(bad));
   assert.equal(loginReturnPath("/forms/../admin"), "/");
   assert.equal(loginReturnPath(`/forms/${token}//evil`), "/");
+});
+
+test("a page link to another Flowplan is not taken for a page of this one", () => {
+  const here = "https://plan.example";
+  assert.equal(foreignPageLink(`https://other.example/#page=${pageId}`, here), true);
+  assert.equal(foreignPageLink(`https://plan.example/#page=${pageId}`, here), false);
+  assert.equal(foreignPageLink(`/#page=${pageId}`, here), false);
+  assert.equal(foreignPageLink(`#page=${pageId}`, here), false);
+  assert.equal(foreignPageLink("https://other.example/#kapitel", here), false);
+  // An older address of this instance: the page is known here.
+  assert.equal(foreignPageLink(`https://old.example/#page=${pageId}`, here, (id) => id === pageId), false);
+});
+
+test("a link to the settings of this instance stays in the window, one to another instance does not", () => {
+  const here = "https://plan.example/#page=x";
+  for (const hash of ["#settings", "#settings/account/profile", "#settings/instance/users", "#admin/users"])
+    for (const start of ["https://plan.example/", "/", ""]) assert.equal(inAppSettingsHash(start + hash, here), hash);
+  for (const other of [
+    "https://other.example/#settings/account",
+    "http://plan.example/#settings/account",
+    "https://plan.example/share/x#settings/account",
+    "https://plan.example/?a=1#settings",
+    "https://plan.example/#settingsx",
+    "https://plan.example/#settings/<b>",
+    "https://docs.example/#settings",
+    "javascript:alert(1)#settings",
+    "#page=x",
+    "",
+  ])
+    assert.equal(inAppSettingsHash(other, here), null, other);
 });

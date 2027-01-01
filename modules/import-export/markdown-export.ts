@@ -2,7 +2,7 @@ import { aiFilter } from "@/modules/ai/access";
 import { expandQueryBlocks } from "@/modules/documents/query-block-export";
 import { exportedFiles, sizeText } from "@/modules/folders/folder-export";
 import { expandFlowletSnapshots } from "@/modules/flowlets/flowlet-snapshots";
-import { expandPageBlocks } from "@/modules/document-model/page-blocks-server";
+import { expandPageBlocks } from "@/modules/documents/page-blocks-server";
 import { pageFileIds, serverImageLoader } from "@/modules/notebooks/notebook-library";
 import { withLookups, type Awaitable } from "@/modules/shared/resolve-ahead";
 import { workflowExportGraph } from "@/modules/workflows/archive";
@@ -650,7 +650,7 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     // query blocks; a picture in one only next to a ZIP's texts.
     if (host && options.queryResults) html = await expandFlowletSnapshots(html, { page: host, rowId }, snapshotPicture);
     if (host && options.queryResults) html = await expandQueryBlocks(user, host, html, queryMemo);
-    if (host && options.pageBlocks) html = await expandPageBlocks(user, host, html);
+    if (host && options.pageBlocks) html = await expandPageBlocks(user, host, html, rowId);
     // Blocks that name a renamed file show its current name (#1143), for
     // the files this person may take along.
     // Titles of linked pages only as far as this person may open them.
@@ -927,7 +927,8 @@ async function collect(user: Identity, options: MarkdownExportOptions) {
     const front: Frontmatter = {
       ...(!!aliases.length && { aliases }),
       // Tags and property values (#70), read back by the import.
-      ...(await metaFrontmatter(page.id, (uid) => members.get(uid))),
+      // Linked records only for the person themselves (#1972).
+      ...(await metaFrontmatter(page.id, (uid) => members.get(uid), options.forAi || options.emergency ? undefined : user)),
       // A day's page and date; numbered captions (#84); archived pages
       // (#806) are exported like the others, marked with the day.
       ...(!!(day || page.caption_numbers || page.archived_at) && {

@@ -47,11 +47,13 @@ import { useLiveRef } from "@/modules/ui/ui/use-live-ref";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { clockOptions } from "@/modules/ui/clock";
-import { useCallback, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useCallback, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
-import { MenuContent } from "@/modules/ui/ui/menu-sheet";
+import * as PageMenu from "@/modules/documents/ui/page-menu";
+import { useMedia } from "@/modules/ui/ui/use-media";
+import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { ArrowCounterClockwise, DotsThree, Fire, Flag, Hourglass, Lightbulb, NotePencil, X } from "@phosphor-icons/react";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { localeTag } from "@/modules/i18n/i18n";
@@ -75,6 +77,7 @@ import { MAX_DURATION_MS } from "@/modules/study/study-offline";
 import type { Fit } from "@/modules/study/fsrs/optimize";
 import type { ModelInfo } from "@/modules/study/study-params";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
+import { useDialogFocus } from "@/modules/ui/ui/dialog-focus";
 
 // The scratchpad brings the ink engine: loaded when it is first opened.
 const Scratchpad = dynamic(() => loadView(() => import("./scratchpad")), { ssr: false });
@@ -261,6 +264,7 @@ export function FocusSession({
     [dialog, setDialog] = useState<null | "info" | "due">(null),
     [note, setNote] = useState(""),
     [menuOpen, setMenuOpen] = useState(false),
+    sheetMenu = useMedia(SHEET_MEDIA),
     // The scratchpad (#812): open until closed, blank with every card.
     [scratch, setScratch] = useState(false);
   const busy = useRef(false),
@@ -325,17 +329,8 @@ export function FocusSession({
       setPhase("done");
     },
   });
-  const focusSession = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    root.current = node;
-    node.focus();
-    return () => {
-      root.current = null;
-      stopSpeaking();
-      onFinish?.();
-    };
-  };
-  useSubscription(() => {
+  useDialogFocus(root);
+  useEffect(() => {
     const visibility = () => {
       const now = performance.now();
       const state = timer.current;
@@ -732,7 +727,7 @@ export function FocusSession({
   const flagNow = flag ? FLAG_NAMES[flag] : null;
   const flagLabel = flagNow ? t(`Markiert: ${t(flagNow.de, flagNow.en)}`, `Flagged: ${t(flagNow.de, flagNow.en)}`) : "";
   return (
-    <div className="study-focus position-fixed inset-0 z-1000 flex flex-col [background:var(--bg)] text-foreground outline-none [padding:var(--safe-top,0)_var(--safe-right,0)_var(--safe-bottom,0)_var(--safe-left,0)]" role="dialog" aria-modal="true" aria-label={t(`Lernen: ${title}`, `Study: ${title}`)} tabIndex={-1} ref={focusSession}>
+    <div className="study-focus position-fixed inset-0 z-1000 flex flex-col [background:var(--bg)] text-foreground outline-none [padding:var(--safe-top,0)_var(--safe-right,0)_var(--safe-bottom,0)_var(--safe-left,0)]" role="dialog" aria-modal="true" aria-label={t(`Lernen: ${title}`, `Study: ${title}`)} tabIndex={-1} ref={root}>
       <header data-window-bar="" className="flex-none flex items-center gap-2.5 px-3.5 py-2.5 study-phone:flex-wrap study-phone:px-2.5 study-phone:py-2">
         <button className="icon-button" onClick={onClose} title={t("Sitzung beenden", "End session") + keyHints.suffix("Escape")} aria-label={t("Sitzung beenden", "End session")}>
           <X size={20} />
@@ -764,7 +759,8 @@ export function FocusSession({
               </button>
             </Dropdown.Trigger>
             <Dropdown.Portal>
-              <MenuContent
+              <PageMenu.Content
+                sheet={sheetMenu}
                 collisionPadding={safeCollisionPadding()}
                 className="dropdown z-1003"
                 align="end"
@@ -786,7 +782,7 @@ export function FocusSession({
                     withKeys
                   />
                 )}
-              </MenuContent>
+              </PageMenu.Content>
             </Dropdown.Portal>
           </Dropdown.Root>
         )}

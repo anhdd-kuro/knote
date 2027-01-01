@@ -8,7 +8,7 @@ Aufgaben mitten im Text: abhaken, einer Person zuweisen, mit Fälligkeitsdatum v
 
 ## Aufgaben mit Person und Datum
 
-Eine Aufgabe (`/todo` oder `[]` + Leerzeichen) gibst du jemandem, indem du in ihrer Zeile `@` tippst – oben stehen die Personen, du zuerst. Die Person erscheint wie in Datenbanken als Profilbild vor dem Datum; ein Klick darauf bietet **Zuweisung entfernen**. {since=0.14.0} Sie bekommt eine Benachrichtigung und findet die Aufgabe unter **Meine Aufgaben**. Ältere Aufgaben mit `@Anna` im Text bleiben Anna zugewiesen. Ein Datum setzt du, während der Cursor in der Aufgabe steht, mit dem Kalender-Knopf in der Werkzeugleiste oder über das Textmenü (Text markieren oder Rechtsklick → **Fälligkeit**). Das Datum erscheint als Chip rechts in der Zeile (heute hervorgehoben, überfällig rot); ein Klick darauf ändert es oder entfernt es mit **Datum entfernen**. Eine neue Aufgabe per <kbd>Enter</kbd> beginnt ohne Datum.
+Eine Aufgabe (`/todo` oder `[]` + Leerzeichen) gibst du jemandem, indem du in ihrer Zeile `@` tippst – oben stehen die Personen, du zuerst. {since=0.17.1} Sieht jemand die Seite nicht, sagt Flowplan das: Teile sie dann zuerst. Die Person erscheint wie in Datenbanken als Profilbild vor dem Datum; ein Klick darauf bietet **Zuweisung entfernen**. {since=0.14.0} Sie bekommt eine Benachrichtigung und findet die Aufgabe unter **Meine Aufgaben**. Ältere Aufgaben mit `@Anna` im Text bleiben Anna zugewiesen. Ein Datum setzt du, während der Cursor in der Aufgabe steht, mit dem Kalender-Knopf in der Werkzeugleiste oder über das Textmenü (Text markieren oder Rechtsklick → **Fälligkeit**). Das Datum erscheint als Chip rechts in der Zeile (heute hervorgehoben, überfällig rot); ein Klick darauf ändert es oder entfernt es mit **Datum entfernen**. Eine neue Aufgabe per <kbd>Enter</kbd> beginnt ohne Datum.
 
 **Datum beim Schreiben:** {since=0.14.0} Endet eine Aufgabe mit einem Datum – „Bericht morgen“, „in 3 Tagen“, „jeden Montag“ –, schlägt ein Chip es vor: <kbd>Enter</kbd>, <kbd>Tab</kbd> oder ein Klick setzen die Fälligkeit (oder Wiederholung) und nehmen die Wörter aus dem Text, <kbd>Esc</kbd> lässt sie stehen. Es gelten die Wörter von **Aufgabe hinzufügen …**, ohne Uhrzeit.
 
@@ -92,7 +92,7 @@ In Markdown steht eine Regel wie bei Obsidian Tasks vor dem Datum: `- [ ] Müll 
 
 ## Erinnerungen an Seiten {since=0.13.0}
 
-**⋯ → Erinnern …** im Menü einer Seite (bei einem Eintrag in seinem Menü **⋯** oder im Rechtsklick-Menü der Tabelle) erinnert dich zu einer Zeit deiner Wahl an die Seite: **In 1 Stunde**, **Morgen, 9:00**, **Nächsten Montag, 9:00** oder **Eigene Zeit …** mit Datum und Uhrzeit, in der Zeitzone deines Geräts. Zu dieser Minute kommt eine Benachrichtigung **Seiten-Erinnerungen** mit deiner optionalen Notiz (wie unter [Benachrichtigungen](/notifications) eingestellt); ein Klick öffnet die Seite.
+**⋯ → Mehr → Erinnern …** im Menü einer Seite (bei einem Eintrag in seinem Menü **⋯** oder im Rechtsklick-Menü der Tabelle) erinnert dich zu einer Zeit deiner Wahl an die Seite: **In 1 Stunde**, **Morgen, 9:00**, **Nächsten Montag, 9:00** oder **Eigene Zeit …** mit Datum und Uhrzeit, in der Zeitzone deines Geräts. Zu dieser Minute kommt eine Benachrichtigung **Seiten-Erinnerungen** mit deiner optionalen Notiz (wie unter [Benachrichtigungen](/notifications) eingestellt); ein Klick öffnet die Seite.
 
 Erinnerungen sind privat: für andere unsichtbar, nicht in der Aktivität der Seite. **Meine Erinnerungen** oben in **Meine Aufgaben** listet deine offenen, die nächste zuerst – Zeit oder Notiz ändern, Seite öffnen oder löschen. Ohne Leserecht zu der Zeit oder mit der Seite im Papierkorb verfällt sie ungesehen; Erinnerungen an [archivierte Seiten](/archive-and-upkeep) kommen weiter an. Wird die Seite endgültig gelöscht, gehen sie mit.
 
@@ -100,7 +100,7 @@ Erinnerungen sind privat: für andere unsichtbar, nicht in der Aktivität der Se
 
 ## Aufgaben in eine Datenbank verschieben {since=0.11.1}
 
-Die Aufgaben eines Dokuments verschiebst du so in eine Aufgaben-Datenbank: **⋯** → **Aufgaben in Datenbank verschieben …** (nur bei Dokumenten mit Aufgaben, die du bearbeiten darfst). Wähle eine Datenbank, in der du Einträge erstellen darfst, und ordne die Felder zu:
+Die Aufgaben eines Dokuments verschiebst du so in eine Aufgaben-Datenbank: **⋯ → Mehr** → **Aufgaben in Datenbank verschieben …** (nur bei Dokumenten mit Aufgaben, die du bearbeiten darfst). Wähle eine Datenbank, in der du Einträge erstellen darfst, und ordne die Felder zu:
 
 - Der Text der Aufgabe wird zum Titel, weitere Absätze darunter zum Inhalt des Eintrags.
 - **Erledigt** kommt in einen Status (du wählst die Option für erledigte und für offene Aufgaben) oder in ein Häkchen. Abgebrochene Aufgaben zählen als erledigt, „In Arbeit“ und „Verschoben“ als offen.

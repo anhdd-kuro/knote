@@ -1,5 +1,5 @@
 "use client";
-// Administration → Name & Version in six tabs (modules/settings/settings-tabs.ts):
+// Administration → Name & Version in six tabs (modules/ui/settings-tabs.ts):
 //   Branding           logo, app icon, sign-in look and domain profiles (#1127)
 //   Instanz            the instance's name and public demo, the running
 //                      version and whether a newer one is out, the admin
@@ -33,7 +33,7 @@ import BrandingSettings from "./branding";
 import { DiagnosticsCopy } from "../diagnostics-copy";
 import UpdateHintCard from "./update-hint";
 import UpdateCheckNow from "./update-check-now";
-import { SECTION_TABS } from "@/modules/settings/settings-tabs";
+import { SECTION_TABS } from "@/modules/ui/settings-tabs";
 import { SettingsTabs } from "../settings-tabs";
 
 function DisplayTimeZone({ stored }: { stored: string | null }) {

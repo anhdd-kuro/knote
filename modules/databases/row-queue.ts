@@ -29,19 +29,21 @@ export function rowVersionKey(body: RowCommand): "version" | "rowVersion" | null
   return key && isCellText(body.rowId) && isCellNumber(body[key]) ? key : null;
 }
 
-// One task after the other per record. `fresh` tells the task that another
-// one ran before it.
+// One task after the other per record; a task of several records waits for
+// all of them and holds each up. `fresh` tells the task that another one ran
+// before it.
 export function createRowQueue() {
   const tails = new Map<string, Promise<void>>();
-  return function run<T>(rowId: string, task: (fresh: boolean) => Promise<T>): Promise<T> {
-    const previous = tails.get(rowId);
-    const result = previous ? previous.then(() => task(true)) : task(false);
+  return function run<T>(rows: string | string[], task: (fresh: boolean) => Promise<T>): Promise<T> {
+    const ids = Array.isArray(rows) ? rows : [rows];
+    const previous = ids.map((id) => tails.get(id)).filter((tail) => tail !== undefined);
+    const result = previous.length ? (previous.length === 1 ? previous[0] : Promise.all(previous)).then(() => task(true)) : task(false);
     const release = () => {
-      if (tails.get(rowId) === tail) tails.delete(rowId);
+      for (const id of ids) if (tails.get(id) === tail) tails.delete(id);
     };
     const settled = () => queueMicrotask(release);
     const tail = result.then(settled, settled);
-    tails.set(rowId, tail);
+    for (const id of ids) tails.set(id, tail);
     return result;
   };
 }
@@ -58,6 +60,15 @@ export function answeredVersion(result: Awaited<ReturnType<CommandRunner>>): num
   if ((!z.util.isObject(result) && !Array.isArray(result)) || !("rowVersion" in result)) return undefined;
   const v = result.rowVersion;
   return isCellNumber(v) && Number.isInteger(v) ? v : undefined;
+}
+
+// Several records in one command ("Alle wieder öffnen", "Erledigte löschen",
+// the selection): each with the version it was chosen with.
+type BulkRow = { id: string; version: number };
+function bulkRows(body: RowCommand): BulkRow[] | null {
+  if (body.action !== "rows.bulk" || !Array.isArray(body.rows) || !body.rows.length) return null;
+  const rows: unknown[] = body.rows;
+  return rows.every((r): r is BulkRow => z.util.isObject(r) && "id" in r && "version" in r && isCellText(r.id) && isCellNumber(r.version)) ? rows : null;
 }
 
 const KEPT = new Set(["row.update", "row.create", "row.delete"]);
@@ -89,6 +100,25 @@ export function createRowChanges() {
     entry.done = result.then(over, over);
     return result;
   };
+  // Records ticked off and "Alle wieder öffnen" right after: the command waits
+  // for those changes and carries the versions they led to. Only this tab's
+  // own ones: a record someone else changed since is still refused.
+  const runBulk = <T>(body: RowCommand, rows: BulkRow[], send: (body: RowCommand) => Promise<T>): Promise<T | null> =>
+    queue(rows.map((r) => r.id), async () => {
+      const left = rows.filter((r) => !refused.has(r.id)).map((r) => ({ ...r, version: currentVersion(r.version, answered.get(r.id)) }));
+      if (!left.length) return null;
+      const same = idempotencyKeyOf(body);
+      const next = { ...body, rows: left };
+      try {
+        const result = await send(same ? keyed(next, same) : next);
+        // The server raises each changed record's version by one.
+        if (result && body.operation === "update") for (const r of left) answered.set(r.id, r.version + 1);
+        return result;
+      } catch (e) {
+        for (const r of left) answered.delete(r.id);
+        throw e;
+      }
+    });
   const changes = {
     // Sends `body` once the record's earlier changes are done, with the
     // newest version known by then. `shown` reads the version of the data
@@ -108,6 +138,8 @@ export function createRowChanges() {
           }
         });
       }
+      const several = bulkRows(body);
+      if (several) return runBulk(body, several, send);
       const key = rowVersionKey(body);
       if (!key || rowId === null) {
         if (!rowId || !creating.has(rowId)) return send(body);

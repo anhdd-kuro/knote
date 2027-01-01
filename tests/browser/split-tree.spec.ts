@@ -1,10 +1,11 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { menuLevel } from "./page-top-bar";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createdResult } from "../helpers/created-result";
 
-// Nested splits (#993, modules/app-shell/split-tree.ts): with two frames side by side, a
+// Nested splits (#993, modules/shared/split-tree.ts): with two frames side by side, a
 // tab dragged to the bottom edge of the right one splits that frame top
 // and bottom (the reporter's case); dividers resize with the pointer and
 // the keys and reset with a double-click; closing a nested frame gives its
@@ -181,6 +182,7 @@ test("nested splits: the right frame top and bottom, dividers, close, reload, at
 
   // Closing the nested frame C: B takes the whole right column again.
   await tabsOf(page, 2).nth(0).click({ button: "right" });
+  await menuLevel(page);
   await page.getByRole("menuitem", { name: "Diese Ansicht schließen" }).click();
   await expect(page.locator(".split-row [data-split-frame]")).toHaveCount(3);
   await expect(async () => {

@@ -77,6 +77,7 @@ const VIEW_STAGE = cn(
 // The others below the large one: as wide as the panel allows – two or
 // three to a row, more in smaller tiles.
 const VIEW_STRIP = cn(
+  "pointer-coarse:[&:not([data-count=1],[data-count=2],.call-full_*):has(.call-tile-action:nth-child(3))]:grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))] call-landscape:[.call-full_&]:has-[.call-tile-action:nth-child(3)]:w-35",
   "call-view-strip m-0 display-grid list-none grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2 p-0",
   "data-[count=1]:grid-cols-[repeat(2,minmax(0,1fr))] data-[count=2]:grid-cols-[repeat(2,minmax(0,1fr))] data-[count=3]:grid-cols-[repeat(3,minmax(0,1fr))]",
   "[.call-full_&]:flex-none [.call-full_&]:justify-center [.call-full_&]:data-[count]:grid-cols-[repeat(auto-fill,minmax(8.75rem,11.25rem))]",
@@ -94,11 +95,12 @@ function tileActions(small: boolean, shown: boolean): string {
     "no-select absolute top-1.5 right-1.5 z-2 flex gap-1 opacity-0 transition-call-actions [:focus-within>&]:opacity-100 [:hover>&]:opacity-100 [@media(hover:none)]:opacity-100",
     shown && "opacity-100",
     small && "top-0.75 right-0.75 gap-0.5",
+    small ? "pointer-coarse:top-2.75 pointer-coarse:right-2.75 pointer-coarse:gap-5.5" : "pointer-coarse:top-2.25 pointer-coarse:right-2.25 pointer-coarse:gap-4.5",
   );
 }
 const TILE_ACTION = cn(
-  "inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-control border-0 border-none bg-call-action p-0 text-white",
-  "not-aria-pressed:hover-any:bg-call-action-hover aria-pressed:[background:var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
+  "call-tile-action relative pointer-coarse:after:absolute pointer-coarse:after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))] inline-flex h-6.5 w-6.5 cursor-pointer items-center justify-center rounded-control border-0 border-none bg-call-action p-0 text-white",
+  "not-aria-pressed:hover:bg-call-action-hover aria-pressed:[background:var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
 );
 // A person's tile: its frame's shape, the ring only while the person speaks.
 const TILE = cn(
@@ -396,9 +398,9 @@ function PersonTile({ person, me, remote, view, speaking = false, quality }: { p
   // This tab's own camera when it is the main device (or an added one that shows its camera).
   const own = me && (!view.added || view.cam);
   const camera = own ? (view.cam ? view.preview : null) : person.media.cam && person.speaker && !view.audioOnly ? (remote?.camera ?? null) : null;
-  const connecting = !me && person.speaker && remote && remote.state !== "connected";
+  const connecting = !me && person.speaker && (view.mediaLost || (remote && remote.state !== "connected"));
   // No connection after a while (#1020): say so instead of "connecting …" forever.
-  const stalled = connecting && view.stalled.includes(remote.userId);
+  const stalled = connecting && !!remote && view.stalled.includes(remote.userId);
   const devices = 1 + (person.devices?.length ?? 0);
   const mic = person.media.mic || !!person.devices?.some((d) => d.media.mic);
   const hand = !!person.hand || !!person.devices?.some((d) => d.hand);

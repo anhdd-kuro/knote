@@ -6,6 +6,7 @@ import { cellText } from "@/modules/shared/cell-text";
 import { textBacklinks } from "@/modules/document-model/text-backlinks";
 import { journalLocked, requireUnlocked } from "@/modules/page-locks/page-locks";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
+import { discoveryFilter, type DiscoveryFilter } from "@/modules/documents/discovery-lists-server";
 
 export type Backlink = {
   pageId: string;
@@ -15,6 +16,11 @@ export type Backlink = {
   title: string;
   // The relation property; empty for a link in a text.
   field: string;
+  // Of a link in a text (modules/document-model/text-backlinks.ts).
+  icon?: string;
+  kind?: string;
+  // The space it is in (#2011).
+  space?: { id: string; name: string };
 };
 // Records in readable databases whose relation properties point at this record.
 export async function relationBacklinks(
@@ -22,6 +28,7 @@ export async function relationBacklinks(
   pageId: string,
   rowId: string,
   limit = 100,
+  filter?: DiscoveryFilter,
 ): Promise<Backlink[]> {
   const page = await requirePage(user, pageId);
   await requireUnlocked(user, page);
@@ -39,6 +46,7 @@ export async function relationBacklinks(
   );
   const links: Backlink[] = [];
   for (const source of sources) {
+    if (filter?.leavesOut(source)) continue;
     // Records below a journal behind a PIN not entered stay unnamed.
     if (!(await pageRole(user, source)) || await journalLocked(user, source)) continue;
     const sourceFields: Field[] = JSON.parse(source.fields);
@@ -61,7 +69,7 @@ export async function relationBacklinks(
       source.id,
       `%${rowId}%`,
     )) {
-      if (!visible(row)) continue;
+      if (!visible(row) || filter?.leavesOut(source, row.id)) continue;
       const cells: Row["cells"] = JSON.parse(row.cells);
       for (const field of fields) {
         const value = cells[field.id];
@@ -78,6 +86,7 @@ export async function relationBacklinks(
               cellText(cells[sourceFields[0]?.id]) ||
               "Ohne Titel",
             field: field.name,
+            ...(!!filter && { space: filter.space(source) }),
           });
         if (links.length >= limit) return links;
       }
@@ -87,10 +96,12 @@ export async function relationBacklinks(
 }
 
 // Everything that leads to a record: relations first, then links in the
-// texts of pages and records.
+// texts of pages and records. As the person chose to see them (#2011,
+// modules/shared/discovery-lists.ts).
 export async function recordBacklinks(user: Identity, pageId: string, rowId: string): Promise<Backlink[]> {
-  const relations = await relationBacklinks(user, pageId, rowId);
   const page = await requirePage(user, pageId);
+  const filter = await discoveryFilter(user, page, rowId);
+  const relations = await relationBacklinks(user, pageId, rowId, undefined, filter);
   const target = await one<{ id: string; access: string; created_by: string }>(
     "SELECT id,access,created_by FROM rows WHERE id=? AND page_id=?",
     rowId,
@@ -99,12 +110,15 @@ export async function recordBacklinks(user: Identity, pageId: string, rowId: str
   if (!target || !(await rowRole(user, page, target))) return [];
   return [
     ...relations,
-    ...(await textBacklinks(user, page, rowId)).map((link) => ({
+    ...(await textBacklinks(user, page, rowId, undefined, { filter })).map((link) => ({
       pageId: link.id,
       pageTitle: link.pageTitle || "",
       ...(!!link.rowId && { rowId: link.rowId }),
       title: link.title || "Ohne Titel",
       field: "",
+      icon: link.icon,
+      kind: link.kind,
+      space: link.space,
     })),
   ];
 }

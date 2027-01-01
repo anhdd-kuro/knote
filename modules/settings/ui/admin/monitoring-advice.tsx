@@ -10,9 +10,10 @@ import { monitoringCardBody } from "./monitoring-card-body";
 import { useState } from "react";
 import { ArrowSquareOut, Lightbulb } from "@phosphor-icons/react";
 import type { Recommendations } from "@/modules/admin-console/recommendations-data";
-import { DEFAULT_THRESHOLDS, RECOMMENDATION_IDS, THRESHOLD_LIMITS, type RecommendationId, type Thresholds } from "@/modules/admin/recommendations";
+import { DEFAULT_THRESHOLDS, RECOMMENDATION_IDS, THRESHOLD_LIMITS, type RecommendationId, type Sentence, type Thresholds } from "@/modules/admin/recommendations";
 import { ConfirmButton, CopyButton, useConfirm } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { api } from "@/modules/ui/ui/ui";
 import { EmptyState, StatusBadge, Switch } from "@/modules/ui/ui/form-primitives";
 import { cn } from "@/modules/ui/cn";
@@ -20,6 +21,14 @@ import { dateTime } from "./monitoring-format";
 
 type T = (de: string, en: string) => string;
 
+// A reason's sentence; the name in it (an AI feature) in the reader's language too.
+function sentence(t: T, [de, en, name]: Sentence) {
+  if (!name) return t(de, en);
+  const shown = t(...name);
+  return t(de.replace(name[0], () => shown), en.replace(name[1], () => shown));
+}
+
+// i18n-table: 1 – the rules' names
 const RULE_NAMES = {
   "scale-up": ["Mehr Leistung einplanen", "Plan for more capacity"],
   "over-provisioned": ["Limits zu großzügig", "Limits too generous"],
@@ -42,6 +51,7 @@ const RULE_NAMES = {
 } satisfies Record<RecommendationId, [string, string]>;
 // Shares are edited in %, the rest as they are.
 const SHARES = new Set<keyof Thresholds>(["cpuHigh", "memHigh", "cpuLow", "memLow", "diskUsed", "aiFeatureShare", "memGrowth"]);
+// i18n-table: 1 – the thresholds' names
 const THRESHOLD_NAMES = {
   cpuHigh: ["CPU hoch ab (% des Limits)", "CPU high from (% of the limit)"],
   memHigh: ["RAM hoch ab (% des Limits)", "RAM high from (% of the limit)"],
@@ -104,7 +114,7 @@ export function Recommendations({ data, onChange }: { data: Recommendations; onC
                   <strong>{t(r.title[0], r.title[1])}</strong>
                   <StatusBadge tone={r.level === "warn" ? "warn" : "info"}>{r.level === "warn" ? t("Wichtig", "Important") : t("Tipp", "Tip")}</StatusBadge>
                 </div>
-                <p className="m-0">{t(r.reason[0], r.reason[1])}</p>
+                <p className="m-0">{r.reasons.map((s) => sentence(t, s)).join(" ")}</p>
                 <p className="muted m-0">
                   {t(r.action[0], r.action[1])}{" "}
                   <a className="inline-flex items-center gap-[0.1875rem]" href={t(r.docs[0], r.docs[1])} target="_blank" rel="noopener noreferrer">
@@ -187,7 +197,7 @@ function AdviceSettings({ data, busy, send, t }: { data: Recommendations; busy: 
             {RECOMMENDATION_IDS.map((id) => (
               <li key={id} className="flex min-w-0 items-center justify-between gap-3">
                 <span>{t(RULE_NAMES[id][0], RULE_NAMES[id][1])}</span>
-                <Switch checked={!off.includes(id)} label={t(`${RULE_NAMES[id][0]} prüfen`, `Check ${RULE_NAMES[id][1]}`)} onChange={(on) => setOff((o) => (on ? o.filter((x) => x !== id) : [...o, id]))} />
+                <Switch checked={!off.includes(id)} label={t(`${t(...RULE_NAMES[id])} prüfen`, `Check ${t(...RULE_NAMES[id])}`)} onChange={(on) => setOff((o) => (on ? o.filter((x) => x !== id) : [...o, id]))} />
               </li>
             ))}
           </ul>
@@ -224,9 +234,11 @@ function AdviceSettings({ data, busy, send, t }: { data: Recommendations; busy: 
             type="button"
             className="button compact"
             disabled={busy}
-            onClick={() => {
+            onClick={async () => {
+              const before = { thresholds: data.thresholds, off: data.off };
               setDraft({});
-              return send({ action: "recommendations.settings", thresholds: { ...DEFAULT_THRESHOLDS }, off: [] });
+              await send({ action: "recommendations.settings", thresholds: { ...DEFAULT_THRESHOLDS }, off: [] });
+              showUndo(t("Standardwerte eingesetzt.", "Defaults applied."), () => send({ action: "recommendations.settings", ...before }));
             }}
           >
             {t("Standardwerte", "Defaults")}

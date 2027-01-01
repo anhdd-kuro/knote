@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { menuLevel } from "./page-top-bar";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
@@ -71,6 +72,7 @@ test("connecting a CalDAV calendar in the settings and syncing a view with it", 
     await page.locator(".calendar-nav").waitFor();
     // In the database's "⋯" menu (#605).
     await page.getByRole("button", { name: "Weitere Werkzeuge" }).first().click();
+    await menuLevel(page, "Verbindungen");
     await page.getByRole("menuitem", { name: "Kalender-Sync" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Konto")).toContainText(`CalDAV · ${account}`);
@@ -99,6 +101,7 @@ test("connecting a CalDAV calendar in the settings and syncing a view with it", 
     await page.reload();
     await page.locator(".calendar-nav").waitFor();
     await page.getByRole("button", { name: "Weitere Werkzeuge" }).first().click();
+    await menuLevel(page, "Verbindungen");
     await page.getByRole("menuitem", { name: "Kalender-Sync" }).click();
     // It starts on the synced view …
     await expect(dialog.getByLabel("Ansicht")).toHaveValue("cal");
@@ -113,6 +116,7 @@ test("connecting a CalDAV calendar in the settings and syncing a view with it", 
     await expect(dialog.getByRole("note")).toHaveCount(0);
     await expect(dialog.locator(".calendar-sync-current")).toContainText("Planung");
     await dialog.getByRole("button", { name: "Synchronisierung beenden" }).click();
+    await page.getByRole("alertdialog", { name: /^Synchronisierung beenden\?/ }).getByRole("button", { name: "Synchronisierung beenden" }).click();
     await expect(dialog.getByRole("status")).toHaveText("Synchronisierung beendet.");
     await expect(dialog.getByRole("button", { name: "Verbinden", exact: true })).toBeVisible();
     expect(errors).toEqual([]);

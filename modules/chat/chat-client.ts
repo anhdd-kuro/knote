@@ -81,30 +81,104 @@ export function firstStoredSeq(messages: readonly { seq: number; pending?: boole
   return first;
 }
 
+// The loaded part of a conversation: its messages without a hole (those on
+// their way at the end), and whether there are more before and after it. A
+// linked message far back loads what is around it: then newer ones follow.
+export type Loaded = { messages: ChatMessage[]; hasOlder: boolean; hasNewer: boolean };
+type LoadedPage = { messages: ChatMessage[]; hasOlder?: boolean; hasNewer?: boolean };
+const isStored = (m: ChatMessage) => !m.pending && !m.failed && m.seq < PENDING_SEQ;
+
+// The page before or after a message (`from`, its number) – not when the list
+// went elsewhere while the page was on its way.
+export function withOlder(s: Loaded, page: LoadedPage, from: number): Loaded {
+  if (firstStoredSeq(s.messages) !== from) return s;
+  return { ...s, messages: mergeMessages(s.messages, page.messages), hasOlder: !!page.hasOlder };
+}
+export function withNewer(s: Loaded, page: LoadedPage, from: number): Loaded {
+  if (!s.hasNewer || lastStoredSeq(s.messages) !== from) return s;
+  return { ...s, messages: mergeMessages(s.messages, page.messages), hasNewer: !!page.hasNewer };
+}
+// What changed in the loaded messages (edited, deleted, a reaction); no others.
+export function withChanges(s: Loaded, messages: readonly ChatMessage[]): Loaded {
+  const loaded = new Set(s.messages.filter(isStored).map((m) => m.id));
+  return { ...s, messages: mergeMessages(s.messages, messages.filter((m) => loaded.has(m.id))) };
+}
+// The latest page. It joins the loaded part only at its end: while newer
+// messages are still to load, it says no more than what changed. `jump`: on
+// to the newest messages all the same.
+export function withLatest(s: Loaded, page: LoadedPage, jump = false): Loaded {
+  if (s.hasNewer && !jump) return withChanges(s, page.messages);
+  const last = lastStoredSeq(s.messages);
+  const first = firstStoredSeq(page.messages);
+  // More new messages than one page: the latest page alone.
+  const gap = last !== null && first !== null && first > last + 1 && !!page.hasOlder;
+  return {
+    messages: mergeMessages(gap ? s.messages.filter((m) => !isStored(m)) : s.messages, page.messages),
+    hasOlder: gap || s.hasOlder,
+    hasNewer: false,
+  };
+}
+// Messages written or changed here. One the server has stored behind messages
+// that are not loaded yet waits at the end, as those on their way do, until
+// the list gets there.
+export function withWritten(s: Loaded, messages: readonly ChatMessage[]): Loaded {
+  const last = lastStoredSeq(s.messages);
+  const placed = messages.map((m) => (s.hasNewer && isStored(m) && last !== null && m.seq > last ? { ...m, seq: s.messages.find((x) => x.id === m.id)?.seq ?? PENDING_SEQ } : m));
+  return { ...s, messages: mergeMessages(s.messages, placed) };
+}
+
 // Counts as unread as modules/chat/chat-messages.ts unreadOf does: in the conversation itself (a reply
 // only when also sent there), not deleted, not one's own.
 const countsAsUnread = (m: Pick<ChatMessageView, "deleted" | "author" | "threadId" | "alsoChannel">, me: string) =>
   !m.deleted && m.author?.id !== me && (!m.threadId || m.alsoChannel);
-// The message the "Neu" line goes above: of the loaded messages, the
-// `unread` newest that count (null: nothing unread). More unread than
-// loaded: the oldest loaded one that counts.
-export function firstUnread(messages: readonly ChatMessage[], unread: number, me: string): string | null {
-  if (unread <= 0) return null;
-  let left = unread,
-    at: string | null = null;
-  for (let i = messages.length - 1; i >= 0 && left > 0; i--) {
+// Where the "Neu" line goes: above the message `at`, the oldest of the
+// `unread` newest that count (null: nothing unread). `left`: how many more
+// are unread further back than what is loaded.
+export type UnreadLine = { at: string | null; left: number };
+export function unreadLine(messages: readonly ChatMessage[], unread: number, me: string): UnreadLine {
+  const line: UnreadLine = { at: null, left: Math.max(0, unread) };
+  for (let i = messages.length - 1; i >= 0 && line.left > 0; i--) {
     const m = messages[i];
     if (m.pending || !countsAsUnread(m, me)) continue;
-    at = m.id;
-    left--;
+    line.at = m.id;
+    line.left--;
   }
-  return at;
+  return line;
 }
+// The line once older messages have come: on above those still unread (the
+// same object when it stays).
+export function unreadLineOlder(line: UnreadLine, messages: readonly ChatMessage[], me: string): UnreadLine {
+  if (!line.left || !line.at) return line;
+  const from = messages.findIndex((m) => m.id === line.at);
+  const older = unreadLine(messages.slice(0, Math.max(0, from)), line.left, me);
+  return older.at ? older : line;
+}
+
+// How many messages of others came after `seq` (those below, while one reads
+// further up).
+export const countSince = (messages: readonly ChatMessage[], seq: number, me: string) => messages.filter((m) => !m.pending && m.seq > seq && m.seq < PENDING_SEQ && countsAsUnread(m, me)).length;
 
 // A day as the list's separators name it (local time).
 export function dayKey(ms: number) {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+// Free space above the "Neu" line.
+const LINE_ROOM = 8;
+/**
+ * How far the list of messages (`box`) scrolls to bring one into view: with
+ * the "Neu" line to its top edge, or a linked message to its middle. Only the
+ * list moves: scrollIntoView() on the message left the line above it outside
+ * and could push the frames around the list, and the header with them.
+ */
+export function scrollToMessage(
+  box: { top: number; height: number },
+  message: { top: number; height: number },
+  line: { top: number } | null,
+  middle: boolean,
+): number {
+  if (middle && message.height < box.height) return message.top - box.top - (box.height - message.height) / 2;
+  return (line ? line.top - LINE_ROOM : message.top) - box.top;
 }
 // Messages of one person within this time run on under one name.
 export const RUN_ON_MS = 5 * 60_000;

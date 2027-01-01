@@ -140,6 +140,9 @@ export function useRowWindow({
   const loadedRef = useLiveRef(loaded);
   const infoRef = useLiveRef(info);
   const specRef = useLiveRef(want.spec);
+  // The load under way: one for an older search or state is given up, with
+  // the further parts it would still ask for.
+  const loading = useRef<AbortController | null>(null);
   // What was asked for last: never twice for the same state (the window's
   // cursor may run ahead of the page's).
   const request = useRef<{ key: string } | null>(null);
@@ -147,12 +150,14 @@ export function useRowWindow({
   // Nothing arrives after the view is gone (another page is open by then).
   useSubscription(() => {
     request.current = { key: "" };
-    return () => { request.current = null; };
+    return () => { request.current = null; loading.current?.abort(); };
   }, []);
   const loadWindow = useEffectEvent((key: string, pageId: string, role: string | undefined, again: boolean) => {
     if (!request.current || request.current.key === key) return;
     const run = { key };
     request.current = run;
+    loading.current?.abort();
+    const { signal } = (loading.current = new AbortController());
     const before = info;
     setBusy(true);
     (async (): Promise<RowsUpdate> => {
@@ -161,18 +166,21 @@ export function useRowWindow({
         if (again && before) {
           const answer = await api<{ rows?: RowsDelta["changed"]; rowsDelta?: RowsDelta; rowsCursor: string; role?: string }>(
             `/api/pages/${pageId}?rows=slim&rowsSince=${encodeURIComponent(before.cursor)}`,
+            undefined,
+            {},
+            signal,
           );
           return (rows) => ({
             rows: answer.rowsDelta ? mergeDelta(rows, answer.rowsDelta, pageId, answer.role || role) : expandRows(answer.rows || [], pageId, answer.role || role),
             info: { ...before, cursor: answer.rowsCursor },
           });
         }
-        const answer = await api<Answer>(windowUrl(pageId, { all: true }));
+        const answer = await api<Answer>(windowUrl(pageId, { all: true }), undefined, {}, signal);
         return () => ({ rows: expandRows(answer.rows, pageId, role), info: { ...want, total: answer.total, cursor: answer.cursor } });
       }
       // A page: exactly its records (#1173).
       if (want.offset !== undefined) {
-        const answer = await api<Answer>(windowUrl(pageId, { view: want.viewId, query: want.query, searchIn: want.searchIn, offset: want.offset, limit: want.size }));
+        const answer = await api<Answer>(windowUrl(pageId, { view: want.viewId, query: want.query, searchIn: want.searchIn, offset: want.offset, limit: want.size }), undefined, {}, signal);
         return () => ({ rows: expandRows(answer.rows, pageId, role), info: { ...want, total: answer.total, cursor: answer.cursor } });
       }
       // A window: as many records as were shown (a refresh), else the first.
@@ -180,7 +188,7 @@ export function useRowWindow({
       const rows: RowsDelta["changed"] = [];
       let first: Answer | null = null;
       for (let offset = 0; offset < keep; offset += WINDOW_MAX) {
-        const answer = await api<Answer>(windowUrl(pageId, { view: want.viewId, query: want.query, searchIn: want.searchIn, offset, limit: Math.min(WINDOW_MAX, keep - offset) }));
+        const answer = await api<Answer>(windowUrl(pageId, { view: want.viewId, query: want.query, searchIn: want.searchIn, offset, limit: Math.min(WINDOW_MAX, keep - offset) }), undefined, {}, signal);
         first = first ?? answer;
         rows.push(...answer.rows);
         if (offset + answer.rows.length >= answer.total || answer.rows.length === 0) break;

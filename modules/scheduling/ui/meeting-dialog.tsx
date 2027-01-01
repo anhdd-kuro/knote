@@ -14,10 +14,12 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { Modal, api, reportError } from "@/modules/ui/ui/ui";
 import type { MeetingView } from "@/modules/calls/meetings";
 import { MAX_DURATION_MIN, MEETING_LIMITS, MIN_DURATION_MIN, DEFAULT_REMIND } from "@/modules/shared/meeting-rules";
-import { meetingRule, DEFAULT_DURATION, dayStart } from "@/modules/scheduling/meeting-wizard";
+import { meetingRule, DEFAULT_DURATION, dayStart, meetingProblems } from "@/modules/scheduling/meeting-wizard";
 import { AgendaField, AllDayField, FindTime, InviteeFields, PlanLine, ReminderField, RepeatFields, TimeFields, type Invitees, type MeetingDialogContext, type Repeat } from "./plan-fields";
+import { meetingProblemText } from "@/modules/ui/ui/meeting-format";
 import { useRooms, type RoomPick } from "@/modules/rooms/ui/room-data";
 import { RoomPicker } from "@/modules/rooms/ui/room-picker";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 
 export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: MeetingDialogContext; meeting: MeetingView; onClose: () => void; onSaved: (id: string) => void }) {
   const t = useT();
@@ -34,6 +36,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
   });
   const [agenda, setAgenda] = useState(meeting.agenda);
   const [remind, setRemind] = useState(meeting.allDay ? DEFAULT_REMIND : meeting.remindMin);
+  const [dayRemind, setDayRemind] = useState(meeting.allDay ? meeting.remindMin : 0);
   const rooms = useRooms(meeting.workspaceId);
   const [room, setRoom] = useState<RoomPick | null>(meeting.room ? { id: meeting.room.id, name: meeting.room.name, show: meeting.room.show, notes: meeting.room.notes, partly: false } : null);
   const [more, setMore] = useState(false);
@@ -56,7 +59,7 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
         timeZone: time.zone,
         duration: allDay ? MAX_DURATION_MIN : time.duration,
         ...invitees,
-        remindMin: allDay ? 0 : remind,
+        remindMin: allDay ? dayRemind : remind,
         ...(!poll && { start: allDay ? dayStart(time.start) : time.start, allDay }),
         ...(!poll && changed && { rule }),
         ...(!poll && !!(room || meeting.room) && { room: room && { id: room.id, show: room.show, notes: room.notes, ...(room.partly && { skipTaken: true }) } }),
@@ -66,12 +69,15 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
       setBusy(false);
     }
   }
-  const valid = title.trim() && !!time.start && time.duration >= MIN_DURATION_MIN;
+  const dirty = useChanged([time, title, allDay, agenda, repeat, invitees, remind, dayRemind, room && [room.id, room.show, room.notes]]);
+  const [tried, setTried] = useState(false);
+  const problems = meetingProblems({ kind: "time", title, ...time, allDay, ...repeat, slots: [] });
 
   return (
     <Modal
       open
       onClose={onClose}
+      dirty={dirty}
       title={t("Meeting bearbeiten", "Edit meeting")}
       sheet
       className="meeting-dialog at-sheet:h-[min(100dvh,calc(100dvh-var(--safe-top)-0.5rem))] at-sheet:max-h-none"
@@ -80,7 +86,8 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
         className="flex flex-col gap-4 [--meeting-pad:var(--modal-pad,1.4375rem)] at-sheet:min-h-[calc(100%-4rem)] at-sheet:[--meeting-pad:1.25rem] at-sheet:[&>:not(:first-child)_:is(input,select,textarea)]:text-[1rem]"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid && !busy) save().catch(reportError);
+          setTried(true);
+          if (!problems.length && !busy) save().catch(reportError);
         }}
       >
         <input
@@ -135,18 +142,19 @@ export function MeetingDialog({ ctx, meeting, onClose, onSaved }: { ctx: Meeting
             {t("Mehr Optionen", "More options")}
           </summary>
           <div className="flex flex-col gap-4 pt-3 pr-0 pb-0 pl-8 at-sheet:ps-0">
-            {!allDay && <ReminderField value={remind} onChange={setRemind} />}
+            <ReminderField allDay={allDay} value={allDay ? dayRemind : remind} onChange={allDay ? setDayRemind : setRemind} />
             <AgendaField value={agenda} onChange={setAgenda} />
           </div>
         </details>
 
+        {tried && problems.length > 0 && <p className="error" role="alert">{problems.map((p) => meetingProblemText(t, p.problem)).join(" ")}</p>}
         {/* Reaches down behind the button that hides the keyboard, so nothing scrolls past below it. */}
         <div className="modal-actions position-sticky bottom-[calc(var(--modal-edge,0rem)-var(--meeting-pad)-var(--modal-fab,0rem))] z-2 mx-[calc(-1*var(--meeting-pad))] mt-2 mb-[calc(var(--modal-edge,0rem)-var(--meeting-pad)-var(--modal-fab,0rem))] border-t border-t-border [background:var(--modal-bg,var(--bg))] px-(--meeting-pad) pt-3 pb-[calc(var(--meeting-pad)-var(--modal-edge,0rem)+var(--modal-fab,0rem))] at-sheet:bottom-[calc(-1.25rem-var(--safe-bottom,0rem)-var(--modal-fab,0rem))] at-sheet:ms-[calc(-1.25rem-var(--safe-left,0rem))] at-sheet:me-[calc(-1.25rem-var(--safe-right,0rem))] at-sheet:mt-auto at-sheet:mb-[calc(-1.25rem-var(--safe-bottom,0rem)-var(--modal-fab,0rem))] at-sheet:ps-[calc(1.25rem+var(--safe-left,0rem))] at-sheet:pe-[calc(1.25rem+var(--safe-right,0rem))] at-sheet:pt-3 at-sheet:pb-[calc(0.875rem+var(--safe-bottom,0rem)+var(--modal-fab,0rem))]">
           <button type="button" className="button" onClick={onClose}>
             {t("Abbrechen", "Cancel")}
           </button>
           {/* Waiting for input: a quiet button, not a pale, see-through primary (like the chat's dialogs). */}
-          <button type="submit" className="button primary disabled:border-border disabled:[background:var(--hover)] disabled:text-muted-foreground disabled:opacity-100" disabled={busy || !valid}>
+          <button type="submit" className="button primary disabled:border-border disabled:[background:var(--hover)] disabled:text-muted-foreground disabled:opacity-100" disabled={busy}>
             {t("Speichern", "Save")}
           </button>
         </div>

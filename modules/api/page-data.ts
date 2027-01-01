@@ -1,3 +1,6 @@
+import { commentsTable } from "@/modules/platform/db-schema/comments";
+import { journalDayProperties } from "@/modules/journal/journal-day-properties";
+import { discoveryFilter } from "@/modules/documents/discovery-lists-server";
 // What a page opening returns (pageData): split out of modules/api/api.ts so
 // that databases/linked-databases.ts, which shows a linked database with the
 // source's own answer, needs no import of the command API.
@@ -20,7 +23,7 @@ import { hiddenRowIds } from "@/modules/record-access/row-access";
 import { readOnlyFieldIds } from "@/modules/record-access/field-access";
 import { readableDatabase, visibleFields } from "@/modules/database-model/visible-fields";
 import { pageImages, pageFiles } from "@/modules/document-model/page-covers";
-import { appRows, presentRows } from "@/modules/databases/row-delta";
+import { appRows, presentRows, rowsCursor } from "@/modules/databases/row-delta";
 import { formSettings } from "@/modules/forms/forms";
 import { withBlockedAnswers } from "@/modules/forms/form-protection";
 import { publicationSettings } from "@/modules/publishing/publication";
@@ -96,7 +99,7 @@ async function assemblePageData(user: Identity, pid: string, options: PageOption
           lastView: await lastView(user, data.page.id),
         }
       : {};
-  const properties = await pageMetaFor(data.page);
+  const properties = await pageMetaFor(user, data.page);
   // A draft of a saved page template (#461): which one, for its bar.
   const draft = data.page.template_draft ? { templateDraft: await templateDraftInfo(user, data.page) } : {};
   // Whether this person collapsed the bar (#83; null: the default applies),
@@ -149,7 +152,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
   // log (modules/auth/e2ee-server.ts); here only what the page shell needs.
   if (await isEncryptedPage(p)) return { ...(await encryptedPageData(user, p)) };
   // Pages and records whose text links here.
-  const backlinks = await textBacklinks(user, p);
+  const backlinks = await textBacklinks(user, p, undefined, undefined, { filter: await discoveryFilter(user, p) });
   const hidden = p.kind === "database" ? (await hiddenRowIds(user, p)) : new Set<string>();
   // Formatted comments (#450) as this person sees them: page mentions with
   // the titles they may read, missing files marked (modules/document-model/comment-extras.ts).
@@ -161,6 +164,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
   const locking = p.kind === "database" && commentsLockedBy(await databaseSettings(pid));
   let remover: boolean | undefined;
   const guestReader = await isGuest(user, p.workspace_id);
+  let reactions: Awaited<ReturnType<typeof pageCommentReactions>> | undefined;
   // Replies to requesters and their answers (#1093, modules/capture/requester-mail.ts):
   // `kind`, an answer's sender (`external.from`, null once cleared) and,
   // when quoted history was stripped, the whole mail (`external.original`).
@@ -189,11 +193,12 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
       };
       if (locked && !removed_at) remover ??= await mayRemoveComments(user, p.workspace_id);
       if (removed_at) return { ...c, ...extra, body: "", content: null, reactions: [], removed: { by: removed_by || "", at: removed_at }, ...(locked && { locked: true }) };
+      reactions ??= await pageCommentReactions(user, pid);
       return {
         ...c,
         ...extra,
         ...(await presentComment(rich_body ? richCommentSchema.parse(JSON.parse(rich_body)) : null, c.body)),
-        reactions: await commentReactions(user, c.id),
+        reactions: reactions.get(c.id) || [],
         ...(locked && { locked: true, ...(remover && { removable: true }) }),
       };
     });
@@ -210,7 +215,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
     const data = await database(pid);
     // This database's own rows are already in rows (the client adds them);
     // of related databases only what the view needs (#383).
-    const { ownRows, ...relations } = await relatedForView(user, p);
+    const { ownRows, ...relations } = await relatedForView(user, p, options.rows ? { tags: { cursorOf: (page) => rowsCursor(user, page), known: new Set(options.relatedSince) } } : {});
     // Each record carries the viewer's role; hidden ones are left out.
     // `content` stays: saving a record document keeps the text there as
     // well, and API callers (and the browser specs) read it. The app's
@@ -353,7 +358,7 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
     ...(p.kind === "journal" &&
         {
           journal: {
-            days: await journalDayDetails(user, p.id),
+            days: await journalDaysShown(user, p),
             settings: (({ icsUrl, ...rest }) =>
               role === "viewer" ? rest : { ...rest, icsUrl })(
               await journalSettings(p.id),
@@ -378,6 +383,13 @@ async function pageContent(user: Identity, pid: string, options: { presence?: bo
     generation: doc?.generation || "1",
   };
 }
+// A journal's days with the page properties its list shows (#2015).
+async function journalDaysShown(user: Identity, journal: Page) {
+  const days = await journalDayDetails(user, journal.id);
+  const properties = await journalDayProperties(user, journal, (await journalSettings(journal.id)).options.listProperties);
+  return properties.size ? days.map((day) => (properties.has(day.id) ? { ...day, properties: properties.get(day.id) } : day)) : days;
+}
+type StoredReaction = { emoji: string; user_id: string; name: string };
 export async function commentReactions(user: Identity, commentId: string) {
   const r = commentReactionsTable;
   const rows = await orm
@@ -386,6 +398,26 @@ export async function commentReactions(user: Identity, commentId: string) {
     .innerJoin(usersTable, eq(usersTable.id, r.user_id))
     .where(eq(r.comment_id, commentId))
     .orderBy(r.created_at);
+  return groupedReactions(user, rows);
+}
+async function pageCommentReactions(user: Identity, pageId: string) {
+  const r = commentReactionsTable;
+  const byComment = new Map<string, StoredReaction[]>();
+  const reactions = await orm
+    .select({ comment_id: r.comment_id, emoji: r.emoji, user_id: r.user_id, name: usersTable.name })
+    .from(commentsTable)
+    .innerJoin(r, eq(r.comment_id, commentsTable.id))
+    .innerJoin(usersTable, eq(usersTable.id, r.user_id))
+    .where(eq(commentsTable.page_id, pageId))
+    .orderBy(r.created_at);
+  for (const { comment_id, ...row } of reactions) {
+    const rows = byComment.get(comment_id);
+    if (rows) rows.push(row);
+    else byComment.set(comment_id, [row]);
+  }
+  return new Map([...byComment].map(([commentId, rows]) => [commentId, groupedReactions(user, rows)]));
+}
+function groupedReactions(user: Identity, rows: StoredReaction[]) {
   const byEmoji = new Map<string, { emoji: string; count: number; mine: boolean; names: string[] }>();
   for (const row of rows) {
     const entry = byEmoji.get(row.emoji) || { emoji: row.emoji, count: 0, mine: false, names: [] };

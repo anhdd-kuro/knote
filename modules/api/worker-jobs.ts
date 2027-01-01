@@ -15,9 +15,12 @@ import { parseImportData } from "@/modules/import-export/importers/parse-transfe
 import { searchWorkspace } from "@/modules/search/search-index";
 import { queryDatabase } from "@/modules/mcp/mcp";
 import { openedDatabaseJson } from "@/modules/databases/page-open";
+import { pageGraph, unlinkedMentions } from "@/modules/documents/page-graph";
+import { viewOrder } from "@/modules/databases/view-rows";
 import { importedDocument } from "@/modules/import-export/document-import";
 import { storedCleanDocument } from "@/modules/document-model/document-server";
 import { checkBackupDatabase } from "@/modules/admin/instance-backup";
+import { sqliteSnapshot } from "@/modules/platform/db-snapshot";
 
 export const workerJobs = {
   "export.archive": archiveSnapshot,
@@ -39,6 +42,13 @@ export const workerJobs = {
   "mcp.query_database": queryDatabase,
   // Opening a database (#383 wave 3, modules/databases/page-open.ts), the same way.
   "page.database": openedDatabaseJson,
+  // The page graph and the unlinked mentions, which read the texts of the
+  // whole workspace, the same way.
+  "page.graph": pageGraph,
+  "page.mentions": unlinkedMentions,
+  // The order of a large database's view that is filtered or sorted by
+  // computed cells (modules/api/row-window.ts), the same way.
+  "view.order": viewOrder,
   // Converting an imported text or an imported document into the editor's
   // state (modules/import-export/document-import.ts).
   "document.import": importedDocument,
@@ -46,6 +56,8 @@ export const workerJobs = {
   // The check of a backup's database (PRAGMA integrity_check reads every
   // page) before a restore or on "Prüfen" (modules/admin/backup-catalog.ts, #1390).
   "backup.check": checkBackupDatabase,
+  // The copy of the database for backups and moves (modules/platform/db-snapshot.ts).
+  "db.snapshot": sqliteSnapshot,
 } as const;
 export type WorkerJobName = keyof typeof workerJobs;
 // The names offThread() takes (modules/platform/job-worker-registry.ts): platform

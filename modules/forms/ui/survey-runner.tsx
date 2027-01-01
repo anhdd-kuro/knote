@@ -2,7 +2,7 @@
 import { isCellNumber, isCellText } from "@/modules/database-model/empty-value";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { errorMessage } from "@/modules/platform/error-message";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useHydrated } from "@tanstack/react-router";
 import { ArrowDown, ArrowRight, ArrowUp, Star } from "@phosphor-icons/react";
 import { useT, useLocale } from "@/modules/i18n/ui/i18n";
@@ -12,6 +12,7 @@ import { FormText } from "@/modules/ui/ui/inline-text";
 import { FlowNav, FlowProgress, FormThanks, useFocusFirstError, usePageFlow } from "./form-flow";
 import type { Draft } from "./form-draft";
 import { isQuestion, questionFields, range, surveyLogic, surveyPages, validateSurvey, type Survey, type SurveyItem, type SurveyQuestion } from "@/modules/database-model/survey";
+import { surveyRequired } from "@/modules/database-model/form-settings";
 import type { Field, Row } from "@/modules/shared/types";
 import { cn } from "@/modules/ui/cn";
 import { SURVEY_ACCENTS } from "./survey-accents";
@@ -70,7 +71,7 @@ function shuffled<T>(list: T[], seed: string) {
 // A survey for the person answering it: welcome screen, pages with a
 // progress bar, all question types, conditions, thank-you screen.
 export function SurveyRunner({
-  survey,
+  survey: given,
   fields,
   texts,
   onSubmit,
@@ -78,6 +79,7 @@ export function SurveyRunner({
   preview = false,
   titled = false,
   redirect,
+  stay = !!after,
   initial = null,
   draft,
 }: {
@@ -94,6 +96,8 @@ export function SurveyRunner({
   titled?: boolean;
   // Where the thank-you screen leads (https only, {Question} placeholders).
   redirect?: { url: string; delay: number };
+  // Not by itself: the link of the customer portal is on that screen.
+  stay?: boolean;
   // Save and continue later.
   initial?: Draft;
   draft?: { status: string; save: (values: Row["cells"], page: number) => Promise<void> };
@@ -101,8 +105,10 @@ export function SurveyRunner({
   const t = useT();
   const locale = useLocale();
   const hydrated = useHydrated();
-  const [started, setStarted] = useState(!survey.welcome.enabled || !!initial);
+  const [started, setStarted] = useState(!given.welcome.enabled || !!initial);
   const [values, setValues] = useState<Row["cells"]>(initial?.cells || {});
+  // Properties required under conditions (#1953): as the answers so far have it.
+  const survey = useMemo(() => surveyRequired(given, fields, values), [given, fields, values]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Row["cells"] | null>(null);
@@ -174,7 +180,7 @@ export function SurveyRunner({
           </button>
         </div>
       ) : done ? (
-        <FormThanks survey title={texts.successTitle} message={texts.successMessage} fields={fields} values={done} redirect={redirect} preview={preview}>
+        <FormThanks survey title={texts.successTitle} message={texts.successMessage} fields={fields} values={done} redirect={redirect} stay={stay} preview={preview}>
           {after}
         </FormThanks>
       ) : (
@@ -435,9 +441,19 @@ function Answer({
     case "nps":
     case "scale": {
       const numbers = Array.from({ length: r.max! - r.min! + 1 }, (_, i) => r.min! + i);
+      const columns: CSSProperties & { "--scale-count": number; "--scale-half": number } = {
+        "--scale-count": numbers.length,
+        "--scale-half": numbers.length > 7 ? Math.ceil(numbers.length / 2) : numbers.length,
+      };
       return (
         <div className="max-w-155">
-          <div className="display-grid gap-1" role="radiogroup" aria-label={label} style={{ gridTemplateColumns: `repeat(${numbers.length}, minmax(0, 1fr))` }}>
+          <div
+            className="display-grid gap-1 grid-cols-[repeat(var(--scale-count),minmax(0,1fr))] pointer-coarse:at-sheet:grid-cols-[repeat(var(--scale-half),minmax(0,1fr))]"
+            data-survey-scale={q.type}
+            role="radiogroup"
+            aria-label={label}
+            style={columns}
+          >
             {numbers.map((n) => (
               <button
                 key={n}

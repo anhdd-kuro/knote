@@ -62,6 +62,15 @@ export async function toggleReadingMode(page: Page, name: "Lesemodus" | "Bearbei
 // Sub names). On wider screens all of it is in the list (the search finds
 // what sits in a submenu), so nothing happens.
 export async function menuLevel(page: Page, level = "Mehr") {
-  if ((page.viewportSize()?.width ?? 1440) > 600) return;
-  await page.getByRole("menuitem", { name: `${level} …`, exact: true }).click();
+  if ((page.viewportSize()?.width ?? 1440) <= 600) return page.getByRole("menuitem", { name: `${level} …`, exact: true }).click();
+  // Search results already include the entries of every submenu.
+  const search = page.getByRole("searchbox", { name: "Aktionen suchen", exact: true });
+  if (await search.isVisible() && await search.inputValue()) return;
+  // With the keys: after a click the pointer's jump to an entry may leave
+  // the area that keeps a submenu open. Off the menu first: one that opened
+  // upwards lies under the pointer, and leaving its entry takes the focus
+  // out of the submenu, which closes it.
+  await page.mouse.move(0, 0);
+  await page.getByRole("menuitem", { name: level, exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
 }

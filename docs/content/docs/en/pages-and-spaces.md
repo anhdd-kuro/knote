@@ -32,7 +32,7 @@ Sub-pages listed below a page or record: **Settings → Appearance & language �
 
 ## Page actions
 
-The `…` menu at the top right of every page starts like the page tree's own menu (right click, long press): favourite, share, rename, move, duplicate, export {since=0.17.0}. Below come **Appearance** (a submenu), **Edit**, **Share & export**, **View** and **Manage**, {since=0.11.3} on a phone behind **Appearance …** and **More …** {since=0.17.0}:
+The `…` menu at the top right of every page starts like the page tree's own menu (right click, long press): favourite, share, rename, move, duplicate, export {since=0.17.0}. It ends with **Appearance**, **More** (**Edit**, **Share & export**, **View**, **Manage**) and **Move to trash**. {since=0.18.0}
 
 {{screenshot:page-menu-desktop}}
 
@@ -42,7 +42,7 @@ The `…` menu at the top right of every page starts like the page tree's own me
 | Full width | The content uses the whole window width – for everyone. With [Show pages at full width](/offline-and-apps#light-and-dark) under **Settings → Appearance & language → Editor** you see every page this way; it then says "Your setting". {since=0.9.6} |
 | Change font | Default, serif or mono for this page. |
 | Read-only | No accidental changes until someone switches it off ([details](/workspaces-and-permissions#locking-and-protecting-pages)). |
-| Duplicate | A copy with sub-pages, databases and files; internal links point to the copies. |
+| Duplicate | A copy with sub-pages, [databases](/templates#duplicate-a-database) and files; internal links point to the copies. |
 | Move | Below another page, into another space or workspace. |
 | Save as template | See [Templates](/templates). |
 | Export, print / PDF | See [Import, export and versions](/import-export-versions). |
@@ -55,7 +55,7 @@ The `…` menu at the top right of every page starts like the page tree's own me
 
 Clicking a page's icon opens the picker for an emoji, an icon or your own picture; **Add icon**, **Add cover** and **Add comment** appear when the pointer is over the title (always on a phone). **Next to the title** under **Settings → Appearance & language → Page icon** puts the icon small beside the title instead of large above it, and **Add cover** in a narrow row above. The icon size (small, medium, large) applies above the title; beside it, it matches a title line.
 
-**Removing old cover images**: a replaced or removed cover stays selectable under **Change cover → Existing image**. Images nothing in the workspace uses any more carry **Not used** and a **Remove** button: after a confirmation the image goes to the [trash](#trash) under **Deleted files** – as in [Media](/media-and-files#deleting-media), for whoever may edit the page. [Encrypted spaces](/encrypted-spaces) have no covers. {since=0.11.0}
+**Removing old cover images**: a replaced or removed cover stays selectable under **Change cover → Existing image**. Images nothing in the workspace uses any more carry **Not used** and a **Move to trash** button: the image goes to the [trash](#trash) under **Deleted files**, **Undo** brings it back – as in [Media](/media-and-files#deleting-media), for whoever may edit the page. [Encrypted spaces](/encrypted-spaces) have no covers. {since=0.11.0}
 
 **Pictures from the image library**: when the [image library](/configuration-integrations#image-library) is set up, **Change cover** has an **Image library** tab for pictures (or **Random** to match the title). {since=0.13.0} Providers: Openverse, Pixabay or Pexels; the attribution shows on the cover. {since=0.15.0}
 
@@ -63,7 +63,7 @@ Clicking a page's icon opens the picker for an emoji, an icon or your own pictur
 
 ### Right-click in the sidebar
 
-Right-clicking a page in the page tree or under favourites – a long press on a phone – opens its actions directly, grouped: **Add to favourites**; **Copy link**, **Duplicate**, **Add sub-page**, **Move**, **Move to trash**; **Open in new tab**, **Open in split view**, **More** (**Share**, **Change icon**, **Export**, **Read-only**, **Archive**) and when it was edited. The **+** on a page or space makes an untitled page; <kbd>Alt</kbd>-click asks for the kind first. If the page is part of a selection, the actions apply to all selected pages. {since=0.9.6}
+Right-clicking a page in the page tree or under favourites – a long press on a phone – opens its actions in the same order as `…` on the page; **More** also has **Open in new tab**, **Open in split view** and **Add sub-page**. {since=0.18.0} Actions with a dialog open the page first. If the page is part of a selection of several pages, the actions apply to all selected pages. {since=0.9.6}
 
 ### Filter pages
 
@@ -96,7 +96,7 @@ The star in the header (on a phone **Favourite** in the `⋯` menu) puts a page 
 
 {{screenshot:space-manager-desktop}}
 
-Via `…` next to a space → **Edit space …** or **Settings → Spaces**:
+Spaces and sub-spaces have the same menu: `…` next to the name, right click or long press; what is rarer is under **More**, **Move to trash …** comes last. {since=0.18.0} **Space settings …** in it or **Settings → Spaces**:
 
 - rename it, give it an emoji or an icon from the icon library {since=0.12.4} and one of nine colours, or an image of your own: **Upload image** next to **Choose icon** crops a PNG, JPEG, WebP or GIF to a small square; only people who can see the space receive it, and **Remove** goes back to the default folder icon,
 - switch the visibility between open (all members) and private,
@@ -112,7 +112,7 @@ Via `…` next to a space → **Edit space …** or **Settings → Spaces**:
 Workspace owners set the order of spaces in the sidebar, same for all members:
 
 - **Drag**: grab a space by its header (name and symbol) and drop it above or below another space. A blue line shows where it lands.
-- **Keyboard and phone**: `…` next to the space → **Move up** or **Move down**. Screen readers announce the new position.
+- **Keyboard and phone**: **Move up** or **Move down** in the space's menu. Screen readers announce the new position.
 - **Settings → Spaces** lists the spaces in the same order, with arrows to move them.
 
 Others see it within seconds; every list of spaces uses it.
@@ -129,7 +129,7 @@ Clicking a space's name, **Favourites** or **Collections** folds or unfolds its 
 Flowplan remembers what you expanded and collapsed – in your account, per workspace, on all your devices: pages, spaces, favourites, collections and the year and month folders of journals. Others do not see your choice.
 
 - **Open page:** its space and the pages above it expand; nothing else collapses. This lasts for the visit only.
-- **Expand all / Collapse all:** in a space's **…** menu.
+- **Expand all / Collapse all:** in a space's **…** menu under **More**.
 - While filtering the page tree, everything with matches is open.
 - Deleted pages and spaces drop out of what is remembered.
 
@@ -141,7 +141,7 @@ At the top, a button closes the sidebar on the left; **Inbox** (with its count) 
 
 ### Focus a branch in the sidebar {since=0.9.8}
 
-Right-click a page with sub-pages (a long press on a phone) or use `⋯` on the open page → **Focus in sidebar**: the page tree then shows only this page and its sub-pages, the page itself at the top and always expanded.
+Right-click a page with sub-pages (a long press on a phone) or use `⋯` on the open page → **More → Focus in sidebar**: the page tree then shows only this page and its sub-pages, the page itself at the top and always expanded.
 
 - Above the tree, **←** goes up one level, and the path shows where you are: a click on a page above focuses it, a click on the space shows the whole tree. **×** (or <kbd>Esc</kbd> in the tree) ends the focus.
 - Opening a page outside the branch – via search, a link or back/forward – shows the whole tree again, with a short note and **Focus again**.

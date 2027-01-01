@@ -6,7 +6,7 @@ import { UNSENT_PREFIX } from "@/modules/shared/chat-device-texts";
 
 // The outbox's messages of this tab, handed over when it loads: until then the
 // tab holds none.
-let unsentTab: ReadonlyMap<string, readonly unknown[]> = new Map();
+export let unsentTab: ReadonlyMap<string, readonly unknown[]> = new Map();
 export const shareUnsentTab = (tab: ReadonlyMap<string, readonly unknown[]>) => {
   unsentTab = tab;
 };

@@ -6,7 +6,7 @@ import { optionColor, type OptionColor } from "@/modules/database-model/option-c
 import { z } from "zod";
 import type { CommandRunner } from "@/modules/platform/command-runner";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import { all, id } from "@/modules/platform/db";
+import { all, id, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { usersTable } from "@/modules/platform/db-schema/users";
@@ -22,8 +22,10 @@ import { rangeOther } from "./due-move";
 import { doneRule, dueDates, isDone, recordDueField, shownDue } from "@/modules/database-model/database-settings-schema";
 import { ticketId } from "@/modules/database-model/ticket-ids";
 import { dueDay, priorityField, priorityRank } from "@/modules/database-model/task-order";
-import { DUE_RANGES, inDueRange, ISO_DAY } from "@/modules/shared/due-range";
+import { DUE_RANGES, inDueRange, ISO_DAY, addDays } from "@/modules/shared/due-range";
+import { RECORD_COLUMNS } from "@/modules/database-model/related-data";
 import { chosenProperties, rawValues, resolveValues, shownProperties, tagColors, type RawValues, type TaskPropertiesOfDatabase, type TaskPropertyValue } from "./my-task-properties";
+import type { Param } from "@/modules/platform/db-driver/types";
 import type { Field, Identity, Page, Row, View } from "@/modules/shared/types";
 import { parseRepeat } from "@/modules/shared/recurrence";
 import { formatTaskRepeat } from "@/modules/document-model/task-repeat";
@@ -70,12 +72,23 @@ export const assignedTo = (people: Field[], cells: Row["cells"], userId: string)
     return value === userId || (Array.isArray(value) && value.includes(userId));
   });
 
+// What the caller filters by beyond `filter` (the query block): asked before
+// a record counts towards `max`, so the limit never hides one that fits.
+// `assignee`, `dated` (with a due date) and `until` (due by that day) also
+// spare reading the others.
+export type RecordCondition = {
+  page?: (page: Page) => boolean;
+  record?: (record: { due: string | null; done: boolean; people: string[]; priority: number | null }) => boolean;
+  assignee?: string;
+  dated?: boolean;
+  until?: string;
+};
 // `max`: at most this many records (fewer when My tasks collects them over
 // several workspaces, modules/tasks/all-workspace-tasks.ts). `properties` (#820, My
 // tasks): each record with the values of the properties shown for its
 // database (modules/tasks/my-task-properties.ts), and per database what can be
 // chosen there (`properties` of the answer).
-export async function crossRecords(user: Identity, workspaceId: string, input: Parameters<typeof crossFilterSchema.parse>[0], max = MAX, options: { properties?: boolean; listDatabases?: boolean } = {}) {
+export async function crossRecords(user: Identity, workspaceId: string, input: Parameters<typeof crossFilterSchema.parse>[0], max = MAX, options: { properties?: boolean; listDatabases?: boolean; only?: RecordCondition } = {}) {
   await requireMember(user, workspaceId);
   const filter = crossFilterSchema.parse(input ?? {});
   const today = filter.today ?? new Date().toISOString().slice(0, 10);
@@ -84,7 +97,12 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
   // narrows (on rows_page), assignedTo() below decides. Without
   // `listDatabases` (the badge, which needs no database picker) databases
   // without such a record are not even looked at.
-  const like = filter.mine ? `%${user.id}%` : null;
+  const only = options.only ?? {};
+  const assignee = only.assignee ?? (filter.mine ? user.id : null);
+  const like = assignee ? `%${assignee}%` : null;
+  // The latest day a record of the range can be due.
+  const dated = only.dated || !["any", "undated"].includes(filter.due);
+  const until = only.until ?? (filter.due === "week" ? addDays(today, 7) : filter.due === "overdue" || filter.due === "today" ? today : null);
   const narrow = like && options.listDatabases === false;
   // Raw: read as a Page.
   const pages = (await all<Page>(
@@ -93,7 +111,7 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
     }`,
     workspaceId,
     ...(narrow ? [like] : []),
-  )).filter((p) => !filter.databases.length || filter.databases.includes(p.id));
+  )).filter((p) => (!filter.databases.length || filter.databases.includes(p.id)) && (!only.page || only.page(p)));
   const out: {
     pageId: string;
     database: string;
@@ -197,7 +215,7 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
     // Who a record is given to, from the person properties the reader sees.
     const people = fields.filter((f) => f.type === "person" && shown(f));
     // "Mine" needs a person property; such databases are skipped then.
-    if (filter.mine && !people.length) continue;
+    if (assignee && !people.length) continue;
     // A hidden status or checkbox: "done" is unknown, the record counts as open.
     const settings = await databaseSettings(page.id);
     const found = doneRule(fields, settings);
@@ -253,17 +271,21 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
       };
     };
     let listed = false;
-    const rows = (await visibleRows(
+    // As with the LIKE: what the database can tell apart is not read, the
+    // conditions below decide. A day either side for the time zone; a cell
+    // as JSON.stringify() writes it.
+    const narrowed = narrowRecords(like, filter.open ? rule : null, dated ? due : undefined, until);
+    const rows = dated && !due ? [] : (await visibleRows(
       user,
       page,
       // Raw: read as a Row.
-      await all<Omit<Row, "cells"> & { cells: string }>(`SELECT * FROM rows WHERE page_id=?${like ? " AND cells LIKE ?" : ""} ORDER BY position`, page.id, ...(like ? [like] : [])),
+      await all<Omit<Row, "cells"> & { cells: string }>(`SELECT ${RECORD_COLUMNS} FROM rows WHERE page_id=?${narrowed.sql} ORDER BY position`, page.id, ...narrowed.params),
     )).map((r) => {
       const cells: Row["cells"] = JSON.parse(r.cells);
       return { ...r, cells };
     });
     for (const r of rows) {
-      if (filter.mine && !assignedTo(people, r.cells, user.id)) continue;
+      if (assignee && !assignedTo(people, r.cells, assignee)) continue;
       const done = isDone(rule, r.cells);
       if (filter.open && done) continue;
       const dueOf = recordDueField(due, r.cells);
@@ -273,6 +295,12 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
       const dueValue = isText(dueCell) && dueCell ? dueCell : null;
       const date = dueValue ? dueDay(dueValue, filter.zone ?? "UTC") : null;
       if (!inDueRange(date, done, filter.due, today)) continue;
+      const given = [...new Set(people.flatMap((f) => {
+        const v = r.cells[f.id];
+        return (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && !!x);
+      }))];
+      const urgency = priority ? priorityRank(priority, r.cells[priority.id]) : null;
+      if (only.record && !only.record({ due: date, done, people: given, priority: urgency })) continue;
       const title = titleField ? cellText(r.cells[titleField.id]) : "";
       const key = idField ? ticketId(idField, r.number) : "";
       if (filter.query && !`${title} ${key}`.toLowerCase().includes(filter.query.toLowerCase())) continue;
@@ -300,10 +328,7 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
               value: rule.field.type === "checkbox" ? doneCell === true : isText(doneCell) ? doneCell : "",
             }
           : null,
-        people: [...new Set(people.flatMap((f) => {
-          const v = r.cells[f.id];
-          return (Array.isArray(v) ? v : [v]).filter((x): x is string => isText(x) && !!x);
-        }))],
+        people: given,
         dueField: dueOf?.id ?? null,
         dueRange: other && isText(otherValue) && otherValue ? { field: other.id, value: otherValue } : null,
         dueTimes: !!dueOf && !dueOf.noTime,
@@ -318,7 +343,7 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
         assignField: assign?.id ?? null,
         assignMultiple: isMultiPerson(assign ?? undefined),
         assignEditable: writer(r.role) && assignWritable,
-        priority: priority ? priorityRank(priority, r.cells[priority.id]) : null,
+        priority: urgency,
         spaceId: page.space_id,
       });
       if (out.length >= max) break;
@@ -366,6 +391,39 @@ export async function crossRecords(user: Identity, workspaceId: string, input: P
     statuses,
     ...(!!options.properties && { properties: propertyChoices }),
   };
+}
+
+// The upper bound a day later; none for a day the calendar does not have
+// ("2026-13-45") or that nothing follows ("9999-12-31").
+function dayAfter(day: string) {
+  const next = Date.parse(`${day}T00:00:00Z`) + 86_400_000;
+  return next < Date.UTC(10_000, 0) ? new Date(next).toISOString().slice(0, 10) : "9999-99-99";
+}
+// The conditions of crossRecords() SQL can check; it may let through more.
+function narrowRecords(like: string | null, open: Awaited<ReturnType<typeof doneRule>>, due: ReturnType<typeof dueDates>, until: string | null) {
+  const parts: string[] = [],
+    params: Param[] = [];
+  const add = (part: string, ...values: Param[]) => {
+    parts.push(` AND ${part}`);
+    params.push(...values);
+  };
+  if (like) add("cells LIKE ?", like);
+  // The text may also stand inside another cell (a checklist's entries have a
+  // "done" of their own): the record is out only when the property says so.
+  if (open)
+    for (const value of open.field.type === "checkbox" ? [true] : open.values.slice(0, 50))
+      add(
+        `(${sql.instr("cells", "?")}=0 OR coalesce(CAST(${sql.jsonKey("cells")} AS TEXT),'') NOT IN (?,?))`,
+        `${JSON.stringify(open.field.id)}:${JSON.stringify(value)}`,
+        open.field.id.replace(/"/g, ""),
+        // A JSON true is 1 on SQLite and "true" on PostgreSQL.
+        ...(value === true ? ["1", "true"] : [String(value), String(value)]),
+      );
+  if (due) {
+    const dates = [due.field, ...(due.start ? [due.start] : [])].map((f) => f.id.replace(/"/g, ""));
+    add(`(${dates.map(() => `substr(${sql.jsonKey("cells")},1,10) BETWEEN '0' AND ?`).join(" OR ")})`, ...dates.flatMap((id) => [id, until ? dayAfter(until) : "9999-99-99"]));
+  }
+  return { sql: parts.join(""), params };
 }
 
 /* ---------- Saved views ---------- */

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { doneRule, dueDates, dueSetting, type DatabaseSettings } from "@/modules/database-model/database-settings-schema";
+import { DraftConflict, useReportDirty, useStoredDraft } from "@/modules/ui/ui/settings-draft";
 import type { Field, View } from "@/modules/shared/types";
 
 type Workflow = NonNullable<DatabaseSettings["workflow"]>;
@@ -15,6 +16,7 @@ export function DatabaseWorkflow({
   settings,
   editable,
   save,
+  onDirty,
 }: {
   fields: Field[];
   // For the automatic due date: a range's end (#1295).
@@ -22,20 +24,28 @@ export function DatabaseWorkflow({
   settings: DatabaseSettings;
   editable: boolean;
   save: (patch: { done: DatabaseSettings["done"] | null; due: DatabaseSettings["due"] | null; workflow: Workflow | null }) => Promise<boolean>;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const t = useT();
   const selects = fields.filter((f) => f.type === "select" && f.options?.length);
   const doneFields = fields.filter((f) => (f.type === "select" && f.options?.length) || f.type === "checkbox");
   const detected = doneRule(fields, settings);
-  const [done, setDone] = useState(settings.done || (detected ? { field: detected.field.id, values: detected.values } : undefined));
   // The due date (#248): "auto" (guessed by name), "none" or a property id.
   const dates = fields.filter((f) => f.type === "date");
   const storedDue = dueSetting(fields, settings);
-  const [due, setDue] = useState(storedDue.mode === "field" ? storedDue.field.id : storedDue.mode);
+  const { draft, setDraft, dirty, stale, reload } = useStoredDraft({
+    done: settings.done || (detected ? { field: detected.field.id, values: detected.values } : undefined),
+    due: storedDue.mode === "field" ? storedDue.field.id : storedDue.mode,
+    flow: settings.workflow,
+  });
+  const { done, due, flow } = draft;
+  const setDone = (next: typeof done) => setDraft((d) => ({ ...d, done: next }));
+  const setDue = (next: string) => setDraft((d) => ({ ...d, due: next }));
+  const setFlow = (next: Workflow | undefined) => setDraft((d) => ({ ...d, flow: next }));
   // What "automatic" picks now (#1295: the end of a calendar or timeline range).
   const guessed = dueDates(fields, { ...settings, due: undefined }, views)?.field;
-  const [flow, setFlow] = useState<Workflow | undefined>(settings.workflow);
   const [busy, setBusy] = useState(false);
+  useReportDirty(dirty && !busy, onDirty);
   const doneField = fields.find((f) => f.id === done?.field);
   const flowField = fields.find((f) => f.id === flow?.field);
   const options = flowField?.options || [];
@@ -56,11 +66,13 @@ export function DatabaseWorkflow({
       className="workflow-settings display-grid gap-fixed-14"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (stale) return;
         setBusy(true);
+        let saved = false;
         try {
-          await save({ done: done ?? null, due: due === "auto" ? null : due === "none" ? { none: true } : { field: due }, workflow: flow ?? null });
+          saved = await save({ done: done ?? null, due: due === "auto" ? null : due === "none" ? { none: true } : { field: due }, workflow: flow ?? null });
         } finally {
-          setBusy(false);
+          setBusy(saved); // Saved: the dialog is closing.
         }
       }}
     >
@@ -247,9 +259,10 @@ export function DatabaseWorkflow({
           </>
         )}
       </fieldset>
+      {stale && !busy && <DraftConflict onReload={reload} />}
       {editable && (
         <div className="modal-actions">
-          <button className="button primary" disabled={busy}>
+          <button className="button primary" disabled={busy || stale}>
             {busy ? t("Wird gespeichert …", "Saving …") : t("Speichern", "Save")}
           </button>
         </div>

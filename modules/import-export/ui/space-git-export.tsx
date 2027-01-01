@@ -9,6 +9,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { actionMessage, reportActionError } from "./action-error";
 import { refusalMessage } from "@/modules/document-model/ui/export-fetch";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
 import { api } from "@/modules/ui/ui/ui";
@@ -185,7 +186,10 @@ function SpaceGitForm({ spaceId, onError }: Props) {
               type="button"
               className="button danger"
               disabled={busy}
-              onClick={() => act(() => api<Status>("/api/command", { action: "space.gitExport", spaceId, enabled: false }))}
+              onClick={async () => {
+                const ask = t("Git-Export ausschalten? Adresse und Zugangstoken werden gelöscht. Was schon im Repository liegt, bleibt dort.", "Turn off the Git export? The address and access token are deleted. What is already in the repository stays there.");
+                if (await confirmDanger(ask, t("Ausschalten", "Turn off"))) await act(() => api<Status>("/api/command", { action: "space.gitExport", spaceId, enabled: false }));
+              }}
             >
               {t("Ausschalten", "Turn off")}
             </button>

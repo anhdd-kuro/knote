@@ -108,7 +108,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export type PushTestOptions = {
   // Sends what is queued (default: the push worker, modules/notifications/push.ts).
-  flush?: () => Promise<void>;
+  flush?: () => Promise<void | boolean>;
   timeoutMs?: number;
 };
 

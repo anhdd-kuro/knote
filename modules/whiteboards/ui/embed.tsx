@@ -1,5 +1,6 @@
 "use client";
 import { errorMessage } from "@/modules/platform/error-message";
+import { formatHeaders } from "@/modules/shared/document-format";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useSubscription } from "@/modules/ui/ui/effects";
@@ -56,6 +57,7 @@ export function useBoard(pageId: string) {
       try {
         const response = await fetch(`/api/pages/${pageId}`, {
           cache: "no-store",
+          headers: formatHeaders,
         });
         const data = await response.json();
         if (!response.ok) {

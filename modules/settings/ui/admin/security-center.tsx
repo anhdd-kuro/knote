@@ -4,7 +4,7 @@
 // with what to do about them, addresses with failed sign-ins, the security
 // events, signed-in people, open ways in (API tokens, share links, public
 // pages), blocked addresses and how the events leave the instance – in
-// three tabs (modules/settings/settings-tabs.ts): Übersicht (state, numbers, sign-ins,
+// three tabs (modules/ui/settings-tabs.ts): Übersicht (state, numbers, sign-ins,
 // incidents), Ereignisse & Sitzungen (events, signed-in people, open ways
 // in) and Sperren & Regeln (addresses with failures, blocks, detection).
 // Anchors: #settings/instance/threats/<incidents|addresses|events|sessions|access|blocks|setup>;
@@ -24,7 +24,7 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { securityPlaybooks, type PlaybookStep } from "@/modules/auth/security-playbooks";
 import { adminRequestError } from "../admin-directory";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { api } from "@/modules/ui/ui/ui";
 import { showToast } from "@/modules/ui/ui/toast";
 import { BarChart, Legend } from "@/modules/ui/ui/charts";
@@ -36,7 +36,7 @@ import { Kpi, LiveBadge } from "./live";
 import { useLive } from "./use-live";
 import { ago, clock, dateTime, num } from "./monitoring-format";
 import { useDocs } from "./parts";
-import { SECTION_TABS } from "@/modules/settings/settings-tabs";
+import { SECTION_TABS } from "@/modules/ui/settings-tabs";
 import { SettingsTabs } from "../settings-tabs";
 import { counted } from "@/modules/i18n/counted";
 
@@ -47,9 +47,9 @@ type IncidentList = Overview["incidents"];
 type Incident = IncidentList["items"][number];
 type IncidentDetailData = Awaited<ReturnType<typeof securityIncident>>;
 type T = (de: string, en: string) => string;
-// A plain question (the browser asks) or, before a destructive action, the
-// themed one with the action's name on its button (modules/ui/ui/confirm-dialog.tsx).
-type Question = string | { text: string; confirm: string };
+// Asked before the action, with its name on the button. `ask`: nothing is
+// lost for good, so the button is not red.
+type Question = { text: string; confirm: string; ask?: true };
 
 const URL = "/api/admin/security";
 const tone = (severity: string): Tone => (severity === "critical" ? "error" : severity === "warn" ? "warn" : "ok");
@@ -64,11 +64,12 @@ export default function SecurityCenterSection() {
   const d = live.data;
   const incidentId = useIncidentRoute();
   // Every action answers with the fresh overview; `done` is said after it
-  // worked ("Adresse für 24 Stunden gesperrt").
+  // worked ("Adresse für 24 Stunden gesperrt"). False when it was declined
+  // or refused.
   const act: Act = async (body, question, done) => {
     let started = false;
     try {
-      if (question && (question instanceof Object ? !(await confirmDanger(question.text, question.confirm)) : !confirm(question))) return false;
+      if (question && !(await (question.ask ? confirmAsk : confirmDanger)(question.text, question.confirm))) return false;
       started = true;
       setBusy(true);
       live.setData(await api<Overview>(URL, body));
@@ -150,7 +151,7 @@ export default function SecurityCenterSection() {
 type SecurityAction =
   | { action: "incident.resolveAll" }
   | { action: "incident.resolve" | "incident.reopen" | "token.revoke" | "share.revoke" | "block.remove"; id: string }
-  | { action: "sessions.end" | "user.disable"; userId: string }
+  | { action: "sessions.end" | "user.disable" | "webdav.revoke"; userId: string }
   | { action: "publication.end"; pageId: string }
   | { action: "block.add"; kind: "address" | "network"; value: string; hours: number | null; reason: string };
 type Act = (body: SecurityAction, question?: Question, done?: string) => Promise<boolean>;
@@ -301,20 +302,21 @@ function Incidents({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
       setLoading(false);
     } else load(f, 0, PAGE, false);
   };
-  // Typing searches after a short pause.
+  // Typing searches after a short pause; a filter chosen meanwhile takes the
+  // text along, so the search that waited (with the filter before) ends.
   const scheduleSearch = useEffectEvent((q: string) =>
     q !== filter.q ? window.setTimeout(() => apply({ ...filter, q }), 250) : undefined,
   );
   useSubscription(() => {
     const timer = scheduleSearch(text);
     return () => window.clearTimeout(timer);
-  }, [text]);
+  }, [text, filter]);
   const list = page ?? (isAll(filter) ? d.incidents : null);
   // The overview was refreshed (every 30 s, after an action): so is the own page.
   const previousIncidents = useRef(d.incidents);
   const refresh = useEffectEvent((signal: AbortSignal) => {
     const shown = page?.items.length;
-    if (shown) load(filter, 0, Math.min(500, Math.max(PAGE, shown)), false, signal);
+    if (shown !== undefined) load(filter, 0, Math.min(500, Math.max(PAGE, shown)), false, signal);
   });
   useSubscription(() => {
     const request = new AbortController();
@@ -339,7 +341,7 @@ function Incidents({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
       description={t("Was die Erkennungsregeln gefunden haben. Gleiches innerhalb eines Tages zählt beim selben Vorfall weiter.", "What the detection rules found. The same thing within a day counts on the same incident.")}
       actions={
         d.summary.openIncidents > 1 ? (
-          <button type="button" className="button" disabled={busy} onClick={() => act({ action: "incident.resolveAll" }, t("Alle offenen Vorfälle als erledigt markieren?", "Mark all open incidents as resolved?"))}>
+          <button type="button" className="button" disabled={busy} onClick={() => act({ action: "incident.resolveAll" }, { text: t("Alle offenen Vorfälle als erledigt markieren?", "Mark all open incidents as resolved?"), confirm: t("Alle erledigt", "All resolved"), ask: true })}>
             {t("Alle erledigt", "All resolved")}
           </button>
         ) : undefined
@@ -519,7 +521,7 @@ function EndSessions({ actor, act, busy }: { actor: Actor; act: Act; busy: boole
       type="button"
       className="text-button"
       disabled={busy}
-      onClick={() => act({ action: "sessions.end", userId: actor.id }, { text: t(`Alle Sitzungen von ${person(actor)} beenden? Die Person muss sich neu anmelden.`, `End all sessions of ${person(actor)}? They have to sign in again.`), confirm: t("Beenden", "End||sessions") })}
+      onClick={() => act({ action: "sessions.end", userId: actor.id }, { text: t(`Alle Sitzungen von ${person(actor)} beenden? Die Person muss sich neu anmelden.`, `End all sessions of ${person(actor)}? They have to sign in again.`), confirm: t("Beenden", "End||sessions"), ask: true })}
     >
       {t("Sitzungen beenden", "End sessions")}
     </button>
@@ -530,9 +532,9 @@ function DisableAccount({ actor, act, busy }: { actor: Actor; act: Act; busy: bo
   return (
     <button
       type="button"
-      className="text-button danger"
+      className="text-button"
       disabled={busy}
-      onClick={() => act({ action: "user.disable", userId: actor.id }, { text: t(`Das Konto von ${person(actor)} sperren? Alle Sitzungen und Tokens enden; unter Personen lässt es sich wieder freigeben.`, `Disable the account of ${person(actor)}? All sessions and tokens end; it can be enabled again under People.`), confirm: t("Sperren", "Disable") })}
+      onClick={() => act({ action: "user.disable", userId: actor.id }, { text: t(`Das Konto von ${person(actor)} sperren? Alle Sitzungen und Tokens enden; unter Personen lässt es sich wieder freigeben.`, `Disable the account of ${person(actor)}? All sessions and tokens end; it can be enabled again under People.`), confirm: t("Sperren", "Disable"), ask: true })}
     >
       {t("Konto sperren", "Disable account")}
     </button>
@@ -594,9 +596,9 @@ function IncidentPage({ id, live, act, busy }: { id: string; live: Overview; act
   }, [id]);
   // Actions answer with the overview; the page then loads the incident again.
   const actHere: Act = async (body, question, done) => {
-    const changed = await act(body, question, done);
-    if (changed) setVersion((v) => v + 1);
-    return changed;
+    const worked = await act(body, question, done);
+    setVersion((v) => v + 1);
+    return worked;
   };
   const back = (
     <a className="security-back inline-flex items-center gap-fixed-6 [justify-self:start] [text-decoration:none]" href="#settings/instance/threats/incidents">
@@ -830,7 +832,7 @@ function BlockAddress({ address, network, blocked = NOT_BLOCKED, act, busy }: { 
           onClick={() =>
             act(
               { action: "block.add", kind: "address", value: address, hours: 24, reason: "" },
-              t("Diese Adresse 24 Stunden sperren? Anfragen von ihr werden abgewiesen.", "Block this address for 24 hours? Its requests are refused."),
+              { text: t("Diese Adresse 24 Stunden sperren? Anfragen von ihr werden abgewiesen.", "Block this address for 24 hours? Its requests are refused."), confirm: t("Adresse sperren", "Block address"), ask: true },
               t("Adresse für 24 Stunden gesperrt.", "Address blocked for 24 hours."),
             )
           }
@@ -852,7 +854,7 @@ function BlockAddress({ address, network, blocked = NOT_BLOCKED, act, busy }: { 
             onClick={() =>
               act(
                 { action: "block.add", kind: "network", value: network, hours: 24, reason: "" },
-                t(`Das ganze Netz ${network} 24 Stunden sperren? Das trifft alle Personen darin.`, `Block the whole network ${network} for 24 hours? This affects everyone in it.`),
+                { text: t(`Das ganze Netz ${network} 24 Stunden sperren? Das trifft alle Personen darin.`, `Block the whole network ${network} for 24 hours? This affects everyone in it.`), confirm: t("Netz sperren", "Block network"), ask: true },
                 t(`Netz ${network} für 24 Stunden gesperrt.`, `Network ${network} blocked for 24 hours.`),
               )
             }
@@ -1041,7 +1043,7 @@ function Sessions({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
             key: "action",
             header: "",
             render: (s) => (
-              <button type="button" className="text-button" disabled={busy} onClick={() => act({ action: "sessions.end", userId: s.id }, { text: t(`Alle Sitzungen von ${s.name || s.email} beenden?`, `End all sessions of ${s.name || s.email}?`), confirm: t("Beenden", "End||sessions") })}>
+              <button type="button" className="text-button" disabled={busy} onClick={() => act({ action: "sessions.end", userId: s.id }, { text: t(`Alle Sitzungen von ${s.name || s.email} beenden?`, `End all sessions of ${s.name || s.email}?`), confirm: t("Beenden", "End||sessions"), ask: true })}>
                 {t("Sitzungen beenden", "End sessions")}
               </button>
             ),
@@ -1060,7 +1062,7 @@ function Access({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
     <SettingGroup
       id="access"
       title={t("Offene Zugänge", "Open ways in")}
-      description={t("API-Tokens, verbundene Apps, Freigabelinks und öffentliche Seiten der ganzen Instanz – was nicht mehr gebraucht wird, schließt du hier.", "API tokens, connected apps, share links and public pages of the whole instance – close what is no longer needed here.")}
+      description={t("API-Tokens, verbundene Apps, App-Passwörter, Freigabelinks und öffentliche Seiten der ganzen Instanz – was nicht mehr gebraucht wird, schließt du hier.", "API tokens, connected apps, app passwords, share links and public pages of the whole instance – close what is no longer needed here.")}
       actions={
         // Every share of the instance with people, groups, invitations and
         // forms too, filtered (#1232, Settings → Freigaben → Alle).
@@ -1086,6 +1088,27 @@ function Access({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
             render: (r) => (
               <button type="button" className="text-button danger" disabled={busy} onClick={() => act({ action: "token.revoke", id: r.id }, r.app ? { text: t(`Die App „${r.name}“ von ${r.owner} trennen? Ihr Zugriff endet sofort.`, `Disconnect the app “${r.name}” of ${r.owner}? Its access ends at once.`), confirm: t("Trennen", "Disconnect") } : { text: t(`Das Token „${r.name}“ von ${r.owner} widerrufen? Skripte damit hören sofort auf zu funktionieren.`, `Revoke the token “${r.name}” of ${r.owner}? Scripts using it stop working at once.`), confirm: t("Widerrufen", "Revoke") })}>
                 {r.app ? t("Trennen", "Disconnect") : t("Widerrufen", "Revoke")}
+              </button>
+            ),
+          },
+        ]}
+      />
+      <h3 className="security-sub text-sm font-semibold text-secondary-text">{t("App-Passwörter (WebDAV)", "App passwords (WebDAV)")}</h3>
+      <ResponsiveTable
+        label={t("App-Passwörter (WebDAV)", "App passwords (WebDAV)")}
+        rows={d.appPasswords}
+        rowKey={(r) => r.userId}
+        empty={<EmptyState icon={<CheckCircle size={20} />} title={t("Keine App-Passwörter.", "No app passwords.")} />}
+        columns={[
+          { key: "owner", header: t("Person", "Person"), primary: true, render: (r) => r.owner || r.email },
+          { key: "count", header: t("Anzahl", "Count"), align: "end", render: (r) => num(r.count) },
+          { key: "used", header: t("Zuletzt benutzt", "Last used"), render: (r) => (r.lastUsedAt ? ago(r.lastUsedAt, t) : t("nie", "never")) },
+          {
+            key: "action",
+            header: "",
+            render: (r) => (
+              <button type="button" className="text-button danger" disabled={busy} onClick={() => act({ action: "webdav.revoke", userId: r.userId }, { text: t(`Alle App-Passwörter von ${r.owner || r.email} widerrufen? Netzlaufwerke und Apps damit verlieren sofort den Zugriff.`, `Revoke all app passwords of ${r.owner || r.email}? Network drives and apps using them lose access at once.`), confirm: t("Widerrufen", "Revoke") })}>
+                {t("Widerrufen", "Revoke")}
               </button>
             ),
           },
@@ -1170,7 +1193,10 @@ function Blocks({ d, act, busy }: { d: Overview; act: Act; busy: boolean }) {
         className="security-block-form flex flex-wrap items-end gap-fixed-10 mt-fixed-14"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (await act({ action: "block.add", kind: "network", value: network, hours: hours ? Number(hours) : null, reason })) setNetwork("");
+          if (await act(
+            { action: "block.add", kind: "network", value: network, hours: hours ? Number(hours) : null, reason },
+            { text: t(`Das ganze Netz ${network.trim()} sperren? Das trifft alle Personen darin.`, `Block the whole network ${network.trim()}? This affects everyone in it.`), confirm: t("Netz sperren", "Block network"), ask: true },
+          )) setNetwork("");
         }}
       >
         <label>

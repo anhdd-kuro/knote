@@ -22,7 +22,8 @@ import { setUserExternalLinkIcon, userExternalLinkIcon } from "@/modules/documen
 import { setUserVocabularyMarks, userVocabularyMarks } from "@/modules/vocabulary/user-vocabulary-marks";
 import { hasVocabulary } from "@/modules/vocabulary/vocabulary-server";
 import { moveVocabularySpaces, shownVocabularySpaces } from "@/modules/document-model/vocabulary-spaces";
-import { discoveryPanelsBoot, setUserDiscoveryPanels, setWorkspaceDiscoveryPanels } from "@/modules/document-model/discovery-panels-server";
+import { discoveryPanelsBoot, setWorkspaceDiscoveryPanels } from "@/modules/document-model/discovery-panels-server";
+import { setUserDiscoveryLists, setUserDiscoveryPanels, userDiscoveryLists } from "@/modules/documents/discovery-lists-server";
 import { setUserDiscoveryFold, userDiscoveryFolds } from "@/modules/document-model/discovery-folds-server";
 import { setUserQuoteShortcut, userQuoteShortcut } from "@/modules/documents/user-quote-shortcut";
 import { setUserGoogleEmbedsAuto, userGoogleEmbedsAuto } from "@/modules/document-model/user-google-embeds";
@@ -66,7 +67,7 @@ import { setUserTextSize, userTextSize } from "@/modules/appearance/user-text-si
 import { setUserHiddenSidebarTools, userHiddenSidebarTools } from "@/modules/app-shell/user-sidebar-tools";
 import { setUserNotificationSound, userNotificationSound } from "@/modules/notifications/user-notification-sound";
 import { setUserTaskDoneSound, userTaskDoneSound } from "@/modules/notifications/user-task-done-sound";
-import { deviceClock, setUserClock, userClock } from "@/modules/notifications/user-clock";
+import { deviceClock, deviceZone, setUserClock, userClock } from "@/modules/notifications/user-clock";
 import { setUserFoldedGroups, userFoldedGroups } from "@/modules/tasks/user-my-tasks-folded";
 import { setUserPostponeOptions, userPostponeOptions } from "@/modules/tasks/user-postpone-options";
 import { setFeedFolds } from "@/modules/databases/user-feed-folds";
@@ -76,6 +77,7 @@ import { adminSetSettingsLevel, setUserSettingsLevel, userSettingsLevel } from "
 import { adminResetFeatureModules, applyModulesToAll, setUserFeatureModules, userFeatureModules } from "@/modules/feature-modules/user-feature-modules";
 import { addedOffFields, addedOffViews, kindModule, moduleOffError, modulesOff, pageModule, refuseOffCommand, requireModule } from "@/modules/feature-modules/instance-modules";
 import { moduleOffIn, refuseWorkspaceOffCommand, requireModuleIn, setWorkspaceModules, workspaceModuleOffError, workspaceModulesOff } from "@/modules/feature-modules/workspace-modules";
+import { createTabSet, deleteTabSet, tabSets, updateTabSet } from "@/modules/workspaces/tab-sets-server";
 import { addIcal, readNewIcal, removeIcal, updateIcal } from "@/modules/home/ical-calendars";
 import { featureContentCounts } from "@/modules/feature-modules/feature-content";
 import { deleteWorkspaceFont, fontNameSchema, importLook, renameWorkspaceFont, saveWorkspaceTheme, setPersonalLook, setPlainLook, userLook, workspaceLook } from "@/modules/appearance/workspace-fonts";
@@ -217,7 +219,7 @@ import { adminConfirmEmail, adminCreateAccount, adminResendWelcome } from "@/mod
 import { adminChangeEmail } from "@/modules/auth/email-change";
 import { renameMember } from "@/modules/auth/member-name";
 import { cleanDefaults, creationTime, withDefaults } from "@/modules/database-model/field-defaults";
-import { cleanRequired } from "@/modules/database-model/field-required";
+import { cleanRequired, copiedRequiredRules } from "@/modules/database-model/field-required";
 import { isLdapAccount } from "@/modules/auth/ldap-auth";
 import { validWorkspaceIcon } from "@/modules/workspaces/workspace-icon";
 import { applyWorkspaceSetup, setupSummary, workspaceSetupSchema } from "@/modules/feature-modules/workspace-setup";
@@ -229,7 +231,7 @@ import {
   setRowAccess,
   visibleRows,
 } from "@/modules/record-access/row-access";
-import { assertFieldsWritable, hasFieldAccess, hiddenFieldsFor, mergeHiddenFields, stripCells, unwritableFieldIds, validateFieldAccess } from "@/modules/record-access/field-access";
+import { assertFieldsWritable, hasFieldAccess, hiddenFieldsFor, mergeHiddenFields, stripCells, unwritableFieldIds, validateFieldAccess, keepRequiredRules, ruledFields } from "@/modules/record-access/field-access";
 import { cellText } from "@/modules/shared/cell-text";
 import { scheduleRow, cascadeTimeline, linkTimeline, restoreTimeline, unlinkTimeline } from "@/modules/databases/row-schedule";
 import { recordDocumentAuthors } from "@/modules/document-model/document-authors";
@@ -251,6 +253,7 @@ import {
 import { saveSpaceGitExport, sweepSpaceGitCopies } from "@/modules/import-export/space-git-export";
 import { reorderChildSpaces, reorderSpaces, SPACE_ORDER, visibleSpaces } from "@/modules/workspaces/space-order";
 import { moveSubspace, saveSpaceOverview, subspaceParent } from "@/modules/workspaces/subspaces";
+import { spaceMoveCheck } from "./space-move";
 import {
   coverSchema,
   appearanceSchema,
@@ -270,6 +273,7 @@ import { remapViewReferences } from "@/modules/database-model/view-references";
 import { remapLinkedAttributes } from "@/modules/databases/linked-view-references";
 import { remapRecordValue } from "@/modules/document-model/record-value-node";
 import { remapFlowletBindings, templateFlowlets } from "@/modules/document-model/flowlet-copy";
+import { remapLibraryNav } from "@/modules/document-model/page-blocks";
 import { transformFilterGroup } from "@/modules/database-model/database-filters";
 import type { Filter, Identity, Page, Space, Field, Row, View, Workspace } from "@/modules/shared/types";
 import { captureTemplateFiles } from "@/modules/templates/template-files";
@@ -332,6 +336,7 @@ import {
 } from "@/modules/databases/database-operations";
 import { versionHtml } from "@/modules/document-model/version-payload";
 import { cleanNoTime, validZone, withoutNewTimes } from "@/modules/shared/date-values";
+import { cleanShowWithSubPages } from "@/modules/documents/linked-sub-pages";
 import { cleanMultiPerson, personCell, personIds } from "@/modules/database-model/person-values";
 import { convertPersonValues } from "@/modules/databases/person-values-server";
 import { copiedPickerFilter } from "@/modules/database-model/relation-default-filter";
@@ -349,6 +354,7 @@ import { validateDatabaseRelations } from "@/modules/database-model/related-data
 import { configureRelation } from "@/modules/databases/two-way-relations";
 import { restoreRelationPairs, pairedFields } from "@/modules/database-model/relation-sync";
 import { duplicatePageTree, withDeferredCopyPlacement } from "@/modules/documents/page-tree";
+import { copiesAhead, withCopiesAhead } from "./copy-ahead";
 import { movePlaces } from "@/modules/documents/move-places";
 import { hasConnectedApps } from "@/modules/auth/oauth";
 import { privateSpaceOf, requireCopyBeside, requireTakeOut } from "@/modules/workspaces/private-spaces";
@@ -625,6 +631,8 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     discoveryPanels: await discoveryPanelsBoot(user.id, workspace.id),
     // "Verwandte Seiten" / "Verlinkt von" folded below pages (#1201, modules/shared/discovery-folds.ts).
     discoveryFolds: await userDiscoveryFolds(user.id),
+    // How these lists show their entries (#2011, modules/shared/discovery-lists.ts).
+    discoveryLists: await userDiscoveryLists(user.id),
     // "`>` erzeugt" (#230, modules/shared/quote-shortcut-pref.ts).
     quoteShortcut: await userQuoteShortcut(user.id),
     // "Google-Einbettungen immer laden" (#1095, modules/shared/google-embeds-pref.ts).
@@ -674,6 +682,8 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     // The device clock the server knows for the person (#1276): the page
     // reports its own once per session when it differs (PUT /api/me/device-clock).
     deviceHours24: await deviceClock(user.id),
+    // … and the device's time zone (#1994), reported the same way.
+    deviceZone: await deviceZone(user.id),
     // The due groups folded in My tasks (#961, modules/shared/my-tasks-folded.ts).
     myTasksFolded: await userFoldedGroups(user.id),
     // The postpone options of My tasks (#1031, modules/shared/postpone-options.ts).
@@ -733,6 +743,8 @@ async function bootstrapOnce(user: Identity, wid?: string, zone?: string | null)
     favorites: (await orm.select({ page_id: favoritesTable.page_id }).from(favoritesTable).where(eq(favoritesTable.user_id, user.id))).map((f) => f.page_id),
     // Journals with a "Heute" favourite (#537, modules/journal/today-favorites.ts).
     todayFavorites: await todayFavoriteIds(user.id, pages),
+    // The person's tab sets (#1961, modules/workspaces/tab-sets-server.ts).
+    tabSets: await tabSets(user, workspace.id, pages),
     // Own and shared collections, in the person's order (modules/search/collections.ts).
     collections: await listCollections(user, workspace.id),
     // Tags and property definitions, and the tags of the pages shown
@@ -859,7 +871,7 @@ async function pageTemplatePayload(user: Identity, p: Page): Promise<string> {
             // Not the spaces it applies in (#1879).
             moveVocabularySpaces(settings?.vocabulary);
             const kept = { ...(!!settings?.study && { study: settings.study }), ...(!!settings?.vocabulary && { vocabulary: settings.vocabulary }) };
-            return { ...rest, fields: await readablePickerFilters(user, rest.fields), ...(Object.keys(kept).length > 0 && { settings: kept }) };
+            return { ...rest, fields: await readablePickerFilters(user, await ruledFields(user, p, rest.fields)), ...(Object.keys(kept).length > 0 && { settings: kept }) };
           })(),
           // Only the records this person sees go into the template.
           rows: await visibleRows(user, p, await rows(p.id)),
@@ -947,12 +959,12 @@ async function restorableImage(
   }
 }
 // The commands that change the caller's own settings (#945): profile.*
-// (but the reads), the notification settings, the own shortcuts and the own
-// start page with its notes (#1651: copied on one device, pasted on another). Their
+// (but the reads), the notification settings, the own shortcuts, tab sets and
+// the own start page with its notes (#1651: copied on one device, pasted on another). Their
 // other tabs and apps hear of it over the live channel
 // (modules/workspaces/workspace-live.ts profileChanged) and load the bootstrap again.
 const OWN_SETTINGS_READS = new Set(["profile.toolbarLayoutState", "profile.sidebarLayoutState"]);
-const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "recordView.save", "recordView.delete", "tasks.properties", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "ai.settings", "ai.provider", "ai.rule"]);
+const OWN_SETTINGS = new Set(["shortcuts.save", "notification.prefs", "notification.reset", "notification.email", "notification.weekly", "home.save", "home.reset", "home.note", "home.config", "recordView.save", "recordView.delete", "tasks.properties", "favorite", "favorite.row", "favorite.today", "capture.target", "tasks.seen", "tasks.unassigned", "gettingStarted.start", "gettingStarted.hide", "sample.remove", "tabSet.create", "tabSet.update", "tabSet.delete", "ai.settings", "ai.provider", "ai.rule"]);
 export const changesOwnSettings = (action: string) => (action.startsWith("profile.") && !OWN_SETTINGS_READS.has(action)) || OWN_SETTINGS.has(action);
 const GIT_EXPORT_ENDS = new Set([
   "space.gitExport",
@@ -1323,6 +1335,16 @@ async function runCommand(
       case "home.default":
         result = await setTeamDefault(user, b);
         break;
+      // Tab sets (#1961, modules/workspaces/tab-sets-server.ts).
+      case "tabSet.create":
+        result = await createTabSet(user, b);
+        break;
+      case "tabSet.update":
+        await updateTabSet(user, b);
+        break;
+      case "tabSet.delete":
+        await deleteTabSet(user, b);
+        break;
       // Flowplan's own look instead of the workspaces' (#196).
       case "profile.plainLook":
         result = await setPlainLook(user, z.boolean().parse(b.plain));
@@ -1370,6 +1392,10 @@ async function runCommand(
       // modules/shared/discovery-folds.ts).
       case "profile.discoveryFold":
         result = await setUserDiscoveryFold(user, b);
+        break;
+      // What these lists leave out and how they show the rest (#2011, modules/shared/discovery-lists.ts).
+      case "profile.discoveryLists":
+        result = await setUserDiscoveryLists(user, b.discoveryLists);
         break;
       // What "> " typed at the start of a line creates (#230,
       // modules/shared/quote-shortcut-pref.ts).
@@ -1779,7 +1805,7 @@ async function runCommand(
         // frontmatter with nothing else is not repeated in the text.
         const front = b.format === "markdown" ? splitFrontmatter(content) : null;
         const frontMeta = front
-          ? (await frontmatterMeta(front.data, wid(), await memberByName(wid()), { createDefinitions: await canManageScope(user, wid(), sid), spaceId: sid }))
+          ? (await frontmatterMeta(front.data, wid(), await memberByName(wid()), { createDefinitions: await canManageScope(user, wid(), sid), spaceId: sid, reader: user }))
           : null;
         const frontTaken =
           !!front &&
@@ -1883,6 +1909,7 @@ async function runCommand(
               },
             );
             remapFlowletBindings(attrs, mapped);
+            remapLibraryNav(attrs, mapped);
             remapRecordValue(attrs, mapped, rowIds);
             if (attrs.href) {
               // Page links and block links (#88) to copied pages.
@@ -1933,8 +1960,9 @@ async function runCommand(
                   .max(MAX_ARCHIVE_ROWS),
               })
               .parse(p.data);
-            const fields = d.database.fields.map((f) =>
-              copiedPickerFilter({ ...f, relationPage: f.relationPage ? mapped.get(f.relationPage) : undefined }, rowIds),
+            const fields = copiedRequiredRules(
+              d.database.fields.map((f) => copiedPickerFilter({ ...f, relationPage: f.relationPage ? mapped.get(f.relationPage) : undefined }, rowIds)),
+              rowIds,
             );
             // Exports from before #868: their options get their colours.
             fillOptionColors(fields);
@@ -2022,6 +2050,10 @@ async function runCommand(
         result = await moveSubspace(user, s, b.parentId === null ? null : uuid.parse(b.parentId));
         break;
       }
+      // Where it may go and who gets or loses access there (modules/api/space-move.ts).
+      case "space.moveCheck":
+        result = await spaceMoveCheck(user, b);
+        break;
       // The order of the spaces in the sidebar (modules/workspaces/space-order.ts).
       case "space.reorder":
         result = await reorderSpaces(user, b);
@@ -2200,7 +2232,7 @@ async function runCommand(
         if (initialValues && Object.keys(initialValues).length) {
           const page = await requirePage(user, created, true);
           if (await isEncryptedPage(page)) throw new HttpError(409, "Seiten verschlüsselter Bereiche haben keine Tags und Eigenschaften.");
-          await setPageValues(page, initialValues);
+          await setPageValues(user, page, initialValues);
         }
         // Placeholders of a document template, filled once from the new
         // page's title and properties (#653), in the creator's time zone.
@@ -3041,6 +3073,8 @@ async function runCommand(
             409,
             "Eine neue Dokumentversion ist verfügbar. Die Seite wird neu geladen.",
           );
+        // An editor of before an update (modules/shared/document-format.ts): its answer would carry the text.
+        requireKnownBlocks(b.olderEditor === true, existing?.html);
         // Writes without an editor (MCP update_page): based on the revision
         // they read, checked under the lock – a change saved since (also
         // from a collaborator's editor) refuses them (modules/document-model/document-revision.ts).
@@ -3072,7 +3106,8 @@ async function runCommand(
           // Refused above the size cap (modules/document-model/document-size.ts) – before the
           // document is rendered or anything is written.
           requireDocumentSize(merged, existing?.state?.byteLength || 0);
-          const canonical = stateHtml(d);
+          const key = documentKey(p.id, null, existing!.generation);
+          const canonical = stateHtml(d, key);
           // Tasks: people given a task are told once (not also as mention).
           const assigned = await syncDocTasks(user, p, null, d);
           for (const match of canonical.matchAll(/data-mention="([^"]+)"/g)) {
@@ -3099,8 +3134,7 @@ async function runCommand(
           edited = canonical !== existing?.html;
           if (edited) await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, p.id));
           result = { state: liveState(d, merged, b.vector) };
-          const key = documentKey(p.id, null, existing!.generation);
-          afterCommit.push(() => publishDocumentUpdate(key, update, liveClient(b.client)));
+          afterCommit.push(() => publishDocumentUpdate(key, update, liveClient(b.client), newerLayouts(canonical) > 0));
         } finally {
           d.destroy();
         }
@@ -3336,9 +3370,12 @@ async function runCommand(
           await reindexRowTasks(user, p, data.rows.map((r: { id: string }) => r.id));
           if (Array.isArray(data.rowTemplates)) {
             await orm.delete(rowTemplatesTable).where(eq(rowTemplatesTable.page_id, p.id));
-            for (const t of data.rowTemplates)
+            for (const t of data.rowTemplates) {
+              const templateId = uuid.safeParse(t.id);
+              const keepId = templateId.success && !(await orm.select({ id: rowTemplatesTable.id }).from(rowTemplatesTable).where(eq(rowTemplatesTable.id, templateId.data)).limit(1)).length;
               await orm.insert(rowTemplatesTable).values({
-                id: id(),
+                // Its own id where it is free: views and automations name it.
+                id: keepId ? templateId.data : id(),
                 page_id: p.id,
                 name: t.name ?? null,
                 cells: JSON.stringify(t.cells) ?? null,
@@ -3346,6 +3383,7 @@ async function runCommand(
                 is_default: t.is_default ?? null,
                 created_by: user.id,
               });
+            }
           }
           if (Array.isArray(data.inlineThreads)) {
             const restoredThreads = archivedThreadsSchema.parse(
@@ -3423,6 +3461,8 @@ async function runCommand(
         // "Filter beim Auswählen" of relations (#1709): only conditions that
         // work, and those hidden from this person as they were.
         await keepPickerFilters(user, await write(), fields, d.fields);
+        // "Pflichtfeld" with conditions (#1953): the same for its conditions.
+        await keepRequiredRules(user, await write(), fields, d.fields);
         // A new option written like another one of its property (case and
         // accents aside) would be a second "Erledigt" (#423).
         const twin = duplicateNewOptions(fields, d.fields);
@@ -3435,6 +3475,8 @@ async function runCommand(
         cleanNoTime(fields);
         // "Mehrere Personen" (#535) only on person properties.
         cleanMultiPerson(fields);
+        // "Bei den Unterseiten zeigen" (#2013) only on relations.
+        cleanShowWithSubPages(fields);
         // AI properties: references, output types, who automatic updates run as.
         const aiChanges = await prepareAiFields(user, await write(), fields, d.fields);
         if (
@@ -3562,7 +3604,7 @@ async function runCommand(
         // options take theirs along.
         cleanDefaults(fields, optionRenamesSchema.parse(b.optionRenames ?? []));
         // "Pflichtfeld" (#443): only where the property can be required.
-        cleanRequired(fields);
+        cleanRequired(fields, d.fields);
         await validateDatabaseRelations(user, await write(), fields, d.fields);
         await validateTicketPrefix(await write(), fields);
         for (const v of views) {
@@ -3709,12 +3751,13 @@ async function runCommand(
       }
       case "row.create": {
         await autoDatabaseSnapshot(user, await write());
-        const selectedTemplate = await selectedRowTemplate(pid(), b.templateId);
+        const selectedTemplate = await selectedRowTemplate(pid(), b.templateId, b.templateOptional === true);
+        const rid = b.rowId ? uuid.parse(b.rowId) : id();
         // A template opened for editing keeps its placeholders, with the
         // properties' current names (modules/databases/record-template-apply.ts).
         const template =
           selectedTemplate && b.rawTemplate === true
-            ? { ...selectedTemplate, ...rawTemplate(selectedTemplate, (await database(pid())).fields) }
+            ? { ...selectedTemplate, ...rawTemplate(selectedTemplate, (await database(pid())).fields, rid) }
             : selectedTemplate;
         let given = z.record(z.string(), z.unknown()).parse(b.cells || {});
         // An API token's values are checked like every edit (#1563); not for
@@ -3786,7 +3829,7 @@ async function runCommand(
                 Object.fromEntries(Object.entries(b.filterCells).filter(([key]) => !(key in given))),
               )
             : {};
-        const withDefault = withDefaults((await database(pid())).fields, { ...fromTemplate, ...fromFilters, ...given }, {
+        const withDefault = withDefaults(await ruledFields(user, await write(), (await database(pid())).fields), { ...fromTemplate, ...fromFilters, ...given }, {
           creator: user.id,
           timeZone: isText(b.timeZone) ? b.timeZone : undefined,
           now: historical ?? creationTime(b.createdAt),
@@ -3803,7 +3846,6 @@ async function runCommand(
         if (JSON.stringify(cells).length > 200000)
           throw new HttpError(413, "Datensatz zu groß.");
         // Records created offline bring their own id; a repeat is a no-op.
-        const rid = b.rowId ? uuid.parse(b.rowId) : id();
         if (b.rowId) {
           const [existing] = await orm.select({ page_id: rowsTable.page_id }).from(rowsTable).where(eq(rowsTable.id, rid)).limit(1);
           if (existing?.page_id === pid()) {
@@ -3863,13 +3905,14 @@ async function runCommand(
         break;
       }
       case "row.document.sync": {
-        const { changed, ...synced } = await syncRowDocument(
+        const { changed, newer, ...synced } = await syncRowDocument(
           user,
           pid(),
           uuid.parse(b.rowId),
           b.generation,
           b.update,
           b.revision,
+          b.olderEditor === true,
         );
         edited = changed;
         {
@@ -3884,7 +3927,7 @@ async function runCommand(
         result = { ...synced, state: liveDiff(synced.state, b.vector) };
         const key = documentKey(pid(), uuid.parse(b.rowId), String(b.generation));
         const update = String(b.update);
-        afterCommit.push(() => publishDocumentUpdate(key, update, liveClient(b.client)));
+        afterCommit.push(() => publishDocumentUpdate(key, update, liveClient(b.client), newer));
         break;
       }
       case "row.document.rescue": {
@@ -4136,6 +4179,7 @@ async function runCommand(
         // and birthdays repeat, as for records typed in.
         const contactsImport = await isContactsDatabase(pid());
         // One "imported" entry per record in its activity (#1091).
+        const ruledImport = await ruledFields(user, await write(), importFields);
         await withRowActivity({ k: "import" }, () => forEachAsync(adding, async (i, at) => {
           const cells = contactsImport ? deriveContactCells(importFields, {}, imported[i], Object.keys(imported[i])) : imported[i];
           const rid = newIds.get(i) ?? id();
@@ -4150,7 +4194,7 @@ async function runCommand(
             // file has no column for get their default (#411); an empty
             // value of a column stays empty.
             cells: JSON.stringify(
-              withDefaults(importFields, await tagCells(user, await write(), importFields, cells, false), {
+              withDefaults(ruledImport, await tagCells(user, await write(), importFields, cells, false), {
                 creator: user.id,
                 timeZone: isText(b.timeZone) ? b.timeZone : undefined,
                 mode: "missing",
@@ -4743,6 +4787,7 @@ async function runCommand(
       case "tag.merge":
       case "tag.reorder":
       case "property.save":
+      case "property.target":
       case "property.delete":
       case "property.reorder":
         result = await pagePropertiesCommand(user, action, b, write);
@@ -5927,10 +5972,14 @@ async function runCommand(
         "group.delete",
         "group.usage",
         "space.access",
+        // Only reads where a space may go (#2014).
+        "space.moveCheck",
         // Only reads what a folder has before an upload into it (#1660).
         "folder.checkTree",
         // Only reads what a template would bring (#653).
         "template.properties",
+        // Only reads the records a page's relation can point to (#1972).
+        "property.target",
         // Only reads what moving pages into a database would change (#926).
         "pages.toRecordsPlan",
         // Written once per import (modules/admin-console/settings-file.ts); a dry run changes nothing.
@@ -6009,7 +6058,9 @@ async function runCommand(
     ? await applied()
     : keeps
       ? await transactionKeepingRefusals(applied, user, keeps(user, b))
-      : await transaction(applied, user);
+      : copiesAhead(action, b)
+        ? await withCopiesAhead(user, action, b, async () => await transaction(applied, user))
+        : await transaction(applied, user);
   try {
     await commandWebhooks(action, b, result, user.name);
   } catch (error) {
@@ -6168,6 +6219,8 @@ import {
   archivedThreadsSchema,
   importInlineComments,
 } from "@/modules/document-model/inline-comment-archive";
+import { newerLayouts } from "@/modules/shared/document-format";
+import { requireKnownBlocks } from "@/modules/auth/document-format-guard";
 import { createCalendarFeed, revokeCalendarFeed } from "@/modules/calendar/calendar-feed";
 import { createApiToken, revokeApiToken } from "@/modules/auth/api-tokens";
 import { deleteWebhook, emitWebhook, mentionWebhook } from "@/modules/notifications/webhooks";

@@ -5,6 +5,7 @@ import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { ChartMeasures } from "./chart-measures";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
+import { useReportDirty } from "@/modules/ui/ui/settings-draft";
 import { DialogFooter, SettingsBlock, SettingsGroup, SettingsRow, SettingsToggle } from "@/modules/settings-kit/ui/settings-dialog";
 import { useId, useState, useMemo } from "react";
 import Papa from "papaparse";
@@ -720,6 +721,7 @@ function ChartSettings<SaveResult>({
   version,
   editable,
   onSave,
+  onDirty,
   onClose,
 }: {
   initial: ChartConfig;
@@ -727,6 +729,7 @@ function ChartSettings<SaveResult>({
   version: number;
   editable: boolean;
   onSave: (c: ChartConfig, version: number) => Promise<SaveResult>;
+  onDirty: (dirty: boolean) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -737,6 +740,7 @@ function ChartSettings<SaveResult>({
   const saved: ChartConfig = useMemo<ChartConfig>(() => JSON.parse(remote), [remote]);
   const draft = edit?.draft ?? saved;
   const baseVersion = edit?.version ?? version;
+  useReportDirty(edit !== null && !busy, onDirty);
   const stale = version !== baseVersion;
   const patch = (p: Partial<ChartConfig>) => {
     setEdit((previous) => ({
@@ -1133,6 +1137,7 @@ export default function DatabaseChart<SaveResult>({
   const t = useT();
   const names = useMemo(() => ({ schemas, sprints }), [schemas, sprints]);
   const [settings, setSettings] = useState(false),
+    [unsaved, setUnsaved] = useState(false),
     [selected, setSelected] = useState<string | null>(null),
     [tablePage, setTablePage] = useState(0),
     [entryPage, setEntryPage] = useState(0),
@@ -1387,6 +1392,7 @@ export default function DatabaseChart<SaveResult>({
           open
           title={t("Diagramm konfigurieren", "Configure chart")}
           onClose={() => setSettings(false)}
+          dirty={unsaved}
           sheet
         >
           <ChartSettings
@@ -1395,6 +1401,7 @@ export default function DatabaseChart<SaveResult>({
             version={version}
             editable={editable}
             onSave={onSave}
+            onDirty={setUnsaved}
             onClose={() => setSettings(false)}
           />
         </Modal>

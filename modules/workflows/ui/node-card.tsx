@@ -99,6 +99,7 @@ function NodeCardView({ data, selected }: NodeProps<CardNode>) {
         data.status && `status-${data.status}`,
         data.status && STATUS_RING.get(data.status),
       )}
+      style={data.onPortTap && data.ports.length > 1 ? { minHeight: `calc(${data.ports.length} * var(--control-touch))` } : undefined}
     >
       {data.mark && <span className={cn("absolute -top-2.25 inset-e-2.5 rounded-control border border-current bg-background px-1.5 py-0 text-2xs leading-4 font-demibold", data.mark === "added" ? "text-wf-ok" : "text-primary")}>{data.markText}</span>}
       {!trigger && <Handle type="target" position={Position.Left} id="in" className="wf-handle-in" />}
@@ -120,9 +121,13 @@ function NodeCardView({ data, selected }: NodeProps<CardNode>) {
       )}
       <div className="absolute inset-y-0 inset-e-0 w-0">
         {data.ports.map((p, i) => (
-          <div key={p.id} className="wf-port absolute top-1/2 right-0 flex items-center [transform:translateY(-50%)]" style={{ top: data.ports.length > 1 ? `${((i + 1) / (data.ports.length + 1)) * 100}%` : undefined }}>
+          <div
+            key={p.id}
+            className="wf-port absolute right-0 flex items-center [transform:translateY(-50%)]"
+            style={{ top: data.onPortTap ? `calc(50% + ${i - (data.ports.length - 1) / 2} * var(--control-touch))` : `${((i + 1) / (data.ports.length + 1)) * 100}%` }}
+          >
             {data.onPortTap ? (
-              <button type="button" className={cn(PORT_LABEL, "nodrag pointer-events-auto min-h-7 cursor-pointer rounded-control border border-border px-2 py-0.5", data.pending === p.id && "border-primary bg-blue-light")} aria-pressed={data.pending === p.id} onClick={(e) => (e.stopPropagation(), data.onPortTap!(p.id))}>
+              <button type="button" className={cn(PORT_LABEL, "nodrag pointer-events-auto min-h-7 min-w-(--control-touch) cursor-pointer rounded-control border border-border px-2 py-0.5 after:absolute after:inset-[min(0px,calc((100%_-_var(--control-touch))/2))_0]", data.pending === p.id && "border-primary bg-blue-light")} aria-pressed={data.pending === p.id} onClick={(e) => (e.stopPropagation(), data.onPortTap!(p.id))}>
                 {p.label}
               </button>
             ) : data.ports.length > 1 || p.id !== "out" ? (

@@ -21,8 +21,8 @@ import {
   splitRefusal,
   MAX_FRAMES,
   type Layout,
-} from "../modules/app-shell/frame-tabs";
-import { leaves, rects, type SplitTree } from "../modules/app-shell/split-tree";
+} from "../modules/settings-kit/frame-tabs";
+import { leaves, rects, type SplitTree } from "../modules/shared/split-tree";
 
 // Nested splits of the frames (#993): a tab dropped on a frame's edge
 // splits that frame; at most four frames; frame indices stay stable, the

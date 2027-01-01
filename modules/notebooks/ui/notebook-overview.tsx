@@ -355,11 +355,7 @@ export function NotebookOverview({
 
   // ---- Menus ----
   const [menu, setMenu] = useState<string | null>(null);
-  useEventListener(menu ? globalThis.document : null, "pointerdown", (event) => {
-    if (!(event.target instanceof Element && event.target.closest(".notebook-menu-anchor"))) setMenu(null);
-  }, true);
   useBackLayer(true, onClose);
-  useBackLayer(!!menu, () => setMenu(null));
   // Escape: the menu, then the selection, then the overview.
   useWindowListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;

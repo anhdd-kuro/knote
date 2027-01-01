@@ -42,7 +42,7 @@ import { rowCreated } from "./record-hooks";
 import { autoDatabaseSnapshot } from "./database-operations";
 import { captureTargets } from "@/modules/databases/capture-targets";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
-import { hiddenFieldsFor, readOnlyFieldIds, stripCells, unwritableFieldIds } from "@/modules/record-access/field-access";
+import { hiddenFieldsFor, readOnlyFieldIds, stripCells, unwritableFieldIds, ruledFields } from "@/modules/record-access/field-access";
 import { pageTagNames } from "./tag-resolve";
 import { isTagField } from "@/modules/shared/tag-field";
 import { findAsync, mapAsync } from "@/modules/shared/each-async";
@@ -433,7 +433,7 @@ async function documentRecord(user: Identity, database: Page, page: Page, values
       database.id,
       // Properties without a value get their default (#411); the page's
       // author is the record's creator.
-      JSON.stringify(withDefaults(fields, cells, { creator: page.created_by || user.id })),
+      JSON.stringify(withDefaults(await ruledFields(user, database, fields), cells, { creator: page.created_by || user.id })),
       Date.now(),
       page.created_by,
       user.id,

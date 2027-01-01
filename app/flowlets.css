@@ -35,9 +35,11 @@
   font: inherit;
   white-space: nowrap;
 }
-.flowlet-bind-button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .flowlet-bind-button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* The block's actions wait for the pointer or the keyboard; on touch
    screens they are always there. */
@@ -439,9 +441,11 @@
   align-items: center;
   border-radius: var(--radius-sm);
 }
-.flowlet-files li:is(:hover, .active),
+@media (hover: hover) {
+  .flowlet-files li:is(:hover, .active),
 .flowlet-files-add > .flowlet-file:hover {
-  background: var(--hover);
+    background: var(--hover);
+  }
 }
 .flowlet-files li.active .flowlet-file {
   color: var(--text);

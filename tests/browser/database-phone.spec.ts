@@ -322,11 +322,19 @@ test("the record's ⋯ holds the rarer actions as one sheet", async ({ page }, i
   await dialog.getByRole("button", { name: "Weitere Aktionen" }).tap();
   const menu = page.getByRole("dialog", { name: "Rechnung prüfen", exact: true });
   await expect(menu).toBeVisible();
-  for (const name of ["Zu Favoriten", "Link kopieren", "Teilen", "Symbol hinzufügen", "Cover hinzufügen", "Eigenschaften anordnen", "Als Markdown exportieren (.md)", "In den Papierkorb"])
-    await expect(menu.getByRole("button", { name })).toBeVisible();
+  for (const name of ["Zu Favoriten", "Link kopieren", "Teilen", "Duplizieren", "Verschieben nach …", "In den Papierkorb"])
+    await expect(menu.getByRole("button", { name, exact: true })).toBeVisible();
+  // What is rarer is a level of the same sheet, "Zurück" leaves it.
+  await menu.getByRole("button", { name: "Mehr …", exact: true }).tap();
+  const more = page.getByRole("dialog", { name: "Mehr", exact: true });
+  for (const name of ["Symbol hinzufügen", "Cover hinzufügen", "Eigenschaften anordnen", "Als Markdown exportieren (.md)"])
+    await expect(more.getByRole("button", { name })).toBeVisible();
+  await more.getByRole("button", { name: "Zurück", exact: true }).tap();
+  await expect(menu.getByRole("button", { name: "Duplizieren", exact: true })).toBeVisible();
+  await menu.getByRole("button", { name: "Mehr …", exact: true }).tap();
   // Arranging the properties shows their handles, until "Fertig".
-  await menu.getByRole("button", { name: "Eigenschaften anordnen" }).tap();
-  await expect(menu).toHaveCount(0);
+  await more.getByRole("button", { name: "Eigenschaften anordnen" }).tap();
+  await expect(more).toHaveCount(0);
   await expect(dialog.locator(".record-property-handle").first()).toBeVisible();
   await dialog.locator(".phone-arrange-bar").getByRole("button", { name: "Fertig" }).tap();
   await expect(dialog.locator(".record-property-handle")).toHaveCount(0);
@@ -377,6 +385,10 @@ test("quick add: save and next, with the view's filter", async ({ page }, info) 
   await expect(sheet.getByRole("status")).toHaveText("1 Eintrag gespeichert");
   await expect(sheet.getByLabel("Name", { exact: true })).toHaveValue("");
   await sheet.getByLabel("Name", { exact: true }).fill("Milch holen");
+  // Closing with a title typed asks first.
+  await sheet.getByRole("button", { name: "Schließen", exact: true }).tap();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Weiter bearbeiten" }).tap();
+  await expect(sheet.getByLabel("Name", { exact: true })).toHaveValue("Milch holen");
   await sheet.getByRole("button", { name: "Speichern", exact: true }).tap();
   await expect(sheet).toHaveCount(0);
   await expect(page.locator(".phone-card")).toHaveCount(4);
@@ -401,6 +413,8 @@ test("a long press selects; the bar sets the status of all", async ({ page }, in
   await bar.getByRole("button", { name: "Status" }).tap();
   const sheet = page.getByRole("dialog", { name: /^Status für 2 Einträge/ });
   await expect(sheet).toBeVisible();
+  // Nothing chosen yet: applying would empty the status of both.
+  await expect(sheet.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
   await sheet.getByRole("combobox").or(sheet.getByRole("button", { name: /Status/ })).first().tap();
   await page.getByRole("option", { name: "Erledigt" }).first().tap();
   await sheet.getByRole("button", { name: "Übernehmen" }).tap();
@@ -442,6 +456,28 @@ test("the filter sheet, and an active filter removed by its chip", async ({ page
   await page.getByRole("button", { name: "Filter „Status: Offen“ entfernen" }).tap();
   await expect(page.locator(".phone-card")).toHaveCount(3);
   await expect(page.locator(".phone-filter-chip")).toHaveCount(0);
+});
+
+test("the values of an 'is any of' filter stand below each other", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "Phones only.");
+  const { database } = await fixture(page);
+  const db = await database({ filters: [{ field: "status", op: "any_of", value: "", values: ["Offen"] }] });
+  await page.goto(`/#page=${db.id}`);
+  await page.getByRole("toolbar", { name: "Werkzeuge der Ansicht" }).getByRole("button", { name: "Filter" }).tap();
+  const values = page.getByRole("dialog", { name: "Filter" }).getByRole("group", { name: "Filterwerte" });
+  await expect(values.getByRole("checkbox", { name: "Offen" })).toBeChecked();
+  const rows = await values.locator("label").evaluateAll((all) =>
+    all.map((label) => {
+      const row = label.getBoundingClientRect(), box = label.querySelector("input")!.getBoundingClientRect();
+      return { top: row.top, bottom: row.bottom, height: row.height, box: box.width };
+    }),
+  );
+  expect(rows.length).toBeGreaterThan(1);
+  rows.forEach((row, i) => {
+    expect(row.box).toBeLessThan(25);
+    expect(row.height).toBeGreaterThanOrEqual(43.5);
+    if (i) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].bottom - 0.5);
+  });
 });
 
 test("the ⋯ menu names actions; a condition without a value is no filter", async ({ page }, info) => {

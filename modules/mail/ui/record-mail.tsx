@@ -9,7 +9,8 @@
 import { useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, EnvelopeSimple, Info, LockSimple, Paperclip, PencilSimple, Trash } from "@phosphor-icons/react";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { Modal, showNotice } from "@/modules/ui/ui/ui";
+import { showUndo } from "@/modules/ui/ui/toast";
+import { Modal, reportError, showNotice } from "@/modules/ui/ui/ui";
 import { Button, IconButton } from "@/modules/ui/ui/ui-kit";
 import { displayDateTime } from "@/modules/shared/display-date";
 import { mailHash } from "@/modules/shared/mail-app-route";
@@ -69,11 +70,14 @@ export function RecordMail({ pageId, rowId, refreshKey, addresses, editable }: {
   const attachedKeys = useMemo(() => new Set(attached.map((e) => `${e.mail.account}:${e.mail.uid}:${e.mail.subject}`)), [attached]);
   const liveList = live.state === "ready" ? live.envelopes : [];
   const shown = all ? liveList : liveList.slice(0, SHOWN);
-  const remove = async (entry: RecordEntry) => {
+  const remove = async (entry: RecordEntry & { mail: MailCardAttrs }) => {
     try {
       await changeRecordEntries({ action: "delete", pageId, rowId, entryId: entry.id });
+      showUndo(t(`„${entry.mail.subject || t("(ohne Betreff)", "(no subject)")}“ vom Eintrag gelöst.`, `“${entry.mail.subject || t("(ohne Betreff)", "(no subject)")}” detached from the record.`), () =>
+        changeRecordEntries({ action: "attachMail", pageId, rowId, card: entry.mail }).catch(reportError),
+      );
     } catch (e) {
-      showNotice(e instanceof Error ? e.message : String(e));
+      reportError(e);
     }
   };
   return (

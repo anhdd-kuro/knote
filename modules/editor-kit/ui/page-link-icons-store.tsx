@@ -70,6 +70,10 @@ export function setLinkTargetPages(pages: readonly TargetPage[], source: "app" |
   notify();
 }
 
+// Whether a page is one of this instance as far as this tab knows (a link
+// with another address of it, e.g. from before a move).
+export const knownPage = (pageId: string) => tree.has(pageId) || !!fetched.get(pageId)?.info;
+
 async function load() {
   timer = null;
   const batch = generation;
@@ -246,6 +250,26 @@ export function destroyLinkIcon(element: Node) {
   roots.delete(element);
   // Not while React may be rendering.
   setTimeout(() => root.unmount());
+}
+
+// The icons of a tabs block's tabs (#1954, modules/document-model/tabs-view.ts) are drawn the
+// same way: the options of its editor extensions.
+export const tabIconOptions = { drawIcon: (name: string) => linkIconElement(name), dropIcon: destroyLinkIcon };
+// Read-only documents: the library symbol in front of a tab's title (an
+// emoji comes from app/tabs-block.css).
+export function decorateTabIcons(root: HTMLElement): () => void {
+  const icons = [...root.querySelectorAll<HTMLElement>('.editor-tab-title[data-tab-icon^="icon:"]')].map((title) => {
+    title.querySelector(":scope > .page-link-icon")?.remove();
+    const icon = linkIconElement(title.dataset.tabIcon!, root.ownerDocument);
+    title.prepend(icon);
+    return icon;
+  });
+  return () => {
+    for (const icon of icons) {
+      destroyLinkIcon(icon);
+      icon.remove();
+    }
+  };
 }
 
 // React links (comments, lists): the icon in front of the text.

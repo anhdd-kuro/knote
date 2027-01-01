@@ -7,6 +7,7 @@ import { cleanHtml } from "@/modules/document-model/document-server";
 import { withInkPictures } from "@/modules/notebooks/ink-export";
 import { withFlowletFigures } from "@/modules/flowlets/flowlet-snapshots";
 import { flowletIdsIn } from "@/modules/document-model/flowlet-copy";
+import { publishedLibraryBlocks } from "@/modules/documents/page-blocks-server";
 import { publishedHtml } from "./publication";
 import { withPublicEmbeds } from "./public-embeds";
 import type { ClockHours } from "@/modules/shared/clock-pref";
@@ -51,7 +52,7 @@ export async function publicDocumentHtml(html: string, options: PublicDocumentOp
 }
 async function documentHtml(html: string, options: PublicDocumentOptions) {
   const { token, pages, page, row } = options;
-  const embedded = await withPublicEmbeds(await publishedHtml(html, token, pages), html, token, pages, row ? { database: page.id, row } : undefined, options.hours, contentLocale());
+  const embedded = await withPublicEmbeds(await publishedHtml(publishedLibraryBlocks(html, page.id, pages), token, pages), html, token, pages, row ? { database: page.id, row } : undefined, options.hours, contentLocale());
   const shown = new Set([...options.plugins, ...(await flowletIdsIn(embedded))]);
   const drawn = await withInkPictures(shortShareLinks(withPublicPlugins(embedded, shown), token, options.customHost), page, row ? { row } : {});
   // Flowlets as their still pictures, last: nothing cleans or rewrites them.

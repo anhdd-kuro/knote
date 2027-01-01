@@ -257,8 +257,10 @@
   border-radius: var(--radius-control);
   color: var(--text);
 }
-.wb-search-row button:hover:not(:disabled) {
-  background: var(--hover);
+@media (hover: hover) {
+  .wb-search-row button:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .wb-search-row button:disabled {
   opacity: 0.4;
@@ -354,8 +356,10 @@
   border-radius: var(--radius-control);
   text-align: left;
 }
-.wb-link-menu > button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .wb-link-menu > button:hover {
+    background: var(--hover);
+  }
 }
 .wb-tags-edit {
   display: flex;
@@ -553,9 +557,11 @@
   padding: 0;
   border: 0;
 }
-.wb-template-card:hover:not(:disabled):not(.own),
-.wb-template-card.own > button:first-child:hover {
-  border-color: var(--blue);
+@media (hover: hover) {
+  .wb-template-card:hover:not(:disabled):not(.own),
+  .wb-template-card.own > button:first-child:hover {
+    border-color: var(--blue);
+  }
 }
 .wb-template-card .wb-static {
   width: 100%;
@@ -786,8 +792,10 @@
   color: #1f2937;
   cursor: pointer;
 }
-.wb-cell-play:hover {
-  background: #ffffff;
+@media (hover: hover) {
+  .wb-cell-play:hover {
+    background: #ffffff;
+  }
 }
 
 /* ---------- Link cards (#455) ---------- */
@@ -848,8 +856,10 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.wb-linkcard-title:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .wb-linkcard-title:hover {
+    text-decoration: underline;
+  }
 }
 .wb-linkcard-text {
   font-size: 12px;
@@ -1039,8 +1049,7 @@
 .wb-mind-add text {
   fill: var(--on-accent);
 }
-.wb-mind-control .wb-mind-touch,
-.wb-mind-control:hover .wb-mind-touch {
+.wb-mind-control .wb-mind-touch {
   fill: transparent;
   stroke: none;
 }

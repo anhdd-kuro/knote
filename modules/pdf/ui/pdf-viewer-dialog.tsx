@@ -10,7 +10,6 @@ import {
   Cards,
   ClockCounterClockwise,
   DownloadSimple,
-  FileArrowDown,
   FilePdf,
   ListBullets,
   MagnifyingGlassMinus,
@@ -27,7 +26,8 @@ import { openFileVersions } from "@/modules/files/ui/file-version-requests";
 import { renameFileAsk, useFileRename } from "@/modules/files/ui/file-rename";
 import { useInkShortcuts } from "@/modules/notebooks/ui/ink/use-ink-editor";
 import { loadPdf, type PdfDocument } from "@/modules/ui/ui/pdf-loader";
-import { AnnotateBar, currentPageOf, PAGE_SELECTOR, PdfNotice, scrollToPage, scrollToPlace, useFirstPageSize, usePdfAnnotations, ViewerPage } from "./pdf-annotations";
+import { AnnotateBar, PAGE_SELECTOR, PdfNotice, scrollToPage, scrollToPlace, useFirstPageSize, usePdfAnnotations, ViewerPage, AnnotatedDownload } from "./pdf-annotations";
+import { currentPageOf } from "@/modules/pdf/pdf-current-page";
 import { useViewerDialog } from "@/modules/ui/ui/use-viewer-dialog";
 import type { BeforeBack } from "@/modules/ui/ui/use-viewer-entry";
 import { PDF_CONTENTS, PdfOutlineList, PdfPageLinks, usePdfOutline } from "@/modules/ui/ui/pdf-links";
@@ -49,11 +49,11 @@ const ZOOMS = { min: 0.5, max: 3, step: 0.25 };
 
 // A button of the bar: light on the dark bar, also after a tap.
 const BAR_ICON = cn(
-  "icon-button text-pdf-bar-text hover:bg-pdf-hover hover:bg-position-[initial] touch-hover:bg-pdf-hover touch-hover:bg-position-[initial]",
+  "icon-button text-pdf-bar-text hover:bg-pdf-hover hover:bg-position-[initial]",
 );
 // "Anmerken", "Lernkarten erstellen": an icon only on a phone.
 const BAR_BUTTON = cn(
-  "mr-1.5 flex h-8.5 items-center gap-1.5 rounded-[0.5rem] bg-pdf-button bg-position-[initial] px-3 py-0 text-md font-semibold text-pdf-bar-text hover:bg-pdf-button-hover touch-hover:bg-pdf-button-hover phone-sheet:px-2.25",
+  "mr-1.5 flex h-8.5 items-center gap-1.5 rounded-[0.5rem] bg-pdf-button bg-position-[initial] px-3 py-0 text-md font-semibold text-pdf-bar-text hover:bg-pdf-button-hover phone-sheet:px-2.25",
 );
 
 export default function PdfViewerDialog({ src, title: given, page: startPage, onClose, beforeBack }: { src: string; title: string; page?: number; onClose: () => void; beforeBack?: BeforeBack }) {
@@ -107,7 +107,6 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
   });
   // Keys, focus in and back to the opener, the page held (#727).
   const dialog = useViewerDialog((event) => {
-    if (event.defaultPrevented) return;
     if (event.key === "Escape") close().catch(() => console.warn("PDF viewer close failed"));
     // ⌘/Ctrl+S saves annotations being written that are not saved yet
     // (#723) – otherwise it does nothing: no empty version, no error for
@@ -146,7 +145,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
   const pagesBox = useRef<HTMLDivElement>(null);
   usePinchZoom({ scroller, content: pagesBox, sheetSelector: PAGE_SELECTOR, zoom, setZoom, limits: ZOOMS });
   const width = Math.round(fitWidth * zoom);
-  const { annotated, exporting, pageInk } = ann;
+  const { pageInk } = ann;
   // Links and contents (#813): a link jumps while not annotating (the pen
   // takes the page then); the contents open beside the pages.
   const outline = usePdfOutline(doc);
@@ -246,18 +245,7 @@ export default function PdfViewerDialog({ src, title: given, page: startPage, on
               <ClockCounterClockwise size={18} />
             </button>
           )}
-          {annotated && doc && (
-            <button
-              type="button"
-              className={BAR_ICON}
-              aria-label={t("Mit Anmerkungen herunterladen", "Download with annotations")}
-              title={t("Mit Anmerkungen herunterladen", "Download with annotations")}
-              disabled={exporting}
-              onClick={() => { ann.downloadAnnotated(doc).catch(() => console.warn("PDF viewer action failed")); }}
-            >
-              <FileArrowDown size={18} />
-            </button>
-          )}
+          <AnnotatedDownload ann={ann} doc={doc} className={BAR_ICON} />
           <button type="button" className={BAR_ICON} aria-label={t("Schließen", "Close")} title={t("Schließen", "Close")} onClick={() => { close().catch(() => console.warn("PDF viewer action failed")); }}>
             <X size={18} />
           </button>

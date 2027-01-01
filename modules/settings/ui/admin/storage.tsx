@@ -4,7 +4,7 @@
 // the scheduled backup with its settings and a run right now, its SFTP
 // target (#128), the download
 // of the whole instance, and the restore at the end. Three tabs
-// (modules/settings/settings-tabs.ts): Sicherung (backups, SFTP, the download),
+// (modules/ui/settings-tabs.ts): Sicherung (backups, SFTP, the download),
 // Belegung (the picture, the breakdown, the counts) and Umzug &
 // Wiederherstellen (moving the instance, restoring a backup).
 import { formatDateTime } from "@/modules/ui/clock";
@@ -24,9 +24,10 @@ import { useAdminAction, useAdminSaveButton, AdminStatus, FixLink, InstanceNumbe
 import { ago } from "./format";
 import { InstanceMove } from "./instance-move";
 import { SftpBackup, SftpSpaceRow } from "./sftp-backup";
-import { BackupCatalog } from "./backup-catalog";
+import { BackupCatalog, RestoreConfirm } from "./backup-catalog";
+import { backupNow } from "./backup-now";
 import { InstanceStorageChart } from "../previews";
-import { SECTION_TABS } from "@/modules/settings/settings-tabs";
+import { SECTION_TABS } from "@/modules/ui/settings-tabs";
 import { SettingsTabs } from "../settings-tabs";
 
 export default function StorageSection() {
@@ -122,7 +123,7 @@ export default function StorageSection() {
           ) : tab === "move-restore" ? (
             <>
               <InstanceMove onChange={load} onError={onError} />
-              <Restore pending={data.restorePending} onChange={load} onError={onError} />
+              <Restore pending={data.restorePending} instanceName={data.settings?.name || ""} onChange={load} onError={onError} />
             </>
           ) : (
             <>
@@ -161,9 +162,13 @@ function Backups({ data, storage, onChange }: { data: AdminData; storage: Awaite
           onClick={() =>
             run(async () => {
               setNote("");
-              await api("/api/admin/backup-run", {});
-              setNote(t("Sicherung erstellt.", "Backup created."));
-              await onChange();
+              try {
+                await backupNow(t);
+                setNote(t("Sicherung erstellt.", "Backup created."));
+              } finally {
+                // A failed run changes the state above as well.
+                await onChange();
+              }
             })
           }
         >
@@ -288,7 +293,7 @@ function InstanceBackup() {
 }
 
 // Restoring replaces everything on the next restart: at the end, in red.
-function Restore({ pending, onChange, onError }: { pending: AdminData["restorePending"]; onChange: () => Promise<void>; onError: (message: string) => void }) {
+function Restore({ pending, instanceName, onChange, onError }: { pending: AdminData["restorePending"]; instanceName: string; onChange: () => Promise<void>; onError: (message: string) => void }) {
   const t = useT();
   const [busy, run] = useAdminAction(onError);
   const restore = (url: string, options: RequestInit) =>
@@ -300,6 +305,16 @@ function Restore({ pending, onChange, onError }: { pending: AdminData["restorePe
       }
       await onChange();
     });
+  // Asked before the upload: the server stages the file as soon as it is there.
+  const [file, setFile] = useState<File | null>(null);
+  const upload = (chosen: File) => {
+    setFile(null);
+    return restore(`/api/admin/instance-backup?name=${encodeURIComponent(chosen.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: chosen,
+    });
+  };
   return (
     <DangerZone
       id="restore"
@@ -358,19 +373,14 @@ function Restore({ pending, onChange, onError }: { pending: AdminData["restorePe
               aria-label={t("Instanzsicherung hochladen", "Upload instance backup")}
               disabled={busy}
               onChange={(e) => {
-                const file = e.currentTarget.files?.[0];
+                setFile(e.currentTarget.files?.[0] ?? null);
                 e.currentTarget.value = "";
-                if (!file) return;
-                return restore("/api/admin/instance-backup?name=" + encodeURIComponent(file.name), {
-                  method: "POST",
-                  headers: { "Content-Type": "application/octet-stream" },
-                  body: file,
-                });
               }}
             />
           </label>
         </SettingRow>
       )}
+      {file && <RestoreConfirm choice={{ name: file.name }} instanceName={instanceName} busy={busy} onClose={() => setFile(null)} onConfirm={() => upload(file)} />}
     </DangerZone>
   );
 }

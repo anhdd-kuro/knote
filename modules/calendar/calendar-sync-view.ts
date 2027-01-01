@@ -30,6 +30,9 @@ export type CalendarSyncMapping = {
   events: number;
   // Records of the view the last run left out, by reason (#965).
   unsynced: Partial<Record<UnsyncedReason, number>>;
+  // A run is under way, and how many of its changes are done (null: not
+  // known yet).
+  syncing?: { done: number | null; total: number | null } | null;
 };
 // Why a record of the view stays out of the calendar (#965): shown in the
 // sync status, never skipped silently. A record without any date is simply
@@ -63,6 +66,15 @@ export const unsyncedCount = (m: Pick<CalendarSyncMapping, "unsynced">) => Objec
 export function mappingState(m: CalendarSyncMapping): "ok" | "error" | "paused" {
   if (m.pageDeleted || m.viewMissing) return "paused";
   return m.lastError ? "error" : "ok";
+}
+
+// How a sync ended that began with `before` (the answer of
+// /api/calendar-sync/run); null: it has not ended yet – or was cut off, then
+// the next ten-minute round goes on with it.
+export function syncEnd(before: Pick<CalendarSyncMapping, "lastSyncAt" | "failures">, now: CalendarSyncMapping | undefined): "done" | "failed" | "ended" | null {
+  if (!now) return "ended";
+  if (now.syncing || (now.lastSyncAt === before.lastSyncAt && now.failures === before.failures)) return null;
+  return now.failures ? "failed" : "done";
 }
 
 // The view the dialog starts with: one that is synced already, so its

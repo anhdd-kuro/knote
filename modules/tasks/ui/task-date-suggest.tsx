@@ -11,13 +11,13 @@
 // IME composes (Android keyboards, #916), and a pick waits for a running
 // composition to end before the text changes.
 import { useLayoutSync } from "@/modules/ui/ui/effects";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { layerHost } from "@/modules/ui/ui/layer-host";
+import { layerHost, takeTextEscape } from "@/modules/ui/ui/layer-host";
 import { popoverArea } from "@/modules/ui/ui/keyboard-area";
 import { placeAtCaret } from "@/modules/ui/caret-popover";
 import { dueLabel } from "@/modules/document-model/task-due";
@@ -177,6 +177,8 @@ function TaskDateChip({ controller, suggestion, container }: { controller: TaskD
   const date = dueLabel(hit.due);
   const repeat = hit.rule ? taskRepeatText(hit.rule, t) : "";
   const label = [date, repeat].filter(Boolean).join(" · ");
+  // Ahead of the dialog of a record, which would close.
+  useEffect(() => takeTextEscape(() => controller.view, () => !!controller.suggestion), [controller]);
   // Below the words (above when there is no room), placed through the
   // element's style object (strict CSP), as the emoji row.
   const placeChip = (el: HTMLButtonElement | null) => {

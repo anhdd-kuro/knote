@@ -5,7 +5,7 @@
 // and all parts together share one budget. Used by the spreadsheet and
 // Office previews and the Pages import.
 import { posix } from "node:path";
-import { fromBuffer, type Entry } from "yauzl";
+import { fromBuffer, open as openZip, type Entry, type ZipFile } from "yauzl";
 import { HttpError } from "@/modules/platform/http-error";
 import { decode } from "@/modules/shared/xml-entities";
 
@@ -17,14 +17,15 @@ type Part = { data: Buffer; cut: boolean };
 // shortened instead of refused. Encrypted entries and the others are
 // skipped unread. `errors`: the reader's own messages.
 export function zipParts(
-  bytes: Buffer,
+  source: Buffer | string,
   want: (name: string) => { max: number; cut?: boolean } | null,
   budget: { left: number },
   errors: ZipErrors,
 ) {
   const { tooLarge: large, unreadable: broken } = errors;
-  return new Promise<Map<string, Part>>((resolve, reject) =>
-    fromBuffer(bytes, { lazyEntries: true, validateEntrySizes: true, strictFileNames: false }, (error, zip) => {
+  return new Promise<Map<string, Part>>((resolve, reject) => {
+    const options = { lazyEntries: true, validateEntrySizes: true, strictFileNames: false };
+    const read = (error: Error | null, zip?: ZipFile) => {
       if (error || !zip) return reject(broken());
       const parts = new Map<string, Part>();
       let failed = false,
@@ -83,8 +84,10 @@ export function zipParts(
         });
       });
       zip.readEntry();
-    }),
-  );
+    };
+    if (typeof source === "string") openZip(source, options, read);
+    else fromBuffer(source, options, read);
+  });
 }
 
 // Element names with any namespace prefix (strict OOXML, other writers).

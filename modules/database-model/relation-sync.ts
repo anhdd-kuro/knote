@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, eq, ne, sql as q } from "drizzle-orm";
 import { all, one, run, nowText, sql } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
-import { dbContext } from "@/modules/platform/db-driver/context";
+import { dbContext, readerThread } from "@/modules/platform/db-driver/context";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
@@ -14,7 +14,6 @@ import { relationSyncControlTable } from "./db-schema/relation-sync-control";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import type { Field, Identity, Page, Row } from "@/modules/shared/types";
-import { filterAsync } from "@/modules/shared/each-async";
 export type RelationPair = {
   id: string;
   left_page: string;
@@ -194,29 +193,48 @@ export async function reconnectPairs(actor: Identity, pageId: string, input: Row
 }
 const ids = z.array(z.string().uuid()).max(500);
 export async function flushRelationChanges(actor?: Identity) {
+  // Every transaction of the instance comes here before its commit, and
+  // most changed neither a linked record nor the properties of a paired
+  // database (the triggers of relation_changes and relation_schema_changes
+  // note both): one look, and nothing of the pairs is read. A worker thread
+  // only reads: what it finds noted is for the next writer.
+  if (readerThread() || !(await one("SELECT 1 AS noted WHERE EXISTS(SELECT 1 FROM relation_changes) OR EXISTS(SELECT 1 FROM relation_schema_changes) OR EXISTS(SELECT 1 FROM relation_initializations)"))) return;
+  const initializations = new Map(
+    (await orm.select().from(relationInitializationsTable)).map((p) => [p.pair_id, p.reversed]),
+  );
+  const changes = await orm.select().from(relationChangesTable);
+  const schemas = (await all<{ page_id: string }>("SELECT page_id FROM relation_schema_changes")).map((s) => s.page_id);
+  // The pairs of these databases, with the properties of both sides.
+  const pages = JSON.stringify([...new Set([...schemas, ...changes.map((c) => c.page_id)])]);
+  const pairs = await all<RelationPair>(
+    `SELECT * FROM two_way_relations WHERE left_page IN ${sql.jsonValues()} OR right_page IN ${sql.jsonValues()} OR id IN (SELECT pair_id FROM relation_initializations)`,
+    pages,
+    pages,
+  );
+  const fieldsOf = new Map(
+    (pairs.length
+      ? await all<{ page_id: string; fields: string }>(
+          `SELECT page_id,fields FROM databases WHERE page_id IN ${sql.jsonValues()}`,
+          JSON.stringify([...new Set(pairs.flatMap((p) => [p.left_page, p.right_page]))]),
+        )
+      : []
+    ).map((d): [string, Field[]] => [d.page_id, JSON.parse(d.fields || "[]")]),
+  );
   // Removing/changing a relation property disconnects it, preserving the other property and values.
-  const pairs = await relationPairs();
   const invalid = new Set(
-    (await filterAsync(pairs, async (pair) => {
-        const left = (await relationFields(pair.left_page)).find(
-            (f) => f.id === pair.left_field,
-          ),
-          right = (await relationFields(pair.right_page)).find(
-            (f) => f.id === pair.right_field,
-          );
+    pairs
+      .filter((pair) => {
+        const left = fieldsOf.get(pair.left_page)?.find((f) => f.id === pair.left_field),
+          right = fieldsOf.get(pair.right_page)?.find((f) => f.id === pair.right_field);
         return !(
           left?.type === "relation" &&
           left.relationPage === pair.right_page &&
           right?.type === "relation" &&
           right.relationPage === pair.left_page
         );
-      }))
+      })
       .map((p) => p.id),
   );
-  const initializations = new Map(
-    (await orm.select().from(relationInitializationsTable)).map((p) => [p.pair_id, p.reversed]),
-  );
-  const changes = await orm.select().from(relationChangesTable);
   const patches = new Map<
     string,
     { id: string; page_id: string; cells: Row["cells"] }
@@ -365,12 +383,12 @@ export async function flushRelationChanges(actor?: Identity) {
           throw new HttpError(400, "Maximal 500 Verknüpfungen pro Eintrag.");
       }
   }
-  // Nothing to write: no write either. (Every transaction comes here before
-  // its commit; toggling the control row each time would make all of them
-  // write the same row – on PostgreSQL a REPEATABLE READ snapshot
-  // (modules/platform/db-snapshot.ts) then fails with a serialization error whenever
-  // another transaction committed meanwhile, and concurrent transactions
-  // queue on that row.)
+  if (schemas.length) await run(`DELETE FROM relation_schema_changes WHERE page_id IN ${sql.jsonValues()}`, JSON.stringify(schemas));
+  // Nothing to write: no write either. (Toggling the control row each time
+  // would make every transaction write the same row – on PostgreSQL a
+  // REPEATABLE READ snapshot (modules/platform/db-snapshot.ts) then fails with a
+  // serialization error whenever another transaction committed meanwhile,
+  // and concurrent transactions queue on that row.)
   if (!patches.size && !changes.length && !invalid.size && !initializations.size) return;
   await setSyncing(1);
   try {

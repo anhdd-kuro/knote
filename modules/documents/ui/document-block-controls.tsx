@@ -30,6 +30,7 @@ import {
   Copy,
   CopySimple,
   DotsThree,
+  DotsThreeOutline,
   FileText,
   Info,
   Link as LinkIcon,
@@ -83,6 +84,7 @@ import { SHEET_MEDIA } from "@/modules/ui/sheet-media";
 import { BlockArrange } from "./block-arrange";
 import { ARRANGE_BLOCKS_EVENT, blockPreview, isBlankParagraph } from "@/modules/documents/block-arrange";
 import { dragMemo, dropCommitted, dropTicker, sameHint } from "@/modules/ui/drag-feedback";
+import { MAX_COLUMNS, columnLevel } from "@/modules/document-model/columns-block";
 import { blockToMath, blockToToggle, blocksToColumns, colorable, setBlockColors, toggleToBlock, turnIntoText, type TitleBlock } from "@/modules/documents/block-turn";
 import { blocksToTabs, tabsToBlocks } from "@/modules/document-model/tabs-commands";
 import { BLOCK_COLOR_NAMES, blockColor, blockColorLabels  } from "@/modules/document-model/block-colors";
@@ -102,7 +104,6 @@ import {
   blockTypeName,
   emptyBlockNear,
   hasLinkedBlocks,
-  MAX_COLUMNS,
   type DocumentBlock,
 } from "@/modules/documents/document-blocks";
 import { BLOCK_MOVE_META } from "@/modules/document-model/comment-positions";
@@ -111,7 +112,7 @@ import {
   mapBlockSelection,
 } from "@/modules/documents/block-bookmarks";
 import { applyBlockChange } from "@/modules/documents/block-shortcuts";
-import { chosenBlocksText } from "@/modules/documents/block-plain-text";
+import { chosenBlocksText } from "@/modules/document-model/block-plain-text";
 import { blockEscapeKey, escapeChoosesBlock, writeAt, writesText, writingPlace } from "@/modules/documents/block-escape";
 import { nestBlocks } from "@/modules/document-model/toggle-nesting";
 import { canShiftBlocks, followBlocks, pressTab, textSelectionOver } from "@/modules/documents/block-indent";
@@ -132,7 +133,7 @@ import {
 } from "@/modules/document-model/callout-types";
 import { Modal, deviceOffline, offlineNotice } from "@/modules/ui/ui/ui";
 import { isPreviewableSheet } from "@/modules/files/sheet-files";
-import { fileBlockDisplay, isFileCardKind } from "@/modules/files/file-blocks";
+import { fileBlockDisplay, isFileCardKind, type FileBlockDisplay } from "@/modules/files/file-blocks";
 import { renamableFileId } from "@/modules/files/ui/file-rename";
 import { openFileVersions, uploadFileVersion } from "@/modules/files/ui/file-version-requests";
 import { PAGE_CHIP, chipDisplay, chipsIn, setChipDisplay, type ChipDisplay } from "@/modules/document-model/page-chip";
@@ -147,6 +148,7 @@ import { usePhone } from "@/modules/ui/ui/use-phone";
 import { showCopyRefused } from "@/modules/ui/ui/copy-refused";
 import { showToast } from "@/modules/ui/ui/toast";
 import { layerHost } from "@/modules/ui/ui/layer-host";
+import { useToolbarKeys } from "@/modules/ui/ui/toolbar-keys";
 import { CAPTION_KINDS, captionText } from "@/modules/document-model/block-captions";
 import { editCaption } from "@/modules/editor-kit/ui/block-captions-view";
 import { useBlockHandlesAlways } from "@/modules/documents/block-handle-prefs";
@@ -155,6 +157,7 @@ import { serverMessage } from "@/modules/i18n/server-message";
 import { floatingMenuOpened, onOtherFloatingMenu } from "@/modules/editor-kit/floating-menu";
 import { LINKED_SEARCH_EVENT, linkedBlockOptions } from "@/modules/database-model/linked-block-options";
 import type { JsonValue } from "@/modules/shared/json-value";
+import { TABLE_MENU_EVENT, currentCell, menuOfCells, type TableMenuKind } from "@/modules/documents/table-commands";
 type Positioned = DocumentBlock & {
   left: number;
   top: number;
@@ -169,6 +172,11 @@ type Positioned = DocumentBlock & {
   // first line with the box, so its handle sits closer to its text, inside
   // the box's padding, and it has no "+" (that place is the box's handle).
   boxed: boolean;
+  // Columns: their first line is that of their first block, which has a handle
+  // of its own – theirs sits above it, in their margin. With a mouse only for
+  // columns in a column (one handle shows at a time); on touch screens, where
+  // every block has one, for all: the first block's lay over it (#2038).
+  nested: boolean;
   // The first paragraph of a callout or quote (#278): no handle of its own,
   // the box's handle stands for it (as a list item's for its first
   // paragraph) – both sat on the same line, one block with two handles.
@@ -281,10 +289,18 @@ type Measured = { node: object; parent: object | null; width: number; height: nu
 // A handle's key: its block's node. ProseMirror keeps the node objects of
 // the blocks a change did not touch, so typing in one block keeps the
 // handles of all others (keyed by position, every later block's handle was
-// mounted again per keystroke).
-// The same node twice (a duplicate) counts on.
+// mounted again per keystroke). Typing makes the edited block a new node:
+// it keeps the key (keepKey), or its button would leave and enter the page
+// with every character, and each time the browser would work out the styles
+// of the whole page again (rules with :has() on the page's frame) – with a
+// large sidebar 200 ms per key. A block that was added gets its own. The same
+// node twice (a duplicate) counts on.
 const nodeKeys = new WeakMap<object, number>();
 let nextNodeKey = 0;
+function keepKey(before: object, after: object) {
+  const key = nodeKeys.get(before);
+  if (key !== undefined && !nodeKeys.has(after)) nodeKeys.set(after, key);
+}
 function blockKeys(blocks: { node: object }[]) {
   const seen = new Map<number, number>();
   return blocks.map((block) => {
@@ -446,6 +462,7 @@ export function DocumentBlockControls({
   // ("Select" in it): circles in place of the handles and a bar of actions.
   const [menu, setMenu] = useState<{ anchor: DOMRect; handle: HTMLElement | null; view: string; pointer?: boolean; chip?: number; format?: BlockMenuItem[] } | null>(null),
     [picking, setPicking] = useState(false);
+  const toolbarKeys = useToolbarKeys<HTMLDivElement>();
   const pickingRef = useRef(false);
   // Choosing blocks with the mouse and the keyboard (#237), like Notion:
   // a rectangle dragged from the page margin or empty space, Esc in a block,
@@ -610,6 +627,7 @@ export function DocumentBlockControls({
       const screen = window.innerHeight || document.documentElement.clientHeight;
       const above = -screen * WINDOW_SCREENS,
         below = screen * (1 + WINDOW_SCREENS);
+      const coarse = window.matchMedia("(pointer: coarse)").matches;
       const top = all.filter((b) => b.parentPos === -1);
       const boxOf = (b: DocumentBlock) => {
         const dom = editor.view.nodeDOM(b.pos);
@@ -658,6 +676,7 @@ export function DocumentBlockControls({
           };
           measured.set(dom, known);
         }
+        const nested = b.node.type.name === "columns" && (coarse || columnLevel(doc, b.pos) > 0);
         return [
           {
             ...b,
@@ -667,7 +686,8 @@ export function DocumentBlockControls({
             width: rect.width,
             rtl: known.rtl,
             height: rect.height,
-            handleTop: rect.top + known.line - origin.top - 14 - dy,
+            handleTop: rect.top + (nested ? -8 : known.line) - origin.top - 14 - dy,
+            nested,
             glide: glide?.animation,
             indent: known.indent,
             front:
@@ -723,8 +743,7 @@ export function DocumentBlockControls({
           geometry.current = geometry.current.flatMap((b) => {
             const pos = tr.mapping.map(b.pos),
               node = tr.doc.nodeAt(pos);
-            const key = nodeKeys.get(b.node);
-            if (node && key !== undefined && !nodeKeys.has(node)) nodeKeys.set(node, key);
+            if (node) keepKey(b.node, node);
             return node ? [{ ...b, pos, node, end: tr.mapping.map(b.end), parentPos: b.parentPos < 0 ? -1 : tr.mapping.map(b.parentPos) }] : [];
           });
           placed = tr.doc;
@@ -1472,6 +1491,9 @@ export function DocumentBlockControls({
     headRef.current = head;
     selectingRef.current = true;
     setSelecting(true);
+    // The menu over selected text goes: it would lie over the chosen blocks
+    // and act on text that no longer looks selected.
+    floatingMenuOpened(editor.view.dom, "block");
     // No caret while blocks are chosen: the keys act on the blocks.
     // (The text selection itself stays: the editor keeps track of it, and
     // a later click into the text must not find it changed behind its back.)
@@ -2355,6 +2377,8 @@ export function DocumentBlockControls({
     const only = selectionPositions.length === 1 ? byPos.get(selectionPositions[0]) : undefined;
     const many = selectionPositions.length > 1;
     const chosenBlocks = all.filter((b) => selectionPositions.includes(b.pos));
+    // The first level holds what people use most and what only this kind of
+    // block has; the rest is under "Mehr", which the search covers too.
     const items: SelectionItem[] = [];
     // What the main level leaves out (Notion's short list): reached through
     // "More" and through the search. Their keyboard shortcuts stay.
@@ -2365,7 +2389,7 @@ export function DocumentBlockControls({
       items.push({ icon: <ArrowsClockwise />, label: t("Umwandeln in …", "Turn into …"), keywords: "turn into convert umwandeln", view: "turn" });
       views.turn = { title: t("Umwandeln in …", "Turn into …"), items: turns };
     }
-    // Two or three chosen blocks side by side: each in a column of its own.
+    // Two to four chosen blocks side by side: each in a column of its own.
     const besides = many && editor.isEditable && rangeValid ? blockRange(editor.state.doc, selectionPositions) : null;
     if (besides && besides.blocks.length <= MAX_COLUMNS && blocksToColumns(editor.state.tr, besides.from, besides.to, besides.blocks.length))
       items.push({
@@ -2380,34 +2404,6 @@ export function DocumentBlockControls({
           actions.focusEditor();
         },
       });
-    // All tasks at once (#309): the checklist of a task, or the tasks in
-    // the chosen blocks – back to open (a packing list used again) or done.
-    const taskPositions = editor.isEditable ? blockMenuTasks(editor.state.doc, selectionPositions) : [];
-    if (taskPositions.length) {
-      items.push({
-        icon: <Square />,
-        label: t("Alle als offen markieren", "Mark all as open"),
-        keywords: "reset uncheck untick open all tasks zurücksetzen aufgaben",
-        disabled: !canBulkTasks(editor.state.doc, taskPositions, "open"),
-        onSelect: (actions) => actions.setAllTasks(taskPositions, "open"),
-      });
-      items.push({
-        icon: <CheckSquareOffset />,
-        label: t("Alle abhaken", "Check all"),
-        keywords: "check tick done complete all tasks erledigt aufgaben",
-        disabled: !canBulkTasks(editor.state.doc, taskPositions, "done"),
-        onSelect: (actions) => actions.setAllTasks(taskPositions, "done"),
-      });
-      // The checked ones out (#1052), after a question with the count.
-      items.push({
-        icon: <ListChecks />,
-        label: t("Erledigte löschen", "Delete checked items"),
-        keywords: "delete remove clear checked done completed tasks erledigte löschen entfernen aufgaben",
-        danger: true,
-        disabled: !canDeleteChecked(editor.state.doc, taskPositions),
-        onSelect: (actions) => actions.deleteChecked(taskPositions).catch(documentFailed),
-      });
-    }
     // Block colours (#238): text and background, for the blocks that take one.
     if (chosenBlocks.length && chosenBlocks.every((b) => colorable(b.node))) {
       items.push({ icon: <Palette />, label: t("Farbe", "Colour"), keywords: "colour color farbe background hintergrund", view: "blockColor" });
@@ -2435,7 +2431,7 @@ export function DocumentBlockControls({
       const icon = calloutIcon(only.node.attrs.icon),
         color = calloutColor(only.node.attrs.color),
         colorLabels = calloutColorLabels(t);
-      items.push({ icon: <Smiley />, label: t("Symbol", "Symbol"), view: "calloutSymbol" });
+      more.push({ icon: <Smiley />, label: t("Symbol", "Symbol"), view: "calloutSymbol" });
       views.calloutSymbol = {
         title: t("Symbol", "Symbol"),
         items: [
@@ -2508,47 +2504,21 @@ export function DocumentBlockControls({
         run: () => onSheetToTable(only.pos),
       });
     }
-    // The uploaded file's stored name (#1138): downloads, search and the
-    // media library show it.
-    if (onRenameFile && only && ["media", "image"].includes(only.node.type.name) && renamableFileId(only.node.attrs.src) && editor.isEditable)
-      items.push({
-        icon: <PencilSimple />,
-        label: t("Umbenennen", "Rename"),
-        keywords: "rename file name datei umbenennen dateiname",
-        run: () => onRenameFile(only.pos),
-      });
-    // Another content under the same address (#1659).
-    if (onRenameFile && only && ["media", "image"].includes(only.node.type.name) && renamableFileId(only.node.attrs.src) && editor.isEditable) {
-      const file = { id: renamableFileId(only.node.attrs.src)!, name: String(only.node.attrs.title || only.node.attrs.alt || ""), ...(only.node.type.name === "image" && { mime: "image/*" }) };
-      items.push(
-        {
-          icon: <UploadSimple />,
-          label: t("Neue Version hochladen …", "Upload new version …"),
-          keywords: "replace file version upload datei ersetzen hochladen",
-          run: () => uploadFileVersion(file),
-        },
-        {
-          icon: <ClockCounterClockwise />,
-          label: t("Versionen …", "Versions …"),
-          keywords: "file versions history restore datei versionen verlauf wiederherstellen",
-          run: () => openFileVersions(file),
-        },
-      );
-    }
-    if (only?.node.type.name === "media") {
-      items.push({ icon: <ArrowsOutLineHorizontal />, label: t("Breite", "Width"), view: "width" });
-      views.width = {
-        title: t("Breite", "Width"),
-        items: MEDIA_WIDTHS.map((w) => ({
-          icon: <ArrowsOutLineHorizontal />,
-          label: `${w} %`,
-          checked: Number(only.node.attrs.width || 100) === w,
-          run: () => setAttribute(only, { width: w }),
-        })),
-      };
-    }
     // A file block at the content's full width or as the small card (#1000).
-    if (only?.node.type.name === "media" && isFileCardKind(only.node.attrs.kind) && editor.isEditable) {
+    // A PDF also with all its pages (#2001): three choices in a view.
+    if (only?.node.type.name === "media" && only.node.attrs.kind === "pdf" && editor.isEditable) {
+      const shown = fileBlockDisplay(only.node.attrs.display, "pdf");
+      const choice = (display: FileBlockDisplay, icon: ReactNode, label: string) => ({ icon, label, checked: shown === display, run: () => setAttribute(only, { display }) });
+      items.push({ icon: <Rows />, label: t("Anzeige", "Display"), keywords: "display compact small card full width all pages stacked anzeige kompakt klein karte volle breite alle seiten", view: "pdfDisplay" });
+      views.pdfDisplay = {
+        title: t("Anzeige", "Display"),
+        items: [
+          choice("compact", <Rectangle />, t("Kompakt", "Compact")),
+          choice("full", <ArrowsOutLineHorizontal />, t("Volle Breite", "Full width")),
+          choice("pages", <Rows />, t("Alle Seiten", "All pages")),
+        ],
+      };
+    } else if (only?.node.type.name === "media" && isFileCardKind(only.node.attrs.kind) && editor.isEditable) {
       const compact = fileBlockDisplay(only.node.attrs.display) === "compact";
       items.push({
         icon: <Rows />,
@@ -2591,7 +2561,10 @@ export function DocumentBlockControls({
     // full width; a compact one keeps its search here.
     if (only?.node.type.name === "linkedDatabase" && editor.isEditable) {
       const options = linkedBlockOptions(only.node.attrs);
-      items.push({
+      const display: BlockMenuItem[] = [];
+      items.push({ icon: <Rows />, label: t("Anzeige", "Display"), view: "linkedDisplay" });
+      views.linkedDisplay = { title: t("Anzeige", "Display"), items: display };
+      display.push({
         icon: <Rows />,
         label: t("Kompakt", "Compact"),
         keywords: "compact clean minimal header toolbar kompakt kopfzeile leiste",
@@ -2602,7 +2575,7 @@ export function DocumentBlockControls({
       // Only the frame (#1347): header, tabs and toolbar stay. A compact
       // block has no frame anyway.
       if (!options.compact)
-        items.push({
+        display.push({
           icon: <SelectionIcon />,
           label: t("Ohne Rahmen", "No border"),
           keywords: "border frame borderless outline rahmen ohne rand",
@@ -2610,7 +2583,7 @@ export function DocumentBlockControls({
           stay: true,
           run: () => setAttribute(only, { borderless: !options.borderless }),
         });
-      items.push({
+      display.push({
         icon: <ArrowsOutLineHorizontal />,
         label: t("Volle Breite", "Full width"),
         keywords: "full width wide breit volle breite",
@@ -2633,17 +2606,103 @@ export function DocumentBlockControls({
             }, 60),
         });
     }
+    // The row, the column and the selected cells of the caret: their handles
+    // need a pointer (modules/documents/ui/table-controls.tsx).
+    if (only?.node.type.name === "table" && editor.isEditable && currentCell(editor.state)?.tablePos === only.pos) {
+      const open = (kind: TableMenuKind) => () =>
+        // After this menu has closed.
+        setTimeout(() => {
+          if (editor.isDestroyed) return;
+          if (selectingRef.current) endSelection(false);
+          editor.view.dom.dispatchEvent(new CustomEvent(TABLE_MENU_EVENT, { detail: kind }));
+        }, 60);
+      items.push({ icon: <Rows />, label: t("Zeile bearbeiten …", "Edit row …"), keywords: "row zeile insert delete einfügen löschen", run: open("row") });
+      items.push({ icon: <Columns />, label: t("Spalte bearbeiten …", "Edit column …"), keywords: "column spalte insert delete einfügen löschen", run: open("column") });
+      if (menuOfCells(editor.state) === "cells")
+        items.push({ icon: <Table />, label: t("Zellen bearbeiten …", "Edit cells …"), keywords: "cells merge split zellen verbinden teilen", run: open("cells") });
+    }
+    // Moving in one level: with a mouse a flyout with the shortcuts (#238),
+    // on phones without dragging, which needs a hold there.
+    const moves: BlockMenuItem[] = [
+      // On phones the sheet stays open for the next step (#1315).
+      { icon: <ArrowUp />, label: t("Nach oben", "Move up"), keywords: "move up", disabled: !up, run: () => shift(-1), shortcut: "Mod+Shift+ArrowUp", stay: phone },
+      { icon: <ArrowDown />, label: t("Nach unten", "Move down"), keywords: "move down", disabled: !down, run: () => shift(1), shortcut: "Mod+Shift+ArrowDown", stay: phone },
+      { icon: <ArrowBendDownRight />, label: t("Verschieben nach …", "Move to …"), keywords: "move to below unter nach", disabled: !rangeValid, view: "move" },
+    ];
+    views.move = {
+      title: t("Verschieben nach …", "Move to …"),
+      items: moveItems(),
+    };
+    if (!views.move.items.length) views.move.note = t("Keine andere Stelle möglich.", "No other place available.");
+    // All tasks at once (#309): the checklist of a task, or the tasks in
+    // the chosen blocks – back to open (a packing list used again) or done.
+    const taskPositions = editor.isEditable ? blockMenuTasks(editor.state.doc, selected.current) : [];
+    if (taskPositions.length) {
+      more.push({
+        icon: <Square />,
+        label: t("Alle als offen markieren", "Mark all as open"),
+        keywords: "reset uncheck untick open all tasks zurücksetzen aufgaben",
+        disabled: !canBulkTasks(editor.state.doc, taskPositions, "open"),
+        run: () => setAllTasks(taskPositions, "open"),
+      });
+      more.push({
+        icon: <CheckSquareOffset />,
+        label: t("Alle abhaken", "Check all"),
+        keywords: "check tick done complete all tasks erledigt aufgaben",
+        disabled: !canBulkTasks(editor.state.doc, taskPositions, "done"),
+        run: () => setAllTasks(taskPositions, "done"),
+      });
+    }
+    // The uploaded file's stored name (#1138): downloads, search and the
+    // media library show it.
+    if (onRenameFile && only && ["media", "image"].includes(only.node.type.name) && renamableFileId(only.node.attrs.src) && editor.isEditable)
+      more.push({
+        icon: <PencilSimple />,
+        label: t("Umbenennen", "Rename"),
+        keywords: "rename file name datei umbenennen dateiname",
+        run: () => onRenameFile(only.pos),
+      });
+    // Another content under the same address (#1659).
+    if (onRenameFile && only && ["media", "image"].includes(only.node.type.name) && renamableFileId(only.node.attrs.src) && editor.isEditable) {
+      const file = { id: renamableFileId(only.node.attrs.src)!, name: String(only.node.attrs.title || only.node.attrs.alt || ""), ...(only.node.type.name === "image" ? { mime: "image/*" } : {}) };
+      more.push(
+        {
+          icon: <UploadSimple />,
+          label: t("Neue Version hochladen …", "Upload new version …"),
+          keywords: "replace file version upload datei ersetzen hochladen",
+          run: () => uploadFileVersion(file),
+        },
+        {
+          icon: <ClockCounterClockwise />,
+          label: t("Versionen …", "Versions …"),
+          keywords: "file versions history restore datei versionen verlauf wiederherstellen",
+          run: () => openFileVersions(file),
+        },
+      );
+    }
+    if (only?.node.type.name === "media") {
+      more.push({ icon: <ArrowsOutLineHorizontal />, label: t("Breite", "Width"), view: "width" });
+      views.width = {
+        title: t("Breite", "Width"),
+        items: MEDIA_WIDTHS.map((w) => ({
+          icon: <ArrowsOutLineHorizontal />,
+          label: `${w} %`,
+          checked: Number(only.node.attrs.width || 100) === w,
+          run: () => setAttribute(only, { width: w }),
+        })),
+      };
+    }
     // Captions of images, tables and code (modules/document-model/block-captions.ts).
     if (only && CAPTION_KINDS[only.node.type.name]) {
       const caption = captionText(only.node.attrs.caption);
       // After the menu has closed (the sheet keeps the focus until then).
       const edit = () => setTimeout(() => editor && !editor.isDestroyed && editCaption(editor.view, only.pos), 60);
-      items.push({ icon: <Subtitles />, label: caption ? t("Beschriftung bearbeiten", "Edit caption") : t("Beschriftung hinzufügen", "Add caption"), run: edit });
+      more.push({ icon: <Subtitles />, label: caption ? t("Beschriftung bearbeiten", "Edit caption") : t("Beschriftung hinzufügen", "Add caption"), run: edit });
       if (only.node.attrs.caption !== null)
-        items.push({ icon: <SubtitlesSlash />, label: t("Beschriftung entfernen", "Remove caption"), run: () => setAttribute(only, { caption: null }) });
+        more.push({ icon: <SubtitlesSlash />, label: t("Beschriftung entfernen", "Remove caption"), run: () => setAttribute(only, { caption: null }) });
       // The caption also as the image's description for screen readers.
       if (only.node.type.name === "image" && caption && caption !== only.node.attrs.alt)
-        items.push({ icon: <Subtitles />, label: t("Beschriftung als Alternativtext", "Use caption as alt text"), run: () => setAttribute(only, { alt: caption }) });
+        more.push({ icon: <Subtitles />, label: t("Beschriftung als Alternativtext", "Use caption as alt text"), run: () => setAttribute(only, { alt: caption }) });
     }
     // Text direction: automatic (by the text), left to right, right to left
     // – for the blocks and everything inside them.
@@ -2696,20 +2755,6 @@ export function DocumentBlockControls({
         shortcut: "Shift+Tab",
       });
     }
-    // Moving: on phones on this level (no shortcuts there, dragging needs
-    // a hold); with a mouse in a flyout, next to their shortcuts (#238).
-    const moves: SelectionItem[] = [
-      // On phones the sheet stays open for the next step (#1315).
-      { icon: <ArrowUp />, label: t("Nach oben", "Move up"), keywords: "move up", disabled: !up, onSelect: (actions) => actions.shift(-1), shortcut: "Mod+Shift+ArrowUp", stay: phone },
-      { icon: <ArrowDown />, label: t("Nach unten", "Move down"), keywords: "move down", disabled: !down, onSelect: (actions) => actions.shift(1), shortcut: "Mod+Shift+ArrowDown", stay: phone },
-      { icon: <ArrowBendDownRight />, label: t("Verschieben nach …", "Move to …"), keywords: "move to below unter nach", disabled: !rangeValid, view: "move" },
-    ];
-    const destinations = moveItems();
-    views.move = {
-      title: t("Verschieben nach …", "Move to …"),
-      items: destinations,
-      note: destinations.length ? undefined : t("Keine andere Stelle möglich.", "No other place available."),
-    };
     // Copy and cut (#263): as ⌘C and ⌘X on chosen blocks.
     more.push({
       icon: <CopySimple />,
@@ -3030,7 +3075,7 @@ export function DocumentBlockControls({
           (b) =>
             !listContainers.includes(b.node.type.name) &&
             !b.front &&
-            y >= b.top &&
+            y >= b.top - (b.nested ? 18 : 0) &&
             y <= b.top + b.height &&
             (!b.boxed || (b.rtl ? x <= b.right + 26 : x >= b.left - 26)),
         )
@@ -3395,7 +3440,7 @@ export function DocumentBlockControls({
         createPortal(
           // Hidden while its ⋯ menu is open: on a phone that menu is a sheet
           // from the bottom, whose lower rows the bar would cover.
-          <div className={`block-select-bar position-fixed z-70 flex items-center max-w-[calc(100vw-theme(--spacing-fixed-16))] [background:var(--bg)] shadow-raised${menu ? " invisible" : ""}`} role="toolbar" aria-label={t("Ausgewählte Blöcke", "Selected blocks")}>
+          <div ref={toolbarKeys} className={`block-select-bar position-fixed z-70 flex items-center max-w-[calc(100vw-theme(--spacing-fixed-16))] [background:var(--bg)] shadow-raised${menu ? " invisible" : ""}`} role="toolbar" aria-label={t("Ausgewählte Blöcke", "Selected blocks")}>
             <span className="block-select-count [font-size:var(--text-sm)] text-muted-foreground whitespace-nowrap overflow-hidden text-ellipsis min-w-[0]" aria-live="polite">
               {error ||
                 (count

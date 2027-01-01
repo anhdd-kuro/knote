@@ -1,6 +1,6 @@
 // Remembers the results of permission lookups (memberships, grants, the
-// spaces and parent pages of a page) for the rest of one request or command,
-// so a request that checks hundreds of pages (the sidebar, search, a
+// spaces and parent pages of a page) and settings (the instance's, the AI's)
+// for the rest of one request or command, so a request that checks hundreds of pages (the sidebar, search, a
 // database with record permissions) asks SQLite once per page, space and
 // workspace instead of once per check.
 //
@@ -78,7 +78,9 @@ function current(): Memo | null {
   const generation = writeGeneration();
   const now = performance.now();
   if (memo.generation !== generation || now - memo.since > MAX_AGE) {
-    memo.values.clear();
+    // A new map: a lookup still running was started before the write and
+    // must not be remembered after it.
+    memo.values = new Map();
     memo.generation = generation;
     memo.since = now;
   }
@@ -88,10 +90,19 @@ export function memoized<T>(key: string, compute: () => T): Promise<T>;
 export async function memoized<T>(key: string, compute: () => T) {
   const memo = current();
   if (!memo) return await compute();
-  if (memo.values.has(key)) return memo.values.get(key);
+  const { values } = memo;
+  if (values.has(key)) return values.get(key);
   const value = await compute();
-  memo.values.set(key, value);
+  values.set(key, value);
   return value;
+}
+
+// PostgreSQL: a lock was taken (modules/platform/db-driver/postgres.ts). Whoever held it
+// may have written, on another instance as well, so what was read before the
+// wait counts no longer.
+export function forgetMemo() {
+  const memo = store.getStore();
+  if (memo) memo.values = new Map();
 }
 
 // Whether a memo is in place (a request or command).

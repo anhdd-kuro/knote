@@ -20,9 +20,16 @@ export type WorkerJobName = keyof WorkerJobs & string;
 export type JobWorkerOptions = Required<Pick<WorkerOptions, "env" | "workerData" | "name">> & Pick<WorkerOptions, "resourceLimits">;
 export type StartJobWorker = (options: JobWorkerOptions) => Worker;
 
-const holder: typeof globalThis & { flowplanJobWorker?: StartJobWorker } = globalThis;
+type PreviewWriter = (ids: string[]) => Promise<void>;
+const holder: typeof globalThis & { flowplanJobWorker?: StartJobWorker; flowplanKeepPreviews?: PreviewWriter } = globalThis;
 
-export function registerJobWorker(start: StartJobWorker): void {
+export async function keepWorkerPreviews(ids: string[]) {
+  if (!holder.flowplanKeepPreviews) throw new Error("Missing worker preview writer");
+  await holder.flowplanKeepPreviews(ids);
+}
+
+export function registerJobWorker(start: StartJobWorker, keepPreviews?: PreviewWriter): void {
+  holder.flowplanKeepPreviews = keepPreviews;
   holder.flowplanJobWorker = start;
 }
 

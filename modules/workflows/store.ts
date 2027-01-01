@@ -109,14 +109,14 @@ export async function draftOf(page: Page): Promise<WorkflowGraph> {
 }
 // Stores a changed draft: a snapshot of the state before at most every 5
 // minutes (the version history), the summary for search.
-async function saveDraft(user: Identity, page: Page, before: Uint8Array, doc: Y.Doc) {
+async function saveDraft(user: Identity, page: Page, before: Uint8Array, doc: Y.Doc, keep = false) {
   const snaps = snapshotsTable;
   const [recent] = await orm
     .select({ id: snaps.id })
     .from(snaps)
     .where(and(eq(snaps.page_id, page.id), gt(snaps.created_at, nowText(Date.now() - 300_000))))
     .limit(1);
-  if (!recent) {
+  if (keep || !recent) {
     const old = new Y.Doc();
     Y.applyUpdate(old, before);
     await orm.insert(snaps).values({ id: id(), page_id: page.id, state: before, html: graphSummary(draftGraph(old)), title: page.title, created_by: user.id });
@@ -195,8 +195,11 @@ export async function replaceDraft(user: Identity, raw: Parameters<CommandRunner
   const doc = new Y.Doc();
   try {
     Y.applyUpdate(doc, s.state);
+    const replaced = draftGraph(doc);
     writeGraph(doc, graph);
-    await saveDraft(user, page, s.state, doc);
+    // Replaced as a whole ("Verwerfen", a version put back), the last
+    // minutes' work would be in no version.
+    await saveDraft(user, page, s.state, doc, replaced.nodes.length > 0 && JSON.stringify(replaced) !== JSON.stringify(draftGraph(doc)));
   } finally {
     doc.destroy();
   }

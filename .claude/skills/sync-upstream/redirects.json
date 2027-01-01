@@ -686,7 +686,9 @@
         "contactsLdapStatus",
         "ContactsLdapStatus",
         "SyncResult",
-        "Mapping"
+        "Mapping",
+        "checkedSettings",
+        "testContactsLdap"
       ]
     },
     {
@@ -803,7 +805,11 @@
         "StudyableCard",
         "studyable",
         "requireCard",
-        "saveStudySettings"
+        "saveStudySettings",
+        "DRAIN_ROWS",
+        "nextTurn",
+        "wholeDeck",
+        "passes"
       ]
     },
     {
@@ -912,7 +918,12 @@
         "requirePost",
         "readableChats",
         "readers",
-        "readableThroughChat"
+        "readableThroughChat",
+        "primeReadableChats",
+        "channelsOf",
+        "primeMembers",
+        "whoMayRead",
+        "memberKey"
       ]
     },
     {
@@ -942,7 +953,9 @@
         "reactionsOf",
         "messageViews",
         "messageView",
-        "postWebhookMessage"
+        "postWebhookMessage",
+        "reachOf",
+        "levelsOf"
       ]
     },
     {
@@ -1015,7 +1028,9 @@
       "to": "modules/shared/meeting-rules.ts",
       "names": [
         "MEETING_LIMITS",
-        "DEFAULT_REMIND"
+        "DEFAULT_REMIND",
+        "ALL_DAY_REMIND",
+        "MeetingProblem"
       ]
     },
     {
@@ -1302,7 +1317,8 @@
         "linkIconElement",
         "destroyLinkIcon",
         "LinkTargetIcon",
-        "decorateLinkIcons"
+        "decorateLinkIcons",
+        "tabIconOptions"
       ]
     },
     {
@@ -1909,12 +1925,15 @@
       "names": [
         "notebookPaper",
         "notebookSheets",
-        "parseBackground"
+        "parseBackground",
+        "notebookUpdatedAt",
+        "touchNotebook"
       ],
       "importers": [
         "modules/notebooks/ink-export.ts",
         "modules/notebooks/ink-pictures.ts",
-        "modules/notebooks/notebook-organize.ts"
+        "modules/notebooks/notebook-organize.ts",
+        "modules/notebooks/notebook-audio.ts"
       ]
     },
     {
@@ -2080,16 +2099,6 @@
       ],
       "importers": [
         "modules/platform/idempotency.ts"
-      ]
-    },
-    {
-      "from": "modules/databases/row-trash.ts",
-      "to": "modules/databases/trashed-role.ts",
-      "names": [
-        "trashedRole"
-      ],
-      "importers": [
-        "modules/databases/row-files.ts"
       ]
     },
     {
@@ -2331,20 +2340,20 @@
       "from": "modules/pdf/ui/pdf-viewer.tsx",
       "to": "modules/ui/ui/pdf-loader.tsx",
       "names": [
-        "PdfDocument",
         "openPdf",
         "loadPdf",
         "pdfPagesText",
         "pdfPageCount",
         "loadPdfFile",
         "primePdf",
-        "renderPage",
         "PdfThumbnail",
         "PdfInline",
         "PDF_INK_EVENT",
         "PANEL_EVENT",
         "openPdfPanel",
-        "pdfPanelAvailable"
+        "pdfPanelAvailable",
+        "holdPdf",
+        "PdfPages"
       ]
     },
     {
@@ -2519,7 +2528,11 @@
       "from": "modules/documents/page-tree.ts",
       "to": "modules/workspaces/duplicate-pages.ts",
       "names": [
-        "duplicatePages"
+        "duplicatePages",
+        "CopyPlan",
+        "CopyPlans",
+        "copyPlans",
+        "plannedId"
       ],
       "importers": [
         "modules/workspaces/workspace-lifecycle.ts"
@@ -2584,7 +2597,10 @@
       "from": "modules/calls/store.ts",
       "to": "modules/calls/media-schema.ts",
       "names": [
-        "mediaSchema"
+        "mediaSchema",
+        "AWAY_MS",
+        "STARTED_AT",
+        "staleBefore"
       ],
       "importers": [
         "modules/calls/guest-extras.ts"
@@ -2740,14 +2756,15 @@
       "names": [
         "combine",
         "restrictedGrants",
-        "roleWithGrants",
+        "storedRoleResolver",
         "rowRole",
         "rowRoleResolver",
-        "subPageRecordRole",
-        "RowGrant"
+        "subPageRecordRole"
       ],
       "importers": [
-        "modules/workspaces/permissions.ts"
+        "modules/workspaces/permissions.ts",
+        "modules/databases/row-files.ts",
+        "modules/databases/row-trash.ts"
       ]
     },
     {
@@ -2764,7 +2781,9 @@
       "from": "modules/platform/db-snapshot.ts",
       "to": "modules/platform/db-restore.ts",
       "names": [
-        "snapshotDatabase"
+        "snapshotDatabase",
+        "sqliteSnapshot",
+        "SNAPSHOT_MS"
       ],
       "importers": [
         "modules/platform/db-restore.ts"
@@ -2890,7 +2909,11 @@
       "to": "modules/api/page-data.ts",
       "names": [
         "commentReactions",
-        "pageData"
+        "pageData",
+        "journalDaysShown",
+        "StoredReaction",
+        "pageCommentReactions",
+        "groupedReactions"
       ],
       "importers": [
         "modules/databases/linked-databases.ts"
@@ -3086,7 +3109,6 @@
       "names": [
         "BLOCK_SELECTION_META",
         "DocumentBlock",
-        "MAX_COLUMNS",
         "adjacentBlockTarget",
         "blockBoundary",
         "blockForInsert",
@@ -3139,7 +3161,8 @@
       "from": "modules/documents/mention-people.ts",
       "to": "modules/editor-kit/mention-people.ts",
       "names": [
-        "mentionPeople"
+        "mentionPeople",
+        "ownProperties"
       ]
     },
     {
@@ -3239,7 +3262,12 @@
         "dayEntry",
         "journalReview",
         "plainText",
-        "words"
+        "words",
+        "ENTITIES",
+        "STARTS",
+        "SPACE",
+        "TAG",
+        "ENTITY"
       ],
       "importers": [
         "modules/ai/journal-summary.ts"
@@ -4081,7 +4109,16 @@
         "processSearchIndex",
         "drainSearchIndex",
         "refreshSearchIndex",
-        "startSearchWorker"
+        "startSearchWorker",
+        "batchMs",
+        "INLINE_EDITS",
+        "INLINE_MS",
+        "prepareOnce",
+        "withoutMark",
+        "DirtyEntry",
+        "indexEntry",
+        "indexBatch",
+        "pause"
       ],
       "importers": [
         "modules/search/collections.ts"
@@ -4103,7 +4140,9 @@
         "WidgetEvent",
         "zonedDay",
         "sourceEvents",
-        "chosenSources"
+        "chosenSources",
+        "Loaded",
+        "ViewOptions"
       ],
       "importers": [
         "modules/mobile/mobile-widget-kinds.ts"
@@ -4670,7 +4709,8 @@
         "RollupAggregate"
       ],
       "importers": [
-        "modules/shared/types.ts"
+        "modules/shared/types.ts",
+        "modules/shared/page-properties.ts"
       ]
     },
     {
@@ -4874,7 +4914,8 @@
         "Broadcast",
         "SessionView",
         "Notice",
-        "CallSession"
+        "CallSession",
+        "LocalDevice"
       ],
       "importers": [
         "modules/whiteboards/ui/breakout-follow.ts"
@@ -5000,7 +5041,10 @@
         "Role",
         "FieldType",
         "Field",
-        "Row"
+        "Row",
+        "Filter",
+        "FilterGroup",
+        "FilterNode"
       ],
       "importers": [
         "modules/shared/database-gallery.ts",
@@ -5495,7 +5539,6 @@
         "SplitDivider",
         "SplitUnsupported",
         "CenterPage",
-        "SubspaceMenu",
         "StudyScreen",
         "StudyAiCards",
         "ContentManager",
@@ -5532,7 +5575,10 @@
         "MeetingWizard",
         "CalendarWizard",
         "MyTasks",
-        "PresentHost"
+        "PresentHost",
+        "TabSetsMenu",
+        "SpaceMenu",
+        "PageGraph"
       ]
     },
     {
@@ -5584,10 +5630,13 @@
       "to": "modules/databases/view-rows.ts",
       "names": [
         "viewQuery",
-        "viewRowIds"
+        "viewRowIds",
+        "viewOrder",
+        "Order"
       ],
       "importers": [
-        "modules/import-export/export-content.ts"
+        "modules/import-export/export-content.ts",
+        "modules/api/worker-jobs.ts"
       ]
     },
     {
@@ -5715,7 +5764,9 @@
       "from": "modules/ui/ui/context-menu.tsx",
       "to": "modules/ui/ui/context-menu-item.ts",
       "names": [
-        "ContextMenuItem"
+        "ContextMenuItem",
+        "ContextMenuAction",
+        "ContextMenuLevel"
       ]
     },
     {
@@ -5751,7 +5802,8 @@
       "to": "modules/calendar/ui/calendar-mapping-status.tsx",
       "names": [
         "MappingStatus",
-        "syncedAt"
+        "syncedAt",
+        "SyncProgress"
       ]
     },
     {
@@ -6439,7 +6491,8 @@
       "from": "modules/platform/worker-pool.ts",
       "to": "modules/platform/worker-pool-state.ts",
       "names": [
-        "renewWorkers"
+        "renewWorkers",
+        "SerializedError"
       ]
     },
     {
@@ -6580,6 +6633,193 @@
       "to": "modules/calendar/ui/external-event.tsx",
       "names": [
         "ExternalEventItem"
+      ]
+    },
+    {
+      "from": "modules/databases/record-pages.ts",
+      "to": "modules/workspaces/row-trash-head.ts",
+      "names": [
+        "TrashedSubPages"
+      ]
+    },
+    {
+      "from": "modules/database-model/field-required.ts",
+      "to": "modules/record-access/required-rules.ts",
+      "names": [
+        "ruleFieldIds",
+        "withRule",
+        "withoutHiddenRules"
+      ],
+      "importers": [
+        "modules/record-access/field-access.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/page-property-links.ts",
+      "to": "modules/document-model/page-meta-read.ts",
+      "names": [
+        "storedLinkConfig"
+      ]
+    },
+    {
+      "from": "modules/record-access/row-access.ts",
+      "to": "modules/workspaces/row-trash-head.ts",
+      "names": [
+        "RowGrant"
+      ],
+      "importers": [
+        "modules/workspaces/permissions.ts",
+        "modules/databases/row-trash.ts"
+      ]
+    },
+    {
+      "from": "modules/databases/view-toolbar.ts",
+      "to": "modules/database-model/record-layout.ts",
+      "names": [
+        "viewRecordOpenMode"
+      ],
+      "importers": [
+        "modules/database-model/page-open-pref.ts"
+      ]
+    },
+    {
+      "from": "modules/api/space-move.ts",
+      "to": "modules/workspaces/space-move-types.ts",
+      "names": [
+        "SpaceMovePeople",
+        "SpaceMoveChange",
+        "SpaceMoveCheck"
+      ],
+      "importers": [
+        "modules/settings/ui/space-parent.tsx"
+      ]
+    },
+    {
+      "from": "modules/workspaces/subspaces.ts",
+      "to": "modules/documents/space-card-values.ts",
+      "names": [
+        "spaceCardValues",
+        "linkTexts",
+        "CardValues"
+      ]
+    },
+    {
+      "from": "modules/capture/library-capture.ts",
+      "to": "modules/document-model/library-capture.ts",
+      "names": [
+        "chapterBook",
+        "overviewLevel",
+        "Placed"
+      ],
+      "importers": [
+        "modules/document-model/readable-pages.ts"
+      ]
+    },
+    {
+      "from": "modules/journal/journal-day-properties.ts",
+      "to": "modules/document-model/journal-options.ts",
+      "names": [
+        "listableProperties"
+      ]
+    },
+    {
+      "from": "modules/journal/ui/journal-view.tsx",
+      "to": "modules/journal/ui/journal-list.tsx",
+      "names": [
+        "JournalDay"
+      ]
+    },
+    {
+      "from": "modules/documents/page-property-links.ts",
+      "to": "modules/document-model/page-relation.ts",
+      "names": [
+        "LinkWriter",
+        "parseRelation",
+        "MAX_LINKED_RECORDS",
+        "linkedIds"
+      ],
+      "importers": [
+        "modules/document-model/page-property-value.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/discovery-lists-server.ts",
+      "to": "modules/document-model/text-backlinks.ts",
+      "names": [
+        "DiscoveryFilter"
+      ],
+      "importers": [
+        "modules/document-model/text-backlinks.ts"
+      ]
+    },
+    {
+      "from": "modules/documents/ui/block-autoscroll.ts",
+      "to": "modules/ui/ui/scroll-parent.ts",
+      "names": [
+        "scrollParent"
+      ],
+      "importers": [
+        "modules/ui/ui/pdf-pages.tsx"
+      ]
+    },
+    {
+      "from": "modules/pdf/ui/pdf-viewer.tsx",
+      "to": "modules/ui/ui/pdf-render.ts",
+      "names": [
+        "PdfDocument",
+        "renderPage",
+        "stopDrawing",
+        "drawing"
+      ],
+      "importers": [
+        "modules/ui/ui/pdf-pages.tsx",
+        "modules/ui/ui/pdf-page-size.ts"
+      ]
+    },
+    {
+      "from": "modules/settings-kit/frame-tabs.ts",
+      "to": "modules/shared/tab-store.ts",
+      "names": [
+        "StoredGroup",
+        "StoredLayout",
+        "GROUP_COLORS",
+        "GroupColor"
+      ]
+    },
+    {
+      "from": "modules/settings-kit/tab-sets.ts",
+      "to": "modules/shared/tab-store.ts",
+      "names": [
+        "TabSet"
+      ]
+    },
+    {
+      "from": "modules/mail/ui/mail-compose.tsx",
+      "to": "modules/mail/mail-app/draft.ts",
+      "names": [
+        "ComposeDraft"
+      ]
+    },
+    {
+      "from": "modules/mail/ui/mail-reader.tsx",
+      "to": "modules/mail/mail-app/draft.ts",
+      "names": [
+        "ReplyKind"
+      ]
+    },
+    {
+      "from": "modules/webdav/webdav-passwords.ts",
+      "to": "modules/auth/webdav-password-admin.ts",
+      "names": [
+        "webdavPasswordOwners",
+        "revokeWebdavPasswordsOf"
+      ]
+    },
+    {
+      "from": "modules/office/ui/document/menu.tsx",
+      "to": "modules/office/ui/tools.tsx",
+      "names": [
+        "Item"
       ]
     }
   ],

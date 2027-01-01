@@ -65,6 +65,7 @@ import { leaderDuty } from "@/modules/platform/cluster/leader";
 import { workersPaused } from "@/modules/instance/instance-read-only";
 import { publishUpload } from "@/modules/platform/storage";
 import { withDefaults } from "@/modules/database-model/field-defaults";
+import { ruledFields } from "@/modules/record-access/field-access";
 
 export const INBOUND_MAILS_PER_HOUR = 60;
 export const INBOUND_FILE_BYTES = 10 * 1024 * 1024;
@@ -678,7 +679,7 @@ async function storeMail(address: AddressRow, mail: InboundMail, from: string, m
       id: rowId,
       page_id: target.id,
       // Properties without a value get their default (#411).
-      cells: JSON.stringify(withDefaults(fields, cells, { creator: user.id, now })),
+      cells: JSON.stringify(withDefaults(await ruledFields(user, target, fields), cells, { creator: user.id, now })),
       position: now,
       created_at: sqlTime(date),
       created_by: user.id,
@@ -811,9 +812,12 @@ export async function pollInboundMailbox(options = imapOptionsFromEnv(), now: ()
     const cursor = imapState.flowplanInboundCursor ?? 0;
     const ordered = [...unseen.filter((u) => u > cursor), ...unseen.filter((u) => u <= cursor)];
     const full = new Map<string, string>(); // token → address id
-    for (const uid of ordered.slice(0, IMAP_BATCH)) {
+    const batch = ordered.slice(0, IMAP_BATCH);
+    const sizes = await client.messageSizes(batch);
+    for (const uid of batch) {
       imapState.flowplanInboundCursor = uid;
-      const raw = await client.fetchMessage(uid);
+      // Too large: not even downloaded.
+      const raw = (sizes.get(uid) ?? 0) > IMAP_MESSAGE_BYTES ? null : await client.fetchMessage(uid);
       if (!raw || raw.length > IMAP_MESSAGE_BYTES) {
         await client.markSeen(uid);
         continue;

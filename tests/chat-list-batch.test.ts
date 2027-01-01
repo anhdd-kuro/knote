@@ -20,7 +20,8 @@ const { withReadMemo } = await import("../modules/platform/read-memo");
 const { command } = await import("../modules/api/api");
 const { createWorkspace } = await import("../modules/workspaces/seed");
 const { listChannels, channelInfo, channelMessages, unreadConversations } = await import("../modules/chat/chat");
-const { firstUnread } = await import("../modules/chat/chat-client");
+const { unreadLine } = await import("../modules/chat/chat-client");
+const firstUnread = (...args: Parameters<typeof unreadLine>) => unreadLine(...args).at;
 const { MANAGE_MIN, rank } = await import("../modules/chat/chat-access");
 const { channelRules, mayAlsoChannel, mayMentionChannel, mayPostTop, mayReply, mayStartCall } = await import("../modules/chat/chat-rules");
 const { voiceRoomPeople } = await import("../modules/chat/chat-calls");
@@ -104,6 +105,7 @@ async function summaryBefore(user: Identity, channel: ChatChannel, access: ChatA
   const unread = await unreadBefore(user.id, channel);
   return {
     id: channel.id,
+    workspaceId: channel.workspace_id,
     kind: channel.kind,
     spaceId: channel.space_id,
     name: channel.name,

@@ -33,9 +33,10 @@ import { useGuestCallShare } from "@/modules/calls/ui/call-features";
 import { SIDE_DOCK_ROOT } from "@/modules/ui/side-panel";
 import type { GuestRow, guestLanding, guestState, knock } from "@/modules/calls/guests";
 import { GUEST_NAME_MAX } from "@/modules/shared/meeting-rules";
+import { ask, sentAway } from "./guest-answer";
 import { formatWhen } from "@/modules/ui/ui/meeting-format";
 import { cn } from "@/modules/ui/cn";
-import { MEET_CARD, MEET_PUBLIC, MEET_TITLE, ask } from "./meet-page";
+import { MEET_CARD, MEET_PUBLIC, MEET_TITLE } from "./meet-page";
 import "@/modules/scheduling/ui/scheduling.css";
 
 const CallScreen = dynamic(() => loadView(() => import("@/modules/calls/ui/call-panel").then((m) => ({ default: m.CallScreen }))), { ssr: false });
@@ -105,7 +106,9 @@ function GuestRoom({ token }: { token: string }) {
       })
       .catch((e) => {
         if (signal.aborted) return;
-        setState(e?.status === 404 ? "ended" : "refused");
+        const away = sentAway(e);
+        if (!away) return;
+        setState(away);
         setError(e?.message);
       });
   });

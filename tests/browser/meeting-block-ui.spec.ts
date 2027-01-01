@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { namedBootstrapEntries } from "../helpers/bootstrap-result";
 import type { JsonValue } from "../../modules/shared/json-value";
+import { expectButtonsFree } from "./dialog-buttons";
 
 // The meeting block's interface (#229, #228, #199 comment): anchored menus
 // that float above the content, a calm state after processing, the pickers
@@ -289,6 +290,14 @@ test("citation chips show their passage's time – also older numbered ones – 
   await chips.nth(0).click();
   await expect(block.getByRole("tab", { name: "Transkript" })).toHaveAttribute("aria-selected", "true");
   await expect(block.locator('[data-meeting-part="transcript"] [data-segment="s2"]')).toBeInViewport();
+  // The same with the keyboard (#2023): the focus shows the passage, Enter
+  // opens it and goes along to the transcript.
+  await block.getByRole("tab", { name: "Zusammenfassung" }).click();
+  await chips.nth(1).focus();
+  await expect(popover).toContainText("00:03");
+  await page.keyboard.press("Enter");
+  await expect(block.getByRole("tab", { name: "Transkript" })).toBeFocused();
+  await expect(popover).toHaveCount(0);
 });
 
 test("notes keep their place as a tab and stay editable after the recording", async ({ page }, testInfo) => {
@@ -319,6 +328,7 @@ test("transcribe again asks first whether corrected passages stay", async ({ pag
   await page.getByRole("menuitem", { name: "Erneut transkribieren" }).click();
   const dialog = page.getByRole("dialog", { name: "Erneut transkribieren" });
   await expect(dialog).toContainText("2 Stellen im Transkript wurden von Hand korrigiert.");
+  await expectButtonsFree(dialog);
   await dialog.getByRole("button", { name: "2 korrigierte Stellen behalten" }).click();
   await expect(dialog).toHaveCount(0);
   await both.promise;
@@ -355,6 +365,37 @@ test("the summary's tasks notify their people only after “Zuständige benachri
   await offer.getByRole("button", { name: "Zuständige benachrichtigen" }).click();
   await expect(offer).toHaveCount(0);
   expect(bodies).toEqual([{ notify: true }]);
+});
+
+test("a recording to upload waits for the consent, then uploads; no recording starts", async ({ page }) => {
+  const { block } = await openMeeting(page, { settings: { consentRequired: true } });
+  const sent: { path: string; body: Record<string, unknown> | null }[] = [];
+  await page.route(/\/api\/meetings\/[0-9a-f-]{36}\/(start|chunk|finish)/, async (r) => {
+    const path = new URL(r.request().url()).pathname.split("/").pop()!;
+    sent.push({ path, body: path === "chunk" ? null : r.request().postDataJSON() });
+    await r.fulfill({ json: { session: 2 } });
+  });
+  await block.locator('input[type="file"]').setInputFiles({ name: "termin.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("no real sound") });
+  const dialog = page.getByRole("dialog", { name: "Einwilligung" });
+  await expect(dialog.getByRole("button", { name: "Aufnahme starten" })).toHaveCount(0);
+  const upload = dialog.getByRole("button", { name: "Hochladen" });
+  await expect(upload).toBeDisabled();
+  await expectButtonsFree(dialog);
+  expect(sent).toEqual([]);
+  await dialog.getByRole("checkbox").check();
+  await upload.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => sent.map((x) => x.path), { timeout: 20_000 }).toEqual(["start", "chunk", "finish"]);
+  expect(sent[0].body).toMatchObject({ consent: true, tracks: ["mixed"] });
+});
+
+test("the consent's “Aufnahme starten” is whole and beside the close button (#1249)", async ({ page }) => {
+  const { block } = await openMeeting(page, { settings: { consentRequired: true } });
+  await block.getByRole("button", { name: "Einstellungen der Besprechung" }).click();
+  await page.getByRole("menuitem", { name: "Weiter aufnehmen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Einwilligung" });
+  await expect(dialog.getByRole("button", { name: "Aufnahme starten" })).toBeDisabled();
+  await expectButtonsFree(dialog);
 });
 
 test("phones: the settings menu is a bottom sheet", async ({ page }, testInfo) => {

@@ -1,3 +1,4 @@
+import type { View } from "@/modules/shared/types";
 import { isCellText } from "./empty-value";
 import { recordPropertiesPlaces, type RecordOpenMode, recordSubPagesPlaces, recordLayoutSchema, type RecordLayout } from "@/modules/shared/record-layout-schema";
 export { recordOpenModes, type RecordOpenMode, recordSubPagesPlaces, recordLayoutSchema, type RecordLayout } from "@/modules/shared/record-layout-schema";
@@ -94,3 +95,12 @@ export function moveRecordField(
   return ids.join("\n") === current.join("\n") ? null : ids;
 }
 export { isEmptyValue as emptyCell } from "./empty-value";
+
+// How the records of a view open: the view's own choice, else the
+// database-wide default of the record layout.
+export function viewRecordOpenMode(
+  view: Pick<View, "recordOpen">,
+  layout: Pick<RecordLayout, "open">,
+): RecordOpenMode {
+  return view.recordOpen || layout.open;
+}

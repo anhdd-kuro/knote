@@ -10,6 +10,7 @@ import { NodeSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { tr } from "@/modules/i18n/locale-tag";
 import { chipFromElement, chipIso, cleanDateChip } from "./date-chip";
+import { onEditableChange } from "@/modules/document-model/editable-change";
 import { shownDateChip } from "./date-chip-show";
 import { addImeGuards, androidKeyboard } from "./ime-guard";
 
@@ -98,6 +99,7 @@ export const DateChip = Node.create<DateChipOptions>({
           render();
           return true;
         },
+        destroy: onEditableChange(editor, render),
         ignoreMutation: (mutation) => mutation.type !== "selection",
       };
     };

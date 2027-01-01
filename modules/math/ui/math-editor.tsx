@@ -1,6 +1,6 @@
 "use client";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useEffect, useCallback, useRef, useState, type ReactNode } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useDocumentListener } from "@/modules/ui/ui/browser-effects";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
@@ -10,6 +10,7 @@ import { tr } from "@/modules/i18n/locale-tag";
 import { Extension, type Editor, type Node } from "@tiptap/core";
 import { Plugin, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { MathBlock, MathInline } from "@/modules/document-model/document-schema";
+import { onEditableChange } from "@/modules/document-model/editable-change";
 import { loadMath, mathLoaded, renderMathInto } from "@/modules/ui/math-render-lazy";
 import { MAX_MATH_LENGTH } from "@/modules/shared/latex-pattern";
 import { Modal } from "@/modules/ui/ui/ui";
@@ -59,16 +60,19 @@ export function mathNodeViews(onEdit: (target: MathTarget) => void) {
           let current = node;
           const inline = node.type.name === "mathInline";
           const dom = document.createElement(inline ? "span" : "div");
-          const render = () => {
-            dom.className = inline ? "math-inline" : "math-block";
-            dom.dataset.math = current.attrs.expression;
-            dom.contentEditable = "false";
+          const describe = () => {
             dom.setAttribute("role", editor.isEditable ? "button" : "math");
             dom.setAttribute(
               "aria-label",
               `${editor.isEditable ? tr("Formel bearbeiten: ", "Edit formula: ") : tr("Formel: ", "Formula: ")}${current.attrs.expression}`,
             );
             dom.tabIndex = editor.isEditable ? 0 : -1;
+          };
+          const render = () => {
+            dom.className = inline ? "math-inline" : "math-block";
+            dom.dataset.math = current.attrs.expression;
+            dom.contentEditable = "false";
+            describe();
             renderMathInto(dom, current.attrs.expression, inline);
           };
           const edit = (event: Event) => {
@@ -87,6 +91,7 @@ export function mathNodeViews(onEdit: (target: MathTarget) => void) {
             if (activates(event)) edit(event);
           });
           render();
+          const unsubscribe = onEditableChange(editor, describe);
           return {
             dom,
             update(next) {
@@ -95,6 +100,7 @@ export function mathNodeViews(onEdit: (target: MathTarget) => void) {
               render();
               return true;
             },
+            destroy: unsubscribe,
             stopEvent: (event) =>
               event.type === "click" ||
               (event.type === "keydown" && activates(event)),
@@ -222,6 +228,9 @@ function MathPopover({
 }
 
 // Mounted per opening: a remote update never replaces the user's local draft.
+// Kept open by a conflict, it stays with its formula: a click on that one
+// again takes its current state as the base, a click on another formula
+// changes nothing – the draft must never end up there.
 // An existing formula opens in a popover at it (#541; the dialog on
 // phones), a new one in the dialog.
 // Tailwind (unit U4+): the popover and the editor's parts. math-popover and
@@ -235,7 +244,7 @@ const RESULT =
   "justify-start gap-2.5 rounded-control border border-border px-2.5 py-1.75 text-md text-secondary-text hover:bg-hover hover:text-foreground touch-hover:bg-hover touch-hover:text-foreground";
 export function MathEditorDialog({
   editor,
-  target,
+  target: wanted,
   onClose,
 }: {
   editor: Editor | null;
@@ -245,6 +254,7 @@ export function MathEditorDialog({
   const t = useT();
   const locale = useLocale();
   const hints = useKeyboardHints();
+  const [target, setTarget] = useState(wanted);
   const [expression, setExpression] = useState(target.expression);
   // KaTeX for the check and the preview (modules/ui/math-render-lazy.ts).
   const [math, setMath] = useState(mathLoaded);
@@ -316,6 +326,14 @@ export function MathEditorDialog({
     });
   }
   const [conflict, setConflict] = useState("");
+  useEffect(() => {
+    if (wanted === target || !editor) return;
+    const clicked = openedNode(editor.state, wanted);
+    // Told by its Yjs element: another formula may stand at its old place by now.
+    if (!clicked || (opened?.element ? clicked.element !== opened.element : nodeTargetPosition(editor.state, target, opened) !== wanted.getPos?.())) return;
+    setTarget(wanted);
+    setConflict("");
+  }, [wanted, target, editor, opened]);
   const inline = target.type === "mathInline";
   // The shortcut shown on the primary button.
   const submitKeys = inline ? "Enter" : "Mod+Enter";

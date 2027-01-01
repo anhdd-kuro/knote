@@ -12,6 +12,7 @@ import { ConfirmButton, CopyButton } from "@/modules/ui/ui/confirm-button";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { confirmAsk, confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Avatar, Modal } from "@/modules/ui/ui/ui";
+import { useChanged } from "@/modules/ui/ui/use-changed";
 import { showToast } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
@@ -255,7 +256,9 @@ function InviteItem({ invite: i }: { invite: Invite }) {
           className="icon-button ws-danger-icon"
           title={t("Einladung zurückziehen", "Withdraw invitation")}
           aria-label={t(`Einladung an ${i.email} zurückziehen`, `Withdraw the invitation to ${i.email}`)}
-          onClick={settingsHandler(() => act({ action: "invite.cancel", inviteId: i.id }))}
+          onClick={settingsHandler(async () => {
+            if (await confirmDanger(t(`Einladung an ${i.email} zurückziehen? Ihr Link funktioniert danach nicht mehr.`, `Withdraw the invitation to ${i.email}? Its link no longer works afterwards.`), t("Zurückziehen", "Withdraw"))) await act({ action: "invite.cancel", inviteId: i.id });
+          })}
         >
           <X size={18} />
         </button>
@@ -421,8 +424,9 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
     [guest, setGuest] = useState(false),
     [groupIds, setGroupIds] = useState<string[]>([]),
     [busy, setBusy] = useState(false);
+  const changed = useChanged([email, role, guest, groupIds]);
   return (
-    <Modal open sheet className="ws-sheet" title={t("Mitglied einladen", "Invite member")} onClose={() => !busy && onClose()}>
+    <Modal open dirty={changed && !busy} sheet className="ws-sheet" title={t("Mitglied einladen", "Invite member")} onClose={() => !busy && onClose()}>
       <form
         className="ws-form display-grid gap-fixed-14"
         onSubmit={settingsHandler(async (e) => {

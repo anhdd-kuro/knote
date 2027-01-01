@@ -30,6 +30,8 @@ import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { reportDatabaseError } from "./database-action";
 import { useEffectEvent, useImperativeHandle, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
+import { PlainTextCopy } from "@/modules/document-model/block-plain-text";
+import { NativeUndo } from "@/modules/document-model/native-undo";
 import StarterKit from "@tiptap/starter-kit";
 import { Extension, Mark, Node, type JSONContent, InputRule } from "@tiptap/core";
 import { SafeCommands } from "@/modules/document-model/safe-commands";
@@ -366,6 +368,7 @@ export default function RichTextEditor({
   chipLabel,
   handle,
   describedBy,
+  invalid = false,
 }: {
   value: string;
   onChange: (markdown: string) => void | ReturnType<CommandRunner>;
@@ -393,15 +396,21 @@ export default function RichTextEditor({
   chipLabel?: (raw: string) => string;
   handle?: MutableRefObject<RichTextHandle | null>;
   describedBy?: string;
+  // What it says cannot be saved: the error is below the field.
+  invalid?: boolean;
 }) {
   const t = useT();
   const mac = globalThis.navigator !== undefined && isMacPlatform();
   const key = (combo: string) => formatCombo(combo, mac);
   const wrap = useRef<HTMLDivElement>(null);
   const saved = useRef(value);
-  const live = useRef({ onChange, onTyping, onCancel, commit, multiline });
+  const live = useRef({ onChange, onTyping, onCancel, commit, multiline, invalid });
   // Only with commit="change", where a button beside it saves.
   const typedRef = useSendAsTyped(() => { live.current.onChange(saved.current)?.catch(reportDatabaseError); });
+  // commit="change": typed since the field got the caret; a value from
+  // outside that came after that, shown once the caret leaves.
+  const typing = useRef(false);
+  const missed = useRef<string | null>(null);
   const [bar, setBar] = useState<{ x: number; y: number; below?: boolean } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [link, setLink] = useState<string | null>(null);
@@ -445,7 +454,7 @@ export default function RichTextEditor({
   const pickerRef = useLiveRef({ mention, choice, shownPeople, onPlaceholder });
   const registerField = (element: HTMLDivElement | null) => {
     wrap.current = element;
-    if (element) live.current = { onChange, onTyping, onCancel, commit, multiline };
+    if (element) live.current = { onChange, onTyping, onCancel, commit, multiline, invalid };
   };
 
   const markdownOf = (editor: Editor) => {
@@ -480,6 +489,18 @@ export default function RichTextEditor({
       .run();
     setMention(null);
   };
+  const show = (editor: Editor, markdown: string) => {
+    const { from, to } = editor.state.selection;
+    saved.current = markdown;
+    typedRef.current = false;
+    revision.current++;
+    // The caret keeps its place, also without the focus: a placeholder goes there.
+    const next = parse(markdown);
+    raws.current = next.raws;
+    editor.chain().setContent(next.content).setTextSelection(editor.isFocused ? { from, to } : to).run();
+    typing.current = false;
+    missed.current = null;
+  };
   // Saves a change. `end`: the edit ends (Enter in a table cell) – without
   // a change the cell closes as with Escape; a blur alone leaves it open,
   // as the other cell inputs do.
@@ -503,7 +524,9 @@ export default function RichTextEditor({
     } else {
       live.current.onTyping?.(null);
       if (end) live.current.onCancel?.();
+      if (missed.current !== null && !live.current.invalid) show(editor, missed.current);
     }
+    typing.current = false;
     if (end) editor.commands.blur();
   };
   const openLink = (editor: Editor) => {
@@ -548,6 +571,8 @@ export default function RichTextEditor({
     extensions: [
       SingleParagraph,
       SafeCommands,
+      PlainTextCopy,
+      NativeUndo,
       StarterKit.configure({
         document: false,
         blockquote: false,
@@ -641,6 +666,8 @@ export default function RichTextEditor({
         const markdown = markdownOf(editor);
         if (markdown !== saved.current) {
           typedRef.current = true;
+          typing.current = true;
+          missed.current = null;
           save(markdown).catch(reportDatabaseError);
         }
       } else if (markdownOf(editor) !== saved.current) live.current.onTyping?.({ value: saved.current });
@@ -664,21 +691,33 @@ export default function RichTextEditor({
   const editor = useEditor(options, []);
 
   // A new value from outside (another person, a refresh) while nothing is typed.
-  const readContent = useEffectEvent(parse);
-  const holdsTyping = useEffectEvent((editor: Editor) => editor.isFocused && (commit === "change" || markdownOf(editor) !== saved.current));
+  const receiveValue = useEffectEvent((editor: Editor, value: string) => {
+    if (value === saved.current) {
+      typedRef.current = false;
+      return;
+    }
+    const busy = invalid || (editor.isFocused && (commit === "change" ? typing.current : markdownOf(editor) !== saved.current));
+    if (!busy) show(editor, value);
+    else if (commit === "change") missed.current = value;
+  });
   useLayoutSync(() => {
-    if (!editor || value === saved.current || holdsTyping(editor)) return;
-    revision.current++;
-    saved.current = value;
-    typedRef.current = false;
-    const next = readContent(value);
-    raws.current = next.raws;
-    editor.commands.setContent(next.content);
-  }, [editor, value, typedRef]);
+    if (!editor) return;
+    missed.current = null;
+    receiveValue(editor, value);
+  }, [editor, value]);
   useLayoutSync(() => {
     editorRef.current = editor;
     editor?.setEditable(!disabled);
   }, [disabled, editor]);
+  // The options keep the first render's words (above): a new name, or an
+  // error in place of the hint, goes to the element itself.
+  useLayoutSync(() => {
+    const dom = editorRef.current?.view?.dom;
+    if (!dom) return;
+    for (const [name, text] of [["aria-label", label], ["data-placeholder", placeholder], ["aria-describedby", describedBy], ["aria-invalid", invalid ? "true" : ""]] as const)
+      if (text) dom.setAttribute(name, text);
+      else dom.removeAttribute(name);
+  }, [editor, label, placeholder, describedBy, invalid]);
   // The list of members for assistive technology.
   const activePerson = shownPeople[choice];
   useLayoutSync(() => {

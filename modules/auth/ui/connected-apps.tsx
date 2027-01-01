@@ -7,6 +7,7 @@ import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { useCallback, useState } from "react";
 import { PlugsConnected } from "@phosphor-icons/react";
 import type { ConnectedApps } from "@/modules/auth/oauth";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { SettingGroup } from "@/modules/settings-kit/ui/settings-ui";
 import { EmptyState, ResponsiveTable, StatusBadge } from "@/modules/ui/ui/form-primitives";
@@ -31,7 +32,8 @@ export function ConnectedAppsSettings({ state, load, onError }: ReturnType<typeo
   const t = useT();
   const [busy, setBusy] = useState("");
   const when = (ms: number | null) => (ms ? displayDateTime(ms) : t("nie", "never"));
-  const disconnect = async (id: string) => {
+  const disconnect = async ({ id, name }: { id: string; name: string }) => {
+    if (!(await confirmDanger(t(`${name} trennen? Der Zugriff der App endet sofort; danach musst du sie neu anmelden.`, `Disconnect ${name}? The app's access ends at once; you then have to sign it in again.`), t("Trennen", "Disconnect")))) return;
     setBusy(id);
     await api("/api/command", { action: "token.revoke", id }).catch((e) => onError(accountMessage(e)));
     await load();
@@ -87,7 +89,7 @@ export function ConnectedAppsSettings({ state, load, onError }: ReturnType<typeo
                   header: t("Aktionen", "Actions"),
                   align: "end",
                   render: (app) => (
-                    <button type="button" className="button compact" disabled={!!busy} aria-label={t(`${app.name} trennen`, `Disconnect ${app.name}`)} onClick={() => disconnect(app.id)}>
+                    <button type="button" className="button compact" disabled={!!busy} aria-label={t(`${app.name} trennen`, `Disconnect ${app.name}`)} onClick={() => disconnect(app)}>
                       {t("Trennen", "Disconnect")}
                     </button>
                   ),

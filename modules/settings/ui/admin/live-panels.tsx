@@ -218,7 +218,7 @@ export function livePanels(d: MonitoringStart, t: T): Panel[] {
       { key: "in", label: t("Eingabe", "Input"), values: ai.perDay.map((x) => x.tokensIn), color: 0 },
       { key: "out", label: t("Ausgabe", "Output"), values: ai.perDay.map((x) => x.tokensOut), color: 2 },
     ];
-    const money = (n: number) => n.toLocaleString(undefined, { style: "currency", currency: ai.currency, maximumFractionDigits: n < 10 ? 2 : 0 });
+    const money = (n: number) => n.toLocaleString(LOCALE_TAG, { style: "currency", currency: ai.currency, maximumFractionDigits: n < 10 ? 2 : 0 });
     const failed = ai.total.errors + ai.total.timeouts;
     panels.push({
       id: "ai",
@@ -605,7 +605,7 @@ export function InstanceLive({ problems, notices: tileNotices, version, uptimeSe
                 aria-labelledby={`sv-glance-${panel.id}`}
               >
                 <h2 className="mx-0 mt-0 mb-0.5 text-base font-semibold" id={`sv-glance-${panel.id}`}>
-                  <a className="-mx-1.5 -mt-1 flex min-h-9 min-w-0 items-center gap-2.5 rounded-control px-1.5 py-0.5 text-foreground no-underline hover-any:bg-hover main-narrow:min-h-11" href={settingsHash({ area: "admin", section: panel.section, anchor: panel.anchor })}>
+                  <a className="-mx-1.5 -mt-1 flex min-h-9 min-w-0 items-center gap-2.5 rounded-control px-1.5 py-0.5 text-foreground no-underline hover:bg-hover main-narrow:min-h-11" href={settingsHash({ area: "admin", section: panel.section, anchor: panel.anchor })}>
                     <span className={LIVE_ICON} aria-hidden>
                       <panel.Icon size={17} />
                     </span>

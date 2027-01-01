@@ -1,4 +1,5 @@
 "use client";
+import { recordMenu, type RecordMenuActions } from "./record-menu";
 // The two menus of an open record's header: "Switch peek mode" (side peek,
 // center peek, full page, new tab) and "More actions" (the record's own
 // actions, an Export submenu, and the layout settings as a panel anchored
@@ -8,7 +9,7 @@ import { AppWindow, ArrowSquareOut, ArrowsOut, CaretRight, Check, DotsThree, Sid
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { useT } from "@/modules/i18n/ui/i18n";
-import { useRecordExportItems, type RecordExportProps } from "@/modules/import-export/ui/record-export";
+import { useRecordExports, type RecordExports } from "@/modules/import-export/ui/record-export";
 import type { RecordOpenMode } from "@/modules/database-model/record-layout";
 import { RecordPopover } from "./record-popover";
 import { MenuContent, MenuSubContent } from "@/modules/ui/ui/menu-sheet";
@@ -105,22 +106,25 @@ export function RecordPeekMenu({
 // trash). `panel`: what opens below the button, the layout settings.
 export function RecordMoreMenu({
   groups,
+  actions,
   exportProps,
   last,
   footer,
   panel,
 }: {
   groups: RecordMenuEntry[][];
-  exportProps: RecordExportProps;
+  actions: RecordMenuActions;
+  exportProps: RecordExports;
   last?: RecordMenuEntry[];
   footer?: string;
   panel?: { open: boolean; onClose: () => void; label: string; children: ReactNode };
 }) {
   const t = useT();
   const trigger = useRef<HTMLButtonElement>(null);
-  const { items, busy } = useRecordExportItems(exportProps);
+  const { items, busy } = useRecordExports(exportProps);
   const formats = items.filter((item) => ["markdown", "zip", "word", "print", "pdf"].includes(item.id));
-  const others = items.filter((item) => !formats.includes(item));
+  const menu = recordMenu(t, actions);
+  const others = menu.more.flat();
   const label = t("Weitere Aktionen", "More actions");
   // Opening the panel from the menu: the focus goes to the panel, not back to the button.
   const toPanel = useRef(false);
@@ -144,7 +148,7 @@ export function RecordMoreMenu({
               event.preventDefault();
             }}
           >
-            {groups.filter((group) => group.length).map((group, index) => (
+            {[...groups, ...menu.first].filter((group) => group.length).map((group, index) => (
               <Fragment key={group[0].id}>
                 {index > 0 && <Dropdown.Separator className="dropdown-separator" />}
                 {group.map((item) => (
@@ -170,12 +174,20 @@ export function RecordMoreMenu({
                 </MenuSubContent>
               </Dropdown.Portal>
             </Dropdown.Sub>
-            {others.map((item) => (
-              <Dropdown.Item key={item.id} className="dropdown-item" disabled={item.disabled} onSelect={item.run}>
-                {item.icon}
-                <span className="dropdown-item-label">{item.label}</span>
-              </Dropdown.Item>
-            ))}
+            {others.length > 0 && (
+              <Dropdown.Sub>
+                <Dropdown.SubTrigger className="dropdown-item">
+                  <DotsThree />
+                  <span className="dropdown-item-label">{t("Mehr", "More")}</span>
+                  <CaretRight size={13} className="dropdown-check" aria-hidden />
+                </Dropdown.SubTrigger>
+                <Dropdown.Portal>
+                  <MenuSubContent className="dropdown record-menu" collisionPadding={safeCollisionPadding()}>
+                    {others.map((item) => <Entry key={item.id} item={item} />)}
+                  </MenuSubContent>
+                </Dropdown.Portal>
+              </Dropdown.Sub>
+            )}
             {!!last?.length && (
               <>
                 <Dropdown.Separator className="dropdown-separator" />

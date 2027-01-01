@@ -8,6 +8,7 @@
 // the phone shows it as a screen.
 import { formatDateTime } from "@/modules/ui/clock";
 import { formatDateValueHere, meetingWhenHere } from "@/modules/ui/clock-date";
+import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useClockVersion } from "@/modules/ui/use-clock";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
@@ -42,6 +43,7 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 import { api, Avatar, friendlyError } from "@/modules/ui/ui/ui";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { EmptyState } from "@/modules/ui/ui/ui-kit";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -257,6 +259,11 @@ export function Inbox(props: InboxProps) {
       () => patchOlder(new Set(ids), op),
     );
   };
+  // A whole group goes for good with one press: asked. A single one does not
+  // ask, what it tells about is still there.
+  const removeAll = async (list: Item[]) => {
+    if (await confirmDanger(t(`${list.length} Benachrichtigungen entfernen? Sie lassen sich nicht wiederherstellen.`, `Remove ${list.length} notifications? They can't be restored.`), t("Entfernen", "Remove"))) change(list, "delete");
+  };
   const open = (i: Item) => {
     if (i.unread) patchOlder(new Set([i.n.id]), "read");
     props.onOpen(i.n);
@@ -333,7 +340,7 @@ export function Inbox(props: InboxProps) {
       </span>
     );
     const time = (
-      <time className={cn(TIME, !!i.n.markup && TIME_ASIDE, twoLines && TWO_LINES.time)} dateTime={i.date.toISOString()} title={formatDateTime(i.date, undefined)}>
+      <time className={cn(TIME, !!i.n.markup && TIME_ASIDE, twoLines && TWO_LINES.time)} dateTime={i.date.toISOString()} title={formatDateTime(i.date, LOCALE_TAG)}>
         {relativeTime(i.n.created_at, now, props.locale)}
       </time>
     );
@@ -532,7 +539,7 @@ export function Inbox(props: InboxProps) {
                 <Checks aria-hidden />
               </button>
             )}
-            <button type="button" className="icon-button" aria-label={t("Alle davon entfernen", "Remove all of these")} title={t("Alle davon entfernen", "Remove all of these")} onClick={() => change(list, "delete")}>
+            <button type="button" className="icon-button" aria-label={t("Alle davon entfernen", "Remove all of these")} title={t("Alle davon entfernen", "Remove all of these")} onClick={() => void removeAll(list)}>
               <Trash aria-hidden />
             </button>
           </span>
@@ -547,7 +554,7 @@ export function Inbox(props: InboxProps) {
                   <Checks aria-hidden /> {t("Alle davon als gelesen markieren", "Mark all of these as read")}
                 </Dropdown.Item>
               )}
-              <Dropdown.Item className="dropdown-item" onSelect={() => change(list, "delete")}>
+              <Dropdown.Item className="dropdown-item" onSelect={() => void removeAll(list)}>
                 <Trash aria-hidden /> {t("Alle davon entfernen", "Remove all of these")}
               </Dropdown.Item>
             </>

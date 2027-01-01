@@ -26,6 +26,7 @@ import { assertNoPrivateGap, withoutPrivateChanges } from "./whiteboard-private-
 import { afterTransaction, currentTx } from "@/modules/platform/db-driver/context";
 import { signalBoard } from "./whiteboard-presence";
 import { PUSH_LIMIT } from "./whiteboard-push";
+import { giveDecoded, missingFor, missingFrom, takeDecoded } from "./decoded-boards";
 
 // Whiteboards: the board is a Yjs document (see whiteboard-model.ts) that
 // clients exchange like documents. The texts on the board are kept as a
@@ -40,17 +41,6 @@ export function boardChanged(pageId: string, from?: string, change?: { update: U
   let pushed = change && update && update.length <= PUSH_LIMIT ? { update, generation: change.generation } : undefined;
   if (pushed) onTransactionRollback(() => (pushed = undefined));
   afterTransaction(() => signalBoard(pageId, { type: "changed", ...(!!from && { from }) }, undefined, pushed));
-}
-// What a client is missing: with its state vector only the difference
-// (and the delete set), without one – older clients – the whole state.
-export function missingFor(doc: Y.Doc, vector?: string) {
-  if (vector)
-    try {
-      return Y.encodeStateAsUpdate(doc, Buffer.from(vector, "base64"));
-    } catch {
-      // Not a state vector: the whole state.
-    }
-  return Y.encodeStateAsUpdate(doc);
 }
 export function whiteboardItems(doc: Y.Doc): WhiteboardItem[] {
   const items: WhiteboardItem[] = [];
@@ -128,7 +118,8 @@ export async function retitleBoardMentions(page: Page, target: { pageId: string;
       });
     });
     if (Y.encodeStateAsUpdate(doc, vector).length <= 2) return false;
-    await orm.update(whiteboardsTable).set({ state: Y.encodeStateAsUpdate(doc), updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
+    const state = Y.encodeStateAsUpdate(doc);
+        await orm.update(whiteboardsTable).set({ state, updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
     await orm.update(documentsTable).set({ html: whiteboardSummary(whiteboardItems(doc)) }).where(eq(documentsTable.page_id, page.id));
     boardChanged(page.id);
     return true;
@@ -227,12 +218,14 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
       409,
       "Eine neue Version des Whiteboards ist verfügbar. Es wird neu geladen.",
     );
-  const doc = new Y.Doc();
-  try {
-    Y.applyUpdate(doc, s.state);
-    if (b.update) {
-      if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
-      const update = await withoutPrivateChanges(page.id, Buffer.from(b.update, "base64"));
+  // The answer to someone who only asks, from the decoded board in memory.
+  let missing = b.update ? null : missingFrom(page.id, s.state, b.vector);
+  if (b.update) {
+    if (page.locked) throw new HttpError(409, "Diese Seite ist schreibgeschützt.");
+    const update = await withoutPrivateChanges(page.id, Buffer.from(b.update, "base64"));
+    const doc = takeDecoded(page.id, s.state);
+    let written: Uint8Array | null = null;
+    try {
       // Yjs reports an update only when something in it is new.
       const changes: Uint8Array[] = [];
       const note = (change: Uint8Array) => changes.push(change);
@@ -246,7 +239,8 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
         if (items.length > 5000)
           throw new HttpError(413, "Zu viele Elemente auf dem Whiteboard.");
         await snapshotBefore(page, user, s.state);
-        await orm.update(whiteboardsTable).set({ state: Y.encodeStateAsUpdate(doc), updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
+        const state = Y.encodeStateAsUpdate(doc);
+        await orm.update(whiteboardsTable).set({ state, updated_at: nowText() }).where(eq(whiteboardsTable.page_id, page.id));
         const summary = whiteboardSummary(items);
         const [document] = await orm.select({ html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, page.id)).limit(1);
         const previous = document?.html || "";
@@ -254,42 +248,47 @@ export async function syncWhiteboard(user: Identity, raw: Partial<z.input<typeof
         await orm.update(documentsTable).set({ html: summary, updated_at: nowText() }).where(eq(documentsTable.page_id, page.id));
         await orm.update(pagesTable).set({ updated_at: nowText() }).where(eq(pagesTable.id, page.id));
         boardChanged(page.id, b.client, { update: Y.mergeUpdates(changes), generation: s.generation });
+        written = state;
       }
+      missing = missingFor(doc, b.vector);
+    } finally {
+      // Kept for those who now ask for the change. Not after an update that
+      // changed nothing: it may have left something waiting in the document.
+      if (written) giveDecoded(page.id, written, doc);
+      else doc.destroy();
     }
-    if (b.cursor !== undefined)
-      if (b.cursor)
-        await orm
-          .insert(whiteboardPresenceTable)
-          .values({ page_id: page.id, user_id: user.id, name: user.name, x: b.cursor.x, y: b.cursor.y, seen: Date.now() })
-          .onConflictDoUpdate({
-            target: [whiteboardPresenceTable.page_id, whiteboardPresenceTable.user_id],
-            set: { name: sql`excluded.name`, x: sql`excluded.x`, y: sql`excluded.y`, seen: sql`excluded.seen` },
-          });
-      else
-        await orm
-          .delete(whiteboardPresenceTable)
-          .where(and(eq(whiteboardPresenceTable.page_id, page.id), eq(whiteboardPresenceTable.user_id, user.id)));
-    return {
-      state: Buffer.from(missingFor(doc, b.vector)).toString("base64"),
-      presence: await orm
-        .select({
-          user_id: whiteboardPresenceTable.user_id,
-          name: whiteboardPresenceTable.name,
-          x: whiteboardPresenceTable.x,
-          y: whiteboardPresenceTable.y,
-        })
-        .from(whiteboardPresenceTable)
-        .where(
-          and(
-            eq(whiteboardPresenceTable.page_id, page.id),
-            ne(whiteboardPresenceTable.user_id, user.id),
-            gt(whiteboardPresenceTable.seen, Date.now() - 8000),
-          ),
-        ),
-    };
-  } finally {
-    doc.destroy();
   }
+  if (b.cursor !== undefined)
+    if (b.cursor)
+      await orm
+        .insert(whiteboardPresenceTable)
+        .values({ page_id: page.id, user_id: user.id, name: user.name, x: b.cursor.x, y: b.cursor.y, seen: Date.now() })
+        .onConflictDoUpdate({
+          target: [whiteboardPresenceTable.page_id, whiteboardPresenceTable.user_id],
+          set: { name: sql`excluded.name`, x: sql`excluded.x`, y: sql`excluded.y`, seen: sql`excluded.seen` },
+        });
+    else
+      await orm
+        .delete(whiteboardPresenceTable)
+        .where(and(eq(whiteboardPresenceTable.page_id, page.id), eq(whiteboardPresenceTable.user_id, user.id)));
+  return {
+    state: Buffer.from(missing!).toString("base64"),
+    presence: await orm
+      .select({
+        user_id: whiteboardPresenceTable.user_id,
+        name: whiteboardPresenceTable.name,
+        x: whiteboardPresenceTable.x,
+        y: whiteboardPresenceTable.y,
+      })
+      .from(whiteboardPresenceTable)
+      .where(
+        and(
+          eq(whiteboardPresenceTable.page_id, page.id),
+          ne(whiteboardPresenceTable.user_id, user.id),
+          gt(whiteboardPresenceTable.seen, Date.now() - 8000),
+        ),
+      ),
+  };
 }
 // Copies (page duplicates, templates, archives) get the same board with a
 // new identity; ids of pages on cards are mapped when copied along.

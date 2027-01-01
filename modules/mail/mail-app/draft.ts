@@ -53,3 +53,29 @@ export function draftFields(mail: Pick<ParsedMail, "to" | "cc" | "bcc" | "subjec
     showCc: mail.cc.length > 0 || mail.bcc.length > 0,
   };
 }
+
+export type ReplyKind = "reply" | "replyAll" | "forward";
+
+export type ComposeDraft = {
+  key: string;
+  accountId: string;
+  // The address it goes out from, one of the account's (none: its own).
+  from?: string;
+  to: string;
+  cc: string;
+  bcc: string;
+  subject: string;
+  body: string;
+  attachments: OutgoingAttachment[];
+  inReplyTo?: string;
+  references?: string[];
+  answered: { folder: string; uid: number } | null;
+  // The copy in the Drafts folder.
+  saved: { folder: string; uid: number } | null;
+  // Written before – taken back from sending, or in no folder: saved without
+  // another change.
+  unsaved?: boolean;
+  showCc: boolean;
+  // "Erinnern, wenn keine Antwort" after this many days (0: no).
+  remindDays?: number;
+};

@@ -52,9 +52,38 @@ export function plainText(html: string) {
     .replace(/\s+/g, " ")
     .trim();
 }
+// The number of words of plainText(html), counted in one pass without
+// building it: the journal page counts those of every day.
+const ENTITIES = ["nbsp;", "amp;", "lt;", "gt;", "quot;", "#39;"];
+const SPACE = 1,
+  TAG = 2,
+  ENTITY = 3;
+// What the first 128 characters may start; 0: part of a word.
+const STARTS = Uint8Array.from({ length: 128 }, (_, code) => (code === 60 ? TAG : code === 38 ? ENTITY : code === 32 || (code >= 9 && code <= 13) ? SPACE : 0));
 export function words(html: string) {
-  const text = plainText(html);
-  return text ? text.split(" ").length : 0;
+  let count = 0,
+    inWord = false,
+    // The next ">", looked up once per tag (-1: no more, "<" is text).
+    close = 0;
+  for (let i = 0; i < html.length; ) {
+    const code = html.charCodeAt(i);
+    const start = code < 128 ? STARTS[code] : code === 160 || (code >= 0x1680 && /\s/.test(html[i])) ? SPACE : 0;
+    let gap = start === SPACE ? 1 : 0;
+    if (start === TAG) {
+      if (close !== -1 && close <= i) close = html.indexOf(">", i + 1);
+      if (close > i + 1) gap = close - i + 1;
+    } else if (start === ENTITY) {
+      const entity = ENTITIES.find((e) => html.startsWith(e, i + 1));
+      if (entity) gap = entity.length + 1;
+    }
+    if (gap) inWord = false;
+    else if (!inWord) {
+      count++;
+      inWord = true;
+    }
+    i += gap || 1;
+  }
+  return count;
 }
 async function loadDoc(pageId: string) {
   const [row] = await orm.select({ state: documentsTable.state, html: documentsTable.html }).from(documentsTable).where(eq(documentsTable.page_id, pageId)).limit(1);

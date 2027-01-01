@@ -3,6 +3,7 @@ import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { serverMessage } from "@/modules/i18n/server-message";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { Select } from "@/modules/ui/ui/select";
 import { commentReady, plainCommentContent } from "@/modules/document-model/comment-content";
 import { useCallback, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -209,8 +210,7 @@ function DocumentComments({
     updateDraft(next);
   }
   const [editing, setEditing] = useState<ThreadEditing | null>(null),
-    [reaction, setReaction] = useState<string | null>(null),
-    [deleting, setDeleting] = useState<InlineMessage | null>(null);
+    [reaction, setReaction] = useState<string | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [hint, setHint] = useState(false),
@@ -584,6 +584,10 @@ function DocumentComments({
       setBusy(false);
     });
   };
+  async function deleteMessage(message: InlineMessage) {
+    const question = t("Kommentar endgültig löschen? Antworten bleiben im Thread erhalten.", "Delete the comment permanently? Replies stay in the thread.");
+    if (await confirmDanger(question, t("Kommentar endgültig löschen", "Delete comment permanently"))) await act("thread.deleteMessage", { messageId: message.id, version: message.version });
+  }
   // From the panel's list: a thread with a card in the margin opens there.
   function navigate(id: string) {
     setActive(id);
@@ -699,7 +703,7 @@ function DocumentComments({
         saveReply(shown.id, { ...next, id: crypto.randomUUID() });
       }}
       onReact={setReaction}
-      onDelete={setDeleting}
+      onDelete={(message) => void deleteMessage(message)}
       passage={!!range(shown)}
       onGoToText={() => goToText(shown)}
       onBack={
@@ -943,31 +947,6 @@ function DocumentComments({
           }}
         />
         {error && <p role="alert">{error}</p>}
-      </Modal>
-      <Modal sheet
-        open={!!deleting}
-        onClose={() => setDeleting(null)}
-        title={t("Kommentar löschen", "Delete comment")}
-      >
-        <p>
-          {t("Der Kommentar wird entfernt. Antworten bleiben im Thread erhalten.", "The comment is removed. Replies stay in the thread.")}
-        </p>
-        <button
-          className="button danger"
-          disabled={busy}
-          onClick={async () => {
-            if (
-              deleting &&
-              (await act("thread.deleteMessage", {
-                messageId: deleting.id,
-                version: deleting.version,
-              }))
-            )
-              setDeleting(null);
-          }}
-        >
-          {t("Kommentar endgültig löschen", "Delete comment permanently")}
-        </button>
       </Modal>
     </>
   );

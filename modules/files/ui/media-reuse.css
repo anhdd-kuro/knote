@@ -29,6 +29,11 @@
   color: var(--blue);
   border-color: transparent;
 }
+@media (pointer: coarse) {
+  .media-picker-search .chip {
+    min-height: var(--control-touch);
+  }
+}
 .media-picker-query {
   color: var(--secondary);
 }
@@ -57,8 +62,10 @@
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-.media-picker-pick:hover .media-picker-thumb {
-  border-color: var(--blue);
+@media (hover: hover) {
+  .media-picker-pick:hover .media-picker-thumb {
+    border-color: var(--blue);
+  }
 }
 .media-picker-thumb img {
   width: 100%;

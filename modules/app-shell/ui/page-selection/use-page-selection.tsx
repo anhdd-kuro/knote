@@ -34,11 +34,11 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
   notify: (s: string, error?: boolean) => void;
   notifyError: (cause: unknown, retry?: () => void) => void;
   setMetaMove: Dispatch<SetStateAction<{ items: ForeignMeta[]; target: string; run: (meta: MetaPlan) => Promise<CommandAnswer> } | null>>;
-  bulkDialog: "move" | "delete" | null;
+  bulkDialog: "move" | null;
   recordItems: Map<string, NonNullable<Bootstrap["recordParents"]>>;
   setBulkTarget: Dispatch<SetStateAction<string>>;
   bulkAsRecords: boolean;
-  setBulkDialog: Dispatch<SetStateAction<"move" | "delete" | null>>;
+  setBulkDialog: Dispatch<SetStateAction<"move" | null>>;
   setToRecords: Dispatch<SetStateAction<{ pageIds: string[]; databaseId?: string } | null>>;
   setBulkBusy: Dispatch<SetStateAction<boolean>>;
   act: (b: Command, retry?: () => void) => Promise<CommandAnswer | null>;
@@ -283,7 +283,7 @@ export function usePageSelection({ screen, pageId, treeRoot, treeIndex, setSelec
         const { count = 0, skipped = 0 } = (z.object({ count: z.number().optional(), skipped: z.number().optional() }).safeParse(result).data ?? {});
         clearSelection();
         const done = t(`${pagesLabel(count)} archiviert.`, `${pagesLabel(count)} archived.`);
-        notify(skipped ? `${done} ${t(`${pagesLabel(skipped)} übersprungen (schreibgeschützt oder ohne Bearbeitungsrechte).`, `${pagesLabel(skipped)} skipped (read-only or without edit rights).`)}` : done);
+        if (skipped || !undoShownSince(since)) notify(skipped ? `${done} ${t(`${pagesLabel(skipped)} übersprungen (schreibgeschützt oder ohne Bearbeitungsrechte).`, `${pagesLabel(skipped)} skipped (read-only or without edit rights).`)}` : done);
       } else if (result && ["lock", "unlock", "favorite", "unfavorite"].includes(operation)) {
         // The selection stays: another action for the same pages may follow.
         const { count = 0, skipped = 0 } = (z.object({ count: z.number().optional(), skipped: z.number().optional() }).safeParse(result).data ?? {});

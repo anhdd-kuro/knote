@@ -8,22 +8,16 @@
 // here, and the page says so.
 import { useCallback, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import {
-  ArrowSquareOut,
-  ClockCounterClockwise,
-  CopySimple,
   DotsThree,
-  DownloadSimple,
   FileImage,
   FileZip,
   FolderSimple,
   FolderSimplePlus,
   ListBullets,
   LockKey,
-  PencilSimple,
   SortAscending,
   SortDescending,
   SquaresFour,
-  Trash,
   TreeStructure,
   UploadSimple,
   X,
@@ -38,9 +32,11 @@ import { cn } from "@/modules/ui/cn";
 import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { promptText } from "@/modules/ui/ui/confirm-dialog";
+import { useLocalFileViewer } from "@/modules/viewers/ui/local-file-viewer";
 import { SecretPreview, SecretVersionsDialog, type Preview } from "./encrypted-folder-dialogs";
 import { loadPictures, loadSecretFolder, pictureOf, readSecretFile, renameSecretFile, saveBlob, uploadSecretVersion, zipSecretFolder, type SecretListing } from "./encrypted-files";
 import { FileThumb } from "@/modules/files/ui/file-thumb";
+import { fileMenu } from "@/modules/files/ui/file-menu";
 import { acceptedFor } from "@/modules/file-versions/ui/file-versions";
 import { FOLDER_PICKER } from "@/modules/folders/ui/folder-tree-uploads";
 import { FolderDrop, FolderTargetDialog } from "@/modules/folders/ui/folder-target-dialog";
@@ -137,6 +133,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
   // With a finger a long press opens the menu instead of starting a drag.
   const [drags] = useState(() => matchMedia("(pointer: fine)").matches);
   const [picksFolders] = useState(canPickFolders);
+  const pdf = useLocalFileViewer();
   const { menu, setMenu, menuHandlers } = useItemMenu<SecretFile>();
   const input = useRef<HTMLInputElement>(null),
     treeInput = useRef<HTMLInputElement>(null);
@@ -218,10 +215,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
       const bytes = await readSecretFile(spaceId, file.id);
       const blob = (type: string) => new Blob([bytes], { type });
       if (file.kind === "pdf") {
-        const { loadPdfFile, openPdf, primePdf } = await import("@/modules/ui/ui/pdf-loader");
-        const url = URL.createObjectURL(blob("application/pdf"));
-        primePdf(url, await loadPdfFile(blob("application/pdf")));
-        openPdf(url, file.name);
+        await pdf.show({ kind: "pdf", mime: "application/pdf" }, file.name, bytes, null);
       } else if (drawable(file.mime)) setPreview({ kind: "image", name: file.name, blob: blob(file.mime) });
       else if (file.kind === "video" || file.kind === "audio") setPreview({ kind: file.kind, name: file.name, blob: blob(file.mime) });
       else if (readableText(file.name, file.mime) && bytes.length <= TEXT_PREVIEW_MAX) setPreview({ kind: "text", name: file.name, text: new TextDecoder().decode(bytes) });
@@ -282,19 +276,19 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
   function menuItems(file: SecretFile): ContextMenuItem[] {
     const many = selected.size > 1 && selected.has(file.id) ? chosen : null;
     const them = many ?? [file];
-    const readable = them.every((f) => !f.broken);
-    const items: ContextMenuItem[] = many ? [] : [{ icon: <ArrowSquareOut />, label: t("Öffnen", "Open"), disabled: !readable, run: () => { open(file).catch(reportError); } }];
-    items.push({ icon: <DownloadSimple />, label: many ? t(`${many.length} Dateien als ZIP herunterladen`, `Download ${many.length} files as ZIP`) : t("Herunterladen", "Download"), disabled: !readable, run: () => { download(them).catch(reportError); } });
-    if (!many && canEdit)
-      items.push(
-        { icon: <PencilSimple />, label: t("Umbenennen", "Rename"), disabled: !readable, run: () => { rename(file).catch(reportError); } },
-        { icon: <UploadSimple />, label: t("Neue Version hochladen …", "Upload new version …"), disabled: !readable, run: () => pickVersion(file) },
-      );
-    if (!many) items.push({ icon: <ClockCounterClockwise />, label: t("Versionen …", "Versions …"), disabled: !readable, run: () => setVersions(file) });
-    if (canEdit) items.push({ icon: <FolderSimple />, label: t("Verschieben …", "Move …"), run: () => setTarget({ mode: "move", files: them }) });
-    items.push({ icon: <CopySimple />, label: t("In Ordner kopieren …", "Copy to folder …"), disabled: !readable, run: () => setTarget({ mode: "copy", files: them }) });
-    if (canEdit) items.push("separator", { icon: <Trash />, label: t("In den Papierkorb", "Move to trash"), danger: true, disabled: busy, run: () => { trash(them).catch(reportError); } });
-    return items;
+    const disabled = them.some((f) => f.broken);
+    return fileMenu(t, {
+      ...(many
+        ? { many: many.length }
+        : {
+            open: { run: () => void open(file), disabled },
+            versions: { run: () => setVersions(file), disabled },
+            ...(canEdit && { rename: { run: () => void rename(file), disabled }, newVersion: { run: () => pickVersion(file), disabled } }),
+          }),
+      download: { run: () => void download(them), disabled },
+      copyTo: { run: () => setTarget({ mode: "copy", files: them }), disabled },
+      ...(canEdit && { move: () => setTarget({ mode: "move", files: them }), trash: { run: () => void trash(them), disabled: busy } }),
+    });
   }
 
   // Files of this folder onto another one; files from the computer onto this
@@ -671,6 +665,7 @@ export default function EncryptedFolder({ page, editable, revision, spaces, page
           </span>
         </p>
       )}
+      {pdf.viewer}
       {preview && <SecretPreview preview={preview} onClose={() => setPreview(null)} />}
       {versions && <SecretVersionsDialog file={versions} folderId={folderId} spaceId={spaceId} canEdit={canEdit} onUpload={(version) => pickVersion({ ...versions, version })} onClose={() => setVersions(null)} />}
       {target && (

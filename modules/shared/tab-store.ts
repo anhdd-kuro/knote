@@ -22,3 +22,17 @@ export function forgetTabLayouts() {
     } catch {}
   }
 }
+
+import type { SplitTree } from "./split-tree";
+export const GROUP_COLORS = ["gray", "blue", "green", "red", "yellow", "orange", "purple", "pink", "teal"] as const;
+export type GroupColor = (typeof GROUP_COLORS)[number];
+export type StoredGroup = { name: string; color: GroupColor; collapsed?: true };
+// `split` (#993): the split tree over the stored frames' indices; older
+// versions of the app read the first two frames side by side.
+export type StoredLayout = {
+  v: 1;
+  focused: number;
+  frames: { active: number; tabs: { stack: string[]; index: number; pinned?: true; group?: number }[]; groups?: StoredGroup[] }[];
+  split?: SplitTree;
+};
+export type TabSet = { id: string; name: string; layout: StoredLayout };

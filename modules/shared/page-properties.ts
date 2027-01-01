@@ -12,7 +12,8 @@ import { z } from "zod";
 import { foldName } from "@/modules/shared/fold-name";
 import { readNumber } from "@/modules/shared/read-number";
 import { tagIdsWithinName } from "./tag-paths";
-
+import type { RollupAggregate } from "./rollup-aggregates";
+import type { Field, Row } from "./types";
 export const PAGE_TAG_COLORS = ["gray", "blue", "green", "red", "yellow", "orange", "purple", "pink", "teal"] as const;
 export type PageTagColor = (typeof PAGE_TAG_COLORS)[number];
 
@@ -29,6 +30,10 @@ export const PAGE_PROPERTY_TYPES = [
   "url",
   "email",
   "phone",
+  // Records of a database, and what is worked out over them (#1972,
+  // modules/documents/page-property-links.ts).
+  "relation",
+  "rollup",
   "created_at",
   "updated_at",
   "created_by",
@@ -36,7 +41,28 @@ export const PAGE_PROPERTY_TYPES = [
 ] as const;
 export type PagePropertyType = (typeof PAGE_PROPERTY_TYPES)[number];
 export const COMPUTED_PAGE_PROPERTIES = ["created_at", "updated_at", "created_by", "updated_by"] as const satisfies readonly PagePropertyType[];
-export const isComputedProperty = (type: string): type is (typeof COMPUTED_PAGE_PROPERTIES)[number] => COMPUTED_PAGE_PROPERTIES.some((entry) => entry === type);
+// Read from the page itself (its PageInfo).
+export const isInfoProperty = (type: string): type is (typeof COMPUTED_PAGE_PROPERTIES)[number] => COMPUTED_PAGE_PROPERTIES.some((entry) => entry === type);
+// Nobody sets it: page information, or a rollup over a relation.
+export const isComputedProperty = (type: string) => type === "rollup" || isInfoProperty(type);
+// What a relation or rollup carries besides its name (#1972), named as in a
+// database's properties (modules/shared/types.ts Field): `relationPage` is the database
+// a relation points to; a rollup names the relation property of the same
+// context, the property it reads there and the calculation. Stored as JSON in
+// page_property_defs.config.
+// `showWithSubPages` (#2013): a relation whose records also show below the
+// page's sub-pages (modules/documents/linked-sub-pages.ts).
+export type LinkConfig = { relationPage?: string; showWithSubPages?: boolean; relationField?: string; rollupField?: string; aggregate?: RollupAggregate };
+export const isLinkProperty = (type: string) => type === "relation" || type === "rollup";
+export function linkConfig(source: LinkConfig & { type: string }): LinkConfig {
+  if (source.type === "relation") return source.relationPage ? { relationPage: source.relationPage, ...(source.showWithSubPages ? { showWithSubPages: true } : {}) } : {};
+  if (source.type !== "rollup") return {};
+  return {
+    ...(source.relationField ? { relationField: source.relationField } : {}),
+    ...(source.rollupField ? { rollupField: source.rollupField } : {}),
+    aggregate: source.aggregate || "count",
+  };
+}
 
 export const MAX_TAG_NAME = 60,
   MAX_PROPERTY_NAME = 80,
@@ -53,11 +79,14 @@ export const MAX_TAG_NAME = 60,
 // `icon` (#948, modules/document-model/tag-look.ts): an emoji or "icon:<Name>" shown in the
 // chip in the tag's colour; missing without one.
 export type PageTag = { id: string; name: string; color: PageTagColor; position: number; spaceId?: string | null; icon?: string };
-export type PagePropertyDef = { id: string; name: string; type: PagePropertyType; options: string[]; position: number; spaceId?: string | null };
+export type PagePropertyDef = { id: string; name: string; type: PagePropertyType; options: string[]; position: number; spaceId?: string | null } & LinkConfig;
 // Who made the page and who changed it last (the read-only types).
 export type PageInfo = { createdAt: string | null; createdBy: string | null; updatedAt: string | null; updatedBy: string | null };
 // What a page carries (in pageData as `properties`).
-export type PageMeta = { tags: string[]; values: Record<string, unknown>; info: PageInfo };
+// `related`/`relatedSchemas` (#1972): the linked records the reader may read
+// (id, icon and title) and the properties their names and rollups are written
+// with; `values` then holds the rollups' results as well.
+export type PageMeta = { tags: string[]; values: Record<string, unknown>; info: PageInfo; related?: Record<string, Row[]>; relatedSchemas?: Record<string, Field[]> };
 // One property a saved template brings, as the "New page" dialog offers it
 // (#653, "template.properties"): `key` is what page.create's `properties`
 // takes – the property's id where the space has it, else the name of the
@@ -69,6 +98,10 @@ export type TemplatePropertyField = {
   type: PagePropertyType;
   options: string[];
   value: unknown;
+  // "relation": the database, and the names of the template's records.
+  relationPage?: string;
+  related?: Record<string, Row[]>;
+  relatedSchemas?: Record<string, Field[]>;
 };
 // Definitions and the tags of the pages one sees (in the bootstrap).
 export type WorkspaceTaxonomy = {
@@ -92,8 +125,17 @@ export type WorkspaceTaxonomy = {
 // workspace.
 export type PortableMeta = {
   tags?: { name: string; color?: string; icon?: string; space?: boolean }[];
-  properties?: { name: string; type: PagePropertyType; options?: string[]; value: unknown; space?: boolean }[];
+  properties?: PortableProperty[];
 };
+// A relation names its database by id and carries the ids of the records;
+// a rollup names its relation by name and has no value (#1972).
+export type PortableProperty = {
+  name: string;
+  type: PagePropertyType;
+  options?: string[];
+  value?: unknown;
+  space?: boolean;
+} & Pick<LinkConfig, "relationPage" | "showWithSubPages" | "rollupField" | "aggregate"> & { relation?: string };
 
 // ---- Scopes (#136) ----
 //
@@ -109,17 +151,12 @@ export const contextOf = <T extends { spaceId?: string | null }>(items: readonly
 
 export const cleanName = (name: string, max: number) => name.replace(new RegExp(String.raw`[\u0000-\u001f]`, "g"), " ").replace(/\s+/g, " ").trim().slice(0, max);
 // ---- Types only databases have (#853) ----
-// A page's "+ Eigenschaft" offers the page property types above; formulas,
-// relations and rollups belong to databases. The type search shows a hint
-// for them instead of an empty list. The words in the languages of the
+// A page's "+ Eigenschaft" offers the page property types above; formulas
+// belong to databases. The type search shows a hint for them instead of an
+// empty list. The words in the languages of the
 // interface (folded: lower case, without accents, Hangul in its letters).
 export const DATABASE_ONLY_TYPE_WORDS = [
-  // formula
   "formula", "formulas", "formel", "formeln", "formule", "formules", "formuła", "formuły", "формула", "формулы", "公式", "수식".normalize("NFKD"),
-  // relation
-  "relation", "relations", "relationen", "beziehung", "verknupfung", "relacja", "relacje", "relacao", "relacoes", "связь", "связи", "关系", "关联", "관계".normalize("NFKD"),
-  // rollup
-  "rollup", "rollups", "roll-up", "roll-ups", "cumul", "cumuls", "agregacao", "aggregation", "podsumowanie", "сводка", "汇总", "롤업".normalize("NFKD"),
 ] as const;
 export const foldTypeQuery = (text: string) =>
   text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLocaleLowerCase();
@@ -174,9 +211,12 @@ export function tagColorFrom(raw: z.JSONType | undefined): PageTagColor {
 }
 
 // The text of a value for search, frontmatter and lists; people by name.
+// The records of a relation are named by the same `people` (an id nobody
+// names is left out, never written as an id).
 export function propertyText<T>(def: Pick<PagePropertyDef, "type">, value: T, people?: (id: string) => string | undefined): string {
   if (value === null || value === undefined || value === "") return "";
   if (def.type === "checkbox") return value ? "true" : "false";
+  if (def.type === "relation") return (Array.isArray(value) ? value : [value]).map((v) => people?.(String(v)) ?? "").filter(Boolean).join(", ");
   if (Array.isArray(value)) return value.map((v) => propertyText({ type: "text" }, v)).filter(Boolean).join(", ");
   if ((def.type === "person" || def.type === "created_by" || def.type === "updated_by") && people) return people(String(value)) ?? "";
   return String(value);
@@ -243,7 +283,7 @@ export function propertyFilter(propertyId: string, type: PagePropertyType, raw: 
   // name:* and a bare name: → set; name:- and name:"" → empty.
   if (!quoted && (raw === "*" || raw === "")) return { propertyId, op: "has", value: "" };
   if ((!quoted && raw === "-") || (quoted && raw === "")) return { propertyId, op: "empty", value: "" };
-  if (type === "number" || type === "date" || type === "created_at" || type === "updated_at") {
+  if (type === "number" || type === "date" || type === "created_at" || type === "updated_at" || type === "rollup") {
     const range = /^(.+?)\.\.(.+)$/.exec(raw);
     if (range) return { propertyId, op: "between", value: range[1], to: range[2] };
     const cmp = /^(>=|<=|>|<|=)(.+)$/.exec(raw);
@@ -259,7 +299,9 @@ export function propertyFilter(propertyId: string, type: PagePropertyType, raw: 
 }
 
 // Whether a page's value passes a filter. `people` names a person id;
-// `me` is the searching person (for person:me).
+// `me` is the searching person (for person:me). A relation's records are
+// named by `people` as well; a rollup's value is its result as the reader
+// sees it (modules/documents/page-property-links.ts filterValue).
 export function matchesPropertyFilter(
   def: Pick<PagePropertyDef, "type">,
   value: z.JSONType | undefined,
@@ -299,6 +341,13 @@ export function matchesPropertyFilter(
       return fold(String(value)) === fold(filter.value);
     case "multiselect":
       return Array.isArray(value) && value.some((v) => fold(String(v)) === fold(filter.value));
+    case "rollup": {
+      const as = typeof value === "number" ? "number" : /^\d{4}-\d{2}-\d{2}/.test(String(value)) ? "date" : null;
+      if (as && matchesPropertyFilter({ type: as }, value, filter)) return true;
+      return as === null && filter.op === "eq" && fold(String(value)).includes(fold(filter.value));
+    }
+    case "relation":
+      return (Array.isArray(value) ? value : [value]).some((record) => fold(people(String(record)) ?? "").includes(fold(filter.value)));
     case "person":
     case "created_by":
     case "updated_by": {
@@ -336,9 +385,13 @@ export const COLLAPSE_AFTER = 4;
 export const SUMMARY_TAGS = 3,
   SUMMARY_TAGS_NARROW = 2;
 
-// The properties the bar lists: automatic ones and those with a value.
-export const visibleProperties = (defs: PagePropertyDef[], values: PageMeta["values"]) =>
-  defs.filter((def) => isComputedProperty(def.type) || !isEmptyValue(values[def.id]));
+// The properties the bar lists: automatic ones and those with a value, or in
+// `added` (chosen a moment ago). A rollup shows with its relation (#1972).
+export function visibleProperties(defs: PagePropertyDef[], values: PageMeta["values"], added: readonly string[] = []) {
+  const shown = (def: PagePropertyDef | undefined): boolean =>
+    !!def && (def.type === "rollup" ? shown(defs.find((d) => d.id === def.relationField && d.type === "relation")) : isInfoProperty(def.type) || !isEmptyValue(values[def.id]) || added.includes(def.id));
+  return defs.filter(shown);
+}
 
 // Whether the bar is collapsed: the person's choice (true/false) wins,
 // otherwise (null) collapsed when more than COLLAPSE_AFTER properties show.

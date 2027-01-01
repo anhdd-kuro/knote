@@ -317,6 +317,32 @@ input:is([type="checkbox"], [type="radio"]):focus-visible {
 html[data-modality="pointer"] :is(button, a, [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"], [role="button"]):focus-visible {
   outline: none !important;
 }
+/* The entry of a menu or list the arrow keys are on: the ring of the
+   buttons, inside its edge – the hover grey alone is hardly to be seen
+   (1.2:1). One rule for all of them; menus of real buttons without a style
+   of their own have the ring already. */
+html[data-modality="keyboard"] :is(
+    .dropdown-item[data-highlighted],
+    .fp-select-option.active,
+    .people-picker-option.active,
+    .move-target-option.active,
+    .code-language-option.active,
+    .palette-option.active,
+    .slash-menu-list > button[data-active="true"],
+    .reference-list button[data-active="true"],
+    .block-menu-item:focus-visible,
+    .ai-model-list [role="option"]:focus-visible,
+    .meeting-option:is(.active, :focus-visible),
+    .chat-suggest li.active,
+    .tag-picker-list li.active,
+    .viewer3d-menu button:focus-visible,
+    .wb-rack-table tbody tr:focus-visible,
+    .sheet-border[data-highlighted],
+    .os-shape[data-highlighted]
+  ) {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
 
 /* ---------- Text selection ----------
    Only meaningful text can be selected and copied: a long press on the tab
@@ -1445,8 +1471,10 @@ a.icon-button {
   padding: 5px;
   border-radius: var(--radius-control);
 }
-.tree-branch-bar .icon-button:hover {
-  background: var(--sidebar);
+@media (hover: hover) {
+  .tree-branch-bar .icon-button:hover {
+    background: var(--sidebar);
+  }
 }
 .tree-branch-path ol {
   display: flex;
@@ -1491,9 +1519,11 @@ a.icon-button {
 .tree-branch-path button {
   color: var(--secondary);
 }
-.tree-branch-path button:hover {
-  background: var(--sidebar);
-  color: var(--text);
+@media (hover: hover) {
+  .tree-branch-path button:hover {
+    background: var(--sidebar);
+    color: var(--text);
+  }
 }
 .tree-branch-path button:focus-visible,
 .tree-branch-bar .icon-button:focus-visible {
@@ -1690,9 +1720,26 @@ a.icon-button {
 .page-nav {
   cursor: pointer;
 }
+/* Rows outside the visible part of the sidebar are neither styled nor laid
+   out: with 1,500 pages open in the tree, every page switch worked through
+   21,000 elements. Such a row is cut off at its edge, and the margin leaves
+   room for what reaches over it: the guide lines, the fold arrow and Apple's
+   wider emoji. Safari knows no such margin, so its rows stay as they were; a
+   row that shows a drop line paints freely everywhere. */
+@supports (overflow-clip-margin: 6px) {
+  .sidebar .page-nav {
+    content-visibility: auto;
+    overflow-clip-margin: 6px;
+  }
+}
+.sidebar .page-nav.drop-before,
+.sidebar .page-nav.drop-after {
+  content-visibility: visible;
+}
 /* A long press opens the page menu instead of the system callout. */
 .page-nav,
-.favorite-nav {
+.favorite-nav,
+.space-toggle {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -1712,8 +1759,10 @@ a.icon-button {
   min-width: 0;
   font-size: var(--text-sidebar);
 }
-.page-nav-title:hover {
-  background: none;
+@media (hover: hover) {
+  .page-nav-title:hover {
+    background: none;
+  }
 }
 /* The title shortens itself; an emoji icon keeps its whole glyph (Apple's
    emoji are drawn a little larger than their box and were clipped). */
@@ -2246,8 +2295,10 @@ a.icon-button {
   overflow: hidden;
   transition: background-color var(--motion-fast) ease;
 }
+@media (hover: hover) {
 .recent-card:is(:hover, :focus-visible) {
   background: var(--hover);
+  }
 }
 .recent-illustration {
   height: 76px;
@@ -2393,6 +2444,10 @@ a.icon-button {
   border-bottom: 1px solid var(--border);
   gap: 12px;
   font-size: var(--text-md);
+  /* The widget lists every page of the workspace: as in the sidebar, only
+     the rows that show are worked out. 56px: the icon, the padding, the line. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 56px;
 }
 .page-row-icon {
   display: flex;
@@ -3270,10 +3325,15 @@ span.task-status-icon[data-status="done"]::after {
   font-weight: 500;
   white-space: nowrap;
 }
-.image-tools > button:hover,
 .image-tools > button[aria-expanded="true"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .image-tools > button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 @media (pointer: coarse) {
   .image-tools > button {
@@ -3495,9 +3555,11 @@ span.task-status-icon[data-status="done"]::after {
   visibility: visible;
   transition-delay: 0s;
 }
-.block-caption-add:hover {
-  color: var(--text);
-  background: var(--surface);
+@media (hover: hover) {
+  .block-caption-add:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
 }
 .block-caption-field {
   flex: 1;
@@ -3736,9 +3798,11 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   color: var(--muted);
   cursor: pointer;
 }
-.toggle-arrow:hover {
-  color: var(--text);
-  background: var(--surface);
+@media (hover: hover) {
+  .toggle-arrow:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
 }
 .toggle-arrow:focus-visible {
   outline: 2px solid var(--blue);
@@ -3823,10 +3887,15 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   width: 24px;
   height: 16px;
 }
-.table-handle:hover,
 .table-handle[aria-expanded="true"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .table-handle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .table-handle.selected {
   border-color: var(--blue);
@@ -3851,10 +3920,12 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 .table-add.column {
   width: 14px;
 }
-.table-add:hover {
-  background: var(--hover);
-  color: var(--text);
-  opacity: 1;
+@media (hover: hover) {
+  .table-add:hover {
+    background: var(--hover);
+    color: var(--text);
+    opacity: 1;
+  }
 }
 /* A selected row, column or block of cells: a clear accent outline. */
 .table-selection-outline {
@@ -3868,8 +3939,10 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   color: var(--blue);
   box-shadow: 0 2px 6px #1d1a1420;
 }
-.table-cells-button:hover {
-  background: var(--blue-light);
+@media (hover: hover) {
+  .table-cells-button:hover {
+    background: var(--blue-light);
+  }
 }
 @media (pointer: coarse) {
   /* Big enough for a finger, still on the edge. */
@@ -3892,6 +3965,27 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   .table-add.column {
     width: 20px;
   }
+  /* Their areas reach away from the table, not over the text of its cells.
+     The "+" bars have none: below is the next block's text (#52), at the
+     right the page's edge. */
+  .table-handle::after,
+  .table-cells-button::after {
+    content: "";
+    position: absolute;
+  }
+  .table-handle.row::after {
+    inset: -7px 7px -7px -23px;
+  }
+  /* The first row lies beside the handle of the whole table. */
+  .table-handle.row.first::after {
+    left: 0;
+  }
+  .table-handle.column::after {
+    inset: -23px -7px 7px;
+  }
+  .table-cells-button::after {
+    inset: -23px -11px 0;
+  }
 }
 .dropdown .dropdown-item.danger {
   color: var(--danger);
@@ -3899,14 +3993,16 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 .subpages {
   margin-top: 25px;
 }
-.subpages > button:not(.text-button) {
+.subpages > button:not(.text-button),
+.subpage-group-list > button {
   display: flex;
   justify-content: flex-start;
   width: 100%;
   padding: 9px 5px;
   gap: 10px;
 }
-.subpages > button:not(.text-button) > svg:last-child {
+.subpages > button:not(.text-button) > svg:last-child,
+.subpage-group-list > button > svg:last-child {
   margin-left: auto;
 }
 .subpages > .text-button {
@@ -3935,7 +4031,8 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 .record-subpages .subpages {
   margin-top: 0;
 }
-.record-subpages .record-subpage {
+.record-subpages .record-subpage,
+.linked-subpage {
   display: flex;
   align-items: center;
   width: 100%;
@@ -3945,11 +4042,50 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   text-decoration: none;
   border-radius: var(--radius-control);
 }
-.record-subpages .record-subpage:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .record-subpages .record-subpage:hover {
+    background: var(--hover);
+  }
 }
-.record-subpages .record-subpage > svg:last-child {
+.record-subpages .record-subpage > svg:last-child,
+.linked-subpage > svg:last-child {
+  flex: none;
   margin-left: auto;
+}
+.linked-subpage > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Linked records after the sub-pages (#2013, modules/documents/ui/linked-sub-pages.tsx):
+   one group per relation, each with a heading that folds it. */
+.subpage-group :is(h2, h3) {
+  margin: 0 0 4px;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.subpages > :not(.subpage-group) + .subpage-group,
+.subpage-group + .subpage-group {
+  margin-top: 12px;
+}
+.subpage-group .related-pages-toggle {
+  font-size: var(--text-md);
+}
+.subpage-group .related-pages-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subpage-group-list[hidden] {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .linked-subpage:hover {
+    background: var(--hover);
+  }
+}
+@media (pointer: coarse) {
+  .linked-subpage {
+    min-height: 44px;
+  }
 }
 /* Above the document (#449): directly below the properties; an empty
    list is only its "Add sub-page" action. */
@@ -4219,10 +4355,15 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
   box-shadow: none !important;
   font-size: 17px !important;
 }
-.compact-page-title:not([readonly]):hover,
 .compact-page-title:not([readonly]):focus {
   background: var(--hover);
   outline: none;
+}
+@media (hover: hover) {
+  .compact-page-title:not([readonly]):hover {
+    background: var(--hover);
+    outline: none;
+  }
 }
 .font-serif .compact-page-title {
   font-family: var(--font-page-serif);
@@ -4308,8 +4449,10 @@ aside[data-callout][data-callout-color="red"] { --callout: #e03131; }
 .data-table td:last-child {
   border-right: 0;
 }
-.data-table tbody tr:hover td {
-  background: var(--surface);
+@media (hover: hover) {
+  .data-table tbody tr:hover td {
+    background: var(--surface);
+  }
 }
 .title-cell {
   display: flex;
@@ -4716,10 +4859,12 @@ tr:hover .row-open,
   margin-bottom: 10px;
   gap: 10px;
 }
-.record-card:hover {
-  background: var(--bg);
-  border-color: #cdd6e4;
-  box-shadow: 0 4px 12px #17233908;
+@media (hover: hover) {
+  .record-card:hover {
+    background: var(--bg);
+    border-color: #cdd6e4;
+    box-shadow: 0 4px 12px #17233908;
+  }
 }
 .record-card > strong {
   font-size: var(--text-md);
@@ -4899,8 +5044,9 @@ tr:hover .row-open,
   display: grid;
   place-items: center;
   align-self: stretch;
+  /* The box is 14 px: the label around it takes the click (WCAG 2.5.8). */
+  min-width: 24px;
   margin: 0;
-  padding: 0 0 0 var(--space-1);
   cursor: pointer;
 }
 .calendar-tick input {
@@ -5367,9 +5513,11 @@ tr:hover .row-open,
   border-radius: var(--radius-sm);
   color: var(--secondary);
 }
-.calendar-add:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .calendar-add:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 @media (pointer: coarse) {
   .calendar-add {
@@ -5543,8 +5691,10 @@ tr:hover .row-open,
   background: color-mix(in srgb, #d9480f 16%, var(--bg));
   border-color: #d9480f;
 }
-.timeline-range.link-target:hover {
-  outline: 2px dashed var(--blue);
+@media (hover: hover) {
+  .timeline-range.link-target:hover {
+    outline: 2px dashed var(--blue);
+  }
 }
 .timeline-link-handle {
   top: 50%;
@@ -5983,8 +6133,10 @@ tr:hover .row-open,
   color: var(--secondary);
   font: var(--text-sm) var(--font-mono);
 }
-.admin-build a:hover code {
-  color: var(--blue);
+@media (hover: hover) {
+  .admin-build a:hover code {
+    color: var(--blue);
+  }
 }
 /* A newer release is available (modules/admin/update-check.ts). */
 .admin-page .admin-update {
@@ -6382,8 +6534,10 @@ label.corner-tile {
   opacity: 0;
   pointer-events: none;
 }
-.corner-tile:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .corner-tile:hover {
+    background: var(--hover);
+  }
 }
 .corner-tile[data-active="true"] {
   border-color: var(--blue);
@@ -6441,9 +6595,11 @@ label.corner-tile {
   color: var(--secondary);
   text-decoration: none;
 }
-.install-hint-link:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .install-hint-link:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .install-hint-link:focus-visible {
   outline: 2px solid var(--blue);
@@ -6748,8 +6904,10 @@ kbd.shortcut-badge {
   color: var(--blue);
   text-decoration: none;
 }
-.relation-links a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .relation-links a:hover {
+    text-decoration: underline;
+  }
 }
 /* A related record with an icon of its own (#190): the icon in front of
    the title; links without one stay as they were. */
@@ -6786,8 +6944,10 @@ kbd.shortcut-badge {
 a.cell-link {
   min-height: 24px;
 }
-.cell-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .cell-link:hover {
+    text-decoration: underline;
+  }
 }
 .cell-link:focus-visible {
   outline: 2px solid var(--blue);
@@ -6801,8 +6961,10 @@ a.cell-link {
   border-radius: var(--radius-control);
   color: var(--blue);
 }
-a.cell-link-icon:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  a.cell-link-icon:hover {
+    background: var(--hover);
+  }
 }
 .cell-link-icon:focus-visible {
   outline: 2px solid var(--blue);
@@ -6839,9 +7001,11 @@ a.cell-link-icon:hover {
   color: var(--muted);
   opacity: 0;
 }
-.link-cell-edit:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .link-cell-edit:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .link-cell-edit:focus-visible {
   opacity: 1;
@@ -6876,6 +7040,14 @@ td:hover .link-cell-edit,
   gap: 8px;
   align-items: baseline;
   font-size: var(--text-md);
+}
+.row-backlinks li > a {
+  padding-block: 3px;
+}
+@media (pointer: coarse) {
+  .row-backlinks li > a {
+    padding-block: 13px;
+  }
 }
 /* "Auf Whiteboards" of a record (#1072): the board's icon beside its name. */
 .on-whiteboards li {
@@ -7217,8 +7389,10 @@ td:hover .link-cell-edit,
   color: var(--blue);
   text-decoration: none;
 }
-.related-record-origin > a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .related-record-origin > a:hover {
+    text-decoration: underline;
+  }
 }
 .media-filters [role="radiogroup"] {
   display: flex;
@@ -7343,8 +7517,10 @@ td:hover .link-cell-edit,
   flex: 0 0 auto;
   color: var(--secondary);
 }
-.media-delete:hover {
-  color: var(--danger);
+@media (hover: hover) {
+  .media-delete:hover {
+    color: var(--danger);
+  }
 }
 /* Renaming (#1138): beside the trash, the free space before it. */
 .media-rename {
@@ -7437,9 +7613,16 @@ td:hover .link-cell-edit,
   cursor: pointer;
   outline: none;
 }
+.color-swatch[aria-checked="true"] {
+  border-color: currentcolor;
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
 .color-swatch[data-highlighted] {
   border-color: var(--blue);
   box-shadow: 0 0 0 1px var(--blue);
+}
+.color-swatch[aria-checked="true"][data-highlighted] {
+  box-shadow: inset 0 0 0 1px currentcolor, 0 0 0 1px var(--blue);
 }
 .color-swatches .color-swatch {
   font-size: var(--text-base);
@@ -7572,9 +7755,13 @@ mark[data-color],
   justify-content: center;
   border-radius: var(--radius-control);
 }
-.icon-grid button:hover,
 .icon-grid button[aria-selected="true"] {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .icon-grid button:hover {
+    background: var(--hover);
+  }
 }
 .link-card {
   margin: 12px 0;
@@ -7589,8 +7776,10 @@ mark[data-color],
   color: var(--text);
   text-decoration: none;
 }
-.link-card a:hover {
-  background: var(--surface);
+@media (hover: hover) {
+  .link-card a:hover {
+    background: var(--surface);
+  }
 }
 .link-card-text {
   display: flex;
@@ -7651,8 +7840,10 @@ mark[data-color],
   border-radius: var(--radius-md);
   color: var(--text);
 }
-.template-card:hover {
-  background: var(--surface);
+@media (hover: hover) {
+  .template-card:hover {
+    background: var(--surface);
+  }
 }
 .template-preview > .button {
   display: inline-block;
@@ -7786,9 +7977,11 @@ mark[data-color],
     border-color var(--motion-base) var(--ease-out),
     background-color var(--motion-base) var(--ease-out);
 }
-.template-grid > button:hover {
-  border-color: var(--blue);
-  background: var(--surface);
+@media (hover: hover) {
+  .template-grid > button:hover {
+    border-color: var(--blue);
+    background: var(--surface);
+  }
 }
 .template-grid small {
   color: var(--secondary);
@@ -8094,8 +8287,10 @@ mark[data-color],
   color: var(--secondary);
   font: var(--text-sm) var(--font-mono);
 }
-.about-version a:hover code {
-  color: var(--blue);
+@media (hover: hover) {
+  .about-version a:hover code {
+    color: var(--blue);
+  }
 }
 .about-link {
   color: var(--blue);
@@ -8491,9 +8686,15 @@ h2:has(> .row-title-editor) .row-title-icon {
   background: transparent;
   box-shadow: none;
 }
-.row-property:has(> .row-property-name) :is(.reminder-choice, .recurrence-choice, .record-repeat-choice) > .fp-select:is(:hover, :focus-within, .open) {
+.row-property:has(> .row-property-name) :is(.reminder-choice, .recurrence-choice, .record-repeat-choice) > .fp-select:is(:focus-within, .open) {
   border-color: transparent;
   background: var(--hover);
+}
+@media (hover: hover) {
+  .row-property:has(> .row-property-name) :is(.reminder-choice, .recurrence-choice, .record-repeat-choice) > .fp-select:hover {
+    border-color: transparent;
+    background: var(--hover);
+  }
 }
 .row-property:has(> .row-property-name) .reminder-choice > .fp-select {
   width: auto;
@@ -8542,10 +8743,14 @@ h2:has(> .row-title-editor) .row-title-icon {
   text-align: left;
   cursor: pointer;
 }
-button.record-value:hover,
-.record-value[aria-expanded="true"],
-.record-value-wrap.with-links:hover {
+.record-value[aria-expanded="true"] {
   background: var(--hover);
+}
+@media (hover: hover) {
+  button.record-value:hover,
+  .record-value-wrap.with-links:hover {
+    background: var(--hover);
+  }
 }
 button.record-value:focus-visible {
   outline: 2px solid var(--blue);
@@ -8613,8 +8818,10 @@ button.record-value:focus-visible {
 a.relation-chip {
   color: var(--text);
 }
-a.relation-chip:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  a.relation-chip:hover {
+    text-decoration-color: currentColor;
+  }
 }
 /* Beside the text the column is narrow: the names take a share of it. */
 .row-columns.properties-side .row-property:has(> .row-property-name) {
@@ -8854,6 +9061,89 @@ input:is([type="date"], [type="datetime-local"], [type="time"])::-webkit-date-an
 }
 .cell-checklist > input {
   margin-top: 5px;
+}
+.cell-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.cell-check-tick {
+  flex: none;
+  min-height: 30px;
+  margin: 0;
+}
+.cell-check-tick > input {
+  width: 16px;
+  height: 16px;
+}
+/* The text's copy in ::after gives the field its height, so a long item is
+   there in full. */
+.cell-check-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.cell-check-text::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+.cell-check-text::after,
+.cell-check-text > textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 30px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 20px;
+  /* Not a field's own: both break their lines at the same place. */
+  letter-spacing: inherit;
+  text-rendering: inherit;
+  overflow-wrap: anywhere;
+}
+.cell-check-text > textarea {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: inherit;
+  resize: none;
+  overflow: hidden;
+}
+@media (hover: hover) {
+  .cell-check-text > textarea:hover {
+    border-color: var(--border);
+  }
+}
+.cell-check-text > textarea:focus {
+  border-color: var(--blue);
+}
+/* 44 px to hit; 16 px letters, so iOS does not zoom into the field. */
+@media (pointer: coarse) {
+  .cell-check-item {
+    align-items: center;
+    gap: 0;
+  }
+  .cell-check-tick {
+    justify-content: center;
+    width: var(--control-touch);
+    height: var(--control-touch);
+  }
+  .cell-check-text::after,
+  .cell-check-text > textarea {
+    min-height: var(--control-touch);
+    padding-block: 11px;
+    font-size: var(--text-lg);
+  }
+  .cell-check-item .cell-check-remove {
+    width: var(--control-touch);
+    height: var(--control-touch);
+  }
 }
 .error {
   /* The danger tokens (#763), so the box follows the dark theme too. */
@@ -10032,8 +10322,10 @@ time.date-chip::before {
 .document-editor[contenteditable="true"] time.date-chip {
   cursor: pointer;
 }
+@media (hover: hover) {
 .document-editor[contenteditable="true"] time.date-chip:hover {
   background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
 }
 :is(.document-editor, .shared-rich-editor) time.date-chip.ProseMirror-selectednode {
   outline: 2px solid var(--blue);
@@ -10183,9 +10475,11 @@ time.date-chip::before {
   color: var(--text);
   font-weight: 500;
 }
-.document-outline li button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .document-outline li button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .document-outline li button[aria-current="location"] {
   border-left-color: var(--blue);
@@ -10243,10 +10537,15 @@ time.date-chip::before {
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
-.outline-toggle:hover,
 .outline-toggle.active {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .outline-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* While the list is open beside the text (.with-outline, only then) it has
    its own close button; the toggle would only peek out behind it. */
@@ -10530,9 +10829,13 @@ time.date-chip::before {
   color: var(--secondary);
   font-size: var(--text-sm);
 }
-.rich-text-mentions [aria-selected="true"],
-.rich-text-mentions [role="option"]:hover {
+.rich-text-mentions [aria-selected="true"] {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .rich-text-mentions [role="option"]:hover {
+    background: var(--hover);
+  }
 }
 .rich-text-mentions p {
   margin: 4px 6px;
@@ -10739,8 +11042,10 @@ body:has(.public-page:not(.public-wide) .public-embed) {
 .public-theme-toggle {
   border-radius: var(--radius-control);
 }
-.public-theme-toggle:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .public-theme-toggle:hover {
+    background: var(--hover);
+  }
 }
 .public-back {
   display: inline-block;
@@ -11012,11 +11317,17 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   flex-shrink: 0;
   max-width: none !important;
 }
-.column-resizer:hover,
 .column-resizer:focus {
   border-color: var(--blue);
   background: var(--blue-light);
   outline: 0;
+}
+@media (hover: hover) {
+  .column-resizer:hover {
+    border-color: var(--blue);
+    background: var(--blue-light);
+    outline: 0;
+  }
 }
 .bulk-toolbar {
   border: 1px solid var(--border);
@@ -11114,10 +11425,15 @@ body:has(.public-page:not(.public-wide) .public-embed) {
   border-radius: var(--radius-control);
   background: transparent;
 }
-.emoji-grid button:hover,
 .emoji-grid button[aria-pressed="true"] {
   background: var(--blue-light);
   border-color: var(--blue);
+}
+@media (hover: hover) {
+  .emoji-grid button:hover {
+    background: var(--blue-light);
+    border-color: var(--blue);
+  }
 }
 
 /* Whiteboards and notebooks edited through an edit link (#280,
@@ -11342,10 +11658,15 @@ body:has(.public-page:not(.public-wide) .public-embed) {
 .row-order-handle:active {
   cursor: grabbing;
 }
-.row-order-handle:hover,
 .row-order-handle:focus-visible {
   color: var(--blue);
   background: var(--blue-light);
+}
+@media (hover: hover) {
+  .row-order-handle:hover {
+    color: var(--blue);
+    background: var(--blue-light);
+  }
 }
 .order-drop-before {
   box-shadow: inset 0 3px var(--blue);
@@ -11388,10 +11709,15 @@ tr.order-drop-after > td {
 .row-property-sortable > .record-property-handle:active {
   cursor: grabbing;
 }
-.row-property-sortable > .record-property-handle:hover,
 .row-property-sortable > .record-property-handle:focus-visible {
   color: var(--blue);
   background: var(--blue-light);
+}
+@media (hover: hover) {
+  .row-property-sortable > .record-property-handle:hover {
+    color: var(--blue);
+    background: var(--blue-light);
+  }
 }
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .row-property-sortable > .record-property-handle {
@@ -11484,6 +11810,19 @@ tr.order-drop-after > td {
 .record-list-item .record-list-properties:empty {
   display: none;
 }
+/* Properties placed before the title (#2074). */
+.record-list-item > button:not(.row-order-handle):not(.row-timer):where(:has(> .record-list-before)) {
+  grid-template-columns: fit-content(35%) fit-content(45%) minmax(0, 1fr);
+}
+@media (min-width: 601px) {
+  .record-list-item > button:has(> .record-list-before):has(> .record-list-properties:empty) {
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  }
+}
+.record-list-item .record-list-before {
+  justify-content: flex-start;
+  justify-self: start;
+}
 /* A long text is shortened: at its full length it took the whole line, and
    the properties after it, a date for example, did not show (#1822). */
 .record-list-properties > span {
@@ -11526,6 +11865,9 @@ tr.order-drop-after > td {
 .record-list-sized .record-list-item > .record-list-body {
   grid-template-columns: minmax(0, var(--list-title-width)) minmax(0, 1fr);
 }
+.record-list-sized .record-list-item > button:not(.row-order-handle):not(.row-timer):where(:has(> .record-list-before)) {
+  grid-template-columns: fit-content(35%) minmax(0, var(--list-title-width)) minmax(0, 1fr);
+}
 .record-list-sized .record-list-item .record-list-properties {
   justify-content: flex-start;
   justify-self: start;
@@ -11545,11 +11887,16 @@ tr.order-drop-after > td {
 .record-list:not([data-title-edge]) > .list-title-resizer {
   display: none;
 }
-.record-list:hover > .list-title-resizer,
 .list-title-resizer:focus-visible,
 .list-title-resizer.dragging {
   border-color: var(--blue);
   outline: 0;
+}
+@media (hover: hover) {
+  .record-list:hover > .list-title-resizer {
+    border-color: var(--blue);
+    outline: 0;
+  }
 }
 /* Fingers: a wider handle, always hinted at. */
 @media (hover: none), (any-pointer: coarse) {
@@ -11813,11 +12160,17 @@ tr.order-drop-after > td {
 .chart-point {
   cursor: pointer;
 }
-.chart-point:hover,
 .chart-point:focus {
   opacity: 0.8;
   outline: 2px solid var(--blue);
   outline-offset: 2px;
+}
+@media (hover: hover) {
+  .chart-point:hover {
+    opacity: 0.8;
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
 }
 /* A dashboard's tile has its own title and frame: the chart gets the room. */
 .database-chart.in-tile {
@@ -11885,8 +12238,10 @@ tr.order-drop-after > td {
   justify-content: flex-end;
   text-align: right;
 }
-.chart-data button:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .chart-data button:hover {
+    color: var(--blue);
+  }
 }
 .chart-legend li {
   display: inline-flex;
@@ -11904,8 +12259,10 @@ tr.order-drop-after > td {
   border-radius: var(--radius-control);
   overflow-wrap: anywhere;
 }
-.chart-entry-list button:hover {
-  background: var(--surface);
+@media (hover: hover) {
+  .chart-entry-list button:hover {
+    background: var(--surface);
+  }
 }
 .chart-entry-list small {
   flex-shrink: 0;
@@ -11951,6 +12308,23 @@ tr.order-drop-after > td {
   margin: 0 auto;
   padding: 20px 28px 40px;
 }
+/* Two columns (#2073), one where the view is narrow (its own width: a split
+   view, a sidebar). modules/home/ui/use-masonry.ts fills them without gaps. */
+.database-feed.two-columns {
+  max-width: 1240px;
+  container-type: inline-size;
+}
+@container (min-width: 760px) {
+  .two-columns > .feed-entries {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 40px;
+    align-items: start;
+  }
+  .two-columns > .feed-entries > .feed-entry:nth-child(2) {
+    padding-top: 8px;
+  }
+}
 /* The count and "Alle einklappen / ausklappen" (#981). */
 .feed-count {
   font-size: var(--text-sm);
@@ -11960,9 +12334,11 @@ tr.order-drop-after > td {
   font-size: var(--text-sm);
   color: var(--secondary);
 }
-.feed-fold-all:hover,
-.feed-fold:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .feed-fold-all:hover,
+  .feed-fold:hover {
+    color: var(--blue);
+  }
 }
 /* A record's own toggle, at the right of its header. */
 .feed-fold {
@@ -12007,8 +12383,10 @@ tr.order-drop-after > td {
   padding: 0;
   overflow-wrap: anywhere;
 }
-.feed-entry-title button:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .feed-entry-title button:hover {
+    color: var(--blue);
+  }
 }
 .feed-properties {
   gap: 10px 22px;
@@ -12091,8 +12469,10 @@ tr.order-drop-after > td {
   color: var(--secondary);
   padding: 5px 0;
 }
-.feed-entry-footer button:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .feed-entry-footer button:hover {
+    color: var(--blue);
+  }
 }
 .feed-more {
   margin: 24px auto 0;
@@ -12281,9 +12661,13 @@ tr.order-drop-after > td {
 .math-block[role="button"] {
   cursor: pointer;
 }
-.math-inline[role="button"]:hover,
 .math-inline.ProseMirror-selectednode {
   background: var(--surface);
+}
+@media (hover: hover) {
+  .math-inline[role="button"]:hover {
+    background: var(--surface);
+  }
 }
 .math-inline:focus-visible,
 .math-block:focus-visible {
@@ -13170,8 +13554,10 @@ tr.order-drop-after > td {
   text-align: left;
   cursor: pointer;
 }
-.code-block-view .code-block-expand:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .code-block-view .code-block-expand:hover {
+    background: var(--hover);
+  }
 }
 .code-block-view .code-block-expand[hidden] {
   display: none;
@@ -13288,9 +13674,11 @@ tr.order-drop-after > td {
   font-size: var(--text-sm);
   cursor: pointer;
 }
-.diagram-tool:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--hover);
+@media (hover: hover) {
+  .diagram-tool:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--hover);
+  }
 }
 .diagram-tool:disabled {
   opacity: var(--disabled-opacity);
@@ -13429,6 +13817,19 @@ tr.order-drop-after > td {
 .page-content.with-block-room > .editor-wrapper > .document-writing-surface > .editor-content-holder {
   margin-left: calc(-1 * var(--block-editor-inset, 26px));
 }
+/* A record as a page of its own has a margin like a page: its text starts
+   under the title and "Inhalt", and only "+ ⠿" reach into the margin. The
+   dialog and the side panel clip and keep the gutter inside (above). */
+@media not (pointer: coarse) {
+  @container main (min-width: 768px) {
+    .page-content.record-full-page {
+      padding-inline: var(--block-gutter);
+    }
+    .record-page .row-document .block-editor-surface.with-block-handles {
+      margin-left: calc(-1 * var(--block-gutter));
+    }
+  }
+}
 .block-handle-layer {
   position: absolute;
   inset: 0;
@@ -13515,9 +13916,11 @@ tr.order-drop-after > td {
     opacity: 0;
   }
 }
-.document-block-add:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .document-block-add:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* The caret between two blocks without text (#261, ProseMirror's gap
    cursor): a blinking line as wide as a handle, in the colour of the text. */
@@ -13536,12 +13939,18 @@ tr.order-drop-after > td {
 .document-block-handle.hovered {
   opacity: 1;
 }
-.document-block-handle:hover,
 .document-block-handle:focus-visible,
 .document-block-handle.selected {
   opacity: 1;
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .document-block-handle:hover {
+    opacity: 1;
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .document-block-handle.selected {
   color: var(--blue);
@@ -13851,10 +14260,17 @@ details[data-heading] > summary {
   opacity: var(--disabled-opacity);
   cursor: default;
 }
-.block-menu-item:not(:disabled):is(:hover, :focus-visible) {
+.block-menu-item:not(:disabled):focus-visible {
   background: var(--hover);
   color: var(--text);
   outline: none;
+}
+@media (hover: hover) {
+  .block-menu-item:not(:disabled):hover {
+    background: var(--hover);
+    color: var(--text);
+    outline: none;
+  }
 }
 .block-menu-item[aria-checked="true"] {
   color: var(--text);
@@ -13928,8 +14344,10 @@ details[data-heading] > summary {
   cursor: pointer;
   transition: background var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
 }
-.document-block-pick:hover {
-  border-color: var(--blue);
+@media (hover: hover) {
+  .document-block-pick:hover {
+    border-color: var(--blue);
+  }
 }
 .document-block-pick.checked {
   background: var(--blue);
@@ -14480,8 +14898,10 @@ img.inline-comment-mark {
   font-size: 17px;
   transition: transform var(--motion-fast) var(--ease-out);
 }
-.reaction-picker button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .reaction-picker button:hover {
+    background: var(--hover);
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .reaction-picker button:hover {
@@ -14520,10 +14940,15 @@ img.inline-comment-mark {
   border-radius: var(--radius-control);
   cursor: pointer;
 }
-.comment-format-tools button[aria-pressed="true"],
-.comment-format-tools button:hover {
+.comment-format-tools button[aria-pressed="true"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .comment-format-tools button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .comment-format-tools button:focus-visible,
 .comment-mention-picker button:focus-visible {
@@ -15067,8 +15492,10 @@ img.inline-comment-mark {
     box-shadow var(--motion-base) var(--ease-out),
     background-color var(--motion-base) var(--ease-out);
 }
-.fp-select:hover {
-  border-color: color-mix(in srgb, var(--border) 60%, var(--muted));
+@media (hover: hover) {
+  .fp-select:hover {
+    border-color: color-mix(in srgb, var(--border) 60%, var(--muted));
+  }
 }
 .fp-select.disabled {
   opacity: 0.5;
@@ -15440,8 +15867,10 @@ textarea {
     border-color var(--motion-base) var(--ease-out),
     box-shadow var(--motion-base) var(--ease-out);
 }
+@media (hover: hover) {
 .record-card:hover {
   box-shadow: 0 6px 16px #1724390f;
+  }
 }
 /* Collapse arrows turn smoothly. */
 .group-toggle svg,
@@ -15659,9 +16088,11 @@ textarea {
   color: var(--muted);
   cursor: pointer;
 }
-.upload-placeholder-cancel:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .upload-placeholder-cancel:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .upload-placeholder-cancel:focus-visible {
   outline: 2px solid var(--blue);
@@ -15801,6 +16232,12 @@ textarea {
    usable – a tap ends the transition. */
 ::view-transition {
   pointer-events: none;
+}
+/* Only the main pane is a picture meanwhile. With the root captured as well,
+   the picture lay over the sidebar and the top bar: a press there reached
+   <html> instead of the button, and the click was lost (#1249). */
+html[data-view-transition="page"] {
+  view-transition-name: none;
 }
 html[data-view-transition="page"] .split-primary > .main-scroll {
   view-transition-name: fp-main;
@@ -15989,8 +16426,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
     border-color var(--motion-base) var(--ease-out),
     color var(--motion-base) var(--ease-out);
 }
-.multi-options .checkbox-label:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .multi-options .checkbox-label:hover {
+    background: var(--hover);
+  }
 }
 .multi-options .checkbox-label input {
   position: absolute;
@@ -16296,8 +16735,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   background: var(--blue);
   color: var(--on-accent);
 }
-.wb-toolbar .wb-plus-toggle:hover {
-  background: var(--accent-strong);
+@media (hover: hover) {
+  .wb-toolbar .wb-plus-toggle:hover {
+    background: var(--accent-strong);
+  }
 }
 .wb-toolbar .wb-plus-toggle.active {
   box-shadow: 0 0 0 3px var(--blue-light);
@@ -16325,8 +16766,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   border-radius: var(--radius-control);
   color: var(--secondary);
 }
-.wb-shape-menu .wb-draw-switch button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .wb-shape-menu .wb-draw-switch button:hover {
+    color: var(--text);
+  }
 }
 .wb-shape-menu .wb-draw-switch button.active {
   background: var(--bg);
@@ -16419,9 +16862,13 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   flex: 1;
   min-width: 0;
 }
-.wb-plus-grid button:hover,
 .wb-plus-grid button:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .wb-plus-grid button:hover {
+    background: var(--hover);
+  }
 }
 .wb-plus-grid button.active {
   background: var(--blue-light);
@@ -16471,8 +16918,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   box-shadow: var(--shadow);
   font-size: var(--text-md);
 }
-.wb-top-end .wb-moderation-toggle:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .wb-top-end .wb-moderation-toggle:hover {
+    background: var(--hover);
+  }
 }
 .wb-moderation-toggle.active {
   color: var(--blue);
@@ -16563,6 +17012,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 .wb-swatch.active {
   outline: 2px solid var(--blue);
   outline-offset: 1px;
+}
+/* With the bar's gap 24 px from one colour to the next (WCAG 2.5.8). */
+.wb-style-bar :is(.wb-swatch, .wb-own-color-button) {
+  margin: 1px;
 }
 .wb-editor {
   position: absolute;
@@ -16778,12 +17231,12 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
-:is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  a[href^="http"]:hover,
-:is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  :is(p, h1, h2, h3, h4) > a[href]:not([class], [data-page-link], [href*="#page="], [href^="/share/"]):hover {
-  text-decoration-color: var(--blue);
-  text-decoration-thickness: 2px;
+@media (hover: hover) {
+  :is(.document-editor, .shared-rich-editor, .inline-comment-panel) a[href^="http"]:hover,
+  :is(.document-editor, .shared-rich-editor, .inline-comment-panel) :is(p, h1, h2, h3, h4) > a[href]:not([class], [data-page-link], [href*="#page="], [href^="/share/"]):hover {
+    text-decoration-color: var(--blue);
+    text-decoration-thickness: 2px;
+  }
 }
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
   a[href^="http"]::after {
@@ -16815,7 +17268,7 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
    updated", query results, the heads of embeds, synced blocks), which draw
    the target's icon themselves: one icon, not two (#1104). */
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  :is(a[href*="#page="], a[href^="/share/"]):not(:where(.page-list, .query-block-results, .page-embed-head, .synced-block-bar, .whiteboard-embed-head) *) {
+  :is(a[href*="#page="], a[href^="/share/"]):not(:where(.page-list, .library-nav-block, .query-block-results, .page-embed-head, .synced-block-bar, .whiteboard-embed-head) *) {
   display: inline;
   padding: 1px 6px 1px 5px;
   border: 1px solid var(--border);
@@ -16830,13 +17283,15 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
     background-color 0.14s ease,
     border-color 0.14s ease;
 }
-:is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  :is(a[href*="#page="], a[href^="/share/"]):not(:where(.page-list, .query-block-results, .page-embed-head, .synced-block-bar, .whiteboard-embed-head) *):hover {
-  background: var(--blue-light);
-  border-color: color-mix(in srgb, var(--blue) 30%, transparent);
+@media (hover: hover) {
+  :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
+  :is(a[href*="#page="], a[href^="/share/"]):not(:where(.page-list, .library-nav-block, .query-block-results, .page-embed-head, .synced-block-bar, .whiteboard-embed-head) *):hover {
+    background: var(--blue-light);
+    border-color: color-mix(in srgb, var(--blue) 30%, transparent);
+  }
 }
 :is(.document-editor, .shared-rich-editor, .inline-comment-panel)
-  :is(a[href*="#page="], a[href^="/share/"]):not(:where(.page-list, .query-block-results, .page-embed-head, .synced-block-bar, .whiteboard-embed-head) *)::before {
+  :is(a[href*="#page="], a[href^="/share/"]):not(:where(.page-list, .library-nav-block, .query-block-results, .page-embed-head, .synced-block-bar, .whiteboard-embed-head) *)::before {
   content: "";
   display: inline-block;
   width: 0.85em;
@@ -17021,9 +17476,11 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   color: var(--muted);
   cursor: pointer;
 }
-.wb-comment-message-actions button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .wb-comment-message-actions button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .wb-comment-message.deleted p {
   font-style: italic;
@@ -17123,8 +17580,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   padding: 3px 6px;
   font-size: var(--text-sm);
 }
-.wb-timer button:hover {
-  background: #ffffff22;
+@media (hover: hover) {
+  .wb-timer button:hover {
+    background: #ffffff22;
+  }
 }
 .wb-timer.done {
   background: #e03131;
@@ -17500,7 +17959,6 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 .whiteboard.wb-layout-dock .wb-style-bar {
   left: calc(8px + var(--wb-inset-left)) !important;
   right: calc(8px + var(--wb-inset-right));
-  top: calc(56px + var(--wb-inset-top)) !important;
   /* Capped by the board: fit-content alone takes the one-row scroller's
      full length (its min-content), and the row could not scroll. */
   max-width: calc(100% - 16px - var(--wb-inset-left) - var(--wb-inset-right));
@@ -17509,14 +17967,29 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 }
 /* The selection's tools in one row that scrolls sideways (an arrow has
    colours, width, path, ends, dashes, link, copy, layers, lock, delete –
-   wrapped, that was four rows over the board). Targets stay 40 px; the
-   menus of its buttons (arrange, link, tags) hang from the bar itself, so
-   the scroller does not cut them off. */
+   wrapped, that was four rows over the board). Targets stay 40 px (44 px
+   by touch); the menus of its buttons (arrange, link, tags) hang from the
+   bar itself, so the scroller does not cut them off. */
 .wb-style-scroll {
   display: contents;
 }
 .whiteboard.wb-layout-dock .wb-style-bar {
+  flex-wrap: nowrap;
   padding: 2px;
+}
+/* Beside the scroller, always in view. */
+@media (pointer: coarse) {
+  .whiteboard.wb-layout-dock .wb-style-delete {
+    flex: none;
+    justify-content: center;
+    min-width: var(--control-touch);
+    min-height: var(--control-touch);
+    color: var(--danger);
+  }
+}
+/* Moved: it would cover the selection up there (placeDockBar). */
+.whiteboard.wb-layout-dock .wb-style-bar:not([data-moved]) {
+  top: calc(56px + var(--wb-inset-top)) !important;
 }
 .whiteboard.wb-layout-dock .wb-style-scroll {
   display: flex;
@@ -17535,21 +18008,21 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 .whiteboard.wb-layout-dock .wb-style-scroll > * {
   flex: none;
 }
-.whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch), .fp-select) {
+.whiteboard.wb-layout-dock .wb-style-scroll :is(button:not(.wb-swatch, .wb-own-color-button), .fp-select) {
   min-height: 40px;
   white-space: nowrap;
 }
-.whiteboard.wb-layout-dock .wb-style-scroll button:not(.wb-swatch) {
+.whiteboard.wb-layout-dock .wb-style-scroll button:not(.wb-swatch, .wb-own-color-button) {
   min-width: 40px;
   justify-content: center;
 }
-.whiteboard.wb-layout-dock .wb-style-scroll .wb-swatch {
+.whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button) {
   position: relative;
   width: 28px;
   height: 28px;
   margin: 6px;
 }
-.whiteboard.wb-layout-dock .wb-style-scroll .wb-swatch::after {
+.whiteboard.wb-layout-dock .wb-style-scroll :is(.wb-swatch, .wb-own-color-button)::after {
   content: "";
   position: absolute;
   inset: -7px;
@@ -18121,9 +18594,13 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
   font-size: var(--text-sm);
   text-align: left;
 }
-.vz-legend.vertical button:hover,
 .vz-legend.vertical button:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .vz-legend.vertical button:hover {
+    background: var(--hover);
+  }
 }
 .vz-legend.vertical span {
   min-width: 0;
@@ -18177,8 +18654,10 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
 .vz-table .data-table thead th:not(:first-child) {
   text-align: right;
 }
-.vz-table .data-table tbody tr:hover td {
-  background: transparent;
+@media (hover: hover) {
+  .vz-table .data-table tbody tr:hover td {
+    background: transparent;
+  }
 }
 .vz-table th[scope="row"] {
   font-weight: 450;
@@ -18313,9 +18792,11 @@ html[data-view-fade="page"] .split-primary > .main-scroll {
     background: none;
     color: var(--secondary);
   }
-  .settings-detail-actions .settings-refresh:hover {
-    background: var(--hover);
-    color: var(--text);
+  @media (hover: hover) {
+    .settings-detail-actions .settings-refresh:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
   }
 }
 
@@ -18658,8 +19139,10 @@ html.pointer-dragging .board-swimlanes .ungrouped-empty {
   color: var(--secondary);
   font-weight: 500;
 }
-.record-card .relation-links a:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .record-card .relation-links a:hover {
+    color: var(--text);
+  }
 }
 .relation-dot {
   display: none;
@@ -18859,9 +19342,11 @@ th[data-field-drop] {
 .journal-today.draft {
   border-style: dashed;
 }
-.journal-today:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
-  box-shadow: 0 10px 28px -12px #1d1a1433;
+@media (hover: hover) {
+  .journal-today:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
+    box-shadow: 0 10px 28px -12px #1d1a1433;
+  }
 }
 .journal-today-date {
   border-radius: 12px;
@@ -18944,8 +19429,10 @@ th[data-field-drop] {
   border-radius: 0;
   font-variant-numeric: tabular-nums;
 }
-.journal-month li button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .journal-month li button:hover {
+    background: var(--hover);
+  }
 }
 .journal-day-name {
   font-size: var(--text-base);
@@ -19045,6 +19532,10 @@ th[data-field-drop] {
 .journal-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+/* Only the streak or only the counts (#2015). */
+.journal-stats.half {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .journal-stat {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -19067,28 +19558,8 @@ th[data-field-drop] {
   font-size: var(--text-sm);
   color: var(--muted);
 }
-.journal-stat:first-child span {
+.journal-stat:has(svg) span {
   grid-column: 2;
-}
-.journal-heatmap > * {
-  width: 100%;
-  aspect-ratio: 1;
-  min-width: 0;
-  border-radius: 25%;
-  background: var(--hover);
-  padding: 0;
-  border: 0;
-}
-.journal-heatmap > .future {
-  background: transparent;
-}
-.journal-heatmap button.level-1 { background: color-mix(in srgb, var(--blue) 30%, var(--bg)); }
-.journal-heatmap button.level-2 { background: color-mix(in srgb, var(--blue) 52%, var(--bg)); }
-.journal-heatmap button.level-3 { background: color-mix(in srgb, var(--blue) 75%, var(--bg)); }
-.journal-heatmap button.level-4 { background: var(--blue); }
-.journal-heatmap button:hover {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
 }
 .journal-memories h2,
 .journal-trends h2,
@@ -19106,8 +19577,10 @@ th[data-field-drop] {
   background: var(--bg);
   transition: border-color var(--motion-base) var(--ease-out);
 }
-.journal-memory:hover {
-  border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
+@media (hover: hover) {
+  .journal-memory:hover {
+    border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
+  }
 }
 .journal-memory img {
   width: 56px;
@@ -19224,18 +19697,22 @@ th[data-field-drop] {
 .journal-calendar-grid .today {
   border-color: var(--blue);
 }
-.journal-calendar-grid button:hover {
-  border-color: var(--text);
+@media (hover: hover) {
+  .journal-calendar-grid button:hover {
+    border-color: var(--text);
+  }
 }
 /* A past day without an entry: a tap creates it (#743, as in the month
    picker, #288). */
 .journal-calendar-grid > button.can-create {
   color: var(--muted);
 }
-.journal-calendar-grid > button.can-create:hover {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-  color: var(--text);
+@media (hover: hover) {
+  .journal-calendar-grid > button.can-create:hover {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    color: var(--text);
+  }
 }
 .journal-day-name {
   min-width: 0;
@@ -19283,8 +19760,10 @@ th[data-field-drop] {
   filter: grayscale(0.85);
   opacity: 0.7;
 }
-.journal-scale button:not(:disabled):hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .journal-scale button:not(:disabled):hover {
+    background: var(--hover);
+  }
 }
 .journal-scale button[aria-pressed="true"] {
   background: var(--bg);
@@ -19465,8 +19944,10 @@ th[data-field-drop] {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
-.journal-preset:hover {
-  border-color: var(--blue);
+@media (hover: hover) {
+  .journal-preset:hover {
+    border-color: var(--blue);
+  }
 }
 .journal-preset span {
   color: var(--muted);
@@ -19586,10 +20067,6 @@ th[data-field-drop] {
 @container main (max-width: 700px) {
   .journal-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* Half a year on phones (whole weeks, so the rows stay aligned). */
-  .journal-heatmap > :nth-child(-n + 182) {
-    display: none;
   }
   .journal-trend {
     grid-template-columns: 1fr;
@@ -19825,10 +20302,12 @@ button.task-assignee {
   color: var(--secondary);
   white-space: nowrap;
 }
-.task-due-remove:hover,
-.date-clear:hover {
-  background: var(--hover);
-  color: var(--danger);
+@media (hover: hover) {
+  .task-due-remove:hover,
+  .date-clear:hover {
+    background: var(--hover);
+    color: var(--danger);
+  }
 }
 .date-clear {
   border: 1px solid var(--border);
@@ -19840,10 +20319,12 @@ button.task-assignee {
   align-items: center;
 }
 /* "Jetzt" (#904) adds, like "+ Uhrzeit": no red of "remove" on hover. */
-.date-time-add:hover,
-.date-now:hover {
-  color: var(--accent-strong);
-  background: var(--blue-light);
+@media (hover: hover) {
+  .date-time-add:hover,
+  .date-now:hover {
+    color: var(--accent-strong);
+    background: var(--blue-light);
+  }
 }
 /* A list of choices in a chip's panel (the date range of "Meine Aufgaben",
    "Gruppieren" of a database): full-width rows, the radio at the left, the
@@ -19868,8 +20349,10 @@ button.task-assignee {
   color: var(--text);
   cursor: pointer;
 }
-.chip-options > label:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .chip-options > label:hover {
+    background: var(--hover);
+  }
 }
 .chip-options > label[data-active="true"] {
   background: var(--blue-light);
@@ -19985,8 +20468,10 @@ button.task-assignee {
   background: var(--bg);
   font-size: var(--text-md);
 }
-.visited-list button:hover {
-  border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
+@media (hover: hover) {
+  .visited-list button:hover {
+    border-color: color-mix(in srgb, var(--blue) 35%, var(--border));
+  }
 }
 .visited-list span:not(.page-emoji) {
   overflow: hidden;
@@ -20034,8 +20519,10 @@ button.task-assignee {
   padding: 6px 8px;
   border-radius: var(--radius-control);
 }
-.readers-menu .reader:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .readers-menu .reader:hover {
+    background: var(--hover);
+  }
 }
 .readers-menu .reader-stale {
   padding: 1px 6px;
@@ -20387,15 +20874,23 @@ button.task-assignee {
 /* The rows of a long table that are not drawn (#1417,
    modules/ui/ui/virtual-rows.tsx): one empty row of their height (set on the
    cell, without padding or border). */
-.data-table tbody tr.virtual-spacer > td,
-.data-table tbody tr.virtual-spacer:hover > td {
+.data-table tbody tr.virtual-spacer > td {
   background: none;
+}
+@media (hover: hover) {
+  .data-table tbody tr.virtual-spacer:hover > td {
+    background: none;
+  }
 }
 /* Records of a large database still on their way: faint lines instead of
    an empty stretch. */
-.data-table tbody tr.virtual-spacer-loading > td,
-.data-table tbody tr.virtual-spacer-loading:hover > td {
+.data-table tbody tr.virtual-spacer-loading > td {
   background: repeating-linear-gradient(to bottom, transparent 0 18px, var(--row-stripe) 18px 28px, transparent 28px 45px);
+}
+@media (hover: hover) {
+  .data-table tbody tr.virtual-spacer-loading:hover > td {
+    background: repeating-linear-gradient(to bottom, transparent 0 18px, var(--row-stripe) 18px 28px, transparent 28px 45px);
+  }
 }
 /* A large database's records on their way (modules/databases/ui/row-window.ts). */
 .database-loading {
@@ -20436,10 +20931,12 @@ button.task-assignee {
   background: transparent;
   font-size: var(--text-base);
 }
-button.board-add-group:hover {
-  border-color: color-mix(in srgb, var(--blue) 40%, var(--border));
-  color: var(--blue);
-  background: var(--blue-light);
+@media (hover: hover) {
+  button.board-add-group:hover {
+    border-color: color-mix(in srgb, var(--blue) 40%, var(--border));
+    color: var(--blue);
+    background: var(--blue-light);
+  }
 }
 .board-add-group.open {
   flex-direction: column;
@@ -20508,10 +21005,12 @@ h2:hover > .block-reactions .block-reaction-add,
 h3:hover > .block-reactions .block-reaction-add {
   opacity: 0.7;
 }
-.block-reaction-add:hover {
-  opacity: 1;
-  color: var(--blue);
-  border-color: var(--blue);
+@media (hover: hover) {
+  .block-reaction-add:hover {
+    opacity: 1;
+    color: var(--blue);
+    border-color: var(--blue);
+  }
 }
 .block-reaction-picker {
   position: absolute;
@@ -20534,8 +21033,10 @@ h3:hover > .block-reactions .block-reaction-add {
   border-radius: var(--radius-control);
   font-size: 17px;
 }
-.block-reaction-picker button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .block-reaction-picker button:hover {
+    background: var(--hover);
+  }
 }
 h1 .block-reactions,
 h2 .block-reactions,
@@ -20609,8 +21110,10 @@ h3 .block-reactions {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
-.synced-choice:hover {
-  border-color: var(--blue);
+@media (hover: hover) {
+  .synced-choice:hover {
+    border-color: var(--blue);
+  }
 }
 .synced-choice strong {
   font-weight: 500;
@@ -20651,9 +21154,13 @@ h3 .block-reactions {
   border-radius: var(--radius-control);
   text-align: left;
 }
-.command-actions button:hover,
 .command-actions button.first {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .command-actions button:hover {
+    background: var(--hover);
+  }
 }
 .command-actions button svg {
   color: var(--secondary);
@@ -20786,11 +21293,21 @@ h3 .block-reactions {
 .graph-edge.parent {
   stroke-dasharray: 3 3;
 }
-.graph-edge.active {
+/* Relations: dash and dot, a little stronger and bent – told from a link
+   without its colour. */
+.graph-edge.relation {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 45%, transparent);
+  stroke-width: 1.6;
+  stroke-dasharray: 8 3 1.5 3;
+}
+/* A dot in focus: its lines and the dots they lead to stand out
+   ([data-lit], modules/documents/ui/page-graph.tsx). */
+.graph-edge[data-lit] {
   stroke: var(--blue);
   stroke-width: 1.8;
 }
-.graph-edge.dim {
+.graph-canvas[data-focus] .graph-edge:not([data-lit]) {
   opacity: 0.25;
 }
 .graph-node {
@@ -20808,8 +21325,99 @@ h3 .block-reactions {
 .graph-node.kind-whiteboard circle { fill: #2f9e62; }
 .graph-node.kind-journal circle { fill: #a45ad8; }
 .graph-node.kind-record circle { fill: #3b82c4; }
+/* Hundreds of dots: finer lines, and nothing fades one by one. */
+.graph-canvas.crowded .graph-edge:not([data-lit]) {
+  stroke: color-mix(in srgb, var(--text) 18%, transparent);
+  stroke-width: 0.8;
+}
+.graph-canvas.crowded :is(.graph-edge, .graph-node, circle) {
+  transition: none;
+}
 /* One dot per journal and month (#49): the journal's colour, ringed. */
 .graph-node.kind-journal-month circle { fill: #c9a4ea; stroke: #a45ad8; stroke-width: 2; }
+.graph-show .toolbar-chip,
+.toolbar-chip.graph-show {
+  max-width: 260px;
+}
+.graph-show .toolbar-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--secondary);
+}
+.graph-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.graph-limit {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--secondary);
+}
+.graph-places,
+.graph-places > [role="group"] {
+  display: grid;
+  gap: var(--space-2);
+}
+.graph-places {
+  gap: var(--space-3);
+  width: 100%;
+}
+.graph-places h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.graph-places p {
+  margin: 0;
+}
+.graph-places .graph-option {
+  display: flex;
+}
+.graph-places .graph-option input {
+  flex: none;
+}
+.graph-places .graph-option > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.graph-places .graph-option small {
+  margin-inline-start: var(--space-2);
+  color: var(--muted);
+}
+.graph-places [data-depth="1"] { padding-inline-start: 20px; }
+.graph-places [data-depth="2"] { padding-inline-start: 40px; }
+.graph-places [data-depth="3"] { padding-inline-start: 60px; }
+.graph-sheet-switches {
+  display: grid;
+  margin-bottom: var(--space-3);
+}
+.graph-days {
+  white-space: nowrap;
+}
+.graph-sheet .graph-option,
+.graph-sheet .graph-places > button {
+  min-height: 44px;
+}
+.graph-sheet .graph-days {
+  justify-content: space-between;
+}
+@media (pointer: coarse) {
+  .graph-toolbar .graph-option,
+  .graph-toolbar .toolbar-chip {
+    min-height: 44px;
+  }
+}
 .graph-days select {
   padding: 3px 6px;
   border: 1px solid var(--border);
@@ -20833,16 +21441,28 @@ h3 .block-reactions {
   stroke-width: 3px;
   pointer-events: none;
 }
-.graph-node.dim {
+.graph-node text.unlabelled {
+  display: none;
+}
+.graph-node[data-lit] text.unlabelled {
+  display: inline;
+}
+.graph-node.dim,
+.graph-canvas[data-focus] .graph-node:not([data-lit]) {
   opacity: 0.22;
 }
 .graph-node:focus-visible {
   outline: none;
 }
-.graph-node:focus-visible circle,
-.graph-node:hover circle {
+.graph-node:focus-visible circle {
   stroke: var(--text);
   stroke-width: 2.5;
+}
+@media (hover: hover) {
+  .graph-node:hover circle {
+    stroke: var(--text);
+    stroke-width: 2.5;
+  }
 }
 /* Unlinked mentions below the backlinks. */
 .unlinked-mentions {
@@ -20878,6 +21498,43 @@ h3 .block-reactions {
 .unlinked-mentions li .button {
   grid-column: 2;
   grid-row: 1 / span 2;
+}
+
+/* As links (#2011): one line each, the sentence as the link's title. */
+.unlinked-mentions .unlinked-links {
+  gap: 2px;
+}
+.unlinked-mentions .unlinked-links li {
+  padding: 2px 0;
+  border: 0;
+}
+.unlinked-mentions .unlinked-links li .button {
+  grid-row: 1;
+}
+/* In the text as a block (#2011): printed with it, without "Verlinken". */
+.page-list-view .unlinked-mentions {
+  margin: 0;
+}
+/* The text's own list rules (.document-editor ul > li) are not meant here. */
+.document-editor .page-list-view .unlinked-mentions ul {
+  padding: 0;
+}
+.document-editor .page-list-view .unlinked-mentions ul:not(.unlinked-links) > li {
+  padding: 8px 10px;
+}
+.document-editor .page-list-view .unlinked-mentions .unlinked-links > li {
+  padding: 2px 0;
+}
+.page-list-view .discovery-group-body {
+  padding-inline-start: 0;
+}
+@media print {
+  .page-list-view .unlinked-mentions {
+    display: block !important;
+  }
+  .page-list-view .unlinked-mentions .button {
+    display: none;
+  }
 }
 
 /* Voice notes (modules/transcription/ui/voice-recorder.tsx). */
@@ -20982,9 +21639,13 @@ h3 .block-reactions {
   padding: 8px;
   border-radius: var(--radius-control);
 }
-.notebook-audio-bar .icon-button:hover,
 .notebook-audio-bar .icon-button.active {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .notebook-audio-bar .icon-button:hover {
+    background: var(--hover);
+  }
 }
 .notebook-audio-bar .button {
   min-height: 32px;
@@ -21344,8 +22005,10 @@ h3 .block-reactions {
   color: inherit;
   font-size: var(--text-md);
 }
-.wb-presenting button:hover {
-  background: color-mix(in srgb, var(--bg) 30%, transparent);
+@media (hover: hover) {
+  .wb-presenting button:hover {
+    background: color-mix(in srgb, var(--bg) 30%, transparent);
+  }
 }
 .wb-row-card strong {
   white-space: normal;
@@ -21424,8 +22087,10 @@ h3 .block-reactions {
   overflow: hidden;
   background: var(--surface);
 }
-.wb-media-grid button:hover {
-  outline: 2px solid var(--blue);
+@media (hover: hover) {
+  .wb-media-grid button:hover {
+    outline: 2px solid var(--blue);
+  }
 }
 .wb-media-grid button.busy {
   opacity: 0.5;
@@ -21463,8 +22128,10 @@ h3 .block-reactions {
   aspect-ratio: 1;
   border-radius: var(--radius-control);
 }
-.wb-icon-grid button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .wb-icon-grid button:hover {
+    background: var(--hover);
+  }
 }
 
 /* Suggested changes (modules/document-model/suggestions.ts). */
@@ -21653,13 +22320,15 @@ h3 .block-reactions {
   height: 28px;
   border-radius: var(--radius-control);
 }
-.suggestion-actions button:first-child:hover {
-  background: color-mix(in srgb, #2f9e62 16%, transparent);
-  color: #1b7a43;
-}
-.suggestion-actions button:last-child:hover {
-  background: color-mix(in srgb, #d92d20 12%, transparent);
-  color: var(--danger);
+@media (hover: hover) {
+  .suggestion-actions button:first-child:hover {
+    background: color-mix(in srgb, #2f9e62 16%, transparent);
+    color: #1b7a43;
+  }
+  .suggestion-actions button:last-child:hover {
+    background: color-mix(in srgb, #d92d20 12%, transparent);
+    color: var(--danger);
+  }
 }
 
 /* Journal: today's page is in the trash. */
@@ -21907,6 +22576,11 @@ h3 .block-reactions {
 .text-menu-reactions button:hover {
   background: var(--hover);
 }
+@media (hover: hover) {
+  .text-menu-reactions :is(button, [role="menuitemcheckbox"]):hover {
+    background: var(--hover);
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .text-menu-reactions button:hover {
     transform: scale(1.15);
@@ -21933,9 +22607,11 @@ h3 .block-reactions {
   background: var(--blue-light);
   color: var(--blue);
 }
-.text-menu-format button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .text-menu-format button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* Cut, copy and paste on right click: a part of them can be unavailable
    (nothing selected, a read-only page, no clipboard to read). */
@@ -21943,9 +22619,11 @@ h3 .block-reactions {
   opacity: var(--disabled-opacity);
   cursor: default;
 }
-.text-menu-clipboard button[aria-disabled="true"]:hover {
-  background: none;
-  color: var(--secondary);
+@media (hover: hover) {
+  .text-menu-clipboard button[aria-disabled="true"]:hover {
+    background: none;
+    color: var(--secondary);
+  }
 }
 .text-menu-format button.active {
   color: var(--blue);
@@ -21985,7 +22663,7 @@ h3 .block-reactions {
   align-items: center;
   gap: 9px;
 }
-.text-menu-sub .text-menu-sub-item > span {
+.text-menu-sub .text-menu-sub-item > span:not(.text-menu-sub-check) {
   flex: 1;
 }
 /* The current entry keeps the body colour; its tick marks it. */
@@ -22020,9 +22698,11 @@ h3 .block-reactions {
   font-size: var(--text-fixed-md);
   color: var(--secondary);
 }
-.text-menu-actions button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .text-menu-actions button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* Calculating a selected expression: one row per result. */
 .text-menu-calc {
@@ -22045,9 +22725,11 @@ h3 .block-reactions {
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
-.text-menu-tasks button:disabled:hover {
-  background: none;
-  color: var(--secondary);
+@media (hover: hover) {
+  .text-menu-tasks button:disabled:hover {
+    background: none;
+    color: var(--secondary);
+  }
 }
 /* "Erledigte löschen" (#1052) deletes: in the danger colour. */
 .text-menu-tasks button.danger:not(:disabled) {
@@ -22068,9 +22750,11 @@ h3 .block-reactions {
   font-size: var(--text-sm);
   color: var(--muted);
 }
-.text-menu-calc button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .text-menu-calc button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* A calculation's row: inserting the result, and copying it at the end (#200 follow-up). */
 .text-menu-calc-row > button:first-child {
@@ -22317,9 +23001,11 @@ h3 .block-reactions {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.record-came-from > a:hover {
-  color: var(--text);
-  background: var(--hover);
+@media (hover: hover) {
+  .record-came-from > a:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
 }
 .modal-heading-actions .icon-button {
   width: 32px;
@@ -22327,8 +23013,10 @@ h3 .block-reactions {
   color: var(--secondary);
   border-radius: var(--radius-control);
 }
-.modal-heading-actions .icon-button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .modal-heading-actions .icon-button:hover {
+    color: var(--text);
+  }
 }
 .record-star.active {
   color: #d99a06;
@@ -22362,9 +23050,11 @@ h3 .block-reactions {
   opacity: 0;
   transition: opacity var(--motion-base) var(--ease-out);
 }
-.row-title-tools .text-button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .row-title-tools .text-button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .row-title-tools .row-icon-add,
 .row-detail:has(> h2:hover) .row-title-tools .text-button,
@@ -22380,16 +23070,18 @@ h3 .block-reactions {
 .row-cover {
   position: relative;
 }
-.row-cover .cover-change {
+/* On a page (#1959) and on a record the button shows on hover and for the
+   keyboard; always on touch screens. */
+:is(.page-cover, .row-cover) .cover-change {
   opacity: 0;
   transition: opacity var(--motion-base) var(--ease-out);
 }
-.row-cover:hover .cover-change,
-.row-cover .cover-change:focus-visible {
+:is(.page-cover, .row-cover):hover .cover-change,
+:is(.page-cover, .row-cover) .cover-change:focus-visible {
   opacity: 1;
 }
 @media (hover: none), (any-pointer: coarse) {
-  .row-cover .cover-change {
+  :is(.page-cover, .row-cover) .cover-change {
     opacity: 1;
   }
 }
@@ -22494,8 +23186,10 @@ h3 .block-reactions {
   white-space: nowrap;
   font-weight: 500;
 }
-.page-missing-reasons a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .page-missing-reasons a:hover {
+    text-decoration: underline;
+  }
 }
 @media (max-width: 640px) {
   .page-missing {
@@ -22522,10 +23216,15 @@ h3 .block-reactions {
   vertical-align: middle;
   cursor: pointer;
 }
-.language-switch:hover,
 .language-switch[data-state="open"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .language-switch:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .language-switch > span {
   font-size: var(--text-base);
@@ -22638,8 +23337,10 @@ h3 .block-reactions {
   color: var(--blue);
   text-decoration: none;
 }
-.login-browser a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .login-browser a:hover {
+    text-decoration: underline;
+  }
 }
 /* Legal notice and privacy policy of the operator (IMPRINT_URL, PRIVACY_URL). */
 .legal-footer {
@@ -22653,9 +23354,11 @@ h3 .block-reactions {
   color: var(--muted);
   text-decoration: none;
 }
-.legal-footer a:hover {
-  color: var(--text);
-  text-decoration: underline;
+@media (hover: hover) {
+  .legal-footer a:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
 }
 .login footer .legal-footer {
   padding: 0;
@@ -22742,10 +23445,12 @@ h3 .block-reactions {
     border-color var(--motion-base) var(--ease-out),
     box-shadow var(--motion-base) var(--ease-out);
 }
-.pdf-card:hover,
-.pdf-block:has(> canvas):hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-  box-shadow: 0 6px 18px #1724390f;
+@media (hover: hover) {
+  .pdf-card:hover,
+  .pdf-block:has(> canvas):hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    box-shadow: 0 6px 18px #1724390f;
+  }
 }
 .pdf-block.is-selected .pdf-card {
   outline: 2px solid var(--blue);
@@ -22809,10 +23514,12 @@ h3 .block-reactions {
 .model-block:is([data-title$=".dxf" i], [data-title$=".dwg" i]) > a:not(.model-card)::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M232,56H72V40a8,8,0,0,0-8-8H48A32,32,0,0,0,16,64V176a32,32,0,0,0,32,32H232a8,8,0,0,0,8-8V64A8,8,0,0,0,232,56ZM32,64A16,16,0,0,1,48,48h8v96H48a31.82,31.82,0,0,0-16,4.29ZM224,192H48a16,16,0,0,1,0-32H64a8,8,0,0,0,8-8V72H224ZM104,136a8,8,0,0,0,0,16h16v8a8,8,0,0,0,16,0v-8h24v8a8,8,0,0,0,16,0v-8h16a8,8,0,0,0,0-16H176V120h16a8,8,0,0,0,0-16H176V96a8,8,0,0,0-16,0v8H136V96a8,8,0,0,0-16,0v8H104a8,8,0,0,0,0,16h16v16Zm32-16h24v16H136Z'/%3E%3C/svg%3E");
 }
-.model-card:hover,
-.model-block > a:not(.model-card):hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-  box-shadow: 0 6px 18px #1724390f;
+@media (hover: hover) {
+  .model-card:hover,
+  .model-block > a:not(.model-card):hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    box-shadow: 0 6px 18px #1724390f;
+  }
 }
 .model-block.is-selected .model-card {
   outline: 2px solid var(--blue);
@@ -22858,8 +23565,10 @@ h3 .block-reactions {
   /* Phosphor's file-html, as a mask so it takes the accent colour. */
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M216,120V88a8,8,0,0,0-2.34-5.66l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40v80a8,8,0,0,0,16,0V40h88V88a8,8,0,0,0,8,8h48v24a8,8,0,0,0,16,0ZM160,51.31,188.69,80H160ZM68,160v48a8,8,0,0,1-16,0V192H32v16a8,8,0,0,1-16,0V160a8,8,0,0,1,16,0v16H52V160a8,8,0,0,1,16,0Zm56,0a8,8,0,0,1-8,8h-8v40a8,8,0,0,1-16,0V168H84a8,8,0,0,1,0-16h32A8,8,0,0,1,124,160Zm72,0v48a8,8,0,0,1-16,0V184l-9.6,12.8a8,8,0,0,1-12.8,0L148,184v24a8,8,0,0,1-16,0V160a8,8,0,0,1,14.4-4.8L164,178.67l17.6-23.47A8,8,0,0,1,196,160Zm56,48a8,8,0,0,1-8,8H216a8,8,0,0,1-8-8V160a8,8,0,0,1,16,0v40h20A8,8,0,0,1,252,208Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.html-block > a:not(.model-card):hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+@media (hover: hover) {
+  .html-block > a:not(.model-card):hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+  }
 }
 .html-block.is-selected .model-card {
   outline: 2px solid var(--blue);
@@ -22899,8 +23608,10 @@ h3 .block-reactions {
 .sheet-block[data-title$=".csv" i] > a:not(.model-card, .office-card-edit)::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M48,180c0,11,7.18,20,16,20a14.24,14.24,0,0,0,10.22-4.66A8,8,0,0,1,85.78,206.4,30.06,30.06,0,0,1,64,216c-17.65,0-32-16.15-32-36s14.35-36,32-36a30.06,30.06,0,0,1,21.78,9.6,8,8,0,0,1-11.56,11.06A14.24,14.24,0,0,0,64,160C55.18,160,48,169,48,180Zm79.6-8.69c-4-1.16-8.14-2.35-10.45-3.84-1.25-.81-1.23-1-1.12-1.9a4.57,4.57,0,0,1,2-3.67c4.6-3.12,15.34-1.73,19.82-.56A8,8,0,0,0,142,145.86c-2.12-.55-21-5.22-32.84,2.76a20.58,20.58,0,0,0-9,14.95c-2,15.88,13.65,20.41,23,23.11,12.06,3.49,13.12,4.92,12.78,7.59-.31,2.41-1.26,3.34-2.14,3.93-4.6,3.06-15.17,1.56-19.55.36A8,8,0,0,0,109.94,214a61.34,61.34,0,0,0,15.19,2c5.82,0,12.3-1,17.49-4.46a20.82,20.82,0,0,0,9.19-15.23C154,179,137.49,174.17,127.6,171.31Zm83.09-26.84a8,8,0,0,0-10.23,4.84L188,184.21l-12.47-34.9a8,8,0,0,0-15.07,5.38l20,56a8,8,0,0,0,15.07,0l20-56A8,8,0,0,0,210.69,144.47ZM216,88v24a8,8,0,0,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88Zm-27.31-8L160,51.31V80Z'/%3E%3C/svg%3E");
 }
-.sheet-block > a:not(.model-card, .office-card-edit):hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+@media (hover: hover) {
+  .sheet-block > a:not(.model-card, .office-card-edit):hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+  }
 }
 .sheet-block.is-selected .model-card {
   outline: 2px solid var(--blue);
@@ -22941,8 +23652,10 @@ h3 .block-reactions {
 .office-block:is([data-title$=".pptx" i], [data-title$=".odp" i], [data-title$=".ppt" i]) > a:not(.model-card, .office-card-edit)::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M224,152a8,8,0,0,1-8,8H204v48a8,8,0,0,1-16,0V160H176a8,8,0,0,1,0-16h40A8,8,0,0,1,224,152ZM92,172a28,28,0,0,1-28,28H56v8a8,8,0,0,1-16,0V152a8,8,0,0,1,8-8H64A28,28,0,0,1,92,172Zm-16,0a12,12,0,0,0-12-12H56v24h8A12,12,0,0,0,76,172Zm84,0a28,28,0,0,1-28,28h-8v8a8,8,0,0,1-16,0V152a8,8,0,0,1,8-8h16A28,28,0,0,1,160,172Zm-16,0a12,12,0,0,0-12-12h-8v24h8A12,12,0,0,0,144,172ZM40,112V40A16,16,0,0,1,56,24h96a8,8,0,0,1,5.66,2.34l56,56A8,8,0,0,1,216,88v24a8,8,0,0,1-16,0V96H152a8,8,0,0,1-8-8V40H56v72a8,8,0,0,1-16,0ZM160,80h28.69L160,51.31Z'/%3E%3C/svg%3E");
 }
-.office-block > a:not(.model-card, .office-card-edit):hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+@media (hover: hover) {
+  .office-block > a:not(.model-card, .office-card-edit):hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+  }
 }
 .office-block.is-selected .model-card {
   outline: 2px solid var(--blue);
@@ -22958,9 +23671,11 @@ h3 .block-reactions {
   font-size: var(--text-sm);
   cursor: pointer;
 }
-.file-preview-button:hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-  color: var(--text);
+@media (hover: hover) {
+  .file-preview-button:hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    color: var(--text);
+  }
 }
 .file-preview-button:focus-visible {
   outline: 2px solid var(--blue);
@@ -23119,11 +23834,13 @@ h3 .block-reactions {
 }
 /* A swatch keeps its colour under the pointer and the pen (#404: it turned
    grey, which looked like picking grey); hover is a ring instead. */
-.annotator-tools .annotator-color:hover:not(:disabled) {
-  background: var(--swatch);
-  box-shadow:
+@media (hover: hover) {
+  .annotator-tools .annotator-color:hover:not(:disabled) {
+    background: var(--swatch);
+    box-shadow:
     inset 0 0 0 1px rgba(0, 0, 0, 0.15),
     0 0 0 2px var(--border);
+  }
 }
 .annotator-tools .annotator-color.active {
   background: var(--swatch);
@@ -23354,8 +24071,10 @@ h3 .block-reactions {
   border-radius: var(--radius-control);
   color: inherit;
 }
-.ink-selection-bar button:hover {
-  background: #ffffff1f;
+@media (hover: hover) {
+  .ink-selection-bar button:hover {
+    background: #ffffff1f;
+  }
 }
 .ink-selection-hint {
   display: grid;
@@ -23380,6 +24099,33 @@ h3 .block-reactions {
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   z-index: 2;
+}
+/* The bar's tools scroll sideways, Delete beside them stays in view. Up to
+   the bar's edges, so a focus ring is not cut off. */
+.ink-bar-scroll {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: -4px 0 -4px -4px;
+  padding: 4px 0 4px 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.ink-bar-scroll::-webkit-scrollbar {
+  display: none;
+}
+.ink-bar-scroll > * {
+  flex: none;
+}
+@media (pointer: coarse) {
+  .ink-selection-bar .ink-bar-delete {
+    flex: none;
+    width: var(--control-touch);
+    height: var(--control-touch);
+    color: var(--paint-red-75);
+  }
 }
 .ink-selection-bar button:disabled {
   opacity: var(--disabled-opacity);
@@ -23606,9 +24352,11 @@ h3 .block-reactions {
   border-radius: var(--radius-control);
   color: var(--ink-bar-fg);
 }
-.ink-toolbar button:hover:not(:disabled) {
-  background: var(--ink-bar-hover);
-  color: var(--ink-bar-strong);
+@media (hover: hover) {
+  .ink-toolbar button:hover:not(:disabled) {
+    background: var(--ink-bar-hover);
+    color: var(--ink-bar-strong);
+  }
 }
 .ink-toolbar button.active {
   background: var(--ink-bar-active-bg);
@@ -23646,8 +24394,10 @@ h3 .block-reactions {
   background: #f6f4ef;
   box-shadow: inset 0 0 0 1px #0002;
 }
-.ink-toolbar .ink-preset:hover:not(:disabled) {
-  background: #fff;
+@media (hover: hover) {
+  .ink-toolbar .ink-preset:hover:not(:disabled) {
+    background: #fff;
+  }
 }
 .ink-toolbar .ink-preset.active {
   background: #fff;
@@ -23792,8 +24542,10 @@ h3 .block-reactions {
   text-align: left;
   color: var(--text);
 }
-.ink-toolbar .ink-versions button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .ink-toolbar .ink-versions button:hover {
+    background: var(--hover);
+  }
 }
 .ink-versions span {
   font-size: var(--text-sm);
@@ -23968,9 +24720,11 @@ h3 .block-reactions {
   font-size: var(--text-lg);
   color: var(--secondary);
 }
-.plot-zoom button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .plot-zoom button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .plot-controls {
   display: flex;
@@ -24024,9 +24778,11 @@ h3 .block-reactions {
   font-size: var(--text-md);
   color: var(--secondary);
 }
-.plot-controls button:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .plot-controls button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* The analysis of a function (modules/math/math-analysis.ts): f′ dashed, f″
    dotted, marked points, the hatched area; the options below its input. */
@@ -24250,9 +25006,13 @@ h3 .block-reactions {
   padding: 8px 12px;
   text-align: left;
 }
-.citation-results button:hover,
 .citation-results button:focus-visible {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .citation-results button:hover {
+    background: var(--hover);
+  }
 }
 .citation-results button span {
   color: var(--muted);
@@ -24414,8 +25174,10 @@ h3 .block-reactions {
 .tree-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
-.tree-toggle:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .tree-toggle:hover {
+    background: var(--hover);
+  }
 }
 .progress-track {
   display: inline-block;
@@ -24784,10 +25546,15 @@ h3 .block-reactions {
   -webkit-user-select: none;
   user-select: none;
 }
-.sprint-row-handle:hover,
 .sprint-row-handle:focus-visible {
   color: var(--blue);
   background: var(--blue-light);
+}
+@media (hover: hover) {
+  .sprint-row-handle:hover {
+    color: var(--blue);
+    background: var(--blue-light);
+  }
 }
 @media (pointer: coarse) {
   .sprint-row-handle {
@@ -24817,8 +25584,10 @@ h3 .block-reactions {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sprint-row-title:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .sprint-row-title:hover {
+    text-decoration: underline;
+  }
 }
 .sprint-row-status,
 .sprint-row-person {
@@ -25010,8 +25779,10 @@ h3 .block-reactions {
   cursor: pointer;
   transition: border-color var(--motion-base), background var(--motion-base);
 }
-.view-type-card:hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+@media (hover: hover) {
+  .view-type-card:hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+  }
 }
 .view-type-card[data-active="true"] {
   border-color: var(--blue);
@@ -26253,9 +27024,13 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   font-weight: 500;
   letter-spacing: 0;
 }
-.login-footer .language-switch:hover,
 .login-footer .language-switch[data-state="open"] {
   border-color: var(--border);
+}
+@media (hover: hover) {
+  .login-footer .language-switch:hover {
+    border-color: var(--border);
+  }
 }
 @media (max-width: 700px) {
   .login footer.login-footer {
@@ -26523,6 +27298,8 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
   content: none;
 }
 .document-editor sup.footnote-ref.ProseMirror-selectednode,
+.document-editor sup.meeting-cite.ProseMirror-selectednode,
+.document-editor sup.meeting-cite:focus-visible,
 .document-editor sup.footnote-ref:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 1px;
@@ -26577,8 +27354,10 @@ html:not(.keyboard-docked) body:has(.app-shell.focus-mode) .toast {
 .document-editor .footnotes .footnote-text[role="button"] {
   cursor: text;
 }
-.document-editor[contenteditable="true"] .footnotes .footnote-text[role="button"]:hover {
-  text-decoration: underline dotted;
+@media (hover: hover) {
+  .document-editor[contenteditable="true"] .footnotes .footnote-text[role="button"]:hover {
+    text-decoration: underline dotted;
+  }
 }
 .document-editor .footnote-back {
   padding: 0 4px;
@@ -26843,8 +27622,10 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
 .title-hint-chip svg {
   color: var(--blue);
 }
-.title-hint-chip:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .title-hint-chip:hover {
+    background: var(--hover);
+  }
 }
 .title-hint-close {
   border: 0;
@@ -26853,9 +27634,11 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   color: var(--muted);
   cursor: pointer;
 }
-.title-hint-close:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .title-hint-close:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 /* A record's: below its title in the dialog, the dock or as a page. */
 .record-title-suggest {
@@ -27248,9 +28031,11 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
 [dir="rtl"] .related-pages-toggle[aria-expanded="false"] .page-properties-caret {
   transform: scaleX(-1);
 }
-.related-pages-toggle:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .related-pages-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .related-pages-toggle:focus-visible {
   outline: 2px solid var(--blue);
@@ -27269,14 +28054,39 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
     min-height: 44px;
   }
 }
-.related-pages.foldable ul[hidden] {
+:is(.related-pages-body, .discovery-group-body)[hidden] {
   display: none;
 }
 /* Printed: the list in full. */
 @media print {
-  .related-pages.foldable ul[hidden] {
-    display: grid;
+  :is(.related-pages-body, .discovery-group-body)[hidden] {
+    display: block;
   }
+}
+/* The entries in groups by space or database (#2011,
+   modules/documents/ui/discovery-groups.tsx): each folds like the list around it,
+   its entries set in below its name. */
+.discovery-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.discovery-group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.discovery-group-body {
+  padding-inline-start: 19px;
+}
+/* A record's lists below its content instead of its properties (#2011). */
+.record-lists-bottom {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.record-lists-bottom:empty {
+  display: none;
 }
 /* Below a page (#1201): "Verwandte Seiten · 3" and "Verlinkt von · 4" fold
    with the same chevron, in the look of "Nicht verlinkte Erwähnungen"
@@ -27287,8 +28097,10 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   font-weight: 600;
   color: var(--secondary);
 }
-.backlinks .related-pages-toggle:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .backlinks .related-pages-toggle:hover {
+    color: var(--text);
+  }
 }
 .backlinks .related-pages-label {
   font-weight: inherit;
@@ -27330,8 +28142,10 @@ aside[data-callout][data-callout-icon]:is([dir="rtl"], [dir="rtl"] :not([dir="lt
   border-radius: var(--radius-control);
   font-size: var(--text-md);
 }
-.related-page:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .related-page:hover {
+    background: var(--hover);
+  }
 }
 .related-page > svg {
   flex-shrink: 0;
@@ -28036,10 +28850,15 @@ td.ai-filled {
   color: var(--muted);
   margin-right: -3px;
 }
-.toolbar-chip:hover,
 .toolbar-chip.open {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .toolbar-chip:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .toolbar-chip.active {
   color: var(--blue);
@@ -28114,10 +28933,14 @@ td.ai-filled {
   background: var(--surface);
   border-color: var(--border);
 }
-.database-toolbar .toolbar-chip.active:hover,
-.database-toolbar .toolbar-chip.active.open,
-.database-tab-tools .toolbar-chip.active:hover {
+.database-toolbar .toolbar-chip.active.open {
   background: var(--hover);
+}
+@media (hover: hover) {
+  .database-toolbar .toolbar-chip.active:hover,
+  .database-tab-tools .toolbar-chip.active:hover {
+    background: var(--hover);
+  }
 }
 .toolbar-chip-icon {
   width: var(--control-sm);
@@ -28270,8 +29093,10 @@ td.ai-filled {
   display: inline-flex;
   padding-right: 3px;
 }
-.toolbar-chip-search:hover {
-  background: var(--bg);
+@media (hover: hover) {
+  .toolbar-chip-search:hover {
+    background: var(--bg);
+  }
 }
 .toolbar-chip-search:focus-within {
   border-color: var(--blue);
@@ -28444,9 +29269,11 @@ td.ai-filled {
   padding: 4px 0;
   font-size: var(--text-sm);
 }
-.chip-panel-actions .text-button:hover {
-  background: none;
-  color: var(--text);
+@media (hover: hover) {
+  .chip-panel-actions .text-button:hover {
+    background: none;
+    color: var(--text);
+  }
 }
 .chip-panel-status {
   margin: 0;
@@ -28515,8 +29342,10 @@ td.ai-filled {
   z-index: 3;
   background: var(--surface);
 }
-.data-table tbody tr:hover td.sticky-col {
-  background: var(--surface);
+@media (hover: hover) {
+  .data-table tbody tr:hover td.sticky-col {
+    background: var(--surface);
+  }
 }
 .configurable-table .row-selected td.sticky-col {
   background: var(--blue-light);
@@ -28785,9 +29614,11 @@ td.ai-filled {
   text-align: left;
   border-radius: var(--radius-control);
 }
-.row-title-link:hover {
-  background: none;
-  color: var(--blue);
+@media (hover: hover) {
+  .row-title-link:hover {
+    background: none;
+    color: var(--blue);
+  }
 }
 .row-title-text {
   overflow: hidden;
@@ -28813,8 +29644,10 @@ tr:hover .row-open-mark,
   display: inline-flex;
   color: var(--muted);
 }
-.row-title-link:hover .row-content-mark {
-  color: inherit;
+@media (hover: hover) {
+  .row-title-link:hover .row-content-mark {
+    color: inherit;
+  }
 }
 /* "Zellen umbrechen" (#638, view.wrapCells, also in linked databases and
    published tables): every cell shows its whole content – text wraps and
@@ -28891,8 +29724,10 @@ tr:hover .row-open-mark,
   height: 100%;
   object-fit: cover;
 }
-.file-thumbs .file-thumb:hover {
-  border-color: var(--focus-border);
+@media (hover: hover) {
+  .file-thumbs .file-thumb:hover {
+    border-color: var(--focus-border);
+  }
 }
 .file-thumbs .file-thumb:focus-visible {
   outline: 2px solid var(--blue);
@@ -29117,6 +29952,29 @@ tr:hover .row-open-mark,
   font-size: var(--text-display-42);
   color: var(--text);
 }
+/* Metric tiles beside each other are equally high (#1999): a line stays one
+   line, and one without a target or a source keeps the room where another
+   tile has them. */
+@media (min-width: 768px) {
+  .type-number .dashboard-value {
+    min-height: calc(2.6rem * 1.05);
+  }
+  .type-number .dashboard-number > small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dashboard-grid:has(.type-number .dashboard-muted) .type-number .dashboard-number:not(:has(.dashboard-muted))::before,
+  .dashboard-grid:has(.type-number .dashboard-progress) .type-number .dashboard-number:not(:has(.dashboard-progress))::after {
+    order: 1;
+    content: "\a0";
+    font-size: var(--text-sm);
+  }
+  /* The bar of a target (8 px) and the gap below it. */
+  .dashboard-grid:has(.type-number .dashboard-progress) .type-number .dashboard-number:not(:has(.dashboard-progress))::after {
+    padding-top: 14px;
+  }
+}
 .dashboard-value svg {
   color: var(--signal);
 }
@@ -29162,8 +30020,10 @@ tr:hover .row-open-mark,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dashboard-list a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .dashboard-list a:hover {
+    text-decoration: underline;
+  }
 }
 .dashboard-list small {
   font-size: var(--text-md);
@@ -29439,8 +30299,10 @@ tr:hover .row-open-mark,
     justify-self: start;
   }
 }
-.toast .toast-action:hover {
-  background: #ffffff22;
+@media (hover: hover) {
+  .toast .toast-action:hover {
+    background: #ffffff22;
+  }
 }
 .mobile-tab-bar {
   display: none;
@@ -29513,8 +30375,10 @@ tr:hover .row-open-mark,
     line-height: 1.1;
     -webkit-tap-highlight-color: transparent;
   }
-  .mobile-tab:hover {
-    background: transparent;
+  @media (hover: hover) {
+    .mobile-tab:hover {
+      background: transparent;
+    }
   }
   .mobile-tab:focus-visible {
     outline: 2px solid var(--blue);
@@ -29826,9 +30690,19 @@ html.hide-keyboard-fab-shown .modal {
     top: var(--keyboard-visible-top, 0px);
     z-index: 25;
   }
-  /* The bar is see-through otherwise; the text scrolls behind it now. */
-  html.keyboard-docked .app-shell.keyboard-open .main > .topbar {
-    background: var(--bg);
+  html.keyboard-docked .app-shell.keyboard-open .chat-conversation:has(> .chat-thread:focus-within) {
+    position: relative;
+  }
+  html.keyboard-docked .app-shell.keyboard-open .main-scroll .chat-thread:focus-within {
+    position: absolute;
+    inset: 0;
+    width: auto;
+  }
+}
+@media (min-width: 768px) {
+  /* The sidebar beside the page starts at the visible area's top as well. */
+  html.keyboard-docked .app-shell.keyboard-open > .sidebar {
+    padding-top: var(--keyboard-visible-top, 0px);
   }
   /* At scrollTop 0 the first lines still have to clear the moved bar.
      Give the document that much room to scroll back down (#307). */
@@ -29836,7 +30710,7 @@ html.hide-keyboard-fab-shown .modal {
     padding-top: var(--keyboard-visible-top, 0px);
   }
   /* The formatting toolbar that sticks at the pane's top sticks below the
-     bar that moved over it. */
+     bar that moved over it (on phones it is docked on the keyboard). */
   html.keyboard-docked .app-shell.keyboard-open .main-scroll .page-layout .editor-toolbar {
     top: calc(8px + var(--keyboard-visible-top, 0px));
   }
@@ -30260,7 +31134,7 @@ body:not(.print-view) .presentation-print {
 .split-frame > .split-pane {
   flex: 1 1 0;
 }
-/* Split into up to four frames (#993, modules/app-shell/split-tree.ts): every frame and
+/* Split into up to four frames (#993, modules/shared/split-tree.ts): every frame and
    divider placed in the row by its box (--frame-left/-top/-right/-bottom, set from the
    split tree in modules/app-shell/ui/frame-tabs.tsx boxVars). */
 .split-row.split-tree > :is([data-split-frame], .split-tree-divider) {
@@ -30318,9 +31192,28 @@ body:not(.print-view) .presentation-print {
   background: transparent;
   color: var(--muted);
 }
-.frame-tab-new:hover {
+.frame-tab-new[data-state="open"] {
   background: var(--hover);
   color: var(--text);
+}
+@media (hover: hover) {
+  .frame-tab-new:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+/* The tab sets (#1961) in the menu at the bar's end: many of them scroll,
+   so the actions below stay in view. */
+.tab-sets-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.tab-set-name {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .frame-tab-new:focus-visible {
   outline: 2px solid var(--blue);
@@ -30408,9 +31301,11 @@ body:not(.print-view) .presentation-print {
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   color: var(--muted);
 }
-.frame-tab:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .frame-tab:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .frame-tab.active {
   margin-bottom: -1px;
@@ -30448,9 +31343,11 @@ body:not(.print-view) .presentation-print {
 .frame-tab:focus-visible .frame-tab-close {
   opacity: 1;
 }
-.frame-tab-close:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .frame-tab-close:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 @media (hover: none), (any-pointer: coarse) {
   .frame-tab-close {
@@ -30494,11 +31391,17 @@ html.tab-dragging * {
   background: var(--border);
   transition: background var(--motion-base) var(--ease-out);
 }
-.split-divider:hover::before,
 .split-divider:focus-visible::before {
   left: 2px;
   width: 4px;
   background: var(--blue);
+}
+@media (hover: hover) {
+  .split-divider:hover::before {
+    left: 2px;
+    width: 4px;
+    background: var(--blue);
+  }
 }
 .split-divider:focus-visible {
   outline: 2px solid var(--blue);
@@ -31092,8 +31995,10 @@ html.split-resizing.split-resizing-stacked * {
   font-size: var(--text-md);
   text-decoration: none;
 }
-.admin-fix-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .admin-fix-link:hover {
+    text-decoration: underline;
+  }
 }
 /* A text setting with its own save. */
 .admin-text-setting {
@@ -31523,9 +32428,11 @@ html.split-resizing.split-resizing-stacked * {
   padding: 8px;
   border-radius: var(--radius-control);
 }
-.ws-danger-icon:hover {
-  color: var(--danger);
-  background: var(--danger-soft);
+@media (hover: hover) {
+  .ws-danger-icon:hover {
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
 }
 .ws-value {
   text-align: right;
@@ -31983,8 +32890,10 @@ label.ws-search input {
   padding: 8px;
   border-radius: var(--radius-control);
 }
-.notebook-controls .icon-button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-controls .icon-button:hover {
+    background: var(--hover);
+  }
 }
 .notebook-position,
 .notebook-zoom {
@@ -32011,6 +32920,7 @@ label.ws-search input {
 .notebook-menu button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   min-height: 36px;
@@ -32020,8 +32930,10 @@ label.ws-search input {
   color: var(--text);
   font-size: var(--text-fixed-base);
 }
-.notebook-menu button:hover:not(:disabled) {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-menu button:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .notebook-menu button:disabled {
   opacity: var(--disabled-opacity);
@@ -32076,8 +32988,10 @@ label.ws-search input {
 .notebook-thumb-open {
   border-radius: var(--radius-control);
 }
-.notebook-thumb-open:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-thumb-open:hover {
+    background: var(--hover);
+  }
 }
 .notebook-thumb.is-current .notebook-thumb-paper {
   outline: 2px solid var(--blue);
@@ -32166,9 +33080,11 @@ label.ws-search input {
   color: var(--secondary);
   font-size: var(--text-base);
 }
-.notebook-add-end:hover {
-  color: var(--text);
-  border-color: var(--secondary);
+@media (hover: hover) {
+  .notebook-add-end:hover {
+    color: var(--text);
+    border-color: var(--secondary);
+  }
 }
 .notebook-paper-form fieldset {
   display: flex;
@@ -32358,8 +33274,10 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   font-size: var(--text-md);
   white-space: nowrap;
 }
-.notebook-chip:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-chip:hover {
+    background: var(--hover);
+  }
 }
 .notebook-chip.active {
   border-color: var(--blue);
@@ -32378,8 +33296,15 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   color: var(--text);
   font-size: var(--text-md);
 }
-.notebook-selection-actions button:hover:not(:disabled) {
-  background: var(--bg);
+@media (hover: hover) {
+  .notebook-selection-actions button:hover:not(:disabled) {
+    background: var(--bg);
+  }
+}
+@media (pointer: coarse) {
+  .notebook-selection-actions button {
+    min-height: var(--control-touch);
+  }
 }
 .notebook-selection-actions button:disabled {
   opacity: var(--disabled-opacity);
@@ -32413,8 +33338,10 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   align-content: start;
   gap: 6px;
 }
-.notebook-cell-open:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-cell-open:hover {
+    background: var(--hover);
+  }
 }
 .notebook-cell-open:focus-visible {
   outline: 2px solid var(--blue);
@@ -32529,8 +33456,10 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 .notebook-outline-entry.level-2 {
   padding-left: 44px;
 }
-.notebook-outline-entry:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-outline-entry:hover {
+    background: var(--hover);
+  }
 }
 .notebook-outline-open {
   border-radius: var(--radius-control);
@@ -32571,6 +33500,7 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 .notebook-peers li button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   min-height: 36px;
@@ -32579,8 +33509,10 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   text-align: left;
   font-size: var(--text-base);
 }
-.notebook-peers li button:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-peers li button:hover {
+    background: var(--hover);
+  }
 }
 .notebook-peers li button.chosen {
   background: var(--blue-light);
@@ -32661,6 +33593,7 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
 /* Presenting */
 .notebook-presentation {
   position: fixed;
+  outline: none;
   z-index: 2147483000;
   inset: 0;
   display: flex;
@@ -32717,9 +33650,13 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   border-radius: var(--radius-control);
   color: #f1f3f5;
 }
-.notebook-presentation-bar button:hover:not(:disabled),
 .notebook-presentation-bar button.active {
   background: #ffffff22;
+}
+@media (hover: hover) {
+  .notebook-presentation-bar button:hover:not(:disabled) {
+    background: var(--light-14);
+  }
 }
 .notebook-presentation-bar button:disabled {
   opacity: var(--disabled-opacity);
@@ -32827,10 +33764,14 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
     width: 40px;
   }
 }
-.ink-block-start:hover,
-.ink-block-more:hover,
 .ink-block-more[aria-expanded="true"] {
   color: var(--text);
+}
+@media (hover: hover) {
+  .ink-block-start:hover,
+  .ink-block-more:hover {
+    color: var(--text);
+  }
 }
 .ink-block-more:focus-visible {
   outline: 2px solid var(--blue);
@@ -32853,8 +33794,10 @@ body .notebook-paper-form fieldset > label:has(> input[type="radio"]):has(input:
   color: var(--secondary);
   font-size: 16px;
 }
-.ink-block-tip-close:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .ink-block-tip-close:hover {
+    color: var(--text);
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ink-block-tip {
@@ -33473,8 +34416,10 @@ svg.page-mark {
   padding: 3px 0;
   text-align: left;
 }
-.home-task-text:hover {
-  background: none;
+@media (hover: hover) {
+  .home-task-text:hover {
+    background: none;
+  }
 }
 .home-task-text span {
   max-width: 100%;
@@ -33660,8 +34605,10 @@ svg.page-mark {
   font-size: var(--text-md);
   cursor: pointer;
 }
-.home-track-chip:hover:not(:disabled) {
-  background: var(--surface);
+@media (hover: hover) {
+  .home-track-chip:hover:not(:disabled) {
+    background: var(--surface);
+  }
 }
 .home-track-reason {
   color: var(--muted);
@@ -33706,9 +34653,13 @@ svg.page-mark {
   text-align: left;
   cursor: pointer;
 }
-.home-track-results button:hover:not(:disabled),
 .home-track-results button:focus-visible {
   background: var(--surface);
+}
+@media (hover: hover) {
+  .home-track-results button:hover:not(:disabled) {
+    background: var(--surface);
+  }
 }
 .home-track-results small {
   margin-left: auto;
@@ -33918,10 +34869,12 @@ svg.page-mark {
   flex-direction: column;
   gap: 6px;
 }
-.home-add-tile:hover {
-  border-color: var(--blue);
-  color: var(--blue);
-  background: color-mix(in srgb, var(--blue-light) 40%, transparent);
+@media (hover: hover) {
+  .home-add-tile:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+    background: color-mix(in srgb, var(--blue-light) 40%, transparent);
+  }
 }
 .home-edit-empty {
   margin-top: 16px;
@@ -33940,8 +34893,10 @@ svg.page-mark {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
-.home-gallery-tile:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--blue) 40%, var(--border));
+@media (hover: hover) {
+  .home-gallery-tile:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--blue) 40%, var(--border));
+  }
 }
 .home-gallery-tile strong {
   display: block;
@@ -34125,8 +35080,10 @@ svg.page-mark {
 [data-theme="dark"] .toast:not(.toast-error) .toast-action {
   border-color: #4a4855;
 }
-[data-theme="dark"] .toast:not(.toast-error) .toast-action:hover {
-  background: #ffffff14;
+@media (hover: hover) {
+  [data-theme="dark"] .toast:not(.toast-error) .toast-action:hover {
+    background: #ffffff14;
+  }
 }
 .skeleton {
   display: grid;
@@ -34228,9 +35185,11 @@ svg.page-mark {
   color: var(--secondary);
   white-space: nowrap;
 }
-.journal-daynav button:not(:disabled):hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .journal-daynav button:not(:disabled):hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 .journal-daynav button:disabled {
   opacity: var(--disabled-opacity);
@@ -34251,6 +35210,34 @@ svg.page-mark {
   border: 1px solid var(--border);
   border-radius: 14px;
 }
+/* All days as squares above a day page (#2015): a quiet row until unfolded. */
+.journal-day-overview {
+  margin: 0 0 14px;
+}
+.journal-day-overview-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.journal-day-overview-toggle[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .journal-day-overview-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}
+@media (max-width: 600px) {
+  .journal-day-overview-toggle {
+    min-height: var(--control-touch);
+  }
+}
 /* The shared month grid (modules/ui/ui/calendar-grid.tsx, #1137) with the
    journal's marks: days with an entry tinted, a past day without one
    dashed on hover (a tap creates it, #288), the open day filled. */
@@ -34266,13 +35253,17 @@ svg.page-mark {
   color: var(--text);
   font-weight: 600;
 }
-.journal-month-picker .dp-day.has-entry:hover {
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+@media (hover: hover) {
+  .journal-month-picker .dp-day.has-entry:hover {
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+  }
 }
-.journal-month-picker .dp-day.can-create:hover {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-  color: var(--text);
+@media (hover: hover) {
+  .journal-month-picker .dp-day.can-create:hover {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    color: var(--text);
+  }
 }
 .journal-month-picker .dp-day[aria-disabled="true"] {
   opacity: 0.6;
@@ -34336,8 +35327,10 @@ svg.page-mark {
   color: var(--text);
   text-align: left;
 }
-.wb-ai-menu > button:hover:not(:disabled) {
-  background: var(--hover);
+@media (hover: hover) {
+  .wb-ai-menu > button:hover:not(:disabled) {
+    background: var(--hover);
+  }
 }
 .wb-ai-menu > button:disabled {
   opacity: 0.6;
@@ -34552,8 +35545,10 @@ svg.page-mark {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.admin-user-filter:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .admin-user-filter:hover {
+    color: var(--text);
+  }
 }
 .admin-user-filter.on {
   border-color: var(--blue);
@@ -34683,8 +35678,10 @@ svg.page-mark {
   text-decoration: none;
   white-space: nowrap;
 }
+@media (hover: hover) {
 :where(.open-in-app) .instance-banner-link:hover {
   border-color: var(--blue);
+  }
 }
 :where(.open-in-app) .instance-banner-close {
   display: grid;
@@ -34844,16 +35841,20 @@ svg.page-mark {
   color: inherit;
   text-decoration: none;
 }
-.security-incident-title:hover {
-  color: var(--blue);
-  text-decoration: underline;
+@media (hover: hover) {
+  .security-incident-title:hover {
+    color: var(--blue);
+    text-decoration: underline;
+  }
 }
 .security-back {
   color: var(--muted);
   font-size: var(--text-md);
 }
-.security-back:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .security-back:hover {
+    color: var(--text);
+  }
 }
 .security-incident-page-head {
   border: 1px solid var(--border);
@@ -35269,10 +36270,12 @@ svg.page-mark {
 .heading-fold[aria-expanded="false"] {
   opacity: 0.7;
 }
-.heading-fold:hover {
-  opacity: 1;
-  color: var(--text);
-  background: var(--surface);
+@media (hover: hover) {
+  .heading-fold:hover {
+    opacity: 1;
+    color: var(--text);
+    background: var(--surface);
+  }
 }
 /* The link of a heading (#88): after its text, while the pointer is on it. */
 .heading-link {
@@ -35294,10 +36297,12 @@ svg.page-mark {
 .document-editor :is(h1, h2, h3, h4, h5, h6):hover > .heading-link {
   opacity: 0.7;
 }
-.heading-link:hover {
-  opacity: 1;
-  color: var(--text);
-  background: var(--surface);
+@media (hover: hover) {
+  .heading-link:hover {
+    opacity: 1;
+    color: var(--text);
+    background: var(--surface);
+  }
 }
 /* Touch: the block menu and the outline copy the link. The editor leaves
    the symbol out there (modules/document-model/block-ids-plugin.ts, #789); this covers a
@@ -35481,7 +36486,6 @@ svg.page-mark {
   background: transparent;
   cursor: pointer;
 }
-.merge-candidate:hover,
 .merge-candidate:focus-visible {
   background: var(--hover);
 }
@@ -35675,9 +36679,11 @@ html.native-app body {
   color: var(--text);
   font-size: var(--text-sm);
 }
-.notebook-library-tile:hover {
-  border-color: var(--blue);
-  background: var(--hover);
+@media (hover: hover) {
+  .notebook-library-tile:hover {
+    border-color: var(--blue);
+    background: var(--hover);
+  }
 }
 .notebook-library-tile:focus-visible {
   outline: 2px solid var(--blue);
@@ -35755,9 +36761,11 @@ html.native-app body {
   font-size: var(--text-sm);
   line-height: 1.3;
 }
-.paper-dialog-templates .notebook-own-add:hover {
-  border-color: var(--blue);
-  color: var(--blue);
+@media (hover: hover) {
+  .paper-dialog-templates .notebook-own-add:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
 }
 @media (max-width: 600px) {
   .paper-dialog-templates .notebook-own-add {
@@ -36384,8 +37392,10 @@ html.native-app body {
   text-align: start;
   cursor: pointer;
 }
-.meeting-choice:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .meeting-choice:hover {
+    background: var(--hover);
+  }
 }
 /* Settings → Besprechungen: transcription not set up, above the cards. */
 .meetings-note {
@@ -36425,8 +37435,10 @@ html.native-app body {
   text-align: start;
   cursor: pointer;
 }
-.meeting-languages li > label:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .meeting-languages li > label:hover {
+    background: var(--hover);
+  }
 }
 .meeting-languages li > label:has(input:checked) {
   border-color: var(--blue);
@@ -36558,10 +37570,12 @@ sup.meeting-cite,
   vertical-align: 0.1em;
   cursor: pointer;
 }
-sup.meeting-cite:hover,
-.meeting-cite-button:hover {
-  background: color-mix(in srgb, var(--blue) 18%, transparent);
-  color: var(--accent-strong);
+@media (hover: hover) {
+  sup.meeting-cite:hover,
+  .meeting-cite-button:hover {
+    background: color-mix(in srgb, var(--blue) 18%, transparent);
+    color: var(--accent-strong);
+  }
 }
 
 /* The path of the open page in the top bar (#231, modules/documents/ui/page-breadcrumb.tsx):
@@ -36877,9 +37891,11 @@ a.favorite-nav.selected {
   color: var(--secondary);
   cursor: pointer;
 }
-.password-toggle:hover {
-  color: var(--text);
-  background: var(--hover);
+@media (hover: hover) {
+  .password-toggle:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
 }
 .password-toggle:focus-visible {
   outline: 2px solid var(--blue);
@@ -36902,8 +37918,10 @@ a.favorite-nav.selected {
 .public-timeline-app a.timeline-name {
   padding: 0 5px;
 }
-.public-timeline-app a:is(.timeline-name, .timeline-range-body):hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .public-timeline-app a:is(.timeline-name, .timeline-range-body):hover {
+    text-decoration: underline;
+  }
 }
 /* "Standardwert" in a property's settings (#411, modules/databases/ui/field-default-editor.tsx). */
 

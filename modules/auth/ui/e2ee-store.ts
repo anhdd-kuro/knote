@@ -97,6 +97,19 @@ function watchActivity() {
 
 // ---- Identity ----
 
+// Whose keys these are: the workspace says so at its start, so unlocking from
+// the chat, a call or a folder finds them without an encrypted page opened
+// before.
+export function e2eeUser(user: string) {
+  if (userId === user) return;
+  lock();
+  identity = undefined;
+  userId = user;
+}
+// The key pair, asked for once (undefined: not asked yet, null: none).
+export async function knownIdentity() {
+  return identity === undefined && userId ? await loadIdentity(userId) : identity;
+}
 export async function loadIdentity(user: string, force = false) {
   if (userId !== user) {
     identity = undefined;
@@ -149,6 +162,7 @@ function unlocked(key: CryptoKey) {
   });
 }
 export async function unlock(passphrase: string) {
+  const identity = await knownIdentity();
   if (!identity) throw new AuthNotice(t("Die Verschlüsselung ist noch nicht eingerichtet.", "Encryption is not set up yet."));
   try {
     unlocked(await e2ee.importPrivateKey(await e2ee.unwrapWithPassphrase(identity.wrappedPrivate, passphrase)));
@@ -163,6 +177,7 @@ export type IdentityFields = { version?: number; wrappedPrivate?: e2ee.Passphras
 export type IdentityChange = (fields: IdentityFields, reset?: boolean) => Promise<void>;
 // The recovery key opens the private key; a new passphrase replaces the old one.
 export async function recover(recoveryKey: string, newPassphrase: string, change: IdentityChange) {
+  const identity = await knownIdentity();
   if (!identity) throw new AuthNotice(t("Die Verschlüsselung ist noch nicht eingerichtet.", "Encryption is not set up yet."));
   const recovery = e2ee.parseRecoveryKey(recoveryKey);
   if (!recovery) throw new AuthNotice(t("Der Wiederherstellungsschlüssel hat nicht das richtige Format.", "The recovery key does not have the right format."));
@@ -187,9 +202,11 @@ export async function changePassphrase(current: string, next: string, change: Id
   await change({ version: identity.version, wrappedPrivate: await e2ee.wrapWithPassphrase(pkcs8, next) });
   await loadIdentity(userId, true);
 }
-// A new recovery key; the old one stops working.
-export async function newRecoveryKey(passphrase: string, change: IdentityChange) {
-  if (!identity) return "";
+// A new recovery key; the old one works until commit() replaces it, once
+// the new one is safe.
+export async function prepareRecoveryKey(passphrase: string) {
+  const identity = await knownIdentity();
+  if (!identity) throw new Error(t("Die Verschlüsselung ist noch nicht eingerichtet.", "Encryption is not set up yet."));
   let pkcs8: Uint8Array;
   try {
     pkcs8 = await e2ee.unwrapWithPassphrase(identity.wrappedPrivate, passphrase);
@@ -197,9 +214,14 @@ export async function newRecoveryKey(passphrase: string, change: IdentityChange)
     throw new AuthNotice(t("Die Passphrase stimmt nicht.", "The passphrase is wrong."));
   }
   const recovery = e2ee.randomBytes(e2ee.RECOVERY_BYTES);
-  await change({ version: identity.version, recoveryWrapped: await e2ee.wrapWithRecovery(pkcs8, recovery) });
-  await loadIdentity(userId, true);
-  return e2ee.formatRecoveryKey(recovery);
+  const recoveryWrapped = await e2ee.wrapWithRecovery(pkcs8, recovery);
+  return {
+    recoveryKey: e2ee.formatRecoveryKey(recovery),
+    async commit(change: IdentityChange) {
+      await change({ version: identity.version, recoveryWrapped });
+      await loadIdentity(userId, true);
+    },
+  };
 }
 // Prepares a key pair; nothing is stored until the recovery key is safe.
 export async function prepareIdentity(passphrase: string) {

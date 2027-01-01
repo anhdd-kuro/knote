@@ -7,6 +7,7 @@ import { displayDate, displayDateTime } from "@/modules/shared/display-date";
 import { useNotebookLibrary } from "./custom-paper";
 import { useCallback, useState } from "react";
 import { Calendar, Clock, PencilSimple, Trash } from "@phosphor-icons/react";
+import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { api, Modal } from "@/modules/ui/ui/ui";
 import type { InkEditor } from "./ink/use-ink-editor";
@@ -118,6 +119,7 @@ function StickerPanelBody({
   };
   const submitName = () => rename((id, name) => api("/api/command", { action: "notebook.sticker.rename", stickerId: id, name }));
   const remove = async (sticker: StickerEntry) => {
+    if (!(await confirmDanger(t(`„${sticker.name}“ löschen?`, `Delete “${sticker.name}”?`), t("Löschen", "Delete")))) return;
     await api("/api/command", { action: "notebook.sticker.delete", stickerId: sticker.id });
     removeEntry(sticker.id);
   };

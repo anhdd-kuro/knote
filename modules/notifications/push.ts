@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { and, asc, count, eq, inArray, isNull, lt, lte, or, sql as q } from "drizzle-orm";
-import { one, run, id, nowText, sql } from "@/modules/platform/db";
+import { all, one, run, id, nowText, sql } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { inlineThreadsTable } from "@/modules/platform/db-schema/inline-threads";
 import { mobileDevicesTable } from "@/modules/platform/db-schema/mobile-devices";
@@ -46,10 +46,10 @@ import { pushGroup } from "./push-group";
 import { encryptForDevice, plaintextJson, pushContent, relayConfig, relayTokenAad, sendBatched, sendToRelay, type RelayCategory, type RelayMessage, type RelayResult, type RelaySender } from "./push-relay";
 import { forEachAsync } from "@/modules/shared/each-async";
 import { workersPaused } from "@/modules/instance/instance-read-only";
+import { runQueue } from "@/modules/instance/queue-runs";
 import { setPushDispatcher } from "./push-dispatch";
 const runtime: typeof globalThis & {
   flowplanPushTimer?: ReturnType<typeof setInterval>;
-  flowplanPushRun?: Promise<void>;
 } = globalThis;
 const keyPart = z.string().optional().catch(undefined);
 const vapidKeys = z.looseObject({ publicKey: keyPart, privateKey: keyPart }).catch({});
@@ -315,59 +315,53 @@ async function countPush(channel: "web" | "expo", cause?: unknown) {
   } catch {}
 }
 
+// Devices reached at once; the relay takes 100 messages in one request.
+const PUSH_BATCH = 50;
+// One round of what is due. True when more may be due than it took.
 export async function flushPushQueue(
   send: Sender = sendWebPush,
   sendExpo: ExpoSender = sendExpoPush,
   sendRelay: RelaySender = sendToRelay,
-) {
-  if (await workersPaused()) return;
+): Promise<boolean> {
+  if (await workersPaused()) return false;
   const now = Date.now();
-  await orm
-    .delete(ps)
-    .where(
-      or(
-        inArray(ps.session_token, orm.select({ token: sessionsTable.token }).from(sessionsTable).where(lte(sessionsTable.expires, now))),
-        inArray(ps.user_id, orm.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.disabled, 1))),
-      ),
-    );
-  await orm
-    .delete(pd)
-    .where(inArray(pd.notification_id, orm.select({ id: notificationsTable.id }).from(notificationsTable).where(lt(notificationsTable.created_at, nowText(Date.now() - 604_800_000)))));
-  const n = notificationsTable;
-  const jobs = await orm
-    .select({
-      id: pd.id,
-      subscription_id: pd.subscription_id,
-      notification_id: pd.notification_id,
-      attempts: pd.attempts,
-      user_id: ps.user_id,
-      endpoint: ps.endpoint,
-      p256dh: ps.p256dh,
-      auth: ps.auth,
-      page_id: n.page_id,
-      row_id: n.row_id,
-      thread_id: n.thread_id,
-      read_at: n.read_at,
-      body: n.body,
-      kind: n.kind,
-      link: n.link,
-      subtype: n.subtype,
-      params: n.params,
-      actor_id: n.actor_id,
-      excerpt: n.excerpt,
-      device_id: md.id,
-      relay_token: relayRows.relay_token,
-      public_key: relayRows.public_key,
-      push_enabled: md.push_enabled,
-    })
-    .from(pd)
-    .innerJoin(ps, eq(ps.id, pd.subscription_id))
-    .innerJoin(n, eq(n.id, pd.notification_id))
-    .leftJoin(md, eq(md.push_subscription_id, ps.id))
-    .leftJoin(relayRows, eq(relayRows.device_id, md.id))
-    .where(and(isNull(pd.delivered_at), lt(pd.attempts, 5), lte(pd.available_at, now)))
-    .orderBy(asc(pd.id))
-    .limit(20);
+  await run(
+    "DELETE FROM push_subscriptions WHERE session_token IN (SELECT token FROM sessions WHERE expires<=?) OR user_id IN (SELECT id FROM users WHERE disabled=1)",
+    now,
+  );
+  await run(
+    "DELETE FROM push_deliveries WHERE notification_id IN (SELECT id FROM notifications WHERE created_at<?)", nowText(Date.now() - 604_800_000),
+  );
+  // A ring first: it is worth nothing a minute later.
+  const jobs = await all<{
+    id: number;
+    subscription_id: string;
+    notification_id: string;
+    attempts: number;
+    user_id: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    page_id: string | null;
+    row_id: string | null;
+    thread_id: string | null;
+    read_at: string | null;
+    body: string | null;
+    kind: string | null;
+    link: string | null;
+    subtype: string | null;
+    params: string | null;
+    actor_id: string | null;
+    excerpt: string | null;
+    device_id: string | null;
+    relay_token: string | null;
+    public_key: string | null;
+    push_enabled: number | null;
+  }>(
+    "SELECT d.id,d.subscription_id,d.notification_id,d.attempts,s.user_id,s.endpoint,s.p256dh,s.auth,n.page_id,n.row_id,n.thread_id,n.read_at,n.body,n.kind,n.link,n.subtype,n.params,n.actor_id,n.excerpt,md.id device_id,r.relay_token,r.public_key,md.push_enabled FROM push_deliveries d JOIN push_subscriptions s ON s.id=d.subscription_id JOIN notifications n ON n.id=d.notification_id LEFT JOIN mobile_devices md ON md.push_subscription_id=s.id LEFT JOIN mobile_push_relay r ON r.device_id=md.id WHERE d.delivered_at IS NULL AND d.attempts<5 AND d.available_at<=? ORDER BY CASE WHEN n.subtype='call_ring' THEN 0 ELSE 1 END,d.id LIMIT ?",
+    now,
+    PUSH_BATCH,
+  );
   const relay = relayConfig();
   // Test notifications from the settings (modules/notifications/push-test.ts) go first.
   await flushPushTests(send, sendExpo, sendRelay, relay);
@@ -378,7 +372,7 @@ export async function flushPushQueue(
   if (!jobs.length) {
     if (live) await notificationHooks().mobile.flushLiveActivities(sendRelay, now);
     if (widgets) await notificationHooks().mobile.flushWidgetPushes(sendRelay, now);
-    return;
+    return false;
   }
   const keys = pushKeys();
   // Notifications for the relay, sent together after the loop (≤ 100 per request).
@@ -534,6 +528,7 @@ export async function flushPushQueue(
   }
   if (live) await notificationHooks().mobile.flushLiveActivities(sendRelay, Date.now());
   if (widgets) await notificationHooks().mobile.flushWidgetPushes(sendRelay, Date.now());
+  return jobs.length === PUSH_BATCH;
 }
 type RelayJob = {
   id: number;
@@ -852,12 +847,8 @@ async function flushPushTests(send: Sender, sendExpo: ExpoSender, sendRelay: Rel
 export function dispatchPush() {
   // Chat apps (modules/notifications/messengers.ts) are queued by the same notifications:
   // sent right away too, not only by their worker's next round.
-  import("./messengers").then((m) => m.dispatchMessengers()).catch(() => console.error("Messenger dispatch failed"));
-  if (!runtime.flowplanPushRun)
-    runtime.flowplanPushRun = Promise.allSettled([flushPushQueue()]).then(() => {
-      runtime.flowplanPushRun = undefined;
-    });
-  return runtime.flowplanPushRun;
+  void import("./messengers").then((m) => m.dispatchMessengers()).catch(() => {});
+  return runQueue("push", () => flushPushQueue());
 }
 // Registered at load for the security detection rules, which call
 // through modules/notifications/push-dispatch.ts instead of importing

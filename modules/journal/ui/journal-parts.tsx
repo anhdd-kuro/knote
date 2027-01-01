@@ -2,8 +2,10 @@
 import { journalError } from "./journal-error";
 import { displayWeekdayDate } from "@/modules/shared/display-date";
 import { JournalDaysPanel, JournalSwitch } from "./journal-days-settings";
+import { JournalOverviewPanel } from "./journal-overview-settings";
 import { useAiAvailability, useAiBlockedHint } from "@/modules/ui/ui/ai-context";
 import { useT } from "@/modules/i18n/ui/i18n";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Select } from "@/modules/ui/ui/select";
 import { LOCALE_TAG, PAGE_LOCALE, tr } from "@/modules/i18n/locale-tag";
 import { useCallback, useState } from "react";
@@ -14,6 +16,7 @@ import {
   CaretLeft,
   ChartLineUp,
   Rows,
+  SquaresFour,
   CaretRight,
   Check,
   Copy,
@@ -32,6 +35,8 @@ import { DEFAULT_SIDEBAR_MODE, SIDEBAR_MODES, shiftDate as shiftDay, type Sideba
 import { DAY_TITLE_FORMATS, MAX_DAY_TITLE_PATTERN, dayTitle, validDayTitlePattern, type DayTitleFormat } from "@/modules/journal/journal-title";
 import type { EventSource, Tracker } from "../journal-extras";
 import { moodFaces } from "../journal-trackers";
+import type { OverviewOptions } from "@/modules/shared/journal-overview";
+import type { PagePropertyDef } from "@/modules/shared/page-properties";
 import dynamic from "@/modules/ui/ui/lazy-view";
 
 // The AI summary of a review (Markdown rendering): loaded when asked for.
@@ -67,7 +72,7 @@ export type JournalSettings = {
     // the date property chosen per database.
     eventsOff?: string[];
     eventDates?: Record<string, string>;
-  };
+  } & OverviewOptions;
 };
 // A database that can give appointments (GET /api/journals/{id}/event-sources).
 // The journal's iCal calendar among the left-out sources (modules/journal/journal-extras.ts EVENTS_ICS).
@@ -143,7 +148,7 @@ export const templatePresets: { name: string; description: string; html: string 
 
 // ---- Settings ----
 
-type SettingsTab = "template" | "trackers" | "bar" | "days" | "lock";
+type SettingsTab = "template" | "trackers" | "bar" | "overview" | "days" | "lock";
 const trackerSuggestions: Omit<Tracker, "id">[] = [
   { name: tr("Stimmung", "Mood"), kind: "mood" },
   { name: tr("Schlaf", "Sleep"), kind: "number", unit: "h" },
@@ -174,6 +179,7 @@ export function JournalSettingsDialog({
   workspaceId,
   spaceId,
   settings,
+  properties = [],
   todayId,
   onClose,
   onChanged,
@@ -184,6 +190,8 @@ export function JournalSettingsDialog({
   workspaceId?: string;
   spaceId?: string;
   settings: JournalSettings;
+  // The page properties of the journal's space, for its list (#2015).
+  properties?: PagePropertyDef[];
   todayId?: string;
   onClose: () => void;
   onChanged: () => Promise<void> | void;
@@ -271,6 +279,7 @@ export function JournalSettingsDialog({
         setCurrent(next);
         // The draft takes the saved trackers as the server wrote them (its
         // order of keys too), so "Nicht gespeichert" goes away.
+        if (body.icsUrl !== undefined) setIcs((draft) => draft === ics ? next.icsUrl || "" : draft);
         if (body.trackers) setTrackers((draft) => (draft === trackers ? next.trackers : draft));
         await onChanged();
         if (done) showNotice(done);
@@ -284,11 +293,25 @@ export function JournalSettingsDialog({
       setBusy(false);
     });
   };
+  // Another template takes the place of the one there at once; that one is
+  // offered back.
+  const setTemplate = async (body: Parameters<typeof save>[0], done: string) => {
+    const before = current.template;
+    const ok = await save(body, before ? undefined : done);
+    if (ok && before) showUndo(done, () => save({ template: before }));
+    return ok;
+  };
   // Switches move at once; a failed save puts them back.
   const setOption = async (key: "place" | "events" | "completed" | "keepCompleted", value: boolean) => {
     const before = current;
     setCurrent({ ...current, options: { ...options, [key]: value } });
     if (!(await save({ options: { [key]: value } }))) setCurrent(before);
+  };
+  // "Übersicht" (#2015): what the journal's page and its list show.
+  const setOverview = async (change: OverviewOptions) => {
+    const before = current;
+    setCurrent({ ...current, options: { ...options, ...change } });
+    if (!(await save({ options: change }))) setCurrent(before);
   };
   // "Übernommene Aufgaben" (#247): one select – top, after the template, or
   // below one of its headings ("heading:<text>").
@@ -411,6 +434,7 @@ export function JournalSettingsDialog({
     { id: "template", label: t("Vorlage", "Template"), icon: FileText },
     { id: "trackers", label: t("Tracker", "Trackers"), icon: ChartLineUp },
     { id: "bar", label: t("Tagesleiste", "Day bar"), icon: Rows },
+    { id: "overview", label: t("Übersicht", "Overview"), icon: SquaresFour },
     { id: "days", label: t("Tage", "Days"), icon: CalendarBlank },
     { id: "lock", label: t("Sperre", "Lock||setting"), icon: LockKey, badge: current.locked ? <LockKey size={12} weight="fill" className="js-locked" /> : undefined },
   ];
@@ -418,6 +442,7 @@ export function JournalSettingsDialog({
     <SettingsDialog
       title={t("Journal einrichten", "Set up journal")}
       onClose={onClose}
+      dirty={trackersChanged || ics !== (current.icsUrl || "") || dayPattern.trim() !== dayTitleCustom}
       className="journal-settings"
       sections={tabs}
       section={tab}
@@ -449,7 +474,7 @@ export function JournalSettingsDialog({
                     className="text-button"
                     disabled={busy}
                     title={t("Der Inhalt des heutigen Tages wird zur Vorlage für jeden neuen Tag.", "Today's content becomes the template for every new day.")}
-                    onClick={() => save({ templateFromDay: todayId }, t("Der heutige Tag ist jetzt die Vorlage.", "Today is now the template."))}
+                    onClick={() => setTemplate({ templateFromDay: todayId }, t("Der heutige Tag ist jetzt die Vorlage.", "Today is now the template."))}
                   >
                     {t("Heutigen Tag als Vorlage speichern", "Save today as template")}
                   </button>
@@ -460,7 +485,7 @@ export function JournalSettingsDialog({
                   </button>
                 )}
                 {current.template && (
-                  <button type="button" className="text-button" disabled={busy} onClick={() => save({ template: "" }, t("Vorlage entfernt.", "Template removed."))}>
+                  <button type="button" className="text-button" disabled={busy} onClick={() => setTemplate({ template: "" }, t("Vorlage entfernt.", "Template removed."))}>
                     {t("Entfernen", "Remove")}
                   </button>
                 )}
@@ -485,7 +510,7 @@ export function JournalSettingsDialog({
                         className="journal-preset"
                         disabled={busy}
                         onClick={async () => {
-                          if (await save({ templateFromSaved: item.id }, t(`Vorlage „${item.name}“ gesetzt.`, `Template “${item.name}” set.`))) setSaved(null);
+                          if (await setTemplate({ templateFromSaved: item.id }, t(`Vorlage „${item.name}“ gesetzt.`, `Template “${item.name}” set.`))) setSaved(null);
                         }}
                       >
                         <strong>
@@ -550,7 +575,7 @@ export function JournalSettingsDialog({
                     type="button"
                     className="journal-preset"
                     disabled={busy}
-                    onClick={() => save({ template: preset.html }, t(`Vorlage „${preset.name}“ gesetzt.`, `Template “${preset.name}” set.`))}
+                    onClick={() => setTemplate({ template: preset.html }, t(`Vorlage „${preset.name}“ gesetzt.`, `Template “${preset.name}” set.`))}
                   >
                     <strong>{preset.name}</strong>
                     <span>{preset.description}</span>
@@ -703,6 +728,13 @@ export function JournalSettingsDialog({
               disabled={busy}
               onChange={(on) => setOption("completed", on)}
             />
+            <JournalSwitch
+              disabled={busy}
+              label={t("Heatmap", "Heatmap")}
+              hint={t("Über jedem Tag alle Tage als Kästchen, zum Aufklappen – so kommst du zu jedem Tag", "Above each day all days as squares, to unfold – so you can get to any day")}
+              checked={options.dayOverview === true}
+              onChange={(on) => setOverview({ dayOverview: on })}
+            />
           </SettingsGroup>
           {options.events && (
             <SettingsGroup labelled title={t("Termine aus", "Appointments from")} className="js-sources">
@@ -791,6 +823,8 @@ export function JournalSettingsDialog({
           )}
         </SettingsSection>
       )}
+
+      {tab === "overview" && <JournalOverviewPanel options={options} trackers={current.trackers} properties={properties} busy={busy} onChange={(change) => void setOverview(change)} />}
 
       {tab === "days" && (
         <SettingsSection

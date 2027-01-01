@@ -8,15 +8,8 @@
 // locked page and while folders are switched off.
 import { Suspense, useCallback, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
-  ArrowSquareIn,
-  ArrowSquareOut,
   CaretDown,
-  ClockCounterClockwise,
-  CopySimple,
   DotsThree,
-  DownloadSimple,
-  EnvelopeSimple,
-  Eye,
   FileDoc,
   FilePlus,
   FilePpt,
@@ -24,21 +17,15 @@ import {
   FileZip,
   FolderSimple,
   FolderSimplePlus,
-  LinkSimple,
   ListBullets,
-  NotePencil,
-  PencilSimple,
-  SidebarSimple,
   SortAscending,
   SortDescending,
   SquaresFour,
-  Trash,
   TrayArrowDown,
   TreeStructure,
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
-import { copyOrShow } from "@/modules/ui/ui/copy-refused";
 import { useLocale, useT } from "@/modules/i18n/ui/i18n";
 import { useEditedTimes } from "@/modules/ui/ui/edited-times";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
@@ -52,6 +39,7 @@ import { ContextMenu } from "@/modules/ui/ui/context-menu";
 import type { ContextMenuItem } from "@/modules/ui/ui/context-menu-item";
 import { promptText } from "@/modules/ui/ui/confirm-dialog";
 import { FileThumb, fileViewerProps } from "@/modules/files/ui/file-thumb";
+import { downloadFile, fileMenu, readableFile } from "@/modules/files/ui/file-menu";
 import { fileImageProps } from "@/modules/databases/ui/file-image-viewer";
 import { FILE_REPLACED_EVENT, fileContentChanged } from "@/modules/ui/ui/file-content";
 import { FILE_RENAMED_EVENT, type FileRenamed } from "@/modules/files/ui/file-rename";
@@ -63,7 +51,6 @@ import { FolderDrop, FolderTargetDialog } from "./folder-target-dialog";
 import { ACTIONS, FILTER, FILTERS, FOLDER, FOLDER_OVER, folderAction, folderEntry, folderLink, folderList, folderMeta, folderName, folderPerson, folderPicture, folderSelect, folderSize, LOOK_BUTTON, META_TEXT, NOTE, SEARCH, SELECTION_BAR, TOOLBAR, TOTAL } from "./folder-styles";
 import { useItemMenu } from "@/modules/ui/ui/item-menu";
 import type { MediaTargetProps } from "@/modules/files/ui/media-library";
-import { openPdfPanel } from "@/modules/ui/ui/pdf-loader";
 import { Select } from "@/modules/ui/ui/select";
 import { LoadFailed, LoadState } from "@/modules/ui/ui/load-state";
 import { ListSkeleton } from "@/modules/ui/ui/skeleton";
@@ -335,50 +322,33 @@ export default function FolderView({ page, editable, revision, spaces, pages, on
       downloadZip(folderZipUrl(folderId, wanted.map((f) => f.id)), t).catch(reportError);
       return;
     }
-    const link = document.createElement("a");
-    link.href = wanted[0].url;
-    link.download = wanted[0].name;
-    document.body.append(link);
-    link.click();
-    link.remove();
+    downloadFile(wanted[0]);
   }
-  const copyLink = async (file: FolderFile) => {
-    if (await copyOrShow(`${location.origin}${file.url}`)) showToast({ text: t("Link kopiert", "Link copied"), tone: "info" });
-  };
   function menuItems(file: FolderFile, element: HTMLElement): ContextMenuItem[] {
     // On one of several selected files: for all of them.
     const many = selected.size > 1 && selected.has(file.id) ? chosen : null;
     const them = many ?? [file];
-    const items: ContextMenuItem[] = many
-      ? []
-      : [
-          { icon: <ArrowSquareOut />, label: t("Öffnen", "Open"), run: () => element.querySelector<HTMLElement>(".folder-file-link")?.click() },
-          ...(officeMode(file)
-            ? [{ icon: officeMode(file) === "edit" ? <NotePencil /> : <Eye />, label: officeMode(file) === "edit" ? t("Bearbeiten", "Edit") : t("Im Office-Editor ansehen", "View in the office editor"), run: () => { openOfficePage(file.id); } }]
-            : []),
-          ...(file.kind === "pdf" ? [{ icon: <SidebarSimple />, label: t("Im Seitenfenster öffnen", "Open in side panel"), run: () => openPdfPanel(file.url, file.name) }] : []),
-        ];
-    items.push({ icon: <DownloadSimple />, label: many ? t(`${many.length} Dateien als ZIP herunterladen`, `Download ${many.length} files as ZIP`) : t("Herunterladen", "Download"), disabled: them.length > FILES_BULK_MAX, run: () => download(them) });
-    if (!many)
-      items.push(
-        { icon: <LinkSimple />, label: t("Link kopieren", "Copy link"), run: () => { copyLink(file).catch(reportError); } },
-        ...(renderTarget ? [{ icon: <ArrowSquareIn />, label: t("In Seite einfügen …", "Insert into page …"), run: () => setInsert(file) }] : []),
-        ...(canEdit
-          ? [
-              { icon: <PencilSimple />, label: t("Umbenennen", "Rename"), run: () => setRenaming(file.id) },
-              { icon: <UploadSimple />, label: t("Neue Version hochladen …", "Upload new version …"), run: () => uploadFileVersion(file) },
-              { icon: <ClockCounterClockwise />, label: t("Versionen …", "Versions …"), run: () => openFileVersions(file) },
-              // Sent through a link (#1661), with an address.
-              ...(file.sentBy?.email
-                ? [{ icon: <EnvelopeSimple />, label: t(`E-Mail an ${file.sentBy.email}`, `E-mail ${file.sentBy.email}`), run: () => { location.href = `mailto:${encodeURIComponent(file.sentBy!.email)}`; } }]
-                : []),
-            ]
-          : []),
-      );
-    if (canEdit) items.push({ icon: <FolderSimple />, label: t("Verschieben …", "Move …"), run: () => setTarget({ mode: "move", files: them }) });
-    items.push({ icon: <CopySimple />, label: t("In Ordner kopieren …", "Copy to folder …"), run: () => setTarget({ mode: "copy", files: them }) });
-    if (canEdit) items.push("separator", { icon: <Trash />, label: t("In den Papierkorb", "Move to trash"), danger: true, disabled: busy, run: () => { trash(them).catch(reportError); } });
-    return items;
+    const mode = officeMode(file);
+    const sender = file.sentBy?.email;
+    return fileMenu(t, {
+      ...(many
+        ? { many: many.length }
+        : {
+            ...readableFile(file, t),
+            open: () => element.querySelector<HTMLElement>(".folder-file-link")?.click(),
+            office: mode ? { mode, run: () => void openOfficePage(file.id) } : undefined,
+            insert: () => setInsert(file),
+            ...(canEdit && {
+              rename: () => setRenaming(file.id),
+              newVersion: () => uploadFileVersion(file),
+              versions: () => openFileVersions(file),
+              email: sender ? { address: sender, run: () => void (location.href = `mailto:${encodeURIComponent(sender)}`) } : undefined,
+            }),
+          }),
+      download: { run: () => download(them), disabled: them.length > FILES_BULK_MAX },
+      copyTo: () => setTarget({ mode: "copy", files: them }),
+      ...(canEdit && { move: () => setTarget({ mode: "move", files: them }), trash: { run: () => void trash(them), disabled: busy } }),
+    });
   }
 
   // Dragging: files of this folder onto a folder; files from the computer

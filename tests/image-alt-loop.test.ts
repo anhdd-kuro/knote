@@ -22,13 +22,13 @@ for (const [key, value] of Object.entries({ fetch: win.fetch.bind(win) })) Objec
 after(async () => {
   await win.happyDOM.close();
 });
-async function open(html: string, resize: boolean) {
+async function open(html: string, resize: boolean, use?: (editor: import("@tiptap/core").Editor, element: InstanceType<typeof win.HTMLElement>) => void) {
   const { Editor } = await import("@tiptap/core");
   const Collaboration = (await import("@tiptap/extension-collaboration")).default;
   const Y = await import("yjs");
   const { documentExtensions, AnnotatedImage } = await import("../modules/document-model/document-schema");
   const { htmlState } = await import("../modules/document-model/document-server");
-  const { viewedImageNodeView, viewedImageNodeViews } = await import("../modules/documents/ui/image-view-node");
+  const { handlesWhileEditable, viewedImageNodeView, viewedImageNodeViews } = await import("../modules/documents/ui/image-view-node");
   const { imagePlaceholderView } = await import("../modules/documents/ui/image-placeholder-view");
   const { commentMarkedNodeView } = await import("../modules/comments/inline-comment-plugin");
   const { LiveFileNames } = await import("../modules/files/ui/file-live-names");
@@ -37,12 +37,12 @@ async function open(html: string, resize: boolean) {
     addNodeView() {
       const render = this.parent?.();
       const size = this.options.resize && this.options.resize.enabled ? this.options.resize : false;
-      return viewedImageNodeViews(
+      return handlesWhileEditable(viewedImageNodeViews(
         imagePlaceholderView(render ? commentMarkedNodeView(render, "img") : null),
         commentMarkedNodeView(viewedImageNodeView(size && { directions: size.directions, minWidth: size.minWidth }, this.options.HTMLAttributes), "img"),
-      );
+      ));
     },
-  }).configure({ allowBase64: false, resize: resize ? { enabled: true, directions: ["left", "right"], minWidth: 60, alwaysPreserveAspectRatio: true } : false });
+  }).configure({ allowBase64: false, resize: { enabled: true, directions: ["left", "right"], minWidth: 60, alwaysPreserveAspectRatio: true } });
   const doc = new Y.Doc();
   Y.applyUpdate(doc, htmlState(html));
   const element = document.createElement("div");
@@ -50,6 +50,7 @@ async function open(html: string, resize: boolean) {
   let changes = 0;
   const editor = new Editor({
     element,
+    editable: resize,
     extensions: [...documentExtensions.filter((e) => e.name !== "image"), Image, LiveFileNames, Collaboration.configure({ document: doc })],
     onTransaction: ({ transaction }) => {
       if (!transaction.docChanged) return;
@@ -59,6 +60,7 @@ async function open(html: string, resize: boolean) {
   });
   const settled = changes;
   await new Promise((done) => setTimeout(done, 300));
+  if (!editor.isDestroyed) use?.(editor, element as never);
   const result = { extra: changes - settled, json: editor.isDestroyed ? null : editor.getJSON(), element };
   if (!editor.isDestroyed) editor.destroy();
   element.remove();
@@ -75,3 +77,17 @@ for (const resize of [true, false])
       assert.equal(image?.attrs?.alt ?? null, /alt="Bild"/.test(html) ? "Bild" : null, "the stored alternative text stays as it was");
     }
   });
+
+// The handles were made or left out once, when the document opened (#1991).
+test("a picture opened for reading gets its handles once one writes, and loses them again", async () => {
+  await open(`<p>Oben</p><img src="${src}"><img src="${src}?rotate=90" data-rotate="90">`, false, (editor, element) => {
+    const handles = () => element.querySelectorAll("[data-resize-handle]").length;
+    assert.equal(element.querySelectorAll("img").length, 2);
+    assert.equal(handles(), 0);
+    editor.setEditable(true);
+    assert.equal(handles(), 4);
+    editor.setEditable(false);
+    assert.equal(handles(), 0);
+  });
+  await open(`<img src="${src}">`, true, (_editor, element) => assert.equal(element.querySelectorAll("[data-resize-handle]").length, 2));
+});

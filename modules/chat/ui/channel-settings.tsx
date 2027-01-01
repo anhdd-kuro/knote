@@ -14,8 +14,9 @@
 import { displayDateTime } from "@/modules/shared/display-date";
 import { useAbortableTask } from "@/modules/ui/ui/use-abortable-task";
 import { formatClockTime } from "@/modules/ui/clock";
-import { useCallback, useId, useRef, useState, useMemo } from "react";
+import { useEffect, useCallback, useId, useRef, useState, useMemo } from "react";
 import { useOnce } from "@/modules/ui/ui/use-once";
+import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } from "react";
 import { loadView } from "@/modules/ui/ui/load-view";
 import dynamic from "@/modules/ui/ui/lazy-view";
 import { Archive, ArrowsClockwise, Bell, ClockCounterClockwise, Copy, FileText, GearSix, Hash, LinkSimple, Lock, ShieldCheck, SignOut, Trash, UsersThree, WebhooksLogo, X } from "@phosphor-icons/react";
@@ -24,7 +25,8 @@ import { useT } from "@/modules/i18n/ui/i18n";
 import { classifyError } from "@/modules/shared/error-kinds";
 import { redactSecrets } from "@/modules/platform/redact";
 import { ApiError, Avatar, Modal, PageIcon, api, friendlyError, reportError } from "@/modules/ui/ui/ui";
-import { confirmDanger } from "@/modules/ui/ui/confirm-dialog";
+import { confirmDanger, confirmAsk } from "@/modules/ui/ui/confirm-dialog";
+import { putBack, Select } from "@/modules/ui/ui/select";
 import { Switch, useSaveState, type SaveStatus } from "@/modules/ui/ui/form-primitives";
 import { ChoiceCards, Segmented, SettingsDialog, SettingsFooter, SettingsGroup, SettingsNote as Note, SettingsRow as Row, SettingsSection as Section, type SettingsSectionItem } from "@/modules/settings-kit/ui/settings-dialog";
 import { patchChatList, useChatList } from "./chat-store";
@@ -33,7 +35,8 @@ import { encryptChat } from "@/modules/auth/ui/e2ee-store";
 import { PeoplePicker } from "./people-picker";
 import type { ChatContext } from "@/modules/chat/ui/chat-context";
 import { CHAT_LIMITS, conversationTitle } from "@/modules/chat/chat-client";
-import { SLOW_MODE_CHOICES, snoozeEnd, type CallRule, type MentionRule, type PostRule } from "@/modules/chat/chat-rules";
+import { SLOW_MODE_CHOICES, snoozeEnd, type CallRule, type MentionRule, type PostRule, deletesSooner, effectiveRetention } from "@/modules/chat/chat-rules";
+import { nextGridIndex } from "@/modules/ui/menu-keys";
 import type { ChannelSummary } from "@/modules/chat/chat";
 import type { NotifyLevel } from "@/modules/chat/chat-access";
 import { cn } from "@/modules/ui/cn";
@@ -127,17 +130,25 @@ export function ChannelSettingsDialog({
     return result;
   };
   const update = (fields: ChannelFields) => save({ action: "chat.channel.update", channelId: channel.id, ...fields });
+  // "Allgemein": what is typed and not saved yet. Kept here, so another
+  // section and back does not lose it.
+  const [draft, setDraft] = useState<GeneralDraft>({});
+  const dirty =
+    (draft.name !== undefined && draft.name.trim() !== title) ||
+    (draft.topic !== undefined && draft.topic.trim() !== (channel.topic ?? "")) ||
+    (draft.description !== undefined && draft.description.trim() !== (channel.description ?? ""));
 
   return (
     <SettingsDialog
       title={isChannel ? t("Kanaleinstellungen", "Channel settings") : t("Einstellungen der Unterhaltung", "Conversation settings")}
       subtitle={isChannel ? `#${title}` : title}
       onClose={onClose}
+      dirty={dirty}
       sections={sections}
       section={section}
       onSection={setSection}
     >
-      {section === "general" && <GeneralSection ctx={ctx} channel={channel} title={title} status={status} update={update} onLeft={onLeft} onClose={onClose} />}
+      {section === "general" && <GeneralSection ctx={ctx} channel={channel} title={title} draft={draft} setDraft={setDraft} dirty={dirty} status={status} update={update} onLeft={onLeft} onClose={onClose} />}
       {section === "members" && <MembersSection ctx={ctx} channel={channel} status={status} save={save} refresh={refresh} onLeft={onLeft} />}
       {section === "rights" && <RightsSection channel={channel} status={status} update={update} />}
       {section === "notify" && <NotifySection ctx={ctx} channel={channel} status={status} save={save} showTyping={list?.showTyping !== false} />}
@@ -179,10 +190,15 @@ type Update = (fields: ChannelFields) => Promise<SettingsAnswer | null>;
 
 // ---- Allgemein ----
 
+type GeneralDraft = { name?: string; topic?: string; description?: string };
+
 function GeneralSection({
   ctx,
   channel,
   title,
+  draft,
+  setDraft,
+  dirty,
   status,
   update,
   onLeft,
@@ -191,6 +207,9 @@ function GeneralSection({
   ctx: ChatContext;
   channel: ChannelSummary;
   title: string;
+  draft: GeneralDraft;
+  setDraft: Dispatch<SetStateAction<GeneralDraft>>;
+  dirty: boolean;
   status: SaveStatus;
   update: Update;
   onLeft: () => void;
@@ -200,29 +219,22 @@ function GeneralSection({
   const id = useId();
   const manage = channel.mayManage;
   const encrypted = channel.encrypted;
-  const [name, setName] = useState(channel.general ? "" : title);
-  const [topic, setTopic] = useState(channel.topic ?? "");
-  const [description, setDescription] = useState(channel.description ?? "");
+  const { name = title, topic = channel.topic ?? "", description = channel.description ?? "" } = draft;
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const dirty = (!channel.general && name.trim() !== title) || topic.trim() !== (channel.topic ?? "") || description.trim() !== (channel.description ?? "");
-  const reset = () => {
-    setName(channel.general ? "" : title);
-    setTopic(channel.topic ?? "");
-    setDescription(channel.description ?? "");
-  };
   const submit = async () => {
-    if (!dirty || (!channel.general && !name.trim())) return;
+    if (!dirty || !name.trim()) return;
     setBusy(true);
     const work = async () => {
       const fields: ChannelFields = {};
-      if (!channel.general && name.trim() !== title)
+      if (name.trim() !== title)
         Object.assign(fields, encrypted && channel.spaceId ? { nameCipher: await encryptChat(channel.spaceId, channel.id, NAME_PART, name.trim()) } : { name: name.trim() });
       if (!encrypted) {
         if (topic.trim() !== (channel.topic ?? "")) fields.topic = topic.trim() || null;
         if (description.trim() !== (channel.description ?? "")) fields.description = description.trim() || null;
       }
-      await update(fields);
+      // What was typed while it saved stays.
+      if (await update(fields)) setDraft((now) => (now === draft ? {} : now));
     };
     await work().finally(() => {
       setBusy(false);
@@ -256,21 +268,21 @@ function GeneralSection({
             <input
               id={`${id}-name`}
               className="input min-w-0 flex-1"
-              value={channel.general ? title : name}
+              value={name}
               maxLength={CHAT_LIMITS.name}
               required={!channel.general}
               disabled={!manage || channel.general}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </div>
         </Row>
         {!encrypted ? (
           <>
             <Row label={t("Thema", "Topic")} htmlFor={`${id}-topic`} hint={t("Eine Zeile, oben im Kanal.", "One line, at the top of the channel.")} wide>
-              <input id={`${id}-topic`} className="input" value={topic} maxLength={CHAT_LIMITS.topic} disabled={!manage} onChange={(e) => setTopic(e.target.value)} placeholder={manage ? t("z. B. Launch am 12. März", "e.g. Launch on 12 March") : ""} />
+              <input id={`${id}-topic`} className="input" value={topic} maxLength={CHAT_LIMITS.topic} disabled={!manage} onChange={(e) => setDraft({ ...draft, topic: e.target.value })} placeholder={manage ? t("z. B. Launch am 12. März", "e.g. Launch on 12 March") : ""} />
             </Row>
             <Row label={t("Beschreibung", "Description")} htmlFor={`${id}-description`} hint={t("Wofür der Kanal da ist – für alle, die neu dazukommen.", "What the channel is for – for everyone who joins.")} wide>
-              <textarea id={`${id}-description`} className="input min-h-18 resize-y leading-normal" value={description} maxLength={CHAT_LIMITS.description} rows={3} disabled={!manage} onChange={(e) => setDescription(e.target.value)} />
+              <textarea id={`${id}-description`} className="input min-h-18 resize-y leading-normal" value={description} maxLength={CHAT_LIMITS.description} rows={3} disabled={!manage} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
             </Row>
           </>
         ) : (
@@ -278,10 +290,10 @@ function GeneralSection({
         )}
         {manage && dirty && (
           <SettingsFooter text={t("Ungespeicherte Änderungen", "Unsaved changes")}>
-            <button type="button" className="button" onClick={reset} disabled={busy}>
+            <button type="button" className="button" onClick={() => setDraft({})} disabled={busy}>
               {t("Abbrechen", "Cancel")}
             </button>
-            <button type="submit" className="button primary" disabled={busy || (!channel.general && !name.trim())}>
+            <button type="submit" className="button primary" disabled={busy || !name.trim()}>
               {t("Speichern", "Save")}
             </button>
           </SettingsFooter>
@@ -309,7 +321,7 @@ function GeneralSection({
               { value: "private", title: t("Privat", "Private") },
             ]}
             onPick={(v) =>
-              confirmDanger(
+              confirmAsk(
                 v === "private"
                   ? t("Kanal privat machen? Mitglied wird, wer ihn schon geöffnet hat; alle anderen sehen ihn nicht mehr.", "Make the channel private? Everyone who has opened it becomes a member; nobody else sees it any more.")
                   : t("Kanal öffentlich machen? Alle, die den Bereich lesen dürfen, sehen dann seinen ganzen Verlauf.", "Make the channel public? Everyone who may read the space then sees its whole history."),
@@ -331,9 +343,9 @@ function GeneralSection({
             >
               <button
                 type="button"
-                className="button sd-danger-button"
+                className="button"
                 onClick={() =>
-                  runSettingsAction((channel.archived ? Promise.resolve(true) : confirmDanger(t("Diesen Kanal archivieren?", "Archive this channel?"), t("Archivieren", "Archive"))).then(async (ok) => {
+                  runSettingsAction((channel.archived ? Promise.resolve(true) : confirmAsk(t("Diesen Kanal archivieren?", "Archive this channel?"), t("Archivieren", "Archive"))).then(async (ok) => {
                     if (ok && (await update({ archived: !channel.archived })) && !channel.archived) onClose();
                   }))
                 }
@@ -402,6 +414,31 @@ function LinkedPage({ ctx, channel, update }: { ctx: ChatContext; channel: Chann
     if (!q) return [];
     return ctx.pages.filter((p) => p.title.toLocaleLowerCase().includes(q) && p.id !== linked?.id).slice(0, 8);
   }, [ctx.pages, query, linked?.id]);
+  const [active, setActive] = useState(0);
+  const listed = open && matches.length > 0;
+  const current = Math.min(active, matches.length - 1);
+  useEffect(() => {
+    if (listed) document.getElementById(`${id}-${current}`)?.scrollIntoView({ block: "nearest" });
+  }, [id, listed, current]);
+  const pick = (index: number) =>
+    void update({ linkedPageId: matches[index].id }).then(() => {
+      setQuery("");
+      setOpen(false);
+    });
+  const key = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const next = nextGridIndex(e.key, current, matches.length, 1);
+    if (e.key === "Escape" && open && query.trim()) {
+      // The list closes, not the settings (modules/ui/ui/layer-host.ts).
+      e.stopPropagation();
+      setOpen(false);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && next !== null) {
+      if (listed) setActive(next);
+      else setOpen(true);
+    } else if (e.key === "Enter" && listed) pick(current);
+    else return;
+    e.preventDefault();
+  };
   return (
     <SettingsGroup title={t("Verknüpfte Seite", "Linked page")}>
       <Row
@@ -426,44 +463,38 @@ function LinkedPage({ ctx, channel, update }: { ctx: ChatContext; channel: Chann
             !channel.mayManage && <p className="m-0 text-muted-foreground">{t("Keine Seite verknüpft.", "No page linked.")}</p>
           )}
           {channel.mayManage && (
-            <div className="relative">
+            <div className="relative" data-layer={open && query.trim() ? "" : undefined} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
               <LinkSimple size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 [transform:translateY(-50%)] text-muted-foreground" />
               <input
                 className="input w-full pl-8.5"
                 type="search"
                 role="combobox"
-                aria-expanded={open && matches.length > 0}
+                aria-expanded={listed}
                 aria-controls={`${id}-pages`}
+                aria-autocomplete="list"
+                aria-activedescendant={listed ? `${id}-${current}` : undefined}
                 aria-label={linked ? t("Andere Seite verknüpfen", "Link another page") : t("Seite verknüpfen", "Link a page")}
                 placeholder={linked ? t("Andere Seite suchen …", "Search another page …") : t("Seite oder Datenbank suchen …", "Search a page or database …")}
                 value={query}
                 onFocus={() => setOpen(true)}
                 onChange={(e) => {
                   setQuery(e.target.value);
+                  setActive(0);
                   setOpen(true);
                 }}
+                onKeyDown={key}
               />
-              {open && matches.length > 0 && (
-                <div className="mx-0 mt-1 mb-0 list-none rounded-[0.5rem] border border-border bg-background p-1" id={`${id}-pages`} role="listbox" aria-label={t("Seiten", "Pages")}>
-                  {matches.map((p) => (
-                    <div key={p.id} role="option" aria-selected={false}>
-                      <button
-                        type="button"
-                        className="flex w-full items-center gap-2 rounded-control [border:0] [background:none] p-2 text-left text-foreground hover:[background:var(--hover)]"
-                        onClick={() =>
-                          runSettingsAction(update({ linkedPageId: p.id }).then((saved) => {
-                            if (!saved) return;
-                            setQuery("");
-                            setOpen(false);
-                          }))
-                        }
-                      >
-                        <PageIcon name={p.icon || (p.kind === "database" ? "table" : "file")} size={16} />
-                        <span>{p.title || t("Ohne Titel", "Untitled")}</span>
-                      </button>
-                    </div>
+              {open && !!query.trim() && !matches.length && <p className="mt-1 text-muted-foreground">{t("Nichts gefunden.", "Nothing found.")}</p>}
+              {listed && (
+                <ul className="mt-1 list-none rounded-md border border-border [background:var(--bg)] p-1" id={`${id}-pages`} role="listbox" aria-label={t("Seiten", "Pages")}>
+                  {matches.map((p, index) => (
+                    // The focus stays in the field.
+                    <li className="flex cursor-pointer items-center gap-2 rounded-control p-2 hover:[background:var(--hover)] aria-selected:[background:var(--hover)] pointer-coarse:min-h-[var(--control-touch)]" key={p.id} id={`${id}-${index}`} role="option" aria-selected={index === current} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(index)}>
+                      <PageIcon name={p.icon || (p.kind === "database" ? "table" : "file")} size={16} />
+                      <span>{p.title || t("Ohne Titel", "Untitled")}</span>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </div>
           )}
@@ -535,11 +566,11 @@ function MembersSection({
           ? t("Kanal-Admin", "Channel admin")
           : null;
   const leave = () =>
-    runSettingsAction(confirmDanger(
-      channel.kind === "direct" || channel.private
-        ? t("Diese Unterhaltung verlassen?", "Leave this conversation?")
-        : t("Diesen Kanal verlassen? Du kannst ihm jederzeit wieder beitreten.", "Leave this channel? You can join it again at any time."),
-      t("Verlassen", "Leave"),
+    runSettingsAction((channel.kind === "direct"
+      ? confirmDanger(t("Diese Unterhaltung verlassen?", "Leave this conversation?"), t("Verlassen", "Leave"))
+      : channel.private
+        ? confirmDanger(t("Diesen Kanal verlassen? Er ist privat: Zurück kommst du nur, wenn dich jemand wieder hinzufügt.", "Leave this channel? It is private: you only get back when someone adds you again."), t("Verlassen", "Leave"))
+        : confirmAsk(t("Diesen Kanal verlassen? Du kannst ihm jederzeit wieder beitreten.", "Leave this channel? You can join it again at any time."), t("Verlassen", "Leave"))
     ).then(async (ok) => {
       if (!ok) return;
       await api("/api/command", { action: "chat.channel.leave", channelId: channel.id });
@@ -858,6 +889,18 @@ function HistorySection({ channel, status, update, workspaceDays }: { channel: C
   const days = (n: number) => (n === 1 ? t("1 Tag", "1 day") : n % 365 === 0 ? (n === 365 ? t("1 Jahr", "1 year") : t(`${n / 365} Jahre`, `${n / 365} years`)) : t(`${n} Tage`, `${n} days`));
   const workspaceText = workspaceDays === null ? t("für immer", "forever") : days(workspaceDays);
   const choices = [...new Set([...RETENTION_CHOICES, ...(channel.rules.retentionDays ? [channel.rules.retentionDays] : [])])].filter((d) => workspaceDays === null || d <= workspaceDays).sort((a, b) => a - b);
+  const kept = String(channel.rules.retentionDays ?? "");
+  // The worker deletes what is older for good at its next run.
+  const setRetention = async (select: HTMLSelectElement) => {
+    const retentionDays = select.value ? Number(select.value) : null;
+    const next = effectiveRetention(workspaceDays, retentionDays);
+    if (
+      deletesSooner(effectiveRetention(workspaceDays, channel.rules.retentionDays ?? null), next) &&
+      !(await confirmDanger(t(`Aufbewahrung auf ${days(next!)} verkürzen? Ältere Nachrichten dieses Kanals werden mit ihren Dateien endgültig gelöscht.`, `Shorten how long messages are kept to ${days(next!)}? Older messages of this channel are deleted for good, with their files.`), t("Verkürzen", "Shorten||retention")))
+    )
+      return putBack(select, kept);
+    await update({ retentionDays });
+  };
   const exportHref = (format: "md" | "json") => `/api/chat/export?channel=${channel.id}&format=${format}`;
   return (
     <Section title={t("Verlauf", "History")} hint={t("Wie lange Nachrichten bleiben, und der Verlauf als Datei.", "How long messages stay, and the history as a file.")} status={status}>
@@ -872,20 +915,14 @@ function HistorySection({ channel, status, update, workspaceDays }: { channel: C
                 : t("Das legen die Kanal-Admins fest, höchstens so lange wie der Arbeitsbereich.", "Channel admins set this, at most as long as the workspace.")
             }
           >
-            <select
-              id={`${id}-retention`}
-              className="input control-md"
-              value={channel.rules.retentionDays ?? ""}
-              disabled={!channel.mayAdmin}
-              onChange={(e) => runSettingsAction(update({ retentionDays: e.target.value ? Number(e.target.value) : null }))}
-            >
+            <Select id={`${id}-retention`} className="control-md" value={kept} disabled={!channel.mayAdmin} onChange={(e) => runSettingsAction(setRetention(e.target))}>
               <option value="">{t("Wie der Arbeitsbereich", "As the workspace")}</option>
               {choices.map((d) => (
                 <option key={d} value={d}>
                   {days(d)}
                 </option>
               ))}
-            </select>
+            </Select>
           </Row>
         </SettingsGroup>
       )}

@@ -43,6 +43,7 @@ import { AiProviderFooter, DeviceAiChip, useAiBlockedHint, useAiRoute } from "@/
 import type { CaptureEntryHit } from "./capture-entry";
 import { CaptureTargetPicker, rememberCaptureTarget, useCaptureTargets } from "./capture-target";
 import { loadView } from "@/modules/ui/ui/load-view";
+import { searchHoldsEscape } from "@/modules/database-model/ui/move-target-picker";
 
 // Loaded once they show, not with every page. Both ask the server: without a
 // connection the sheet does without the properties, and says nothing.
@@ -414,7 +415,7 @@ function CaptureForm({ workspaceId, online = true, onClose, mutate, onSaved, onE
   );
   if (screen) return form;
   return (
-    <Modal open sheet onClose={close} title={t("Erfassen", "Capture")}>
+    <Modal open sheet onClose={close} dirty={!!(title.trim() || text.trim() || properties.length)} onEscapeKeyDown={searchHoldsEscape} title={t("Erfassen", "Capture")}>
       {form}
     </Modal>
   );

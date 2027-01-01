@@ -10,6 +10,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useLayoutSync, useSubscription } from "@/modules/ui/ui/effects";
 import { api } from "@/modules/ui/ui/ui";
+import { LiveSource, refusedAccess } from "@/modules/ui/ui/live-source";
 
 export type LivePoint = { x: number; y: number; laser?: boolean; mark?: boolean };
 export type Presenter = { userId: string; name: string; sheet: string; since: number; point: LivePoint | null; at: number };
@@ -41,38 +42,40 @@ export function useNotebookLive(pageId: string, enabled = true) {
       for (const l of listeners.current) l(next);
       if (!before || before.sheet !== next.sheet || before.since !== next.since || !!before.point !== !!next.point) publish();
     };
-    let source: EventSource | null = null,
+    let source: LiveSource | null = null,
       poll: ReturnType<typeof setInterval> | null = null,
       failures = 0;
+    const stopPolling = () => {
+      if (poll) clearInterval(poll);
+      poll = null;
+    };
     const url = `/api/whiteboards/${session.pageId}/cursors`;
     let reading = false;
     const startPolling = () => {
       if (poll || signal.aborted) return;
       poll = setInterval(async () => {
-        if (reading || signal.aborted || document.visibilityState !== "visible") return;
+        if (reading || document.visibilityState !== "visible") return;
         reading = true;
-        const refresh = async () => {
-          try {
-            const list = await api<Cursor[]>(url, undefined, {}, signal);
-            if (signal.aborted) return;
-            const ids = new Set(list.map((c) => c.userId));
-            for (const key of known.keys()) if (!ids.has(key)) known.delete(key);
-            list.forEach(take);
-            publish();
-          } catch {
-            if (!signal.aborted) console.warn("Notebook presenters could not be refreshed");
-          }
-        };
-        await refresh().finally(() => {
+        try {
+          const list = await api<Cursor[]>(url, undefined, {}, signal);
+          if (signal.aborted || !poll) return;
+          const ids = new Set(list.map((c) => c.userId));
+          for (const key of [...known.keys()]) if (!ids.has(key)) known.delete(key);
+          list.forEach(take);
+          publish();
+        } catch (e) {
+          if (refusedAccess(e)) stopPolling();
+        } finally {
           reading = false;
-        });
+        }
       }, 1500);
     };
     if (session.enabled && globalThis.EventSource) {
-      source = new EventSource(url);
+      source = new LiveSource(url);
       source.onmessage = (event) => {
-        if (signal.aborted || poll) return;
+        if (signal.aborted) return;
         failures = 0;
+        stopPolling();
         let data: { type: "snapshot"; cursors: Cursor[] } | ({ type: "cursor" } & Cursor) | { type: "leave"; userId: string };
         try {
           data = JSON.parse(event.data);
@@ -89,10 +92,7 @@ export function useNotebookLive(pageId: string, enabled = true) {
       };
       source.onerror = () => {
         failures += 1;
-        if (failures >= 3) {
-          source?.close();
-          startPolling();
-        }
+        if (failures >= 3) startPolling();
       };
     } else if (session.enabled) startPolling();
     // A presenter who stopped sending (closed the lid) goes after a while.
@@ -109,7 +109,7 @@ export function useNotebookLive(pageId: string, enabled = true) {
     return () => {
       controller.abort();
       source?.close();
-      if (poll) clearInterval(poll);
+      stopPolling();
       clearInterval(sweep);
     };
   }, [session]);

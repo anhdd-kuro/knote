@@ -80,8 +80,10 @@
   fill: transparent;
   cursor: ew-resize;
 }
-.wb-timeline.editable .wb-timeline-bar:hover .wb-timeline-grip {
-  fill: #ffffff59;
+@media (hover: hover) {
+  .wb-timeline.editable .wb-timeline-bar:hover .wb-timeline-grip {
+    fill: #ffffff59;
+  }
 }
 
 /* The timeline editor: utilities in timeline-item.tsx. */

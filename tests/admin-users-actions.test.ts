@@ -93,6 +93,12 @@ function click(selector: string) {
 
 test("a partial bulk failure reloads once, explains the refusal once and retries only unfinished users", async (t) => {
   const ids: string[] = [];
+  const confirm = t.mock.fn((message: string) => {
+    assert.match(message, /End the sessions of 2 people/);
+    return true;
+  });
+  Object.defineProperty(win, "confirm", { configurable: true, value: confirm });
+  t.after(() => { Reflect.deleteProperty(win, "confirm"); });
   const errors = await mount(t, async (body) => {
     assert.equal(body.action, "admin.revoke");
     ids.push(String(body.userId));
@@ -106,6 +112,7 @@ test("a partial bulk failure reloads once, explains the refusal once and retries
   assert.equal(reads.length, 2);
   await act(async () => button("End sessions").click());
   assert.deepEqual(ids, ["Ada", "Bea", "Bea"]);
+  assert.equal(confirm.mock.callCount(), 1);
   assert.equal(reads.length, 3);
   assert.equal(document.querySelector(".admin-bulk"), null);
 });

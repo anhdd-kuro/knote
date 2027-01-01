@@ -18,7 +18,7 @@ import { inRequestScope } from "../helpers/next-request";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attempt, check, EVERYONE, undone, type Call, type Case } from "./matrix";
-import { made, editor, hidden, open, owner, people, ROLES, SECRET, workspace, type Content, type Who } from "./world";
+import { made, editor, hidden, open, owner, people, ROLES, SECRET, workspace, type Content, type Who, membersFlow } from "./world";
 import type { Identity } from "../../modules/shared/types";
 import type { JsonMembers, JsonValue } from "../../modules/shared/json-value";
 
@@ -32,6 +32,10 @@ const { HttpError } = await import("../../modules/platform/http-error");
 const { readExportZip } = await import("../helpers/read-export-zip");
 const { routeMethod } = await import("../../modules/platform/api-routes");
 const route = await import("../../app/api/[...path]/route");
+// Each request is undone again, what it indexed for the search too: the index
+// is made once before, or a search on a slow machine answers with the part it
+// got to (modules/search/search-index.ts, INLINE_MS).
+await (await import("../../modules/search/search-index")).drainSearchIndex();
 
 type Payload = JsonMembers | BodyInit | undefined;
 type Make = (c: Content, me: Identity) => Payload | Promise<Payload>;
@@ -253,6 +257,7 @@ async function checkList(key: string, item: ListCase) {
       // The guest knows the space of the page shared with them by its id.
       const shared = who === "guest" ? [open.shared, open.space, ...(item.guestSees?.ids?.map((n) => open[n]) ?? [])] : [];
       for (const [name, value] of uuids(open)) if (!shared.includes(value)) assert.ok(!text.includes(value), `reads the id of ${name} – ${at(value)}`);
+      assert.ok(!text.includes(membersFlow), `reads the id of a workflow page – ${at(membersFlow)}`);
       const seen = item.guestSees?.text ? text.replace(new RegExp(item.guestSees.text, "g"), "") : text;
       const title = NOT_SHARED.exec(seen);
       assert.ok(!title, `reads a page that is not shared – ${title && at(title[0])}`);

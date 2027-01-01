@@ -27,13 +27,13 @@ List items and tasks stay what they are when moved: outside their list they form
 
 A click on the handle selects the block and opens the **block menu** (from the bottom on phones). <kbd>Esc</kbd> closes the menu and keeps the block [selected](#selecting-several-blocks). {since=0.9.6} With a mouse it opens to the right of the handle, as in Notion; for right-to-left blocks, to the left. It is narrow (265 px) and shows the common actions first; the number of words and characters is at the bottom. Rarer actions (Copy, Cut, Indent, Text direction, Add block, Select several) are under **More**. {since=0.15.1} At its top is a **search field**: typing filters every action and block type, <kbd>Enter</kbd> runs the first hit. With a mouse, submenus open to the side – to the right, or to the left when there is no room, never over the block; on phones in place. Entries show their keyboard shortcuts.
 
-- **Turn into …** – text, heading 1–4, bulleted list, numbered list, task list, [toggle](/documents#toggles), toggle heading 1–4, quote, callout, code, block equation, **page** (the block becomes a sub-page, also below a record {since=0.17.1}, a link stays) or **2 or 3 columns**; list items become a toggle with their sub-items as its content, quotes and callouts can be dissolved
+- **Turn into …** – text, heading 1–4, bulleted list, numbered list, task list, [toggle](/documents#toggles), toggle heading 1–4, quote, callout, code, block equation, **page** (the block becomes a sub-page, also below a record {since=0.17.1}, a link stays) or **2, 3 or 4 columns** {since=0.18.0}; list items become a toggle with their sub-items as its content, quotes and callouts can be dissolved
   **Text** on a task or list item takes it out of the list: the list is split around it, the other items stay as they are, and sub-items stay below it as a list. {since=0.11.5}
 - **Colour** – text or background colour for the whole block (see [block colours](/formatting#block-colours))
-- **More** – **Add block below** and **Add block above** (an empty block with the block menu with /, also on touch devices {since=0.9.6}), **Copy** (++⌘ C++), **Cut** (++⌘ X++), Indent, Text direction and Select several {since=0.15.1}
-- **Duplicate** (++⌘ D++), **Move** (up, down, or with **Move to …** to the top, below any block of the page or to the end {since=0.16.0}), **Comment**, **Ask AI**, **Copy link to block** and **Delete**
-- **Callout type**, **Symbol** and **Colour** (callouts), **Width** (videos and embeds) and **Text direction** where they fit
-- **Compact**, **No border** {since=0.16.0} and **Full width** for linked databases (see below)
+- **Callout type** (callouts) and **Display** (PDFs, linked databases, see below)
+- **Comment**, **Duplicate** (++⌘ D++), **Copy link to block** and **Move** (up, down, or with **Move to …** to the top, below any block of the page or to the end {since=0.16.0})
+- **More** – **Text direction**, **Indent**, **Outdent**, **Copy** (++⌘ C++), **Cut** (++⌘ X++), **Add block below**, **Add block above**, **Ask AI** and **Select several** (on touch devices), and where they fit **Symbol**, **Width**, caption and file versions {since=0.18.0}
+- **Delete** – always last
 
 ### New database in the page {since=0.17.0}
 
@@ -41,7 +41,7 @@ A click on the handle selects the block and opens the **block menu** (from the b
 
 ### Linked databases: compact and full width {since=0.13.0}
 
-The block menu of a [linked database](/views#linked-databases) has these switches:
+The block menu of a [linked database](/views#linked-databases) has these switches under **Display**: {since=0.18.0}
 
 - **Compact** hides the header (*Linked database · source ↗*) and the view's toolbar – views, filter, sort, group, properties, search, AI, export, **New** and **⋯**. Everyone reading the page sees only the records, for example as a clean list to record from; records open as before. People who edit the page reach the options through a small handle at the block's top right – it shows on hover and with <kbd>Tab</kbd>, and always on touch devices. There and in the block menu you find **Search** and turn **Compact** off. On published pages the table has no title line and no search field.
 - **No border** {since=0.16.0} hides only the frame around the block: header, views and toolbar stay, and the view lines up with the text around it. Compact blocks have no frame anyway, so the switch is not offered there.
@@ -53,42 +53,43 @@ The switches belong to the block: copying, duplicating, page copies, templates a
 
 With a mouse, drag a **rectangle** from the margin or an empty spot: every block it touches is selected and tinted light blue. <kbd>Esc</kbd> in a block or a click on its handle selects it (after the click, <kbd>Esc</kbd> first closes the block menu and the selection stays). ++↑++/++↓++ select the block before or after, ++⇧ ↑++/++⇧ ↓++ or ++⇧++-click on a handle extend the selection, ++⌘ A++ (++Ctrl A++) selects all blocks. In text, the first ++⌘ A++ selects the block's text, the second all blocks. {since=0.9.6} On the selection, <kbd>Delete</kbd>, ++⌘ D++ (duplicate), ++⌘ ⇧ ↑/↓++ (move), <kbd>Tab</kbd>/++⇧ Tab++ (indent), ++⌘ C++/++⌘ X++/++⌘ V++ (copy, cut, paste blocks after it) and `/` (block menu for all) work; dragging any of their handles moves all. Pasting preserves blocks across pages. Other apps get one line per list item. Only keyboard shortcuts add `-` before bullet items. A click into the text or <kbd>Esc</kbd> ends the selection; typing goes on at the end of the text, <kbd>Enter</kbd> puts the caret there. {since=0.17.1}
 
-On touch devices **Select several** in the block menu starts the **selection mode**: circles take the place of the handles, a tap selects a block, another one extends the selection up to it; when all items of a list are chosen, the whole list is. The bar at the bottom moves, copies, duplicates, moves it elsewhere or deletes the selection, **⋯** holds the rest of the block menu, **Cut** included. {since=0.9.6} **Done** or <kbd>Esc</kbd> ends the mode.
+On touch devices **Select several** under **More** in the block menu starts the **selection mode**: circles take the place of the handles, a tap selects a block, another one extends the selection up to it; when all items of a list are chosen, the whole list is. The bar at the bottom moves, copies, duplicates, moves it elsewhere or deletes the selection, **⋯** holds the rest of the block menu, **Cut** included. {since=0.9.6} **Done** or <kbd>Esc</kbd> ends the mode.
 
 ## Moving blocks on a phone {since=0.16.0}
 
 Without a mouse or a keyboard:
 
-- **Tap a handle:** every block shows a faint handle on its left. A tap opens the block menu without the keyboard. **Move up** and **Move down** keep the menu open, so you can tap several times; the block stays in view.
+- **Tap a handle:** every block shows a faint handle on its left. A tap opens the block menu without the keyboard. **Move up** and **Move down** under **Move** keep the menu open, so you can tap several times; the block stays in view. {since=0.18.0}
 - **Hold a handle and drag:** after a short hold the block lifts, and the page scrolls along at its top and bottom edge – the closer, the faster. Tab bar and keyboard don't count as part of the page. In the iPhone and iPad app the back swipe no longer takes a held handle away (with an up-to-date app). For columns use **Side by side** in the block menu. {since=0.17.0}
-- **Move to …** in the block menu lists every place on the page: **To the top**, below every block (headings with their level) and **To the end**.
-- **Arrange blocks** (in the block menu and in the page's **⋯** menu) shows every block of the page as a compact row with its kind and one line of text. Hold the grip on the right for a moment and drag the row into place, or tap ++↑++/++↓++. **Done** closes the view.
+- **Move to …** beside them lists every place on the page: **To the top**, below every block (headings with their level) and **To the end**.
+- **Arrange blocks** (there and in the page's **⋯** menu) shows every block of the page as a compact row with its kind and one line of text. Hold the grip on the right for a moment and drag the row into place, or tap ++↑++/++↓++. **Done** closes the view.
 
 Every move is a step of its own to undo, and everyone who has the page open sees it right away.
 
 ## Indent
 
 - <kbd>Tab</kbd> at the start of a paragraph or heading indents it (up to eight levels), ++⇧ Tab++ outdents it. If a [toggle](/documents#toggles) is directly above, <kbd>Tab</kbd> moves the block into it instead, and ++⇧ Tab++ moves it back out. Lines indented before stay as they are.
-- **Without a keyboard** {since=0.9.8}: the [block menu](#block-menu) has **Indent** and **Outdent** – they do the same as <kbd>Tab</kbd> and ++⇧ Tab++ and are greyed out when nothing would move. With [several blocks selected](#selecting-several-blocks) (on touch devices via **Select several**) they all move at once, and one undo brings them all back. In the formatting toolbar they always sit next to **List** and indent the same way there, in text as in lists ([Lists and indenting](/formatting#format-text)). {since=0.12.5}
+- **Without a keyboard** {since=0.9.8}: the [block menu](#block-menu) has **Indent** and **Outdent** under **More** – they do the same as <kbd>Tab</kbd> and ++⇧ Tab++ and are greyed out when nothing would move. With [several blocks selected](#selecting-several-blocks) (on touch devices via **Select several**) they all move at once, and one undo brings them all back. In the formatting toolbar they always sit next to **List** and indent the same way there, in text as in lists ([Lists and indenting](/formatting#format-text)). {since=0.12.5}
 - <kbd>Backspace</kbd> at the start of an indented line first removes one level.
 - In lists <kbd>Tab</kbd> nests the item below the previous one. In the first item of a list or task list (also in a list with only one item) <kbd>Tab</kbd> instead indents the whole list from the left edge, up to eight levels like a paragraph; ++⇧ Tab++ in a top-level item of an indented list first moves the list back, only at the edge does an item become a paragraph. The first sub-item of a nested list stays where it is. {since=0.13.0} If none of this applies, nothing happens – <kbd>Tab</kbd> never leaves the text. <kbd>Enter</kbd> in an empty list item moves only that item one level up, one level per <kbd>Enter</kbd>; at the top level it becomes a normal paragraph. <kbd>Enter</kbd> at the end of an item with sub-items starts a new first sub-item. In code blocks <kbd>Tab</kbd> inserts two spaces, in tables it moves to the next cell. With a [block selection](#selecting-several-blocks), <kbd>Tab</kbd> also moves code blocks and tables into a toggle.
 
 ## Tabs {since=0.9.6}
 
-The **Tabs** block stacks content in tabs – for example instructions for different systems or variants of a text. Type `/tabs` to insert it. Each tab has a title and can hold any blocks: paragraphs, lists, tables, images, toggles and even more tabs.
+The **Tabs** block (`/tabs`) stacks content in tabs – for example instructions for different systems. Each tab has a title and can hold any blocks, even more tabs.
 
-- **Add:** **+** at the right of the tab strip – type its name right away.
+- **Add:** **+** at the right of the tab strip.
 - **Rename:** double-click the tab or press <kbd>F2</kbd>.
+- **Icon and text colour:** in the **⋯** menu, for the tab shown. **Remove icon** and **Default** take them away. {since=0.18.0}
 - **Reorder:** drag the tab or press ++⌘ ⇧ ←++/++⌘ ⇧ →++ (Windows/Linux: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd>).
-- **Delete:** <kbd>Delete</kbd> on the tab; **Undo** brings it back. The last tab stays – delete the whole block from its block menu.
-- **On phones:** swipe the tab strip; every action is in the **⋯** menu.
+- **Delete:** <kbd>Delete</kbd> on the tab; **Undo** brings it back. The last tab goes with its block.
+- **On phones:** swipe the strip; the **⋯** menu has every action.
 - **Keyboard:** <kbd>←</kbd>/<kbd>→</kbd>, <kbd>Home</kbd> and <kbd>End</kbd> switch tabs, <kbd>Enter</kbd> jumps into the tab's content.
 
-Flowplan remembers which tab you're looking at, for you on this device. Others see their own tab, and switching never creates a new version. You can write in different tabs at the same time.
+Flowplan remembers your tab on this device. Others see their own, and switching creates no version.
 
-**Turn into → Tabs** makes tabs from selected blocks, each heading starting a new tab. **Turn into → Headings with content** turns them back into plain text.
+**Turn into → Tabs** makes tabs from selected blocks, one per heading; **Turn into → Headings with content** turns them back.
 
-Printing, PDF, e-books, the HTML export and published pages show all tabs one after another, each with its title as a heading; Word, Confluence and Jira also get a heading per tab.
+Printing, exports and published pages show all tabs one after another, each with its title as a heading. The text colour is exported too, an emoji except to PDF; icons show only in print and on published pages. {since=0.18.0}
 
 **Markdown:** Flowplan writes and reads the format of the Obsidian "Tabs" plugin:
 
@@ -102,15 +103,16 @@ Install the package with your package manager.
 ```
 ````
 
-If a tab contains code blocks itself, the outer fence gets longer (`` ````tabs ``) – or use `~~~tabs`. A plugin options line such as `top, multi` is ignored on import.
+If a tab contains code blocks, the outer fence gets longer (`` ````tabs ``) – or use `~~~tabs`. A plugin options line (`top, multi`) is ignored on import. Icon and text colour go in a comment below `tab:`: `<!-- flowplan:tab icon=emoji color=blue -->`. {since=0.18.0}
 
 ## Table of contents, sub-pages and recently updated {since=0.13.0}
 
-Three blocks hold a knowledge base together. Insert them with `/`; the gear at the top right of the block opens their settings.
+Three blocks hold a knowledge base together. Insert them with `/`; the gear at the top right opens their settings.
 
-- **Table of contents** (`/toc`) lists the page's headings down to the chosen level (1–4); a click jumps there. It follows every change right away.
+- **Table of contents** (`/toc`) lists the page's headings down to the chosen level (1–4); a click jumps there. It follows every change.
 - **Sub-pages** (`/sub-pages`) lists the sub-pages of this page – the direct ones only or up to three levels, in page tree order, by title or last changed first. With **Only with tag** it shows only pages with that tag, as one list.
 - **Recently updated** (`/recent`) shows the 5, 10, 20 or 50 pages of this space or the whole workspace edited last, with editor and time. Journal days can be shown too.
+- **Book or shelf**: see [Library](/library#book-or-shelf-in-a-page). {since=0.18.0}
 
 The lists are live: new, renamed or changed pages appear within seconds. Everyone sees only pages they may open; pages in the trash, [archived pages](/archive-and-upkeep), journals behind a PIN and encrypted pages are left out. On [published pages](/publishing) and through share links, sub-pages and recently updated show nothing – the table of contents does. Exports (the Markdown download, Word, PDF, EPUB) hold the lists as they look for you at export time; backups and the Git sync write a note, the Confluence export the matching macros.
 
@@ -122,4 +124,4 @@ A **status badge** (`/status`) is a short coloured label right in the text, such
 
 Paragraphs, headings, lists, quotes, callouts and table cells in Arabic, Hebrew or Persian run **right to left automatically**: the direction follows the block's first letter. Bullets, checkboxes, quote bars, callout icons and block handles are then on the right.
 
-In the block menu (click the handle `⋮⋮`) → **Text direction** you set **Automatic**, **Left to right** or **Right to left** for a block and everything inside it. The direction is kept in the HTML export; Markdown has no place for it.
+In the block menu (click the handle `⋮⋮`) → **More** → **Text direction** you set **Automatic**, **Left to right** or **Right to left** for a block and everything inside it. The direction is kept in the HTML export; Markdown has no place for it.

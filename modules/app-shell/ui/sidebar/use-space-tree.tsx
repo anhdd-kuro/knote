@@ -1,3 +1,4 @@
+import { libraryHash } from "@/modules/document-model/library";
 import { pageLocationHash } from "@/modules/ui/page-location";
 import { SpaceIcon, SubspaceIcon } from "@/modules/workspaces/ui/space-appearance";
 import { openModeOf } from "@/modules/settings-kit/open-place";
@@ -5,7 +6,7 @@ import { DotsThree, X, Lock, CalendarBlank, CalendarCheck, CalendarDots, FolderS
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { dropSpace, moveSpaceBy } from "@/modules/workspaces/space-moves";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
-import { journalFoldKey } from "@/modules/ui/sidebar-folds";
+import { subspaceFoldChanges, journalFoldKey } from "@/modules/ui/sidebar-folds";
 import { branchPath, branchUp } from "@/modules/app-shell/sidebar-branch";
 import { flipList, sameRelativeOrder } from "@/modules/ui/motion";
 import { Collapse } from "@/modules/ui/ui/motion";
@@ -21,7 +22,7 @@ import { allDaysKey, DEFAULT_SIDEBAR_MODE, isFolderKey, journalSidebar, shownTre
 import { carriesFiles } from "@/modules/files/file-page-uploads";
 import { takeDropped } from "@/modules/files/dropped-files";
 import { draggedFiles, FOLDER_FILES_TYPE } from "@/modules/folders/folder-client";
-import { SubspaceMenu } from "../lazy-views";
+import { SpaceMenu } from "../lazy-views";
 import { useActivePageInView } from "../active-page-scroll";
 import { runWorkspaceAction } from "../background-tasks";
 import type { AddPage } from "../new-page/use-add-page";
@@ -53,13 +54,13 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
   const { act, boot, notify, pageId, screen } = core;
   const { setSpaceExport, setSpacePublish, setSpaceManager } = dialogs;
   const { featureShown } = prefs;
-  const { coarsePointer, phone, t } = env;
+  const { coarsePointer, phone, sheetMenus, t } = env;
   const { pageDrag, pageDragEnded: pageDragEndedRef, setMobile, setPageDrag, tabs, treeDragSource: treeDragSourceRef } = frames;
   const { openJournalToday } = journalOpeners;
   const { offlineKeep } = offlineSetup;
   const { openPage } = pageOpening;
   const { bulkPages, movingChecked, toggleSelected } = pageSelection;
-  const { setNewSubspace, subspaceId } = places;
+  const { setNewSubspace, subspaceId, libraryPlace } = places;
   const { selectedPages, selecting } = selection;
   const { setTouchHandles, touchHandles } = sidebarTabState;
   const { reorderSubspaces, setSubspaceDrop, subspaceDragSource, subspaceDrop } = spaceOrder;
@@ -68,7 +69,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
   const { foldPage, foldRecord, folds, journalFolders, pageOpen, recordDrop, recordOpen, setRecordDrop } = treeFolds;
   const { rowPressedByTouch: rowPressedByTouchRef } = treeHandle;
   const { setPageMenu, setRevealJournalDays, setSubspaceMenu, setTreeDrop, setTreeFocus, treeDrops, treeFilter, treeFocus, treeRoot } = treeUi;
-  const { activePages, canCreate, manageableSpaces, recordFull, recordItems, recordView, treeIndex, writesIn } = view;
+  const { activePages, writesPage, manageableSpaces, recordFull, recordItems, recordView, treeIndex, writesIn } = view;
   // What a page's row in the tree does (modules/app-shell/ui/page-tree-row.tsx): one
   // stable object, so the memoized rows skip the workspace's renders.
   const treeRowActions = useStableActions({
@@ -118,7 +119,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
     dragOver: (e, p) => {
       // Files from the computer (#569): pages below this one.
       if (carriesFiles(e.dataTransfer.types)) {
-        if (!canCreate) return;
+        if (!writesIn(p.space_id)) return;
         e.preventDefault();
         e.stopPropagation();
         e.dataTransfer.dropEffect = "copy";
@@ -134,7 +135,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
         if (fileDrop !== `p:${p.id}`) setFileDrop(`p:${p.id}`);
         return;
       }
-      if (!canCreate || !e.dataTransfer.types.includes("application/x-flowplan-page")) return;
+      if (!writesPage(p) || !e.dataTransfer.types.includes("application/x-flowplan-page")) return;
       // Over its own row a page has nowhere to go.
       if (treeDragSourceRef.current === p.id) {
         setTreeDrop(null);
@@ -494,7 +495,8 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
                 open={open}
                 onToggle={(next) => folds.change({ [`so:${sub.id}`]: next })}
                 onOpen={() => openSubspace(sub.id)}
-                selected={screen === "subspace" && subspaceId === sub.id}
+                selected={(screen === "subspace" && subspaceId === sub.id) || (screen === "library" && libraryPlace?.spaceId === sub.id)}
+                badgeName={[count > 0 && t(`${count} Seiten`, `${count} pages`), sub.visibility === "private" && t("Eigene Rechte", "Own access")].filter(Boolean).join(", ")}
                 className="subspace-row"
                 badge={
                   <>
@@ -564,9 +566,12 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
                     tabIndex={-1}
                     aria-label={t(`Aktionen für ${sub.name}`, `Actions for ${sub.name}`)}
                     aria-haspopup="menu"
+                    data-space-menu={sub.id}
+                    aria-expanded={treeUi.subspaceMenu?.id === sub.id}
                     onClick={(e) => {
                       const r = e.currentTarget.getBoundingClientRect();
-                      menuAt(r.left, r.bottom);
+                      if (treeUi.subspaceMenu?.id === sub.id) setSubspaceMenu(null);
+                      else menuAt(r.left, r.bottom);
                     }}
                   >
                     <DotsThree size={14} />
@@ -593,7 +598,8 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
     const manage = manageableSpaces.has(sub.id);
     const item = { kind: "space" as const, id: sub.id };
     return (
-      <SubspaceMenu
+      <SpaceMenu
+        sheet={sheetMenus}
         key={`${menu.id}:${menu.x}:${menu.y}`}
         id={sub.id}
         name={sub.name}
@@ -609,8 +615,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
         onNewPage={writesIn(sub.id) ? () => addPage("document", null, sub.id) : undefined}
         onNewSubspace={writesIn(sub.id) && !encrypted && chain.length - 1 < SUBSPACE_DEPTH ? () => setNewSubspace({ id: sub.id, name: sub.name }) : undefined}
         onMove={(delta) => runWorkspaceAction(reorderSubspaces(parentId, moveSpaceBy(order, sub.id, delta), sub.id))}
-        tree={{ pages: boot.pages, spaces: boot.spaces }}
-        onFold={(changes) => folds.change(changes)}
+        onFold={(open) => folds.change(subspaceFoldChanges(boot.pages, boot.spaces, sub.id, open))}
         onCopyLink={async () => {
           if (await copyOrShow(`${location.origin}${location.pathname}#${subspaceHash(sub.id)}`)) notify(t("Link kopiert", "Link copied"));
         }}
@@ -644,13 +649,17 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
       key: `space:${sp.id}`,
       title: sp.name,
       icon: "folder",
-      hash: `#${subspaceHash(sp.id)}`,
+      hash: `#${sp.library ? libraryHash(sp.id) : subspaceHash(sp.id)}`,
       current: current && i === all.length - 1,
     }));
   }
   // Opening a sub-space: its overview, or the page chosen as overview.
   function openSubspace(id: string) {
     const sub = boot.spaces.find((sp) => sp.id === id);
+    if (sub?.library) {
+      location.hash = libraryHash(id);
+      return;
+    }
     if (sub?.overview === "page" && sub.overview_page && activePages.some((p) => p.id === sub.overview_page)) {
       runWorkspaceAction(openPage(sub.overview_page));
       return;
@@ -789,7 +798,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
         onFocus={setTreeFocus}
         onKey={treeNavKey}
         onDragOver={(e) => {
-          if (!canCreate || !e.dataTransfer.types.includes("application/x-flowplan-page")) return;
+          if (!writesPage(database) || !e.dataTransfer.types.includes("application/x-flowplan-page")) return;
           e.preventDefault();
           setRecordDrop(key);
         }}
@@ -804,7 +813,7 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
           const source = e.dataTransfer.getData("application/x-flowplan-page");
           if (source && source !== database.id) moveHere(source);
         }}
-        onAdd={canCreate ? () => addPage("document", database.id, database.space_id, r.rowId) : undefined}
+        onAdd={writesIn(database.space_id) ? () => addPage("document", database.id, database.space_id, r.rowId) : undefined}
       >
         {treeLevel(`row:${database.id}:${r.rowId}`, sid).map((x) => treeRow(x, sid, level + 1, stop, { parentTree: `record:${key}` }))}
       </RecordTreeItem>
@@ -850,9 +859,9 @@ export function useSpaceTree({ addPageFlow, core, dialogs, env, frames, journalO
               parentTree={place.parentTree}
               setSize={place.setSize}
               posInSet={place.posInSet}
-              canCreate={canCreate}
+              canCreate={writesIn(p.space_id) && writesPage(p)}
               handles={touchHandles === p.id}
-              draggable={canCreate && !coarsePointer}
+              draggable={writesPage(p) && !coarsePointer}
               drops={treeDrops}
               actions={treeRowActions}
             />

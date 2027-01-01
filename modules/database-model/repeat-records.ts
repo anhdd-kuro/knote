@@ -15,6 +15,7 @@ import { rowGrantsTable } from "@/modules/platform/db-schema/row-grants";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { HttpError } from "@/modules/platform/http-error";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";
+import { moveRecordValues } from "@/modules/document-model/record-value-node";
 import { replaceRowDocument } from "@/modules/document-model/row-document";
 import { requireRow } from "@/modules/record-access/require-row";
 import { localDay, nextOccurrence, parseRepeat, repeatSchema, shiftDateValue } from "@/modules/shared/recurrence";
@@ -137,6 +138,6 @@ export async function spawnNextRecord(
   await moveRecordReminders(pageId, rowId, rid, days);
   const [doc] = await orm.select({ html: rowDocumentsTable.html }).from(rowDocumentsTable).where(eq(rowDocumentsTable.row_id, rowId)).limit(1);
   const html = doc?.html;
-  if (html) await replaceRowDocument(rid, html, author);
+  if (html) await replaceRowDocument(rid, moveRecordValues(html, rowId, { pageId, rowId: rid }), author);
   return rid;
 }

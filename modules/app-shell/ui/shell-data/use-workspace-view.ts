@@ -12,7 +12,7 @@ import { foldersWideFromAbove } from "@/modules/shared/folder-width";
 import { showsFullWidth } from "@/modules/document-model/page-width-pref";
 import { compactHeaderOn } from "@/modules/database-model/compact-header";
 import { useDecryptedTitles } from "@/modules/auth/ui/e2ee";
-import { useE2ee } from "@/modules/auth/ui/e2ee-store";
+import { e2eeUser, useE2ee } from "@/modules/auth/ui/e2ee-store";
 import { tabTitle, type TabPlace } from "@/modules/app-shell/tab-title";
 import { boardFillsPage } from "@/modules/whiteboards/whiteboard-title-card";
 import type { PageDataState } from "./use-page-data";
@@ -189,6 +189,7 @@ export function useWorkspaceView({ core, dialogs, env, pageView, places, prefs }
   // shortcut and the address #new ask it too.
   useSubscription(() => {
     if (signedOut) return () => {};
+    e2eeUser(boot.user.id);
     setLinkTargetPages(activePages);
     setMentionTags(boot.taxonomy?.tags ?? []);
     setCanCreatePages(canCreate);
@@ -197,13 +198,15 @@ export function useWorkspaceView({ core, dialogs, env, pageView, places, prefs }
       setMentionTags([]);
       setCanCreatePages(false);
     });
-  }, [activePages, boot.taxonomy, canCreate, signedOut]);
+  }, [activePages, boot.taxonomy, boot.user.id, canCreate, signedOut]);
   // A page created from inside a document (a table turned into a database,
   // #118) shows in the sidebar at once instead of on the next poll.
   useWindowListener("flowplan:pages-changed", refreshInBackground);
   // The person picked another AI model (#538, modules/ai/ui/ai-model-choice.tsx).
   useWindowListener("flowplan:ai-changed", refreshInBackground);
   const encryptedSpaces = useMemo(() => new Set(boot.spaces.filter((sp) => sp.encrypted).map((sp) => sp.id)), [boot.spaces]);
-  return { titledPages, recordView, setRecordView, recordFull, e2eeState, browserTabTitle, librarySpace, hasLibrary, manageableSpaces, writableSpaces, pageLibrary, boardFull, compactHead, activePages, databaseLabels, treeIndex, recordItems, editable, sourceOpen, blockRoom, canCreate, writesIn, favorites, todayFavorites, todayJournal, shareSpace, encryptedSpaces, wideFromAbove, showsWide, openingTitle, openPageTitle };
+  const mayWrite = !!data && ["editor", "owner"].includes(data.role);
+  const writesPage = (page: (typeof activePages)[number]) => data?.page.id === page.id ? mayWrite : writesIn(page.space_id);
+  return { mayWrite, writesPage, titledPages, recordView, setRecordView, recordFull, e2eeState, browserTabTitle, librarySpace, hasLibrary, manageableSpaces, writableSpaces, pageLibrary, boardFull, compactHead, activePages, databaseLabels, treeIndex, recordItems, editable, sourceOpen, blockRoom, canCreate, writesIn, favorites, todayFavorites, todayJournal, shareSpace, encryptedSpaces, wideFromAbove, showsWide, openingTitle, openPageTitle };
 }
 export type WorkspaceView = ReturnType<typeof useWorkspaceView>;

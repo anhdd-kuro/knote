@@ -162,7 +162,7 @@ export default function ModelViewerDialog({ src, title, format, onClose }: { src
 
   // Keys, focus in and back to the opener, the page held (#727).
   const dialog = useViewerDialog((event) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "Escape") return onClose();
     const scene = sceneRef.current;
     if (!scene || (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]"))) return;

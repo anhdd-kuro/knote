@@ -26,16 +26,20 @@ import { titleInField } from "@/modules/shared/untitled";
 import { RelatedPages } from "./related-pages";
 import { api, PageIcon, reportError } from "@/modules/ui/ui/ui";
 import { UnlinkedMentions } from "./unlinked-mentions";
+import { DiscoveryGroups } from "./discovery-groups";
 import { loadView } from "@/modules/ui/ui/load-view";
 import { useDiscoveryPanels } from "@/modules/document-model/discovery-panels-prefs";
 import { saveDiscoveryFold, useDiscoveryFolds } from "@/modules/document-model/discovery-folds-client";
 import { documentKey, useDocumentLinks, useSubpageList } from "@/modules/ui/page-layout-prefs-client";
 import { listedSubPages } from "@/modules/ui/linked-pages";
+import { linkedSubPageGroups } from "@/modules/documents/linked-sub-pages";
+import { SubPageFold } from "./linked-sub-pages";
 import { iconPixels, imageFileId, type PageImage } from "@/modules/ui/page-appearance";
 import { coverCredit } from "@/modules/ui/cover-credit";
 import { usePageIconPref } from "@/modules/documents/page-icon-pref-client";
 import { shownPageIcon } from "@/modules/document-model/page-link-icons";
 import type { PageMeta } from "@/modules/document-model/page-properties";
+import { contextOf } from "@/modules/shared/page-properties";
 import type { AiRoute } from "@/modules/ui/device";
 import { dismissTitleHint, looksLikeFileName, titleHintDismissed } from "@/modules/document-model/title-hint";
 import type { Page } from "@/modules/shared/types";
@@ -48,6 +52,8 @@ type Act = (b: z.core.$loose["in"]) => Promise<CommandAnswer>;
 const command = (body: z.core.$loose["in"]) => api("/api/command", body);
 // "Titel mit KI vorschlagen" (#805): the popover loads when it opens.
 const AiTitleSuggest = dynamic(() => loadView(() => import("@/modules/ai/ui/ai-title-suggest").then((m) => ({ default: m.AiTitleSuggest }))), { ssr: false });
+// The records of relations that show with the sub-pages (#2013).
+const PageLinkedSubPages = dynamic(() => loadView(() => import("./page-linked-sub-pages").then((m) => ({ default: m.PageLinkedSubPages }))), { ssr: false });
 type Member = Parameters<typeof PagePropertyBar>[0]["members"][number];
 const noSubscription = () => () => {};
 
@@ -335,17 +341,19 @@ export function PageMetaBar(props: {
   spaces?: { id: string; name: string }[];
   // The reader: the owner may mark the review as done ("Als geprüft markieren").
   userId?: string;
+  // For opening the records of a relation (#1972).
+  records?: Parameters<typeof PagePropertyBar>[0]["records"];
 }) {
   const { page, members, editable, act } = props;
   return (
     <>
       <PageReview page={page} members={members} editable={editable} act={act} userId={props.userId} />
-      <PagePropertyBar page={page} taxonomy={props.taxonomy} meta={props.meta} collapsedChoice={props.collapsedChoice} members={members} editable={editable} act={act} spaces={props.spaces} />
+      <PagePropertyBar page={page} taxonomy={props.taxonomy} meta={props.meta} collapsedChoice={props.collapsedChoice} members={members} editable={editable} act={act} spaces={props.spaces} records={props.records} />
     </>
   );
 }
 
-export type Backlink = { id: string; title: string; icon: string; kind?: string; rowId?: string; pageTitle?: string };
+export type Backlink = { id: string; title: string; icon: string; kind?: string; rowId?: string; pageTitle?: string; space?: { id: string; name: string } };
 
 // Below the page: related pages, unlinked mentions and the pages linking
 // here – each unless it is turned off (#1015).
@@ -374,14 +382,16 @@ export function PageDiscovery({
   // Each panel on its own (#1015, modules/shared/discovery-panels.ts): turned off it
   // is neither shown nor loaded.
   const shown = useDiscoveryPanels();
+  // One the text shows as a block (#2011) is not repeated here.
+  const { lists } = useDocumentLinks(documentKey(page.id));
   if (!shown.related && !shown.backlinks && !shown.mentions) return null;
   return (
     <div className="backlinks">
       {!closed && shown.related && <RelatedPages key={`related-${page.id}`} pageId={page.id} onOpen={onOpenRelated} pageFold />}
-      {!closed && shown.mentions && <UnlinkedMentions key={page.id} pageId={page.id} editable={editable} onOpen={onOpenMention} onLinked={onLinked} onError={onError} />}
+      {!closed && shown.mentions && !lists.has("mentions") && <UnlinkedMentions key={page.id} pageId={page.id} editable={editable} onOpen={onOpenMention} onLinked={onLinked} onError={onError} />}
       {/* "Auf Whiteboards" (#1072): boards with a card or pin of the page. */}
       {!closed && shown.backlinks && <OnWhiteboards key={`boards-${page.id}`} pageId={page.id} />}
-      {shown.backlinks && !!backlinks?.length && <LinkedFrom backlinks={backlinks} onOpen={onOpenBacklink} />}
+      {shown.backlinks && !lists.has("backlinks") && !!backlinks?.length && <LinkedFrom backlinks={backlinks} onOpen={onOpenBacklink} />}
     </div>
   );
 }
@@ -412,13 +422,17 @@ function LinkedFrom({ backlinks, onOpen }: { backlinks: Backlink[]; onOpen: (lin
         </button>
       </h3>
       <div id={bodyId} className="linked-from-list" hidden={collapsed}>
-        {backlinks.map((p) => (
-          <button key={`${p.id}-${p.rowId || ""}`} onClick={() => onOpen(p)}>
-            <PageIcon name={shownPageIcon(p.icon, p.kind || (p.rowId ? "record" : "document"))} />
-            {p.title}
-            {p.pageTitle && <small className="muted">{p.pageTitle}</small>}
-          </button>
-        ))}
+        <DiscoveryGroups list="backlinks" items={backlinks}>
+          {(items, grouped) =>
+            items.map((p) => (
+              <button key={`${p.id}-${p.rowId || ""}`} onClick={() => onOpen(p)}>
+                <PageIcon name={shownPageIcon(p.icon, p.kind || (p.rowId ? "record" : "document"))} />
+                {p.title}
+                {p.pageTitle && grouped !== "database" && <small className="muted">{p.pageTitle}</small>}
+              </button>
+            ))
+          }
+        </DiscoveryGroups>
       </div>
     </section>
   );
@@ -432,12 +446,15 @@ export function SubPages({
   page,
   pages,
   recordParents,
+  linkedOf,
   onOpen,
   onAdd,
 }: {
   page: Page;
   pages: Page[];
   recordParents: { pageId: string; rowId: string }[] | undefined;
+  // For the records of its relations that show here too (#2013).
+  linkedOf: { taxonomy: Parameters<typeof PagePropertyBar>[0]["taxonomy"]; meta: PageMeta | undefined; members: Member[]; records: NonNullable<Parameters<typeof PagePropertyBar>[0]["records"]> };
   onOpen: (id: string) => void;
   // Shown while the page is editable.
   onAdd?: () => void;
@@ -456,24 +473,34 @@ export function SubPages({
     pref,
     linked,
   );
-  if (!listed.length && !onAdd) return null;
+  const { taxonomy, meta } = linkedOf;
+  const groups = taxonomy && meta?.related ? linkedSubPageGroups(contextOf(taxonomy.properties, page.space_id), meta.values, meta.related, pref, linked) : [];
+  if (!listed.length && !groups.length && !onAdd) return null;
+  const list = listed.map((p) => (
+    <button key={p.id} onClick={() => onOpen(p.id)}>
+      <PageIcon name={shownPageIcon(p.icon, p.kind)} />
+      {p.title}
+      {p.offline && <OfflineMark state={p.offline} />}
+      <ArrowUpRight />
+    </button>
+  ));
   return (
     <div className="subpages">
-      {listed
-        .map((p) => (
-          <button key={p.id} onClick={() => onOpen(p.id)}>
-            <PageIcon name={shownPageIcon(p.icon, p.kind)} />
-            {p.title}
-            {p.offline && <OfflineMark state={p.offline} />}
-            <ArrowUpRight />
-          </button>
-        ))}
+      {/* A heading to fold them once linked records follow (#2013). */}
+      {groups.length > 0 && listed.length > 0 ? (
+        <SubPageFold foldKey="page:" level="h2" heading={t("Unterseiten", "Sub-pages")} count={listed.length}>
+          {list}
+        </SubPageFold>
+      ) : (
+        list
+      )}
       {onAdd && (
         <button className="text-button" onClick={onAdd}>
           <Plus size={16} />
           {t("Unterseite hinzufügen", "Add sub-page")}
         </button>
       )}
+      {groups.length > 0 && <PageLinkedSubPages key={page.id} groups={groups} records={linkedOf.records} members={linkedOf.members} />}
     </div>
   );
 }

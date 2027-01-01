@@ -23,7 +23,7 @@ const { retitleLinks } = await import("../modules/documents/link-titles");
 const { htmlToMarkdown } = await import("../modules/import-export/markdown");
 const { markdownToHtml } = await import("../modules/import-export/markdown-import");
 const { documentNode } = await import("../modules/import-export/export-content");
-const tabs = await import("../modules/app-shell/frame-tabs");
+const tabs = await import("../modules/settings-kit/frame-tabs");
 const Y = await import("yjs");
 
 const A = "11111111-2222-4333-8444-555555555555";

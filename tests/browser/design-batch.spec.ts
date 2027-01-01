@@ -107,6 +107,12 @@ test("the page menu is a flat list with a search, appearance and more as submenu
   await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
   const menu = page.getByRole("menu").last();
   for (const name of ["Link kopieren", "Duplizieren", "Verschieben", "In den Papierkorb"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "In den Papierkorb" })).toBeInViewport({ ratio: 1 });
+  await menuLevel(page);
+  for (const name of ["Als Vorlage speichern", "Drucken / PDF"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  if (info.project.name === "mobile") await menu.getByRole("menuitem", { name: "Zurück", exact: true }).click();
+  else await page.keyboard.press("ArrowLeft");
+  await expect(menu.getByRole("menuitem", { name: "In den Papierkorb" })).toBeVisible();
   if (info.project.name === "mobile") {
     // The sheet: appearance and more are levels of their own; the version
     // history is one of the rarer entries under "Mehr …".

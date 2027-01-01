@@ -1,5 +1,6 @@
 import { and, eq, gte, inArray, isNotNull, or, sql, type Placeholder } from "drizzle-orm";
-import { all, inTransaction, one, writeGeneration } from "@/modules/platform/db";
+import { readTrashHead, TRASH_WITH_HEADS, type RowGrant } from "./row-trash-head";
+import { all, inTransaction, one, writeGeneration, sql as dialect } from "@/modules/platform/db";
 import { orm, prepared } from "@/modules/platform/orm";
 import { callMembersTable } from "@/modules/platform/db-schema/call-members";
 import { callPageSharesTable } from "@/modules/platform/db-schema/call-page-shares";
@@ -8,7 +9,6 @@ import { groupMembersTable } from "@/modules/platform/db-schema/group-members";
 import { membersTable } from "@/modules/platform/db-schema/members";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowGrantsTable } from "@/modules/platform/db-schema/row-grants";
-import { rowTrashTable } from "@/modules/platform/db-schema/row-trash";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { workspaceGuestsTable } from "@/modules/platform/db-schema/workspace-guests";
 import { restrictedRows } from "./workspaces-indexes";
@@ -25,13 +25,17 @@ export const groupsOf = (userId: string | Placeholder) =>
 // The lookups below are remembered within a request or command until the
 // next write (modules/platform/read-memo.ts): checking many pages asks once per
 // workspace, space, grant target and parent page.
+const memberKey = (workspace: string, user: string) => `member:${workspace}:${user}`;
+const guestKey = (workspace: string, user: string) => `guest:${workspace}:${user}`;
+const grantKey = (kind: "page" | "space", resource: string, workspace: string, user: string) => `grant:${kind}:${workspace}:${resource}:${user}`;
+const callShareKey = (user: string) => `callshare:${user}`;
 export async function memberRole(user: Pick<Identity, "id">, workspace: string): Promise<Role | null> {
-  return await memoized(`member:${workspace}:${user.id}`, async () =>
+  return await memoized(memberKey(workspace, user.id), async () =>
     (await orm.select({ role: sql<Role>`${membersTable.role}` }).from(membersTable).where(and(eq(membersTable.workspace_id, workspace), eq(membersTable.user_id, user.id))).limit(1))[0]?.role || null,
   );
 }
 export async function isGuest(user: Pick<Identity, "id">, workspace: string) {
-  return await memoized(`guest:${workspace}:${user.id}`, async () =>
+  return await memoized(guestKey(workspace, user.id), async () =>
     (await orm.select({ one: sql`1` }).from(workspaceGuestsTable).where(and(eq(workspaceGuestsTable.workspace_id, workspace), eq(workspaceGuestsTable.user_id, user.id))).limit(1)).length > 0,
   );
 }
@@ -64,7 +68,7 @@ export async function requireMember(
 // space, in its workspace. Pages and spaces once could share an id (an
 // encrypted space chooses its own), so the id alone does not say which.
 async function grantRole(user: Pick<Identity, "id">, kind: "page" | "space", resource: string, workspace: string): Promise<Role | null> {
-  return await memoized(`grant:${kind}:${workspace}:${resource}:${user.id}`, async () => {
+  return await memoized(grantKey(kind, resource, workspace, user.id), async () => {
     const grants = await grantRoles().execute({ resource, kind, workspace, userId: user.id });
     return grants.sort((a, b) => rank[b.role] - rank[a.role])[0]?.role || null;
   });
@@ -88,6 +92,53 @@ const grantRoles = prepared(() => {
     )
     .prepare("grant_roles");
 });
+// Before the same question is asked for many people (everyone who may read a
+// channel, everyone connected): what memberRole(), isGuest() and
+// grantRole() look up for each of them in this workspace and these spaces,
+// read in three statements and remembered for the checks that follow
+// (withReadMemo). The checks themselves stay as they are.
+const PRIME_FROM = 8;
+export async function primePeople(workspace: string, userIds: Iterable<string>, spaceIds: Iterable<string | null>) {
+  const people = [...new Set(userIds)];
+  if (!inReadMemo() || people.length < PRIME_FROM) return;
+  // With the spaces above them, whose grants count as well (spaceRole()).
+  const spaces = new Set<string>();
+  for (const spaceId of spaceIds)
+    for (let at: string | null | undefined = spaceId, depth = 0; at && !spaces.has(at) && depth <= SUBSPACE_LOOKUP; depth++) {
+      spaces.add(at);
+      at = (await spaceRow(at))?.parent_id;
+    }
+  const before = writeGeneration();
+  const ids = JSON.stringify(people);
+  const roles = new Map((await all<{ user_id: string; role: Role }>(`SELECT user_id,role FROM members WHERE workspace_id=? AND user_id IN ${dialect.jsonValues()}`, workspace, ids)).map((m) => [m.user_id, m.role]));
+  const guests = new Set((await all<{ user_id: string }>(`SELECT user_id FROM workspace_guests WHERE workspace_id=? AND user_id IN ${dialect.jsonValues()}`, workspace, ids)).map((g) => g.user_id));
+  const granted = new Map<string, Role>();
+  const grants = spaces.size
+    ? await all<{ resource_id: string; role: Role; person: string }>(
+        `SELECT g.resource_id,g.role,COALESCE(gm.user_id,g.user_id) person FROM grants g LEFT JOIN group_members gm ON gm.group_id=g.group_id
+         WHERE g.workspace_id=? AND g.resource_kind='space' AND g.resource_id IN ${dialect.jsonValues()}`,
+        workspace,
+        JSON.stringify([...spaces]),
+      )
+    : [];
+  for (const g of grants) {
+    const key = grantKey("space", g.resource_id, workspace, g.person),
+      had = granted.get(key);
+    if (!had || rank[g.role] > rank[had]) granted.set(key, g.role);
+  }
+  // Written meanwhile: every check reads for itself.
+  primeMemo(
+    people.flatMap((person): [string, unknown][] => [
+      [memberKey(workspace, person), roles.get(person) || null],
+      [guestKey(workspace, person), guests.has(person)],
+      ...[...spaces].map((space): [string, unknown] => {
+        const key = grantKey("space", space, workspace, person);
+        return [key, granted.get(key) ?? null];
+      }),
+    ]),
+    before,
+  );
+}
 export async function spaceRole(user: Pick<Identity, "id">, space: Space, depth = 0): Promise<Role | null> {
   if (space.deleted_at) return null;
   const membership = await memberRole(user, space.workspace_id);
@@ -165,6 +216,8 @@ const othersDraft = (user: Identity, page: Pick<Page, "template_draft" | "create
 // storedPageRole), raised while a call they are in shares the page with
 // everyone in it ("Seite freigeben", modules/calls/page-share.ts).
 export async function pageRole(user: Identity, page: Page | PageLink): Promise<Role | null> {
+  const kind = page.kind ?? (await pageRow(page.id))?.kind;
+  if (kind === "workflow" && (await isGuest(user, page.workspace_id))) return null;
   const stored = await storedPageRole(user, page);
   if (stored === "owner" || stored === "editor" || user.apiScope) return stored;
   const shared = await callShareRole(user, page.id);
@@ -185,7 +238,7 @@ export async function callShareRole(user: Pick<Identity, "id">, pageId: string):
 // right per page. A kept answer built from it lasts until the first of
 // these presences would go stale (modules/platform/kept-answers.ts).
 export async function callSharedPages(user: Pick<Identity, "id">): Promise<ReadonlyMap<string, CallShare>> {
-  const rows = await memoized(`callshare:${user.id}`, async () =>
+  const rows = await memoized(callShareKey(user.id), async () =>
     await orm
       .select({ page_id: callPageSharesTable.page_id, role: sql<CallShare>`${callPageSharesTable.role}`, seen_at: callMembersTable.seen_at })
       .from(callPageSharesTable)
@@ -294,11 +347,7 @@ export function requireAdmin(user: Identity) {
 // Moved here from modules/record-access/row-access.ts, whose remaining checks
 // import these: pageRole() needs subPageRecordRole(), and that file reaches
 // this module for groupsOf/pageRole anyway. ----
-export type RowGrant = {
-  user_id: string;
-  group_id: string;
-  role: "viewer" | "editor";
-};
+export type { RowGrant } from "./row-trash-head";
 export type AccessRow = { id: string; access?: string; created_by?: string | null };
 const lower = (a: Role, b: Role) => (rank[a] < rank[b] ? a : b);
 export const ACCESS_ROW = { id: rowsTable.id, access: rowsTable.access, created_by: rowsTable.created_by };
@@ -411,26 +460,13 @@ export function combine(
     return granted === "editor" ? lower("editor", role) : "viewer";
   return granted ? lower(granted, role) : null;
 }
-// Role for a record outside the rows table (e.g. in the trash) with its
-// stored grants.
-export async function roleWithGrants(
-  user: Identity,
-  page: Page,
-  row: AccessRow,
-  grants: RowGrant[],
-  role?: Role | null,
-) {
-  const groups = new Set(
-    (await groupsOf(user.id)).map((g) => g.group_id),
-  );
-  return combine(
-    user,
-    role === undefined ? await pageRole(user, page) : role,
-    row,
-    grants.filter(
-      (g) => g.user_id === user.id || (!!g.group_id && groups.has(g.group_id)),
-    ),
-  );
+// Resolve a batch of records with stored grants, using the caller's
+// stored page role when the result will be kept across requests.
+export async function storedRoleResolver(user: Identity, page: Page, stored?: Role | null) {
+  const role = stored === undefined ? await pageRole(user, page) : stored;
+  const groups = new Set((await groupsOf(user.id)).map((g) => g.group_id));
+  return (row: AccessRow, grants: RowGrant[]) =>
+    combine(user, role, row, grants.filter((g) => g.user_id === user.id || (!!g.group_id && groups.has(g.group_id))));
 }
 // The role on a page below a record (#231, pages.parent_row_id): the
 // record's role. A record in the trash counts with the access it had
@@ -443,26 +479,78 @@ export async function subPageRecordRole(user: Identity, database: Page, rowId: s
     const stored = await storedPageRole(user, database);
     const [row] = await orm.select({ ...ACCESS_ROW, page_id: rowsTable.page_id }).from(rowsTable).where(eq(rowsTable.id, rowId)).limit(1);
     if (row?.page_id === database.id) return (await rowRoleResolver(user, database, stored))(row);
-    const [trashed] = await orm
-      .select({ payload: rowTrashTable.payload })
-      .from(rowTrashTable)
-      .where(and(eq(rowTrashTable.id, rowId), eq(rowTrashTable.page_id, database.id)))
-      .limit(1);
-    if (trashed) {
-      const payload: { row: Pick<AccessRow, "access" | "created_by">; grants?: RowGrant[] } = JSON.parse(trashed.payload);
-      return await roleWithGrants(
-        user,
-        database,
-        { id: rowId, access: String(payload.row.access || "inherit"), created_by: payload.row.created_by ?? null },
-        payload.grants || [],
-        stored,
-      );
-    }
+    const trashed = await one<{ id: string; head: string | null }>(`SELECT t.id,h.head FROM ${TRASH_WITH_HEADS} WHERE t.id=? AND t.page_id=?`, rowId, database.id);
+    const head = trashed && (await readTrashHead(trashed));
+    if (head) return (await storedRoleResolver(user, database, stored))(head.row, head.grants);
     return stored;
   });
 }
 export async function rowRole(user: Identity, page: Page, row: AccessRow) {
   return (await rowRoleResolver(user, page))(row);
+}
+
+// What pageRole() asks about several people on one page (who read it,
+// modules/document-model/page-activity.ts), read for all of them at once and remembered for the
+// rest of the request under the keys of the lookups above – pageRole() still
+// decides for each. The page's rows above it are the same for everybody.
+export async function primePageRoles(userIds: string[], page: Page) {
+  if (!inReadMemo() || userIds.length < 2) return;
+  const workspace = page.workspace_id;
+  const resources = { page: new Set([page.id]), space: new Set<string>() };
+  for (let p: Page | undefined = page; p; ) {
+    if (p.space_id) resources.space.add(p.space_id);
+    p = p.parent_id && !resources.page.has(p.parent_id) ? await pageRow(p.parent_id) : undefined;
+    if (p) resources.page.add(p.id);
+  }
+  // A Set grows while it is walked: a sub-space's parents as well.
+  for (const id of resources.space) {
+    const parent = (await spaceRow(id))?.parent_id;
+    if (parent) resources.space.add(parent);
+  }
+  const before = writeGeneration();
+  const users = JSON.stringify(userIds);
+  const places = JSON.stringify([...resources.page, ...resources.space]);
+  const members = await all<{ user_id: string; role: Role }>(`SELECT user_id,role FROM members WHERE workspace_id=? AND user_id IN ${dialect.jsonValues()}`, workspace, users);
+  const guests = await all<{ user_id: string }>(`SELECT user_id FROM workspace_guests WHERE workspace_id=? AND user_id IN ${dialect.jsonValues()}`, workspace, users);
+  const grants = await all<{ resource_id: string; resource_kind: string; role: Role; user_id: string }>(
+    `SELECT resource_id,resource_kind,role,user_id FROM grants WHERE resource_id IN ${dialect.jsonValues()} AND workspace_id=? AND user_id IN ${dialect.jsonValues()}
+     UNION ALL SELECT g.resource_id,g.resource_kind,g.role,m.user_id FROM grants g JOIN group_members m ON m.group_id=g.group_id WHERE g.resource_id IN ${dialect.jsonValues()} AND g.workspace_id=? AND m.user_id IN ${dialect.jsonValues()}`,
+    places,
+    workspace,
+    users,
+    places,
+    workspace,
+    users,
+  );
+  const shares = await all<{ role: CallShare; page_id: string; user_id: string; seen_at: number }>(
+    `SELECT m.user_id,s.page_id,s.role,m.seen_at FROM call_page_shares s JOIN call_members m ON m.call_id=s.call_id WHERE m.user_id IN ${dialect.jsonValues()} AND m.seen_at>=?`,
+    users,
+    Date.now() - CALL_STALE_MS,
+  );
+  // Written meanwhile: every check reads for itself.
+  const best = new Map<string, Role>();
+  for (const g of grants) {
+    if (g.resource_kind !== "page" && g.resource_kind !== "space") continue;
+    const key = grantKey(g.resource_kind, g.resource_id, workspace, g.user_id);
+    const had = best.get(key);
+    if (!had || rank[g.role] > rank[had]) best.set(key, g.role);
+  }
+  const role = new Map(members.map((m) => [m.user_id, m.role]));
+  const isGuestHere = new Set(guests.map((g) => g.user_id));
+  primeMemo(
+    userIds.flatMap((id): [string, unknown][] => [
+      [memberKey(workspace, id), role.get(id) || null],
+      [guestKey(workspace, id), isGuestHere.has(id)],
+      [callShareKey(id), shares.filter((s) => s.user_id === id)],
+      ...(["page", "space"] as const).flatMap((kind) =>
+        [...resources[kind]].map((resource): [string, unknown] => {
+          const key = grantKey(kind, resource, workspace, id);
+          return [key, best.get(key) || null];
+        }),
+      ),
+    ]),
+    before,
+  );
 }
 
 // ---- The roles of all pages of a workspace at once (#383) ----
@@ -480,7 +568,7 @@ export async function rowRole(user: Identity, page: Page, row: AccessRow) {
 // record; shared by everyone's roles of the workspace), so pageRole() takes
 // the answer from here only for a page with exactly these – a page changed
 // in memory is checked on its own.
-type PageLink = Readonly<{ id: string; workspace_id: string; space_id: string | null; parent_id: string | null; parent_row_id: string | null; template_draft: string | null; created_by: string }>;
+type PageLink = Readonly<{ id: string; workspace_id: string; space_id: string | null; parent_id: string | null; parent_row_id: string | null; template_draft: string | null; created_by: string; kind?: string | null }>;
 export type WorkspaceRoles = { readonly roles: ReadonlyMap<string, Role | null>; readonly links: ReadonlyMap<string, PageLink> };
 type RecordRow = Pick<typeof rowsTable.$inferSelect, "id" | "page_id" | "access" | "created_by">;
 type RecordGrant = { row_id: string; user_id: string; group_id: string; role: "viewer" | "editor" };
@@ -505,6 +593,7 @@ const pageLinks = async (workspace: string) =>
       await orm
         .select({
           id: pagesTable.id,
+          kind: pagesTable.kind,
           workspace_id: sql<string>`${pagesTable.workspace_id}`,
           space_id: pagesTable.space_id,
           parent_id: pagesTable.parent_id,
@@ -705,6 +794,10 @@ async function computeWorkspaceRoles(user: Identity, workspace: string, links: R
   }
   const open: PageLink[] = [];
   for (const p of pages) {
+    if (guest && p.kind === "workflow") {
+      out.set(p.id, null);
+      continue;
+    }
     const role = roleOf(p);
     if (role === undefined) open.push(p);
     out.set(p.id, role === undefined ? await storedPageRole(user, p) : role);

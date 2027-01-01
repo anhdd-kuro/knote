@@ -24,7 +24,7 @@ import { resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { eq, inArray, sql } from "drizzle-orm";
-import { all, audit, STORED_CONTENTS } from "@/modules/platform/db";
+import { one, all, audit, STORED_CONTENTS, CONTENT_IN_USE } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
 import { instanceSettingsTable } from "@/modules/platform/db-schema/instance-settings";
 import { instanceStateTable } from "@/modules/platform/db-schema/instance-state";
@@ -283,6 +283,7 @@ export async function trustSftpHostKey(actor: string, input: Parameters<typeof h
   return await sftpBackupSettings();
 }
 
+const UPLOADS_MISSING = "Dateien nicht gespiegelt: Der Ordner uploads fehlt oder ist leer, obwohl die Datenbank Dateien verzeichnet.";
 // Uploads missing files to <folder>/uploads/. What is gone here is moved to
 // <folder>/.deleted/uploads/ (modules/platform/deleted-uploads.ts) and removed from there
 // only once it was moved before the oldest kept backup (`oldest`); a file
@@ -298,7 +299,7 @@ async function mirrorUploads(session: SftpSession, folder: string, now: number, 
   const mine = cached ? await localUploadNames() : existsSync(local) ? readdirSync(local).filter((n) => UPLOAD.test(n)) : [];
   const listed = new Set((await all<{ id: string }>(`SELECT id FROM ${STORED_CONTENTS} c`)).map((r) => String(r.id)));
   if (!mine.length && listed.size)
-    return { files: 0, removed: 0, purged: 0, error: "Dateien nicht gespiegelt: Der Ordner uploads fehlt oder ist leer, obwohl die Datenbank Dateien verzeichnet." };
+    return { files: 0, removed: 0, purged: 0, error: UPLOADS_MISSING };
   const remoteDir = remotePath(folder, "uploads");
   const trashDir = remotePath(folder, DELETED_UPLOADS);
   await sftpMkdirs(session.sftp, remoteDir);
@@ -331,11 +332,20 @@ async function mirrorUploads(session: SftpSession, folder: string, now: number, 
     removed = 0,
     purged = 0;
   const gone = new Set<string>();
+  // A file that is no longer here when its turn comes was deleted for good
+  // meanwhile: nothing to mirror. One that is still in use is missing (the
+  // folder is not mounted any more): the run fails rather than count it.
+  const goneForGood = async (name: string) => {
+    if (await one(CONTENT_IN_USE, name, name, name)) throw new HttpError(500, UPLOADS_MISSING);
+  };
   for (const name of mine) {
     if (theirs.delete(name)) continue;
     report({ filesDone: ++filesDone });
     const path = resolve(local, name);
-    if (!cached && !statSync(path).isFile()) continue;
+    if (!cached && !statSync(path, { throwIfNoEntry: false })?.isFile()) {
+      await goneForGood(name);
+      continue;
+    }
     // Deleted here before and back now (e.g. restored): moved back.
     const copy = back.get(name);
     if (copy) {
@@ -350,8 +360,15 @@ async function mirrorUploads(session: SftpSession, folder: string, now: number, 
     }
     const part = remotePath(remoteDir, `${name}.part`);
     const send = async (source: string) => {
-      if (encrypted) await pipeline(createReadStream(source), sealStream(), session.sftp.createWriteStream(part));
-      else await sftpUpload(session.sftp, source, part);
+      try {
+        if (encrypted) await pipeline(createReadStream(source), sealStream(), session.sftp.createWriteStream(part));
+        else await sftpUpload(session.sftp, source, part);
+      } catch (error) {
+        if (existsSync(source)) throw error;
+        await goneForGood(name);
+        await sftpUnlink(session.sftp, part).catch(() => {});
+        return false;
+      }
       try {
         fileBytesDone += statSync(source).size;
       } catch {}

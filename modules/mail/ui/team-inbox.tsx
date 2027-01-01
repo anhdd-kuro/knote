@@ -8,10 +8,11 @@
 import { useState } from "react";
 import { ChatCircleText, Trash } from "@phosphor-icons/react";
 import type { ThreadRow } from "@/modules/mail/mail-app/inbox";
-import { reopened, TEAM_NOTE_MAX, TEAM_STATUSES, type TeamOp, type TeamStatus } from "@/modules/mail/mail-app/team-inbox";
+import { reopened, TEAM_NOTE_MAX, TEAM_STATUSES, type TeamNote, type TeamOp, type TeamStatus } from "@/modules/mail/mail-app/team-inbox";
 import { LOCALE_TAG } from "@/modules/i18n/locale-tag";
 import { useT } from "@/modules/i18n/ui/i18n";
 import { Select } from "@/modules/ui/ui/select";
+import { showUndo } from "@/modules/ui/ui/toast";
 import { Button, Chip, IconButton } from "@/modules/ui/ui/ui-kit";
 import { errorStatus, warnFailure } from "./runtime";
 import { mailErrorText, useMail, useMailContext } from "./use-mail";
@@ -57,6 +58,9 @@ export default function TeamPanel({ accountId, row, convKey }: { accountId: stri
     const note = text.trim();
     if (!note || !convKey) return;
     if (await change({ kind: "note", key: convKey, note: { id: crypto.randomUUID(), author: me, text: note, at: Date.now() } })) setText("");
+  };
+  const removeNote = async (note: TeamNote, key: string) => {
+    if (await change({ kind: "note.remove", key, noteId: note.id, by: me })) showUndo(t("Notiz gelöscht.", "Note deleted."), () => change({ kind: "note", key, note }));
   };
 
   const submitNote = () => {
@@ -113,7 +117,7 @@ export default function TeamPanel({ accountId, row, convKey }: { accountId: stri
                       {new Date(n.at).toLocaleString(LOCALE_TAG, { dateStyle: "short", timeStyle: "short" })}
                     </time>
                     {n.author === me && (
-                      <IconButton size="sm" label={t("Notiz löschen", "Delete note")} icon={<Trash size={14} />} disabled={busy} onClick={() => apply({ kind: "note.remove", key: convKey, noteId: n.id, by: me })} />
+                      <IconButton size="sm" label={t("Notiz löschen", "Delete note")} icon={<Trash size={14} />} disabled={busy} onClick={() => { removeNote(n, convKey).catch(warnFailure("Mail: note not removed")); }} />
                     )}
                   </div>
                   <p>{n.text}</p>

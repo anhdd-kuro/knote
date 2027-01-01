@@ -4,6 +4,7 @@ import type { DatabaseSettings } from "@/modules/shared/database-settings-schema
 // The dialogs of a database's "…" menu (modules/screens/ui/database-tools.tsx):
 // automations, status rules, the time report and the Git connection. They
 // load with the first one opened, not with every database.
+import { useState } from "react";
 import { TimeReport } from "./time-report";
 import { GitSettings } from "@/modules/issues/ui/git-settings";
 import { useT } from "@/modules/i18n/ui/i18n";
@@ -42,11 +43,13 @@ export default function DatabaseToolPanels<Result>({
 }) {
   const t = useT();
   const settings = database.settings || {};
+  // What the open one says about unsaved changes.
+  const [dirty, setDirty] = useState(false);
   const save = async (patch: SettingsPatch) => !!(await act({ action: "database.settings", settings: patch }));
   return (
     <>
-      <Modal open={panel === "automations"} onClose={() => setPanel(null)} title={t(`Automationen · ${page.title}`, `Automations · ${page.title}`)} wide sheet>
-        <DatabaseAutomations fields={database.fields} settings={settings} members={members} editable={editable} save={save} templates={templates} pageId={page.id} databases={databases} />
+      <Modal open={panel === "automations"} onClose={() => setPanel(null)} title={t(`Automationen · ${page.title}`, `Automations · ${page.title}`)} wide sheet dirty={dirty}>
+        <DatabaseAutomations onDirty={setDirty} fields={database.fields} settings={settings} members={members} editable={editable} save={save} templates={templates} pageId={page.id} databases={databases} />
       </Modal>
       <Modal open={panel === "git"} onClose={() => setPanel(null)} title={t("Git-Anbindung", "Git connection")} wide sheet>
         {panel === "git" && <GitSettings pageId={page.id} hasIds={database.fields.some((f) => f.type === "id" && !!f.prefix)} editable={editable} act={act} />}
@@ -54,9 +57,9 @@ export default function DatabaseToolPanels<Result>({
       <Modal open={panel === "time"} onClose={() => setPanel(null)} title={t(`Zeiten · ${page.title}`, `Time · ${page.title}`)} wide sheet>
         {panel === "time" && <TimeReport pageId={page.id} workspaceId={page.workspace_id} title={page.title} />}
       </Modal>
-      <Modal open={panel === "workflow"} onClose={() => setPanel(null)} title={t("Statusregeln und Erledigt", "Status rules and done")} wide sheet>
+      <Modal open={panel === "workflow"} onClose={() => setPanel(null)} title={t("Statusregeln und Erledigt", "Status rules and done")} wide sheet dirty={dirty}>
         <DatabaseWorkflow
-          key={String(database.version)}
+          onDirty={setDirty}
           fields={database.fields}
           views={database.views}
           settings={settings}
@@ -68,10 +71,10 @@ export default function DatabaseToolPanels<Result>({
           }}
         />
       </Modal>
-      <Modal open={panel === "sla"} onClose={() => setPanel(null)} title={t(`SLA · ${page.title}`, `SLA · ${page.title}`)} wide sheet>
+      <Modal open={panel === "sla"} onClose={() => setPanel(null)} title={t(`SLA · ${page.title}`, `SLA · ${page.title}`)} wide sheet dirty={dirty}>
         {panel === "sla" && (
           <DatabaseSla
-            key={String(database.version)}
+            onDirty={setDirty}
             fields={database.fields}
             settings={settings}
             editable={editable}

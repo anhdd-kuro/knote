@@ -20,6 +20,7 @@ import { FeedCompact } from "@/modules/databases/ui/feed-compact";
 import { defaultFeed, feedExcerpt } from "@/modules/database-model/database-feed";
 import { isFeedRowFolded, withFeedAllFolded, withFeedRowFolded, type FeedViewFolds } from "@/modules/database-model/feed-folds";
 import { useFeedFolds } from "@/modules/databases/ui/feed-folds";
+import { useMasonry } from "@/modules/home/ui/use-masonry";
 import { cellText } from "@/modules/shared/cell-text";
 import type { Comment, Field, Row, MemberProfile, View } from "@/modules/shared/types";
 import { Avatar } from "@/modules/ui/ui/ui";
@@ -270,10 +271,13 @@ export default function DatabaseFeed<CommentResult>({
   // Nothing to fold when the view hides the content.
   const foldable = (view.feed || defaultFeed).content !== "hidden";
   const shownRows = rows.slice(0, limit);
+  // Two columns (#2073): each record goes where there is room first.
+  const twoColumns = (view.feed || defaultFeed).columns === 2;
+  const masonry = useMasonry();
   // "Alle ausklappen" once every record shown is folded, else "Alle einklappen".
   const allFolded = shownRows.length > 0 && shownRows.every((row) => isFeedRowFolded(folds, row.id));
   return (
-    <section className="database-feed" aria-label={t("Datenbank-Feed", "Database feed")}>
+    <section className={twoColumns ? "database-feed two-columns" : "database-feed"} aria-label={t("Datenbank-Feed", "Database feed")}>
       {/* No records: the view's one empty state says so (#717). */}
       {rows.length > 0 && (
         <div className="feed-toolbar flex items-center justify-between gap-fixed-12 flex-wrap m-[0_0_theme(--spacing-fixed-16)]">
@@ -288,6 +292,7 @@ export default function DatabaseFeed<CommentResult>({
           )}
         </div>
       )}
+      <div className="feed-entries" key={twoColumns ? "two" : "one"} ref={twoColumns ? masonry : undefined}>
       {shownRows.map((row) => (
         <FeedEntry
           key={`${row.id}-${view.feed?.content || "full"}`}
@@ -312,6 +317,7 @@ export default function DatabaseFeed<CommentResult>({
           onFold={foldable ? () => setFolds(withFeedRowFolded(folds, row.id, !isFeedRowFolded(folds, row.id))) : undefined}
         />
       ))}
+      </div>
       {rows.length > limit && (
         <button
           className="button feed-more"

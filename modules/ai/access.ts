@@ -177,3 +177,5 @@ export async function aiBlockInfo(user: Identity, targetId: string, kind: "page"
   }
   return { blocked: blocks.has(targetId), inherited, canManage: target.canManage };
 }
+
+export const spaceClosedToAi = async (space: Pick<Space, "id" | "parent_id">) => (await allAiBlocks(space)).has(space.id);

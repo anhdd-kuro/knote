@@ -8,6 +8,7 @@ import { requireRow } from "@/modules/record-access/require-row";
 import { unwritableFieldIds } from "@/modules/record-access/field-access";
 import { ensureRowDocument } from "@/modules/document-model/row-document";
 import type { Identity, Field, Row } from "@/modules/shared/types";
+import { moveRecordValues, TEMPLATE_RECORD } from "@/modules/document-model/record-value-node";
 import { mapHtmlPlaceholders, mapPlaceholders, mapTextCells, storeKey } from "@/modules/database-model/record-placeholders";
 export async function rowTemplates(pageId: string) {
   return await all<{ id: string; name: string; is_default: number }>(
@@ -21,6 +22,8 @@ const templateName = z.string().trim().min(1).max(200);
 export async function selectedRowTemplate(
   pageId: string,
   templateId: Parameters<typeof templateKey.parse>[0],
+  // A view's own template (#2004) that was deleted meanwhile: as without one.
+  optional = false,
 ): Promise<RowTemplate | undefined> {
   if (templateId === null) return undefined;
   const template = templateId
@@ -33,6 +36,7 @@ export async function selectedRowTemplate(
         "SELECT * FROM row_templates WHERE page_id=? AND is_default=1",
         pageId,
       ));
+  if (templateId && !template && optional) return selectedRowTemplate(pageId, undefined);
   if (templateId && !template)
     throw new HttpError(404, "Datensatzvorlage nicht gefunden.");
   return template;
@@ -78,7 +82,9 @@ export async function saveRowTemplate(
   // Placeholders name properties by id from now on, so renaming a
   // property keeps the template working (modules/database-model/record-placeholders.ts).
   const store = (key: string) => storeKey(key, fields);
-  const html = mapHtmlPlaceholders(d.html, store);
+  // The record's own values (#2006) become those of whatever record the
+  // template makes, never of the draft or of this record.
+  const html = mapHtmlPlaceholders(moveRecordValues(d.html, rowId, { pageId, rowId: TEMPLATE_RECORD }), store);
   const stored = mapTextCells(cells, fields, (text) => mapPlaceholders(text, store));
   const title = templateName.parse(name);
   // An edited template replaces the one it came from (same id: default
