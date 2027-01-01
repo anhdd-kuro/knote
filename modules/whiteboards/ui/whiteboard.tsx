@@ -1,7 +1,7 @@
 "use client";
 import { boardItem, boardMessage } from "../whiteboard-item-schema";
 import { ZOOM_DOCK, ZOOM_PRESENT, ZOOM_RESET, ZOOM_SEPARATOR, ZOOM_STATUS } from "./zoom-styles";
-import { ARRANGE_ANCHOR, ARRANGE_MENU, ARRANGE_ROW } from "./arrange-styles";
+import { ARRANGE_ANCHOR, ARRANGE_MENU, ARRANGE_ROW, STYLE_SCROLL } from "./arrange-styles";
 import { postUpload } from "@/modules/ui/upload-progress";
 import { enterFullscreen, leaveFullscreen } from "@/modules/shared/fullscreen";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
@@ -3991,7 +3991,7 @@ export default function Whiteboard({
         >
           {/* Phones: one row that scrolls sideways (app/globals.css); the
               menus of its buttons hang from the bar, outside the scroller. */}
-          <div className="wb-style-scroll wb-dock:pointer-coarse:[&_:is(button:not(.wb-swatch,.wb-own-color-button),.fp-select)]:min-w-(--control-touch) wb-dock:pointer-coarse:[&_:is(button:not(.wb-swatch,.wb-own-color-button),.fp-select)]:min-h-(--control-touch) wb-dock:pointer-coarse:[&_:is(.wb-swatch,.wb-own-color-button)]:m-2 wb-dock:pointer-coarse:[&_:is(.wb-swatch,.wb-own-color-button)]:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))]">
+          <div className={STYLE_SCROLL}>
           {/* Topics of mind maps: the map's actions; their format after
               "Format" (mindmap.tsx, spec §5). */}
           {mind.bar(selected)}

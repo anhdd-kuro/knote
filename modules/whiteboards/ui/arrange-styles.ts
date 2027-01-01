@@ -1,3 +1,12 @@
+// The dock scrolls in one row. Enlarge each swatch’s hit area around
+// its centre, accounting for the different border widths of line colours.
+export const STYLE_SCROLL =
+  "wb-style-scroll " +
+  "wb-dock:pointer-coarse:[&_:is(button:not(.wb-swatch,.wb-own-color-button),.fp-select)]:min-w-(--control-touch) " +
+  "wb-dock:pointer-coarse:[&_:is(button:not(.wb-swatch,.wb-own-color-button),.fp-select)]:min-h-(--control-touch) " +
+  "wb-dock:pointer-coarse:[&_:is(.wb-swatch,.wb-own-color-button)]:m-2 " +
+  "wb-dock:pointer-coarse:[&_:is(.wb-swatch,.wb-own-color-button)]:after:inset-[min(0rem,calc((100%_-_var(--control-touch))/2))]";
+
 // Docked menus hang from the bar so the horizontal scroller cannot clip them.
 export const ARRANGE_ANCHOR =
   "relative inline-flex wb-dock:[.wb-style-scroll_&]:static wb-dock:[.wb-style-scroll_&>button]:flex-none " +
