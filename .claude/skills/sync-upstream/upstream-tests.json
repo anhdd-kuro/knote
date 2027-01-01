@@ -2018,7 +2018,7 @@
     "tests/pdf-links.test.ts": "70762c983d8f191c62b16c186ae3b8e6e635ad04",
     "tests/pdf-pages.test.ts": "e312dbeebc1ce9677910feb3166663b0e291222f",
     "tests/pdf-templates.test.ts": "bad2ed2949f4ad1e202b4934914cb47751b9d4fd",
-    "tests/pdf-viewer-addresses.test.ts": "0e1901b1a29c170efda7e319a3d70aecb0c1f2f6",
+    "tests/pdf-viewer-addresses.test.ts": "962296882544876ff2553645892dab045c2f461f",
     "tests/pdf-worker.test.ts": "4c2d8084e1db54d0349afb2e2151b2ff80fb9bcc",
     "tests/pen-outline.test.ts": "061eadf290377f0877a5f57fd7c8333e97bb0057",
     "tests/person-multi.test.ts": "c14b1d5aab211fce23ee2b1255345016eea9e9f0",

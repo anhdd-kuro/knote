@@ -39611,7 +39611,7 @@
       ],
       "note": "The language menu draws its own check mark. Keep the .language-menu exclusion on the renamed selector.",
       "selectors": [
-        ".dropdown-item:not(.block-menu-item"
+        ".dropdown-item:not(.block-menu-item, .task-status-item)[role=\"menuitemradio\"][aria-checked=\"true\"]::after"
       ]
     },
     {
@@ -73445,7 +73445,7 @@
       "to": [
         "modules/database-model/ui/move-target-picker.tsx"
       ],
-      "note": "MoveTargetPicker defines words, found directly and leaves optional caching to the React Compiler."
+      "note": "MoveTargetPicker defines words, found directly and leaves optional caching to the React Compiler. Recognize the shared Escape behavior through a data attribute across move and capture searches, independent of their CSS classes."
     },
     {
       "from": "modules/databases/ui/database-chart.tsx",
@@ -104836,11 +104836,12 @@
         "[data-ui-tree=\"quiet\"] .sidebar .space-toggle .space-name",
         "[data-ui-tree=\"quiet\"] .sidebar .space-toggle .space-caret",
         "[data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)) > button.tree-toggle",
-        "[data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)):is(:hover",
+        "[data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)):is(:hover, :focus-visible) > button.tree-toggle",
+        "[data-ui-tree=\"quiet\"] .sidebar .page-nav:not(:has(> .page-select)):is(:hover, :focus-visible) > button.tree-toggle ~ .page-nav-title > :first-child",
         ".document-header.no-icon:not(.icon-inline) .page-header-actions",
         "[data-ui-default-icon=\"hidden\"] .sk-head .sk-icon-box",
         "[data-ui-starters=\"bottom\"] article:has(> .page-starters):has(.document-editor .is-editor-empty)",
-        "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .editor-wrapper:not(.embedded) :is(.document-writing-surface",
+        "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .editor-wrapper:not(.embedded) :is(.document-writing-surface, .editor-content-holder, .block-editor-surface, :has(> .document-editor)):has(.document-editor .is-editor-empty)",
         "[data-ui-starters=\"bottom\"] article:has(> .page-starters) .document-editor:has(.is-editor-empty)",
         "[data-ui-starters=\"bottom\"] .page-layout.with-comments:has(> article > .page-starters):has(.document-editor .is-editor-empty)",
         "[data-ui-starters=\"bottom\"] .page-layout.with-comments > article:has(> .page-starters):has(.document-editor .is-editor-empty)",
@@ -106245,7 +106246,7 @@
       ],
       "note": "Performance: a rule with :has() whose subject names no class or attribute, or :has(~ …), makes the browser restyle the whole document on every key, scroll tick and hover (tests/helpers/has-selectors.ts). The title rule names .modal-sheet.meeting-popover-sheet without :has(.phone-date), at the old specificity: its titles have this size anyway (modules/ui/ui/facade.css).",
       "selectors": [
-        ".modal.modal-sheet:is(.phone-action-sheet"
+        ".modal.modal-sheet:is(.phone-action-sheet, .phone-quick-add, .phone-tool-sheet, .phone-quick-field-sheet, .meeting-popover-sheet:has(.phone-date)) .modal-heading h2"
       ]
     },
     {
@@ -122454,6 +122455,111 @@
         "scripts/gallery/scenes.ts"
       ],
       "note": "Use the column menu's Edit property action before opening the required conditions."
+    },
+    {
+      "from": "modules/app-shell/ui/space-menu.tsx",
+      "names": [
+        "SpaceMenuProps"
+      ],
+      "to": [
+        "modules/app-shell/ui/space-menu.tsx"
+      ],
+      "note": "Use the same menu for root and nested spaces."
+    },
+    {
+      "from": "modules/calls/meetings.ts",
+      "names": [
+        "reminder"
+      ],
+      "to": [
+        "modules/calls/meetings.ts"
+      ],
+      "note": "Read all-day reminder choices from the shared rules."
+    },
+    {
+      "from": "modules/databases/ui/file-menu.tsx",
+      "names": [
+        "T",
+        "Act",
+        "FileActions",
+        "fileMenu",
+        "readableFile",
+        "downloadFile"
+      ],
+      "to": [
+        "modules/files/ui/file-menu.tsx"
+      ],
+      "note": "The original import path re-exports file actions implemented in the files module."
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "to": [
+        "app/mobile-ux.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        "@media (pointer: coarse) › :where( .document-block-handle, .document-block-pick, .hit-check, .home-customize, .inline-comment-tools > .button, .password-toggle, .language-switch, .legal-footer a, .icon-color, .survey-accents button, .meeting-add-person, .row-document-heading > :is(.icon-button, .button), .document-editor ul[data-type=\"taskList\"] > li > label )::after"
+      ]
+    },
+    {
+      "from": "app/mobile-ux.css",
+      "to": [
+        "app/mobile-ux.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        "@media (pointer: coarse) › :where( .hit-check, .home-customize, .inline-comment-tools > .button, .language-switch, .legal-footer a, .icon-color, .survey-accents button, .meeting-add-person, .row-document-heading > :is(.icon-button, .button), .document-editor ul[data-type=\"taskList\"] > li > label )"
+      ]
+    },
+    {
+      "from": "modules/journal/ui/journal-overview.css",
+      "to": [
+        "modules/journal/ui/journal-overview.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "selectors": [
+        ".journal-heatmap"
+      ]
+    },
+    {
+      "from": "modules/ui/ui/option-colors.css",
+      "to": [
+        "modules/ui/ui/option-colors.css"
+      ],
+      "note": "Keep the fork’s responsive selector grouping and token values in this sheet.",
+      "names": [
+        ".dropdown-item:not(.block-menu-item, .task-status-item)[role=\"menuitemradio\"][aria-checked=\"true\"]::after"
+      ]
+    },
+    {
+      "from": "modules/offline/ui/offline.ts",
+      "names": [
+        "knownSizes"
+      ],
+      "to": [
+        "modules/offline/ui/offline.ts"
+      ],
+      "note": "Report unavailable offline sizes before falling back to individual entries."
+    },
+    {
+      "from": "modules/documents/ui/move-target-picker.tsx",
+      "names": [
+        "searchHoldsEscape"
+      ],
+      "to": [
+        "modules/database-model/ui/move-target-picker.tsx"
+      ],
+      "note": "Recognize the shared Escape behavior through a data attribute across move and capture searches, independent of their CSS classes."
+    },
+    {
+      "from": "app/sidebar.css",
+      "to": [
+        "modules/app-shell/ui/sidebar/sidebar-spaces.tsx"
+      ],
+      "names": [
+        "@media (pointer: coarse) and (max-width: 767.98px) › .sidebar .nav-section-title > .space-fold"
+      ],
+      "note": "Retain the compact pointer layout and widen the separate library fold button to a complete touch target on coarse pointers."
     }
   ]
 }
