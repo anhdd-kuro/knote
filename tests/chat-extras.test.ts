@@ -111,7 +111,8 @@ test("a message sent later in an encrypted space takes only a well-formed cipher
   const cipher = await e2ee.encryptChat(await e2ee.newSpaceKey(1), channelId, messageId, "Später");
   const sendAt = Date.now() + 120_000;
   assert.equal(await status(() => act(olga, { action: "chat.schedule", channelId, messageId, cipher: "nicht verschlüsselt", sendAt })), 400);
-  createdResult(await act(olga, { action: "chat.schedule", channelId, messageId, cipher, sendAt }));
+  const planned = createdResult(await act(olga, { action: "chat.schedule", channelId, messageId, cipher, sendAt }));
+  await act(olga, { action: "chat.schedule.cancel", id: planned.id });
 });
 
 test("a cancelled message can be scheduled again from what the list said", async () => {

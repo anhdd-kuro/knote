@@ -6689,7 +6689,7 @@
     },
     "tests/chat-extras.test.ts": {
       "upstream": "c2cb4ff9dee1160a50a6ff9296c7f754324ee817",
-      "fork": "4d5d90b5904b7ea1ff6497a1c171a9d3a1f5766f"
+      "fork": "fdecb4991c589a44ad8234c0f807eeeba00e875f"
     },
     "tests/chat-files.test.ts": {
       "upstream": "36326b66155071749a9c60412eed686bdb086fd8",
