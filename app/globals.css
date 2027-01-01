@@ -40050,6 +40050,11 @@ td > span > .required-missing:only-child {
 .record-popover-positioner {
   z-index: 80;
 }
+/* Keep the layout editor mounted while a property dialog covers it,
+   without letting the background popover intercept clicks on the dialog. */
+[data-base-ui-inert] .record-popover-positioner {
+  display: none;
+}
 .record-popover {
   padding: 8px;
   overflow: auto;

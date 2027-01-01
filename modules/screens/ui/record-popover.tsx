@@ -47,9 +47,7 @@ export function RecordPopover({
         if (!next) onClose();
       }}
     >
-      {/* An open property dialog makes this portal inert. Keep the layout
-          controls mounted but out of the way until the dialog closes. */}
-      <Popover.Portal className="data-[base-ui-inert]:hidden">
+      <Popover.Portal>
         <Popover.Positioner
           className="record-popover-positioner"
           anchor={anchor}
