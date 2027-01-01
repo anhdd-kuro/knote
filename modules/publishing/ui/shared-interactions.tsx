@@ -424,7 +424,7 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
             >
               {live.resetRequired
                 ? t("Entwürfe verwerfen und neu laden", "Discard drafts and load latest")
-                : t("Abbrechen", "Cancel")}
+                : data.canEditContent ? t("Schließen", "Close") : t("Abbrechen", "Cancel")}
             </button>
           </div>
         </div>
