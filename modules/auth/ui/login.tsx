@@ -235,7 +235,6 @@ export default function Login({
     const input = emailRef.current;
     if (input?.value.trim() && !input.readOnly) setTypedEmail(input.value.trim());
   };
-  const focusEmail = useRef(false);
   const lastHint = useId();
   const passwordId = useId();
   const rememberBox = rememberAvailable && (!desktopApp || (passwordForm && !appKey)) && (
@@ -634,6 +633,7 @@ export default function Login({
           {/* An invitation link: the new account is created for the
               address it is for (the invitation is taken over with it). */}
           <input
+            ref={emailRef}
             key={mode === "register" && invitedEmail ? "invited" : "email"}
             name="email"
             type={ldap && mode === "signin" ? "text" : "email"}
