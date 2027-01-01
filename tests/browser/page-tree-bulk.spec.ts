@@ -21,19 +21,23 @@ test("sidebar selects several pages for moving, duplicating and trashing and dra
     return response.json();
   };
   const tag = `${testInfo.project.name}${Date.now()}`;
-  const create = async (title: string) =>
+  const create = async (title: string, parentId?: string) =>
     createdResult(
       await command({
         action: "page.create",
         workspaceId: boot.workspace.id,
         spaceId: boot.spaces[0].id,
+        parentId,
         title,
       })
     ).id;
-  const target = await create(`Ziel ${tag}`),
-    a = await create(`Alpha ${tag}`),
-    b = await create(`Beta ${tag}`),
-    c = await create(`Gamma ${tag}`);
+  // The shared space can have a virtualized root. Keep all four siblings
+  // in the open page's branch for range selection and dragging.
+  const root = await create(`Auswahl ${tag}`);
+  const target = await create(`Ziel ${tag}`, root),
+    a = await create(`Alpha ${tag}`, root),
+    b = await create(`Beta ${tag}`, root),
+    c = await create(`Gamma ${tag}`, root);
   const pageRow = async (id: string) =>
     (await (await page.request.get(`/api/pages/${id}`)).json()).page;
   const mobile = testInfo.project.name === "mobile";
@@ -45,6 +49,9 @@ test("sidebar selects several pages for moving, duplicating and trashing and dra
   };
   await openNav();
   const nav = page.locator(".sidebar");
+  const branch = nav.locator(`.page-nav[data-page-id="${root}"]`).getByRole("button", { name: /^Unterseiten (öffnen|schließen)$/ });
+  await expect(branch).toBeVisible();
+  if ((await branch.getAttribute("aria-label")) === "Unterseiten öffnen") await branch.click();
   const title = (name: string) =>
     nav.locator(".page-nav-title").filter({ hasText: name });
   if (mobile) {
@@ -146,6 +153,5 @@ test("sidebar selects several pages for moving, duplicating and trashing and dra
       nav.getByRole("button", { name: `Gamma ${tag} ziehen` }),
     ).toBeHidden();
   expect(errors).toEqual([]);
-  await command({ action: "page.delete", pageId: target });
-  if (!mobile) await command({ action: "page.delete", pageId: c });
+  await command({ action: "page.delete", pageId: root });
 });

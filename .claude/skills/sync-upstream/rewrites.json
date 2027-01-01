@@ -43029,7 +43029,7 @@
       "to": [
         "tests/browser/page-tree-bulk.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. \"Seiten auswählen\" is an entry of the space's … menu, not a header button."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. \"Seiten auswählen\" is an entry of the space's … menu, not a header button. Place the four sibling pages in a dedicated branch that stays mounted while the shared root is virtualized, keeping selection, move, trash and drag checks."
     },
     {
       "from": "tests/browser/pdf-links.spec.ts",
@@ -43095,7 +43095,7 @@
       "to": [
         "tests/browser/table-mobile-scroll.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Wait for all phone toolbar animations to finish or cancel before measuring the table. no-fixed-sleep: Waits for the page's next frames, the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Infer the views from their literal. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Notion parity: the date field is reached through the view settings group."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Wait for all phone toolbar animations to finish or cancel before measuring the table. no-fixed-sleep: Waits for the page's next frames, the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Infer the views from their literal. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Notion parity: the date field is reached through the view settings group. Wait for the measured pane’s finite animations before the horizontal overflow checks, excluding the rest of the app when switching views."
     },
     {
       "from": "tests/browser/tag-mention.spec.ts",
@@ -43977,7 +43977,7 @@
       "to": [
         "tests/browser/sidebar-tap-steady.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Expose the native bridge and frame log and require the log before taking a copy. Read the press and animation observations from a typed browser handle."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Expose the native bridge and frame log and require the log before taking a copy. Read the press and animation observations from a typed browser handle. Measure taps on four siblings in the active branch, keeping the rows mounted while scrolling between a virtualized page tree and favourites."
     },
     {
       "from": "tests/browser/subgroups.spec.ts",
@@ -78239,7 +78239,7 @@
       "to": [
         "tests/browser/offline-create.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Filter the virtualized sidebar by this run’s unique page names and verify all five rows before checking offline marks, after sync and after a reload."
     },
     {
       "from": "tests/browser/offline-journal.spec.ts",
@@ -115618,7 +115618,7 @@
       "to": [
         "tests/browser/space-order.spec.ts"
       ],
-      "note": "Wait until the hydrated sidebar accepts input, then keep both drag movements on the space name so Chromium emits dragover on the same element. Use the Browser type inferred from the Playwright fixture. The dialog for a new page opens with Shift+click on the sidebar's button, on phones from the tab bar (#1889).",
+      "note": "Wait until the hydrated sidebar accepts input, then keep both drag movements on the space name so Chromium emits dragover on the same element. Use the Browser type inferred from the Playwright fixture. The dialog for a new page opens with Shift+click on the sidebar's button, on phones from the tab bar (#1889). Wait for the final optimistic sidebar move to persist before comparing the settings list with the stored order including private spaces.",
       "replace": true
     },
     {

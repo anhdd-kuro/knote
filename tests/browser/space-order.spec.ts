@@ -127,6 +127,9 @@ test("owners reorder spaces with the menu; the order holds in settings and for o
     await expect.poll(() => names(page)).toEqual(["Gamma", "Beta", "Alpha"]);
   }
 
+  // The sidebar applies the order optimistically. Wait for the last move
+  // before taking the database snapshot used to check the settings list.
+  await expect.poll(() => storedOrder(f.wid).filter((name) => name !== "Hidden")).toEqual(["Gamma", "Beta", "Alpha"]);
   // Settings → Bereiche: the same order, with arrows.
   await page.goto("/#settings/spaces");
   const items = page.locator(".ws-space-item strong");

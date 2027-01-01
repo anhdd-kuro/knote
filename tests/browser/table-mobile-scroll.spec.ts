@@ -280,7 +280,9 @@ test("on a phone the page never scrolls sideways, only the views' own scrollers 
     await page.goto(`/#page=${id}`);
     const own = page.locator(scroller).first();
     await expect(own).toBeVisible();
-    await animationsDone(page);
+    // Only the active pane needs to settle. A previous record's sheet can
+    // still be leaving while the next database is already rendered.
+    await animationsDone(page.locator(".main-scroll").filter({ has: own }));
     expect(await pageOverflow(), kind).toEqual({ doc: 0, main: 0, mainLeft: 0, docLeft: 0 });
     // The view's own scroller is wider than the screen and still scrolls.
     if (kind !== "calendar" || (await own.evaluate((el) => el.scrollWidth > el.clientWidth))) {

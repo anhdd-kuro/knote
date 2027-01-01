@@ -1,4 +1,5 @@
 import { test, expect, type CDPSession, type Locator, type Page } from "@playwright/test";
+import { createdResult } from "../helpers/created-result";
 
 // #801: in the iPhone app, tapping a page or a favourite in the sidebar
 // moved it a little down and back – and other rows of the sidebar with it.
@@ -37,16 +38,19 @@ async function setUp(page: Page) {
     return response.json();
   };
   const stamp = Date.now();
+  // The demo workspace can virtualize its root pages. An open branch keeps
+  // the four measured rows mounted when the favourite is scrolled into view.
+  const parentId = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Zweig ${stamp}` })).id;
   const titles: string[] = [];
   const ids: string[] = [];
   for (let i = 0; i < 4; i++) {
     const title = `Tippen ${i} ${stamp}`;
-    const created = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document" });
+    const created = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, parentId, title, kind: "document" });
     titles.push(title);
     ids.push(created.id);
   }
   await command({ action: "favorite", pageId: ids[0], value: true });
-  return { titles, ids };
+  return { titles, ids, parentId };
 }
 
 const tabBar = (page: Page) => page.getByRole("navigation", { name: "Schnellnavigation" });
@@ -215,11 +219,13 @@ test.use({ userAgent: IOS_APP_UA });
 
 test("a tap on a sidebar page or favourite: only that row dims, no row moves (#801)", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "The drawer and the press feedback are the phone's.");
-  const { titles, ids } = await setUp(page);
-  await page.goto("/#home");
+  const { titles, ids, parentId } = await setUp(page);
+  await page.goto(`/#page=${parentId}`);
 
   // A page of the tree.
   await openDrawer(page);
+  const branch = page.locator(`.sidebar .page-nav[data-page-id="${parentId}"]`);
+  await branch.getByRole("button", { name: "Unterseiten öffnen" }).tap();
   const row = page.locator(`.sidebar .page-nav[data-page-id="${ids[2]}"] .page-nav-title`);
   await tapAndCheck(page, row, "page-nav-title", titles);
   // The tap opened the page and closed the drawer.
