@@ -159,7 +159,7 @@ async function seedTasks(
     const current = (await (await api.get(`/api/pages/${id}`)).json()).database;
     await command({ action: "database.update", pageId: id, version: current.version, fields, views: current.views });
     const rowIds: string[] = [];
-    for (const cells of rows) rowIds.push((await command({ action: "row.create", pageId: id, cells })).id as string);
+    for (const cells of rows) rowIds.push(z.string().parse((await command({ action: "row.create", pageId: id, cells })).id));
     return { id, rowIds };
   };
   // Contacts (as from LDAP) the tickets link to: the import can find them by

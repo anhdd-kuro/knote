@@ -73,7 +73,7 @@ async function lockedJournal(page: Page, ctx: SceneContext, edit: (locked: JsonM
 async function longJournal(page: Page, ctx: SceneContext) {
   const journal = await ctx.fixture({ kind: "journal", title: "Diary" });
   const texts = ["Walked along the river and read for an hour.", "Long day at the office, dinner with Ada.", "Rain all day. Finished the first chapter."];
-  const days: Record<string, unknown>[] = [];
+  const days: JsonMembers[] = [];
   for (let i = 0; i < 900; i++) {
     const date = new Date(Date.UTC(2026, 9, 15 - i)).toISOString().slice(0, 10);
     if (i % 7 === 3 || i % 11 === 5) continue;
@@ -602,7 +602,7 @@ async function relationFilterExample(ctx: SceneContext) {
 // properties belong to the workspace: whichever variant comes first makes
 // them and the database, the others use those.
 async function pageWithRecords(ctx: SceneContext) {
-  const property = async (body: Record<string, unknown>) => (await ctx.command({ action: "property.save", workspaceId: ctx.ids.workspaceId, ...body })).id as string;
+  const property = async (body: JsonMembers) => z.string().parse((await ctx.command({ action: "property.save", workspaceId: ctx.ids.workspaceId, ...body })).id);
   const made = await relationFilterExample(ctx);
   try {
     const relation = await property({ name: "Customers", type: "relation", relationPage: made.customers });
@@ -632,9 +632,9 @@ async function recordWithLinkedSubPages(ctx: SceneContext) {
 async function pageInBook(ctx: SceneContext) {
   const at = { workspaceId: ctx.ids.workspaceId };
   const name = `Handbooks ${ctx.variant.id}`;
-  const spaceId = (await ctx.command({ action: "space.create", ...at, name })).id as string;
+  const spaceId = z.string().parse((await ctx.command({ action: "space.create", ...at, name })).id);
   await ctx.command({ action: "space.update", spaceId, name, private: false, library: true });
-  const add = async (title: string, parentId?: string) => (await ctx.command({ action: "page.create", ...at, spaceId, title, kind: "document", ...(parentId ? { parentId } : {}) })).id as string;
+  const add = async (title: string, parentId?: string) => z.string().parse((await ctx.command({ action: "page.create", ...at, spaceId, title, kind: "document", ...(!!(parentId) && { parentId }) })).id);
   const book = await add("Onboarding");
   const week = await add("The first week", book);
   await add("Your workplace", week);
@@ -1172,7 +1172,7 @@ const folderScenes: Scene[] = [
 // the workspace's settings and the day's events are stand-ins.
 async function openMeetingBlock(page: Page, ctx: SceneContext, title: string) {
   const meeting = "5b0f3c52-8d1e-4a57-9c35-0f6f0c7a1249";
-  const json = (body: unknown) => (route: Route) => route.fulfill({ json: body });
+  const json = <T>(body: T) => (route: Route) => route.fulfill({ json: body });
   await page.route(
     `**/api/meetings/${meeting}`,
     json({
@@ -2422,7 +2422,7 @@ async function pdfPagesBlock(page: Page, ctx: SceneContext) {
   const buffer = samplePdf(Array.from({ length: 14 }, (_, i) => `Workshop flipchart ${i + 1}`));
   const response = await ctx.api.post("/api/upload", { headers: { origin: ctx.origin }, multipart: { pageId: ctx.ids.documentId, file: { name: "Flipcharts.pdf", mimeType: "application/pdf", buffer } } });
   if (!response.ok()) throw new Error(`upload: ${response.status()} ${await response.text()}`);
-  const { url } = (await response.json()) as { url: string };
+  const { url } = z.object({ url: z.string() }).parse(await response.json());
   await editorWith(page, ctx, `<p>What we collected in the workshop:</p><div data-pdf="${url}" data-title="Flipcharts.pdf" data-display="pages" class="pdf-block"><a href="${url}">Flipcharts.pdf</a></div>`, "Workshop");
   await editor(page).locator('[data-pdf-page="1"][data-drawn]').waitFor({ timeout: 20_000 });
 }
@@ -4242,10 +4242,10 @@ const pages: Scene[] = [
     id,
     group: "Pages" as const,
     title: part ? "Sub-space settings: show as library" : "Library in a sub-space: shelf and sidebar",
-    covers: part ? ["modules/settings/ui/space-manager.tsx"] : ["modules/documents/ui/library-view.tsx", "modules/workspaces/ui/space-appearance.tsx", "modules/documents/ui/subspace-overview.tsx", "modules/app-shell/ui/workspace-app.tsx", "app/library.css", "app/sidebar.css", "app/ui-theme.css"],
+    covers: part ? ["modules/settings/ui/space-manager.tsx"] : ["modules/documents/ui/library-view.tsx", "modules/workspaces/ui/space-appearance.tsx", "modules/documents/ui/subspace-overview.tsx", "modules/app-shell/ui/workspace-app.tsx", "app/library.css", "modules/app-shell/ui/sidebar/use-space-tree.tsx"],
     steps: async (page: Page, ctx: SceneContext) => {
       const at = { workspaceId: ctx.ids.workspaceId };
-      const create = async (name: string, parentId?: string) => (await ctx.command({ action: "space.create", ...at, name, ...(parentId ? { parentId } : {}) })).id as string;
+      const create = async (name: string, parentId?: string) => z.string().parse((await ctx.command({ action: "space.create", ...at, name, ...(!!(parentId) && { parentId }) })).id);
       const show = (spaceId: string, name: string) => ctx.command({ action: "space.update", spaceId, name, private: false, library: true });
       // A top-level library too: its arrow beside its name.
       await show(await create("Company handbook"), "Company handbook");
@@ -5970,7 +5970,7 @@ const editorScenes: Scene[] = [
         };
         const title = `Crestvale ${ctx.variant.id}`;
         const target = await ctx.fixture({ title });
-        const spaceId = (await ctx.command({ action: "space.create", workspaceId: ctx.ids.workspaceId, name: "World history" })).id as string;
+        const spaceId = z.string().parse((await ctx.command({ action: "space.create", workspaceId: ctx.ids.workspaceId, name: "World history" })).id);
         const link = `<p>See <a href="/#page=${target}">the city</a>.</p>`;
         for (const [name, space, html] of [
           ["Travel notes", ctx.ids.spaceId, link],
@@ -5978,7 +5978,7 @@ const editorScenes: Scene[] = [
           ["The great fire", spaceId, link],
           ["Songs of the lake", spaceId, `<p>They sang on the road to ${title} until dawn.</p>`],
         ])
-          await write((await ctx.command({ action: "page.create", workspaceId: ctx.ids.workspaceId, spaceId: space, title: name, kind: "document" })).id as string, html);
+          await write(z.string().parse((await ctx.command({ action: "page.create", workspaceId: ctx.ids.workspaceId, spaceId: space, title: name, kind: "document" })).id), html);
         if (place === "blocks") await write(target, `<p>A town on the northern lake.</p><div data-recent-pages='{"list":"backlinks"}'></div><div data-recent-pages='{"list":"mentions"}'></div>`);
         await withBootstrap(page, ctx, target, () => ({ discoveryLists: { skipLinked: false, group: "space", spaces: [], mentions: "card", records: "properties" } }));
         const group = page.locator(place === "below" ? ".linked-from .discovery-group" : ".page-list-view .discovery-group").first();
@@ -6269,13 +6269,13 @@ const editorScenes: Scene[] = [
     id: "properties-relation-sub-pages",
     group: "Documents & editor",
     title: "Below a page: linked records after its sub-pages",
-    covers: ["modules/documents/ui/page-linked-sub-pages.tsx", "modules/documents/ui/linked-sub-pages.tsx", "modules/documents/ui/page-chrome.tsx"],
+    covers: ["modules/documents/ui/page-linked-sub-pages.tsx", "modules/document-model/ui/linked-sub-pages.tsx", "modules/documents/ui/page-chrome.tsx"],
     steps: async (page, ctx) => {
       const { customers, records } = await relationFilterExample(ctx);
       const at = { workspaceId: ctx.ids.workspaceId };
-      const spaceId = (await ctx.command({ action: "space.create", ...at, name: `Workshops ${ctx.variant.id}` })).id as string;
-      const relation = (await ctx.command({ action: "property.save", ...at, spaceId, name: "Attendees", type: "relation", relationPage: customers, showWithSubPages: true })).id as string;
-      const id = (await ctx.command({ action: "page.create", ...at, spaceId, title: "Workshop", kind: "document" })).id as string;
+      const spaceId = z.string().parse((await ctx.command({ action: "space.create", ...at, name: `Workshops ${ctx.variant.id}` })).id);
+      const relation = z.string().parse((await ctx.command({ action: "property.save", ...at, spaceId, name: "Attendees", type: "relation", relationPage: customers, showWithSubPages: true })).id);
+      const id = z.string().parse((await ctx.command({ action: "page.create", ...at, spaceId, title: "Workshop", kind: "document" })).id);
       await ctx.command({ action: "page.create", ...at, spaceId, title: "Agenda", kind: "document", parentId: id });
       await ctx.command({ action: "page.properties", pageId: id, values: { [relation]: records.slice(0, 2) } });
       await ctx.open(`#page=${id}`);
@@ -6665,7 +6665,7 @@ const databaseScenes: Scene[] = [
     title: "Survey builder – preview",
     covers: ["modules/forms/ui/survey-runner.tsx"],
     steps: async (page, ctx) => {
-      const id = (await ctx.command({ action: "page.create", workspaceId: ctx.ids.workspaceId, spaceId: ctx.ids.spaceId, title: "Team survey", kind: "database", starterTemplate: "survey" })).id as string;
+      const id = z.string().parse((await ctx.command({ action: "page.create", workspaceId: ctx.ids.workspaceId, spaceId: ctx.ids.spaceId, title: "Team survey", kind: "database", starterTemplate: "survey" })).id);
       await ctx.open(`#page=${id}`);
       await button(page, "Edit survey").click();
       await waitDialog(page, "Build survey");
@@ -6982,11 +6982,11 @@ const databaseScenes: Scene[] = [
       const db = await ctx.fixture({ kind: "database", title: "Support requests" });
       const ids: string[] = [];
       for (const name of ["Bug report", "Feature request", "Question", "Outage", "Access request", "Onboarding", "Refund", "Security report"]) {
-        const row = (await ctx.command({ action: "row.create", pageId: db, cells: { title: name } })) as { id: string };
-        ids.push(((await ctx.command({ action: "row.template.save", pageId: db, rowId: row.id, name })) as { id: string }).id);
+        const row = z.object({ id: z.string() }).parse(await ctx.command({ action: "row.create", pageId: db, cells: { title: name } }));
+        ids.push((z.object({ id: z.string() }).parse(await ctx.command({ action: "row.template.save", pageId: db, rowId: row.id, name }))).id);
       }
       const { database } = await (await ctx.api.get(`/api/pages/${db}`)).json();
-      await ctx.command({ action: "database.update", pageId: db, version: database.version, fields: database.fields, views: database.views.map((v: object) => ({ ...v, template: ids[1] })) });
+      await ctx.command({ action: "database.update", pageId: db, version: database.version, fields: database.fields, views: database.views.map((v: { id: string }) => ({ ...v, template: ids[1] })) });
       await ctx.open(`#page=${db}`);
       if (ctx.phone) {
         await page.locator(".mobile-tab-bar").getByRole("button", { name: "New record", exact: true }).tap();
@@ -7009,7 +7009,7 @@ const databaseScenes: Scene[] = [
         await ctx.command({ action: "database.update", pageId: db, version: database.version, fields: [{ id: "title", name: "Name", type: "text" }, ...more], views: [{ id: "table", name: "All", type: "table", filters: [], sorts: [], default: true, filterGroup }] });
         return db;
       };
-      const add = async (pageId: string, cells: JsonMembers) => (await ctx.command({ action: "row.create", pageId, cells })) as { id: string };
+      const add = async (pageId: string, cells: JsonMembers) => z.object({ id: z.string() }).parse(await ctx.command({ action: "row.create", pageId, cells }));
       const customers = await make("Customers", []);
       const harbour = await add(customers, { title: "Harbour Coffee" }), nordlight = await add(customers, { title: "Nordlight Studio" });
       const projects = await make("Projects", [{ id: "customer", name: "Customer", type: "relation", relationPage: customers }]);
@@ -7304,7 +7304,7 @@ const databaseScenes: Scene[] = [
     id: "record-linked-sub-pages",
     group: "Databases",
     title: "Record – linked records after its sub-pages",
-    covers: ["modules/documents/ui/linked-sub-pages.tsx", "modules/databases/ui/record-sub-pages.tsx", "modules/documents/linked-sub-pages.ts"],
+    covers: ["modules/document-model/ui/linked-sub-pages.tsx", "modules/databases/ui/record-sub-pages.tsx", "modules/databases/ui/record-property-order.tsx", "modules/documents/linked-sub-pages.ts"],
     steps: async (page, ctx) => {
       const { orders, order } = await recordWithLinkedSubPages(ctx);
       await ctx.open(`#page=${orders}&row=${order}&full=1`);
@@ -7923,7 +7923,7 @@ const databaseScenes: Scene[] = [
       );
       await page.route("**/api/calendar-sync/calendars?*", (route) => route.fulfill({ json: { calendars: [{ id: "/cal/work/", name: "Work", primary: true }] } }));
       await page.route("**/api/command", (route) => {
-        if ((route.request().postDataJSON() as { action?: string }).action !== "calendarSync.map") return route.continue();
+        if (z.object({ action: z.string().optional() }).safeParse(route.request().postDataJSON()).data?.action !== "calendarSync.map") return route.continue();
         saved = true;
         return route.fulfill({ json: { id } });
       });
@@ -10484,7 +10484,7 @@ const dialogScenes: Scene[] = [
       const at = { workspaceId: ctx.ids.workspaceId };
       const name = `Travel guides ${ctx.variant.id}`;
       await ctx.command({ action: "space.create", ...at, name });
-      const parent = (await ctx.command({ action: "space.create", ...at, name: `Libraries ${ctx.variant.id}`, private: true })).id as string;
+      const parent = z.string().parse((await ctx.command({ action: "space.create", ...at, name: `Libraries ${ctx.variant.id}`, private: true })).id);
       await ctx.open("#home");
       if (ctx.phone) await openDrawer(page);
       await openSpaceMenu(page, name);
@@ -10493,7 +10493,7 @@ const dialogScenes: Scene[] = [
       const choice = settings.getByRole("combobox", { name: "Parent space" });
       await choice.locator(`option[value="${parent}"]`).waitFor({ state: "attached" });
       await choice.selectOption(parent);
-      if (!part) return void (await choice.scrollIntoViewIfNeeded());
+      if (!part) { await choice.scrollIntoViewIfNeeded(); return; }
       await settings.getByRole("button", { name: "Save", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Move", exact: true }).waitFor();
     },
@@ -13398,7 +13398,7 @@ const mailScenes: Scene[] = [
     steps: async (page, ctx) => {
       let account: object | null = null;
       await page.route("**/api/mail/fetch", async (route) => {
-        const body = route.request().method() === "POST" ? (route.request().postDataJSON() as { action: string; accountId: string }) : null;
+        const body = route.request().method() === "POST" ? z.object({ action: z.string(), accountId: z.string().optional() }).parse(route.request().postDataJSON()) : null;
         if (body) account = { accountId: body.accountId, state: "ok", unread: 3, checkedAt: Date.now(), attachments: body.action === "attachments", note: null, folder: body.action === "attachments" ? { id: "f", title: "Mail attachments" } : null };
         await route.fulfill({ json: { accounts: account ? [account] : [] } });
       });
@@ -13449,7 +13449,7 @@ const mailScenes: Scene[] = [
     title: "Mail: a PDF attachment open in the viewer",
     e2eBuild: true,
     realTime: true,
-    covers: ["modules/viewers/ui/local-file-viewer.tsx", "modules/mail/ui/mail-reader.tsx", "modules/pdf/ui/pdf-viewer-dialog.tsx", ...MAIL_FILES],
+    covers: ["modules/editor-kit/ui/local-file-viewer.tsx", "modules/mail/ui/mail-reader.tsx", "modules/pdf/ui/pdf-viewer-dialog.tsx", ...MAIL_FILES],
     steps: async (page, ctx) => {
       await openGalleryMail(page, ctx);
       const { samplePdf } = await import("../../tests/helpers/pdf");
@@ -14527,7 +14527,7 @@ const secretScenes: Scene[] = [
     id: "encrypted-folder-pdf",
     group: "Pages",
     title: "A PDF of an encrypted folder open in the viewer",
-    covers: ["modules/encrypted-folders/ui/encrypted-folder.tsx", "modules/viewers/ui/local-file-viewer.tsx", "modules/pdf/ui/pdf-viewer-dialog.tsx"],
+    covers: ["modules/encrypted-folders/ui/encrypted-folder.tsx", "modules/editor-kit/ui/local-file-viewer.tsx", "modules/pdf/ui/pdf-viewer-dialog.tsx"],
     instanceSettings: {},
     steps: async (page, ctx) => {
       await openSecretFolder(page, ctx, "list");

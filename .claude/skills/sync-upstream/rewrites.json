@@ -120519,6 +120519,37 @@
         "modules/workspaces/tab-sets-server.ts"
       ],
       "note": "Bound layout nesting before JSON validation to reject deeply nested input without overflowing the stack."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "pageInBook"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Create optional parent and template properties only when present."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "openMeetingBlock"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Use a typed record template fixture and preserve the current meeting workflow."
+    },
+    {
+      "from": "scripts/gallery/scenes.ts",
+      "names": [
+        "longJournal",
+        "pageWithRecords"
+      ],
+      "to": [
+        "scripts/gallery/scenes.ts"
+      ],
+      "note": "Validate gallery commands before using their ids and leave global style changes covered by the default scene set."
     }
   ]
 }

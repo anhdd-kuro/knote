@@ -102,8 +102,12 @@ jobs:
           shots="$RUNNER_TEMP/shots"
           # Only <scene>--<variant>.png and screenshots.json, nothing else.
           find "$shots" -type f ! -name '*.png' ! -name screenshots.json -delete
-          find "$shots" -type f -name '*.png' ! -regex '.*/[a-z0-9-]+--\(desktop\|phone\)-\(light\|dark\)\.png' -delete
-          count=$(find "$shots" -name '*.png' | wc -l)
+          find "$shots" -type f -name '*.png' -exec bash -c '
+            for file do
+              [[ ${file##*/} =~ ^[a-z0-9-]+--(desktop|phone)-(light|dark)[.]png$ ]] || rm -f -- "$file"
+            done
+          ' bash {} +
+          count=$(find "$shots" -type f -name '*.png' | awk 'END { print NR }')
           echo "count=$count" >> "$GITHUB_OUTPUT"
           [ "$count" -gt 0 ] || exit 0
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
