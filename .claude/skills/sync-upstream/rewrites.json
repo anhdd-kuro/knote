@@ -120430,6 +120430,16 @@
         "app/api/[...path]/handler.ts"
       ],
       "note": "Keep the fork’s account, client, protection, backlog and permission checks for whiteboard updates with the new shared event stream."
+    },
+    {
+      "from": "modules/publishing/ui/shared-interactions.tsx",
+      "names": [
+        "GuestForm"
+      ],
+      "to": [
+        "modules/publishing/ui/shared-interactions.tsx"
+      ],
+      "note": "Consume the history acknowledgement only on first attachment, preserving a pending save until reload."
     }
   ]
 }

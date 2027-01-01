@@ -110,9 +110,11 @@ function GuestForm({ draftScope, token, initial, guestComments = true }: GuestFo
     [uploaded, setUploaded] = useState<CellFile[]>([]);
   // The surrounding document and record fields are rendered on the server.
   // Keep the save acknowledgement for just the reload of this history entry.
+  const restored = useRef(false);
   const restoreSave = (root: HTMLElement | null) => {
     section.current = root;
-    if (!root) return;
+    if (!root || restored.current) return;
+    restored.current = true;
     let shareSaved;
     try {
       if (!history.state?.shareSaved) return;
