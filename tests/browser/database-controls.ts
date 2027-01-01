@@ -75,8 +75,15 @@ export async function openAdvancedFilter(page: Page) {
     // "Erweitert …" while nested groups filter the view, else the link below the conditions.
     await page.getByRole("dialog", { name: "Filter" }).getByRole("button", { name: /^Erweitert(er Filter mit Gruppen)? …$/ }).click();
   } else {
-    await page.getByRole("button", { name: /^Filtern/ }).first().click();
-    await page.getByRole("button", { name: "Erweitert …", exact: true }).first().click();
+    const advanced = page.getByRole("button", { name: "Erweitert …", exact: true }).first();
+    // Closing the editor leaves an empty filter row open. Clicking Filtern
+    // again would hide that row instead of reopening its property picker.
+    if (!(await advanced.isVisible())) {
+      const add = page.getByRole("group", { name: "Aktive Filter" }).getByRole("button", { name: "Filter hinzufügen", exact: true }).first();
+      if (await add.isVisible()) await add.click();
+      else await page.getByRole("button", { name: /^Filtern/ }).first().click();
+    }
+    await advanced.click();
   }
 }
 

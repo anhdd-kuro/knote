@@ -3749,7 +3749,7 @@
     },
     "tests/browser/database-controls.ts": {
       "upstream": "1bfa405162889bf207b150186933c2ad25e5bd74",
-      "fork": "45094b87069d10b11e46f8eff06ebfb45a3178cf"
+      "fork": "8e75b5f3b4a2c5ee4bd7e3290eb38b25a4da510b"
     },
     "tests/browser/database-copy-rows.spec.ts": {
       "upstream": "c272cc38c4645ae81d9d8196f44e84684246df63",
@@ -5865,7 +5865,7 @@
     },
     "tests/browser/slash-menu.spec.ts": {
       "upstream": "1e1d3ed6dce2edd223cd85c27cc27d4cb7cdee5b",
-      "fork": "9b65ee5ba0543e77b341c64d75ec1c279e6661f6"
+      "fork": "011f328c239e3384d2ef2762789dc257da31ea96"
     },
     "tests/browser/space-copy.spec.ts": {
       "upstream": "2b6d7b424adbf04d97a86fe263bf3b39590441f6",
@@ -6553,7 +6553,7 @@
     },
     "tests/browser/workflows.spec.ts": {
       "upstream": "ae515e5ebc227a896a598083961577721b767dec",
-      "fork": "a91d91b5b7ba348d82b013e9f998b166e7f8201d"
+      "fork": "3962f3333a94c01250fb42a71081288e30ed743a"
     },
     "tests/browser/workspace-accent.spec.ts": {
       "upstream": "c5e79345b8335b76128a6c7de0c8f8e925761fd4",

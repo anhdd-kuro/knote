@@ -263,8 +263,10 @@ test("outside data choosing recipients: an error until the workflow's settings a
   // "Mehr" holds the rarer actions; back to the active version comes last.
   await page.locator(".workflow-page").getByRole("button", { name: "Mehr", exact: true }).click();
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Aufräumen", "Einstellungen des Workflows", "Verwerfen"]);
-  await expect(page.getByRole("menuitem", { name: "Verwerfen" })).toHaveClass(/danger/);
-  await page.getByRole("menuitem", { name: "Verwerfen" }).click();
+  const discard = page.getByRole("menuitem", { name: "Verwerfen", exact: true });
+  await expect(discard.getByText("Verwerfen", { exact: true })).toHaveClass(/\btext-danger\b/);
+  await expect(discard.locator("svg")).toHaveClass(/\btext-danger\b/);
+  await discard.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Verwerfen" }).click();
   await expect(page.locator(".wf-check-state")).toHaveText("1 Warnung", { timeout: 10_000 });
 });

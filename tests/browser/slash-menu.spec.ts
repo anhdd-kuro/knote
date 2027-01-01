@@ -69,12 +69,12 @@ fixedToolbarTest("typing / opens a small menu at the caret; /h2 and Enter make a
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("und/oder weiter");
-  await expect(menu).toContainText("Keine Ergebnisse");
+  await expect(menu).toContainText("Kein passender Block");
   await page.keyboard.type(" ");
   await expect(menu).toHaveCount(0);
   await expect(editor).toContainText("und/oder weiter");
   await page.keyboard.type("/xyz");
-  await expect(menu).toContainText("Keine Ergebnisse");
+  await expect(menu).toContainText("Kein passender Block");
   await expect(menu.getByRole("option")).toHaveCount(0);
 
   // A typed query shows one flat list under "Gefilterte Ergebnisse".
