@@ -7561,7 +7561,7 @@
     },
     "tests/fixtures/i18n-synonyms.json": {
       "upstream": "d7c6f19fa59622b7ee09962c54439453284ecb70",
-      "fork": "112ea41c332fe1890403b434da9874a402f66ab1"
+      "fork": "8bc502a2ea320a663efcd9b86b9c234b2f271555"
     },
     "tests/floating-menu.test.ts": {
       "upstream": "20016b4aa8bdf037bb4ff247923348d16ba4a757",

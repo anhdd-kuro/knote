@@ -9,15 +9,15 @@ The editor works with blocks: every paragraph, list, table or embed is a block y
 
 ![A project page in the editor: the toolbar at the top, below it a blue note block with the goal, a line with four mentioned people and a date, headings and a bulleted list; the space's page tree on the left](/screenshots/document-light.webp "A document with the toolbar, a note block, mentions and headings.")
 
-**More on this topic:** [Working with blocks](/blocks) · [Markdown in the editor](/markdown-editor) · [Formatting, callouts and captions](/formatting) · [Tasks in documents](/tasks-in-documents) · [Images, files and voice notes](/media-and-files) · [Math, diagrams, code and calculations](/math-and-code) · [Links, mentions and the graph](/links-and-mentions) · [Footnotes, citations and bibliography](/academic-writing) · [Reading, presenting and overview](/reading-and-presenting) · [Printing and PDF](/print-and-pdf)
+**More on this topic:** [Blocks](/blocks) · [Markdown](/markdown-editor) · [Formatting](/formatting) · [Tasks](/tasks-in-documents) · [Media](/media-and-files) · [Math and code](/math-and-code) · [Links](/links-and-mentions) · [Footnotes, citations and bibliography](/academic-writing) · [Presenting](/reading-and-presenting) · [Printing](/print-and-pdf)
 
 ## Start chips on an empty page {since=0.15.1}
 
-An empty document, without sub-pages, shows **Get started with** below the text: **Database** turns the page into a database with a table, **Templates** opens the gallery, **Import** the import wizard, and **…** lists the view types (Table, Board, List, Timeline, Calendar, Gallery). The old page goes to the trash and **Undo** brings it back. The chips disappear with the first character.
+Empty documents without sub-pages show **Get started with** until you type. **Database** replaces the page with a table. **…** offers other views. **Undo** restores the original from the trash. **Templates** opens the gallery and **Import** opens the wizard.
 
 ## The block menu with /
 
-At the start of a line or after a space, `/` opens the block menu right at the cursor. Keep typing to filter: `/h2`, `/todo`, `/code`, `/tab`. Arrow keys choose, <kbd>Enter</kbd> or <kbd>Tab</kbd> inserts, <kbd>Esc</kbd> closes.
+Type `/` after a space or at line start. Filter with `/h2`, `/todo`, `/code` or `/tab`. Use arrows to select, <kbd>Enter</kbd> or <kbd>Tab</kbd> to insert and <kbd>Esc</kbd> to close.
 
 > [!TIP]
 > To type a plain slash, type a space after `/` or close the menu with <kbd>Esc</kbd>. In code blocks `/` is always an ordinary character.

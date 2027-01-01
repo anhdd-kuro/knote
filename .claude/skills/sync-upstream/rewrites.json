@@ -109734,7 +109734,7 @@
       "to": [
         "tests/fixtures/i18n-synonyms.json"
       ],
-      "note": "The German wordings of K-Note's own texts; each pair was checked against the Japanese translation."
+      "note": "The German wordings of K-Note's own texts; each pair was checked against the Japanese translation. Remove the two obsolete Archive and No results pairs after regenerating the English catalogue."
     },
     {
       "from": "modules/publishing/public-value.ts",

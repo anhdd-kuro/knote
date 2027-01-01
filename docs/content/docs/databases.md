@@ -12,7 +12,7 @@ Eine Datenbank ist eine Sammlung von Einträgen mit Eigenschaften. Dieselben Ein
 
 ## Datenbank anlegen
 
-**Neue Seite → Datenbank** zeigt gleich darunter die **Art** als eine Zeile zum Wählen, darunter die Eigenschaften der gewählten:
+Unter **Neue Seite → Datenbank** wählst du die Art und siehst ihre Eigenschaften.
 
 | Art | Eigenschaften | Erste Ansicht |
 | --- | --- | --- |
@@ -21,12 +21,12 @@ Eine Datenbank ist eine Sammlung von Einträgen mit Eigenschaften. Dieselben Ein
 | **Kontakte** | Name, Vorname, Nachname, Firma, Position, E-Mail, Telefon, Mobil, Straße, PLZ, Ort, Land, Geburtstag, Tags | Liste „Alle Kontakte“ (nach Nachname), Tabelle, Kalender „Geburtstage“, Galerie; Einträge öffnen als Profilseite mit Kontaktkarte – siehe [Kontakte](/contacts) |
 | **Leer** | nur ein Titel | Tabelle |
 
-Darunter stehen **Deine Vorlagen**: gespeicherte Datenbank-Vorlagen, etwa eine eigene „Notizen (PARA)“-Datenbank mit Relationen und Ansichten. Die letzte Wahl merkt sich das Gerät. Alternativ eine [Vorlage](/templates) verwenden, etwa „Aufgaben“ oder „Projekte“, oder mit einer CSV- oder Excel-Datei beginnen (siehe [Dateien als eigene Seiten hochladen](/media-and-files#dateien-als-eigene-seiten-hochladen) und [Import, Export und Versionen](/import-export-versions)).
+Unter **Deine Vorlagen** findest du gespeicherte Datenbanken mit Relationen und Ansichten. Das Gerät merkt sich die Auswahl. Du kannst auch eine [Vorlage](/templates) nutzen oder [CSV- und Excel-Dateien hochladen](/media-and-files#dateien-als-eigene-seiten-hochladen). Siehe [Import, Export und Versionen](/import-export-versions).
 
 ## Einträge
 
 - {since=0.15.1} Der Pfeil neben **Neu** bietet die Vorlagen und **Leerer Eintrag**.
-- **Neu** unten in der Tabelle oder oben rechts legt einen Eintrag an und öffnet ihn mit markiertem Titel – einfach lostippen, <kbd>Enter</kbd> speichert. Der Eintrag öffnet sofort, noch während der Server ihn anlegt; was du gleich eintippst, wird gespeichert, sobald er da ist. {since=0.12.1}
+- **Neu** unter der Tabelle oder oben rechts öffnet den Eintrag sofort mit markiertem Titel. Tippe los und speichere mit <kbd>Enter</kbd>. Während der Server den Eintrag anlegt, bleiben deine Eingaben erhalten. {since=0.12.1}
 - **Bearbeiten:** In der Tabelle speichert <kbd>Enter</kbd> auch Zahlen; ein Doppelklick auf eine Mehrfachauswahl öffnet sie nur, ohne eine Option anzuhaken. <kbd>Esc</kbd> schließt einen geöffneten Eintrag – was du in Titel oder Eigenschaften getippt hast, bleibt gespeichert.
 - **Datum in der Tabelle:** Ein Klick auf die Zelle öffnet das Datum in einem Feld daneben – mit **+ Uhrzeit**, **Datum entfernen** und der Zeitzone, auch in schmalen Spalten. <kbd>Enter</kbd> speichert und schließt, <kbd>Esc</kbd> schließt ohne zu speichern, <kbd>Tab</kbd> speichert und geht weiter; ein Klick daneben speichert ebenfalls. {since=0.12.1}
 - **Öffnen** {since=0.15.1}: die Schaltfläche am Ende der Titelzelle (ein Klick auf den Titeltext bearbeitet ihn) öffnet den Eintrag: Titel, Eigenschaften, dann ein vollständiges Dokument – samt Kommentaren, Versionsverlauf und gemeinsamer Bearbeitung.

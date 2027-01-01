@@ -6,6 +6,7 @@ import { securityDetail, securityRules } from "@/modules/i18n/security-kinds";
 import { REPORT_LIMITS, REPORT_REASON_TEXTS } from "@/modules/i18n/content-report-reasons";
 
 const exact = {
+  "Nicht angemeldet.": "Not signed in.",
   // The proactive warnings' thresholds (#1558, modules/admin-console/ops-warnings-server.ts).
   "Beim Arbeitsspeicher muss die kritische Schwelle über der Warnschwelle liegen.": "For memory, the critical threshold must be above the warning threshold.",
   "Beim Speicherplatz muss die kritische Schwelle unter der Warnschwelle liegen.": "For disk space, the critical threshold must be below the warning threshold.",

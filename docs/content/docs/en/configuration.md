@@ -14,7 +14,7 @@ For STUN, TURN and media server variables, see [Media server](/media-server#vari
 
 | Variable | Example | Meaning |
 | --- | --- | --- |
-| `APP_URL` | `https://flowplan.example.com` | The public address exactly as it appears in the browser – scheme, host, port if any, without a trailing slash. The basis for sign-in redirects, cookies, passkeys, links in e-mails and push notifications and the origin check. |
+| `APP_URL` | `https://flowplan.example.com` | Public URL with scheme, host and optional port. Omit the trailing slash. Used for sign-in, links and origin checks. |
 
 ## Sign-in
 

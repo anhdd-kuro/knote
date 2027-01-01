@@ -226,10 +226,6 @@
     "Abgenommen",
     "Genehmigt"
   ],
-  "Archive": [
-    "Archiv",
-    "Archivieren"
-  ],
   "Arrow": [
     "Pfeil",
     "Pfeilform"
@@ -1086,10 +1082,6 @@
   "No password": [
     "Kein Passwort",
     "Ohne Passwort"
-  ],
-  "No results": [
-    "Keine Ergebnisse",
-    "Keine Treffer"
   ],
   "Nobody": [
     "Niemand",

@@ -32,7 +32,7 @@ Sub-pages listed below a page or record: **Settings → Appearance & language �
 
 ## Page actions
 
-The `…` menu at the top right of every page starts like the page tree's own menu (right click, long press): favourite, share, rename, move, duplicate, export {since=0.17.0}. It ends with **Appearance**, **More** (**Edit**, **Share & export**, **View**, **Manage**) and **Move to trash**. {since=0.18.0}
+The top-right `…` and page tree menus start with favourite, share, rename, move, duplicate and export {since=0.17.0}. It ends with **Appearance**, **More** (**Edit**, **Share & export**, **View**, **Manage**) and **Move to trash**. {since=0.18.0}
 
 {{screenshot:page-menu-desktop}}
 
