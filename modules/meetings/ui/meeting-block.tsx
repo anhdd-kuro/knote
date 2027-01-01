@@ -1227,16 +1227,6 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
         open={corrected > 0}
         onClose={() => setCorrected(0)}
         title={t("Erneut transkribieren", "Transcribe again")}
-        actions={
-          <>
-            <button type="button" className="button danger" onClick={() => run(retranscribe(true))}>
-              {t("Ersetzen", "Replace")}
-            </button>
-            <button type="button" className="button primary" onClick={() => run(retranscribe(false))} autoFocus>
-              {corrected === 1 ? t("Korrigierte Stelle behalten", "Keep the corrected passage") : t(`${corrected} korrigierte Stellen behalten`, `Keep ${corrected} corrected passages`)}
-            </button>
-          </>
-        }
       >
         <p>
           {corrected === 1
@@ -1250,10 +1240,10 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
               )}
         </p>
         <div className="modal-actions">
-          <button type="button" className="button danger" onClick={() => void retranscribe(true)}>
+          <button type="button" className="button danger" onClick={() => run(retranscribe(true))}>
             {t("Ersetzen", "Replace")}
           </button>
-          <button type="button" className="button primary" onClick={() => void retranscribe(false)} autoFocus>
+          <button type="button" className="button primary" onClick={() => run(retranscribe(false))} autoFocus>
             {corrected === 1 ? t("Korrigierte Stelle behalten", "Keep the corrected passage") : t(`${corrected} korrigierte Stellen behalten`, `Keep ${corrected} corrected passages`)}
           </button>
         </div>
@@ -1262,16 +1252,6 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
         open={consentOpen}
         onClose={() => setConsentOpen(false)}
         title={t("Einwilligung", "Consent")}
-        actions={
-          <>
-            <button type="button" className="button" onClick={playConsent}>
-              <SpeakerHigh size={14} /> {t("Einwilligungshinweis abspielen", "Play consent notice")}
-            </button>
-            <button type="button" className="button primary" disabled={!consent} onClick={() => run(begin())}>
-              <Microphone size={14} /> {t("Aufnahme starten", "Start recording")}
-            </button>
-          </>
-        }
       >
         <p>{consentText}</p>
         <label className="m-0 flex flex-row items-center justify-start gap-2 text-start font-[550] [&_input]:m-0 [&_input]:w-auto">
@@ -1284,7 +1264,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           <button type="button" className="button" onClick={playConsent}>
             <SpeakerHigh size={14} /> {t("Einwilligungshinweis abspielen", "Play consent notice")}
           </button>
-          <button type="button" className="button primary" disabled={!consent} onClick={() => void (waiting.length ? uploadFiles(waiting) : begin())}>
+          <button type="button" className="button primary" disabled={!consent} onClick={() => run(waiting.length ? uploadFiles(waiting) : begin())}>
             {waiting.length ? <UploadSimple size={14} /> : <Microphone size={14} />} {waiting.length ? t("Hochladen", "Upload") : t("Aufnahme starten", "Start recording")}
           </button>
         </div>

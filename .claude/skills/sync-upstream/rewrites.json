@@ -6071,7 +6071,7 @@
       "to": [
         "modules/meetings/ui/meeting-block.tsx"
       ],
-      "note": "Japanese (ja) UI language, the fork default: speech output (utterance.lang) knows ja-JP."
+      "note": "Japanese (ja) UI language, the fork default: speech output (utterance.lang) knows ja-JP. Render the recording and re-transcription actions once, below the message, and upload selected files after consent."
     },
     {
       "from": "modules/workflows/placeholders.ts",
