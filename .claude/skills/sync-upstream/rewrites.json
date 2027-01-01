@@ -121650,7 +121650,7 @@
       "to": [
         "modules/documents/ui/document-block-controls.tsx"
       ],
-      "note": "Keep the fork's primary comment and AI actions and neutral Delete styling. Place Delete last as in upstream, after the More submenu. Keep the fork’s primary comment and AI actions and neutral Delete styling. Place Delete last and group movements under Move on phones as on desktop. Preserve repeated movement and touch arrangement actions."
+      "note": "Keep the fork's primary comment and AI actions and neutral Delete styling. Place Delete last as in upstream, after the More submenu. Keep the fork’s primary comment and AI actions and neutral Delete styling. Place Delete last and group movements under Move on phones as on desktop. Preserve repeated movement and touch arrangement actions. Keep primary comment and AI actions and neutral Delete styling. Place Delete last, group movements under Move on phones as on desktop, and put Delete checked items with the other bulk operations under More."
     },
     {
       "from": "tests/event-names.test.ts",

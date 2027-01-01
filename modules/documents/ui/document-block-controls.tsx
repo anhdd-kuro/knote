@@ -2813,7 +2813,7 @@ export function DocumentBlockControls({
     views.moveTo = { title: t("Verschieben", "Move"), items: bindSelectionActions(moves) };
     if (taskPositions.length) {
       // The checked ones out (#1052), after a question with the count.
-      items.push({
+      more.push("separator", {
         icon: <ListChecks />,
         label: t("Erledigte löschen", "Delete checked items"),
         keywords: "delete remove clear checked done completed tasks erledigte löschen entfernen aufgaben",
