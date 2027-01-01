@@ -94134,7 +94134,7 @@
       "to": [
         "modules/mail/ui/organise-ui.tsx"
       ],
-      "note": "Sync 2778fd2c: Strict lint: times show as YYYY-MM-DD in the browser's zone, a rule's folder of another account is cleared on open and in the account select instead of an effect, the condition field is narrowed instead of cast, form-error carries the fork's utilities."
+      "note": "Sync 2778fd2c: Strict lint: times show as YYYY-MM-DD in the browser's zone, a rule's folder of another account is cleared on open and in the account select instead of an effect, the condition field is narrowed instead of cast, form-error carries the fork's utilities. Keep the stored move folder while opening a rule, even before the server lists folders. Only changing accounts can clear the prior target."
     },
     {
       "from": "modules/mail/ui/organise.ts",

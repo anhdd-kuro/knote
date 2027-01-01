@@ -444,7 +444,7 @@ const withOwnFolder = (rule: FilterRule, all: MailSnapshot["folders"]): FilterRu
 function RuleEditor({ initial, onSave, onCancel }: { initial: FilterRule; onSave: (rule: FilterRule) => Promise<void>; onCancel: () => void }) {
   const t = useT();
   const { snapshot } = useMail();
-  const [rule, setRule] = useState(() => withOwnFolder(initial, snapshot.folders));
+  const [rule, setRule] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const folders = targetFolders(snapshot.folders, rule.accountId);
