@@ -316,6 +316,13 @@
     transition: none;
   }
 }
+/* On touch screens the column handle sits above its first text line.
+   Leave enough room for the preceding paragraph to keep its tap target. */
+@media screen and (pointer: coarse) {
+  .ProseMirror[contenteditable="true"] .editor-columns {
+    margin-top: 24px;
+  }
+}
 /* A phone: columns in a column one below the other as well. */
 @media (max-width: 767.98px) {
   .editor-column .editor-columns {

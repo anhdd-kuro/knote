@@ -2802,20 +2802,15 @@ export function DocumentBlockControls({
       onSelect: (actions) => actions.perform("duplicate"),
       shortcut: "Mod+D",
     });
-    if (phone) {
-      items.push(...moves);
-      if (editor.isEditable)
-        items.push({
-          icon: <ArrowsDownUp />,
-          label: t("Blöcke anordnen", "Arrange blocks"),
-          keywords: "arrange reorder blocks anordnen sortieren reihenfolge",
-          onSelect: (actions) => setTimeout(() => actions.startArranging(), 60),
-        });
-    }
-    else {
-      items.push({ icon: <ArrowsDownUp />, label: t("Verschieben", "Move"), keywords: "move", view: "moveTo" });
-      views.moveTo = { title: t("Verschieben", "Move"), items: bindSelectionActions(moves) };
-    }
+    if (phone && editor.isEditable)
+      moves.push({
+        icon: <ArrowsDownUp />,
+        label: t("Blöcke anordnen", "Arrange blocks"),
+        keywords: "arrange reorder blocks anordnen sortieren reihenfolge",
+        onSelect: (actions) => setTimeout(() => actions.startArranging(), 60),
+      });
+    items.push({ icon: <ArrowsDownUp />, label: t("Verschieben", "Move"), keywords: "move", view: "moveTo" });
+    views.moveTo = { title: t("Verschieben", "Move"), items: bindSelectionActions(moves) };
     if (taskPositions.length) {
       // The checked ones out (#1052), after a question with the count.
       items.push({

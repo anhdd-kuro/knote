@@ -121650,7 +121650,7 @@
       "to": [
         "modules/documents/ui/document-block-controls.tsx"
       ],
-      "note": "Keep the fork's primary comment and AI actions and neutral Delete styling. Place Delete last as in upstream, after the More submenu."
+      "note": "Keep the fork's primary comment and AI actions and neutral Delete styling. Place Delete last as in upstream, after the More submenu. Keep the fork’s primary comment and AI actions and neutral Delete styling. Place Delete last and group movements under Move on phones as on desktop. Preserve repeated movement and touch arrangement actions."
     },
     {
       "from": "tests/event-names.test.ts",
@@ -122393,6 +122393,16 @@
       ],
       "names": [],
       "note": "Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "from": "app/columns-block.css",
+      "names": [
+        ".editor-columns"
+      ],
+      "to": [
+        "app/columns-block.css"
+      ],
+      "note": "Reserve six extra pixels above editable columns on coarse pointers so the column handle does not intercept taps on the previous paragraph in compact typography."
     }
   ]
 }
