@@ -267,8 +267,7 @@ export function Modal({
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const contentRef = (node: HTMLDivElement | null) => {
     content.current = node;
-    // Here already: with a field that has autoFocus, onOpenAutoFocus is
-    // never called.
+    // Capture the opener even when autoFocus skips the opening event.
     if (node) opener.current = markFocus(node);
     setElement(node);
     if (node) restoreFocusLikeRadix(node);
@@ -336,8 +335,8 @@ export function Modal({
   // - Escape the Radix way (modules/ui/ui/escape-layers.ts): onEscapeKeyDown
   //   first, a menu or popover inside closes first (#232), preventDefault()
   //   keeps the dialog open;
-  // - opening: onOpenAutoFocus, else a field that already took focus
-  //   (autoFocus), else the first focusable element that is no link,
+  // - opening: keep focus inside, else onOpenAutoFocus, then a field
+  //   that lost focus, else the first focusable element that is no link,
   //   else the dialog;
   // - closing: onCloseAutoFocus may take over returning focus to the opener.
   useEscapeLayer(open, (event) => {
@@ -351,13 +350,17 @@ export function Modal({
   const outsidePressCounts = useOutsidePressArmed(open);
   useAboveModalMenus(open);
   const initialFocus = (): HTMLElement | false | null => {
+    // A stand-alone dialog keeps the field that already has focus. In a
+    // nested dialog the outer focus trap can take it back during mounting,
+    // so honor the caller’s choice regardless of which field has focus now.
+    if (content.current?.contains(document.activeElement) && !content.current.hasAttribute("data-nested")) return false;
     const event = new CustomEvent("focusScope.autoFocusOnMount", { cancelable: true });
     // Dispatched on the dialog, as Radix does: a caller finds it in currentTarget.
     if (onOpenAutoFocus) {
       content.current?.addEventListener(event.type, onOpenAutoFocus, { once: true });
       content.current?.dispatchEvent(event);
     }
-    // An explicit choice takes precedence over a field's autoFocus.
+    // An explicit choice takes precedence over restoring lost focus.
     if (event.defaultPrevented || content.current?.contains(document.activeElement)) return false;
     if (question) return content.current?.querySelector<HTMLElement>(".modal-actions .button") ?? content.current;
     const field = content.current && focusedIn.get(content.current);
