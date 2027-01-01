@@ -16,7 +16,10 @@ import { isCellText } from "@/modules/database-model/empty-value";
 // webhooks, the form's link (a new one, switched off), inbound mail
 // addresses, issue sync, calendar sync and subscriptions, LDAP contacts,
 // grants on the page, everyone's personal filters and learning progress.
-import { all, id, one, run } from "@/modules/platform/db";
+import { asc, count, desc, eq } from "drizzle-orm";
+import { id } from "@/modules/platform/db";
+import { orm } from "@/modules/platform/orm";
+import { pdfTemplatesTable } from "@/modules/platform/db-schema/pdf-templates";
 import { transformFilterGroup } from "@/modules/database-model/database-filters";
 import { ruleFields, settingFields } from "./database-settings";
 import { databaseSettings, storeSettings } from "@/modules/databases/database-settings-store";
@@ -129,25 +132,30 @@ export async function copyDatabaseSettings(copy: Copy) {
 
 // The database's own PDF templates (#1206), as many as the workspace takes.
 export async function copyPdfTemplates(source: string, target: string, workspaceId: string, owner: string, logo: (value: string) => string) {
-  const templates = await all<{ name: string; source: string; logo: string; is_default: number }>("SELECT name,source,logo,is_default FROM pdf_templates WHERE database_id=? ORDER BY is_default DESC,created_at,id", source);
+  const table = pdfTemplatesTable;
+  const templates = await orm
+    .select({ name: table.name, source: table.source, logo: table.logo, is_default: table.is_default })
+    .from(table)
+    .where(eq(table.database_id, source))
+    .orderBy(desc(table.is_default), asc(table.created_at), asc(table.id));
   if (!templates.length) return;
-  const used = Number((await one<{ n: number }>("SELECT COUNT(*) AS n FROM pdf_templates WHERE workspace_id=?", workspaceId))?.n ?? 0);
+  const [{ used }] = await orm.select({ used: count() }).from(table).where(eq(table.workspace_id, workspaceId));
   const now = Date.now();
-  for (const [index, t] of templates.slice(0, Math.max(0, PDF_TEMPLATE_LIMITS.perWorkspace - used)).entries())
-    await run(
-      "INSERT INTO pdf_templates(id,workspace_id,database_id,name,source,logo,is_default,version,created_by,updated_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,1,?,?,?,?)",
-      id(),
-      workspaceId,
-      target,
-      t.name,
-      t.source,
-      logo(t.logo),
-      t.is_default,
-      owner,
-      owner,
-      now + index,
-      now + index,
-    );
+  for (const [index, template] of templates.slice(0, Math.max(0, PDF_TEMPLATE_LIMITS.perWorkspace - used)).entries())
+    await orm.insert(table).values({
+      id: id(),
+      workspace_id: workspaceId,
+      database_id: target,
+      name: template.name,
+      source: template.source,
+      logo: logo(template.logo),
+      is_default: template.is_default,
+      version: 1,
+      created_by: owner,
+      updated_by: owner,
+      created_at: now + index,
+      updated_at: now + index,
+    });
 }
 
 // The properties of the copy: without the hidden ones, AI properties not

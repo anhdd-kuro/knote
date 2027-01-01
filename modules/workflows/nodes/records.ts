@@ -11,7 +11,7 @@ import { and, eq } from "drizzle-orm";
 import { all } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
-import { automationRunsTable } from "../db-schema/automation-runs";
+import { automationRunsTable } from "@/modules/platform/db-schema/automation-runs";
 import { legacyCreate } from "../apply-template-once";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { flushRelationChanges } from "@/modules/database-model/relation-sync";

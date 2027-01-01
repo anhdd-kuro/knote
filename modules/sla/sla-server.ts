@@ -13,6 +13,10 @@
 // the database's owners, the rules with the trigger "SLA at risk/missed"
 // and the event "record.sla" for workflows.
 import { z } from "zod";
+import { and, eq, isNull } from "drizzle-orm";
+import { orm } from "@/modules/platform/orm";
+import { automationRunsTable } from "@/modules/platform/db-schema/automation-runs";
+import { rowSlaTable } from "@/modules/platform/db-schema/row-sla";
 import { recordTitle } from "@/modules/database-model/record-title";
 import { batchFact } from "@/modules/platform/batch-facts";
 import { all, id, one, run, transaction } from "@/modules/platform/db";
@@ -398,15 +402,12 @@ export async function processSla(now = Date.now()) {
       page_id,
     );
     if (!clocks.length) continue;
-    const told = new Set(
-      (
-        await all<{ row_id: string; key: string }>(
-          "SELECT a.row_id,a.key FROM automation_runs a JOIN row_sla s ON s.row_id=a.row_id AND s.page_id=? AND s.resolved_at IS NULL WHERE a.automation_id=?",
-          page_id,
-          `sla:${page_id}`,
-        )
-      ).map((a) => `${a.row_id} ${a.key}`),
-    );
+    const notified = await orm
+      .select({ row_id: automationRunsTable.row_id, key: automationRunsTable.key })
+      .from(automationRunsTable)
+      .innerJoin(rowSlaTable, eq(rowSlaTable.row_id, automationRunsTable.row_id))
+      .where(and(eq(rowSlaTable.page_id, page_id), isNull(rowSlaTable.resolved_at), eq(automationRunsTable.automation_id, `sla:${page_id}`)));
+    const told = new Set(notified.map((a) => `${a.row_id} ${a.key}`));
     let turn = Date.now();
     for (const raw of clocks) {
       if (Date.now() - turn > TURN_MS) {

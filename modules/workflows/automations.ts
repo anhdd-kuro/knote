@@ -7,12 +7,12 @@ import { assertContactWritable } from "@/modules/record-access/contact-writable"
 import { assertDeviceCalendarWritable } from "@/modules/record-access/device-calendar-records";
 import { and, eq, isNull, like } from "drizzle-orm";
 import { batchFact } from "@/modules/platform/batch-facts";
-import { all, run, inSavepoint, one, transaction, isLockFailure } from "@/modules/platform/db";
+import { all, inSavepoint, one, transaction, isLockFailure } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
-import { automationRunsTable } from "./db-schema/automation-runs";
+import { automationRunsTable } from "@/modules/platform/db-schema/automation-runs";
 import { HttpError } from "@/modules/platform/http-error";
 import { pageRole } from "@/modules/workspaces/permissions";
 import { cellText } from "@/modules/shared/cell-text";
@@ -47,7 +47,6 @@ async function storedFields(pageId: string): Promise<Field[]> {
   const [d] = await orm.select({ fields: databasesTable.fields }).from(databasesTable).where(eq(databasesTable.page_id, pageId)).limit(1);
   return JSON.parse(d.fields);
 }
-const rowsOf = (pageId: string) => orm.select({ id: rowsTable.id, cells: rowsTable.cells }).from(rowsTable).where(eq(rowsTable.page_id, pageId));
 // Whether a rule fired for a record and key before; true the first time.
 async function firstRun(automationId: string, rowId: string, key: string, at: number) {
   return (await changes(orm.insert(automationRunsTable).values({ automation_id: automationId, row_id: rowId, key, at }).onConflictDoNothing())) > 0;

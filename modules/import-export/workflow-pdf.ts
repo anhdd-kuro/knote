@@ -10,7 +10,7 @@ import { orm } from "@/modules/platform/orm";
 import { pageRole } from "@/modules/workspaces/permissions";
 import type { Page } from "@/modules/shared/types";
 import { registerWorkflowPdfPort } from "@/modules/workflows/pdf-port";
-import { pdfTemplatesTable } from "./db-schema/pdf-templates";
+import { pdfTemplatesTable } from "@/modules/platform/db-schema/pdf-templates";
 import { checkPdfTarget, makePdf, pdfFileName, storePdf } from "./pdf-files";
 import { workspacePrintPresets } from "./print-settings";
 

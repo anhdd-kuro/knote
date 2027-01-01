@@ -9,7 +9,7 @@ import { id, nowText, one } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { withRowActivity } from "@/modules/platform/row-activity-context";
-import { automationRunsTable } from "./db-schema/automation-runs";
+import { automationRunsTable } from "@/modules/platform/db-schema/automation-runs";
 import { databaseSettings } from "@/modules/databases/database-settings-store";
 import { applyTemplate, auditApply, fillNewRecord } from "@/modules/databases/record-template-apply";
 import { recordStatusChange } from "./status-log";

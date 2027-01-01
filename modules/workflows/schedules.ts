@@ -11,7 +11,7 @@ import { pagesTable } from "@/modules/platform/db-schema/pages";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
 import { workflowTriggersTable } from "@/modules/platform/db-schema/workflow-triggers";
 import { workflowsTable } from "@/modules/platform/db-schema/workflows";
-import { automationRunsTable } from "./db-schema/automation-runs";
+import { automationRunsTable } from "@/modules/platform/db-schema/automation-runs";
 import { leaderDuty } from "@/modules/platform/cluster/leader";
 import { workersPaused } from "@/modules/instance/instance-read-only";
 import { moduleOff } from "@/modules/feature-modules/instance-modules";

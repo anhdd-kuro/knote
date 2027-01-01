@@ -28,7 +28,7 @@ import { id, one } from "@/modules/platform/db";
 import { changes, orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { notificationsTable } from "@/modules/platform/db-schema/notifications";
-import { automationRunsTable } from "./db-schema/automation-runs";
+import { automationRunsTable } from "@/modules/platform/db-schema/automation-runs";
 import { HttpError } from "@/modules/platform/http-error";
 import { requirePage } from "@/modules/workspaces/permissions";
 import { hiddenFieldsFor } from "@/modules/record-access/field-access";

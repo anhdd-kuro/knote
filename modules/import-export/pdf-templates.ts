@@ -14,7 +14,7 @@ import { z } from "zod";
 import { and, asc, count, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { audit, id } from "@/modules/platform/db";
 import { orm } from "@/modules/platform/orm";
-import { pdfTemplatesTable as t } from "./db-schema/pdf-templates";
+import { pdfTemplatesTable as t } from "@/modules/platform/db-schema/pdf-templates";
 import { refuseReadToken } from "@/modules/auth/auth";
 import { HttpError } from "@/modules/platform/http-error";
 import { memberRole, pageRole, requirePage } from "@/modules/workspaces/permissions";

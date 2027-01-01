@@ -88545,7 +88545,7 @@
       "to": [
         "modules/import-export/pdf-templates.ts"
       ],
-      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over pdfTemplatesTable (modules/import-export/db-schema/pdf-templates.ts, owned by import-export); Row is its $inferSelect, the single-row reads go through templateRow and storedTemplate (a row just written read back, 404 if gone instead of a non-null assertion); version=version+1 stays in sql``. Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. savePdfTemplate takes the parse input of saveSchema (anti-slop/no-unknown-parameters); a guest's root page that cannot be opened is null only for an HttpError, other errors propagate (anti-slop/no-empty-catch-handler)."
+      "note": "Drizzle: the SQL of these declarations is the query builder (modules/platform/orm.ts) over pdfTemplatesTable (modules/platform/db-schema/pdf-templates.ts, shared with databases); Row is its $inferSelect, the single-row reads go through templateRow and storedTemplate (a row just written read back, 404 if gone instead of a non-null assertion); version=version+1 stays in sql``. Nothing stays raw. Port an upstream SQL change into the query; the column names are the SQL's. savePdfTemplate takes the parse input of saveSchema (anti-slop/no-unknown-parameters); a guest's root page that cannot be opened is null only for an HttpError, other errors propagate (anti-slop/no-empty-catch-handler)."
     },
     {
       "from": "modules/import-export/pdf-template-render.ts",
@@ -120381,6 +120381,26 @@
         "tests/view-template.test.ts"
       ],
       "note": "Type the default view against the application's View definition."
+    },
+    {
+      "from": "modules/databases/database-copy.ts",
+      "names": [
+        "copyPdfTemplates"
+      ],
+      "to": [
+        "modules/databases/database-copy.ts"
+      ],
+      "note": "Copy PDF templates with the shared Drizzle table, preserving the workspace limit, ordering by default, creation time and ID, and rewriting the logo."
+    },
+    {
+      "from": "modules/sla/sla-server.ts",
+      "names": [
+        "processSla"
+      ],
+      "to": [
+        "modules/sla/sla-server.ts"
+      ],
+      "note": "Join open SLA clocks to previously announced automation runs through the shared Drizzle schema so both features can read the same records."
     }
   ]
 }
