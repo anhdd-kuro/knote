@@ -85,6 +85,8 @@ test("timeline records dock beside the view: switch, ↑/↓, Escape, width kept
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const { command, create } = await setup(page);
+  // Let this view choose how the record opens, even after a demo session used Center.
+  await command({ action: "profile.pageOpen", pageOpen: "full" });
   const id = await create(`Projektplan ${Date.now()}`, "database");
   await command({
     action: "database.update",

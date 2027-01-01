@@ -1,3 +1,6 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
+import { nextFrame } from "./frame-signals";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { fakeIosKeyboard, keyboard } from "./ios-keyboard";
@@ -10,19 +13,19 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function chat(page: Page) {
   await fakeIosKeyboard(page);
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const workspaceId = (await command({ action: "workspace.create", name: "Chat und Tastatur" })).id as string;
+  const workspaceId = createdResult(await command({ action: "workspace.create", name: "Chat und Tastatur" })).id;
   await command({ action: "workspace.modules", workspaceId, turnOn: ["chat"] });
   const list = await (await page.request.get(`/api/chat/channels?workspace=${workspaceId}`)).json();
-  const channelId = list.channels.find((c: { general: boolean }) => c.general).id as string;
+  const channelId = z.string().parse(list.channels.find((c: { general: boolean }) => c.general)?.id);
   const send = async (text: string, threadId?: string) => {
     const messageId = randomUUID();
-    await command({ action: "chat.send", channelId, messageId, text, ...(threadId ? { threadId } : {}) });
+    await command({ action: "chat.send", channelId, messageId, text, ...(!!(threadId) && { threadId }) });
     return messageId;
   };
   // In its own workspace: only there the live signals of this chat arrive.
@@ -44,7 +47,7 @@ const fromEnd = (page: Page, selector: string) => page.locator(selector).evaluat
 
 for (const size of [{ width: 390, height: 844 }, { width: 834, height: 1194 }])
   test(`a conversation keeps its newest messages with the keyboard (${size.width} px)`, async ({ page }) => {
-    test.setTimeout(120_000);
+    await page.clock.install();
     await page.setViewportSize(size);
     const { open, send } = await chat(page);
     // Long enough to scroll on an iPad as well.
@@ -59,10 +62,11 @@ for (const size of [{ width: 390, height: 844 }, { width: 834, height: 1194 }])
       await field.tap();
       // First the bottom bar goes, then iOS moves the page.
       await keyboard(page, 336, 0);
-      await page.waitForTimeout(round ? 0 : 60);
+      if (!round) await nextFrame(page);
       await keyboard(page, 336, 336);
       await expect.poll(() => fromEnd(page, list)).toBeLessThan(3);
-      await page.waitForTimeout(1_300);
+      // Include the final keyboard remeasurement 1.1 s after the viewport moves.
+      await page.clock.runFor(1_300);
       expect(await fromEnd(page, list)).toBeLessThan(3);
       expect(await visible(page, `${list} [data-chat-message]`)).toBe(true);
       await field.evaluate((el: HTMLElement) => el.blur());
@@ -73,7 +77,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 834, height: 1194 }])
     // what it grows by afterwards would count as the way to the end.
     await expect.poll(height).toBe(full);
     await page.locator(list).evaluate((el) => el.scrollTo(0, el.scrollTop - 400));
-    await page.waitForTimeout(200);
+    await expect.poll(() => fromEnd(page, list)).toBeGreaterThan(300);
     const before = await fromEnd(page, list);
     expect(before).toBeGreaterThan(300);
     await send("Kommt dazu");
@@ -82,12 +86,11 @@ for (const size of [{ width: 390, height: 844 }, { width: 834, height: 1194 }])
   });
 
 test("a thread opens at its newest reply; head, field and Send stay in view with the keyboard", async ({ page }) => {
-  test.setTimeout(120_000);
   const { open, send } = await chat(page);
   const parent = await send("Worum es geht");
   for (let i = 1; i <= 25; i++) await send(`Antwort ${i}`, parent);
   await open();
-  await page.locator(".chat-thread-link").click({ timeout: 60_000 });
+  await page.getByRole("button", { name: /^25 Antworten(?: · .+)?$/ }).click({ timeout: 60_000 });
   const list = ".chat-thread-messages";
   await expect(page.locator(list).getByText("Antwort 25", { exact: true })).toBeInViewport();
   const field = page.locator(".chat-thread .chat-composer textarea");
@@ -105,7 +108,7 @@ test("a thread opens at its newest reply; head, field and Send stay in view with
   await page.setViewportSize({ width: 844, height: 390 });
   await keyboard(page, 209, 0);
   await field.fill("Quer");
-  for (const part of [".chat-thread textarea", ".chat-thread .chat-composer-send button"]) await expect.poll(() => visible(page, part), { message: part }).toBe(true);
+  for (const part of [".chat-thread textarea", '.chat-thread button[aria-label="Senden"]']) await expect.poll(() => visible(page, part), { message: part }).toBe(true);
   await page.locator(".chat-thread").getByRole("button", { name: "Senden", exact: true }).tap();
   await expect(page.locator(list).getByText("Quer", { exact: true })).toHaveCount(1);
 });

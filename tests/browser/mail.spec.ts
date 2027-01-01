@@ -348,7 +348,6 @@ test("mail on a phone: the list, then the reader as its own screen, writing in f
 // viewers from their bytes in the browser, everything else is saved.
 test("mail: an attachment's name opens pictures and PDFs in the viewer, saves everything else, uploads nothing", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
-  test.setTimeout(180_000);
   const { hasOpenssl } = await import("../helpers/mail-net");
   test.skip(!hasOpenssl, "openssl makes the fake server's certificate.");
   const phone = info.project.name === "mobile";
@@ -783,7 +782,6 @@ test("mail: unsubscribe, invitation card, snooze, send later, filter rules, sear
 test("mail: what could not be stored or sent is offered again; an open mail is never replaced unsaved", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "The same editor on phones.");
-  test.setTimeout(240_000);
   const { hasOpenssl } = await import("../helpers/mail-net");
   test.skip(!hasOpenssl, "openssl makes the fake server's certificate.");
   const host = "mail-unsaved.flowplan.test";
@@ -839,7 +837,7 @@ test("mail: what could not be stored or sent is offered again; an open mail is n
     await expect.poll(() => stored("Dritter Text"), { timeout: 20_000 }).toBe(true);
 
     // A mail that fails to send does not take the place of the open one.
-    (fake as { password: string }).password = "geändert";
+    fake.changePassword("geändert");
     await text.press("Control+Enter");
     await write("Vierter Text");
     await expect(again).toBeVisible({ timeout: 30_000 });
@@ -1292,8 +1290,9 @@ test("mail on a phone: a long press selects, taps add, the bar moves and deletes
     const undo = page.locator(".toast-undo");
     await expect
       .poll(async () => {
-        const [toast, below] = [await undo.boundingBox({ timeout: 500 }).catch(() => null), await bar.boundingBox()];
-        return !toast || toast.y + toast.height <= below!.y;
+        const toastBottom = await undo.evaluateAll(([el]) => el?.getBoundingClientRect().bottom);
+        const below = await bar.boundingBox();
+        return toastBottom === undefined || (!!below && toastBottom <= below.y);
       })
       .toBe(true);
     await bar.getByRole("button", { name: "Endgültig löschen" }).tap();
@@ -1474,18 +1473,25 @@ test("mail: an account collapsed to its chosen folders, the open one always ther
 test("mail: checked by the server – off by default, the sign-in of one account handed over, its count at the locked tab (#1981)", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "The settings are the same dialog on the phone.");
-  test.setTimeout(180_000);
   const { hasOpenssl } = await import("../helpers/mail-net");
   test.skip(!hasOpenssl, "openssl makes the fake server's certificate.");
   const host = "mail-fetch.flowplan.test";
   const fake = await startFake(host);
   try {
-    type Body = { action: string; accountId: string; host?: string; user?: string; password?: string; on?: boolean; workspaceId?: string };
-    const sent: Body[] = [];
+    const fetchBody = z.looseObject({
+      action: z.string(),
+      accountId: z.string(),
+      host: z.string().optional(),
+      user: z.string().optional(),
+      password: z.string().optional(),
+      on: z.boolean().optional(),
+      workspaceId: z.string().optional(),
+    });
+    const sent: z.infer<typeof fetchBody>[] = [];
     let account: { accountId: string; state: string; unread: number; checkedAt: number; attachments: boolean; note: string | null; folder: object | null } | null = null;
     await page.route("**/api/mail/fetch", async (route) => {
       if (route.request().method() === "POST") {
-        const body = route.request().postDataJSON() as Body;
+        const body = fetchBody.parse(route.request().postDataJSON());
         sent.push(body);
         if (body.action === "on") account = { accountId: body.accountId, state: "ok", unread: 7, checkedAt: Date.now(), attachments: false, note: null, folder: null };
         if (body.action === "attachments" && account) account = { ...account, attachments: !!body.on, folder: body.on ? { id: "f", title: "Mail-Anhänge" } : null };
@@ -1532,7 +1538,7 @@ test("mail: checked by the server – off by default, the sign-in of one account
     await page.getByRole("button", { name: "Mail sperren" }).click();
     await expect(page.getByRole("heading", { name: "Mail entsperren" })).toBeVisible();
     // The open tab shows no count of its own.
-    await page.getByRole("tab", { name: "Seiten" }).click();
+    await page.getByRole("tablist", { name: "Seitenleiste" }).getByRole("tab", { name: "Start", exact: true }).click();
     await expect(tab).toHaveText(before!);
   } finally {
     await fake.close();
@@ -1543,7 +1549,6 @@ test("mail: checked by the server – off by default, the sign-in of one account
 test("mail: hits follow what is done to them, and the open mail outlives a search that hides it", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "List and reader side by side.");
-  test.setTimeout(240_000);
   const { hasOpenssl } = await import("../helpers/mail-net");
   test.skip(!hasOpenssl, "openssl makes the fake server's certificate.");
   const host = "mail-hits.flowplan.test";
@@ -1647,7 +1652,6 @@ test("mail: hits follow what is done to them, and the open mail outlives a searc
 test("mail: what is being written is kept when the panel goes away, and a rule keeps its folder before the folders are known", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "On phones the editor covers the list and the menu.");
-  test.setTimeout(240_000);
   const { hasOpenssl } = await import("../helpers/mail-net");
   test.skip(!hasOpenssl, "openssl makes the fake server's certificate.");
   const host = "mail-leave.flowplan.test";

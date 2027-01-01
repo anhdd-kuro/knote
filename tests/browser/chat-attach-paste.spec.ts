@@ -1,3 +1,4 @@
+import { gate, nextFrame } from "./frame-signals";
 import { test, expect } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -75,12 +76,18 @@ test("chat: a pasted picture and a dropped file are attached", async ({ page }) 
   // Opened again with the pictures arriving late: the newest message is in
   // view, not cut off by as much as the pictures grew the list.
   for (let i = 0; i < 12; i++) await command({ action: "chat.send", channelId: general.id, messageId: randomUUID(), text: `Nachricht ${i}` });
+  const images = gate();
   await page.route("**/api/files/**", async (route) => {
-    await new Promise((done) => setTimeout(done, 1500));
+    await images.held;
     await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="teal"/></svg>' });
   });
-  await page.reload();
-  await expect(message.locator("img[src*='/api/files/']").first()).toBeAttached({ timeout: 30_000 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  try {
+    await expect(message.locator("img[src*='/api/files/']").first()).toBeAttached({ timeout: 30_000 });
+    await expect(page.getByText("Nachricht 11", { exact: true })).toBeInViewport();
+  } finally {
+    images.release();
+  }
   await expect.poll(() => message.locator("img").first().evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(100);
   await expect.poll(() => page.locator(".chat-messages").evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBeLessThanOrEqual(1);
 
@@ -95,18 +102,32 @@ test("chat: a pasted picture and a dropped file are attached", async ({ page }) 
     await expect(page.locator("[data-chat-message]").filter({ hasText: `Foto ${i}` }).locator("img[src*='/api/files/']")).toHaveCount(1, { timeout: 30_000 });
   }
   for (let i = 0; i < 5; i++) await command({ action: "chat.send", channelId: general.id, messageId: randomUUID(), text: `kurz ${i}` });
-  let late = 0;
+  // Stagger responses by actual display frames once the list is mounted.
+  let nextImage = Promise.resolve();
   await page.route("**/api/files/**", async (route) => {
-    await new Promise((done) => setTimeout(done, 60 + 15 * late++));
+    nextImage = nextImage.then(() => nextFrame(page));
+    await nextImage;
     await route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="teal"/></svg>' });
   });
   for (let round = 0; round < 6; round++) {
-    late = 0;
-    await page.reload();
+    const ready = gate();
+    nextImage = ready.held;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    try {
+      await expect(page.getByText("kurz 4", { exact: true })).toBeAttached();
+    } finally {
+      ready.release();
+    }
     const photo = page.locator("[data-chat-message]").filter({ hasText: "Foto 5" }).locator("img").first();
     await expect.poll(() => photo.evaluate((el: HTMLImageElement) => el.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(100);
-    await page.waitForTimeout(1500);
-    expect(await page.locator(".chat-messages").evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBeLessThanOrEqual(1);
+    const photos = page.locator("[data-chat-message]").filter({ hasText: /Foto [0-5]/ }).locator("img[src*='/api/files/']");
+    await expect(photos).toHaveCount(6);
+    await photos.evaluateAll((items) => Promise.all(items.map((el) => {
+      if (!(el instanceof HTMLImageElement)) throw new Error("Expected a chat photo");
+      return el.decode();
+    })));
+    await nextFrame(page, 2);
+    await expect.poll(() => page.locator(".chat-messages").evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBeLessThanOrEqual(1);
     await expect(page.getByText("kurz 4", { exact: true })).toBeInViewport();
   }
 });

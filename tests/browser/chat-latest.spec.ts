@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -7,7 +8,6 @@ import { join } from "node:path";
 // message and says how many came meanwhile.
 test("chat: back to the newest message after scrolling up", async ({ page, playwright }) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
-  test.setTimeout(120_000);
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
   const person = (name: string) => {
@@ -19,7 +19,7 @@ test("chat: back to the newest message after scrolling up", async ({ page, playw
   };
   let other: ReturnType<typeof person>;
   let wid: string;
-  const command = async (data: object) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -29,7 +29,7 @@ test("chat: back to the newest message after scrolling up", async ({ page, playw
     const me = person("Lena Leserin");
     other = person("Mo Melder");
     await page.context().addCookies([{ name: "flowplan_session", value: me.token, url: origin, httpOnly: true, sameSite: "Lax" }]);
-    wid = (await command({ action: "workspace.create", name: "Chat mit Verlauf" })).id as string;
+    wid = createdResult(await command({ action: "workspace.create", name: "Chat mit Verlauf" })).id;
     db.prepare("INSERT INTO members VALUES(?,?,?)").run(wid, other.uid, "editor");
   } finally {
     db.close();
@@ -43,7 +43,7 @@ test("chat: back to the newest message after scrolling up", async ({ page, playw
   const list = page.locator(".chat-main .chat-messages");
   const newest = page.getByText("Zeile 30", { exact: true });
   await expect(newest).toBeInViewport({ timeout: 60_000 });
-  const back = page.locator(".chat-latest-button");
+  const back = page.locator(".chat-main").getByRole("button", { name: /^(Zur neuesten Nachricht|\d+ neue Nachricht(?:en)?)$/ });
   await expect(back).toHaveCount(0);
   await list.evaluate((el) => el.scrollTo(0, 0));
   await expect(back).toHaveText("Zur neuesten Nachricht");

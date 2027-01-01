@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { openAdvancedFilter, openView } from "./database-controls";
+import { chooseNewPropertyType, openAdvancedFilter, openView } from "./database-controls";
 import { menuLevel } from "./page-top-bar";
 
 // A dialog that holds unsaved input asks before Escape, its X or a click
@@ -10,7 +10,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -78,7 +78,6 @@ test("a space and a collection ask before their changes go", async ({ page }, in
 
 test("a database's dialogs ask before their changes go", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "The same dialogs; the phone's quick add is in database-phone.spec.ts.");
-  test.setTimeout(120_000);
   const { command, boot } = await setup(page);
   const db = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Ungespeichert ${Date.now()}`, kind: "database" });
   await page.goto(`/#page=${db.id}`);
@@ -86,7 +85,10 @@ test("a database's dialogs ask before their changes go", async ({ page }, info) 
   const property = page.getByRole("dialog", { name: "Eigenschaft hinzufügen", exact: true });
   await asks(
     page,
-    () => page.locator(".data-table").getByRole("button", { name: "Eigenschaft hinzufügen", exact: true }).first().click(),
+    async () => {
+      await chooseNewPropertyType(page, "Relation");
+      await expect(property.getByRole("button", { name: "Schließen", exact: true })).toBeVisible();
+    },
     property,
     () => property.getByLabel("Eigenschaftsname", { exact: true }).fill("Budget"),
     () => expect(property.getByLabel("Eigenschaftsname", { exact: true })).toHaveValue("Budget"),

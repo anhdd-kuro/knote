@@ -142,9 +142,9 @@ async function tapAndCheck(page: Page, target: Locator, pressedClass: string, ti
   // at the row when its press shows (a read from here took a busy runner
   // longer than a long press), and the finger lifts after a fixed time.
   // The dim is there at once: nothing animates (no layer of its own in WebKit).
-  await target.evaluate((el) => {
+  const press = await target.evaluateHandle((el) => {
     type Dim = { pressing: string | null; opacity: string; running: string[] };
-    (window as unknown as { __dim: Promise<Dim | null> }).__dim = new Promise((resolve) => {
+    const dim = new Promise<Dim | null>((resolve) => {
       const seen = new MutationObserver(() => {
         if (!el.hasAttribute("data-pressing")) return;
         seen.disconnect();
@@ -155,13 +155,18 @@ async function tapAndCheck(page: Page, target: Locator, pressedClass: string, ti
         });
       });
       seen.observe(el, { attributes: true, attributeFilter: ["data-pressing"] });
-      setTimeout(() => resolve(null), 5000);
+      setTimeout(() => {
+        seen.disconnect();
+        resolve(null);
+      }, 5000);
     });
+    return { dim };
   });
   const down = touch(cdp, "touchStart", at);
   await new Promise((done) => setTimeout(done, 140));
   await Promise.all([down, touch(cdp, "touchEnd")]);
-  const dim = await page.evaluate(() => (window as unknown as { __dim: Promise<{ pressing: string | null; opacity: string; running: string[] } | null> }).__dim);
+  const dim = await press.evaluate((observed) => observed.dim);
+  await press.dispose();
   if (!dim) throw new Error("The press did not show");
   expect(dim.pressing).toBe("row");
   expect(dim.opacity).toBe("0.75");

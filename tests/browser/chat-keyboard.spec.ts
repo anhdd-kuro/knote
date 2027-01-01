@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
 import { test, expect } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -10,7 +12,6 @@ import { join } from "node:path";
 test("chat: messages, their tools and a reaction by keyboard", async ({ browser }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "Keys on the desktop layout.");
-  test.setTimeout(180_000);
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
   db.exec("PRAGMA busy_timeout=5000;");
@@ -31,14 +32,14 @@ test("chat: messages, their tools and a reaction by keyboard", async ({ browser 
     await page.goto(`${origin}/#home`);
     await expect(page.locator(".workspace-switch").first()).toBeAttached({ timeout: 60_000 });
     const boot = await (await page.request.get("/api/bootstrap")).json();
-    const command = async (data: Record<string, unknown>) => {
+    const command = async <Input extends { action: string }>(data: Input) => {
       const answer = await page.request.post("/api/command", { headers: { origin }, data });
       expect(answer.ok(), await answer.text()).toBe(true);
       return await answer.json();
     };
     await command({ action: "workspace.modules", workspaceId: boot.workspace.id, turnOn: ["chat"] });
-    const space = (boot.spaces as { id: string; deleted_at?: string | null; private?: number }[]).find((s) => !s.deleted_at && !s.private)!;
-    const channelId = (await command({ action: "chat.channel.create", spaceId: space.id, name: "tasten" })).id as string;
+    const space = z.array(z.object({ id: z.string(), deleted_at: z.union([z.string(), z.number()]).nullish(), private: z.union([z.boolean(), z.number()]).optional() })).parse(boot.spaces).find((s) => !s.deleted_at && !s.private)!;
+    const channelId = createdResult(await command({ action: "chat.channel.create", spaceId: space.id, name: "tasten" })).id;
     const send = (text: string) => command({ action: "chat.send", channelId, messageId: randomUUID(), text });
     for (const text of ["Eins", "Zwei", "Drei"]) await send(text);
     await page.goto(`${origin}/#chat/${channelId}`);

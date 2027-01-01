@@ -449,7 +449,6 @@ async function command<Input extends { action: string }>(page: Page, data: Input
 }
 test("icons, colours, table handles and a meeting's people reach 44 × 44 px on a phone", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "A phone's touch targets.");
-  test.setTimeout(150_000);
   await setup(page);
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const { id } = await command(page, { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, kind: "document", title: `Finger ${Date.now()}` });
@@ -493,7 +492,6 @@ test("icons, colours, table handles and a meeting's people reach 44 × 44 px on 
 
 test("a survey, the sign-in page and the chat reach 44 × 44 px on a phone", async ({ page, browser }, info) => {
   test.skip(info.project.name !== "mobile", "A phone's touch targets.");
-  test.setTimeout(180_000);
   await setup(page);
   const found: string[] = [];
   const boot = await (await page.request.get("/api/bootstrap")).json();

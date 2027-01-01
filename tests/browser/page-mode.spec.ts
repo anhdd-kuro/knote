@@ -114,7 +114,7 @@ test("a page opened for reading has the / menu and the block handles once one ed
 test("images of a page opened for reading get their resize handles once one edits it", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Handles under the mouse are for a computer.");
   const { boot, command } = await setup(page);
-  const id = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Bild lesen ${Date.now()}`, kind: "document" })).id as string;
+  const id = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Bild lesen ${Date.now()}`, kind: "document" })).id;
   await page.goto("about:blank");
   const png = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
@@ -155,7 +155,7 @@ test("images of a page opened for reading get their resize handles once one edit
 test("tables, toggles, tabs, formulas and footnotes of a page opened for reading can be worked with once one edits it", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Pointing at a column border needs a mouse; the rest is the same code.");
   const { boot, command } = await setup(page);
-  const id = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Erst lesen ${Date.now()}`, kind: "document" })).id as string;
+  const id = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Erst lesen ${Date.now()}`, kind: "document" })).id;
   const { htmlState } = await import("../../modules/document-model/document-server");
   const { generation } = await (await page.request.get(`/api/pages/${id}`)).json();
   const html =

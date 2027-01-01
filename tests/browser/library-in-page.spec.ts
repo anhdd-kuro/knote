@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 
 // #1980: a book or shelf of the library inside a page, as navigation. The
@@ -10,16 +12,16 @@ const LOAD = 30_000;
 async function setup(page: Page, tag: string) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const shelf = `Regal ${tag}`;
-  const spaceId = (await command({ action: "space.create", workspaceId: boot.workspace.id, name: shelf })).id as string;
+  const spaceId = createdResult(await command({ action: "space.create", workspaceId: boot.workspace.id, name: shelf })).id;
   await command({ action: "space.update", spaceId, name: shelf, private: false, library: true });
   const create = async (title: string, parentId?: string) =>
-    (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId, title, kind: "document", ...(parentId ? { parentId } : {}) })).id as string;
+    createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId, title, kind: "document", ...(!!(parentId) && { parentId }) })).id;
   const book = await create(`Handbuch ${tag}`);
   const start = await create("Einstieg", book);
   const first = await create("Erste Woche", start);
@@ -75,7 +77,7 @@ test("a book in a page: inserted from the / menu, the open page marked, then a s
   // Stored: which shelf and how, no titles.
   // Only an editor that knows the block gets the text (modules/shared/document-format.ts).
   const { formatHeaders } = await import("../../modules/shared/document-format");
-  const stored = async () => (await (await page.request.get(`/api/pages/${f.first}`, { headers: formatHeaders })).json()).html as string;
+  const stored = async () => z.string().parse((await (await page.request.get(`/api/pages/${f.first}`, { headers: formatHeaders })).json()).html);
   await expect.poll(stored, { timeout: 15_000 }).toMatch(new RegExp(`data-library-nav="[^"]*${f.spaceId}[^"]*covers`));
   expect(await stored()).not.toContain("Reisen");
 

@@ -204,7 +204,6 @@ async function write(tools: Awaited<ReturnType<typeof setup>>, html: string) {
 }
 
 test("four columns and columns in a column from the slash menu; a third level says why not", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const desktop = info.project.name === "desktop";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -214,7 +213,7 @@ test("four columns and columns in a column from the slash menu; a third level sa
   await editor.click();
   const insert = async (name: string) => {
     await page.keyboard.type(`/${name}`);
-    await expect(page.locator(".slash-menu").getByText(name, { exact: true })).toBeVisible();
+    await expect(page.locator(".slash-menu").getByRole("option", { name: new RegExp("^" + name + "(?: · |$)") })).toBeVisible();
     await page.keyboard.press("Enter");
   };
   await insert("4 Spalten");
@@ -237,7 +236,7 @@ test("four columns and columns in a column from the slash menu; a third level sa
   await expect(page.getByText("Spalten in Spalten gehen nur eine Ebene tief", { exact: false }).first()).toBeVisible();
   await expect(editor.locator(".editor-columns")).toHaveCount(2);
   // Saved, and the same after a reload.
-  await expect.poll(async () => (await read()).html as string, { timeout: 15_000 }).toMatch(/Eins<\/p><div[^>]*data-columns[^]*Innen/);
+  await expect.poll(async () => z.string().parse((await read()).html), { timeout: 15_000 }).toMatch(/Eins<\/p><div[^>]*data-columns[^]*Innen/);
   await page.reload();
   const again = page.getByLabel("Dokumentinhalt", { exact: true });
   await expect(again.locator(".editor-columns .editor-columns .editor-column")).toHaveCount(2, { timeout: 20_000 });
@@ -248,7 +247,6 @@ test("four columns and columns in a column from the slash menu; a third level sa
 });
 
 test("columns have no frame; the dividing line shows on hover and with the caret in them, the keyboard resizes", async ({ page }, info) => {
-  test.setTimeout(90_000);
   const desktop = info.project.name === "desktop";
   const tools = await setup(page, "Trennlinie");
   await write(tools, `<p>Davor</p>${layout(`<p>Links</p>${layout("<p>Innen eins</p>", "<p>Innen zwei</p>")}`, "<p>Rechts</p>")}<p>Danach</p>`);
@@ -286,15 +284,14 @@ test("columns have no frame; the dividing line shows on hover and with the caret
   await inner.focus();
   await page.keyboard.press("ArrowRight");
   await expect
-    .poll(async () => (await tools.read()).html as string, { timeout: 15_000 })
+    .poll(async () => z.string().parse((await tools.read()).html), { timeout: 15_000 })
     .toMatch(/Links<\/p><div[^>]*data-columns[^>]*><div data-width="5\d"[^>]*><p>Innen eins<\/p><\/div><div data-width="4\d"/);
-  expect(((await tools.read()).html as string).match(/data-width="/g)).toHaveLength(2);
+  expect((z.string().parse((await tools.read()).html)).match(/data-width="/g)).toHaveLength(2);
   await tools.command({ action: "page.delete", pageId: tools.id });
 });
 
 test("a window of before the update is asked to reload and leaves four columns alone", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same on every width.");
-  test.setTimeout(90_000);
   const tools = await setup(page, "Altes Fenster");
   await write(tools, layout("<p>A</p>", "<p>B</p>", "<p>C</p>", "<p>D</p>"));
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";

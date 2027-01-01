@@ -215,7 +215,7 @@ export class FakeMailServer {
   readonly host: string;
   readonly pki: TestPki;
   readonly user: string;
-  readonly password: string;
+  private currentPassword: string;
   imapPort = 0;
   smtpPort = 0;
   // LIST is refused: the client does not learn the account's folders.
@@ -230,7 +230,7 @@ export class FakeMailServer {
   constructor(options: { host: string; user: string; password: string; now?: () => Date }) {
     this.host = options.host;
     this.user = options.user;
-    this.password = options.password;
+    this.currentPassword = options.password;
     this.pki = makeTestPki(options.host);
     this.clock = options.now ?? (() => new Date());
     for (const [path, use] of [
@@ -242,6 +242,14 @@ export class FakeMailServer {
       ["Trash", "\\Trash"],
     ] as const)
       this.mailboxes.set(path, { path, specialUse: use, uidValidity: 1000 + this.mailboxes.size, uidNext: 1, messages: [] });
+  }
+
+  get password() {
+    return this.currentPassword;
+  }
+
+  changePassword(password: string) {
+    this.currentPassword = password;
   }
 
   static async start(options: { host: string; user: string; password: string; imapPort?: number; smtpPort?: number; now?: () => Date }) {
@@ -466,7 +474,7 @@ export class FakeMailServer {
       case "APPEND": {
         const target = this.mailboxes.get(String(args[0]));
         if (!target) return no("[TRYCREATE] no such mailbox");
-        if (this.refuseAppend) return void Promise.resolve(this.refuseAppend).then(() => no("not now"));
+        if (this.refuseAppend) { Promise.resolve(this.refuseAppend).then(() => no("not now"), () => no("append failed")); return; }
         const flags = appendFlags.catch([]).parse(args[1]);
         const raw = command.literals[command.literals.length - 1];
         const message = { uid: target.uidNext++, flags, raw: Buffer.from(raw), internalDate: this.clock() };

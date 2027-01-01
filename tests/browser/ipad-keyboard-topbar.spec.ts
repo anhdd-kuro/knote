@@ -36,7 +36,6 @@ for (const device of [
   { name: "iPhone", viewport: { width: 402, height: 874 }, KEYBOARD: 336, pans: [[5, 60], [10, 190], [16, 336]] },
 ]) test(`${device.name}: with the keyboard open the top bar stays in view while typing new blocks near the bottom`, async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "One run covers the tablet (its viewport is set here).");
-  test.setTimeout(180_000);
   const { KEYBOARD } = device;
   const tablet = device.viewport.width >= 768;
   await page.setViewportSize(device.viewport);

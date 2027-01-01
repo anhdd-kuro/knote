@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -17,7 +18,6 @@ const longTitle = (date: string) =>
 
 test("journal overview: parts, heatmap, list by month and year, the heatmap above a day", async ({ page }) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   // A person of their own, signed in through the session table.
@@ -28,7 +28,7 @@ test("journal overview: parts, heatmap, list by month and year, the heatmap abov
   db.prepare("INSERT INTO users(id,subject,name,email,onboarded_at) VALUES(?,?,?,?,?)").run(uid, `journal-overview:${uid}`, "Jana Übersicht", `${uid}@example.test`, Date.now());
   db.prepare("INSERT INTO sessions(token,user_id,groups_json,expires) VALUES(?,?,?,?)").run(createHash("sha256").update(token).digest("hex"), uid, "[]", Date.now() + 3_600_000);
   await page.context().addCookies([{ name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" }]);
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -36,7 +36,7 @@ test("journal overview: parts, heatmap, list by month and year, the heatmap abov
   await command({ action: "workspace.create", name: "Journal" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const workspaceId = boot.workspace.id;
-  const journalId = (await command({ action: "page.create", workspaceId, spaceId: boot.spaces[0].id, title: "Tagebuch", kind: "journal" })).id as string;
+  const journalId = createdResult(await command({ action: "page.create", workspaceId, spaceId: boot.spaces[0].id, title: "Tagebuch", kind: "journal" })).id;
   // Two early days, April and May 2026 in full, two days in June and today.
   const dates = ["2024-03-05", "2025-01-20"];
   for (let i = 0; i < 61; i++) dates.push(new Date(Date.UTC(2026, 3, 1 + i)).toISOString().slice(0, 10));
@@ -53,7 +53,7 @@ test("journal overview: parts, heatmap, list by month and year, the heatmap abov
   }
   db.exec("COMMIT");
   db.close();
-  const weather = (await command({ action: "property.save", workspaceId, name: "Wetter", type: "text" })).id as string;
+  const weather = createdResult(await command({ action: "property.save", workspaceId, name: "Wetter", type: "text" })).id;
   await command({ action: "page.properties", workspaceId, pageId: ids.get("2026-06-09"), values: { [weather]: "Sonnig" } });
 
   await page.clock.setFixedTime(NOW);

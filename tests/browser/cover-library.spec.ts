@@ -7,11 +7,10 @@ import { test, expect } from "@playwright/test";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64");
 
 test("missing previews in the image library: titles instead of broken images, loaded again on request (#1960)", async ({ page }, info) => {
-  test.setTimeout(90_000);
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -69,6 +68,6 @@ test("missing previews in the image library: titles instead of broken images, lo
   await expect(list.locator("img")).toHaveCount(3);
   await expect(list.locator(".cover-library-missing")).toHaveCount(0);
   await expect(retry).toHaveCount(0);
-  await expect.poll(() => list.locator("img").evaluateAll((all) => all.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await expect.poll(() => list.locator("img").evaluateAll((all) => all.every((img) => img instanceof HTMLImageElement && img.naturalWidth > 0))).toBe(true);
   expect([...asked].sort()).toEqual(["1", "2"]);
 });

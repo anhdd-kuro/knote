@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
@@ -24,23 +26,23 @@ async function setup(page: Page) {
     db.close();
   }
   await page.context().addCookies([{ name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" }]);
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
-    expect(response.ok(), `${data.action}: ${await response.text()}`).toBe(true);
+    expect(response.ok(), `${String(data.action)}: ${await response.text()}`).toBe(true);
     return response.json();
   };
-  const workspaceId = (await command({ action: "workspace.create", name: `Over ${Date.now()}` })).id as string;
+  const workspaceId = createdResult(await command({ action: "workspace.create", name: `Over ${Date.now()}` })).id;
   const boot = await (await page.request.get(`/api/bootstrap?workspace=${workspaceId}`)).json();
-  const spaceId = boot.spaces[0].id as string;
+  const spaceId = z.string().parse(boot.spaces[0].id);
   const database = async (title: string, record: string, recordOpen?: string) => {
-    const id = (await command({ action: "page.create", workspaceId, spaceId, title, kind: "database" })).id as string;
+    const id = createdResult(await command({ action: "page.create", workspaceId, spaceId, title, kind: "database" })).id;
     const { database: made } = await (await page.request.get(`/api/pages/${id}`)).json();
     await command({
       action: "database.update",
       pageId: id,
       version: made.version,
       fields: [{ id: "title", name: "Title", type: "text" }, { id: "done", name: "Done", type: "checkbox" }, { id: "due", name: "Due", type: "date" }],
-      views: [{ id: "all", name: "All", type: "table", filters: [], sorts: [], ...(recordOpen ? { recordOpen } : {}) }],
+      views: [{ id: "all", name: "All", type: "table", filters: [], sorts: [], ...(!!(recordOpen) && { recordOpen }) }],
     });
     await command({ action: "row.create", pageId: id, cells: { title: record, done: false, due: "2026-03-12" } });
     return id;
@@ -74,7 +76,6 @@ const hash = (page: Page) => page.evaluate(() => location.hash);
 
 test("a record from the start page shows over it, and closing or Back returns there", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  test.setTimeout(150_000);
   const phone = info.project.name === "mobile";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -122,7 +123,6 @@ test("a record from the start page shows over it, and closing or Back returns th
 test("a Flowlet on the start page opens a record over it", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
   test.skip(info.project.name === "mobile", "phones open the database (test above)");
-  test.setTimeout(150_000);
   const { command, workspaceId, database } = await setup(page);
   const tasks = await database("Launch", "Write the notes");
   const uploaded = await page.request.post("/api/flowlets", {
@@ -130,7 +130,7 @@ test("a Flowlet on the start page opens a record over it", async ({ page }, info
     multipart: { workspaceId, file: { name: "flowlet-tasks.zip", mimeType: "application/zip", buffer: await openingFlowlet() } },
   });
   expect(uploaded.ok(), await uploaded.text()).toBe(true);
-  const flowlet = (await uploaded.json()) as { id: string };
+  const flowlet = createdResult(await uploaded.json());
   const appearance = { header: { type: "none", value: "", position: 50 }, density: "comfortable", background: "none", icon: "", width: "normal" };
   const bindings = JSON.stringify({ tasks: { database: tasks, properties: { title: "title", done: "done", due: "due" } } });
   await command({ action: "home.save", workspaceId, layout: { version: 1, widgets: [{ id: "tasks", kind: "flowlet", size: "m", config: { pluginId: flowlet.id, blockType: "tasks", label: "Task list", bindings } }], appearance } });
@@ -149,7 +149,6 @@ test("a Flowlet on the start page opens a record over it", async ({ page }, info
 
 test("a list keeps properties before the title, a feed shows two columns where there is room", async ({ page }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  test.setTimeout(150_000);
   const phone = info.project.name === "mobile";
   const { command, database } = await setup(page);
   const id = await database("Plan", "First");

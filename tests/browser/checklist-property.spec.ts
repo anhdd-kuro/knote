@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { test, expect } from "@playwright/test";
 
 // The items of a "Checkliste" property in an open record: added by leaving
@@ -8,7 +9,7 @@ test("a checklist's items are renamed, removed and kept without Enter", async ({
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -30,7 +31,7 @@ test("a checklist's items are renamed, removed and kept without Enter", async ({
     pageId: db.id,
     cells: { title: "Samstag", list: [{ text: "Milhc", done: true }, { text: "Brot", done: false }, { text: "Eier", done: false }] },
   });
-  const saved = async () => ((await read()).rows as { id: string; cells: { list: { text: string; done: boolean }[] } }[]).find((r) => r.id === row.id)!.cells.list.map((i) => `${i.done ? "x" : "-"} ${i.text}`);
+  const saved = async () => z.array(z.object({ id: z.string(), cells: z.object({ list: z.array(z.object({ text: z.string(), done: z.boolean() })) }) })).parse((await read()).rows).find((r) => r.id === row.id)!.cells.list.map((i) => `${i.done ? "x" : "-"} ${i.text}`);
 
   await page.goto(`/#page=${db.id}&row=${row.id}`);
   const list = page.getByRole("group", { name: "Liste" });

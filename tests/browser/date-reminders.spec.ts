@@ -40,6 +40,20 @@ async function setup(page: Page, testInfo: TestInfo) {
   return { command, read, p };
 }
 
+async function openDesktopReminder(page: Page, name: string) {
+  const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
+  const date = dialog.getByRole("button", { name: new RegExp(`^${name}: .*, ändern$`) });
+  await expect(date).toBeVisible({ timeout: 30_000 });
+  if (await page.getByLabel(`Erinnerung für ${name}`, { exact: true }).count()) return;
+  await date.click();
+  await page.getByRole("button", { name: "Erinnerung", exact: true }).click();
+  // The choices are open at once.
+  await expect(page.locator(".fp-select-list")).toContainText("Keine Erinnerung");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".fp-select-list")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+}
+
 test("date reminders are chosen per entry and persist", async ({
   page,
 }, testInfo) => {
@@ -61,19 +75,7 @@ test("date reminders are chosen per entry and persist", async ({
   // row once it is set or added from the date's panel (#2080).
   const mobile = testInfo.project.name === "mobile";
   const dateSheet = async (name: string) => {
-    if (!mobile) {
-      const date = dialog.getByRole("button", { name: new RegExp(`^${name}: .*, ändern$`) });
-      await expect(date).toBeVisible({ timeout: 30_000 });
-      if (await page.getByLabel(`Erinnerung für ${name}`, { exact: true }).count()) return;
-      await date.click();
-      await page.getByRole("button", { name: "Erinnerung", exact: true }).click();
-      // The choices are open at once.
-      await expect(page.locator(".fp-select-list")).toContainText("Keine Erinnerung");
-      await page.keyboard.press("Escape");
-      await expect(page.locator(".fp-select-list")).toHaveCount(0);
-      await expect(dialog).toBeVisible();
-      return;
-    }
+    if (!mobile) return openDesktopReminder(page, name);
     if (await page.getByRole("button", { name: "Fertig" }).count()) {
       await page.getByRole("button", { name: "Fertig" }).click();
       await expect(page.getByRole("button", { name: "Fertig" })).toHaveCount(0);
@@ -147,8 +149,8 @@ test("a changed date reminder reaches the inbox", async ({ page }, testInfo) => 
     cells: { title: "Planung", due: iso(Date.now() + 3 * 3600000) },
   });
   await page.goto(`/#page=${p.id}&row=${row.id}`);
-  const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
-  const timed = dialog.getByLabel("Erinnerung für Fällig", { exact: true });
+  const timed = page.getByLabel("Erinnerung für Fällig", { exact: true });
+  await openDesktopReminder(page, "Fällig");
   await timed.selectOption({ label: "30 Minuten vorher" });
   await expect
     .poll(async () => (await read()).reminders)
@@ -164,6 +166,7 @@ test("a changed date reminder reaches the inbox", async ({ page }, testInfo) => 
     cells: { ...current.cells, due: iso(Date.now() + 5000) },
   });
   await page.reload();
+  await openDesktopReminder(page, "Fällig");
   await timed.selectOption({ label: "Zum Zeitpunkt des Termins" });
   await expect
     .poll(async () => (await read()).reminders)

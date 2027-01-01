@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Page } from "@playwright/test";
 import { z } from "zod";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
@@ -79,13 +80,12 @@ const dropFile = async (page: Page, target: string, name: string) => {
 
 test("a package dropped into Flowplan opens its preview, in a document and in the import too", async ({ page }) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const workspaceId = await start(page);
   const boot = await (await page.request.get(`/api/bootstrap?workspace=${workspaceId}`)).json();
   const response = await page.request.post("/api/command", { headers: { origin }, data: { action: "page.create", workspaceId, spaceId: boot.spaces[0].id, title: "Notizen", kind: "document" } });
-  const pageId = ((await response.json()) as { id: string }).id;
+  const pageId = createdResult(await response.json()).id;
   let uploads = 0;
   page.on("request", (r) => r.url().endsWith("/api/upload") && uploads++);
   await page.route("**/api/marketplace/import", (route) =>
@@ -244,7 +244,6 @@ test("the settings: a version of a Flowlet is deleted only after a question", as
 
 test("looking for updates finds a new version, and the card gets it", async ({ page }) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const workspaceId = await start(page);

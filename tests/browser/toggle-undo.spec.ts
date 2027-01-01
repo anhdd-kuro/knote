@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page } from "@playwright/test";
 
 // ⌘Z / Ctrl+Z with the caret in a toggle's title is the document's undo.
@@ -6,7 +8,7 @@ import { test, expect, type Page } from "@playwright/test";
 async function fixture(page: Page, title: string) {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -33,7 +35,6 @@ const paragraphs = (page: Page) => page.evaluate(() => [...document.querySelecto
 
 test("undo in a toggle's title takes back the title, not the text around it", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "Keys of a computer.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const f = await fixture(page, `Toggle zurück ${Date.now()}`);
@@ -75,7 +76,7 @@ test("undo in a toggle's title takes back the title, not the text around it", as
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect.poll(texts).toEqual(typed);
   await editor.getByText("Intro", { exact: true }).click();
-  await expect.poll(async () => (await f.read()).html as string, { timeout: 20_000 }).toMatch(/<summary>Mehr<\/summary><div><p[^>]*>Geheim und lang<\/p><p[^>]*>Zweite Zeile<\/p><\/div>[\s\S]*Ende gut, alles gut/);
+  await expect.poll(async () => z.string().parse((await f.read()).html), { timeout: 20_000 }).toMatch(/<summary>Mehr<\/summary><div><p[^>]*>Geheim und lang<\/p><p[^>]*>Zweite Zeile<\/p><\/div>[\s\S]*Ende gut, alles gut/);
   expect(errors).toEqual([]);
 });
 
@@ -84,7 +85,6 @@ test("undo in a toggle's title takes back the title, not the text around it", as
 // taken over by the editor there was none, and the menu did nothing.
 test("the menu's undo and redo work in the text and in a toggle's title", async ({ page }, info) => {
   test.skip(info.project.name === "mobile" || info.project.use.browserName !== "chromium", "The Edit menu of Chromium and the desktop app.");
-  test.setTimeout(120_000);
   const f = await fixture(page, `Menü zurück ${Date.now()}`);
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
@@ -152,7 +152,6 @@ test("the menu's undo and redo work in the text and in a toggle's title", async 
 // iOS and Android: ↵ of the on-screen keyboard need not come as a key.
 test("Enter of an on-screen keyboard leaves the title for the content", async ({ page }, info) => {
   test.skip(info.project.use.browserName !== "chromium", "Needs the DevTools protocol.");
-  test.setTimeout(90_000);
   const f = await fixture(page, `Titel Enter ${Date.now()}`);
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
@@ -166,11 +165,10 @@ test("Enter of an on-screen keyboard leaves the title for the content", async ({
   await page.keyboard.type("Ganz ");
   await expect(editor.locator("details p").first()).toHaveText("Ganz Geheim");
   await expect(title).toHaveText("Mehr");
-  await expect.poll(async () => (await f.read()).html as string, { timeout: 20_000 }).toMatch(/<summary>Mehr<\/summary><div><p[^>]*>Ganz Geheim/);
+  await expect.poll(async () => z.string().parse((await f.read()).html), { timeout: 20_000 }).toMatch(/<summary>Mehr<\/summary><div><p[^>]*>Ganz Geheim/);
 });
 
-test("the toolbar's undo leaves the caret in the title", async ({ page }) => {
-  test.setTimeout(90_000);
+fixedToolbarTest("the toolbar's undo leaves the caret in the title", async ({ page }) => {
   const f = await fixture(page, `Titel Leiste ${Date.now()}`);
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
@@ -190,7 +188,6 @@ test("the toolbar's undo leaves the caret in the title", async ({ page }) => {
 // Android's keyboards keep the last word open (underlined) while one stops.
 test("a word still being composed in a title is saved, and Enter then leads into the content", async ({ page }, info) => {
   test.skip(info.project.use.browserName !== "chromium", "Needs the DevTools protocol.");
-  test.setTimeout(90_000);
   const f = await fixture(page, `Titel Wort ${Date.now()}`);
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
@@ -204,7 +201,7 @@ test("a word still being composed in a title is saved, and Enter then leads into
   await compose("Wo");
   await compose("Wort");
   await expect(title).toHaveText("Mehr Wort");
-  await expect.poll(async () => (await f.read()).html as string, { timeout: 20_000 }).toContain("<summary>Mehr Wort</summary>");
+  await expect.poll(async () => z.string().parse((await f.read()).html), { timeout: 20_000 }).toContain("<summary>Mehr Wort</summary>");
   // Going on with the same word: it was not broken off.
   await compose("Worte");
   await expect(title).toHaveText("Mehr Worte");
@@ -213,13 +210,12 @@ test("a word still being composed in a title is saved, and Enter then leads into
   await page.keyboard.type("Ganz ");
   await expect(editor.locator("details p").first()).toHaveText("Ganz Geheim");
   await expect(title).toHaveText("Mehr Worte");
-  await expect.poll(async () => (await f.read()).html as string, { timeout: 20_000 }).toMatch(/<summary>Mehr Worte<\/summary><div><p[^>]*>Ganz Geheim/);
+  await expect.poll(async () => z.string().parse((await f.read()).html), { timeout: 20_000 }).toMatch(/<summary>Mehr Worte<\/summary><div><p[^>]*>Ganz Geheim/);
 });
 
 // On a phone "Wiederholen" is only in the toolbar's "Mehr", which takes the focus.
-test("redo from the toolbar's menu goes on in the title", async ({ page }, info) => {
+fixedToolbarTest("redo from the toolbar's menu goes on in the title", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "The bar of a phone.");
-  test.setTimeout(90_000);
   const f = await fixture(page, `Titel Mehr ${Date.now()}`);
   await page.goto(`/#page=${f.host.id}`);
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });

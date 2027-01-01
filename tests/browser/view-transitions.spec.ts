@@ -250,7 +250,7 @@ test("a press beside the page reaches its button while the page fades in", async
   await page.waitForTimeout(500);
   await page.evaluate((id) => (location.hash = `page=${id}`), two.id);
   await expect
-    .poll(() => page.evaluate(() => document.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"))))
+    .poll(() => page.evaluate(() => document.getAnimations().some((a) => a.effect instanceof KeyframeEffect && a.effect.pseudoElement?.startsWith("::view-transition"))))
     .toBe(true);
   const button = page.locator(mobile ? ".topbar .history-button[data-direction=back]" : ".sidebar-hide");
   const box = (await button.boundingBox())!;

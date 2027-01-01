@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 // Where the focus goes around a dialog (modules/ui/ui/dialog-focus.ts): back to
 // what opened it when it closes – by key or mouse, from a button or a menu
 // entry, with or without animations –, to the place before it when the opener
@@ -9,13 +10,13 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function signedIn(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const create = async (kind: string, title: string) =>
-    (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind, ...(kind === "database" ? { databaseKind: "empty" } : {}) })).id as string;
+    createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind, ...(kind === "database" && { databaseKind: "empty" }) })).id;
   return { command, create };
 }
 // The focus, as a test's message can show it.
@@ -25,30 +26,31 @@ const focused = (page: Page) =>
     return !el || el === document.body ? "nothing" : el.getAttribute("aria-label") || el.textContent?.trim() || el.tagName;
   });
 
+// Desktop view settings use a nonmodal panel. Shift opens the New page dialog from the sidebar.
 for (const motion of ["no-preference", "reduce"] as const)
   test(`a dialog gives the focus back to the button that opened it (motion: ${motion})`, async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "keyboard focus");
     await page.emulateMedia({ reducedMotion: motion });
     const { create } = await signedIn(page);
     await page.goto(`/#page=${await create("database", `Dialogtest ${Date.now()}`)}`);
-    const button = page.getByRole("button", { name: "Ansicht und Eigenschaften", exact: true }).first();
-    const dialog = page.getByRole("dialog");
+    const button = page.locator(".sidebar-toolbar .sidebar-new-page");
+    const dialog = page.getByRole("dialog", { name: "Neue Seite", exact: true });
     await expect(button).toBeVisible({ timeout: 20_000 });
     // By key, with Escape and with the dialog's own button.
     await button.focus();
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Enter");
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(button).toBeFocused();
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Enter");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Schließen", exact: true }).first().click();
     await expect(dialog).toHaveCount(0);
     await expect(button).toBeFocused();
     // By mouse.
     await page.mouse.move(0, 0);
-    await button.click();
+    await button.click({ modifiers: ["Shift"] });
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -93,7 +95,7 @@ test("with its opener gone, a dialog gives the focus to the place before it", as
   test.skip(info.project.name !== "desktop", "keyboard focus");
   const { create } = await signedIn(page);
   await page.goto(`/#page=${await create("database", `Dialogtest ${Date.now()}`)}`);
-  const button = page.getByRole("button", { name: "Ansicht und Eigenschaften", exact: true }).first();
+  const button = page.locator(".sidebar-toolbar .sidebar-new-page");
   await expect(button).toBeVisible({ timeout: 20_000 });
   // Something else in the same part of the page had the focus before.
   await button.focus();
@@ -102,11 +104,14 @@ test("with its opener gone, a dialog gives the focus to the place before it", as
   expect(before).not.toBe("nothing");
   const opener = await button.elementHandle();
   await button.focus();
-  await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog");
+  await page.keyboard.press("Shift+Enter");
+  const dialog = page.getByRole("dialog", { name: "Neue Seite", exact: true });
   await expect(dialog).toBeVisible();
   // Gone while the dialog is open, as the row it deletes.
-  await opener!.evaluate((el) => ((el as HTMLElement).style.display = "none"));
+  await opener!.evaluate((el) => {
+    if (!(el instanceof HTMLElement)) throw new Error("Expected an HTML opener");
+    el.style.display = "none";
+  });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => focused(page)).toBe(before);

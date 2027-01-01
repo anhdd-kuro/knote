@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 
 // "Übergeordneter Bereich" in a space's settings (#2014): a space goes into
@@ -10,20 +12,20 @@ async function setup(page: Page, tag: string) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const workspaceId = boot.workspace.id as string;
-  const command = async (data: Record<string, unknown>) => {
+  const workspaceId = z.string().parse(boot.workspace.id);
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return await response.json();
   };
   const shelf = `Reiseführer ${tag}`,
     parent = `Bibliotheken ${tag}`;
-  const shelfId = (await command({ action: "space.create", workspaceId, name: shelf })).id as string;
-  const parentId = (await command({ action: "space.create", workspaceId, name: parent })).id as string;
-  const book = (await command({ action: "page.create", workspaceId, spaceId: shelfId, title: `Lissabon ${tag}` })).id as string;
+  const shelfId = createdResult(await command({ action: "space.create", workspaceId, name: shelf })).id;
+  const parentId = createdResult(await command({ action: "space.create", workspaceId, name: parent })).id;
+  const book = createdResult(await command({ action: "page.create", workspaceId, spaceId: shelfId, title: `Lissabon ${tag}` })).id;
   const parentOf = async () => {
     const now = await (await page.request.get(`/api/bootstrap?workspace=${workspaceId}`)).json();
-    return (now.spaces.find((s: { id: string }) => s.id === shelfId).parent_id ?? null) as string | null;
+    return z.string().nullable().parse(now.spaces.find((s: { id: string }) => s.id === shelfId).parent_id ?? null);
   };
   return { shelf, parent, shelfId, parentId, book, parentOf };
 }

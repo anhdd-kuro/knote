@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { test, expect } from "@playwright/test";
 import { pageErrors } from "./engines";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
@@ -10,7 +11,6 @@ import { join } from "node:path";
 test("from a linked message far back one gets to the newest, and a message written there stands after it", async ({ browser }, info) => {
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(info.project.name !== "desktop", "Once is enough.");
-  test.setTimeout(180_000);
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   const db = new DatabaseSync(join(process.env.FLOWPLAN_DATA_DIR!, "flowplan.sqlite"));
   db.exec("PRAGMA busy_timeout=5000;");
@@ -37,11 +37,11 @@ test("from a linked message far back one gets to the newest, and a message writt
     await page.goto(`${origin}/#home`);
     await expect(page.locator(".workspace-switch").first()).toBeAttached({ timeout: 60_000 });
     const boot = await (await page.request.get("/api/bootstrap")).json();
-    const wid = boot.workspace.id as string;
+    const wid = z.string().parse(boot.workspace.id);
     expect((await page.request.post("/api/command", { headers: { origin }, data: { action: "workspace.modules", workspaceId: wid, turnOn: ["chat"] } })).ok()).toBe(true);
     db.prepare("INSERT INTO members VALUES(?,?,?)").run(wid, ben, "editor");
     const { channels } = await (await page.request.get(`/api/chat/channels?workspace=${wid}`)).json();
-    const channel = channels.find((c: { general: boolean }) => c.general).id as string;
+    const channel = z.string().parse(channels.find((c: { general: boolean }) => c.general)?.id);
     // 160 messages of Ben's, a second apart.
     const ids: string[] = Array.from({ length: 160 }, () => randomUUID());
     const now = Date.now();
@@ -83,7 +83,7 @@ test("from a linked message far back one gets to the newest, and a message writt
 
     // The button back leads there at once; what was not loaded yet is not new.
     await open();
-    const back = page.locator(".chat-latest-button");
+    const back = page.locator(".chat-main").getByRole("button", { name: /^(Zur neuesten Nachricht|\d+ neue Nachricht(?:en)?)$/ });
     await expect(back).toHaveText("Zur neuesten Nachricht");
     await back.click();
     await expect(message(160)).toBeInViewport({ timeout: 20_000 });
@@ -108,7 +108,7 @@ test("from a linked message far back one gets to the newest, and a message writt
     await page.goto("about:blank");
     db.prepare("UPDATE chat_reads SET read_seq=100 WHERE channel_id=? AND user_id=?").run(channel, lena);
     await page.goto(`${origin}/#chat/${channel}`);
-    const line = list.locator(".chat-new-line");
+    const line = list.getByRole("separator", { name: "Neue Nachrichten" });
     await expect(line).toBeInViewport({ timeout: 60_000 });
     await expect(message(101)).toBeInViewport();
     const below = await line.evaluate((el) => {

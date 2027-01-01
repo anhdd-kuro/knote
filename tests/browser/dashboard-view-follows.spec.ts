@@ -49,16 +49,15 @@ test("an open dashboard view follows records and properties changed elsewhere", 
 });
 
 test("a removed tile is offered back, with what was set up in it and at its place", async ({ page }) => {
-  test.setTimeout(90_000);
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const board = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Notizen", kind: "dashboard" })).id as string;
+  const board = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Notizen", kind: "dashboard" })).id;
   const text = (title: string) => ({ id: crypto.randomUUID(), type: "text", title, size: "medium", text: `Text ${title}` });
   await command({ action: "dashboard.save", pageId: board, tiles: ["Eins", "Zwei", "Drei"].map(text) });
   await page.goto(`/#page=${board}`);

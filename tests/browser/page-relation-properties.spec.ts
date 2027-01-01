@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Page } from "@playwright/test";
 
 // #1972: a page's property can be a relation to records of a database, and a
@@ -10,7 +11,7 @@ const LOAD = 30_000;
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -27,7 +28,7 @@ test("a relation and a rollup among a page's properties: made, filled, opened", 
   const stamp = Date.now();
   const relation = `Kunden ${stamp}`,
     rollup = `Umsatz ${stamp}`;
-  const database = (await command({ action: "page.create", ...at, kind: "database", title: `Kundenliste ${stamp}` })).id as string;
+  const database = createdResult(await command({ action: "page.create", ...at, kind: "database", title: `Kundenliste ${stamp}` })).id;
   const { version } = (await (await page.request.get(`/api/pages/${database}`)).json()).database;
   await command({
     action: "database.update",
@@ -40,13 +41,15 @@ test("a relation and a rollup among a page's properties: made, filled, opened", 
     views: [{ id: "table", name: "Tabelle", type: "table", filters: [], sorts: [], default: true }],
   });
   for (const [title, sales] of [["ACME", 40], ["Nordwind", 2], ["Contoso", 100]]) await command({ action: "row.create", pageId: database, cells: { title, sales } });
-  const doc = (await command({ action: "page.create", ...at, title: `Gespräch ${stamp}` })).id as string;
+  const doc = createdResult(await command({ action: "page.create", ...at, title: `Gespräch ${stamp}` })).id;
   try {
     await page.goto(`/#page=${doc}`);
     const bar = page.getByRole("region", { name: "Tags und Eigenschaften" });
     const create = async (name: string, type: string) => {
-      await bar.getByRole("button", { name: "Eigenschaft", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Neue Eigenschaft …", exact: true }).click();
+      const property = bar.getByRole("button", { name: "Eigenschaft", exact: true });
+      const choose = (await property.getAttribute("aria-haspopup")) === "menu";
+      await property.click();
+      if (choose) await page.getByRole("menuitem", { name: "Neue Eigenschaft …", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Neue Eigenschaft", exact: true });
       await dialog.getByLabel("Name", { exact: true }).fill(name);
       await dialog.getByRole("radio", { name: type, exact: true }).click();

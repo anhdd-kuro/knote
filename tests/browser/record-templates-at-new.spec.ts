@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect } from "@playwright/test";
 import { phoneNewRecord } from "./database-controls";
 
@@ -6,17 +7,16 @@ import { phoneNewRecord } from "./database-controls";
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 test("a view's default template, set in the list at New", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const phone = info.project.name === "mobile";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Vorlagen ${info.project.name} ${Date.now()}`, kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Vorlagen ${info.project.name} ${Date.now()}`, kind: "database" })).id;
   const read = async () => (await page.request.get(`/api/pages/${db}`)).json();
   const { database } = await read();
   await command({
@@ -38,7 +38,7 @@ test("a view's default template, set in the list at New", async ({ page }, info)
     if (phone) {
       if (!(await sheet.count())) await phoneNewRecord(page).tap();
       await sheet.getByRole("button", { name: /^Vorlage/ }).tap();
-    } else await page.getByRole("button", { name: "Neu aus Vorlage", exact: true }).click();
+    } else await page.getByRole("button", { name: "Vorlagen für neue Einträge", exact: true }).click();
   };
   const kinds = async () => (await read()).rows.slice(8).map((r: { cells: { kind?: string } }) => r.cells.kind ?? "");
 
@@ -84,13 +84,13 @@ test("a tap on the template row opens the list and chooses nothing", async ({ pa
   test.skip(info.project.name !== "mobile", "The list rises under the finger on phones only.");
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Antippen ${Date.now()}`, kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Antippen ${Date.now()}`, kind: "database" })).id;
   for (const name of ["Fehler", "Idee", "Frage", "Ausfall", "Zugang", "Start", "Rückgabe", "Umzug"]) {
     const row = (await command({ action: "row.create", pageId: db, cells: { title: name } })).id;
     await command({ action: "row.template.save", pageId: db, rowId: row, name });

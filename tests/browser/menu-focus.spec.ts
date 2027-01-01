@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect } from "@playwright/test";
 
 // An open menu hides everything else from screen readers while the page
@@ -73,12 +74,11 @@ test("letting go of the mouse over a menu that just opened as a sheet chooses no
 // to the row, and a choice says which one holds.
 test("the sidebar's menus and a tile's menu work by keyboard", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "keyboard");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -87,10 +87,10 @@ test("the sidebar's menus and a tile's menu work by keyboard", async ({ page }, 
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const where = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
   const tag = `${Date.now()}`;
-  const db = (await command({ action: "page.create", ...where, title: `Kunden ${tag}`, kind: "database" })).id as string;
-  const row = (await command({ action: "row.create", pageId: db, cells: { title: `Meier ${tag}` } })).id as string;
+  const db = createdResult(await command({ action: "page.create", ...where, title: `Kunden ${tag}`, kind: "database" })).id;
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: `Meier ${tag}` } })).id;
   await command({ action: "favorite.row", pageId: db, rowId: row, value: true });
-  const dashboard = (await command({ action: "page.create", ...where, title: `Übersicht ${tag}`, kind: "dashboard" })).id as string;
+  const dashboard = createdResult(await command({ action: "page.create", ...where, title: `Übersicht ${tag}`, kind: "dashboard" })).id;
   await command({ action: "dashboard.save", pageId: dashboard, tiles: [{ id: "count", type: "number", size: "small", source: db, aggregate: "count" }] });
   await page.goto(`/#page=${dashboard}`);
 

@@ -164,6 +164,6 @@ test("@ in a task: someone who can't see the page is named in a hint, the assign
     const toast = page.locator(".toast", { hasText: `${name} sieht diese Seite nicht.` });
     if (hint) await expect(toast).toBeVisible();
     else await expect(toast).toHaveCount(0);
-    await expect.poll(async () => (await (await page.request.get(`/api/pages/${created.id}`)).json()).html as string).toContain(uid);
+    await expect.poll(async () => z.string().parse((await (await page.request.get(`/api/pages/${created.id}`)).json()).html)).toContain(uid);
   }
 });

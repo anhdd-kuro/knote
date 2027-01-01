@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/core";
 import { test, expect, type Page } from "@playwright/test";
 import type { JsonValue } from "../../modules/shared/json-value";
 
@@ -130,8 +131,8 @@ test("right click on a read-only page: copy, but no cut or paste", async ({ page
   // The browser reports the word to the page a moment later: a right click
   // within that moment, as no hand does it, would put the caret there.
   const chosen = () =>
-    editor.evaluate((el) => {
-      const { from, to } = (el as unknown as { editor: { state: { selection: { from: number; to: number } } } }).editor.state.selection;
+    editor.evaluate((el: HTMLElement & { editor: Editor }) => {
+      const { from, to } = el.editor.state.selection;
       return to - from;
     });
   await expect.poll(chosen).toBe("Lesen".length);

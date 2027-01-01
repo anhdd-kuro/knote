@@ -24,6 +24,9 @@ async function fixture(page: Page, project: string, multi = false) {
   const pageId: string = created.id;
   const read = async () => (await page.request.get(`/api/pages/${pageId}`)).json();
   const month = new Date().toISOString().slice(0, 7);
+  // Keep the three-day workshop in one calendar row, even if the 11th starts a week.
+  const firstTuesday = 1 + (2 - new Date(month + "-01T00:00:00Z").getUTCDay() + 7) % 7;
+  const workshopDay = (offset: number) => month + "-" + String(firstTuesday + offset).padStart(2, "0");
   const grouping = multi ? { groupBy: "team", subGroupBy: "prio", groupLevels: ["status"] } : {};
   await command({
     action: "database.update",
@@ -44,9 +47,9 @@ async function fixture(page: Page, project: string, multi = false) {
       { id: "board", name: "Board", type: "board", filters: [], sorts: [], groupBy: "status", ...grouping },
     ],
   });
-  await command({ action: "row.create", pageId, cells: { title: "Workshop", team: "West", prio: "Hoch", status: multi ? ["Offen", "Erledigt"] : "Offen", start: `${month}-10`, end: `${month}-12` } });
+  await command({ action: "row.create", pageId, cells: { title: "Workshop", team: "West", prio: "Hoch", status: multi ? ["Offen", "Erledigt"] : "Offen", start: workshopDay(0), end: workshopDay(2) } });
   await command({ action: "row.create", pageId, cells: { title: "Abnahme", status: multi ? ["Erledigt"] : "Erledigt", start: `${month}-20` } });
-  return { pageId, month, read, command, cleanup: () => command({ action: "page.delete", pageId }) };
+  return { pageId, month, workshopDay, read, command, cleanup: () => command({ action: "page.delete", pageId }) };
 }
 
 test("calendar: a bar over several days, + on a day and Termin bearbeiten from the record menu", async ({ page }, info) => {
@@ -58,7 +61,7 @@ test("calendar: a bar over several days, + on a day and Termin bearbeiten from t
     // Three days, one bar: the title only where it starts.
     const chips = page.locator(".calendar-chip.calendar-span").filter({ has: page.locator(".calendar-event", { hasText: "Workshop" }) });
     await expect(chips).toHaveCount(3);
-    await expect(page.locator(`.calendar-day[data-day="${f.month}-11"] .calendar-chip.continues`)).toHaveCount(1);
+    await expect(page.locator(`.calendar-day[data-day="${f.workshopDay(1)}"] .calendar-chip.continues`)).toHaveCount(1);
     // The day's + creates a record on that day.
     const day = page.locator(`.calendar-day[data-day="${f.month}-15"]`);
     await day.hover();

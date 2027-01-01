@@ -141,12 +141,11 @@ test("sidebar focuses a branch of the page tree, goes up, keeps it over a reload
 // takes the focus of the workspace left or entered.
 test("each workspace keeps its own focused branch when one switches between them", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The same state in the phone's drawer.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -159,7 +158,7 @@ test("each workspace keeps its own focused branch when one switches between them
   try {
     const otherBoot = await (await page.request.get(`/api/bootstrap?workspace=${other.id}`)).json();
     const create = async (where: { workspace: { id: string }; spaces: { id: string }[] }, title: string, parentId?: string) =>
-      (await command({ action: "page.create", workspaceId: where.workspace.id, spaceId: where.spaces[0].id, title, ...(parentId ? { parentId } : {}) })).id as string;
+      createdResult(await command({ action: "page.create", workspaceId: where.workspace.id, spaceId: where.spaces[0].id, title, ...(!!(parentId) && { parentId }) })).id;
     const here = await create(boot, `Hier ${stamp}`);
     await create(boot, `Hier darunter ${stamp}`, here);
     const outside = await create(boot, `Hier daneben ${stamp}`);

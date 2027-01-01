@@ -1,3 +1,4 @@
+import { nextFrame } from "./frame-signals";
 import { expect, type Page } from "@playwright/test";
 
 // The levels of a block's menu (modules/documents/ui/document-block-controls.tsx):
@@ -12,7 +13,8 @@ export async function closeBlockMenu(page: Page) {
   const menu = page.locator(".block-menu, .block-menu-sheet");
   for (let i = 0; i < 4 && (await menu.count()); i++) {
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(100);
+    // Each level moves focus on the next animation frame.
+    await nextFrame(page);
   }
   await expect(menu).toHaveCount(0);
 }

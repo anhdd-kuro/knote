@@ -1,15 +1,17 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 
 // Issue #2011: "Verlinkt von" and its neighbours grouped by space, a space
 // left out, unlinked mentions as links, and both lists as blocks in the text.
 // The choices are the person's (Settings → Appearance & language).
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
-const PLAIN = { skipLinked: false, group: "none", spaces: [] as string[], mentions: "card", records: "properties" };
+const PLAIN = { skipLinked: false, group: "none", spaces: [], mentions: "card", records: "properties" };
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data: { workspaceId: boot.workspace.id, ...data } });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -19,8 +21,8 @@ async function setup(page: Page) {
   await command({ action: "profile.discoveryFold", panel: "backlinks", collapsed: false });
   const stamp = [...`${Date.now()}`].map((digit) => "abcdefghij"[Number(digit)]).join("");
   const other = `Archiv ${stamp}`;
-  const otherId = (await command({ action: "space.create", name: other })).id as string;
-  const create = async (title: string, spaceId: string) => (await command({ action: "page.create", spaceId, title, kind: "document" })).id as string;
+  const otherId = createdResult(await command({ action: "space.create", name: other })).id;
+  const create = async (title: string, spaceId: string) => createdResult(await command({ action: "page.create", spaceId, title, kind: "document" })).id;
   const { htmlState } = await import("../../modules/document-model/document-server");
   const write = async (pageId: string, html: string) =>
     command({
@@ -29,18 +31,17 @@ async function setup(page: Page) {
       generation: (await (await page.request.get(`/api/pages/${pageId}`)).json()).generation,
       update: Buffer.from(htmlState(html)).toString("base64"),
     });
-  const home = boot.spaces[0].id as string;
+  const home = z.string().parse(boot.spaces[0].id);
   const target = await create(`Ziel ${stamp}`, home);
   const link = `<p><a href="/#page=${target}">dort</a></p>`;
   await write(await create(`Nah ${stamp}`, home), link);
   await write(await create(`Fern ${stamp}`, otherId), link);
   await write(await create(`Wort ${stamp}`, otherId), `<p>Siehe Ziel ${stamp} am Abend.</p>`);
-  return { command, stamp, target, other, home: boot.spaces[0].name as string, write };
+  return { command, stamp, target, other, home: z.string().parse(boot.spaces[0].name), write };
 }
 
 test("linked from: grouped by space, folded, a space left out", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "One run covers it.");
-  test.setTimeout(120_000);
   const { command, stamp, target, other } = await setup(page);
   try {
     await page.goto(`/#page=${target}`);
@@ -79,7 +80,6 @@ test("linked from: grouped by space, folded, a space left out", async ({ page },
 
 test("both lists as blocks in the text, not repeated below", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "One run covers it.");
-  test.setTimeout(120_000);
   const { command, stamp, target, write } = await setup(page);
   try {
     await command({ action: "profile.discoveryLists", discoveryLists: { ...PLAIN, mentions: "link" } });

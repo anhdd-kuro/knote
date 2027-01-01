@@ -91,7 +91,7 @@ test("typing in a long document measures only what changed", async ({ page }, in
   const measured = await page.locator(".tiptap").evaluateHandle((dom: HTMLElement & { editor: Editor }) => {
     const view = dom.editor.view;
     const original = view.coordsAtPos.bind(view);
-    const lookups = { coords: 0 };
+    const lookups = { coords: 0, swapped: 0 };
     view.coordsAtPos = (pos, side) => {
       lookups.coords++;
       return original(pos, side);
@@ -100,12 +100,10 @@ test("typing in a long document measures only what changed", async ({ page }, in
   });
   // Typing neither takes a handle out of the page nor puts one in: each time
   // the browser would work out the styles of the whole page again.
-  await page.evaluate(() => {
-    const w = window as unknown as { swapped: number };
-    w.swapped = 0;
+  await measured.evaluate((lookups) => {
     const isHandle = (n: Node) => n instanceof HTMLElement && n.classList.contains("document-block-handle");
     new MutationObserver((records) => {
-      for (const r of records) w.swapped += [...r.addedNodes, ...r.removedNodes].filter(isHandle).length;
+      for (const r of records) lookups.swapped += [...r.addedNodes, ...r.removedNodes].filter(isHandle).length;
     }).observe(document.querySelector(".block-handle-layer")!, { childList: true, subtree: true });
   });
   await page.keyboard.type(" typed", { delay: 40 });
@@ -113,7 +111,7 @@ test("typing in a long document measures only what changed", async ({ page }, in
   // The handle follows its block's new text (its label is read after the pause).
   const typed = page.getByRole("button", { name: "Blockaktionen: Absatz · Paragraph 100.11 with a few words of text to fill a line. typed", exact: true });
   await expect(typed).toBeAttached();
-  expect(await page.evaluate(() => (window as unknown as { swapped: number }).swapped)).toBe(0);
+  expect(await measured.evaluate((lookups) => lookups.swapped)).toBe(0);
   const coords = await measured.evaluate((lookups) => lookups.coords);
   expect(coords).toBeLessThan(40);
   // Its handle sits on its line.

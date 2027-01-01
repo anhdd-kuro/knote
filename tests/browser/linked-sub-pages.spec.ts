@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Page } from "@playwright/test";
 import { openRecord } from "./phone-record";
 
@@ -10,7 +11,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function setup(page: Page, stamp: string) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -19,18 +20,17 @@ async function setup(page: Page, stamp: string) {
   const at = { workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id };
   const views = [{ id: "table", name: "Tabelle", type: "table", filters: [], sorts: [], default: true }];
   const database = async (title: string, fields: unknown[]) => {
-    const id = (await command({ action: "page.create", ...at, kind: "database", databaseKind: "empty", title })).id as string;
+    const id = createdResult(await command({ action: "page.create", ...at, kind: "database", databaseKind: "empty", title })).id;
     const { version } = (await (await page.request.get(`/api/pages/${id}`)).json()).database;
     await command({ action: "database.update", pageId: id, version, fields, views });
     return id;
   };
   const threads = await database(`Fäden ${stamp}`, [{ id: "title", name: "Name", type: "text" }]);
-  const log = (await command({ action: "row.create", pageId: threads, cells: { title: `Chronik ${stamp}` } })).id as string;
+  const log = createdResult(await command({ action: "row.create", pageId: threads, cells: { title: `Chronik ${stamp}` } })).id;
   return { boot, command, at, database, threads, log };
 }
 
 test("linked records after a record's sub-pages: switched on in the relation's settings, folded, opened", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const mobile = info.project.name === "mobile";
@@ -40,7 +40,7 @@ test("linked records after a record's sub-pages: switched on in the relation's s
     { id: "title", name: "Name", type: "text" },
     { id: "threads", name: "Erzählfäden", type: "relation", relationPage: threads },
   ]);
-  const city = (await command({ action: "row.create", pageId: cities, cells: { title: `Crestvale ${stamp}`, threads: [log] } })).id as string;
+  const city = createdResult(await command({ action: "row.create", pageId: cities, cells: { title: `Crestvale ${stamp}`, threads: [log] } })).id;
   await command({ action: "page.create", ...at, parentId: cities, parentRowId: city, kind: "document", title: `Stadtplan ${stamp}` });
 
   if (mobile) {
@@ -50,6 +50,7 @@ test("linked records after a record's sub-pages: switched on in the relation's s
   } else {
     await page.goto(`/#page=${cities}`);
     await page.locator(".data-table th").getByRole("button", { name: "Erzählfäden" }).click();
+    await page.getByRole("menuitem", { name: "Eigenschaft bearbeiten", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Eigenschaft bearbeiten" });
     await settings.getByRole("checkbox", { name: /^Bei den Unterseiten zeigen/ }).check();
     await settings.getByRole("button", { name: "Speichern", exact: true }).click();
@@ -91,9 +92,9 @@ test("linked records below a page, from a relation among its properties", async 
   const stamp = `${info.project.name}${Date.now()}`;
   const { boot, command, at, threads, log } = await setup(page, stamp);
   const name = `Verweise ${stamp}`;
-  const property = (await command({ action: "property.save", workspaceId: boot.workspace.id, name, type: "relation", relationPage: threads, showWithSubPages: true })).id as string;
+  const property = createdResult(await command({ action: "property.save", workspaceId: boot.workspace.id, name, type: "relation", relationPage: threads, showWithSubPages: true })).id;
   try {
-    const doc = (await command({ action: "page.create", ...at, title: `Notizen ${stamp}` })).id as string;
+    const doc = createdResult(await command({ action: "page.create", ...at, title: `Notizen ${stamp}` })).id;
     await command({ action: "page.properties", pageId: doc, values: { [property]: [log] } });
     await page.goto(`/#page=${doc}`);
     const group = page.locator(".subpages").getByRole("region", { name, exact: true });

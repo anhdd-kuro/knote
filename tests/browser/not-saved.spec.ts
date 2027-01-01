@@ -35,7 +35,7 @@ test("a document that could not be saved says so until it is", async ({ page }) 
   await expect(state).toHaveText("Nicht gespeichert");
   // With each new try it says "Speichert …" for a moment: measured while the
   // words are there.
-  await expect.poll(async () => (await state.locator("span span").last().boundingBox().catch(() => null))?.width ?? 0).toBeGreaterThan(60);
+  await expect.poll(() => state.locator("span span").evaluateAll((labels) => labels.at(-1)?.getBoundingClientRect().width ?? 0)).toBeGreaterThan(60);
   // It keeps trying, and the message stays past the time of other messages.
   const before = refused;
   await expect.poll(() => refused, { timeout: 20_000 }).toBeGreaterThan(before + 3);

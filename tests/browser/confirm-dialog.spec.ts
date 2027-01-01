@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
-import { openViewMenu, viewTabs } from "./database-controls";
+import { openViewMenu, openViewSettings, viewTabs } from "./database-controls";
 
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
@@ -87,12 +87,11 @@ test("a database's view settings and record templates ask before deleting, namin
   const read = async () => (await page.request.get(`/api/pages/${id}`)).json();
   const row = await command({ action: "row.create", pageId: id, cells: { title: "Angebot" } });
   for (const name of ["Briefing", "Protokoll"]) await command({ action: "row.template.save", pageId: id, rowId: row.id, name });
-  const views = (await read()).database.views.length as number;
+  const views = z.number().parse((await read()).database.views.length);
   await page.goto(`/#page=${id}`);
 
   // The danger zone of the view settings: "Abbrechen" keeps view and settings.
-  await page.getByTitle("Ansicht und Eigenschaften", { exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Ansicht konfigurieren", exact: true });
+  const settings = await openViewSettings(page);
   await settings.getByRole("button", { name: "Ansicht löschen" }).click();
   const view = page.getByRole("alertdialog", { name: /^Ansicht „.+“ löschen\? Die Einträge bleiben erhalten\.$/ });
   await view.getByRole("button", { name: "Abbrechen" }).click();
@@ -133,8 +132,8 @@ test("a call in a record's history and a time entry ask before they go, each nam
   await page.goto(`/#page=${id}&row=${row.id}`);
 
   const time = page.getByRole("region", { name: "Aufwand" });
-  await time.getByRole("button", { name: /^Zeiteintrag löschen: .+, 02\. März, 45m$/ }).click();
-  const entry = page.getByRole("alertdialog", { name: /^Zeiteintrag von .+ vom 02\. März \(45m\) löschen\?/ });
+  await time.getByRole("button", { name: /^Zeiteintrag löschen: .+, 2026-03-02, 45m$/ }).click();
+  const entry = page.getByRole("alertdialog", { name: /^Zeiteintrag von .+ vom 2026-03-02 \(45m\) löschen\?/ });
   await entry.getByRole("button", { name: "Abbrechen" }).click();
   await expect(time.locator(".record-time-entries li")).toHaveCount(1);
   await time.getByRole("button", { name: /^Zeiteintrag löschen: / }).click();
@@ -143,11 +142,11 @@ test("a call in a record's history and a time entry ask before they go, each nam
 
   await page.getByRole("group", { name: "Anzeigen" }).getByRole("button", { name: "Verlauf", exact: true }).click();
   const history = page.locator(".record-history");
-  await history.getByRole("button", { name: /^Anruf vom 02\.03\.2026.* löschen$/ }).click();
-  const call = page.getByRole("alertdialog", { name: /^Anruf vom 02\.03\.2026.* löschen\?/ });
+  await history.getByRole("button", { name: /^Anruf vom 2026-03-02.* löschen$/ }).click();
+  const call = page.getByRole("alertdialog", { name: /^Anruf vom 2026-03-02.* löschen\?/ });
   await call.getByRole("button", { name: "Abbrechen" }).click();
   await expect(history.getByText("Rückruf")).toBeVisible();
-  await history.getByRole("button", { name: /^Anruf vom 02\.03\.2026.* löschen$/ }).click();
+  await history.getByRole("button", { name: /^Anruf vom 2026-03-02.* löschen$/ }).click();
   await call.getByRole("button", { name: "Löschen" }).click();
   await expect(history.getByText("Rückruf")).toHaveCount(0);
   await expect(history.getByText("Angebot besprochen")).toBeVisible();

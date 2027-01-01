@@ -202,18 +202,18 @@ test("sub-spaces as shelves inside one space (#2014)", async ({ page }, info) =>
   const mobile = info.project.name === "mobile";
   const tag = `${info.project.name}${Date.now()}u`;
   const f = await setup(page, tag);
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return await response.json();
   };
   const at = { workspaceId: f.boot.workspace.id };
   const name = `Reisen ${tag}`;
-  const shelf = (await command({ action: "space.create", ...at, name, parentId: f.spaceId })).id as string;
-  const inside = (await command({ action: "space.create", ...at, name: `Ablage ${tag}`, parentId: shelf })).id as string;
-  const book = (await command({ action: "page.create", ...at, spaceId: shelf, title: "Norden" })).id as string;
-  const chapter = (await command({ action: "page.create", ...at, spaceId: shelf, title: "Hafen", parentId: book })).id as string;
-  const leaf = (await command({ action: "page.create", ...at, spaceId: shelf, title: "Ankunft", parentId: chapter })).id as string;
+  const shelf = createdResult(await command({ action: "space.create", ...at, name, parentId: f.spaceId })).id;
+  const inside = createdResult(await command({ action: "space.create", ...at, name: `Ablage ${tag}`, parentId: shelf })).id;
+  const book = createdResult(await command({ action: "page.create", ...at, spaceId: shelf, title: "Norden" })).id;
+  const chapter = createdResult(await command({ action: "page.create", ...at, spaceId: shelf, title: "Hafen", parentId: book })).id;
+  const leaf = createdResult(await command({ action: "page.create", ...at, spaceId: shelf, title: "Ankunft", parentId: chapter })).id;
 
   // Switched on in the settings, opened from its overview page.
   await page.goto(`/#space/${shelf}`);

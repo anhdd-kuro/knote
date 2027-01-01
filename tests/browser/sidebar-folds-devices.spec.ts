@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect } from "@playwright/test";
 
 // What is folded in the sidebar follows the account on every device (#97,
@@ -6,12 +8,11 @@ import { test, expect } from "@playwright/test";
 // one entered, whose folds may have come from another device meanwhile.
 test("folds made on another device show after switching back to their workspace", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same state in the phone's drawer.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -19,14 +20,14 @@ test("folds made on another device show after switching back to their workspace"
   await command({ action: "profile.onboarded" });
   const stamp = Date.now();
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const spaceId = boot.spaces[0].id as string;
+  const spaceId = z.string().parse(boot.spaces[0].id);
   const otherName = `Zweites Gerät ${stamp}`;
   const other = await command({ action: "workspace.create", name: otherName });
   let folded = false;
   try {
     const otherBoot = await (await page.request.get(`/api/bootstrap?workspace=${other.id}`)).json();
     const create = async (title: string, parentId?: string) =>
-      (await command({ action: "page.create", workspaceId: other.id, spaceId: otherBoot.spaces[0].id, title, ...(parentId ? { parentId } : {}) })).id as string;
+      createdResult(await command({ action: "page.create", workspaceId: other.id, spaceId: otherBoot.spaces[0].id, title, ...(!!(parentId) && { parentId }) })).id;
     const top = await create(`Oben ${stamp}`);
     const below = await create(`Unten ${stamp}`, top);
 

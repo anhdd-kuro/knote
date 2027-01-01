@@ -85,7 +85,8 @@ test("changing the media destination resets the file field before a record is cr
   const library = page.locator(".media-library")
   await library.getByLabel("Dateien suchen").fill(tag)
   await library.locator(".media-item").filter({ hasText: tag }).click({ button: "right" })
-  await page.getByRole("menuitem", { name: /Als Eintrag in Datenbank/ }).click()
+  await page.getByRole("menuitem", { name: "Mehr", exact: true }).click()
+  await page.getByRole("menu", { name: "Mehr", exact: true }).getByRole("menuitem", { name: /Als Eintrag in Datenbank/ }).click()
   const dialog = page.getByRole("dialog", { name: "Als Eintrag in Datenbank" })
   const pick = async (title: string) => {
     await dialog.getByRole("combobox", { name: "Datenbank suchen" }).fill(title)

@@ -12710,7 +12710,7 @@
       "to": [
         "tests/browser/meeting-block-ui.spec.ts"
       ],
-      "note": "Tailwind (U4+) meetings (bf2a3dba1): the date, attendee and \"+\" chips take the phone type scale (text-md, 15 px on a phone instead of upstream's fixed 13 px), so on a 390 px phone \"+\" wraps to a second line. \"date, attendee chips and + share one centre line (#228)\" compares each chip with the first chip of its own line; the date and the attendee must still share the first line. Measure alignment after the menu finishes its entrance animation and verify focus before sending Escape to each menu level. Place the transcript caret at the end of the first passage with a DOM selection because macOS End scrolls without moving the caret. Validate member IDs and names without replacing the list or its entries. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Upstream's click near the passage's end before End (5ccd4679) is not taken: the fork places the caret by selection, which needs neither End nor the click position."
+      "note": "Tailwind (U4+) meetings (bf2a3dba1): the date, attendee and \"+\" chips take the phone type scale (text-md, 15 px on a phone instead of upstream's fixed 13 px), so on a 390 px phone \"+\" wraps to a second line. \"date, attendee chips and + share one centre line (#228)\" compares each chip with the first chip of its own line; the date and the attendee must still share the first line. Measure alignment after the menu finishes its entrance animation and verify focus before sending Escape to each menu level. Place the transcript caret at the end of the first passage with a DOM selection because macOS End scrolls without moving the caret. Validate member IDs and names without replacing the list or its entries. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Upstream's click near the passage's end before End (5ccd4679) is not taken: the fork places the caret by selection, which needs neither End nor the click position. Parse recorded meeting upload metadata as JSON objects and keep binary chunks separate."
     },
     {
       "from": "tests/inline-comments.test.ts",
@@ -19686,7 +19686,7 @@
       "to": [
         "tests/browser/whiteboard-board.spec.ts"
       ],
-      "note": "Fork regression: exercise the Frames panel's keyboard focus, hidden thumbnail and both drag markers; SHOTS captures the panel crop on desktop and phone. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown."
+      "note": "Fork regression: exercise the Frames panel's keyboard focus, hidden thumbnail and both drag markers; SHOTS captures the panel crop on desktop and phone. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Use the board’s default rectangle for the rotated selection fixture."
     },
     {
       "from": "app/admin-monitoring.css",
@@ -20867,7 +20867,7 @@
       "to": [
         "tests/browser/side-panel.spec.ts"
       ],
-      "note": "Local main keeps its test imports after module splits (modules/settings-kit/ui/side-panel.tsx, modules/app-shell/ui/side-panel.tsx). Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Settle the optional notebook focus click separately from the required insertion and image checks. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses."
+      "note": "Local main keeps its test imports after module splits (modules/settings-kit/ui/side-panel.tsx, modules/app-shell/ui/side-panel.tsx). Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Settle the optional notebook focus click separately from the required insertion and image checks. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Select the profile default that respects view-specific opening modes before testing the docked timeline."
     },
     {
       "from": "tests/callout-symbols.test.ts",
@@ -21907,7 +21907,7 @@
       "to": [
         "tests/browser/hit-areas.spec.ts"
       ],
-      "note": "Check the sidebar controls are 44 px on coarse pointers and compact with a mouse; retain the other touch target comparisons. Seed an unlinked mention and duplicate titles, wait for their controls and fail if any required target cannot be measured. Use createdResult in Playwright setup to check that template.save returns a string ID. Use guarded object spreads for property options in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). The share dialog's tab is \"Veröffentlichen\", not \"Web\". Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Sync 2fbe7c77 follow-up: #settings is measured on phones only; wider screens show K-Note's settings dialog, whose #settings opens a section."
+      "note": "Check the sidebar controls are 44 px on coarse pointers and compact with a mouse; retain the other touch target comparisons. Seed an unlinked mention and duplicate titles, wait for their controls and fail if any required target cannot be measured. Use createdResult in Playwright setup to check that template.save returns a string ID. Use guarded object spreads for property options in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). The share dialog's tab is \"Veröffentlichen\", not \"Web\". Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Sync 2fbe7c77 follow-up: #settings is measured on phones only; wider screens show K-Note's settings dialog, whose #settings opens a section. Use the shared Playwright timeout and keep the scenario assertions."
     },
     {
       "from": "tests/browser/instance-settings.spec.ts",
@@ -22108,7 +22108,7 @@
       "to": [
         "tests/browser/view-transitions.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Check the replacement view transition function against the DOM method on assignment. The existing object guard narrows the transition options. Keep the page creation result type on the helper return signature. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the view transition observer and await every original finished promise in teardown so clearing samples cannot hide a failed transition. Let welcome visibility errors fail the test. A screen without a page is #tasks: on wide screens #inbox opens a panel, no screen. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Expect the K-Note display name or fork link in the user interface. Check the replacement view transition function against the DOM method on assignment. The existing object guard narrows the transition options. Keep the page creation result type on the helper return signature. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the view transition observer and await every original finished promise in teardown so clearing samples cannot hide a failed transition. Let welcome visibility errors fail the test. A screen without a page is #tasks: on wide screens #inbox opens a panel, no screen. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Retain each command’s inferred fields, narrow browser elements or animation effects at runtime."
     },
     {
       "from": "tests/browser/task-nested-lists.spec.ts",
@@ -37146,7 +37146,7 @@
       "to": [
         "tests/browser/block-copy-cut.spec.ts"
       ],
-      "note": "Wait for block menu focus and search input, use platform line navigation, and check the entire clipboard text, saved block order and caret position after cutting. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Open the \"Mehr\" level of the block menu, where K-Note keeps Copy, Cut, Indent and the other rare actions like Notion. A search match from the block menu's \"Mehr\" level is named \"Kopieren · Mehr\" (\"Duplizieren\" comes first for \"copy\", so the match is clicked), and the touch selection bar's ⋯ menu keeps \"Ausschneiden\" under \"Mehr\"."
+      "note": "Wait for block menu focus and search input, use platform line navigation, and check the entire clipboard text, saved block order and caret position after cutting. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Open the \"Mehr\" level of the block menu, where K-Note keeps Copy, Cut, Indent and the other rare actions like Notion. A search match from the block menu's \"Mehr\" level is named \"Kopieren · Mehr\" (\"Duplizieren\" comes first for \"copy\", so the match is clicked), and the touch selection bar's ⋯ menu keeps \"Ausschneiden\" under \"Mehr\". Use the native macOS line-start and line-end keys to select the whole first and last paragraphs when copying a range. Keep the exact list-marker and whitespace check."
     },
     {
       "from": "tests/browser/block-handle-plus.spec.ts",
@@ -37178,7 +37178,7 @@
       "to": [
         "tests/browser/confirm-dialog.spec.ts"
       ],
-      "note": "Check the light and dark popover surfaces and the destructive button’s background and text. Dark dialogs use the raised surface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void."
+      "note": "Check the light and dark popover surfaces and the destructive button’s background and text. Dark dialogs use the raised surface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void. Retain each command’s inferred fields, parse the response fields under test with Zod. Open view settings through the fork’s desktop panel helper and assert the same dates in its ISO display format. Retain confirmation, cancellation, and deletion checks for views, templates, time entries, and calls."
     },
     {
       "from": "tests/browser/content-colors.spec.ts",
@@ -39793,7 +39793,7 @@
       "to": [
         "tests/browser/trash.spec.ts"
       ],
-      "note": "Create and select a temporary workspace, verify its ID and delete it after the test so emptying the trash leaves the shared demo workspace and its PIN-locked journals untouched. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright cmd helper a generic input type that requires a string action and infers the remaining fields. Sync ee1381b1: upstream's new lines are in, typed or spelt the fork's way where they differ."
+      "note": "Create and select a temporary workspace, verify its ID and delete it after the test so emptying the trash leaves the shared demo workspace and its PIN-locked journals untouched. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright cmd helper a generic input type that requires a string action and infers the remaining fields. Sync ee1381b1: upstream's new lines are in, typed or spelt the fork's way where they differ. Retain each command’s inferred fields, validate created IDs with the shared helper."
     },
     {
       "from": "tests/browser/workspace-icon.spec.ts",
@@ -39933,7 +39933,7 @@
       "to": [
         "tests/browser/my-tasks-assign.spec.ts"
       ],
-      "note": "The Tailwind people picker has no .people-picker-chip class. Find the selected chip by its remove button and check both the name and avatar initials before and after reassignment. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Check the bootstrap user ID and name without copying the user."
+      "note": "The Tailwind people picker has no .people-picker-chip class. Find the selected chip by its remove button and check both the name and avatar initials before and after reassignment. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Check the bootstrap user ID and name without copying the user. Retain each command’s inferred fields, parse the response fields under test with Zod."
     },
     {
       "from": "tests/browser/whiteboard-extras.spec.ts",
@@ -42981,7 +42981,7 @@
       "to": [
         "tests/browser/page-archive.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Use guarded object spreads for the parent page ID in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Use guarded object spreads for the parent page ID in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Sync 2fbe7c77: K-Note keeps the entry in the page menu's Mehr submenu: searchPageMenu on desktop, then upstream's menuLevel on phones. Find Archive through the same desktop menu search or phone submenu on both the initial action and the repeat after Undo."
     },
     {
       "from": "tests/browser/page-blocks.spec.ts",
@@ -43077,7 +43077,7 @@
       "to": [
         "tests/browser/sidebar-branch-focus.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Use guarded object spreads for the parent page ID in Playwright setup. Check the first bootstrap space ID and name without copying the space. Require a string action on forwarded command inputs and keep the payload intact. The page row menu keeps \"Im Seitenbaum fokussieren\" under \"Mehr\". Sync 2fbe7c77: The fork's imports next to upstream's phone steps."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Use guarded object spreads for the parent page ID in Playwright setup. Check the first bootstrap space ID and name without copying the space. Require a string action on forwarded command inputs and keep the payload intact. The page row menu keeps \"Im Seitenbaum fokussieren\" under \"Mehr\". Sync 2fbe7c77: The fork's imports next to upstream's phone steps. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper."
     },
     {
       "from": "tests/browser/space-library.spec.ts",
@@ -43085,7 +43085,7 @@
       "to": [
         "tests/browser/space-library.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create and space.create return a string ID. Use guarded object spreads for the parent page ID in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact."
+      "note": "Use createdResult in Playwright setup to check that page.create and space.create return a string ID. Use guarded object spreads for the parent page ID in Playwright setup. Require a string action on forwarded command inputs and keep the payload intact. Retain each command’s inferred fields, validate created IDs with the shared helper."
     },
     {
       "from": "tests/browser/table-mobile-scroll.spec.ts",
@@ -43977,7 +43977,7 @@
       "to": [
         "tests/browser/sidebar-tap-steady.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Expose the native bridge and frame log and require the log before taking a copy."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Expose the native bridge and frame log and require the log before taking a copy. Read the press and animation observations from a typed browser handle."
     },
     {
       "from": "tests/browser/subgroups.spec.ts",
@@ -43985,7 +43985,7 @@
       "to": [
         "tests/browser/subgroups.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. The database toolbar follows Notion (a docked view settings panel, filter chips under the tabs, view added from a popover, Export and Import in the tools menu): the test reaches these controls through the helpers of tests/browser/database-controls.ts. Escape returns to the settings root before closing the panel."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. The database toolbar follows Notion (a docked view settings panel, filter chips under the tabs, view added from a popover, Export and Import in the tools menu): the test reaches these controls through the helpers of tests/browser/database-controls.ts. Escape returns to the settings root before closing the panel. Wait for the collapsed swimlane setting to reach the database before checking that a reload restores it."
     },
     {
       "from": "tests/browser/table-caption-toolbar.spec.ts",
@@ -44179,7 +44179,7 @@
       "to": [
         "tests/browser/whiteboard.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the selected non-swatch buttons for both offset checks."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Type the selected non-swatch buttons for both offset checks. Retain each command’s inferred fields, narrow browser elements or animation effects at runtime, parse the response fields under test with Zod."
     },
     {
       "from": "tests/browser/workspace-live.spec.ts",
@@ -77304,7 +77304,7 @@
       "to": [
         "tests/browser/timeline.spec.ts"
       ],
-      "note": "Locate prefilled timeline dates despite the ISO overlay inside the label, and check their exact accessible names. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The fork's timeline settings are a panel over the grid, so the test closes them (closeSettings) before it drags, pinches or clicks bars. A desktop month day number is no longer a button, so the drag finds its days by data-day."
+      "note": "Locate prefilled timeline dates despite the ISO overlay inside the label, and check their exact accessible names. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The fork's timeline settings are a panel over the grid, so the test closes them (closeSettings) before it drags, pinches or clicks bars. A desktop month day number is no longer a button, so the drag finds its days by data-day. Use the accessible date controls for concurrent timeline edits and check that both input dates survive the initial conflict."
     },
     {
       "from": "tests/browser/notebook.spec.ts",
@@ -77596,7 +77596,7 @@
       "to": [
         "tests/browser/workflows.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Scope the workflow More button to the workflow page after the toolbar wrapper changed."
     },
     {
       "from": "tests/browser/text-menu-toolbar.spec.ts",
@@ -77604,7 +77604,7 @@
       "to": [
         "tests/browser/text-menu-toolbar.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync f8bbb720: upstream's order of the formats is in; the test runs with fixedToolbarTest because K-Note's fixed toolbar is opt-in. The formats are checked in K-Note's order, type first, without the reaction button."
+      "note": "Expect the K-Note display name or fork link in the user interface. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync f8bbb720: upstream's order of the formats is in; the test runs with fixedToolbarTest because K-Note's fixed toolbar is opt-in. The formats are checked in K-Note's order, type first, without the reaction button. Retain each command’s inferred fields."
     },
     {
       "from": "tests/browser/text-menu-calc-copy.spec.ts",
@@ -77695,7 +77695,7 @@
       "to": [
         "tests/browser/block-display.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Expect the K-Note display name or fork link in the user interface. Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Branch on the optional three-second welcome wait so Escape runs only when the dialog appears and keyboard failures still fail the test. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions. Locate the PDF page counter by its header and text in the utility-styled viewer. Verify the same page numbers on opening and scrolling to each end."
     },
     {
       "from": "tests/browser/database-phone-view-menu.spec.ts",
@@ -78003,7 +78003,7 @@
       "to": [
         "tests/browser/ai-page-links.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Use tcpAddress to reject unbound or pipe addresses before reading the listening server port, preserving the original address object. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Use tcpAddress to reject unbound or pipe addresses before reading the listening server port, preserving the original address object. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Give streamed writer responses the same 30-second wait as the other provider tests. Keep all link, prompt, insertion and preference assertions."
     },
     {
       "from": "tests/browser/ai-title-suggest.spec.ts",
@@ -78067,7 +78067,7 @@
       "to": [
         "tests/browser/columns-block.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod. Find column actions by their option role and exact command title before the fork’s layout category and description. Preserve keyboard and nesting assertions."
     },
     {
       "from": "tests/browser/cross-records.spec.ts",
@@ -78157,7 +78157,7 @@
       "to": [
         "tests/browser/inbox-sort.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Validate the bootstrap workspace and space IDs before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Validate the bootstrap workspace and space IDs before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Find the moved-item summary alongside Undo after its styling moved to utilities. Preserve destination and undo checks."
     },
     {
       "from": "tests/browser/instance-modules.spec.ts",
@@ -78263,7 +78263,7 @@
       "to": [
         "tests/browser/page-mode.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create, row.create, and space.create return a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Fork \"New page\" in the sidebar creates an untitled page at once (P2 of the Notion parity work); the spec Shift-clicks it to get the \"Neue Seite\" window. Target the hydrated sidebar toolbar explicitly so a similarly named Home button cannot intercept Shift-click."
+      "note": "Use createdResult in Playwright setup to check that page.create, row.create, and space.create return a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Fork \"New page\" in the sidebar creates an untitled page at once (P2 of the Notion parity work); the spec Shift-clicks it to get the \"Neue Seite\" window. Target the hydrated sidebar toolbar explicitly so a similarly named Home button cannot intercept Shift-click. Retain each command’s inferred fields, validate created IDs with the shared helper."
     },
     {
       "from": "tests/browser/page-switch.spec.ts",
@@ -78583,7 +78583,7 @@
       "to": [
         "tests/browser/automations-placeholders.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Move the pointer away before the scrolling dialog opens the picker so hover cannot change the keyboard selection. Verify the first option is selected before testing ArrowDown and Enter."
     },
     {
       "from": "tests/browser/automations.spec.ts",
@@ -78705,7 +78705,7 @@
       "to": [
         "tests/browser/comments-module.spec.ts"
       ],
-      "note": "Give the Playwright send helper a generic input type that requires a string action and infers the remaining fields. Settle the module reset in teardown so restoring the comments module preserves the scenario outcome. Splits the instance switch and the person's own switch into two tests sharing commented() setup, instead of one test under a raised timeout. The comments panel opens from the Discussions popover: the top bar's button, then See all. Sync cbe065cc: upstream's retry around focus and selection, with the fork's typed editor."
+      "note": "Give the Playwright send helper a generic input type that requires a string action and infers the remaining fields. Settle the module reset in teardown so restoring the comments module preserves the scenario outcome. Splits the instance switch and the person's own switch into two tests sharing commented() setup, instead of one test under a raised timeout. The comments panel opens from the Discussions popover: the top bar's button, then See all. Sync cbe065cc: upstream's retry around focus and selection, with the fork's typed editor. Read the workspace render counter declared by the app."
     },
     {
       "from": "tests/browser/cover-unused.spec.ts",
@@ -78761,7 +78761,7 @@
       "to": [
         "tests/browser/date-reminders.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Splits the inbox run into a desktop test of its own: it still sets the 30-minute reminder first, moves the entry a few seconds ahead and changes the reminder to “at the event”, so it waits only for the worker's next 30-second round; drops test.setTimeout. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Splits the inbox run into a desktop test of its own: it still sets the 30-minute reminder first, moves the entry a few seconds ahead and changes the reminder to “at the event”, so it waits only for the worker's next 30-second round; drops test.setTimeout. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Open the date picker before choosing each reminder in the desktop worker test. Verify both persisted offsets and delivery of the updated reminder. Share the desktop date-panel helper between both scenarios. Add the reminder through its button only when the control is absent, then assert the saved offsets and worker notification."
     },
     {
       "from": "tests/browser/done-strikethrough.spec.ts",
@@ -79011,7 +79011,7 @@
       "to": [
         "tests/browser/required-field.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A click on a column header opens the column menu; Edit property opens the property dialog the test used to reach with the click, and the + at the header end opens the type popover (chooseNewPropertyType)."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A click on a column header opens the column menu; Edit property opens the property dialog the test used to reach with the click, and the + at the header end opens the type popover (chooseNewPropertyType). Use the shared Playwright timeout and keep the scenario assertions. Open the note property editor from its column menu and verify the dialog is visible before checking the absence of conditions."
     },
     {
       "from": "tests/browser/row-transfer.spec.ts",
@@ -79191,7 +79191,7 @@
       "to": [
         "tests/browser/whiteboard-style-bar.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Wait for the board to open and select the connector clear of the moderation controls."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. no-unsafe-dictionary-type: JSON payloads, cells and command bodies are typed as JsonValue (modules/shared/json-value.ts) instead of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Wait for the board to open and select the connector clear of the moderation controls. Use the board’s default rectangles and JSON-compatible drawing properties for the style bar fixtures. Retain each command’s inferred fields."
     },
     {
       "from": "tests/browser/demo.spec.ts",
@@ -79231,7 +79231,7 @@
       "to": [
         "tests/browser/clips.spec.ts"
       ],
-      "note": "Type the video.clip-video callback as HTMLVideoElement when checking playback speed. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]."
+      "note": "Type the video.clip-video callback as HTMLVideoElement when checking playback speed. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]. Observe the camera permission request and released tracks through a typed Playwright handle. Use the shared Playwright timeout and keep the scenario assertions. Type pending screen-capture permissions and media tracks on the owning test state."
     },
     {
       "from": "tests/browser/chat-typing.spec.ts",
@@ -79247,7 +79247,7 @@
       "to": [
         "tests/browser/chat.spec.ts"
       ],
-      "note": "Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]. Sync 669adfa8: the message is sent only once the upload line is gone."
+      "note": "Validate the bootstrap workspace ID before use. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Notion-style sidebar: the chat is a section of the default Home tab, so the spec no longer clicks a sidebar Chat tab before using [data-chat-nav]. Sync 669adfa8: the message is sent only once the upload line is gone. Locate the unread divider by its data-chat-unread attribute in the redesigned conversation."
     },
     {
       "from": "tests/browser/notes-databases.spec.ts",
@@ -79321,7 +79321,7 @@
       "to": [
         "tests/browser/study-anki.spec.ts"
       ],
-      "note": "no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions."
     },
     {
       "from": "tests/browser/chat-notify-menu.spec.ts",
@@ -79465,7 +79465,7 @@
       "to": [
         "tests/browser/ipad-keyboard-topbar.spec.ts"
       ],
-      "note": "Check the first line as well as the current line under the shifted iPad top bar, including typing at the start of the document with the keyboard open. Check the simulated keyboard handler and the captured top bar samples in their separate evaluations. Narrow the caret node and require the editor only when selecting a line obscured by the top bar. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Name the fake keyboard viewport state type KeyboardViewport instead of an inline object type. The fake window.visualViewport is the EventTarget itself with own getters instead of a Proxy that forwards through Reflect.get (anti-slop/no-reflect-get). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Check the first line as well as the current line under the shifted iPad top bar, including typing at the start of the document with the keyboard open. Check the simulated keyboard handler and the captured top bar samples in their separate evaluations. Narrow the caret node and require the editor only when selecting a line obscured by the top bar. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. Name the fake keyboard viewport state type KeyboardViewport instead of an inline object type. The fake window.visualViewport is the EventTarget itself with own getters instead of a Proxy that forwards through Reflect.get (anti-slop/no-reflect-get). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions."
     },
     {
       "from": "tests/browser/option-picker.spec.ts",
@@ -79489,7 +79489,7 @@
       "to": [
         "tests/browser/chat-channel-settings.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that chat.channel.create and page.create return a string ID. Use guarded object spreads for the desktop viewport in Playwright setup. Validate the bootstrap workspace ID before use. Require a string action on forwarded command inputs and keep the payload intact. Drop an unused declaration or parameter (eslint/no-unused-vars). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Use createdResult in Playwright setup to check that chat.channel.create and page.create return a string ID. Use guarded object spreads for the desktop viewport in Playwright setup. Validate the bootstrap workspace ID before use. Require a string action on forwarded command inputs and keep the payload intact. Drop an unused declaration or parameter (eslint/no-unused-vars). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod. Use the scheduled-message summary and the New channel button after the fork converted their wrapper styles to utilities. Keep undo, channel permissions, and encrypted-space assertions."
     },
     {
       "from": "tests/browser/drawing-tablet-scroll.spec.ts",
@@ -79578,7 +79578,7 @@
       "to": [
         "tests/browser/viewer-dialogs.spec.ts"
       ],
-      "note": "Intercept the Vite asset URLs to exercise paused or unavailable JavaScript on Start. Keep the save shortcut flag nullable until the key event and preserve the defaultPrevented value. no-fixed-sleep: Waits for a route held until the spec releases it (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: openFrom's extra detail is { page?: number }, the only one passed, instead of a dictionary of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "note": "Intercept the Vite asset URLs to exercise paused or unavailable JavaScript on Start. Keep the save shortcut flag nullable until the key event and preserve the defaultPrevented value. no-fixed-sleep: Waits for a route held until the spec releases it (tests/browser/frame-signals.ts) instead of fixed pauses. no-unsafe-dictionary-type: openFrom's extra detail is { page?: number }, the only one passed, instead of a dictionary of unknown. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, parse the response fields under test with Zod, read the optional related-view history flag directly."
     },
     {
       "from": "tests/browser/calendar-wizard.spec.ts",
@@ -86665,7 +86665,7 @@
       "to": [
         "tests/browser/center-page.spec.ts"
       ],
-      "note": "The fork updates center-page.spec to validate values before consuming them and check declared types at their source. The record's context menu puts the three ways under \"Öffnen in\" (after the favourite), so the spec opens that submenu first."
+      "note": "The fork updates center-page.spec to validate values before consuming them and check declared types at their source. The record's context menu puts the three ways under \"Öffnen in\" (after the favourite), so the spec opens that submenu first. Check the fork’s favourite-first record menu and use its direct Open in submenu. Exercise all three choices and verify full-page navigation. Check the fork’s favourite-first record menu and the direct Open in submenu. Each scenario restores the original page-opening preference in finally, even if a navigation or focus assertion fails."
     },
     {
       "from": "tests/browser/chat-channel-settings.spec.ts",
@@ -86921,7 +86921,7 @@
       "to": [
         "tests/browser/e2ee.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A space's \"+\" makes an untitled page at once; Alt+click opens the dialog with the kind, which this spec needs. Sync f8bbb720: upstream's folder test is in, database rows and answers read with zod instead of casts, without its setTimeout."
+      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. A space's \"+\" makes an untitled page at once; Alt+click opens the dialog with the kind, which this spec needs. Sync f8bbb720: upstream's folder test is in, database rows and answers read with zod instead of casts, without its setTimeout. Check blob releases against the typed tracker and restore the test clock through a browser handle. Use the shared Playwright timeout and keep the scenario assertions. Validate stored key and file rows, type tracked object URL arrays without assertions."
     },
     {
       "from": "tests/browser/email-change.spec.ts",
@@ -91552,7 +91552,7 @@
       "to": [
         "tests/browser/formatting-toolbar-setting.spec.ts"
       ],
-      "note": "Exercise the pinned setting, compact selection bar, More commands and retained keyboard row. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The selection toolbar is a compact multi-row panel below the selection end (about 224px wide) without Footnote, Copy and Highlight buttons; those moved to the \"Weitere Formatierungen\" menu. \"Umwandeln in\" in that panel opens the block menu, whose block types are menuitemradio entries. Collapse the selection left by the colour action before selecting the same word again with the mouse. Sync f8bbb720: all of upstream's new lines are in. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked)."
+      "note": "Exercise the pinned setting, compact selection bar, More commands and retained keyboard row. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The selection toolbar is a compact multi-row panel below the selection end (about 224px wide) without Footnote, Copy and Highlight buttons; those moved to the \"Weitere Formatierungen\" menu. \"Umwandeln in\" in that panel opens the block menu, whose block types are menuitemradio entries. Collapse the selection left by the colour action before selecting the same word again with the mouse. Sync f8bbb720: all of upstream's new lines are in. Sync 2fbe7c77: Upstream's change merged next to the fork's lines (checked). Select red by the actual color-menu item role and use the native macOS line-end key. Preserve color, underline, clearing, and block type assertions."
     },
     {
       "from": "tests/browser/sidebar-tap-no-scroll.spec.ts",
@@ -91768,7 +91768,7 @@
       "to": [
         "tests/browser/record-toolbar-dock.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. no-fixed-sleep: Waits for the page's next frames (tests/browser/frame-signals.ts) instead of fixed pauses. Read the project name through test.info() instead of an empty destructuring pattern (eslint/no-empty-pattern). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The end of the sheet is the record text (the red bottom delete button moved into \"Weitere Aktionen\"). Sync 2fbe7c77: Upstream's write-only bar tests without test.setTimeout."
+      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Call blur on any focused element, including SVG. Only null skips the call and unsupported targets still fail. no-fixed-sleep: Waits for the page's next frames (tests/browser/frame-signals.ts) instead of fixed pauses. Read the project name through test.info() instead of an empty destructuring pattern (eslint/no-empty-pattern). Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. The end of the sheet is the record text (the red bottom delete button moved into \"Weitere Aktionen\"). Sync 2fbe7c77: Upstream's write-only bar tests without test.setTimeout. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, narrow browser elements or animation effects at runtime."
     },
     {
       "from": "tests/browser/center-page.spec.ts",
@@ -93546,7 +93546,7 @@
       "to": [
         "tests/helpers/fake-mail-server.ts"
       ],
-      "note": "Strict lint: recursive Token type, named HeadAndBody, instanceof Buffer, literal-marker RegExp; signals untilSent(count) and untilIdling(). Strict lint: the listening port comes through tcpAddress and APPEND's flags are parsed with zod."
+      "note": "Strict lint: recursive Token type, named HeadAndBody, instanceof Buffer, literal-marker RegExp; signals untilSent(count) and untilIdling(). Strict lint: the listening port comes through tcpAddress and APPEND's flags are parsed with zod. Return a protocol failure when the controlled APPEND operation rejects. Expose a password change method for testing rejected credentials while keeping reads public."
     },
     {
       "from": "tests/mail-ai.test.ts",
@@ -93634,7 +93634,7 @@
       "to": [
         "tests/browser/mail.spec.ts"
       ],
-      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout. Sync f33168df: Run the new browser cases with the project's standard timeout. Check website icon domains and the vault opt-in flag with Zod."
+      "note": "Strict lint: await fake.untilSent(1) instead of polling sent.length; window global and credential stubs via Object.assign. K-Note offers Mail as a \"+\" preset tab: setUpMail adds it to the layout (tests/browser/mail-tab.ts, addMailTab) and reloads. No test.setTimeout (anti-slop/no-flake-masking): each test runs in under 10 s on the build. Strict lint: the e2e hosts file is parsed with zod, the error message is read with instanceof, and the newsletter's remote picture is blocked with route.abort instead of a made-up 204 (no-test-doubles; the test checks the banner and the frame's policy, not the picture). The passkey without PRF has PublicKeyCredential.prototype, because the client now checks the created credential with instanceof (strict lint, modules/mail/ui/runtime.ts). Sync 2778fd2c: Strict lint: await fake.untilSent(n) instead of polling sent.length, no test.setTimeout in the new conversation, organise and draft tests. Sync cbe065cc: the alias test waits with fake.untilSent and has no test.setTimeout. Sync f33168df: Run the new browser cases with the project's standard timeout. Check website icon domains and the vault opt-in flag with Zod. Measure the optional undo toast directly from the matching elements during polling. Use the shared Playwright timeout and keep the scenario assertions. Validate mail-fetch request bodies with Zod, change the test server password through its own method. Switch to the Start tab in the sidebar before checking the locked mailbox count."
     },
     {
       "from": "tests/browser/mail-share.spec.ts",
@@ -94551,7 +94551,7 @@
       "to": [
         "tests/browser/long-document-handles.spec.ts"
       ],
-      "note": "Sync 2778fd2c: Strict lint: split into three tests instead of a raised timeout; lookups counted through a JSHandle instead of a window global, after the paragraph's handle is drawn. End of line on macOS is Meta+ArrowRight. Scrolling to the collapsed code block is tried again when the editor draws the block anew."
+      "note": "Sync 2778fd2c: Strict lint: split into three tests instead of a raised timeout; lookups counted through a JSHandle instead of a window global, after the paragraph's handle is drawn. End of line on macOS is Meta+ArrowRight. Scrolling to the collapsed code block is tried again when the editor draws the block anew. Count handle replacements alongside coordinate lookups on the same browser handle."
     },
     {
       "from": "tests/browser/number-comma-select-options.spec.ts",
@@ -97350,7 +97350,7 @@
       "to": [
         "tests/browser/flowlet-marketplace.spec.ts"
       ],
-      "note": "Command answers are parsed with zod instead of cast, and test.setTimeout is dropped (no-flake-masking). Fork-added test: a version is deleted only after a question."
+      "note": "Command answers are parsed with zod instead of cast, and test.setTimeout is dropped (no-flake-masking). Fork-added test: a version is deleted only after a question. Use the shared Playwright timeout and keep the scenario assertions. Validate created IDs with the shared helper, parse the response fields under test with Zod."
     },
     {
       "from": "tests/browser/flowlet-snapshots.spec.ts",
@@ -100981,7 +100981,7 @@
       "to": [
         "tests/browser/official-flowlets.spec.ts"
       ],
-      "note": "No own time limits; the second server is awaited with expect.poll."
+      "note": "No own time limits; the second server is awaited with expect.poll. Type the fixture bindings and input rows, parse uploaded plugin metadata and fetched rows with Zod. Activate Save by keyboard inside the duplicate calendar frame and verify the new era there as well as the unchanged original."
     },
     {
       "from": "tests/browser/chat-attach-paste.spec.ts",
@@ -100989,7 +100989,7 @@
       "to": [
         "tests/browser/chat-attach-paste.spec.ts"
       ],
-      "note": "Lint: no casts, no empty catch, no fixed waits."
+      "note": "Lint: no casts, no empty catch, no fixed waits. Release image requests after the chat list mounts, stagger the next batches by rendered frames and check the scroll position after decoding."
     },
     {
       "from": "tests/browser/client-live-and-place.spec.ts",
@@ -109887,7 +109887,7 @@
       "to": [
         "tests/browser/office-slides.spec.ts"
       ],
-      "note": "Strict lint: answers are parsed, animations are noted on the document element instead of a window property. Same tests. The longer timeouts of single tests are one for the file. Added: the toolbar shows the look at the caret after undo and after typing in another place. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. Added: keys and a narrower window leave alone what an open menu of the toolbar works on. Sync f33168df: Run the new browser cases with the project's standard timeout."
+      "note": "Strict lint: answers are parsed, animations are noted on the document element instead of a window property. Same tests. The longer timeouts of single tests are one for the file. Added: the toolbar shows the look at the caret after undo and after typing in another place. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. Added: keys and a narrower window leave alone what an open menu of the toolbar works on. Sync f33168df: Run the new browser cases with the project's standard timeout. Use the shared Playwright timeout and keep the scenario assertions."
     },
     {
       "from": "app/vocabulary.css",
@@ -111513,7 +111513,7 @@
       "to": [
         "tests/browser/office-sheet.spec.ts"
       ],
-      "note": "Imports from the fork's office files and strict lint: typed values and parsed answers instead of casts. Same tests. The database panel says K-Note. Own test: the cell field and the toolbar follow the chosen cell. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions."
+      "note": "Imports from the fork's office files and strict lint: typed values and parsed answers instead of casts. Same tests. The database panel says K-Note. Own test: the cell field and the toolbar follow the chosen cell. Notion style: tools are found with officeTool (tests/browser/office-tools.ts), in the bar or in \"More tools\"; same assertions. Assert that a keyboard-opened sheet menu focuses Rename, ArrowDown focuses Duplicate, and Escape restores the tab."
     },
     {
       "from": "tests/browser/record-icon-gallery.spec.ts",
@@ -115355,7 +115355,7 @@
       "to": [
         "tests/browser/menu-focus.spec.ts"
       ],
-      "note": "K-Note's menus are Base UI's: they are found by role menu, and the focus is polled because it moves in after the opening frame. Same checks."
+      "note": "K-Note's menus are Base UI's: they are found by role menu, and the focus is polled because it moves in after the opening frame. Same checks. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper."
     },
     {
       "from": "tests/browser/menu-release.spec.ts",
@@ -115379,7 +115379,7 @@
       "to": [
         "tests/browser/not-saved.spec.ts"
       ],
-      "note": "Strict lint: typed command, createdResult and tokenResult instead of casts, no test.setTimeout. Same steps."
+      "note": "Strict lint: typed command, createdResult and tokenResult instead of casts, no test.setTimeout. Same steps. Poll the current save label width even while the retry temporarily replaces it."
     },
     {
       "from": "tests/browser/oauth.spec.ts",
@@ -115510,7 +115510,7 @@
       "to": [
         "tests/browser/text-menu-clipboard.spec.ts"
       ],
-      "note": "JsonValue command body; the raised test timeout is removed (anti-slop no-flake-masking). The welcome dialog is found by K-Note's name.",
+      "note": "JsonValue command body; the raised test timeout is removed (anti-slop no-flake-masking). The welcome dialog is found by K-Note's name. Measure the editor selection through the Tiptap editor type.",
       "replace": true
     },
     {
@@ -115663,7 +115663,7 @@
       "to": [
         "tests/browser/dashboard-view-follows.spec.ts"
       ],
-      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests. The slow tile's request is held with a promise, and the test also checks that the note goes once it is answered.",
+      "note": "Strict lint: typed values and parsed answers instead of casts. Same tests. The slow tile's request is held with a promise, and the test also checks that the note goes once it is answered. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper.",
       "replace": true
     },
     {
@@ -116039,7 +116039,7 @@
       "to": [
         "tests/browser/rollup-linked-records.spec.ts"
       ],
-      "note": "Run the new browser cases with the project's standard timeout. Use JSON command, field and row payloads and validate page and row IDs."
+      "note": "Run the new browser cases with the project's standard timeout. Use JSON command, field and row payloads and validate page and row IDs. Open and apply the advanced filter on desktop and phone before checking the persisted rollup condition and filtered records."
     },
     {
       "from": "tests/ocr-korean.test.ts",
@@ -117040,7 +117040,7 @@
       "to": [
         "tests/browser/read-only-menu.spec.ts"
       ],
-      "note": "Use typed setup commands, find Archive through the desktop search or phone submenu, then return to the first-level lock switch and close the menu it keeps open."
+      "note": "Use typed setup commands, find Archive through the desktop search or phone submenu, then return to the first-level lock switch and close the menu it keeps open. Retain each command’s inferred fields. Inspect a viewer’s device preferences in the page menu and assert that font, width, numbering and editing controls remain absent."
     },
     {
       "from": "tests/bucket-check.test.ts",
@@ -119200,7 +119200,7 @@
       "to": [
         "tests/browser/record-menu.spec.ts"
       ],
-      "note": "Use K-Note’s record appearance submenu and touch controls."
+      "note": "Use K-Note’s record appearance submenu and touch controls. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
     },
     {
       "from": "tests/discovery-lists.test.ts",
@@ -122145,6 +122145,254 @@
         "modules/app-shell/ui/top-bar/shell-top-bar.tsx"
       ],
       "note": "Keep the font heading with its shared controls so viewers see only the applicable device settings."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/block-menu.ts",
+      "to": [
+        "tests/browser/block-menu.ts"
+      ],
+      "note": "Wait for the menu focus frame between Escape presses."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/calls-phone-menus.spec.ts",
+      "to": [
+        "tests/browser/calls-phone-menus.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/chat-keyboard-end.spec.ts",
+      "to": [
+        "tests/browser/chat-keyboard-end.spec.ts"
+      ],
+      "note": "Advance the simulated keyboard through its scheduled measurements, poll the scroll offset and locate the thread and Send controls by their labels. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod. Match the exact reply count with the fork’s optional latest-reply timestamp. Retain all thread, scroll, and keyboard viewport checks."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/chat-keyboard.spec.ts",
+      "to": [
+        "tests/browser/chat-keyboard.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/chat-latest.spec.ts",
+      "to": [
+        "tests/browser/chat-latest.spec.ts"
+      ],
+      "note": "Use a typed command helper and locate the latest-message button by accessible name. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/chat-linked-message.spec.ts",
+      "to": [
+        "tests/browser/chat-linked-message.spec.ts"
+      ],
+      "note": "Locate the latest-message button and unread separator by role and accessible name. Use the shared Playwright timeout and keep the scenario assertions. Parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/chat-other-workspace.spec.ts",
+      "to": [
+        "tests/browser/chat-other-workspace.spec.ts"
+      ],
+      "note": "Use a typed command helper and the workspace render counter declared by the app. Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/cover-library.spec.ts",
+      "to": [
+        "tests/browser/cover-library.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, narrow browser elements or animation effects at runtime."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/discovery-lists.spec.ts",
+      "to": [
+        "tests/browser/discovery-lists.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/editor-menu-keys.spec.ts",
+      "to": [
+        "tests/browser/editor-menu-keys.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields. Use the fixed-toolbar fixture for the desktop keyboard test and the native macOS line-end key. Keep one tab stop, arrow navigation, selection, formatting, and Escape checks."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/issue-sync-suggestion.spec.ts",
+      "to": [
+        "tests/browser/issue-sync-suggestion.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, type selectable fields and options."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/journal-overview.spec.ts",
+      "to": [
+        "tests/browser/journal-overview.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/linked-sub-pages.spec.ts",
+      "to": [
+        "tests/browser/linked-sub-pages.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper. Open Edit property from the table header’s context menu before enabling Show with sub-pages. Retain fold, order, navigation, and persistence checks."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/phone-bar.ts",
+      "to": [
+        "tests/browser/phone-bar.ts"
+      ],
+      "note": "Wait for finite sheet animations to settle, including cancellation. Narrow browser elements or animation effects at runtime."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/record-over.spec.ts",
+      "to": [
+        "tests/browser/record-over.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/record-own-values.spec.ts",
+      "to": [
+        "tests/browser/record-own-values.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod, name the supported record cells."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/record-templates-at-new.spec.ts",
+      "to": [
+        "tests/browser/record-templates-at-new.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper. Use the desktop template button’s accessible name while retaining both default-template and one-off creation checks."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/security-incidents.spec.ts",
+      "to": [
+        "tests/browser/security-incidents.spec.ts"
+      ],
+      "note": "Click after the input microtask and advance the test clock past the pending search debounce."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/settings-unsaved.spec.ts",
+      "to": [
+        "tests/browser/settings-unsaved.spec.ts"
+      ],
+      "note": "Parse submitted JSON and compare the last request against the full expected payload. Use the shared Playwright timeout and keep the scenario assertions. Assert the branded app template title before and after discarding a custom heading."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/sidebar-folds-devices.spec.ts",
+      "to": [
+        "tests/browser/sidebar-folds-devices.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/tab-sets.spec.ts",
+      "to": [
+        "tests/browser/tab-sets.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, narrow browser elements or animation effects at runtime, parse the response fields under test with Zod."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/toggle-undo.spec.ts",
+      "to": [
+        "tests/browser/toggle-undo.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, parse the response fields under test with Zod. Use the fixed toolbar fixture in both title undo and redo cases so the toolbar is visible and the prior preference restored."
+    },
+    {
+      "names": [],
+      "from": "tests/browser/unsaved-dialogs.spec.ts",
+      "to": [
+        "tests/browser/unsaved-dialogs.spec.ts"
+      ],
+      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields. Choose a relation in the type picker to test draft cancellation from the full property dialog."
+    },
+    {
+      "from": "tests/browser/dialog-focus.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/dialog-focus.spec.ts"
+      ],
+      "note": "Only pass the optional parent key when the fixture specifies it. Retain each command’s inferred fields, validate created IDs with the shared helper, narrow browser elements or animation effects at runtime. The desktop view settings now use a nonmodal panel. Exercise the New page modal through its Shift shortcut and keep keyboard, pointer, reduced motion, and missing-opener focus checks."
+    },
+    {
+      "from": "tests/browser/library-in-page.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/library-in-page.spec.ts"
+      ],
+      "note": "Only pass the optional parent key when the fixture specifies it. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "from": "tests/browser/checklist-property.spec.ts",
+      "to": [
+        "tests/browser/checklist-property.spec.ts"
+      ],
+      "names": [],
+      "note": "Retain each command’s inferred fields, parse the response fields under test with Zod."
+    },
+    {
+      "from": "tests/browser/keyboard-rotate.spec.ts",
+      "to": [
+        "tests/browser/keyboard-rotate.spec.ts"
+      ],
+      "names": [],
+      "note": "Retain each command’s inferred fields."
+    },
+    {
+      "from": "tests/browser/page-graph-places.spec.ts",
+      "to": [
+        "tests/browser/page-graph-places.spec.ts"
+      ],
+      "names": [],
+      "note": "Retain each command’s inferred fields, parse the response fields under test with Zod."
+    },
+    {
+      "from": "tests/browser/page-relation-properties.spec.ts",
+      "to": [
+        "tests/browser/page-relation-properties.spec.ts"
+      ],
+      "names": [],
+      "note": "Retain each command’s inferred fields, validate created IDs with the shared helper. Open the new property dialog directly when there are no addable properties and through the menu otherwise."
+    },
+    {
+      "from": "tests/browser/record-add-property.spec.ts",
+      "to": [
+        "tests/browser/record-add-property.spec.ts"
+      ],
+      "names": [],
+      "note": "Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
+    },
+    {
+      "from": "tests/browser/space-parent.spec.ts",
+      "to": [
+        "tests/browser/space-parent.spec.ts"
+      ],
+      "names": [],
+      "note": "Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod."
     }
   ]
 }

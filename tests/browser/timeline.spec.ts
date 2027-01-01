@@ -431,8 +431,9 @@ test("a period changed by someone else while its dialog is open is not overwritt
     const timeline = page.getByRole("region", { name: "Timeline", exact: true });
     await timeline.getByRole("button", { name: "Zeitraum für Plan bearbeiten", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Zeitraum bearbeiten", exact: true });
-    await dialog.getByLabel("Beginn", { exact: true }).fill("2026-09-27");
-    await dialog.getByLabel("Ende", { exact: true }).fill("2026-09-29");
+    const { start, end } = await dateFields(dialog);
+    await start.fill("2026-09-27");
+    await end.fill("2026-09-29");
     const row = (await f.read()).rows.find((r: any) => r.id === f.a.id);
     await f.command({ action: "row.update", pageId: f.source.id, rowId: f.a.id, version: row.version, cells: { start: "2026-09-24", end: "2026-09-25" } });
     // The other change is on the screen before this one is saved.
@@ -441,7 +442,8 @@ test("a period changed by someone else while its dialog is open is not overwritt
     await save.click();
     await expect(dialog.getByRole("alert")).toContainText("inzwischen geändert");
     expect(await dates()).toEqual(["2026-09-24", "2026-09-25"]);
-    await expect(dialog.getByLabel("Beginn", { exact: true })).toHaveValue("2026-09-27");
+    await expect(start).toHaveValue("2026-09-27");
+    await expect(end).toHaveValue("2026-09-29");
     // Knowing that, it goes over it.
     await save.click();
     await expect(dialog).toHaveCount(0);

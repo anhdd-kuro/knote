@@ -202,7 +202,7 @@ test("the style bar leaves elements near the board's edges free in small windows
   const tag = Date.now();
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const r = await page.request.post("/api/command", { headers: { origin }, data });
     expect(r.ok(), await r.text()).toBe(true);
     return r.json();
@@ -212,16 +212,16 @@ test("the style bar leaves elements near the board's edges free in small windows
   const ydoc = new Y.Doc();
   Y.applyUpdate(ydoc, Buffer.from(data.whiteboard.state, "base64"));
   const before = Y.encodeStateVector(ydoc);
-  const add = (props: Record<string, unknown>) => {
+  const add = (props: Record<string, JsonValue | undefined>) => {
     const map = new Y.Map<unknown>();
     for (const [k, v] of Object.entries(props)) map.set(k, v);
     ydoc.getMap("items").set(randomUUID(), map);
   };
   add({ type: "text", x: 2000, y: 0, w: 180, h: 32, z: 1, text: "Rechts oben", fontSize: 16 });
   add({ type: "sticky", x: 0, y: 0, w: 160, h: 160, z: 2, text: "Zettel" });
-  // Turned by a quarter: drawn from y = 910 to 1130, 40 px wide around x = 110.
-  add({ type: "shape", shape: "rectangle", x: 0, y: 1000, w: 220, h: 40, rotation: 90, z: 3, text: "Gedreht", fill: "#ffffff", stroke: "#1f2937", strokeWidth: 2 });
-  add({ type: "shape", shape: "rectangle", x: 0, y: 3000, w: 100, h: 400, z: 4, text: "Hoch", fill: "#ffffff", stroke: "#1f2937", strokeWidth: 2 });
+  // The default figure is a rectangle. Turned by a quarter: drawn from y = 910 to 1130, 40 px wide around x = 110.
+  add({ type: "shape", x: 0, y: 1000, w: 220, h: 40, rotation: 90, z: 3, text: "Gedreht", fill: "#ffffff", stroke: "#1f2937", strokeWidth: 2 });
+  add({ type: "shape", x: 0, y: 3000, w: 100, h: 400, z: 4, text: "Hoch", fill: "#ffffff", stroke: "#1f2937", strokeWidth: 2 });
   await command({
     action: "whiteboard.sync",
     pageId: board.id,

@@ -52,7 +52,7 @@ test("a page one may only read offers no action that would be refused", async ({
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return await response.json();
@@ -62,7 +62,7 @@ test("a page one may only read offers no action that would be refused", async ({
   await command({ action: "grant.set", resourceId: id, userId: boot.user.id, role: "viewer" });
   await page.goto(`/#page=${id}`);
   await expect(page.getByRole("button", { name: "Seitenaktionen", exact: true })).toBeVisible({ timeout: 30_000 });
-  const changes = /^(Umbenennen|Verschieben|Duplizieren|Darstellung|Icon ändern|Unterseite hinzufügen|Archivieren|In den Papierkorb)/;
+  const changes = /^(Umbenennen|Verschieben|Duplizieren|Icon ändern|Unterseite hinzufügen|Archivieren|In den Papierkorb)/;
   const nothingChanges = async () => {
     const link = page.getByRole("menuitem", { name: "Link kopieren", exact: true });
     const more = page.getByRole("menuitem", { name: /^Mehr( …)?$/ });
@@ -79,10 +79,19 @@ test("a page one may only read offers no action that would be refused", async ({
     await expect(page.getByRole("menuitemcheckbox", { name: "Schreibgeschützt" })).toHaveCount(0);
   };
   await page.getByRole("button", { name: "Seitenaktionen", exact: true }).click();
+  // The top bar keeps device preferences. Nothing in this level may write to the page.
+  await menuLevel(page, "Darstellung & Layout");
+  await expect(page.getByRole("menuitemcheckbox", { name: "Kleine Schrift" })).toBeEnabled();
+  await expect(page.getByRole("menu").getByText("Schriftart", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitemcheckbox", { name: /^(Standard|Serif|Mono|Volle Breite|Beschriftungen nummerieren)/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: changes })).toHaveCount(0);
+  if (phoneTopBar(page)) await page.getByRole("menuitem", { name: "Zurück", exact: true }).click();
+  else await page.keyboard.press("ArrowLeft");
   await nothingChanges();
   if (info.project.name !== "desktop") return;
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await page.locator(`aside.sidebar [data-tree-id="${id}"]`).click({ button: "right" });
   await nothingChanges();
+  await expect(page.getByRole("menuitem", { name: /^Darstellung/ })).toHaveCount(0);
 });

@@ -120,13 +120,13 @@ test("/Clip on a page inserts a clip block that stays one after reloading", asyn
 
 test("a recorder closed while the browser still asks for the camera leaves nothing on", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Same recorder on phones.");
-  test.setTimeout(120_000);
   // The camera is allowed only when the spec says so.
   await page.addInitScript(() => {
     const media = navigator.mediaDevices;
     if (!media) return;
     const real = media.getUserMedia.bind(media);
-    const held = { grant: null as (() => void) | null, tracks: [] as MediaStreamTrack[] };
+    type PendingCapture = { grant: (() => void) | null; tracks: MediaStreamTrack[] };
+    const held: PendingCapture = { grant: null, tracks: [] };
     Object.assign(window, { held });
     media.getUserMedia = async (wanted) => {
       await new Promise<void>((resolve) => (held.grant = resolve));
@@ -143,10 +143,15 @@ test("a recorder closed while the browser still asks for the camera leaves nothi
   await page.getByRole("button", { name: "Clip aufnehmen" }).click({ timeout: 60_000 });
   const dialog = page.getByRole("dialog", { name: "Clip aufnehmen" });
   await dialog.getByRole("button", { name: "Aufnahme starten" }).click();
-  type Held = { held: { grant: (() => void) | null; tracks: MediaStreamTrack[] } };
-  await expect.poll(() => page.evaluate(() => !!(window as unknown as Held).held.grant)).toBe(true);
+  const held = await page.evaluateHandle(() => {
+    const w: Window & { held?: { grant: (() => void) | null; tracks: MediaStreamTrack[] } } = window;
+    if (!w.held) throw new Error("Missing camera permission fixture");
+    return w.held;
+  });
+  await expect.poll(() => held.evaluate((request) => !!request.grant)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await page.evaluate(() => (window as unknown as Held).held.grant!());
-  await expect.poll(() => page.evaluate(() => (window as unknown as Held).held.tracks.map((track) => track.readyState)), { timeout: 15_000 }).toEqual(["ended", "ended"]);
+  await held.evaluate((request) => request.grant!());
+  await expect.poll(() => held.evaluate((request) => request.tracks.map((track) => track.readyState)), { timeout: 15_000 }).toEqual(["ended", "ended"]);
+  await held.dispose();
 });

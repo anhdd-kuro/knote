@@ -737,7 +737,7 @@ test("phones: tool options close by tapping, a tap on the board deselects, one r
   expect(small).toBe(0);
   // The colours are circles; what takes the finger around them is larger.
   const reach = await styleBar.locator(".wb-swatch, .wb-own-color-button").evaluateAll((buttons) =>
-    buttons.filter((b) => (b as HTMLElement).offsetParent).map((b) => parseFloat(getComputedStyle(b, "::after").height)),
+    buttons.filter((b) => b instanceof HTMLElement && b.offsetParent).map((b) => parseFloat(getComputedStyle(b, "::after").height)),
   );
   expect(reach.length).toBeGreaterThan(0);
   expect(Math.min(...reach)).toBeGreaterThanOrEqual(44);

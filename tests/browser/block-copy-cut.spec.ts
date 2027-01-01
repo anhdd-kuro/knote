@@ -181,11 +181,11 @@ test("text selected across a list keeps its markers in plain text (#1949)", asyn
   const editor = page.getByLabel("Dokumentinhalt", { exact: true });
   await expect(editor.getByText("Vier")).toBeVisible({ timeout: 20_000 });
   await editor.getByText("Alpha").click();
-  await page.keyboard.press("Home");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
   const last = (await editor.getByText("Vier").boundingBox())!;
   await page.keyboard.down("Shift");
   await page.mouse.click(last.x + last.width - 1, last.y + last.height / 2);
-  await page.keyboard.press("End");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
   await page.keyboard.up("Shift");
   await page.keyboard.press("ControlOrMeta+c");
   await expect.poll(async () => (await clipboard(page)).text.replace(/\r\n/g, "\n")).toBe("Alpha\n\nBravo:\n\n- Eins\n- Zwei\n\n1. Drei\n2. Vier");

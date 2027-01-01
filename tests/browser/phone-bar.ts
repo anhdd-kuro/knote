@@ -32,14 +32,14 @@ export async function press(target: Locator) {
 export async function arrived(sheet: Locator) {
   await sheet.waitFor();
   await sheet.evaluate((el) =>
-    Promise.all(
+    Promise.allSettled(
       document
         .getAnimations()
         .filter((a) => {
-          const moved = (a.effect as KeyframeEffect | null)?.target;
+          const moved = a.effect instanceof KeyframeEffect ? a.effect.target : null;
           return moved && (moved.contains(el) || el.contains(moved)) && Number.isFinite(a.effect!.getComputedTiming().endTime);
         })
-        .map((a) => a.finished.catch(() => {})),
+        .map((a) => a.finished),
     ),
   );
   return sheet;

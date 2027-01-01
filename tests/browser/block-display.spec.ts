@@ -59,7 +59,6 @@ async function display(page: Page, now: string, next: string) {
 }
 
 test("a PDF with all its pages: ten at first, the rest on request, drawn only near the screen", async ({ page, browser }, info) => {
-  test.setTimeout(120_000);
   const desktop = info.project.name === "desktop";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -101,13 +100,14 @@ test("a PDF with all its pages: ten at first, the rest on request, drawn only ne
   // A page opens the viewer there.
   await pages.nth(23).click();
   const viewer = page.getByRole("dialog", { name: "Flipcharts.pdf" });
-  await expect(viewer.locator(".pdf-viewer-pages")).toHaveText("Seite 24 von 24", { timeout: 15_000 });
+  const pageCount = viewer.locator("header").getByText(/^Seite \d+ von \d+$/);
+  await expect(pageCount).toHaveText("Seite 24 von 24", { timeout: 15_000 });
   // Scrolled by hand as well, though the last page cannot reach the top.
   const area = viewer.locator(".pdf-viewer-pages-area");
   await area.evaluate((el) => el.scrollTo({ top: 0 }));
-  await expect(viewer.locator(".pdf-viewer-pages")).toHaveText("Seite 1 von 24");
+  await expect(pageCount).toHaveText("Seite 1 von 24");
   await area.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-  await expect(viewer.locator(".pdf-viewer-pages")).toHaveText("Seite 24 von 24");
+  await expect(pageCount).toHaveText("Seite 24 von 24");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 

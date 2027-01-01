@@ -107,7 +107,6 @@ test("a record's toolbar docks at the bottom of the screen while one writes, and
 // iOS moves the visible area down the page to show the caret: the record's bar
 // went out of view and its content lay under the clock.
 test("a record's bar stays at the top of what is visible while one writes on an iPhone", async ({ page }) => {
-  test.setTimeout(120_000);
   await fakeIosKeyboard(page);
   const { dialog, editor } = await recordWithContent(page);
   await editor.tap();
@@ -121,7 +120,7 @@ test("a record's bar stays at the top of what is visible while one writes on an 
     .poll(async () => {
       const line = await editor.evaluate((el) => {
         const node = window.getSelection()!.focusNode!;
-        const at = (node.nodeType === 1 ? (node as Element) : node.parentElement!).closest("p") ?? el;
+        const at = (node instanceof Element ? node : node.parentElement!).closest("p") ?? el;
         const r = at.getBoundingClientRect();
         return { top: r.top, bottom: r.bottom };
       });
@@ -133,7 +132,6 @@ test("a record's bar stays at the top of what is visible while one writes on an 
 });
 
 test("the page's bar stays over the comments while one writes one on an iPhone", async ({ page }) => {
-  test.setTimeout(120_000);
   await fakeIosKeyboard(page);
   const boot = await signIn(page);
   const doc = await command(page, { action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Notiz ${Date.now()}`, kind: "document" });

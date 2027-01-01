@@ -227,7 +227,6 @@ test("two people edit an encrypted page live; the server stores ciphertext only"
 
 test("a new passphrase is typed twice, a new recovery key counts only once it is stored", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop", "One run covers it.");
-  test.setTimeout(120000);
   const dir = dataDir();
   await (await browser.newContext()).request.get(`${origin}/api/bootstrap`);
   const db = new DatabaseSync(join(dir, "flowplan.sqlite"));
@@ -242,7 +241,7 @@ test("a new passphrase is typed twice, a new recovery key counts only once it is
   await page.goto(`${origin}/#settings/account`);
   await page.getByRole("button", { name: "Verschlüsselung einrichten" }).click();
   await setUpKeys(page, "dora ihr langer satz");
-  const keys = () => db.prepare("SELECT wrapped_private AS passphrase, recovery_wrapped AS recovery FROM e2ee_identities WHERE user_id=?").get(dora.id) as { passphrase: string; recovery: string };
+  const keys = () => z.object({ passphrase: z.string(), recovery: z.string() }).parse(db.prepare("SELECT wrapped_private AS passphrase, recovery_wrapped AS recovery FROM e2ee_identities WHERE user_id=?").get(dora.id));
   const before = keys();
 
   // A slip in the second field changes nothing.
@@ -304,7 +303,8 @@ test("a folder of an encrypted space holds files the server cannot read", async 
   page.on("pageerror", (e) => errors.push(e.message));
   // Addresses of decrypted files, and which of them were released.
   await page.addInitScript(() => {
-    const seen = { made: [] as string[], released: [] as string[] };
+    type ObjectUrls = { made: string[]; released: string[] };
+    const seen: ObjectUrls = { made: [], released: [] };
     Object.assign(window, { __blobs: seen });
     const make = URL.createObjectURL.bind(URL),
       release = URL.revokeObjectURL.bind(URL);
@@ -371,7 +371,7 @@ test("a folder of an encrypted space holds files the server cannot read", async 
   await page.getByTestId("folder-upload-input").setInputFiles({ name: "Vertrag.pdf", mimeType: "application/pdf", buffer: samplePdf(["Seite eins", "Seite zwei"]) });
   const contract = entry("Vertrag.pdf").getByRole("button", { name: "Vertrag.pdf", exact: true });
   await expect(contract).toBeVisible({ timeout: 20000 });
-  const { id: fileId } = db.prepare("SELECT id FROM files WHERE page_id=?").get(pdfs) as { id: string };
+  const { id: fileId } = z.object({ id: z.string() }).parse(db.prepare("SELECT id FROM files WHERE page_id=?").get(pdfs));
   const calls: string[] = [];
   const called = (request: { url(): string; method(): string }) => {
     const { pathname } = new URL(request.url());
@@ -385,25 +385,30 @@ test("a folder of an encrypted space holds files the server cannot read", async 
   for (const hidden of ["Anmerken", "Lernkarten erstellen", "Umbenennen", "Versionen"]) await expect(viewer.getByRole("button", { name: hidden })).toHaveCount(0);
   const address = await viewer.getByRole("link", { name: "Herunterladen" }).getAttribute("href");
   expect(address).toMatch(/^blob:/);
-  const released = () => page.evaluate((url) => (window as unknown as { __blobs: { released: string[] } }).__blobs.released.includes(url!), address);
-  expect(await released()).toBe(false);
+  const released = (address: string | null) => page.evaluate((url) => {
+    const w: Window & { __blobs?: { released: string[] } } = window;
+    if (!w.__blobs || !url) throw new Error("Missing local PDF URL or release tracker");
+    return w.__blobs.released.includes(url);
+  }, address);
+  expect(await released(address)).toBe(false);
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
-  await expect.poll(released).toBe(true);
+  await expect.poll(() => released(address)).toBe(true);
   // Only the ciphertext was fetched.
   expect(calls).toEqual([`GET /api/files/${fileId}`]);
   // Locked while a PDF is open: the viewer goes, and so does its address.
   await contract.click();
   await expect(viewer.getByText("Seite 1 von 2")).toBeVisible({ timeout: 20000 });
   const second = await viewer.getByRole("link", { name: "Herunterladen" }).getAttribute("href");
-  await page.evaluate(() => {
+  const clock = await page.evaluateHandle(() => {
     const now = Date.now;
-    Object.assign(window, { __clock: () => (Date.now = now) });
     Date.now = () => now() + 7 * 86_400_000;
+    return { restore: () => { Date.now = now; } };
   });
   await expect(viewer).toHaveCount(0, { timeout: 30_000 });
-  await expect.poll(() => page.evaluate((url) => (window as unknown as { __blobs: { released: string[] } }).__blobs.released.includes(url!), second)).toBe(true);
-  await page.evaluate(() => (window as unknown as { __clock: () => void }).__clock());
+  await expect.poll(() => released(second)).toBe(true);
+  await clock.evaluate((time) => time.restore());
+  await clock.dispose();
   await page.locator(".e2ee-gate").getByRole("button", { name: "Entsperren" }).click();
   const unlock = page.getByRole("dialog", { name: "Verschlüsselte Bereiche entsperren" });
   await unlock.getByLabel("Passphrase").fill("carla ihr langer satz");

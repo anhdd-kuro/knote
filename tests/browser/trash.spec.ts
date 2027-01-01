@@ -99,14 +99,14 @@ test("trash: a restored page is named and opened, a record asks before it is gon
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const cmd = async (data: Record<string, unknown>) => {
+  const cmd = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   await cmd({ action: "profile.onboarded" });
   const tag = `${testInfo.project.name}${Date.now()}`;
-  const create = async (title: string, kind = "document") => (await cmd({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind })).id as string;
+  const create = async (title: string, kind = "document") => createdResult(await cmd({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind })).id;
   const page1 = await create(`Zurück ${tag}`);
   const other = await create(`Bleibt ${tag}`);
   const db = await create(`Kontakte ${tag}`, "database");

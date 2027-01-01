@@ -335,6 +335,8 @@ test("board swimlanes group cards by a second property and move them across both
     .getByRole("button", { name: "Swimlane Web einklappen", exact: true })
     .click();
   await expect(web.locator(".record-card")).toHaveCount(0);
+  // The view folds immediately. Wait for the saved setting before reloading.
+  await expect.poll(async () => (await read()).database.views[0].groupSettings?.collapsed).toHaveLength(1);
   await page.reload();
   await expect(
     web.getByRole("button", { name: "Swimlane Web ausklappen", exact: true }),

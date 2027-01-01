@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Editor } from "@tiptap/core";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -369,10 +370,11 @@ test("the summary's tasks notify their people only after “Zuständige benachri
 
 test("a recording to upload waits for the consent, then uploads; no recording starts", async ({ page }) => {
   const { block } = await openMeeting(page, { settings: { consentRequired: true } });
-  const sent: { path: string; body: Record<string, unknown> | null }[] = [];
+  const requestBody = z.record(z.string(), z.json());
+  const sent: { path: string; body: z.infer<typeof requestBody> | null }[] = [];
   await page.route(/\/api\/meetings\/[0-9a-f-]{36}\/(start|chunk|finish)/, async (r) => {
     const path = new URL(r.request().url()).pathname.split("/").pop()!;
-    sent.push({ path, body: path === "chunk" ? null : r.request().postDataJSON() });
+    sent.push({ path, body: path === "chunk" ? null : requestBody.parse(r.request().postDataJSON()) });
     await r.fulfill({ json: { session: 2 } });
   });
   await block.locator('input[type="file"]').setInputFiles({ name: "termin.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("no real sound") });

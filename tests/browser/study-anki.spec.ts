@@ -139,7 +139,6 @@ test("sub-decks as databases of their own, nested below the top-level deck", asy
 });
 
 test("closing the Anki window lets the import go on, and a message says how it ended", async ({ page }, info) => {
-  test.setTimeout(120_000);
   await signedIn(page);
   const { ankiPackage, sampleFixture } = await import("../helpers/anki.fixture");
   const fixture = sampleFixture();

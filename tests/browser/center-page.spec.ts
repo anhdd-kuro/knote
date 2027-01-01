@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
+import { pageOpenSchema } from "../../modules/database-model/page-open-pref";
 import { createdResult } from "../helpers/created-result";
 import { animationsDone } from "./frame-signals";
-import { menuLevel } from "./page-top-bar";
 
 // A page in the middle (#859, modules/app-shell/ui/center-page.tsx): right-click on a
 // page of a sub-space's overview → "In der Mitte öffnen" → a large window
@@ -25,7 +25,7 @@ async function setup(page: Page) {
     return response.json();
   };
   await command({ action: "profile.onboarded" });
-  return { boot, command };
+  return { boot, command, previousPageOpen: pageOpenSchema.parse(boot.pageOpen) };
 }
 async function shoot(page: Page, name: string, project: string) {
   if (!shots) return;
@@ -42,7 +42,7 @@ test("right-click → in the middle: edit, close, saved; open full; Escape retur
   const mobile = info.project.name === "mobile";
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const { boot, command } = await setup(page);
+  const { boot, command, previousPageOpen } = await setup(page);
   const tag = `${info.project.name}${Date.now()}`;
   const parent = createdResult(await command({ action: "space.create", workspaceId: boot.workspace.id, name: `Firma ${tag}` })).id;
   const sub = createdResult(await command({ action: "space.create", workspaceId: boot.workspace.id, name: `Nachschlagen ${tag}`, parentId: parent })).id;
@@ -106,26 +106,29 @@ test("right-click → in the middle: edit, close, saved; open full; Escape retur
 
   // The person's choice: a plain click (or Enter) in the overview opens it
   // in the middle; Escape closes it and the focus is back on the entry.
-  await command({ action: "profile.pageOpen", pageOpen: "center" });
-  await page.goto(`/#space/${sub}`);
-  await page.reload();
-  await expect(entry).toBeVisible({ timeout: 60_000 });
-  await entry.focus();
-  await page.keyboard.press("Enter");
-  await expect(dialog).toBeVisible();
-  // The overview stays underneath (hidden from screen readers meanwhile).
-  await expect(page.locator("h1", { hasText: `Nachschlagen ${tag}` })).toBeAttached();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(entry).toBeFocused();
-  // A reload keeps the page in the middle.
-  await entry.click();
-  await expect(dialog).toBeVisible();
-  await page.reload();
-  await expect(dialog).toBeVisible({ timeout: 60_000 });
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await command({ action: "profile.pageOpen", pageOpen: "full" });
+  try {
+    await command({ action: "profile.pageOpen", pageOpen: "center" });
+    await page.goto(`/#space/${sub}`);
+    await page.reload();
+    await expect(entry).toBeVisible({ timeout: 60_000 });
+    await entry.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    // The overview stays underneath (hidden from screen readers meanwhile).
+    await expect(page.locator("h1", { hasText: `Nachschlagen ${tag}` })).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(entry).toBeFocused();
+    // A reload keeps the page in the middle.
+    await entry.click();
+    await expect(dialog).toBeVisible();
+    await page.reload();
+    await expect(dialog).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await command({ action: "profile.pageOpen", pageOpen: previousPageOpen });
+  }
   expect(errors).toEqual([]);
 });
 
@@ -133,7 +136,7 @@ test("“In der Mitte” as the default: a click in a database view opens the re
   test.skip(info.project.name !== "desktop", "The table's rows and the side panel are tried on a wide window.");
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const { boot, command } = await setup(page);
+  const { boot, command, previousPageOpen } = await setup(page);
   const tag = `${info.project.name}${Date.now()}`;
   const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Projekte ${tag}`, kind: "database" })).id;
   // The view opens records as a page of their own.
@@ -147,49 +150,49 @@ test("“In der Mitte” as the default: a click in a database view opens the re
   });
   const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: `Angebot ${tag}` } })).id;
 
-  await command({ action: "profile.pageOpen", pageOpen: "full" });
-  // The settings row.
-  await page.goto("/#settings/appearance/page-open");
-  // Exact: "Seiten öffnen zum" (#938, edit or read) is a row of its own.
-  const group = page.getByRole("radiogroup", { name: "Seiten öffnen", exact: true });
-  await expect(group).toBeVisible({ timeout: 60_000 });
-  await expect(group.getByRole("radio", { name: "Ganz" })).toBeChecked();
-  await group.getByText("In der Mitte").click();
-  await expect(group.getByRole("radio", { name: "In der Mitte" })).toBeChecked();
-  await expect.poll(async () => (await (await page.request.get("/api/bootstrap")).json()).pageOpen).toBe("center");
-  await group.scrollIntoViewIfNeeded();
-  await shoot(page, "center-setting", info.project.name);
+  try {
+    await command({ action: "profile.pageOpen", pageOpen: "full" });
+    // The settings row.
+    await page.goto("/#settings/appearance/page-open");
+    // Exact: "Seiten öffnen zum" (#938, edit or read) is a row of its own.
+    const group = page.getByRole("radiogroup", { name: "Seiten öffnen", exact: true });
+    await expect(group).toBeVisible({ timeout: 60_000 });
+    await expect(group.getByRole("radio", { name: "Ganz" })).toBeChecked();
+    await group.getByText("In der Mitte").click();
+    await expect(group.getByRole("radio", { name: "In der Mitte" })).toBeChecked();
+    await expect.poll(async () => (await (await page.request.get("/api/bootstrap")).json()).pageOpen).toBe("center");
+    await group.scrollIntoViewIfNeeded();
+    await shoot(page, "center-setting", info.project.name);
 
-  await page.goto(`/#page=${db}`);
-  const record = page.locator(`[data-row-id="${row}"]`).first();
-  await expect(record).toBeVisible({ timeout: 60_000 });
-  await record.locator(".row-title-link, .row-open").first().click();
-  const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
-  await expect(dialog).toBeVisible();
-  await expect(page.locator(".record-page")).toHaveCount(0);
-  // "Daneben öffnen" in its head: the record beside the view.
-  await dialog.getByRole("button", { name: "Ansichtsmodus wechseln" }).click();
-  await page.getByRole("menuitemradio", { name: "Seitenvorschau" }).click();
-  await expect(page.locator(".modal-side, .side-panel").first()).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".modal-side, .side-panel")).toHaveCount(0);
+    await page.goto(`/#page=${db}`);
+    const record = page.locator(`[data-row-id="${row}"]`).first();
+    await expect(record).toBeVisible({ timeout: 60_000 });
+    await record.locator(".row-title-link, .row-open").first().click();
+    const dialog = page.getByRole("dialog", { name: /^Eintrag „/ });
+    await expect(dialog).toBeVisible();
+    await expect(page.locator(".record-page")).toHaveCount(0);
+    // "Daneben öffnen" in its head: the record beside the view.
+    await dialog.getByRole("button", { name: "Ansichtsmodus wechseln" }).click();
+    await page.getByRole("menuitemradio", { name: "Seitenvorschau" }).click();
+    await expect(page.locator(".modal-side, .side-panel").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".modal-side, .side-panel")).toHaveCount(0);
 
-  // Right-click on the record: the three ways.
-  await record.click({ button: "right" });
-  await expect(page.getByRole("menu", { name: "Eintrag" }).getByRole("menuitem").first()).toHaveText("Öffnen");
-  await menuLevel(page, "Öffnen");
-  const menu = page.getByRole("menu", { name: "Öffnen" });
-  // As in Notion, the three ways stand under "Öffnen in", the menu's
-  // second entry after the favourite.
-  await menu.getByRole("menuitem", { name: "Öffnen in" }).click();
-  const ways = page.getByRole("menu", { name: "Öffnen in" });
-  await expect(ways.getByRole("menuitem").first()).toHaveText("In der Mitte öffnen");
-  await expect(ways.getByRole("menuitem", { name: "Daneben öffnen" })).toBeVisible();
-  await expect(ways.getByRole("menuitem", { name: "Ganz öffnen" })).toBeVisible();
-  await shoot(page, "center-record-menu", info.project.name);
-  await ways.getByRole("menuitem", { name: "Ganz öffnen" }).click();
-  await expect(page).toHaveURL(new RegExp(`#page=${db}&row=${row}&full=1$`));
-  await expect(page.locator(".record-page")).toBeVisible();
-  await command({ action: "profile.pageOpen", pageOpen: "full" });
+    // Right-click on the record: the three ways.
+    await record.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Eintrag" });
+    await expect(menu.getByRole("menuitem").first()).toHaveText("Zu Favoriten");
+    await menu.getByRole("menuitem", { name: "Öffnen in" }).click();
+    const ways = page.getByRole("menu", { name: "Öffnen in" });
+    await expect(ways.getByRole("menuitem").first()).toHaveText("In der Mitte öffnen");
+    await expect(ways.getByRole("menuitem", { name: "Daneben öffnen" })).toBeVisible();
+    await expect(ways.getByRole("menuitem", { name: "Ganz öffnen" })).toBeVisible();
+    await shoot(page, "center-record-menu", info.project.name);
+    await ways.getByRole("menuitem", { name: "Ganz öffnen" }).click();
+    await expect(page).toHaveURL(new RegExp(`#page=${db}&row=${row}&full=1$`));
+    await expect(page.locator(".record-page")).toBeVisible();
+  } finally {
+    await command({ action: "profile.pageOpen", pageOpen: previousPageOpen });
+  }
   expect(errors).toEqual([]);
 });

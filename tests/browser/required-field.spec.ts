@@ -123,7 +123,6 @@ test("board grouped by a required status: no empty column once every record has 
 });
 
 test("required only under conditions: set in the settings, marked and refused only there", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const { db, command, read } = await setup(page, `Pflicht wenn ${info.project.name} ${Date.now()}`);
   await command({
     action: "database.update",
@@ -141,7 +140,9 @@ test("required only under conditions: set in the settings, marked and refused on
   await open(page, db.id);
   const table = page.locator(".data-table");
   await table.locator("thead").getByRole("button", { name: /^\W*Notiz$/ }).click();
+  await page.getByRole("menuitem", { name: "Eigenschaft bearbeiten", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Eigenschaft bearbeiten" });
+  await expect(dialog).toBeVisible();
   // Without the switch there is nothing to narrow down.
   await expect(dialog.getByRole("button", { name: "Nur wenn …" })).toHaveCount(0);
   await dialog.getByRole("switch", { name: "Darf nicht leer sein" }).check();

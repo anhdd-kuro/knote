@@ -382,7 +382,6 @@ test("a slide dragged above the first one in a single move goes there", async ({
 
 test("on a phone Delete slide is in view beside the scrolling tools", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Phones only.");
-  test.setTimeout(90_000);
   const { tidy } = await made(page, "Folie weg");
   await twoSlides(page);
   // Nothing on the slide is chosen: the bar is the slide's.

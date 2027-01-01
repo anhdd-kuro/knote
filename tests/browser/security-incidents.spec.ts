@@ -113,9 +113,9 @@ test("incidents: search, filters, pages of 20 and a deep link past the first pag
 
   // "Alle erledigt" asks in the app's own dialog, not in the browser's.
   const native: string[] = [];
-  page.on("dialog", (dialog) => {
+  page.on("dialog", async (dialog) => {
     native.push(dialog.message());
-    void dialog.dismiss();
+    await dialog.dismiss();
   });
   await section.getByRole("button", { name: "Alle erledigt" }).click();
   const ask = page.getByRole("alertdialog", { name: "Alle offenen Vorfälle als erledigt markieren?" });
@@ -137,6 +137,7 @@ test("incidents: a filter right after typing stays, and an empty list fills by i
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "FLOWPLAN_DATA_DIR of the test server is required.");
   test.skip(testInfo.project.name !== "desktop", "Once is enough.");
   const { token, marker } = seed();
+  await page.clock.install();
   await signIn(page, token);
   await page.goto(`${origin}/#settings/instance/threats/incidents`);
   const section = page.locator("#incidents");
@@ -149,12 +150,14 @@ test("incidents: a filter right after typing stays, and an empty list fills by i
   await search.evaluate(async (input, value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    await new Promise((done) => setTimeout(done, 50));
+    // React commits this input event before the next microtask.
+    await Promise.resolve();
     [...document.querySelectorAll<HTMLButtonElement>("#incidents .segmented button")].find((b) => b.textContent!.startsWith("Offen"))!.click();
   }, marker);
   await expect(openOnly).toHaveAttribute("aria-pressed", "true");
   await expect(count).toHaveText("2 von 2");
-  await page.waitForTimeout(600);
+  // Advance past the debounced search, so it can no longer reset the filter.
+  await page.clock.runFor(600);
   await expect(openOnly).toHaveAttribute("aria-pressed", "true");
   await expect(count).toHaveText("2 von 2");
 

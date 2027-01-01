@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -20,7 +22,7 @@ async function setup(page: Page) {
   db.close();
   const cookie = { name: "flowplan_session", value: token, url: origin, httpOnly: true, sameSite: "Lax" as const };
   await page.context().addCookies([cookie]);
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -28,9 +30,9 @@ async function setup(page: Page) {
   await command({ action: "workspace.create", name: "Tab-Sets" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const create = async (title: string) =>
-    (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document" })).id as string;
-  const names = async () => ((await (await page.request.get("/api/bootstrap")).json()).tabSets as { name: string }[]).map((s) => s.name).sort();
-  return { a: await create("Seite A"), b: await create("Seite B"), c: await create("Seite C"), d: await create("Seite D"), command, names, cookie, workspaceId: boot.workspace.id as string };
+    createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title, kind: "document" })).id;
+  const names = async () => z.array(z.object({ name: z.string() })).parse((await (await page.request.get("/api/bootstrap")).json()).tabSets).map((s) => s.name).sort();
+  return { a: await create("Seite A"), b: await create("Seite B"), c: await create("Seite C"), d: await create("Seite D"), command, names, cookie, workspaceId: z.string().parse(boot.workspace.id) };
 }
 
 const tree = (page: Page, id: string) => page.locator(`.page-nav[data-page-id="${id}"] .page-nav-title`).first();
@@ -49,7 +51,9 @@ async function name(page: Page, text: string, confirm: string) {
   await expect(page.getByRole("textbox", { name: "Name des Tab-Sets:" })).toHaveCount(0);
 }
 async function search(page: Page, text: string) {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByLabel("Suchen oder Befehl").fill(`>${text}`);
   await expect(page.getByRole("option", { name: text }).first()).toBeVisible();
@@ -59,7 +63,6 @@ async function search(page: Page, text: string) {
 test("tab sets: save, switch with undo, update, rename, delete, another device", async ({ page, browser }, info) => {
   test.skip(info.project.name !== "desktop", "Tabs are for tablets and computers; phones are tested below.");
   test.skip(!process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
-  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const { a, b, c, d, names, cookie } = await setup(page);

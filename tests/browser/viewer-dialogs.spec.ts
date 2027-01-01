@@ -230,12 +230,11 @@ test("PDF viewer: ⌘/Ctrl+S without changes saves nothing; pages follow their a
 // A record in the centre (on phones: any record) is a modal dialog; a viewer
 // opened from it lies in it as its top layer, not dead beside it.
 test("a viewer over an open record takes clicks, scrolls, and closes without the record", async ({ page }, info) => {
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -256,7 +255,7 @@ test("a viewer over an open record takes clicks, scrolls, and closes without the
   const upload = async (name: string, mimeType: string, buffer: Buffer) => {
     const response = await page.request.post("/api/upload", { headers: { origin }, multipart: { pageId: db.id, file: { name, mimeType, buffer } } });
     expect(response.ok(), await response.text()).toBe(true);
-    return ((await response.json()) as { url: string }).url;
+    return z.object({ url: z.string() }).parse(await response.json()).url;
   };
   const media = [
     await upload("Planer.pdf", "application/pdf", Buffer.from(await linkedPdf())),
@@ -269,7 +268,7 @@ test("a viewer over an open record takes clicks, scrolls, and closes without the
   await expect(link("Planer.pdf")).toBeVisible({ timeout: 30_000 });
   const address = page.url();
   // The viewer's own step in the history (modules/ui/ui/use-viewer-entry.ts).
-  const onStep = () => page.evaluate(() => !!(history.state as Record<string, unknown> | null)?.flowplanRelated);
+  const onStep = () => page.evaluate(() => !!history.state?.flowplanRelated);
 
   // Opened by the keyboard: the focus is in the viewer, over the whole window.
   await link("Planer.pdf").focus();

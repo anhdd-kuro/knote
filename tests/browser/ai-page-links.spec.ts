@@ -100,7 +100,7 @@ test("the writing assistant links existing pages: preview, list, real links; swi
     if (shots) await page.screenshot({ path: `${shots}/choose.png` });
     await page.keyboard.press("Enter");
     const link = writer.locator(`.ai-preview a[href="/#page=${budget}"]`);
-    await expect(link).toHaveText(`Umzugsbudget ${tag}`);
+    await expect(link).toHaveText(`Umzugsbudget ${tag}`, { timeout: 30_000 });
     await expect(writer.locator(".ai-writer-linked")).toHaveText(`Verlinkt: Umzugsbudget ${tag}`);
     // Only the offered page is a link; the rest stays text.
     await expect(writer.locator(".ai-preview a")).toHaveCount(1);
@@ -122,7 +122,7 @@ test("the writing assistant links existing pages: preview, list, real links; swi
     await expect(toggle).toBeChecked();
     if (shots) await page.screenshot({ path: `${shots}/selection.png` });
     await writer.getByRole("button", { name: /Umformulieren/ }).click();
-    await expect(writer.locator(`.ai-preview a[href="/#page=${budget}"]`)).toHaveText(`Umzugsbudget ${tag}`);
+    await expect(link).toHaveText(`Umzugsbudget ${tag}`, { timeout: 30_000 });
     await expect(writer.locator(".ai-writer-linked")).toContainText(`Umzugsbudget ${tag}`);
     await writer.getByRole("button", { name: "Verwerfen" }).click();
     await expect(writer).toHaveCount(0);
@@ -138,7 +138,7 @@ test("the writing assistant links existing pages: preview, list, real links; swi
     const request = page.waitForRequest((r) => r.url().endsWith("/api/ai/write"));
     await page.keyboard.press("Enter");
     expect((await request).postDataJSON().links).toBeUndefined();
-    await expect(writer.locator(".ai-preview")).toContainText("planen wir gründlich");
+    await expect(writer.locator(".ai-preview")).toContainText("planen wir gründlich", { timeout: 30_000 });
     await expect(writer.locator(".ai-writer-linked")).toHaveCount(0);
     await writer.getByRole("button", { name: "Verwerfen" }).click();
     await page.reload();

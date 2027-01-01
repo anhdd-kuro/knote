@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { menuLevel } from "./page-top-bar";
 import { onPhone, recordMore, recordSheet } from "./phone-record";
@@ -11,7 +13,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -25,8 +27,8 @@ async function setup(page: Page) {
     } catch {}
   });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Akten ${Date.now()}`, kind: "database" })).id as string;
-  const row = (await command({ action: "row.create", pageId: db, cells: { title: "Angebot" } })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Akten ${Date.now()}`, kind: "database" })).id;
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells: { title: "Angebot" } })).id;
   await command({ action: "row.create", pageId: db, cells: { title: "Rechnung" } });
   return { db, row };
 }
@@ -43,7 +45,6 @@ const shared = (list: string[], other: string[]) => list.filter((name) => other.
 const trash = "In den Papierkorb";
 
 test("the same record has the same entries in the same order in the view and opened", async ({ page }) => {
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const phone = onPhone(page);
@@ -91,7 +92,7 @@ test("the same record has the same entries in the same order in the view and ope
 test("the open record is duplicated and moved to the trash from its menu", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The phone's sheet: database-phone.spec.ts.");
   const { db, row } = await setup(page);
-  const rows = async () => ((await (await page.request.get(`/api/pages/${db}`)).json()).rows as { id: string }[]).map((r) => r.id);
+  const rows = async () => z.array(z.object({ id: z.string() })).parse((await (await page.request.get(`/api/pages/${db}`)).json()).rows).map((r) => r.id);
   await page.goto(`/#page=${db}&row=${row}`);
   const record = page.getByRole("dialog", { name: /^Eintrag „/ });
   await record.getByRole("button", { name: "Weitere Aktionen" }).click();

@@ -162,13 +162,13 @@ test("two members chat: post, mention, unread, reaction, thread and a direct mes
     await b.page.reload();
     await expect(dmRow.locator(".chat-nav-count")).toHaveText("40", { timeout: 30_000 });
     await dmRow.click();
-    const newLine = b.page.locator(".chat-new-line");
+    const newLine = b.page.locator("[data-chat-unread]");
     await expect(newLine).toBeInViewport({ ratio: 1, timeout: 30_000 });
     expect(
       await b.page.evaluate(() => {
         const at = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
         const list = at(".chat-messages"),
-          line = at(".chat-new-line");
+          line = at("[data-chat-unread]");
         return line.top >= list.top && line.bottom <= list.bottom && at(".chat-header").bottom <= list.top + 1 && at(".chat-header").top >= at(".chat-main").top - 1;
       }),
     ).toBe(true);

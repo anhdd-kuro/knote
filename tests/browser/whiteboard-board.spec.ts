@@ -546,8 +546,9 @@ test("the rotate handle shows a rotation cursor, not a grab hand (#999)", async 
 // follow the rotation.
 test("the selection frame of a turned element turns with it", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "Dragging a handle with the mouse");
+  // The default figure is a rectangle.
   const { board } = await setup(page, `Gedreht ${Date.now()}`, [
-    { id: "t", type: "shape", shape: "rectangle", x: 0, y: 0, w: 300, h: 100, rotation: 90, text: "Gedreht", fill: "#d0ebff", fontSize: 16 },
+    { id: "t", type: "shape", x: 0, y: 0, w: 300, h: 100, rotation: 90, text: "Gedreht", fill: "#d0ebff", fontSize: 16 },
   ]);
   await page.goto(`/#page=${board.id}`);
   const wb = page.getByLabel("Whiteboard", { exact: true });

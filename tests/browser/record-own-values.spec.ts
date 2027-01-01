@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 
 // A record's own properties in its text (#2006): "{{Name}}" typed becomes the
@@ -5,15 +7,15 @@ import { test, expect, type Page } from "@playwright/test";
 // Eintrag", and a template's value belongs to each record made from it.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
-async function setup(page: Page, cells: Record<string, unknown>) {
+async function setup(page: Page, cells: { title: string; town?: string; status?: string }) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Orte im Text", kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Orte im Text", kind: "database" })).id;
   const { database } = await (await page.request.get(`/api/pages/${db}`)).json();
   await command({
     action: "database.update",
@@ -26,14 +28,14 @@ async function setup(page: Page, cells: Record<string, unknown>) {
       { id: "status", name: "Status", type: "select", options: ["Offen", "Fertig"], optionColors: { Offen: "blue", Fertig: "green" } },
     ],
   });
-  const row = (await command({ action: "row.create", pageId: db, cells })).id as string;
+  const row = createdResult(await command({ action: "row.create", pageId: db, cells })).id;
   const editor = page.getByRole("dialog", { name: /^Eintrag „/ }).getByLabel("Dokumentinhalt", { exact: true });
   const open = async (rowId: string) => {
     await page.goto("about:blank");
     await page.goto(`/#page=${db}&row=${rowId}`);
     await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 60_000 });
   };
-  const stored = async (rowId: string) => (await (await page.request.get(`/api/pages/${db}/rows/${rowId}`)).json()).html as string;
+  const stored = async (rowId: string) => z.string().parse((await (await page.request.get(`/api/pages/${db}/rows/${rowId}`)).json()).html);
   return { command, db, row, editor, open, stored };
 }
 
@@ -105,10 +107,9 @@ test("a dialog opened from a record's text has the focus in its field: what is t
 
 test("a template: {{…}} stays in the draft, a value picked with @ is each new record's own", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The templates' dialog is the same on phones; once is enough.");
-  test.setTimeout(120_000);
   const { command, db, row, editor, open, stored } = await setup(page, { title: "Vorbild", town: "Altstadt" });
   await command({ action: "row.template.save", pageId: db, rowId: row, name: "Ort" });
-  const templateId = (await (await page.request.get(`/api/pages/${db}`)).json()).rowTemplates[0].id as string;
+  const templateId = z.string().parse((await (await page.request.get(`/api/pages/${db}`)).json()).rowTemplates[0].id);
   await page.goto(`/#page=${db}`);
   await page.getByRole("button", { name: "Weitere Werkzeuge", exact: true }).click();
   await page.getByRole("menuitem", { name: "Datensatzvorlagen" }).click();
@@ -122,11 +123,11 @@ test("a template: {{…}} stays in the draft, a value picked with @ is each new 
   await page.keyboard.press("Enter");
   await expect(editor.locator("span.live-value")).toHaveCount(1);
   await expect(editor.locator("p").first()).toContainText("Von {{Name}} nach");
-  const draft = (await (await page.request.get(`/api/pages/${db}`)).json()).rows.find((r: { id: string }) => r.id !== row).id as string;
+  const draft = z.string().parse((await (await page.request.get(`/api/pages/${db}`)).json()).rows.find((r: { id: string }) => r.id !== row)?.id);
   await expect.poll(() => stored(draft), { timeout: 15_000 }).toContain('data-record-field="town"');
   await command({ action: "row.template.save", pageId: db, rowId: draft, name: "Ort", replaceId: templateId });
   await command({ action: "row.delete", pageId: db, rowId: draft });
-  const made = (await command({ action: "row.create", pageId: db, templateId, cells: { title: "Szene", town: "Crestvale" } })).id as string;
+  const made = createdResult(await command({ action: "row.create", pageId: db, templateId, cells: { title: "Szene", town: "Crestvale" } })).id;
   await open(made);
   await expect(editor.locator("span.live-value")).toHaveText("Crestvale", { timeout: 15_000 });
   await expect(editor.locator("p").first()).toContainText("Von Szene nach Crestvale");

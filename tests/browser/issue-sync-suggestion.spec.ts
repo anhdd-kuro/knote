@@ -6,12 +6,11 @@ import { test, expect } from "@playwright/test";
 // opened. The connection is answered here; no repository is asked.
 test("the issue sync suggests properties added while the database is open and drops deleted ones", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "The same dialog on phones.");
-  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -20,7 +19,7 @@ test("the issue sync suggests properties added while the database is open and dr
   const boot = await (await page.request.get("/api/bootstrap")).json();
   const db = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Tickets ${Date.now()}`, kind: "database" });
   const read = async () => (await page.request.get(`/api/pages/${db.id}`)).json();
-  const setFields = async (fields: Record<string, unknown>[]) =>
+  const setFields = async (fields: { id: string; name: string; type: string; options: string[] }[]) =>
     command({
       action: "database.update",
       pageId: db.id,

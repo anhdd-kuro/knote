@@ -59,7 +59,8 @@ test("moving a page waits for the last edit and keeps the source when saving fai
     expect(await stored()).toContain("Schritt eins")
     await move.click()
     await expect(page).toHaveURL(new RegExp(`page=${db.id}&row=`))
-    await expect(page.locator(".record-page")).toContainText("Schritt eins.")
+    const record = page.getByRole("dialog", { name: `Eintrag „Anleitung ${stamp}“`, exact: true })
+    await expect(record.getByRole("textbox", { name: "Dokumentinhalt", exact: true })).toContainText("Schritt eins.")
     expect(moves).toBe(1)
   } finally {
     gate.resolve()

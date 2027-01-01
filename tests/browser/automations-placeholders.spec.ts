@@ -65,9 +65,12 @@ test("the placeholder picker fills a rule's task text and heading", async ({ pag
   await expect(text).toBeFocused();
 
   // Typing "{{" opens it; arrows and Enter put the pick in place of "{{".
+  // The dialog scrolls when the picker opens. Keep the pointer off its options during keyboard navigation.
+  await page.mouse.move(0, 0);
   await text.press("End");
   await text.pressSequentially(" für {{");
   await expect(picker).toBeVisible();
+  await expect(list.getByRole("option", { name: /^Name\s*\{\{Name\}\}/ })).toHaveAttribute("aria-selected", "true");
   await search.press("ArrowDown");
   await expect(list.getByRole("option", { name: /^Status/ })).toHaveAttribute("aria-selected", "true");
   await search.press("Enter");

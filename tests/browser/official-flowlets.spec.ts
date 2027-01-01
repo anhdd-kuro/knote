@@ -1,3 +1,6 @@
+import { createdResult } from "../helpers/created-result";
+import type { JsonMembers } from "../../modules/shared/json-value";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -8,7 +11,7 @@ import { ZipFile } from "yazl";
 // each starts without an error under the frame's sandbox and policy, those
 // with a database show its records, those with a state of their own keep it.
 const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
-const command = async (page: Page, data: Record<string, unknown>) => {
+const command = async <Input extends { action: string }>(page: Page, data: Input) => {
   const response = await page.request.post("/api/command", { headers: { origin }, data });
   expect(response.ok(), `${String(data.action)}: ${await response.text()}`).toBe(true);
   return await response.json();
@@ -41,10 +44,10 @@ type Field = { id: string; name: string; type: string; options?: string[] };
 
 async function setup(page: Page) {
   await page.context().addCookies([{ name: "flowplan_session", value: account(), url: origin, httpOnly: true, sameSite: "Lax" }]);
-  const workspaceId = (await command(page, { action: "workspace.create", name: `Official ${Date.now()}` })).id as string;
-  const spaceId = (await (await page.request.get(`/api/bootstrap?workspace=${workspaceId}`)).json()).spaces[0].id as string;
-  const create = async (title: string, kind: string) => (await command(page, { action: "page.create", workspaceId, spaceId, title, kind })).id as string;
-  const database = async (title: string, fields: Field[], rows: Record<string, unknown>[]) => {
+  const workspaceId = createdResult(await command(page, { action: "workspace.create", name: `Official ${Date.now()}` })).id;
+  const spaceId = z.string().parse((await (await page.request.get(`/api/bootstrap?workspace=${workspaceId}`)).json()).spaces[0].id);
+  const create = async (title: string, kind: string) => createdResult(await command(page, { action: "page.create", workspaceId, spaceId, title, kind })).id;
+  const database = async (title: string, fields: Field[], rows: JsonMembers[]) => {
     const id = await create(title, "database");
     const { database: made } = await (await page.request.get(`/api/pages/${id}`)).json();
     await command(page, { action: "database.update", pageId: id, version: made.version, fields, views: made.views });
@@ -52,12 +55,12 @@ async function setup(page: Page) {
     return id;
   };
   // The Flowlet in a page of its own, approved, bound to its database.
-  const open = async (id: string, bindings: Record<string, unknown> = {}) => {
+  const open = async (id: string, bindings: Record<string, { database: string; properties: Record<string, string> }> = {}) => {
     const { flowletFiles } = await import("../../modules/marketplace/marketplace-official-extra/flowlets");
     const { htmlState } = await import("../../modules/document-model/document-server");
     const response = await page.request.post("/api/flowlets", { headers: { origin }, multipart: { workspaceId, file: { name: `${id}.zip`, mimeType: "application/zip", buffer: await zipOf(flowletFiles(id)) } } });
     expect(response.ok(), await response.text()).toBe(true);
-    const { id: pluginId, hash } = (await response.json()) as { id: string; hash: string };
+    const { id: pluginId, hash } = z.object({ id: z.string(), hash: z.string() }).parse(await response.json());
     const doc = await create(`Page ${id}`, "document");
     await command(page, { action: "flowlet.approve", pluginId, hash, pageId: doc });
     const { generation } = await (await page.request.get(`/api/pages/${doc}`)).json();
@@ -193,7 +196,7 @@ test("Custom calendar: an event of the database, a new one by clicking a day, bo
     ],
     [{ title: "Rat der Neun", day: 12 }],
   );
-  const rows = async () => ((await (await page.request.get(`/api/pages/${events}`)).json()).rows as { cells: Record<string, unknown> }[]).map((r) => r.cells);
+  const rows = async () => z.array(z.object({ cells: z.record(z.string(), z.json()) })).parse((await (await page.request.get(`/api/pages/${events}`)).json()).rows).map((r) => r.cells);
   const app = await open("custom-calendar", { events: { database: events, properties: { title: "title", day: "day", dateText: "text" } } });
   await app.getByRole("button", { name: /Zehntage/ }).click(SLOW);
   await expect(app.locator(".chip")).toHaveText("Rat der Neun", SLOW);
@@ -263,9 +266,9 @@ test("Custom calendar: a date changed in the record, and a second calendar with 
     ],
     [{ title: "Rat der Neun", day: 12 }],
   );
-  const record = async () => ((await (await page.request.get(`/api/pages/${events}`)).json()).rows as { id: string; version: number; cells: Record<string, unknown> }[])[0];
+  const record = async () => z.array(z.object({ id: z.string(), version: z.number(), cells: z.record(z.string(), z.json()) })).parse((await (await page.request.get(`/api/pages/${events}`)).json()).rows)[0];
   const cells = async () => (await record()).cells;
-  const change = async (values: Record<string, unknown>) => {
+  const change = async (values: { month: number; week?: number }) => {
     const { id, version } = await record();
     await command(page, { action: "row.update", pageId: events, rowId: id, version, cells: values });
   };
@@ -317,8 +320,12 @@ test("Custom calendar: a date changed in the record, and a second calendar with 
   await second.getByRole("button", { name: "Einrichten" }).click();
   await expect(era(second)).toHaveValue("n. R.");
   await era(second).fill("anders");
-  await second.getByRole("button", { name: /^Speichern/ }).click();
+  const save = second.getByRole("button", { name: /^Speichern/ });
+  await expect(save).toBeEnabled();
+  await save.press("Enter");
   await expect(era(second)).toHaveCount(0);
+  await second.getByRole("button", { name: "Einrichten" }).click();
+  await expect(era(second)).toHaveValue("anders");
   const first = frames.nth(0).contentFrame().locator("#app");
   await first.getByRole("button", { name: "Einrichten" }).click();
   await expect(era(first)).toHaveValue("n. R.");

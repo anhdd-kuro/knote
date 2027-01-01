@@ -88,7 +88,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
     await format.getByLabel("Unterstrichen", { exact: true }).click();
     await expect(first.locator("u")).toHaveText("Wort");
     await format.getByLabel("Text- und Hintergrundfarbe", { exact: true }).click();
-    await page.getByRole("menuitemradio", { name: "Textfarbe Rot" }).click();
+    await page.getByRole("menuitem", { name: "Textfarbe Rot", exact: true }).click();
     await expect(first.locator("span[style*='color']")).toHaveText("Wort");
     // The colour action can leave the word selected. Collapse it first so
     // dragging selects text instead of starting a drag of the marked word.
@@ -110,7 +110,7 @@ test("hiding the formatting toolbar: no toolbar, the text menu offers every form
 
     // A selection made with Shift + arrows shows it too.
     await editor.locator("h2").click();
-    await page.keyboard.press("End");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
     await page.keyboard.press("Shift+ArrowLeft");
     await page.keyboard.press("Shift+ArrowLeft");
     await expect(menu).toBeVisible();

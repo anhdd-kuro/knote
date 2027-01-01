@@ -122,7 +122,7 @@ test("channel settings: sections, rules enforced in the composer, linked page", 
     expect(md.headers()["content-disposition"]).toContain("projekt-alpha-");
     // Keeping messages shorter deletes the older ones: asked, "Abbrechen" changes nothing.
     const retention = dialog.getByLabel("Nachrichten aufbewahren");
-    const kept = () => (db.prepare("SELECT retention_days FROM chat_channels WHERE id=?").get(channelId) as { retention_days: number | null }).retention_days;
+    const kept = () => z.object({ retention_days: z.number().nullable() }).parse(db.prepare("SELECT retention_days FROM chat_channels WHERE id=?").get(channelId)).retention_days;
     const shown = dialog.locator(".fp-select", { has: o.page.getByLabel("Nachrichten aufbewahren") }).locator(".fp-select-value");
     await retention.selectOption("30");
     const shorten = o.page.getByRole("alertdialog", { name: /^Aufbewahrung auf 30 Tage verkürzen\?/ });
@@ -151,7 +151,7 @@ test("channel settings: sections, rules enforced in the composer, linked page", 
     const sendAt = Date.now() + 3_600_000;
     await command({ action: "chat.schedule", channelId, text: "Bitte Unterlagen mitbringen", sendAt });
     await o.page.reload();
-    const later = o.page.locator(".chat-scheduled");
+    const later = o.page.locator("details").filter({ has: o.page.locator("summary", { hasText: /Nachricht.*geplant/ }) });
     await later.locator("summary").click({ timeout: 60_000 });
     await later.getByRole("button", { name: "Nicht senden" }).click();
     await expect(later).toHaveCount(0);
@@ -190,11 +190,11 @@ test("channel settings: sections, rules enforced in the composer, linked page", 
     expect(await his.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
     // A new channel in an encrypted space takes no topic, so it asks for none.
-    const safe = (await command({ action: "space.create", workspaceId: wid, name: "Tresor", private: true })).id as string;
+    const safe = createdResult(await command({ action: "space.create", workspaceId: wid, name: "Tresor", private: true })).id;
     db.prepare("UPDATE spaces SET encrypted=1 WHERE id=?").run(safe);
     await o.page.goto(`${origin}/#chat`);
     await o.page.reload();
-    await o.page.locator(".chat-overview").getByRole("button", { name: "Neuer Kanal" }).click({ timeout: 60_000 });
+    await o.page.getByRole("button", { name: "Neuer Kanal", exact: true }).click({ timeout: 60_000 });
     const created = o.page.getByRole("dialog", { name: "Neuer Kanal" });
     await created.getByLabel("Bereich").selectOption(space.id);
     await expect(created.getByLabel("Thema (optional)")).toBeVisible();

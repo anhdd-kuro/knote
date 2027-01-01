@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { JsonValue } from "../../modules/shared/json-value";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -23,13 +25,12 @@ async function signIn(page: Page) {
     localStorage.setItem("flowplan-offline-offer", "never");
   });
 }
-const goTo = (page: Page, hash: string) => page.evaluate((to) => void (location.hash = to), hash);
+const goTo = (page: Page, hash: string) => page.evaluate((to) => { location.hash = to; }, hash);
 
 test.describe("unsaved input in the settings", () => {
   test.skip(() => !process.env.FLOWPLAN_DATA_DIR, "Needs the test server data directory.");
 
   test("dialogs and sections ask before what was typed goes", async ({ page }) => {
-    test.setTimeout(90_000);
     await signIn(page);
     const ask = page.getByRole("alertdialog");
     const keep = ask.getByRole("button", { name: "Weiter bearbeiten" });
@@ -73,7 +74,6 @@ test.describe("unsaved input in the settings", () => {
   });
 
   test("a banner template and a refused network block leave what was typed", async ({ page }) => {
-    test.setTimeout(90_000);
     await signIn(page);
     await page.goto("/#settings/instance/maintenance/banners");
     await page.getByRole("button", { name: "Neuer Banner" }).click({ timeout: LOAD });
@@ -81,7 +81,7 @@ test.describe("unsaved input in the settings", () => {
     const ask = page.getByRole("alertdialog");
     // Nothing typed yet: one template after the other, without a question.
     await page.getByRole("button", { name: "Vorlage: Apps" }).click();
-    await expect(heading).toHaveValue("Flowplan als App");
+    await expect(heading).toHaveValue("K-Note als App");
     await page.getByRole("button", { name: "Vorlage: Discord" }).click();
     await expect(heading).toHaveValue("Komm in die Community");
     await heading.fill("Sommerfest");
@@ -90,7 +90,7 @@ test.describe("unsaved input in the settings", () => {
     await expect(heading).toHaveValue("Sommerfest");
     await page.getByRole("button", { name: "Vorlage: Apps" }).click();
     await ask.getByRole("button", { name: "Verwerfen" }).click();
-    await expect(heading).toHaveValue("Flowplan als App");
+    await expect(heading).toHaveValue("K-Note als App");
 
     // A typing mistake in the network: the server refuses it, the field stays.
     await goTo(page, "#settings/instance/threats/blocks-rules");
@@ -111,9 +111,9 @@ test.describe("unsaved input in the settings", () => {
     await signIn(page);
     const target = { id: "t1", service: "ntfy", mode: "", detail: "ntfy.example.test/alt", fields: { server: "https://ntfy.example.test", topic: "alt", auth: "token", user: "" }, secretHint: "…mnop", hasSecret: true, enabled: true, disabledReason: null, lastError: null, lastOkAt: null, blocked: false };
     const overview = { services: ["ntfy"], bot: null, allowedHosts: [], preview: true, ops: true, admin: false, targets: [target] };
-    let sent: unknown = null;
+    const sent: JsonValue[] = [];
     await page.route("**/api/messengers", async (route) => {
-      if (route.request().method() === "POST") sent = route.request().postDataJSON();
+      if (route.request().method() === "POST") sent.push(z.json().parse(route.request().postDataJSON()));
       await route.fulfill({ json: overview });
     });
     await page.goto("/#settings/notifications/messengers");
@@ -125,6 +125,6 @@ test.describe("unsaved input in the settings", () => {
     await form.getByLabel("Thema").fill("neu");
     await form.getByRole("button", { name: "Speichern" }).click();
     await expect(form).toBeHidden();
-    expect(sent).toEqual({ action: "connect", service: "ntfy", server: "https://ntfy.example.test", topic: "neu", auth: "token" });
+    expect(sent.at(-1)).toEqual({ action: "connect", service: "ntfy", server: "https://ntfy.example.test", topic: "neu", auth: "token" });
   });
 });

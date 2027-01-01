@@ -1,3 +1,5 @@
+import { createdResult } from "../helpers/created-result";
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 import { recordMenuItem } from "./phone-record";
 
@@ -9,15 +11,15 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
-  const db = await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Orte ${Date.now()}`, kind: "database" });
-  const row = await command({ action: "row.create", pageId: db.id, cells: { title: "Crestvale" } });
-  const fields = async () => (await (await page.request.get(`/api/pages/${db.id}`)).json()).database.fields.map((f: { name: string }) => f.name) as string[];
-  return { db: db.id as string, row: row.id as string, fields };
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `Orte ${Date.now()}`, kind: "database" }));
+  const row = createdResult(await command({ action: "row.create", pageId: db.id, cells: { title: "Crestvale" } }));
+  const fields = async () => z.array(z.object({ name: z.string() })).parse((await (await page.request.get(`/api/pages/${db.id}`)).json()).database.fields).map((f) => f.name);
+  return { db: db.id, row: row.id, fields };
 }
 
 test("a property is added and renamed from the open record", async ({ page }) => {

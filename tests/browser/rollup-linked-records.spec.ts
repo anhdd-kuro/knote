@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openAdvancedFilter } from "./database-controls";
 import { createdResult } from "../helpers/created-result";
 import type { JsonMembers } from "../../modules/shared/json-value";
 
@@ -77,13 +78,16 @@ test("rollups link the records they list, a copy lands below its original", asyn
   await page.goto(`/#page=${places}`);
   const main = page.locator("main");
   await expect(main.getByText("Einsam", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await main.getByRole("button", { name: /^Filter/ }).first().click();
-  await page.getByRole("button", { name: "Bedingung hinzufügen", exact: true }).click();
-  await page.getByLabel("Filter-Eigenschaft", { exact: true }).selectOption("roll");
-  await expect(page.getByLabel("Filterbedingung", { exact: true })).toHaveValue("eq");
-  const value = page.getByLabel("Filterwert", { exact: true });
+  await openAdvancedFilter(page);
+  const filter = page.getByRole("dialog", { name: "Filter bearbeiten", exact: true });
+  await filter.getByRole("button", { name: "Bedingung hinzufügen", exact: true }).click();
+  await filter.getByLabel("Filter-Eigenschaft", { exact: true }).selectOption("roll");
+  await expect(filter.getByLabel("Filterbedingung", { exact: true })).toHaveValue("eq");
+  const value = filter.getByLabel("Filterwert", { exact: true });
   await expect(value.locator("option")).toHaveText(["Auswählen …", "Verdania"]);
   await value.selectOption(verdania);
+  await filter.getByRole("button", { name: "Anwenden", exact: true }).click();
+  await expect(filter).toBeHidden();
   await expect(main.getByText("Einsam", { exact: true })).toHaveCount(0);
   await expect
     .poll(async () => (await (await page.request.get(`/api/pages/${places}`)).json()).database.views[0].filterGroup?.rules?.[0])

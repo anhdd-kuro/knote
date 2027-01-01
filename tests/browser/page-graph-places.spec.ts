@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { test, expect, type Page } from "@playwright/test";
 
 // The graph of chosen places, with the relations between their records
@@ -8,7 +9,7 @@ async function world(page: Page, stamp: string) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data: { workspaceId: boot.workspace.id, ...data } });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -17,7 +18,7 @@ async function world(page: Page, stamp: string) {
     const { id } = await command({ action: "page.create", spaceId: boot.spaces[0].id, title, kind: "database" });
     const { version, views } = (await (await page.request.get(`/api/pages/${id}`)).json()).database;
     await command({ action: "database.update", pageId: id, version, views, fields: [{ id: "title", name: "Name", type: "text" }, ...fields] });
-    return id as string;
+    return z.string().parse(id);
   };
   const places = await database(`Orte ${stamp}`, []);
   const npcs = await database(`NPCs ${stamp}`, [{ id: "lives", name: "Wohnt in", type: "relation", relationPage: places }]);

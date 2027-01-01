@@ -1,3 +1,4 @@
+import { fixedToolbarTest } from "./fixed-toolbar";
 import { test, expect, type Page } from "@playwright/test";
 
 // The editor's toolbar, text menu and suggestion lists with the keyboard
@@ -6,7 +7,7 @@ const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
 
 async function setup(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -17,7 +18,7 @@ async function setup(page: Page) {
   return { command, create };
 }
 
-test("toolbar and text menu work with the keyboard", async ({ page }, info) => {
+fixedToolbarTest("toolbar and text menu work with the keyboard", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "A keyboard.");
   const { create } = await setup(page);
   await page.goto(`/#page=${(await create("document")).id}`);
@@ -48,7 +49,7 @@ test("toolbar and text menu work with the keyboard", async ({ page }, info) => {
 
   // The text menu: Alt + F10 goes in, Escape back to the text.
   await editor.click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
   const menu = page.getByRole("menu", { name: "Textmenü" });
   await page.keyboard.press("Alt+F10");
   await expect(menu.locator(":focus")).toHaveCount(1);
@@ -69,7 +70,6 @@ test("toolbar and text menu work with the keyboard", async ({ page }, info) => {
 
 test("Escape closes a menu in a record's text, not the record", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "A keyboard.");
-  test.setTimeout(120_000);
   const { command, create } = await setup(page);
   const db = await create("database");
   const row = await command({ action: "row.create", pageId: db.id, cells: { title: "Eintrag" } });
@@ -101,7 +101,7 @@ test("Escape closes a menu in a record's text, not the record", async ({ page },
   // The menu over a selection, with the focus in the text and in the menu.
   const menu = page.getByRole("menu", { name: "Textmenü" });
   for (const inside of [false, true]) {
-    await page.keyboard.press("End");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
     await page.keyboard.press("Shift+ArrowLeft");
     await expect(menu).toBeVisible();
     if (inside) {

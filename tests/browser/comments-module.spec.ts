@@ -84,7 +84,7 @@ async function commented(browser: Browser, info: TestInfo) {
     // hash changed while the first page still hydrates is undone by Next.js
     // (as in instance-modules.spec.ts); the start page then stayed (#1249).
     await expect
-      .poll(() => page.evaluate(() => (window as unknown as { __flowplanWorkspaceRenders?: number }).__flowplanWorkspaceRenders ?? -1), { timeout: LOAD })
+      .poll(() => page.evaluate(() => window.__flowplanWorkspaceRenders ?? -1), { timeout: LOAD })
       .toBeGreaterThan(0);
     await expect.poll(async () => (await (await page.request.get(`${origin}/api/bootstrap`)).json()).workspace?.id, { timeout: LOAD }).toBeTruthy();
     const boot = await (await page.request.get(`${origin}/api/bootstrap`)).json();
