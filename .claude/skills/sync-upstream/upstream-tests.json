@@ -4985,7 +4985,7 @@
     },
     "tests/browser/office-slides.spec.ts": {
       "upstream": "836b373692df4d0551702523f4b64a5336a128b8",
-      "fork": "44cc0399a9f28c0b095703d9ac7be4efe229e759"
+      "fork": "b63c3941a5d30dca622bce8d2368da3a29e627ed"
     },
     "tests/browser/office-viewer.spec.ts": {
       "upstream": "669737f45398dc6f2e20cb4aca4f6a033259814c",

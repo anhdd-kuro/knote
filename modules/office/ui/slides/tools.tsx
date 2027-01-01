@@ -3,6 +3,7 @@
 // the slides, what can be done with what is chosen (or with the slide), and at
 // the end showing them.
 import * as Dropdown from "@/modules/ui/ui/dropdown-menu";
+import { usePhone } from "@/modules/ui/ui/use-phone";
 import { type ReactNode, useMemo, useRef } from "react";
 import {
   AlignBottomSimple,
@@ -229,6 +230,7 @@ export function Toolbar({
       ),
     },
   ];
+  const remove = format ? format.remove : slide.remove;
   const groups: ToolGroup[] = readOnly
     ? showing
     : [
@@ -245,6 +247,13 @@ export function Toolbar({
         { id: "slide", rank: 3, tools: <NewSlide layouts={layouts} frame={frame} onPick={insert.slide} /> },
         { id: "insert", rank: format ? 7 : 5, tools: <InsertTools insert={insert} pickFiles={() => files.current?.click()} /> },
         ...(format ? formatGroups(t, format, theme, fonts) : slideGroups(t, slide, theme)),
+        // Like Present, keep Delete reachable even when formatting tools overflow.
+        {
+          id: "delete",
+          rank: 0,
+          side: "end",
+          tools: <Tool label={format ? t("Löschen", "Delete") : t("Folie löschen", "Delete slide")} icon={<Trash />} disabled={!remove} onPress={() => remove?.()} />,
+        },
         ...showing,
       ];
   return (
@@ -268,11 +277,12 @@ export function Toolbar({
 // ---- What is put on the slides ----
 function NewSlide({ layouts, frame, onPick }: { layouts: Layout[]; frame: Omit<Frame, "number">; onPick: (layout: Layout) => void }) {
   const t = useT();
+  const phone = usePhone();
   const nameOf = useLayoutName();
   const preview = useMemo(() => ({ ...frame, mode: "edit" as const }), [frame]);
   const order = [...layouts].sort((a, b) => (FIRST.indexOf(a.type) + 1 || 99) - (FIRST.indexOf(b.type) + 1 || 99));
   return (
-    <ToolMenu width="content" both label={t("Neue Folie", "New slide")} text={t("Folie", "Slide")} icon={<Plus />}>
+    <ToolMenu width="content" both label={t("Neue Folie", "New slide")} text={phone ? undefined : t("Folie", "Slide")} icon={<Plus />}>
       <Label>{t("Layout wählen", "Choose a layout")}</Label>
       <div className="display-grid grid-cols-3 gap-1 p-1 max-phone:grid-cols-2">
         {order.map((layout) => (
@@ -434,9 +444,6 @@ function slideGroups(t: T, slide: SlideTools, theme: DeckTheme): ToolGroup[] {
           </Item>
           <Item icon={slide.hidden ? <Eye /> : <EyeSlash />} onSelect={() => slide.setHidden(!slide.hidden)}>
             {slide.hidden ? t("Folie einblenden", "Show slide") : t("Folie ausblenden", "Hide slide")}
-          </Item>
-          <Item danger icon={<Trash />} disabled={!slide.remove} onSelect={() => slide.remove?.()}>
-            {t("Folie löschen", "Delete slide")}
           </Item>
         </>
       ),
@@ -679,9 +686,6 @@ function formatGroups(t: T, format: Format, theme: DeckTheme, fonts: string[]): 
         )}
         <Item icon={<Copy />} onSelect={format.duplicate}>
           {t("Duplizieren", "Duplicate")}
-        </Item>
-        <Item danger icon={<Trash />} onSelect={format.remove}>
-          {t("Löschen", "Delete")}
         </Item>
       </>
     ),
