@@ -10937,7 +10937,7 @@
     },
     "tests/study.test.ts": {
       "upstream": "0365dd72a6e1612e92206452bd498513126abbae",
-      "fork": "1b994236c2c0695260699b34717d3cdea8048025"
+      "fork": "fa28792028e829fe40a013cd97b94c1d734ccff1"
     },
     "tests/stylesheet.test.ts": {
       "upstream": "d4bef7a7e981ba6e7896eb7d781bbf2a4ef9e2a9",

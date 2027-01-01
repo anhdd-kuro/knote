@@ -487,16 +487,19 @@ test("reading a whole deck again does not end a save of several of its records",
   await act({ action: "study.settings", pageId, settings: { version: 1, front: { field: "title" }, back: { field: "back" }, reverse: true } });
   let started = () => {};
   const begun = new Promise<void>((resolve) => (started = resolve));
+  let indexed = false;
   const save = transaction(async () => {
     await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "zwei", back: "TWO" }), last);
     started();
+    // The reader can finish from its snapshot without seeing this
+    // transaction’s new dirty mark. Otherwise wait for its lock request.
     await t.waitFor(async () => {
-      assert.ok(await one("SELECT 1 AS waiting FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
+      assert.ok(indexed || await one("SELECT 1 AS waiting FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))"));
     }, { interval: 10, timeout: 5000 });
     await run("UPDATE rows SET cells=? WHERE id=?", JSON.stringify({ title: "eins", back: "ONE" }), first);
   });
   await begun;
-  await Promise.all([save, drainStudyCards(pageId)]);
+  await Promise.all([save, drainStudyCards(pageId).then(() => { indexed = true; })]);
   assert.deepEqual((await queue(owner, pageId)).cards.map((c: any) => c.back.text).sort(), ["ONE", "TWO"]);
   assert.equal(Number((await one<{ n: number }>("SELECT count(*) n FROM study_cards WHERE page_id=?", pageId))!.n), 4);
 });
