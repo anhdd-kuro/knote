@@ -268,7 +268,8 @@ export function SurveyBuilder({
     }
     // An immediate close must see the new version, field IDs and saved revision together.
     flushSync(() => {
-      setKnownVersion((current) => current + 1);
+      // A live refresh may already have delivered this save’s version.
+      setKnownVersion((current) => Math.max(current, knownVersion + 1));
       const id = (ref: string) => result.fields[ref] || ref;
       setSurvey((now) => ({
         ...now,

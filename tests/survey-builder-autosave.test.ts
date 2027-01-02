@@ -71,8 +71,8 @@ async function startSave(t: TestContext, withDrafts = false) {
   const requests: z.infer<typeof saveCommand>[] = [];
   const stored: string[] = [];
   let serverVersion = 7;
-  const builder = h(SurveyBuilder, {
-    pageTitle: "Survey", version: 7, editable: true, rows: [],
+  const builder = (version: number) => h(SurveyBuilder, {
+    pageTitle: "Survey", version, editable: true, rows: [],
     fields: [{ id: "existing", name: opening.title, type: "text" }],
     form: { token: "survey", enabled: 1, internal: 1, anonymous: 0, config },
     onForm() {},
@@ -88,10 +88,11 @@ async function startSave(t: TestContext, withDrafts = false) {
     },
   });
   let commits = 0;
-  await act(async () => {
+  const refresh = (version: number) => act(async () => {
     root.render(h(Profiler, { id: "survey", onRender: () => { commits++; } },
-      h(QueryBoundary, { children: h(LocaleProvider, { locale: "en", children: builder }) })));
+      h(QueryBoundary, { children: h(LocaleProvider, { locale: "en", children: builder(version) }) })));
   });
+  await refresh(serverVersion);
   const rename = (title: string) => act(async () => {
     const input = host.querySelector('textarea[aria-label="Question"]');
     assert.ok(input instanceof HTMLTextAreaElement);
@@ -124,8 +125,17 @@ async function startSave(t: TestContext, withDrafts = false) {
     await act(async () => t.mock.timers.tick(900));
     assert.equal(requests.length, sentOnClose, "no delayed save after closing");
   };
-  return { rename, close, requests, stored };
+  return { rename, close, requests, stored, refresh };
 }
+
+test("a live refresh before the save reply does not count the same survey revision twice", async (t) => {
+  const { rename, close, requests, stored, refresh } = await startSave(t);
+  await refresh(8);
+  await rename("Newer edit");
+  await close("after commit");
+  assert.deepEqual(requests.map(r => r.version), [7, 8]);
+  assert.deepEqual(stored, ["First edit", "Newer edit"]);
+});
 
 for (const timing of ["on acknowledgement", "after commit"] as const) {
   test(`survey close ${timing} persists the newer rename at version 8`, async (t) => {
