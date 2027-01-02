@@ -13,7 +13,7 @@ const again = "Erneut versuchen";
 
 async function workspace(page: Page) {
   await page.request.post("/api/auth/demo", { headers: { origin } });
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();
@@ -115,11 +115,11 @@ test("chat: a pinned message from far back, a time in the past, quiet hours with
   const on = dialog.getByLabel("Ruhezeit jeden Tag");
   await expect(dialog.getByRole("button", { name: "Speichern" })).toBeEnabled();
   await on.check();
-  await dialog.getByLabel("Von", { exact: true }).fill("22:00");
-  await dialog.getByLabel("Bis", { exact: true }).fill("22:00");
+  await dialog.getByRole("textbox", { name: "Beginn", exact: true }).fill("22:00");
+  await dialog.getByRole("textbox", { name: "Ende", exact: true }).fill("22:00");
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Beginn und Ende müssen sich unterscheiden.");
-  await dialog.getByLabel("Bis", { exact: true }).fill("07:00");
+  await dialog.getByRole("textbox", { name: "Ende", exact: true }).fill("07:00");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await on.uncheck();
   await dialog.getByRole("button", { name: "Speichern" }).click();

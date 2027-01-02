@@ -112,13 +112,13 @@ test("the page menu is a flat list with a search, appearance and more as submenu
   await page.locator(".ProseMirror").first().waitFor();
   await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
   const menu = page.getByRole("menu").last();
-  for (const name of ["Link kopieren", "Duplizieren", "Verschieben …", "In den Papierkorb"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
-  const first = ["Link kopieren", "Seiteninhalt kopieren", "Umbenennen …", "Duplizieren", "Verschieben …"];
+  for (const name of ["Link kopieren", "Duplizieren", "Verschieben", "In den Papierkorb"]) await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  const first = ["Link kopieren", "Seiteninhalt kopieren", "Umbenennen …", "Duplizieren", "Verschieben"];
   if (info.project.name === "mobile") first.unshift("Teilen");
   expect((await menu.getByRole("menuitem").allInnerTexts()).slice(0, first.length)).toEqual(first);
   await expect(page.getByRole("menuitem", { name: "In den Papierkorb" })).toBeInViewport({ ratio: 1 });
   await menuLevel(page);
-  for (const name of ["Als Vorlage speichern …", "Drucken / PDF"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+  for (const name of ["Als Vorlage speichern", "Drucken / PDF"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
   if (info.project.name === "mobile") await menu.getByRole("menuitem", { name: "Zurück", exact: true }).click();
   else await page.keyboard.press("ArrowLeft");
   await expect(menu.getByRole("menuitem", { name: "In den Papierkorb" })).toBeVisible();
@@ -145,7 +145,7 @@ test("the page menu is a flat list with a search, appearance and more as submenu
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("menuitem", { name: "Seitensymbol ändern …" })).toBeFocused();
     await searchPageMenu(page, "Cover ändern");
-    const entry = page.getByRole("menuitem", { name: "Cover ändern …" });
+    const entry = page.getByRole("menuitem", { name: "Cover ändern" });
     await expect(entry).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Duplizieren" })).toHaveCount(0);
     await page.keyboard.press("ArrowDown");
@@ -202,7 +202,7 @@ test("a cover can be drawn, saved and drawn on again", async ({ page }, info) =>
   const openCovers = async () => {
     await page.getByRole("button", { name: "Seitenaktionen" }).first().click();
     await searchPageMenu(page, "Cover ändern");
-    await page.getByRole("menuitem", { name: "Cover ändern …" }).click();
+    await page.getByRole("menuitem", { name: "Cover ändern" }).click();
     return page.getByRole("dialog", { name: "Cover auswählen" });
   };
   let picker = await openCovers();

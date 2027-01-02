@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { expect, test, type Page } from "@playwright/test";
 
 // A public link ends for good in the trash: only a page that has one, itself
@@ -7,7 +8,7 @@ async function setup(page: Page, tag: string) {
   const origin = process.env.TEST_BASE_URL || "http://127.0.0.1:3000";
   await page.request.post("/api/auth/demo", { headers: { origin } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return await response.json();
@@ -15,9 +16,9 @@ async function setup(page: Page, tag: string) {
   await command({ action: "profile.onboarded" });
   return {
     create: async (title: string, parentId?: string) =>
-      (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${tag}`, parentId: parentId || undefined })).id as string,
+      createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${tag}`, parentId: parentId || undefined })).id,
     form: async (title: string) => {
-      const pageId = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${tag}`, kind: "database" })).id as string;
+      const pageId = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: `${title} ${tag}`, kind: "database" })).id;
       await command({ action: "form.update", pageId, enabled: true, internal: false });
       return pageId;
     },
@@ -81,7 +82,8 @@ test("a selection asks once and names how many pages have a public link", async 
   const nav = page.locator(".sidebar");
   const title = (name: string) => nav.locator(".page-nav-title").filter({ hasText: `${name} ${tag}` });
   await expect(title("Alpha")).toBeVisible();
-  await nav.getByRole("button", { name: "Seiten auswählen" }).first().click();
+  await nav.getByRole("button", { name: /^Bereich .* verwalten$/ }).first().click();
+  await page.getByRole("menuitem", { name: "Seiten auswählen", exact: true }).click();
   await title("Alpha").click();
   await title("Beta").click({ modifiers: ["ControlOrMeta"] });
   const bar = nav.getByRole("toolbar", { name: "Seitenauswahl" });

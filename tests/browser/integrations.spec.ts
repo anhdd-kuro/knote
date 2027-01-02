@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { test, expect } from "@playwright/test";
 import { createdResult } from "../helpers/created-result";
 
@@ -20,7 +21,8 @@ test("tokens, calendar subscriptions, e-mail channel and admin backup work from 
   await expect(page.locator(".integration-list", { hasText: name })).toBeVisible();
   // With an end the security check has nothing to say about it; the table shows it.
   await expect(page.locator(".integration-list").getByRole("columnheader", { name: "Gültig bis" })).toBeVisible();
-  const stored = ((await (await page.request.get("/api/tokens")).json()) as { name: string; created_at: number; expires_at: number }[]).find((entry) => entry.name === name)!;
+  const stored = z.array(z.object({ name: z.string(), created_at: z.number(), expires_at: z.number().nullable() })).parse(await (await page.request.get("/api/tokens")).json()).find((entry) => entry.name === name);
+  if (!stored?.expires_at) throw new Error("Missing token expiration");
   expect(Math.round((stored.expires_at - stored.created_at) / 86400_000)).toBe(90);
   const bare = await playwright.request.newContext({ baseURL: origin });
   const withToken = await bare.get("/api/bootstrap", { headers: { Authorization: `Bearer ${token}` } });

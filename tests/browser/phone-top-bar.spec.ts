@@ -64,7 +64,7 @@ test("the phone top bar leaves the room to the title", async ({ page }, info) =>
     "Seiteninhalt kopieren",
     "Umbenennen …",
     "Duplizieren",
-    "Verschieben …",
+    "Verschieben",
     "Kommentare",
     "Darstellung & Layout …",
     "In den Papierkorb",
@@ -83,7 +83,7 @@ test("the phone top bar leaves the room to the title", async ({ page }, info) =>
   await expect(menu.getByRole("menuitem", { name: "Darstellung & Layout …" })).toBeFocused();
   await menuLevel(page);
   await expect(sheet.getByRole("heading", { name: "Mehr", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Exportieren …", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Exportieren", exact: true })).toBeVisible();
   await page.goBack();
   await expect(menu.getByRole("menuitem", { name: "Mehr …" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`page=${pageId}`));

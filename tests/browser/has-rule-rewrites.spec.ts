@@ -244,7 +244,7 @@ test("a date edited in a record lines its name up with the field, and with a tim
     const before = getComputedStyle(label).minHeight;
     row.querySelector(":scope > .row-property-value")!.append(el.cloneNode(true));
     const style = getComputedStyle(label);
-    return { before, after: parseFloat(style.minHeight), line: parseFloat(style.fontSize) * 1.5 + 22 };
+    return { before, after: parseFloat(style.minHeight), line: parseFloat(style.fontSize) * 1.5 + 20 };
   });
   expect(name.before).toBe("38px");
   expect(name.after).toBeCloseTo(name.line, 1);

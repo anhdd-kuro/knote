@@ -82,7 +82,7 @@ test("sub-pages under a record: create, show, move, delete with the record, rest
   await page.goto(`/#page=${loose.id}`);
   await expect(page.locator(".page-title")).toHaveValue(`Flussdiagramme ${tag}`);
   await page.getByRole("button", { name: "Seitenaktionen" }).click();
-  await page.getByRole("menuitem", { name: "Verschieben …", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Verschieben", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Seite verschieben" });
   // The database found by its name (#929); Enter on a database asks for the record.
   const search = dialog.getByRole("combobox", { name: "Ziel suchen" });

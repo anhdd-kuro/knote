@@ -819,7 +819,7 @@ async function take(pair: Pair, step: Step) {
     else if (what === "all") await on.keyboard.press("ControlOrMeta+a");
     else if (what === "off") await on.evaluate(() => getSelection()!.removeAllRanges());
     else {
-      const text = line > 0 ? row(on, SPRINT, line).locator(".sprint-row-status") : on.locator(line === TITLE ? ".page-title" : ".sprint-backlog h3").first();
+      const text = line > 0 ? row(on, SPRINT, line).locator(".sprint-row-status") : on.locator(line === TITLE ? ".page-title" : ".sprint-backlog h2").first();
       if (line <= 0) await text.scrollIntoViewIfNeeded();
       const box = (await text.boundingBox())!;
       if (what === "shift") await on.keyboard.down("Shift");
@@ -1742,7 +1742,7 @@ test("Tab goes on from a press that the page cancels, also after the focused rec
   expect(app.errors).toEqual([]);
 });
 
-test("Tab after a tick goes on to the next record, also when somebody else moved one above it before", async ({ page }, info) => {
+test("a tick focuses the next record before Tab, also when somebody else moved one above it before", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Keyboard of the desktop.");
   const app = await start(page);
   const id = await app.database("Verschoben", { type: "checklist" });
@@ -1757,8 +1757,9 @@ test("Tab after a tick goes on to the next record, also when somebody else moved
   await page.keyboard.press("Space");
   await expect(row(page, CHECK, 5)).toHaveCount(0);
   await idle(page);
-  await page.keyboard.press("Tab");
   expect(await focused(page)).toBe("0006 tick");
+  await page.keyboard.press("Tab");
+  expect(await focused(page)).toBe("0006 title");
   expect(app.errors).toEqual([]);
 });
 

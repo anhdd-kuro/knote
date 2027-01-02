@@ -37,7 +37,7 @@ async function openExport(page: Page) {
   // Phones: under "Mehr …" of the sheet.
   await menuLevel(page);
   await page
-    .getByRole("menuitem", { name: "Exportieren …", exact: true })
+    .getByRole("menuitem", { name: "Exportieren", exact: true })
     .click();
   return page.getByRole("dialog", { name: "Seite exportieren", exact: true });
 }

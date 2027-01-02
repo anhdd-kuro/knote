@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { test, expect } from "@playwright/test";
 import { openView } from "./database-controls";
 
@@ -11,7 +12,7 @@ test("checklist, feed, sprints and chart name a record whose title is a person",
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
@@ -36,7 +37,7 @@ test("checklist, feed, sprints and chart name a record whose title is a person",
     ],
   });
   await command({ action: "row.create", pageId: db.id, cells: { who: boot.user.id, status: "Offen" } });
-  const name = boot.user.name as string;
+  const name = z.string().parse(boot.user.name);
   await page.goto(`/#page=${db.id}`);
 
   await openView(page, "Liste");
@@ -45,7 +46,9 @@ test("checklist, feed, sprints and chart name a record whose title is a person",
   await expect(page.getByRole("article", { name, exact: true })).toBeVisible();
   await openView(page, "Planung");
   await page.getByRole("button", { name: "Sprints einrichten" }).click();
-  await expect(page.getByRole("region", { name: "Backlog" }).getByRole("button", { name, exact: true })).toBeVisible({ timeout: 30_000 });
+  const backlog = page.getByRole("region", { name: "Backlog" });
+  await expect(backlog.getByRole("button", { name, exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(backlog.getByRole("button", { name: `${name} verschieben`, exact: true })).toBeVisible();
   await openView(page, "Auswertung");
   await page.locator(".chart-data").getByRole("button", { name: "Offen" }).click();
   await expect(page.getByRole("dialog", { name: "Einträge · Offen" }).getByRole("button", { name })).toBeVisible();

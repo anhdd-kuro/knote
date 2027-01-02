@@ -148,18 +148,18 @@ test("stopping cancels the request on the device", async ({ page }) => {
   await expect(writer.locator(".ai-preview")).toContainText("Das ist");
   await writer.getByRole("button", { name: "Stopp" }).click();
   await expect(writer.getByRole("button", { name: "Stopp" })).toHaveCount(0);
-  await expect(writer.getByRole("button", { name: "Erneut versuchen" })).toBeVisible();
+  await expect(writer.getByRole("button", { name: "Erneut versuchen", exact: true })).toBeVisible();
   await expect.poll(async () => (await deviceCalls(page)).map((c) => c.op)).toEqual(["stream", "cancel"]);
   const [stream, cancel] = await deviceCalls(page);
   expect(cancel.id).toBe(stream.id);
   // Stopped is not an error.
   await expect(writer.getByRole("alert")).toHaveCount(0);
   // Escape (back on a phone) stops as well, and keeps what came so far.
-  await writer.getByRole("button", { name: "Erneut" }).click();
+  await writer.getByRole("button", { name: "Erneut versuchen" }).click();
   await expect(writer.locator(".ai-preview")).toContainText("Das ist");
   await expect(writer.getByRole("button", { name: "Stopp" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(writer.getByRole("button", { name: "Erneut" })).toBeVisible();
+  await expect(writer.getByRole("button", { name: "Erneut versuchen" })).toBeVisible();
   expect(aiRequests).toEqual([]);
 });
 

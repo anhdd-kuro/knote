@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { freshSession } from "./fresh-session";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -58,8 +59,10 @@ test("apply a theme in the settings, see it on the next page load, switch back",
 test("a theme changes sizes and the toolbar's default, not K-Note's layout", async ({ page }, info) => {
   const phone = info.project.name === "mobile";
   await page.emulateMedia({ colorScheme: "light" });
-  await page.request.post("/api/auth/demo", { headers: { origin } });
-  await command(page, { action: "profile.onboarded" });
+  // A saved toolbar preference wins over the theme. The shared demo
+  // account has already used the editor in other specs.
+  await freshSession(page, origin);
+  await command(page, { action: "workspace.create", name: "Themes" });
   const boot = await (await page.request.get("/api/bootstrap")).json();
   await command(page, { action: "theme.choose", workspaceId: boot.workspace.id, themeId: "lagoon" });
   // A title like no other spec's: "Verwandte Seiten" with similar ones would

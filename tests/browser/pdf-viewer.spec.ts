@@ -53,7 +53,7 @@ test("PDF preview in a document and the viewer", async ({ page }, info) => {
   } else {
     // Phones: annotating, the download, "…" and closing, each for a finger,
     // leave the file's name room; the rest is a sheet over the viewer.
-    const tools = viewer.locator(".pdf-viewer-actions").locator("button, a");
+    const tools = viewer.locator("header[data-window-bar]").locator("button, a");
     await expect(tools).toHaveCount(4);
     for (const box of await tools.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     expect((await viewer.getByText("Angebot.pdf", { exact: true }).boundingBox())!.width).toBeGreaterThan(120);

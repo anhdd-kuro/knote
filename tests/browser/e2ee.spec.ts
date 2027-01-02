@@ -505,12 +505,12 @@ test("a folder of an encrypted space holds files the server cannot read", async 
   await choose("Verträge");
   await page.getByRole("dialog").getByRole("button", { name: "Verschieben", exact: true }).click();
   await expect(entry("Scan.png")).toBeHidden();
-  expect(db.prepare("SELECT count(*) n FROM files WHERE page_id=?").get(inner)).toEqual({ n: 1 });
+  await expect.poll(() => db.prepare("SELECT count(*) n FROM files WHERE page_id=?").get(inner)).toEqual({ n: 1 });
   expect(readFilesWith(dir, MARKER)).toEqual([]);
   await actions(renamed, "In Ordner kopieren …", true);
   await choose("Für alle");
   await expect(page.getByRole("dialog")).toContainText("danach lesbar gespeichert");
-  await page.screenshot({ path: "test-results/e2ee-folder-copy.png" });
+  await page.getByRole("dialog").screenshot({ path: "test-results/e2ee-folder-copy.png" });
   await page.getByRole("dialog").getByRole("button", { name: "Kopieren", exact: true }).click();
   await expect.poll(() => db.prepare("SELECT name FROM files WHERE page_id=?").get(shared), { timeout: 15000 }).toEqual({ name: renamed });
 

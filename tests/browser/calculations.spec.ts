@@ -235,10 +235,9 @@ test("column calculations persist per view, follow filters and groups and align 
   ).toHaveCount(0);
   const menu = await f.open("Aufwand");
   await expect(
-    // The chosen one's name ends in the check mark drawn by CSS.
-    menu.getByRole("menuitemradio", { name: "Durchschnitt ✓", exact: true }),
+    menu.getByRole("menuitemradio", { name: "Durchschnitt", exact: true }),
   ).toBeChecked();
-  await page.screenshot({
+  await menu.screenshot({
     path: `test-results/calculations-verification/menu-${info.project.name}.png`,
     animations: "disabled",
   });
@@ -283,9 +282,9 @@ test("column counts, percentages, dates and formula failures show accurate resul
   });
   await page.reload();
   const menu = await f.open("Erledigt");
-  await expect(
-    menu.getByRole("menuitemradio", { name: "Anteil abgehakt ✓", exact: true }),
-  ).toBeDisabled();
+  const checked = menu.getByRole("menuitemradio", { name: "Anteil abgehakt", exact: true });
+  await expect(checked).toBeChecked();
+  await expect(checked).toBeDisabled();
   await expect(f.footer).toContainText(/Anteil abgehakt 25\s?%/);
   expect(f.errors).toEqual([]);
 });
@@ -309,8 +308,7 @@ test("a calculation is replaced by the current view, so a remote change is kept"
   await page.reload();
   const menu = await f.open("Aufwand");
   await expect(
-    // The chosen one's name ends in the check mark drawn by CSS.
-    menu.getByRole("menuitemradio", { name: "Maximum ✓", exact: true }),
+    menu.getByRole("menuitemradio", { name: "Maximum", exact: true }),
   ).toBeChecked();
   await menu.getByRole("menuitemradio", { name: "Median", exact: true }).click();
   await expect(f.footer).toContainText("Aufwand: Median");
@@ -338,7 +336,7 @@ test("a calculation is replaced by the current view, so a remote change is kept"
   expect(
     await longMenu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
-  await page.screenshot({
+  await longMenu.screenshot({
     path: `test-results/calculations-verification/long-name-${test.info().project.name}.png`,
     animations: "disabled",
   });

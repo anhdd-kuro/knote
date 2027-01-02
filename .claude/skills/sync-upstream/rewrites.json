@@ -21949,11 +21949,11 @@
     },
     {
       "from": "tests/browser/meta-scope.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/meta-scope.spec.ts"
       ],
-      "note": "Use the desktop sidebar disclosure to reach the unpinned tools. Use createdResult in Playwright setup to check that space.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Check the first bootstrap space ID and name without copying the space. Fork \"New page\" in the sidebar creates an untitled page at once (P2 of the Notion parity work); the spec Shift-clicks it to get the \"Neue Seite\" window."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/calendar.test.ts",
@@ -22144,11 +22144,11 @@
     },
     {
       "from": "tests/browser/mobile-app.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/mobile-app.spec.ts"
       ],
-      "note": "Expect the K-Note display name or fork link in the user interface. Share one call log type between the mobile bridge and its page reader. Write it without the void operator for the strict anti-slop no-void rule: block-bodied callbacks, awaited or rethrowing promise handlers, getBoundingClientRect for forced layout, and no unused binding kept alive with void. Read stored, received and imported values with zod schemas and drop typeof checks the types already decide (anti-slop/no-runtime-typeof). The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77 follow-up: phones open the sheet's Mehr level (menuLevel) before the export entry."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/public-study.spec.ts",
@@ -37193,12 +37193,12 @@
       "note": "Expect the shared 16px text field on desktop and phone while checking search text and placeholder alignment."
     },
     {
-      "from": "tests/browser/design-batch.spec.ts",
       "names": [],
       "to": [
         "tests/browser/design-batch.spec.ts"
       ],
-      "note": "Use the fork's flat menu and searchable submenus for the action order, keyboard focus and cover picker assertions."
+      "note": "Use the K-Note labels for Move, Save as template and Change cover, retaining the exact order, search, drawing and keyboard checks.",
+      "from": "tests/browser/design-batch.spec.ts"
     },
     {
       "from": "tests/browser/document-list.spec.ts",
@@ -42863,7 +42863,7 @@
       "to": [
         "tests/browser/integrations.spec.ts"
       ],
-      "note": "Use createdResult in Playwright setup to check that page.create returns a string ID. \"Abonnieren\" sits in the calendar header on desktop and in \"Kalenderoptionen\" on a phone; the spec opens the options only when the button is hidden. Open the notification kinds section before checking the mention email switch in the desktop settings dialog. Use K-Note's shared Playwright timeout while retaining the upstream assertions."
+      "note": "Validate the token list and require an expiry on the newly issued token before checking its lifetime."
     },
     {
       "from": "tests/browser/journal-today-online.spec.ts",
@@ -43462,12 +43462,12 @@
       "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
     },
     {
-      "from": "tests/browser/calculations.spec.ts",
       "names": [],
       "to": [
         "tests/browser/calculations.spec.ts"
       ],
-      "note": "K-Note applies calculations from the radio menu. Check euro formatting in the footer text and its accessible name."
+      "note": "Read the selected state from menuitemradio rather than a decorative check mark. Check both disabled and checked state on a locked view. Capture just the menu.",
+      "from": "tests/browser/calculations.spec.ts"
     },
     {
       "from": "tests/browser/calendar-options.spec.ts",
@@ -43555,7 +43555,7 @@
       "to": [
         "tests/browser/english-no-german.spec.ts"
       ],
-      "note": "Wait for the lazy move dialog and its workspace options before checking the translated labels."
+      "note": "Match the exact English K-Note Move action while retaining checks for the current workspace, guest comments, saved templates and CSV exports."
     },
     {
       "from": "tests/browser/feed-compact.spec.ts",
@@ -43737,11 +43737,11 @@
     },
     {
       "from": "tests/browser/markdown-export.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/markdown-export.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. The page menu is a flat list with a search field and most actions sit in the submenu Mehr: searchPageMenu narrows it first (tests/browser/page-top-bar.ts). Sync 2fbe7c77 follow-up: phones open the sheet's Mehr level (menuLevel) before the export entry. A save carries no HTML: the held request is recognised by the text in its update (autosaveWrites, tests/browser/document-saves.ts)."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/marketplace-import-workspaces.spec.ts",
@@ -43769,19 +43769,19 @@
     },
     {
       "from": "tests/browser/move-search.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/move-search.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Validate the bootstrap space ID before use."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/move-workspace.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/move-workspace.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/nested-tags.spec.ts",
@@ -43832,20 +43832,20 @@
       "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
     },
     {
-      "from": "tests/browser/pdf-viewer.spec.ts",
       "names": [],
       "to": [
         "tests/browser/pdf-viewer.spec.ts"
       ],
-      "note": "Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields."
+      "note": "Scope PDF actions to the viewer’s window header, retaining the count, target sizes, file name width, zoom and Back checks.",
+      "from": "tests/browser/pdf-viewer.spec.ts"
     },
     {
       "from": "tests/browser/phone-top-bar.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/phone-top-bar.spec.ts"
       ],
-      "note": "Check K-Note's first-level actions and nested appearance controls alongside the new breadcrumb clipping assertion."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/postpone-options.spec.ts",
@@ -77425,7 +77425,7 @@
       "to": [
         "tests/browser/device-ai.spec.ts"
       ],
-      "note": "Local main keeps its test imports after module splits (modules/ui/device.ts, modules/ai/device.ts). Use createdResult in Playwright setup to check that page.create returns a string ID. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Use the same device call type for the injected AI bridge and the recorded operations. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync 2fbe7c77: Export and AI entries are both in K-Note's Mehr: the local openPageMenu searches and opens the level; no second menuLevel."
+      "note": "Target the retry button by its full German label after cancelling the device request."
     },
     {
       "from": "tests/browser/page-header-layout.spec.ts",
@@ -77784,7 +77784,7 @@
       "to": [
         "tests/browser/this-record-filter.spec.ts"
       ],
-      "note": "Opt in to the fixed formatting toolbar for cases that exercise its controls or geometry, then restore the previous preference. Use createdResult in Playwright setup to check that row.create returns a string ID. Require a string action on forwarded command inputs and keep the payload intact. Type task and project rows and the optional template ID. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally. Sync 2fbe7c77: fixedToolbarTest (the fork's fixed toolbar) with upstream's wholeBar reset."
+      "note": "Keep only the linked view in each screenshot and use each Playwright test’s own output directory."
     },
     {
       "from": "tests/browser/drawio.spec.ts",
@@ -77900,13 +77900,11 @@
     },
     {
       "from": "tests/browser/record-sub-pages.spec.ts",
-      "names": [
-        "(module scope)"
-      ],
       "to": [
         "tests/browser/record-sub-pages.spec.ts"
       ],
-      "note": "Wait for the source page title and verify the first destination is the active listbox option before pressing Enter. Give the Playwright command helper a generic input type that requires a string action and infers the remaining fields. Require the toast count, settle only a close click racing with dismissal and still require disappearance within 15 seconds before screenshots. no-fixed-sleep: Waits for the end of its animations (tests/browser/frame-signals.ts) instead of fixed pauses. Drops its test.setTimeout (anti-slop/no-flake-masking): the test runs well inside the default minute on CI and locally."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/query-block.spec.ts",
@@ -86910,7 +86908,7 @@
       "to": [
         "tests/browser/e2ee.spec.ts"
       ],
-      "note": "Verify cancellation, successful replacement without a second read, and lost acknowledgements in the K-Note recovery dialog."
+      "note": "Check lost recovery replies, retry after a failed identity reload and cancellation. Wait for the encrypted folder move to commit before checking the destination."
     },
     {
       "from": "tests/browser/email-change.spec.ts",
@@ -97339,7 +97337,7 @@
       "to": [
         "tests/browser/flowlet-marketplace.spec.ts"
       ],
-      "note": "Command answers are parsed with zod instead of cast, and test.setTimeout is dropped (no-flake-masking). Fork-added test: a version is deleted only after a question. Use the shared Playwright timeout and keep the scenario assertions. Validate created IDs with the shared helper, parse the response fields under test with Zod."
+      "note": "Check the disabled state through the download button’s accessible name, which describes the file."
     },
     {
       "from": "tests/browser/flowlet-snapshots.spec.ts",
@@ -97355,7 +97353,7 @@
       "to": [
         "tests/browser/flowlet-surfaces.spec.ts"
       ],
-      "note": "Command answers are parsed with zod instead of cast, and test.setTimeout is dropped (no-flake-masking). The \"+\" menu adds a Flowlet view at once, with the first Flowlet (addViewOfType). The click inside the zoomed whiteboard frame goes to the button's visible position, because the full Chromium leaves the zoom out of positions inside a frame. The dashboard click after \"Fertig\" is repeated until the frame counts it."
+      "note": "Use openViewSettings to enable the record surface on the docked desktop panel and phone settings sheet."
     },
     {
       "from": "app/api/rooms/[[...path]]/handler.ts",
@@ -104986,7 +104984,7 @@
       "to": [
         "tests/browser/phone-back.spec.ts"
       ],
-      "note": "Sync 2fbe7c77: Strict lint: no test.setTimeout (anti-slop/no-flake-masking); JsonMembers command, created id parsed with zod; block callbacks; FlowplanApp via Object.assign, FlowplanNavigation through a typed Window binding. Sync 2fbe7c77 follow-up: the search's top layer is a filter chip's panel (Erstellt von), K-Note's filter chips instead of upstream's Suchoptionen sheet."
+      "note": "Validate the public space and created channel before exercising back navigation."
     },
     {
       "from": "tests/browser/phone-writing.spec.ts",
@@ -115445,11 +115443,11 @@
     },
     {
       "from": "tests/browser/signal-while-opening.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/signal-while-opening.spec.ts"
       ],
-      "note": "Strict lint: the page's clock and a held request instead of a 3 s sleep, and a marker for the received signal. Same checks."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/browser/tag-bulk.spec.ts",
@@ -115612,9 +115610,10 @@
       "from": "tests/browser/themes.spec.ts",
       "names": [],
       "to": [
-        "tests/browser/themes.spec.ts"
+        "tests/browser/themes.spec.ts",
+        "tests/browser/fresh-session.ts"
       ],
-      "note": "A theme changes colours, sizes and the toolbar's default, not K-Note's sidebar, top bar or empty page; Lagune is applied because Klar's page is as white as K-Note's. No test.setTimeout. Sync f8bbb720: upstream's checks of pageStartersPlace, documentListButton, defaultPageIcon, subpageButton, quietTree and Klar's greeting are left out, because K-Note keeps these switches in a theme's file but does not apply them. The test of the quiet page tree is left out with quietTree (#1704). Sync cbe065cc: upstream's checks of Klar's own navigation (Home as a row, the quiet grey, #1778) are left out: K-Note's sidebar does not change with the theme. The editor's width at 320 px is checked on phones only: on the desktop K-Note shows the settings as a dialog of two columns (#1882)."
+      "note": "Use a separate account so an earlier editor test cannot save a toolbar preference before the first-choice check."
     },
     {
       "from": "tests/browser/title-save.spec.ts",
@@ -117022,11 +117021,11 @@
     },
     {
       "from": "tests/browser/read-only-menu.spec.ts",
-      "names": [],
       "to": [
         "tests/browser/read-only-menu.spec.ts"
       ],
-      "note": "Return from the archive level to toggle K-Note's first-level lock repeatedly. Keep the viewer's device-only appearance controls."
+      "names": [],
+      "note": "Keep exact accessible names for Move and Export in the K-Note page menu, which omits the ellipsis."
     },
     {
       "from": "tests/bucket-check.test.ts",
@@ -122229,7 +122228,7 @@
       "to": [
         "tests/browser/record-over.spec.ts"
       ],
-      "note": "Use the shared Playwright timeout and keep the scenario assertions. Retain each command’s inferred fields, validate created IDs with the shared helper, parse the response fields under test with Zod. Use K-Note's shared Playwright timeout while retaining the upstream assertions."
+      "note": "Hold the Vite database-view asset while the record loads, then wait for its complete response after Escape."
     },
     {
       "names": [],
@@ -125611,6 +125610,38 @@
         "tests/server-errors-api.test.ts"
       ],
       "note": "Parse exported error names, messages and nullable upstream hosts after inspecting the entire response for leaks."
+    },
+    {
+      "from": "tests/browser/record-titles-in-views.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/record-titles-in-views.spec.ts"
+      ],
+      "note": "Validate the user name taken from the bootstrap response. Require an action in the browser command helper."
+    },
+    {
+      "from": "tests/browser/trash-links.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/trash-links.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/load-failed-settings.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/load-failed-settings.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper. Validate new page IDs with the shared creation helper."
+    },
+    {
+      "from": "tests/browser/load-failed-talk.spec.ts",
+      "names": [],
+      "to": [
+        "tests/browser/load-failed-talk.spec.ts"
+      ],
+      "note": "Require an action in the browser command helper."
     }
   ]
 }

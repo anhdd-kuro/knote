@@ -51,7 +51,7 @@ test("a read-only page greys out what does not work until it is switched off", a
   await page.keyboard.press("Escape");
   await page.getByRole("menu").waitFor({ state: "hidden" });
   await open();
-  await expect(page.getByRole("menuitem", { name: "Verschieben …", exact: true })).toBeEnabled();
+  await expect(page.getByRole("menuitem", { name: "Verschieben", exact: true })).toBeEnabled();
   await page.getByRole("menuitem", { name: "In den Papierkorb", exact: true }).click();
   await expect.poll(async () => (await page.request.get(`/api/pages/${id}`)).status()).toBe(404);
 });

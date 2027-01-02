@@ -1,7 +1,6 @@
 import { fixedToolbarTest } from "./fixed-toolbar";
 import { expect, type Page } from "@playwright/test";
 import { openEmbedAdvancedFilter } from "./database-controls";
-import { mkdirSync } from "node:fs";
 import { createdResult } from "../helpers/created-result";
 import { startWriting } from "./phone-bar";
 
@@ -77,8 +76,7 @@ fixedToolbarTest("linked views filtered by this record, + New and record templat
   await filter.getByRole("button", { name: "Anwenden", exact: true }).click();
   await expect(filter).not.toBeVisible();
   await expect(titles(embed)).toHaveText(["Alpha design", "Alpha review"]);
-  mkdirSync("/tmp/claude-0/-home-user/f16eb679-8174-54bb-ad77-fd87de0398b3/scratchpad/649", { recursive: true });
-  await page.screenshot({ path: `/tmp/claude-0/-home-user/f16eb679-8174-54bb-ad77-fd87de0398b3/scratchpad/649/${info.project.name}-filtered.png` });
+  await embed.screenshot({ path: info.outputPath("filtered.png") });
 
   // + Neu: the new task belongs to Alpha, although "Project" is hidden in the view.
   await embed.getByRole("button", { name: "Neu", exact: true }).click();
@@ -122,7 +120,7 @@ fixedToolbarTest("linked views filtered by this record, + New and record templat
     await page.goto(`/#page=${projects.id}&row=${record}`);
     await expect(titles(entry.locator(".linked-database"))).toHaveText([...expected], { timeout: 30_000 });
   }
-  await page.screenshot({ path: `/tmp/claude-0/-home-user/f16eb679-8174-54bb-ad77-fd87de0398b3/scratchpad/649/${info.project.name}-template.png` });
+  await embed.screenshot({ path: info.outputPath("template.png") });
   expect(errors).toEqual([]);
   await command({ action: "page.delete", pageId: projects.id });
   await command({ action: "page.delete", pageId: tasks.id });

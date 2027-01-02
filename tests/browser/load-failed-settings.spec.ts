@@ -1,3 +1,4 @@
+import { createdResult } from "../helpers/created-result";
 import { test, expect, type Page } from "@playwright/test";
 
 // Settings that cannot be loaded or saved say so where it happened (#2027):
@@ -51,7 +52,7 @@ test("banners: a list that did not load is not empty, a refused banner is not sa
   await group.getByRole("button", { name: "Neuer Banner" }).click();
   await group.getByRole("button", { name: "Vorlage: Apps" }).click();
   await group.getByRole("button", { name: "Banner veröffentlichen" }).click();
-  await expect(group.locator(".save-state.error")).toContainText("Auf dem Server ist etwas schiefgelaufen.");
+  await expect(group.getByRole("alert")).toContainText("Auf dem Server ist etwas schiefgelaufen.");
   await expect(group).not.toContainText("Gespeichert");
   await expect(group.getByRole("button", { name: "Banner veröffentlichen" })).toBeVisible();
 });
@@ -70,13 +71,13 @@ test("meeting settings confirm a change in its group", async ({ page }) => {
 
 test("a published database without records says so in every view", async ({ page, browser }) => {
   await signIn(page);
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const response = await page.request.post("/api/command", { headers: { origin }, data });
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const db = (await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Leere Liste", kind: "database" })).id as string;
+  const db = createdResult(await command({ action: "page.create", workspaceId: boot.workspace.id, spaceId: boot.spaces[0].id, title: "Leere Liste", kind: "database" })).id;
   const { version } = (await (await page.request.get(`/api/pages/${db}`)).json()).database;
   const types = ["table", "list", "gallery", "feed"];
   await command({

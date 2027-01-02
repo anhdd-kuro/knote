@@ -84,12 +84,12 @@ test("phones: back closes the topmost thing first, the page stays; then it goes 
   await expect(title(page)).toHaveValue("Zurück B");
 
   // The search over the whole screen, a filter's panel above it (K-Note's
-  // filter chips; upstream's "Suchoptionen" sheet).
+  // filter chips open a separate sheet above the search).
   await page.locator(".mobile-tab-bar").getByRole("button", { name: "Suchen", exact: true }).tap();
   const search = page.getByRole("dialog", { name: "Schnellsuche", exact: true });
   await expect(search).toBeVisible();
   await search.getByRole("button", { name: "Erstellt von" }).tap();
-  const options = search.getByRole("dialog", { name: "Erstellt von" });
+  const options = page.getByRole("dialog", { name: "Erstellt von", exact: true });
   await expect(options).toBeVisible();
   await page.goBack();
   await expect(options).toHaveCount(0);
@@ -116,8 +116,8 @@ test("phones: back closes the card that announces a call, the conversation stays
   test.skip(!onPhone(page), "Phones only.");
   const { boot, command } = await setup(page);
   restore = await switchOn(page.request, boot.workspace.id, ["chat", "calls"]);
-  const space = (boot.spaces as { id: string; deleted_at?: string | null; private?: number }[]).find((s) => !s.deleted_at && !s.private)!;
-  const channelId = (await command({ action: "chat.channel.create", spaceId: space.id, name: `rueckruf-${Date.now()}` })).id as string;
+  const space = z.array(z.object({ id: z.string(), deleted_at: z.union([z.string(), z.number()]).nullish(), private: z.union([z.boolean(), z.number()]).optional() })).parse(boot.spaces).find((s) => !s.deleted_at && !s.private)!;
+  const channelId = created.parse(await command({ action: "chat.channel.create", spaceId: space.id, name: `rueckruf-${Date.now()}` })).id;
   await page.goto(`/#chat/${channelId}`);
   const start = page.locator(".chat-header").getByRole("button", { name: "Anruf starten" });
   await start.tap({ timeout: LOAD });
@@ -139,7 +139,7 @@ test("the app's back closes the search's options, then the search", async ({ pag
   await page.goto(`/#page=${await create("Zurück App")}`);
   await expect(title(page)).toHaveValue("Zurück App", { timeout: LOAD });
   const search = page.getByRole("dialog", { name: "Schnellsuche", exact: true });
-  const options = search.getByRole("dialog", { name: "Erstellt von" });
+  const options = page.getByRole("dialog", { name: "Erstellt von", exact: true });
   await page.locator(".mobile-tab-bar").getByRole("button", { name: "Suchen", exact: true }).tap();
   await search.getByRole("button", { name: "Erstellt von" }).tap();
   await expect(options).toBeVisible();

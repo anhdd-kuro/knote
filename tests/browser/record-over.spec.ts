@@ -131,32 +131,23 @@ test.describe("while the record still loads", () => {
     const trips = await database("Trips", "Lisbon");
     const appearance = { header: { type: "none", value: "", position: 50 }, density: "comfortable", background: "none", icon: "", width: "normal" };
     await command({ action: "home.save", workspaceId, layout: { version: 1, widgets: [{ id: "trips", kind: "database", size: "m", config: { pageId: trips, viewId: "all" } }], appearance } });
-    // The record answers at once, the code of its dialog comes late: known by
-    // a class name only modules/screens/ui/database-view.tsx has.
-    let asked = () => {},
-      come = () => {};
-    const late = new Promise<void>((done) => (asked = done)),
-      code = new Promise<void>((done) => (come = done));
-    let seen = 0,
-      arrived = false;
-    await page.route(/\/_next\/static\/chunks\/.*\.js/, async (route) => {
-      const response = await route.fetch();
-      const body = await response.text();
-      const held = body.includes("occurrence-banner");
-      if (held) {
-        seen++;
-        asked();
-        await code;
-      }
-      await route.fulfill({ response, body });
-      if (held) arrived = true;
+    // Delay Vite's database-view chunk independently of the record response.
+    const viewChunk = /\/assets\/database-view-[\w-]+\.js(?:\?|$)/;
+    let come = () => {};
+    const code = new Promise<void>((done) => (come = done));
+    let seen = false;
+    await page.route(viewChunk, async (route) => {
+      seen = true;
+      await code;
+      await route.continue();
     });
     await page.goto("/#home");
     const entry = page.locator('[data-widget-id="trips"]').getByRole("button", { name: /Lisbon/ }).first();
     await expect(entry).toBeVisible({ timeout: 30_000 });
     const home = await hash(page);
     const dialog = page.locator(".record-dialog");
-    expect(seen, "the start page does not load it").toBe(0);
+    expect(seen, "the start page does not load it").toBe(false);
+    const late = page.waitForRequest(viewChunk);
     const answer = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/pages/${trips}`);
     await entry.click();
     await Promise.all([late, answer.then((r) => r.finished())]);
@@ -166,8 +157,9 @@ test.describe("while the record still loads", () => {
     await expect(dialog.getByRole("link", { name: "In Datenbank öffnen" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+    const arrived = page.waitForResponse(viewChunk);
     come();
-    await expect.poll(() => arrived).toBe(true);
+    expect(await (await arrived).finished()).toBeNull();
     await page.waitForTimeout(500);
     await expect(dialog).toHaveCount(0);
     expect(await hash(page)).toBe(home);

@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ZipFile } from "yazl";
 import * as Y from "yjs";
-import { addViewButton, addViewOfType } from "./database-controls";
+import { addViewButton, addViewOfType, openViewSettings } from "./database-controls";
 
 // Flowlets on dashboards, in database views and on whiteboards (#1318): the
 // frame in each place, its approval there, the view's filter and sort,
@@ -330,9 +330,8 @@ test("record: a Flowlet view stands in every record, switched on in the view's s
 
   await page.goto(`/#page=${db}`);
   await expect(page.frameLocator(".flowlet-host.is-database iframe").getByText("surface database")).toBeVisible({ timeout: 20_000 });
-  await page.getByTitle("Ansicht und Eigenschaften", { exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Ansicht konfigurieren" });
-  await settings.getByLabel("Auch in jedem Eintrag zeigen").check();
+  const settings = await openViewSettings(page, "more");
+  await settings.getByRole("checkbox", { name: "Auch in jedem Eintrag zeigen", exact: true }).check();
   await expect.poll(async () => (await read()).database.views.find((v: { id: string }) => v.id === "flow").flowletInRecords, { timeout: 15_000 }).toBe(true);
 
   // Opened afresh by its link, not by a new hash in an app that still starts.

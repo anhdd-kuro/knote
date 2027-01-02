@@ -478,12 +478,12 @@ test("icons, colours, table handles and a meeting's people reach 44 × 44 px on 
       `<div data-meeting="${meeting}" data-meeting-title="Runde" data-meeting-date="2026-11-11" data-meeting-attendees='[{"name":"Gast Grace"},{"name":"Gast Gustav"}]' class="meeting-block"><p class="meeting-title">Runde</p><div class="meeting-parts"><div data-meeting-part="agenda"><p>Budget</p></div></div></div><p></p>`,
   );
   const found: string[] = [];
-  // A comment's reaction, edit and delete, side by side.
+  // The comment toolbar includes reply, reaction, resolve and more.
   const comments = page.locator(".topbar .comments-button");
   await comments.tap();
-  await expect(page.locator(".comments-panel .page-comment-actions .icon-button")).toHaveCount(3);
+  await expect(page.locator(".comments-panel [data-comment-actions] button")).toHaveCount(4);
   await animationsDone(page);
-  found.push(...report("comment", await smallTargets(page, ".comments-panel .page-comment-actions")));
+  found.push(...report("comment", await smallTargets(page, ".comments-panel [data-comment-actions]")));
   await comments.tap();
   await expect(page.locator(".comments-panel")).toHaveCount(0);
   await expect(page.locator(".meeting-meta > span > button")).toHaveCount(2);
@@ -529,7 +529,7 @@ test("a whiteboard's stamps reach 44 × 44 px on a phone, the shape library cuts
   expect(found, found.join("\n")).toEqual([]);
   await board.getByRole("button", { name: "Form", exact: true }).tap();
   await board.getByRole("menuitem", { name: "Weitere Formen …" }).tap();
-  const names = page.locator(".wb-lib-shape span");
+  const names = page.locator(".wb-library button[data-shape] > span");
   await expect(names.first()).toBeVisible();
   expect(await names.evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent))).toEqual([]);
 });
@@ -673,7 +673,7 @@ test("the ✕ of a tag, an option and a saved view reaches 44 × 44 px on touch 
   for (const name of ["Kurz", "Alles vom Umbau"]) views.push((await command(page, { action: "recordView.save", workspaceId: boot.workspace.id, name: `${name} ${db.id.slice(0, 6)}`, filter: {} })).id);
   await page.goto("about:blank");
   await page.goto("/#tasks");
-  await check(page.getByRole("button", { name: new RegExp(`^Ansicht .* ${db.id.slice(0, 6)} löschen$`) }), 2, "40×40");
+  await check(page.getByRole("button", { name: new RegExp(`^Ansicht .* ${db.id.slice(0, 6)} löschen$`) }), 2, "44×44");
   for (const viewId of views) await command(page, { action: "recordView.delete", viewId });
   const known = z.array(z.object({ id: z.string(), name: z.string() })).parse((await (await page.request.get(`/api/tags?workspace=${boot.workspace.id}`)).json()).tags);
   for (const tag of known.filter((tag) => tags.includes(tag.name))) await command(page, { action: "tag.delete", workspaceId: boot.workspace.id, tagId: tag.id });
