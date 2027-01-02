@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { closeViewSettings, openViewSettings } from "./database-controls";
 
 // #2093: a calendar with "Farbe nach" shows its entries in the colours of the
 // chosen property's options, in the app and in a shared calendar. Days in 2031.
@@ -11,7 +12,7 @@ test("calendar entries take the colour of their option", async ({ page, browser 
   await page.request.post("/api/auth/demo", { headers: { origin } });
   await page.request.post("/api/command", { headers: { origin }, data: { action: "profile.onboarded" } });
   const boot = await (await page.request.get("/api/bootstrap")).json();
-  const command = async (data: Record<string, unknown>) => {
+  const command = async <Input extends { action: string }>(data: Input) => {
     const r = await page.request.post("/api/command", { headers: { origin }, data });
     expect(r.ok(), await r.text()).toBe(true);
     return r.json();
@@ -37,14 +38,10 @@ test("calendar entries take the colour of their option", async ({ page, browser 
   await expect(chip("Zahnarzt")).toBeVisible();
   await expect(page.locator(".calendar-option")).toHaveCount(0);
 
-  await page.getByTitle("Ansicht und Eigenschaften", { exact: true }).first().click();
-  const settings = page.getByRole("dialog", { name: "Ansicht konfigurieren", exact: true });
-  const general = settings.getByRole("tab", { name: "Allgemein" });
-  if (await general.isVisible()) await general.click();
+  const settings = await openViewSettings(page);
   await settings.getByLabel("Farbe nach", { exact: true }).selectOption({ label: "Wer" });
   await expect.poll(async () => (await read()).database.views[0].calendar.colorField).toBe("who");
-  await settings.getByRole("button", { name: /Schließen/ }).first().click();
-  await expect(settings).toBeHidden();
+  await closeViewSettings(settings);
 
   await expect(chip("Zahnarzt")).toHaveClass(/calendar-option opt-pink/);
   await expect(chip("Training")).toHaveClass(/calendar-option opt-green/);

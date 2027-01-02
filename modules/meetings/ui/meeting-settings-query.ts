@@ -33,7 +33,7 @@ export function useMeetingSettings(workspaceId: string, onError: (message: strin
     mutation.mutate(change)
     renderPending()
   }
-  return { settings, read, pending, save }
+  return { settings, read, pending, save, lastSave: mutation }
 }
 
 export function useMeetingTextField(

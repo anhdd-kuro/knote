@@ -882,7 +882,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
     <NodeViewWrapper
       className={cn(
         "meeting-block",
-        expanded && "position-fixed inset-3 z-60 m-0 overflow-auto shadow-raised",
+        expanded && "position-fixed m-0 overflow-auto shadow-raised",
         showHidden && "meeting-show-hidden",
         unlocked && "meeting-transcript-open",
       )}
@@ -893,13 +893,13 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
       data-drag-handle=""
     >
       {expanded && (
-        <div ref={backBar} data-meeting-back-bar="" className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2" contentEditable={false}>
+        <div ref={backBar} data-meeting-back-bar="" className="shrink-0 items-center gap-2 border-b border-border" contentEditable={false}>
           <Button variant="ghost" icon={<ArrowLeft aria-hidden />} onClick={collapse}>
             {t("Zurück", "Back")}
           </Button>
         </div>
       )}
-      <div className="meeting-head display-grid gap-2" contentEditable={false}>
+      <div className="meeting-head display-grid min-w-0 grid-cols-1 gap-2" contentEditable={false}>
         <div className="meeting-head-row flex min-w-0 items-center gap-2">
           <button
             ref={setCalendar}
@@ -1097,8 +1097,8 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           </p>
         )}
         {notice && <p className="meeting-notice rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground">{notice}</p>}
-        <div className="meeting-tabs flex flex-wrap items-center gap-0.5 pointer-coarse:[&_button]:min-h-(--control-touch) border-b border-b-border">
-          <div className="flex items-center gap-1" role="tablist" aria-label={t("Besprechung", "Meeting")} onKeyDown={choiceKeys}>
+        <div className="meeting-tabs flex min-w-0 items-center gap-0.5 pointer-coarse:[&_button]:min-h-(--control-touch) border-b border-b-border">
+          <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none" role="tablist" aria-label={t("Besprechung", "Meeting")} onKeyDown={choiceKeys}>
             {(
               [
                 ["summary", t("Zusammenfassung", "Summary")],
@@ -1106,7 +1106,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
                 ["transcript", t("Transkript", "Transcript")],
               ] satisfies [Tab, string][]
             ).map(([id, label], i, all) => (
-              <button key={id} type="button" role="tab" id={`${tabsId}-${id}`} aria-selected={tab === id} aria-controls={`${tabsId}-panel`} tabIndex={tabStop(i, all.findIndex(([x]) => x === tab))} className={cn("inline-flex cursor-pointer items-center gap-1.25 rounded-control border-b-2 [background:none] px-2.5 py-1.5 font-ui text-md [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal]", tab === id ? "border-b-primary text-foreground" : "border-b-transparent text-secondary-text")} onClick={() => setTab(id)}>
+              <button key={id} type="button" role="tab" id={`${tabsId}-${id}`} aria-selected={tab === id} aria-controls={`${tabsId}-panel`} tabIndex={tabStop(i, all.findIndex(([x]) => x === tab))} className={cn("inline-flex flex-none cursor-pointer items-center gap-1.25 rounded-control border-b-2 [background:none] px-2.5 py-1.5 font-ui text-md [line-height:normal] font-medium whitespace-nowrap [font-feature-settings:normal] [font-variant-ligatures:normal] focus-visible:-outline-offset-2", tab === id ? "border-b-primary text-foreground" : "border-b-transparent text-secondary-text")} onClick={() => setTab(id)}>
                 {label}
               </button>
             ))}
@@ -1114,13 +1114,13 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           {!transcriptEmpty && (
             <button
               type="button"
-              className={cn("inline-flex cursor-pointer items-center gap-1.25 rounded-control border-b-2 [background:none] px-2.5 py-1.5 font-ui text-md [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] ms-auto meeting-narrow:ms-0", askOpen ? "border-b-primary text-foreground" : "border-b-transparent text-secondary-text")}
+              className={cn("inline-flex cursor-pointer items-center gap-1.25 rounded-control border-b-2 [background:none] px-2.5 py-1.5 font-ui text-md [line-height:normal] font-medium [font-feature-settings:normal] [font-variant-ligatures:normal] ms-auto flex-none whitespace-nowrap meeting-narrow:min-w-(--control-touch) meeting-narrow:justify-center", askOpen ? "border-b-primary text-foreground" : "border-b-transparent text-secondary-text")}
               aria-label={t("Frag diese Besprechung", "Ask this meeting")}
               title={t("Frag diese Besprechung", "Ask this meeting")}
               aria-expanded={askOpen}
               onClick={() => setAskOpen(!askOpen)}
             >
-              <ChatCircleText size={14} /> <span>{t("Frag diese Besprechung", "Ask this meeting")}</span>
+              <ChatCircleText size={14} /> <span className="meeting-narrow:hidden">{t("Frag diese Besprechung", "Ask this meeting")}</span>
             </button>
           )}
         </div>
@@ -1156,7 +1156,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           </p>
         )}
         {tab === "summary" && resultsOn && !summaryEmpty && !busy && (!!status?.pendingAssignees?.length || !!status?.resultsReady) && (
-          <div className="meeting-notice m-0 rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground meeting-assignees flex flex-wrap items-center gap-x-2.5 gap-y-1.5" role="status">
+          <div className="meeting-notice m-0 rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground meeting-assignees min-w-0 max-w-full flex flex-wrap items-center gap-x-2.5 gap-y-1.5" role="status">
             <span className="min-w-0 flex-[1_1_13.75rem]">
               {status?.pendingAssignees?.length
                 ? t(
@@ -1165,7 +1165,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
                   )
                 : t("Ergebnisse dieser Besprechung warten auf deine Prüfung.", "Results of this meeting wait for your review.")}
             </span>
-            <span className="no-select inline-flex flex-wrap items-center gap-1">
+            <span className="no-select inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 [&>button]:max-w-full [&>button]:whitespace-normal">
               <button type="button" className="button" onClick={openResults}>
                 <ListChecks size={14} aria-hidden /> {t("Ergebnisse prüfen", "Review results")}
               </button>
@@ -1178,14 +1178,14 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
           </div>
         )}
         {tab === "summary" && canEdit && !resultsOn && !summaryEmpty && !busy && !!status?.pendingAssignees?.length && (
-          <div className="meeting-notice m-0 rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground meeting-assignees flex flex-wrap items-center gap-x-2.5 gap-y-1.5" role="status">
+          <div className="meeting-notice m-0 rounded-[0.5rem] [background:color-mix(in_srgb,var(--signal)_10%,var(--bg))] px-2.5 py-1.5 text-md text-foreground meeting-assignees min-w-0 max-w-full flex flex-wrap items-center gap-x-2.5 gap-y-1.5" role="status">
             <span className="min-w-0 flex-[1_1_13.75rem]">
               {t(
                 `Die KI-Zusammenfassung hat Aufgaben an ${names(status.pendingAssignees)} vergeben. Benachrichtigt wird erst, wenn du es bestätigst.`,
                 `The AI summary gave tasks to ${names(status.pendingAssignees)}. Nobody is notified until you confirm.`,
               )}
             </span>
-            <span className="no-select inline-flex flex-wrap items-center gap-1">
+            <span className="no-select inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 [&>button]:max-w-full [&>button]:whitespace-normal">
               <button type="button" className="button" disabled={telling} onClick={() => run(confirmAssignees(true))}>
                 <BellRinging size={14} aria-hidden /> {t("Zuständige benachrichtigen", "Notify assignees")}
               </button>
@@ -1254,7 +1254,7 @@ function MeetingView({ node, updateAttributes, editor, extension, getPos }: Node
       </div>
       {focus && <style>{`.meeting-block [data-segment="${CSS.escape(focus)}"]{background:color-mix(in srgb,var(--blue) 14%,var(--bg))}`}</style>}
       {/* The three parts of the meeting live in here; the tab shows one (its attribute on the block). */}
-      <NodeViewContent className="mt-1" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} />
+      <NodeViewContent className="mt-1 pointer-coarse:ps-2.5" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} />
       {hover && (
         <div className="meeting-cite-popover pointer-events-none absolute z-20 max-w-[min(22.5rem,calc(100vw-3rem))] [transform:translateX(-50%)] rounded-md border border-border [background:var(--bg)] px-2.5 py-2 text-md leading-body shadow-raised meeting-narrow:left-[50%]!" contentEditable={false} style={{ left: hover.x, top: hover.y }} role="tooltip">
           <span className="mb-0.5 block text-xs-plus text-muted-foreground">

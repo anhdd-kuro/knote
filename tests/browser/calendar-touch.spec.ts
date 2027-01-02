@@ -207,7 +207,7 @@ test("weekly repeating entries show occurrences that open the original record", 
   );
   // Occurrences cannot be moved: no drag handle (#100: no native drag).
   await expect(occurrence.locator(".calendar-drag")).toHaveCount(0);
-  await page.screenshot({
+  await page.locator(".calendar-grid").screenshot({
     path: `test-results/calendar-touch-verification/${testInfo.project.name}-series.png`,
   });
   await occurrence.locator(".calendar-event").click();
@@ -217,17 +217,21 @@ test("weekly repeating entries show occurrences that open the original record", 
   await entry.getByRole("button", { name: /^Wiederholung: .+, ändern$/ }).click();
   const skip = page.getByLabel("Termin auslassen am");
   if (testInfo.project.name === "desktop") {
-    // Typed, the date counts once it is complete: after the 2 of 2050 the
-    // field already reports the year 2. (10 October reads alike in every
-    // order of day and month.)
-    await skip.focus();
-    await page.keyboard.type("10102050");
-    expect((await read()).rows[0].recurrence).not.toContain("0002-10-10");
+    const partialYear = "0002-10-10";
+    const completeDate = "2050-10-10";
+    await skip.press("2");
+    await skip.fill(partialYear);
+    await expect(skip).toHaveValue(partialYear);
+    await skip.fill(completeDate);
+    await expect(skip).toHaveValue(completeDate);
+    const beforeEnter = (await read()).rows[0].recurrence;
+    expect(beforeEnter).not.toContain(partialYear);
+    expect(beforeEnter).not.toContain(completeDate);
     await page.keyboard.press("Enter");
     await expect
       .poll(async () => (await read()).rows[0].recurrence)
-      .toContain("2050-10-10");
-    expect((await read()).rows[0].recurrence).not.toContain("0002-10-10");
+      .toContain(completeDate);
+    expect((await read()).rows[0].recurrence).not.toContain(partialYear);
     // The record knows it too, before the next one is left out.
     await expect(page.getByRole("button", { name: "2050-10-10 wieder einplanen" })).toBeVisible();
   }

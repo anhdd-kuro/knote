@@ -21,17 +21,22 @@ async function clickBeside(page: Page) {
 test.use({ timezoneId: "UTC" });
 
 // The calendar's options, the view among them, sit behind "Kalenderoptionen".
-async function calendarOption(scope: Page | Locator, label: string) {
-  await scope.locator(".calendar-nav").first().waitFor();
-  const toggle = scope.getByRole("button", { name: "Kalenderoptionen", exact: true });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  return scope.getByLabel(label, { exact: true });
+function optionsPanel(calendar: Locator) {
+  return calendar.page().getByRole("dialog", { name: "Kalenderoptionen", exact: true });
+}
+
+async function calendarOption(calendar: Locator, label: string) {
+  const panel = optionsPanel(calendar);
+  if (!(await panel.isVisible())) await calendar.getByRole("button", { name: "Kalenderoptionen", exact: true }).click();
+  return panel.getByLabel(label, { exact: true });
 }
 
 async function closeCalendarOptions(calendar: Locator) {
-  const options = calendar.getByRole("button", { name: "Kalenderoptionen", exact: true });
-  if ((await options.getAttribute("aria-expanded")) === "true") await options.click();
-  await expect(calendar.getByRole("dialog", { name: "Kalenderoptionen" })).toHaveCount(0);
+  const panel = optionsPanel(calendar);
+  const close = panel.getByRole("button", { name: "Schließen", exact: true });
+  if (await close.isVisible()) await close.click();
+  else if (await panel.isVisible()) await calendar.getByRole("button", { name: "Kalenderoptionen", exact: true }).click();
+  await expect(panel).toHaveCount(0);
 }
 const pendingAreas = new Map<string, { id: string; name: string }>();
 async function removeArea(
@@ -293,8 +298,8 @@ test("timed calendars move and resize with mouse, touch and keyboard and persist
       .fill("2026-09-24");
     await (await calendarOption(f.calendar, "Kalender: Ansicht"))
       .selectOption("day");
-    await expect(body).toContainText("09:00–10:45");
     await closeCalendarOptions(f.calendar);
+    await expect(body).toContainText("09:00–10:45");
     await f.calendar.getByLabel("Kalender: Zeitzone", { exact: true })
       .fill("America/New_York");
     await f.calendar
@@ -313,9 +318,8 @@ test("timed calendars move and resize with mouse, touch and keyboard and persist
       el.scrollLeft = 0;
     });
     await body.scrollIntoViewIfNeeded();
-    await page.screenshot({
+    await f.calendar.screenshot({
       path: `test-results/${info.project.name}-timed-calendar.png`,
-      fullPage: true,
       animations: "disabled",
     });
     expect(
@@ -373,15 +377,16 @@ test("date and time editors reject DST gaps, select fold occurrences and save bo
     // The length of a day only where the clocks change (#2060).
     await (await calendarOption(f.calendar, "Kalender: Datum"))
       .fill("2026-10-24");
+    await closeCalendarOptions(f.calendar);
     const heading = f.calendar.locator(".calendar-hours-heading");
-    await expect(heading).toContainText("24. Okt");
+    await expect(heading).toContainText("2026-10-24 (Sa)");
     await expect(heading).not.toContainText("Stunden");
     await (await calendarOption(f.calendar, "Kalender: Datum"))
       .fill("2026-10-25");
     await closeCalendarOptions(f.calendar);
     await expect(heading).toContainText("25 Stunden");
     await expect(
-      f.calendar.getByRole("button", { name: /Termin am Sonntag, 25\. Oktober um 02:00 \(UTC\+0[12]:00\)/ }),
+      f.calendar.getByRole("button", { name: /Termin am 2026-10-25 \(Sonntag\) um 02:00 \(UTC\+0[12]:00\)/ }),
     ).toHaveCount(2);
     await f.calendar
       .getByRole("button", {
@@ -540,6 +545,7 @@ test("calendar conflicts preserve drafts, remote edits cancel gestures and locke
     await expect(f.calendar.locator(".calendar-time-resize")).toHaveCount(0);
     await (await calendarOption(f.calendar, "Kalender: Ansicht"))
       .selectOption("week");
+    await closeCalendarOptions(f.calendar);
     await expect(f.calendar.locator(".calendar-hours-column")).toHaveCount(7);
     expect((await f.read()).database.version).toBe(before.version);
     expect((await f.read()).database.views[0].calendar.mode).toBe("day");

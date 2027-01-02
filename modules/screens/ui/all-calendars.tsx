@@ -232,14 +232,14 @@ export default function AllCalendarsScreen({ workspaceId, userId, meetings, canP
       <div className={BODY} aria-busy={!data && failed === null}>
         {calendars.length > 0 && (
           <details className={LIST} open={listOpen ?? !phone} onToggle={(e) => setListOpen(e.currentTarget.open)}>
-            <summary className="cursor-pointer py-1 text-md font-semibold">
+            <summary className="fold-summary cursor-pointer py-1 text-md font-semibold">
               {t("Kalender", "Calendars")} <small className="ms-1 text-sm font-normal text-muted-foreground">{t(`${shown} von ${calendars.length}`, `${shown} of ${calendars.length}`)}</small>
             </summary>
             <ul className={LIST_ITEMS}>
               {calendars.map((c) => (
                 <li key={c.id} className="max-w-full min-w-0">
                   <label className={LIST_LABEL}>
-                    <input type="checkbox" className="m-0 w-auto flex-none" checked={!hidden.has(c.id)} onChange={(e) => show(c.id, e.target.checked)} />
+                    <input type="checkbox" className="m-0 flex-none" checked={!hidden.has(c.id)} onChange={(e) => show(c.id, e.target.checked)} />
                     <span className={DOT} style={swatchStyle(c.swatch)} aria-hidden />
                     <span className="min-w-0">
                       <span className="block truncate">{c.name}</span>

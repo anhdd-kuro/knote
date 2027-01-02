@@ -483,7 +483,7 @@ function UnitNode({
         </button>
       </div>
       {open && (
-        <ul role="group" className="m-0 list-none py-0 pr-0 pl-4">
+        <ul className="m-0 list-none py-0 pr-0 pl-4">
           {error && <li className="error small">{error}</li>}
           {!children && !error && <li className="muted small">{t("Wird geladen …", "Loading …")}</li>}
           {children?.map((child) => (
@@ -620,7 +620,7 @@ function LdapImportDialog({
       <div className="display-grid mx-0 my-3 min-h-75 grid-cols-[minmax(12.5rem,2fr)_minmax(0,3fr)] gap-3.5 ldap-narrow:grid-cols-[minmax(0,1fr)]">
         <nav className={cn(PANE, "ldap-narrow:max-h-[30vh]")} aria-label={t("Organisationseinheiten", "Organisational units")}>
           {root ? (
-            <ul role="tree" className="m-0 list-none p-0">
+            <ul className="m-0 list-none p-0">
               <UnitNode unit={root} pageId={pageId} depth={0} chosen={unit?.dn || ""} subscribed={units} onChoose={choose} initial={directory.data?.units} />
             </ul>
           ) : (
@@ -690,7 +690,7 @@ function LdapImportDialog({
         </section>
       </div>
       <details>
-        <summary className="cursor-pointer text-md font-semibold">{t("Zuordnung der Attribute", "Attribute mapping")}</summary>
+        <summary className="fold-summary cursor-pointer text-md font-semibold">{t("Zuordnung der Attribute", "Attribute mapping")}</summary>
         <p className="muted small">{t("Je Eigenschaft die LDAP-Attribute, das erste mit Wert gilt.", "Per property the LDAP attributes; the first one with a value wins.")}</p>
         <p className="muted small">
           {t("Freigegebene Attribute (weitere geben Administratoren frei):", "Allowed attributes (administrators can allow more):")} <code className="wrap-anywhere">{status.allowedAttributes.join(", ")}</code>

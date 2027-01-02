@@ -396,7 +396,7 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
       if (close) setDraft(null);
     } catch (e) {
       // The server noticed it first: that was the warning.
-      if (close && (e as { status?: number }).status === 409) setDraft((d) => d && { ...d, warned: true });
+      if (close && e instanceof Error && "status" in e && e.status === 409) setDraft((d) => d && { ...d, warned: true });
       setError(e instanceof Error ? serverMessage(e.message) : databaseError(e));
     }
     pending.current = false;
@@ -1431,7 +1431,8 @@ export default function DatabaseCalendar<CreateResult, ScheduleResult, ViewResul
                                   className={cn(
                                     "calendar-time-body justify-start w-full h-full text-left flex overflow-hidden",
                                     // A short entry's one line is .calendar-time-event.short's (app/globals.css).
-                                    !size && "items-start flex-col p-[theme(--spacing-fixed-9)_theme(--spacing-fixed-24)_theme(--spacing-fixed-6)_theme(--spacing-fixed-5)] gap-fixed-3",
+                                    !size && "items-start flex-col pt-fixed-9 pb-fixed-6 pl-fixed-5 gap-fixed-3",
+                                    !size && (movable(actual) ? "pr-fixed-24" : "pr-fixed-5"),
                                   )}
                                   aria-disabled={busy}
                                   title={label + optionName(actual)}

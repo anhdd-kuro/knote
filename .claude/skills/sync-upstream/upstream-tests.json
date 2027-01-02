@@ -3208,8 +3208,8 @@
       "fork": "c855f03656f3679b0975ea015453d6564c8a4a82"
     },
     "tests/browser/all-calendars.spec.ts": {
-      "upstream": "3fbc2acf67d069194d9ba66a3e9742040fc6d11d",
-      "fork": "36a179f74be68e0bff630d6a9bb77b4f3b41d234"
+      "upstream": "16df3d9805428d6ce546811cce1ef613149280d7",
+      "fork": "940398e4b4ff10cad47af8521a0d02d07fc40b91"
     },
     "tests/browser/android-ime-chip.spec.ts": {
       "upstream": "1e00a8db7f0535c3b935abfcc2a49bf54e975342",
@@ -3408,12 +3408,12 @@
       "fork": "d1aec49c111263fa00e7ecdedd4fa7b16b532dda"
     },
     "tests/browser/calendar-time.spec.ts": {
-      "upstream": "d3de245263657358fb9b2cc6b401c6749fe948a4",
-      "fork": "47ff80586e79a3f5e9045ffce0d93e869e2ff643"
+      "upstream": "4c14dedffbc1b1858573e3d91f95b5fd12b96119",
+      "fork": "6392d14ad119730feb5faf2a49f8b3c3df1cb803"
     },
     "tests/browser/calendar-touch.spec.ts": {
-      "upstream": "75e40e0f9c88c64642f724f1df43ea25e816e83e",
-      "fork": "54bba1a753a79029a814dd006635329503d78b36"
+      "upstream": "20f06fc2b17f44dc23bdf3693124aee2ade539a3",
+      "fork": "38bbb12aaac2178eb54f44040630d6cdaf055e46"
     },
     "tests/browser/calendar-wizard.spec.ts": {
       "upstream": "2e7718d290935b044d056cf6c6df6c271616f6c6",
@@ -4668,8 +4668,8 @@
       "fork": "86ff67c6239c998bfff8f2d0ab147c8c6a790b55"
     },
     "tests/browser/meeting-block-ui.spec.ts": {
-      "upstream": "bea15e1f7294b18aee546aaf686dc154e1a71f8f",
-      "fork": "0fcbb3941dd4e600a75265d7de1b61eb3a386f7a"
+      "upstream": "d2bb00bb92cb36bc7529f0c9cdd4fa35e29311d3",
+      "fork": "b6d3b37eb3c149e5708c9bbd1abce9e1d3d0734e"
     },
     "tests/browser/meeting-languages.spec.ts": {
       "upstream": "3984c6e7b2e17c0f12d92dc61acba93a40e3e9a4",
@@ -11946,6 +11946,10 @@
     "tests/table-cell-keys.test.ts": {
       "upstream": "63c8f04b41d98eaed1d7279e5d8dc440d2d3082f",
       "fork": "dcb7210c1e8fd5e950fb1373ee45c45ac8082003"
+    },
+    "tests/browser/calendar-colors.spec.ts": {
+      "upstream": "3664bdb03725ac33369ce4f27612149d911b4cf4",
+      "fork": "c6ab50207fc350498a01352605ec33494d384bae"
     }
   }
 }

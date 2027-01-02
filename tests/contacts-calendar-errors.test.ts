@@ -202,13 +202,13 @@ test("LDAP child units load on expansion and clear a failed read on retry", asyn
   await show("current");
   await openDirectory();
   assert.equal(attempts, 0);
-  const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Expand"]')!;
+  const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Units in “Sales”"][aria-expanded="false"]')!;
   await act(async () => toggle.click());
-  assert.equal(document.querySelector('[role="tree"] .error')?.textContent, "Directory unavailable.");
+  assert.equal(document.querySelector('nav[aria-label="Organisational units"] .error')?.textContent, "Directory unavailable.");
   await act(async () => toggle.click());
   await act(async () => toggle.click());
   assert.equal(attempts, 2);
-  assert.equal(document.querySelector('[role="tree"] .error'), null);
+  assert.equal(document.querySelector('nav[aria-label="Organisational units"] .error'), null);
   assert.equal(document.querySelector('button[title="ou=Local,ou=Sales"]')?.textContent, "Local");
 });
 

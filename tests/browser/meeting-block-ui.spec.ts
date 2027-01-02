@@ -294,7 +294,9 @@ test("citation chips show their passage's time – also older numbered ones – 
   // The same with the keyboard (#2023): the focus shows the passage, Enter
   // opens it and goes along to the transcript.
   await block.getByRole("tab", { name: "Zusammenfassung" }).click();
+  await expect(chips.nth(1)).toBeVisible();
   await chips.nth(1).focus();
+  await expect(chips.nth(1)).toBeFocused();
   await expect(popover).toContainText("00:03");
   await page.keyboard.press("Enter");
   await expect(block.getByRole("tab", { name: "Transkript" })).toBeFocused();
@@ -419,6 +421,9 @@ test("phones: the settings menu is a bottom sheet", async ({ page }, testInfo) =
   const ask = (await block.getByRole("button", { name: "Frag diese Besprechung" }).boundingBox())!;
   const tabs = (await block.getByRole("tablist").boundingBox())!;
   const around = (await block.boundingBox())!;
+  expect(ask.width).toBeGreaterThanOrEqual(44);
+  expect(ask.height).toBeGreaterThanOrEqual(44);
+  await expect(block.getByRole("tabpanel")).toHaveCSS("padding-inline-start", "10px");
   expect(Math.abs(ask.y + ask.height / 2 - tabs.y - tabs.height / 2)).toBeLessThan(6);
   expect(ask.x + ask.width).toBeLessThanOrEqual(around.x + around.width);
   await block.getByRole("button", { name: "Einstellungen der Besprechung" }).click();
@@ -444,7 +449,7 @@ test("a meeting as a full page: “Zurück” at the top left, Escape and back m
   const back = block.getByRole("button", { name: "Zurück", exact: true });
   await expect(back).toHaveCount(0);
   await size.click();
-  await expect(block).toHaveClass(/meeting-expanded/);
+  await expect(block).toHaveAttribute("data-window-view", "below");
   // One way back, at the top left and with its name on it (#2099): the
   // symbol at the right is gone, the focus is on the button.
   await expect(size).toHaveCount(0);
@@ -460,18 +465,19 @@ test("a meeting as a full page: “Zurück” at the top left, Escape and back m
   expect(await block.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator(".document-block-handle").filter({ visible: true })).toHaveCount(0);
   // It stays there over a long meeting scrolled down.
-  await page.addStyleTag({ content: ".meeting-expanded .meeting-content { min-height: 3000px; }" });
-  expect(await block.evaluate((el) => (el.scrollTop = 900) && el.scrollTop)).toBe(900);
+  await page.addStyleTag({ content: '.meeting-block[data-window-view] [role="tabpanel"] { min-height: 3000px; }' });
+  await block.evaluate((el) => { el.scrollTop = 900; });
+  expect(await block.evaluate((el) => el.scrollTop)).toBe(900);
   await expect.poll(async () => Math.round((await back.boundingBox())!.y)).toBe(Math.round(button.y));
   await back.click();
-  await expect(block).not.toHaveClass(/meeting-expanded/);
+  await expect(block).not.toHaveAttribute("data-window-view", "below");
   await expect(back).toHaveCount(0);
   await expect(size).toBeFocused();
   await size.click();
   await expect(back).toBeFocused();
   if (testInfo.project.name === "mobile") {
     await page.goBack();
-    await expect(block).not.toHaveClass(/meeting-expanded/);
+    await expect(block).not.toHaveAttribute("data-window-view", "below");
     await expect(block).toBeVisible();
     await expect(size).toBeVisible();
     return;
@@ -485,15 +491,15 @@ test("a meeting as a full page: “Zurück” at the top left, Escape and back m
   await block.getByRole("button", { name: "Einstellungen der Besprechung" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(block).toHaveClass(/meeting-expanded/);
+  await expect(block).toHaveAttribute("data-window-view", "below");
   await page.keyboard.press("Escape");
-  await expect(block).not.toHaveClass(/meeting-expanded/);
+  await expect(block).not.toHaveAttribute("data-window-view", "below");
   await expect(size).toBeFocused();
   // From its text as well; the caret stays there.
   await size.click();
   await block.getByText("Budget umsetzen").click();
   await page.keyboard.press("Escape");
-  await expect(block).not.toHaveClass(/meeting-expanded/);
+  await expect(block).not.toHaveAttribute("data-window-view", "below");
 });
 
 test("asking the meeting shows that it reads, and never the last answer below a new question", async ({ page }) => {

@@ -182,7 +182,7 @@ test("planning from all calendars: a double-click on a time, the + of a day", as
   await page.goto("/#calendars");
   const screen = page.locator(".all-calendars");
   await screen.getByLabel("Kalender: Ansicht", { exact: true }).selectOption("week");
-  const hour = screen.getByRole("button", { name: "Meeting am Donnerstag, 13. März um 09:00 planen" });
+  const hour = screen.getByRole("button", { name: "Meeting am 2031-03-13 (Donnerstag) um 09:00 planen" });
   await hour.scrollIntoViewIfNeeded();
   // A single click does nothing; a double-click takes the half hour it is on.
   await hour.click({ position: { x: 60, y: 45 } });
@@ -235,7 +235,9 @@ test("planning from all calendars on a phone: the + is there to tap", async ({ p
   const screen = page.locator(".all-calendars");
   await expect(screen.getByRole("button", { name: "Meeting am 2031-03-12 (Mittwoch) planen" })).toBeVisible();
   await screen.getByRole("button", { name: "Kalenderoptionen", exact: true }).click();
-  await screen.getByLabel("Kalender: Ansicht", { exact: true }).selectOption("overview");
+  const options = page.getByRole("dialog", { name: "Kalenderoptionen" });
+  await options.getByLabel("Kalender: Ansicht", { exact: true }).selectOption("overview");
+  await options.getByRole("button", { name: "Schließen", exact: true }).click();
   const plus = screen.getByRole("button", { name: "Meeting am 2031-03-14 (Freitag) planen" });
   const box = (await plus.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
