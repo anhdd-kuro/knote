@@ -20,7 +20,7 @@ import { carriesFiles } from "@/modules/files/file-page-uploads";
 import { useFullWidthPages } from "@/modules/document-model/page-width-pref-client";
 import { rowChanges } from "@/modules/databases/row-queue";
 import { ROWS_BULK_MAX } from "@/modules/shared/bulk-limits";
-import { changedMeanwhile, patchBase } from "@/modules/databases/row-patch";
+import { changedMeanwhile, KEPT_CURRENT_VALUE, patchBase } from "@/modules/databases/row-patch";
 import { useKeyboardHints } from "@/modules/ui/keyboard-hints";
 import { safeCollisionPadding } from "@/modules/ui/ui/safe-area";
 import { serverMessage } from "@/modules/i18n/server-message";
@@ -3313,7 +3313,7 @@ function DatabaseViewBody({
           if (!(await mineCounts(f?.name ?? "", text(kept[id]), text(theirs[id])))) delete kept[id];
         }
         // Nothing of their own is left: the other value stays.
-        if (!Object.keys(kept).length) return {};
+        if (!Object.keys(kept).length) return KEPT_CURRENT_VALUE;
         cells = kept;
         base = patchBase(theirs, cells);
         // Asked anew, but still the same action: its key stays.

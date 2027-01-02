@@ -47,6 +47,11 @@ export function patchBase(cells: Row["cells"] | undefined, patch: Row["cells"]) 
   return Object.fromEntries(Object.keys(patch).map((k) => [k, cells?.[k] ?? null]));
 }
 
+// Keeping the current values resolves the edit without a write. Keep the
+// usual truthy empty reply for editors, but give Undo a distinct identity.
+// This result stays in the tab and never crosses the command API.
+export const KEPT_CURRENT_VALUE = Object.freeze({});
+
 // The changed properties that somebody else changed as well since `base`:
 // which value counts is asked (modules/screens/ui/database-view.tsx). The same text
 // without its spaces around it – as the server stores it – is no change.

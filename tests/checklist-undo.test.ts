@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { KEPT_CURRENT_VALUE } from "../modules/databases/row-patch";
 import { createRowChanges } from "../modules/databases/row-queue";
 import type { ChecklistItem } from "../modules/shared/checklist-items";
 import { Window } from "happy-dom";
@@ -73,7 +74,7 @@ test("undo after reopening a checklist carries the earlier list as its conflict 
   }
 });
 
-for (const outcome of ["refused", "pending refusal", "accepted"] as const) {
+for (const outcome of ["refused", "pending refusal", "accepted", "empty reply"] as const) {
   test(`undo of a checklist removal with duplicate labels: ${outcome}`, async (t) => {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -84,7 +85,7 @@ for (const outcome of ["refused", "pending refusal", "accepted"] as const) {
     });
     const item = { text: "A", done: false };
     const initial = [item, { ...item }, { text: "B", done: true }];
-    const pending = Promise.withResolvers<boolean | null>();
+    const pending = Promise.withResolvers<boolean | null | object>();
     const writes: { next: unknown; base: unknown }[] = [];
     const render = (value: ChecklistItem[]) => act(async () => root.render(createElement(CellInput, {
       field: { id: "items", type: "checklist", name: "Items" }, value, members: [], related: {},
@@ -104,8 +105,8 @@ for (const outcome of ["refused", "pending refusal", "accepted"] as const) {
     }
     await act(async () => undo.run());
     assert.deepEqual(writes, [{ next: initial.slice(1), base: undefined }]);
-    if (outcome !== "refused") await act(async () => pending.resolve(outcome === "accepted"));
-    if (outcome === "accepted") {
+    if (outcome !== "refused") await act(async () => pending.resolve(outcome === "empty reply" ? {} : outcome === "accepted"));
+    if (outcome === "accepted" || outcome === "empty reply") {
       assert.deepEqual(writes[1], { next: initial, base: initial.slice(1) });
       assert.equal(writes.length, 2);
     } else {
@@ -131,4 +132,38 @@ test("a required checklist refuses the last removal without offering a duplicate
   assert.ok(host.querySelector('[role="alert"]'));
   assert.equal(currentToast()?.action, undefined);
   assert.deepEqual(writes, []);
+});
+
+test("keeping the current value after a checklist conflict invalidates Undo even after refresh", async (t) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    dismissToast();
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  assert.deepEqual(KEPT_CURRENT_VALUE, {});
+  const original = [{ text: "A", done: false }, { text: "B", done: false }];
+  const current = [original[0], { text: "B", done: true }];
+  const answer = Promise.withResolvers<object>();
+  const writes: unknown[] = [];
+  const render = (value: ChecklistItem[]) => act(async () => root.render(createElement(CellInput, {
+    field: { id: "items", type: "checklist", name: "Items" }, value, members: [], related: {},
+    onChange: (next) => {
+      writes.push(next);
+      return writes.length === 1 ? answer.promise : Promise.resolve({});
+    },
+  })));
+  await render(original);
+  await act(async () => host.querySelector<HTMLButtonElement>(".cell-check-remove")!.click());
+  const undo = currentToast()?.action;
+  assert.ok(undo);
+  // A 409 refreshes the row before the person chooses Keep current value.
+  await render(current);
+  await act(async () => answer.resolve(KEPT_CURRENT_VALUE));
+  await act(async () => undo.run());
+  assert.deepEqual(writes, [original.slice(1)]);
+  assert.equal(currentToast()?.action, undefined);
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  assert.deepEqual(writes[1], [{ text: "A", done: true }, current[1]]);
 });

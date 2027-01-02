@@ -3,6 +3,7 @@
 // renamed in place, removed with ✕ or by emptying the text, added at the end.
 // What is typed is saved with Enter and when the field loses the focus or goes
 // away (a record closed with Escape); Escape in a table's cell drops it.
+import { KEPT_CURRENT_VALUE } from "@/modules/databases/row-patch";
 import { useLayoutSync } from "@/modules/ui/ui/effects";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "@phosphor-icons/react";
@@ -74,12 +75,15 @@ export function ChecklistInput({
     list.current.items = next;
     const finish = (saved: CommandAnswer) => {
       if (addField) addField.readOnly = false;
-      if (saved === false || saved === null) {
+      const failed = saved === false || saved === null;
+      const written = !failed && saved !== KEPT_CURRENT_VALUE;
+      if (!written) {
         // A tick just after a blur already includes the addition. Only roll
         // back this save if no later edit or incoming value has replaced it.
         if (list.current.items === next) list.current.items = before;
-      } else if (addField && addField.value === text) addField.value = "";
-      settled?.(saved !== false && saved !== null);
+      }
+      if (!failed && addField && addField.value === text) addField.value = "";
+      settled?.(written);
     };
     const result = list.current.change(next, from);
     if (!result) return finish(undefined);
