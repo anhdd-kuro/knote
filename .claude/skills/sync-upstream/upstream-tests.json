@@ -4376,8 +4376,8 @@
       "fork": "af405a7c9196a610d7768dc98f511a5a34b84dfc"
     },
     "tests/browser/inbox-sort.spec.ts": {
-      "upstream": "c8fb083a5c51230c693e801207843ff94025aed4",
-      "fork": "5400e8dbff9aefdbeab9f07b7d85c6714fa24bd5"
+      "upstream": "1e1faa04ad8f17055ef6159e7724c4d566714acd",
+      "fork": "660252a975d870c41c39149c121aa52a833d5465"
     },
     "tests/browser/inbox.spec.ts": {
       "upstream": "6454d5f1be05c87a24548e254b5ddbc259f3f941",
@@ -11540,8 +11540,8 @@
       "fork": "bc04be1767d9f513c28a60de3d892a04a6f4ae28"
     },
     "tests/web-clip.test.ts": {
-      "upstream": "edb6a24767a29a6949b1406eae7622fbaa6bcfd0",
-      "fork": "1ec9c951be577c60bc4f91aae778febd7aeb5049"
+      "upstream": "880cba836c651e3c253f067b74765e7ededb85e9",
+      "fork": "0d7d4532434cc711a05dac7748a847056f98ee61"
     },
     "tests/web-push-send.test.ts": {
       "upstream": "725fdf2e916bd37d2abf4cba269714f84f0e2dfd",

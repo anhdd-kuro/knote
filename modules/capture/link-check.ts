@@ -12,6 +12,7 @@
 // and is reported `changed` instead of taking the old link's result.
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { ct } from "@/modules/platform/content-locale";
 import { orm } from "@/modules/platform/orm";
 import { databasesTable } from "@/modules/platform/db-schema/databases";
 import { rowsTable } from "@/modules/platform/db-schema/rows";
@@ -37,21 +38,21 @@ export const LINK_STATUS = {
 export type LinkStatus = (typeof LINK_STATUS)[keyof typeof LINK_STATUS];
 const STATUS_OPTIONS: string[] = Object.values(LINK_STATUS);
 // The result properties, as a new bookmarks database has them
-// (modules/capture/web-clip.ts BOOKMARK_FIELDS) and as a check adds them to
+// (modules/capture/web-clip.ts bookmarkFields) and as a check adds them to
 // an older one.
-export const CHECK_FIELDS: Field[] = [
-  { id: "bm_status", name: "Linkstatus", type: "select", options: STATUS_OPTIONS },
-  { id: "bm_checked", name: "Geprüft", type: "date" },
-  { id: "bm_final", name: "Ziel-Link", type: "url" },
+export const checkFields = (): Field[] => [
+  { id: "bm_status", name: ct("Linkstatus", "Link status"), type: "select", options: STATUS_OPTIONS },
+  { id: "bm_checked", name: ct("Geprüft", "Link checked on"), type: "date" },
+  { id: "bm_final", name: ct("Ziel-Link", "Destination URL"), type: "url" },
 ];
 // "Defekte Links": a view of new bookmarks databases.
-export const BROKEN_LINKS_VIEW: View = {
+export const brokenLinksView = (): View => ({
   id: "bm_broken",
-  name: "Defekte Links",
+  name: ct("Defekte Links", "Broken links"),
   type: "table",
   filters: [{ field: "bm_status", op: "any_of", value: "", values: [LINK_STATUS.notFound, LINK_STATUS.error] }],
   sorts: [{ field: "bm_checked", direction: "desc" }],
-};
+});
 
 // Probes in flight in this process, across requests; and per call.
 const PROCESS_PROBES = 8;
@@ -122,7 +123,7 @@ async function ensureFields(user: Identity, pageId: string, owner: boolean) {
   const link = fields.find((f) => f.id === "bm_url");
   let changed = false;
   const next = fields.map((f) => ({ ...f }));
-  for (const planned of CHECK_FIELDS) {
+  for (const planned of checkFields()) {
     const existing = next.find((f) => f.id === planned.id);
     if (existing) {
       if (existing.type !== planned.type) throw new HttpError(409, "Eine Ergebnis-Eigenschaft hat einen anderen Typ.");
@@ -168,7 +169,7 @@ export async function checkBookmarkLinks(user: Identity, pageId: string, rowIds:
   // The planned types and the rights, before anything is probed or added.
   // Names only of properties the person sees: a hidden one is not named.
   const seen = new Set((await visibleFields(user, page, before)).map((f) => f.id));
-  for (const planned of CHECK_FIELDS) {
+  for (const planned of checkFields()) {
     const existing = before.find((f) => f.id === planned.id);
     if (existing && existing.type !== planned.type)
       throw new HttpError(409, seen.has(existing.id) ? `Die Eigenschaft „${existing.name}“ hat einen anderen Typ.` : "Eine Ergebnis-Eigenschaft hat einen anderen Typ.");

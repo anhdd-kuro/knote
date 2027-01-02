@@ -108,7 +108,7 @@ function checkReply<S extends z.ZodObject>(reply: Awaited<ReturnType<typeof comm
 
 test("imports and clips land in the space's bookmarks database", async () => {
   const html = `<DL><DT><H3>Tools</H3><DL><DT><A HREF="https://example.com/a">A</A><DT><A HREF="https://example.com/a">A doppelt</A><DT><A HREF="javascript:x">X</A></DL></DL>`;
-  const imported = await command(anna, { action: "bookmarks.import", workspaceId: wid, spaceId: space, html });
+  const imported = await withContentLocale("de", () => command(anna, { action: "bookmarks.import", workspaceId: wid, spaceId: space, html }));
   checkReply(imported, z.object({ id: z.string(), added: z.number(), skipped: z.number() }));
   assert.equal(imported.added, 1);
   assert.equal(imported.skipped, 2);
@@ -156,7 +156,7 @@ test("a bookmarks database is named in the language of whoever creates it, and f
   const db = await withContentLocale("en", () => bookmarksDatabase(wid, other, anna.id));
   assert.equal((await one<{ title: string }>("SELECT title FROM pages WHERE id=?", db))!.title, "Bookmarks");
   const { fields, views } = (await one<{ fields: string; views: string }>("SELECT fields,views FROM databases WHERE page_id=?", db))!;
-  assert.deepEqual(JSON.parse(fields).map((f: { name: string }) => f.name), ["Title", "Link", "Website", "Folder", "Note", "Added", "Read"]);
-  assert.deepEqual(JSON.parse(views).map((v: { name: string }) => v.name), ["All", "Cards", "Unread"]);
-  assert.equal(await bookmarksDatabase(wid, other, anna.id), db);
+  assert.deepEqual(JSON.parse(fields).map((f: { name: string }) => f.name), ["Title", "Link", "Website", "Folder", "Note", "Added", "Read", "Link status", "Link checked on", "Destination URL"]);
+  assert.deepEqual(JSON.parse(views).map((v: { name: string }) => v.name), ["All", "Cards", "Unread", "Broken links"]);
+  assert.equal(await withContentLocale("de", () => bookmarksDatabase(wid, other, anna.id)), db);
 });

@@ -407,7 +407,7 @@ test("inbound mail reports clipboard refusal without disclosing the address", as
   context.mock.method(navigator.clipboard, "writeText", async () => { throw new Error("private-url"); });
   reply({ addresses: [address] });
   await render(mail("a", errors));
-  await act(async () => button("Copy address").click());
+  await act(async () => button("Copy address: mail").click());
   assert.equal(errors.length, 1);
   assert.doesNotMatch(errors.join(""), /private-url/);
 });
@@ -482,12 +482,12 @@ test("inbox shortcuts cannot skip a second item while a delete is pending", asyn
   await render(createElement(InboxSort, { pageId: "inbox", onClose: () => assert.fail("unexpected close"), onChanged: async () => undefined }));
   const write = Promise.withResolvers<Response>();
   replies.push(() => write.promise);
-  await act(async () => button("Delete").click());
+  await act(async () => button("Move to trash").click());
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
   assert.match(document.body.textContent, /first/);
   assert.doesNotMatch(document.body.textContent, /second/);
   await act(async () => write.resolve(Response.json({ error: "denied" }, { status: 403 })));
-  assert.equal(button("Delete").disabled, false);
+  assert.equal(button("Move to trash").disabled, false);
   assert.match(document.body.textContent, /first/);
 });
 

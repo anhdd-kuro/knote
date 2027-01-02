@@ -116,7 +116,7 @@ export function ClipperSettings({
               try {
                 setResult({ text: await onImport(space, await file.text()) });
               } catch (err) {
-                setResult({ text: (err as Error).message, error: true });
+                setResult({ text: err instanceof Error ? err.message : String(err), error: true });
               } finally {
                 setBusy(false);
               }

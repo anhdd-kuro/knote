@@ -19,7 +19,7 @@ import { safeFetch } from "@/modules/platform/safe-fetch";
 import { scanHtml, VOID_ELEMENTS } from "@/modules/shared/html-tokens";
 import type { Field, View } from "@/modules/shared/types";
 import { forEachAsync } from "@/modules/shared/each-async";
-import { BROKEN_LINKS_VIEW, CHECK_FIELDS } from "./link-check";
+import { brokenLinksView, checkFields } from "./link-check";
 
 const ARTICLE_LIMIT = 200_000;
 // Pages larger than this are cut before they are read.
@@ -192,13 +192,13 @@ const bookmarkFields = (): Field[] => [
   { id: "bm_added", name: ct("Hinzugefügt", "Added"), type: "date" },
   { id: "bm_read", name: ct("Gelesen", "Read||property"), type: "checkbox" },
   // The link check's results (#1176, modules/capture/link-check.ts).
-  ...CHECK_FIELDS,
+  ...checkFields(),
 ];
 const bookmarkViews = (): View[] => [
   { id: "bm_all", name: ct("Alle", "All"), type: "table", filters: [], sorts: [{ field: "bm_added", direction: "desc" }] },
   { id: "bm_gallery", name: ct("Karten", "Cards"), type: "gallery", filters: [], sorts: [{ field: "bm_added", direction: "desc" }] },
   { id: "bm_unread", name: ct("Ungelesen", "Unread"), type: "list", filters: [{ field: "bm_read", op: "unchecked", value: "" }], sorts: [{ field: "bm_added", direction: "desc" }] },
-  BROKEN_LINKS_VIEW,
+  brokenLinksView(),
 ];
 // The bookmarks database of a space; created on first use.
 export async function bookmarksDatabase(workspaceId: string, spaceId: string, userId: string) {

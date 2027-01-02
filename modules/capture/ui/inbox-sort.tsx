@@ -433,7 +433,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
               inputRef={pickerInput}
             />
             <div className="no-select flex flex-wrap justify-end gap-2">
-              <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" onClick={() => setPicking(false)}>
+              <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-auto capture-narrow:justify-center" onClick={() => setPicking(false)}>
                 {t("Zurück", "Back")}
               </button>
             </div>
@@ -496,7 +496,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
                       <span className="muted small">{t("Neuer Titel", "New title")}</span>
                       <p className="m-0 wrap-anywhere">{done.title}</p>
                     </div>
-                    <label className="checkbox-label col-span-full">
+                    <label className="checkbox-label col-span-full m-0">
                       <input type="checkbox" checked={takeTitle} onChange={(e) => setTakeTitle(e.target.checked)} />
                       {t("Neuen Titel übernehmen", "Use the new title")}
                     </label>
@@ -512,7 +512,7 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
                       <span className="muted small">{t("Aufgeräumter Inhalt", "Cleaned-up content")}</span>
                       <p className="m-0 max-h-[12em] overflow-auto leading-[1.5] whitespace-pre-wrap wrap-anywhere">{done.content}</p>
                     </div>
-                    <label className="checkbox-label col-span-full">
+                    <label className="checkbox-label col-span-full m-0">
                       <input type="checkbox" checked={takeContent} onChange={(e) => setTakeContent(e.target.checked)} />
                       {t("Aufgeräumten Inhalt übernehmen (der bisherige bleibt als Version)", "Use the cleaned-up content (the current one stays as a version)")}
                     </label>
@@ -522,15 +522,15 @@ function InboxRound({ pageId, onClose, onChanged }: InboxProps) {
             )}
             {proposal?.state === "failed" && <p className="muted small">{t("Die KI konnte keinen Vorschlag machen.", "The AI could not make a suggestion.")}</p>}
             <div className="no-select flex flex-wrap justify-end gap-2">
-              <button type="button" className="button danger capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" onClick={() => remove().catch(reportError)} disabled={busy} aria-keyshortcuts="Delete">
+              <button type="button" className="button danger capture-narrow:min-h-11 capture-narrow:flex-auto capture-narrow:justify-center" onClick={() => remove().catch(reportError)} disabled={busy} aria-keyshortcuts="Delete">
                 <Trash size={16} aria-hidden="true" />
                 {t("In den Papierkorb", "Move to trash")}
               </button>
-              <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" onClick={skip} disabled={busy} aria-keyshortcuts="ArrowRight">
+              <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-auto capture-narrow:justify-center" onClick={skip} disabled={busy} aria-keyshortcuts="ArrowRight">
                 <ArrowRight size={16} aria-hidden="true" />
                 {t("Überspringen", "Skip")}
               </button>
-              <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" onClick={openPicker} disabled={busy} aria-keyshortcuts="E">
+              <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-auto capture-narrow:justify-center" onClick={openPicker} disabled={busy} aria-keyshortcuts="E">
                 <PencilSimple size={16} aria-hidden="true" />
                 {t("Ziel ändern", "Change destination")}
               </button>
@@ -577,6 +577,7 @@ function SortRules({
 }) {
   const t = useT();
   const [rules, setRules] = useState<SortRule[]>(initial);
+  const list = useRef<HTMLOListElement>(null);
   const pending = useRef(false);
   const open = destinations.filter((d) => !d.disabled);
   const firstTarget = open[0]?.value || "";
@@ -610,7 +611,7 @@ function SortRules({
     { value: "content", label: t("Inhalt", "Content") },
   ];
   return (
-    <section className="display-grid min-w-0 gap-2" aria-label={t("Regeln", "Rules")}>
+    <section className="display-grid min-w-0 grid-cols-1 gap-2" aria-label={t("Regeln", "Rules")}>
       <p className="muted small m-0">
         {t(
           "Die erste passende Regel schlägt ihr Ziel vor. Mehrere Wörter mit Komma trennen: „Rechnung, Beleg“.",
@@ -618,11 +619,11 @@ function SortRules({
         )}
       </p>
       {rules.length === 0 && <p className="muted m-0">{t("Noch keine Regeln.", "No rules yet.")}</p>}
-      <ol className="m-0 display-grid list-none gap-2 p-0">
+      <ol ref={list} className="m-0 display-grid grid-cols-1 list-none gap-2 p-0">
         {rules.map((rule, i) => (
-          <li key={rule.id} className="flex flex-wrap items-center gap-1.5 rounded-md border border-border px-2.5 py-2">
-            <span className="text-md text-muted-foreground">{t("Wenn", "If")}</span>
-            <Select disabled={saving} aria-label={t("Worin suchen", "Where to look")} value={rule.field} onChange={(e) => {
+          <li key={rule.id} className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-2 capture-rule-narrow:flex-wrap">
+            <span className="flex-none text-md text-muted-foreground">{t("Wenn", "If")}</span>
+            <Select className="flex-none capture-rule-narrow:flex-1" disabled={saving} aria-label={t("Worin suchen", "Where to look")} value={rule.field} onChange={(e) => {
               const field = fields.find((option) => option.value === e.target.value);
               if (field) update(i, { field: field.value });
             }}>
@@ -632,9 +633,9 @@ function SortRules({
                 </option>
               ))}
             </Select>
-            <span className="text-md text-muted-foreground">{t("enthält", "contains")}</span>
+            <span className="flex-none text-md text-muted-foreground">{t("enthält", "contains")}</span>
             <input
-              className="w-auto min-w-0 flex-[1_1_8.75rem]"
+              className="w-auto min-w-0 flex-[1_0_8.75rem] capture-rule-narrow:flex-[1_1_100%]"
               type="text"
               disabled={saving}
               aria-label={t("Enthält", "Contains")}
@@ -643,8 +644,8 @@ function SortRules({
               placeholder={t("z. B. Rechnung", "e.g. invoice")}
               onChange={(e) => update(i, { contains: e.target.value })}
             />
-            <span className="text-md text-muted-foreground">→</span>
-            <Select disabled={saving} aria-label={t("Ziel", "Destination")} value={rule.target} onChange={(e) => update(i, { target: e.target.value })}>
+            <span className="flex-none text-md text-muted-foreground">→</span>
+            <Select className="capture-rule-narrow:flex-1" disabled={saving} aria-label={t("Ziel", "Destination")} value={rule.target} onChange={(e) => update(i, { target: e.target.value })}>
               {!open.some((d) => d.value === rule.target) && <option value={rule.target}>{t("Ziel nicht mehr verfügbar", "Destination no longer available")}</option>}
               {open.map((d) => (
                 <option key={d.value} value={d.value}>
@@ -652,7 +653,7 @@ function SortRules({
                 </option>
               ))}
             </Select>
-            <span className="ml-auto inline-flex gap-0.5">
+            <span className="ml-auto inline-flex flex-none gap-0.5 capture-rule-narrow:flex-[1_1_100%] capture-rule-narrow:justify-end capture-rule-narrow:[&>.icon-button]:size-(--control-touch)">
               <button type="button" className="icon-button" aria-label={t("Nach oben", "Move up")} disabled={saving || i === 0} onClick={() => moveRule(i, -1)}>
                 <ArrowUp size={15} />
               </button>
@@ -669,18 +670,17 @@ function SortRules({
       <div className="no-select flex flex-wrap justify-end gap-2">
         <button
           type="button"
-          className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center"
+          className="button capture-narrow:min-h-11 capture-narrow:flex-auto capture-narrow:justify-center"
           disabled={saving || rules.length >= RULES_MAX || !firstTarget}
-          onClick={(e) => {
-            const list = e.currentTarget.closest(".inbox-sort-rules")?.querySelector("ol");
-            focusAdded(() => list?.children);
+          onClick={() => {
+            focusAdded(() => list.current?.children);
             setRules((list) => [...list, { id: newRuleId(), field: "any", contains: "", target: firstTarget }]);
           }}
         >
           <Plus size={16} aria-hidden="true" />
           {t("Regel hinzufügen", "Add rule")}
         </button>
-        <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-[1_1_calc(50%-0.5rem)] capture-narrow:justify-center" disabled={saving} onClick={onClose}>
+        <button type="button" className="button capture-narrow:min-h-11 capture-narrow:flex-auto capture-narrow:justify-center" disabled={saving} onClick={onClose}>
           {t("Abbrechen", "Cancel")}
         </button>
         <button type="button" className="button primary capture-narrow:min-h-11 capture-narrow:flex-[1_1_100%] capture-narrow:-order-1 capture-narrow:justify-center" onClick={() => save().catch(reportError)} disabled={saving}>

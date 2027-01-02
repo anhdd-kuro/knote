@@ -99,20 +99,21 @@ test("sort the capture inbox without AI: rule, accept, change destination, skip,
     // A rule is one line; on phones its words have a line of their own, and
     // the tools are as large as a finger needs.
     await dialog.getByRole("button", { name: "Regeln" }).click();
-    const box = async (part: string) => (await dialog.locator(`.inbox-sort-rule ${part}`).first().boundingBox())!;
-    const words = await box("> input"),
-      tools = await box(".inbox-sort-rule-tools"),
-      rule = (await dialog.locator(".inbox-sort-rule").boundingBox())!;
+    const rules = dialog.getByRole("region", { name: "Regeln" });
+    const item = rules.getByRole("listitem");
+    const words = (await item.getByRole("textbox", { name: "Enthält" }).boundingBox())!;
+    const tools = (await item.locator("span").filter({ has: page.getByRole("button", { name: "Regel löschen" }) }).boundingBox())!;
+    const rule = (await item.boundingBox())!;
     if (mobile) {
       expect(words.width).toBeGreaterThan(rule.width - 30);
-      expect((await box(".icon-button")).width).toBeGreaterThanOrEqual(44);
+      expect((await item.getByRole("button", { name: "Nach oben" }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
     } else expect(Math.abs(words.y + words.height / 2 - (tools.y + tools.height / 2))).toBeLessThan(2);
     // A long destination is cut short: the rules and their buttons stay in
     // the dialog.
     const frame = (await dialog.boundingBox())!;
-    const save = (await dialog.getByRole("region", { name: "Regeln" }).getByRole("button", { name: "Speichern" }).boundingBox())!;
+    const save = (await rules.getByRole("button", { name: "Regeln speichern" }).boundingBox())!;
     for (const part of [rule, tools, save]) expect(part.x + part.width).toBeLessThanOrEqual(frame.x + frame.width);
-    await dialog.getByRole("region", { name: "Regeln" }).getByRole("button", { name: "Abbrechen" }).click();
+    await rules.getByRole("button", { name: "Abbrechen" }).click();
     await dialog.locator(".inbox-sort").focus();
     // ✓ – Enter on the computer.
     if (mobile) await dialog.getByRole("button", { name: "Einsortieren" }).click();
